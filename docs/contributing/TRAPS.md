@@ -927,21 +927,6 @@ receives the stock `0x8c` frame command and B does not.
 **Fix and gate:** DLPUMP sends to core B on ping-0 frames only (`verify_dlload`). Whether the unit
 loses the same frames is open.
 
-<a name="trap-void-mute-publisher"></a>
-
-### A published mute marker can coexist with audible DSP noise
-
-On E3, a repeated USB capture found the T5 mute bit and the ColdFire publisher's
-`0x55aa` marker steady while T5 VOID emitted bursts under OTFX with KEY=T1.
-With FX1 set to NONE, T5's readback was zero. Single snapshots missed the
-bursts; the full port passed the same case. The marker in ColdFire RAM did not
-prove the DSP consumed it. Later publisher variants stalled or still leaked;
-EG also faulted with `VEC:0E` at `0x40ac31ea`, cause unconfirmed. For a generator
-that must stop on track mute, use the stock post-FX mixer cut and measure MAIN
-through open, muted and reopened phases. **Gates:** `verify_void_stockcut.py`
-checks the actual ColdFire detour; `verify_void_stockcut_playback.py` checks
-the OTFX fixture's MAIN. Hardware confirmation for the new cut is pending.
-
 <a name="trap-stock-x-scratch"></a>
 
 ### Payload B's frame routine writes `x:$3f7f..$3fbf` every frame, and the guard's base cells were there
@@ -1677,23 +1662,6 @@ mismatch`: `eor.l <mem>,Dn` (eor takes Dn as the source), `st <mem>` (Scc
 takes Dn) and `move.b #imm,<abs.l>`. Rule: count registers, then multiply by
 four, once, in a comment next to the frame.
 
-<a name="trap-dram-bss"></a>
-
-### A DRAM unit's `.bss` is not zeroed on the unit; the port boots zeroed RAM
-
-**A DRAM UNIT'S `.BSS` IS NOT ZEROED ON THE UNIT.** The platform loads a
-unit's image and leaves its `.bss` as the boot left it (the depack stage sits
-inside it, `tools/remix/platform_build.py`). The port and `dsp_host` boot
-zeroed RAM, so no port gate sees a flag that is only right when it starts at
-zero. BRAIN's first-snapshot flag in `.bss` halted the unit on every
-power-on ([FAILURE_MODES.md](FAILURE_MODES.md#a-halt-on-every-power-on-exception-vec04-addr400d7790)),
-and an open-window handle in `.bss` made a display hook close a window that
-did not exist. Rule: state read before the unit first writes it goes in
-`.data` (`__attribute__((section(".data")))` in C), or is zeroed by the
-unit itself. `tools/build/c_unit.py` refuses a C unit with `.bss` or
-common symbols; `verify_brain` and `modules/chords/verify.py` check their
-symbols' sections.
-
 <a name="trap-unused-bytes"></a>
 
 ### An unused-looking project byte can be rewritten on save
@@ -1919,7 +1887,7 @@ every frame interrupt and no capture. Cost: the 0.5 hardware suite parked, a
 day of first-START trials, and stalls earlier put down to the modules that
 happened to move the timing (the CX OSC and STEM REC entries in
 `FAILURE_MODES.md` have the same signature; not re-run). The mechanism on the
-DSP side is inferred, not measured. Fix: FRAME GUARD holds an entry 110 to
+DSP side is inferred, not measured. Fix: FRAME GUARD holds an entry 140 to
 190 µs late until it is 190 µs late (`modules/frame-guard/README.md`); with
 it, 32 first STARTs and 192 program changes without a stall. Rule: ColdFire
 time added to the frame interrupt can cause or cure a DSP stall by a few
@@ -2023,22 +1991,83 @@ routine into use, list every stock reference into its buffers' neighbourhood
 memory, and when. Fix: USB MIDI is paused while the medium is the host's.
 **Gate:** `verify_usb_midi_disk`.
 
-<a id="trap-timer-callback"></a>
+<a name="trap-midi-stack-byte"></a>
+### A byte read from a saved long takes the high byte
 
-### Cancelling a stock soft timer from its own callback drops every other pending timer
+**Symptom:** SEQ MIDI locks all became zero, displaying NOTE C-1 and VEL OFF.
 
-**STOCK'S `UNTIMER` (`0x40031abc`) CALLED FROM INSIDE A TIMER CALLBACK SETS THE
-TIMER LIST'S HEAD TO ZERO.** MORPH's long-press timer cancelled itself from its
-callback whenever a track key was released before the long press. In AED the
-track marker moved to the new track while the title and sample stayed on the
-old one, and the panel stopped redrawing while encoders still changed
-parameters; leaving AED and opening it again cleared it. It happened on about
-half of the track changes. The tick dispatcher (`0x4003197a`) calls the
-head timer's callback, then reads that node's next pointer (`+12`) and stores
-it as the head (`0x460d1e08`). `UNTIMER` of the head node clears that pointer
-(`clrl %a1@(12)`), so the dispatcher stores 0: every other timer in the list is
-never fired or re-armed. Fix: inside a callback, clear only the slot's callback
-field (`0x460d5a28 + 16*slot + 8`); the dispatcher then unlinks the slot and does
-not re-arm it. Call `UNTIMER` from key handlers and other non-callback code only.
-**Gate:** `tools/morph/test_morph.py` (`no_untimer_in_callback`).
+**Cause:** the MIDI writer pushed d0 as a long, then loaded a byte from sp.
+ColdFire is big endian, so this read the zero high byte of values 0..127.
+It also changed a requested clear value into zero when the stored value was
+not restored correctly.
 
+**Fix:** restore the full long into d0, then store its low byte to both the
+pattern and battery mirror. Preserve the step register through Part reads.
+
+**Gate:** `verify_seq.py` checks the restore. `verify_seq_scenarios.py`
+checks nonzero NOTE, VEL, NOT2-4 and CC values in the pattern and mirror,
+with different UI and MIDI playing Parts. CX M4 built and copied to the
+card on 14 Nov 2026. The author subsequently confirmed MIDI behavior
+on his MKII with CX M8; see the SEQ README for the evidence.
+
+<a name="trap-midi-free-mask-pointer"></a>
+### The free-rhythm reader overwrites the MIDI writer's destination
+
+**Symptom:** MIDI SEQ previews random hits, then YES says TRIGS CREATED
+while the track stays empty, at both zero and nonzero depth.
+
+**Cause:** `ef_hit` uses a0 to read `ef_mask` in free mode. The MIDI mask
+writer also kept the track record in a0 across that call. It wrote into
+the preview mask instead of the pattern and copied that mask to CS1.
+
+**Fix:** save and restore the MIDI record pointer around `ef_hit`.
+
+**Proof:** reproduced on the M4 image under the port using a copy of
+261114 BONELOCK and actual panel CUE then YES, yielding an empty MIDI
+note mask. The deterministic Euclidean path did not overwrite a0, so the
+previous mask-only fixtures passed. `verify_seq_scenarios.py` now checks
+panel CUE then YES at depths 0 and 4, including preview preservation and
+battery-mirror writes. The author subsequently confirmed MIDI behavior
+on his MKII with CX M8.
+
+<a name="trap-midi-confirmation-fill"></a>
+### MIDI confirmation filled the pattern and immediately relocked editing
+
+**Symptom:** ARE YOU SURE? followed by YES did not unlock the MIDI rhythm
+controls. The confirmation also regenerated locks before the next explicit
+fill, rather than letting the user finish editing the preview.
+
+**Cause:** the MIDI-only dialog callback called `ef_fill` and cleared
+`ef_unlocked` again. The rhythm gesture that opened the dialog was discarded.
+
+**Fix:** confirmation YES unlocks editing and resumes the pending MIDI
+encoder or CUE gesture in the preview. Only a subsequent explicit fill writes
+the pattern. NO discards the pending gesture. The callback preserves the C
+caller's d2-d7/a2-a6 while the editor uses those registers.
+
+**Gate:** `verify_seq_midi_edit.py` uses real encoder and key gestures on T2,
+with all 30 destinations populated. It requires confirmation to preserve all
+pattern and CS1 bytes, then checks that an explicit fill changes its selected
+destination while preserving all 29 other destinations, other tracks, steps
+outside the track length and the next pattern. It also checks CUE confirmation,
+NO cancellation, zero-depth clearing, PLOCK and MIDI parameter-page boundaries.
+
+<a name="trap-midi-seq-clear-menu"></a>
+### SEQ's MIDI clear menu was explicitly disabled
+
+**Symptom:** FUNC+BANK did nothing while MIDI SEQ was open.
+
+**Cause:** the opener returned immediately in MIDI mode because the clear
+callbacks addressed audio TRAC records. Opening the menu alone would have
+exposed unsafe audio-only actions.
+
+**Fix:** MIDI-specific clear callbacks write only the focused track's lock
+bytes and note mask through the MIDI bank/CS1 writers. Recipe resets use
+the separate MIDI depth and PLOCK tables. Audio actions keep their existing
+TRAC code.
+
+**Gate:** `verify_seq_midi_edit.py` drives FUNC+BANK, NO, toggle, and all
+three YES rows on T2. It verifies exact preservation outside each action's
+scope in RAM and CS1, including audio data, other MIDI tracks, steps beyond
+LEN, the next pattern, and other tracks' MIDI recipes. CLEAR ALL+TRIGS
+checks the remaining outside-LEN trig and TRIG recipe defaults.
