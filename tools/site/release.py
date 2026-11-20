@@ -1,13 +1,56 @@
-"""What the site and the web builder publish: one release of its remixes.
+"""What the site and the web builder publish on this fork.
 
-The generated manual, the remix overview table and `tools/web/publish.py` read
-this, so a remix that is not listed here (the community and test remixes) has no
-manual and no overview row. The remixes stay in the repository.
-
-The web builder also offers every community remix (remixes/community/<name>/)
-that builds at the release tag and passes `make check` in the publish run
-(`tools/web/publish.py`); CI's own runs leave them out, so that check is theirs.
+REMIXES is empty here: no upstream Sam manual. BUILDER_REMIXES drives the
+web builder. SITE_MODULES are Ilia's own modules (with usage docs) — the only
+module pages this Pages site generates.
 """
 
-VERSION = "v0.6.4"          # the git tag the builder's patches are built from
-REMIXES = ("octabam", "octabam-verbs", "octabam-bus")
+VERSION = "v0.4"
+REMIXES = ()
+
+# Web builder offers these only. base* / cx-stuttr stay in remixes/ for local flash.
+BUILDER_REMIXES = (
+    "cx", "cx-reson", "cx-vres",
+)
+
+# Module keys authored by Ilia — documented on this site.
+SITE_MODULES = (
+    "VOID",
+    "RESONATOR",
+    "SHATTER",
+    "STUTTR",
+    "CX OSC",
+    "SCOPE",
+    "COPY PROJECT",
+    "SEQ",
+    "PERSISTENT BUFFERS",
+    "RND NAME",
+)
+
+# Every BUILDER_REMIXES image has these; the matrix does not repeat them.
+BUILDER_ALWAYS_ON = (
+    "PATTERN MUTE",
+    "LOAD METER",
+    "FRAME GUARD",
+    "REMOTE",
+    "SCOPE",
+    "COPY PROJECT",
+    "DARK REV",
+    "CX OSC",
+    "SEQ",
+    "PERSISTENT BUFFERS",
+    "RND NAME",
+)
+
+# What differs across the three offered remixes.
+BUILDER_FEATURE_ROWS = (
+    "VOID",
+    "RESONATOR",
+    "SHATTER",
+)
+
+BUILDER_FEATURES = {
+    "cx":       {"VOID", "SHATTER"},
+    "cx-reson": {"RESONATOR", "SHATTER"},
+    "cx-vres":  {"VOID", "RESONATOR"},
+}
