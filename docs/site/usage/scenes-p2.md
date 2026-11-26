@@ -6,7 +6,8 @@ of FX1 and FX2. On stock firmware, scenes can only lock page-1 parameters.
 Open page 2 of FX1 or FX2 (press FX1 or FX2 twice to open its SETUP window),
 hold Scene A or B, and turn a knob on slots 6–11 to assign a lock to the held
 scene. Hold FUNC while turning the knob to clear the lock. While a scene is
-held, the page-2 dials display that scene's locked values, just like page 1.
+held, the page-2 dials display that scene's locked values highlighted, just like
+page 1, and follow a turn at once.
 
 - Each scene supports up to eight page-2 locks across all tracks (128 per
   Part). Once all eight slots in a scene are full, turning another knob will
