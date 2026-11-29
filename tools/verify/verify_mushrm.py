@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT / "tools")); import toolpath  # noqa: E402,F401
 sys.path.insert(0, str(ROOT / "tools/mushrm"))
 import send_probe  # noqa: E402
 from remix import registry  # noqa: E402
+from remix.schema import R7_ALLOC  # noqa: E402
 import mushrm_ref as M  # noqa: E402
 
 ap = argparse.ArgumentParser()
@@ -39,10 +40,25 @@ ap.add_argument("--quick", action="store_true")
 ap.add_argument("--image", help="run on a built image's dumps instead of the scratch ones (e.g. out/mainos_bus.bin "
                 "of a remix without DJ EQ: the table parked in the curve bank, the p:( reads as x:()")
 ap.add_argument("--fxid", type=lambda v: int(v, 0), help="the id in that image (default: the manifest's)")
+ap.add_argument("remix", nargs="?", help="the image stage: out/mainos_bus.bin as this remix built it, MU-SHRM's id "
+                "as the remix bound it (registry.bound)")
 args = ap.parse_args()
 
 MOD = registry.by_name("mushrm")
 FXID = args.fxid if args.fxid is not None else MOD.menu.fx2_id
+SEAM = False
+if args.remix:
+    _r = registry.remix(args.remix)
+    _mods = registry.bound(_r)                        # the remix's own ids (trap-module-id)
+    if "MU-SHRM" not in _r.modules:
+        print(f"verify_mushrm: {_r.name} has no MU-SHRM")
+        sys.exit(0)
+    args.image = args.image or str(ROOT / "out/mainos_bus.bin")
+    if args.fxid is None:
+        FXID = _mods["MU-SHRM"].menu.fx2_id
+    # an image with OCTA303 SEAM: dsp_host's search for the frame-context setup stops at the seam's hook
+    SEAM = any(hasattr(h.site, "get") and h.site.get("A") == 0x39C for k in _r.modules
+               for h in (getattr(getattr(_mods[k], "dsp", None), "hooks", None) or ()))
 FRAMES = 16
 TMP = ROOT / "out/_mushgate"
 TMP.mkdir(parents=True, exist_ok=True)
@@ -85,21 +101,24 @@ for p, mem in MEMS.items():
 def pwords(kn, slot):
     """the knob words with junk in the bits the DSP must ignore (an LFO's low bits): page 1 bits 0-15, page 2
     bits 0-7 (bits 8-15 carry the companion slot)"""
-    k = "0" if slot == "fx1" else "0"
+    k = "0"
     ws = [f"{k}:{i:x}={((kn[i] & 0x7f) << 16) | 0x00a5c3:x}" for i in range(6)]
     for w in range(3):
         ws.append(f"{k}:{0xc + w:x}={((kn[6 + 2 * w] & 0x7f) << 16) | ((kn[7 + 2 * w] & 0x7f) << 8) | 0x5a:x}")
     return ",".join(ws)
 
 
-def host(p, L, R, kn, key_word=None, slot="fx1", guard=False, dirty_bits=False):
+def host(p, L, R, kn, key_word=None, slot="fx1", guard=False, dirty_bits=False, r7n=None):
     n = len(L) - len(L) % FRAMES
     inter = []
     for i in range(n):
         inter += [L[i], R[i]]
     src = TMP / "in.raw"; src.write_bytes(struct.pack(f"<{len(inter)}i", *inter))
     out = TMP / "out.raw"
-    r7, alloc = ("1", "0") if slot == "fx1" else ("2", "1")
+    # dsp_host's -r7 n is 0x6000 + 0x100 n: FX1 at 0x6100 (position 0), FX2 at 0x6500 (position 1, T2: one MU-SHRM
+    # runs on; positions 0 and 2 are its dry pass, below)
+    n_ = r7n if r7n is not None else (1 if slot == "fx1" else 5)
+    r7, alloc = str(n_), str(R7_ALLOC[n_])
     init, proc = ENTRY[p]
     cmd = [args.host, "-mem", str(MEMS[p]), "-init", f"{init:x}", "-proc", f"{proc:x}", "-inst", "1", "-r7", r7,
            "-alloc", alloc, "-inmask", "1", "-stereo", "-frames", str(FRAMES), "-blocks", str(n // FRAMES),
@@ -111,9 +130,9 @@ def host(p, L, R, kn, key_word=None, slot="fx1", guard=False, dirty_bits=False):
         cmd += ["-pword", pwords(kn, slot)]
     if guard:
         cmd.append("-guard")
-    if args.image:
-        # an image with OCTA303 SEAM: dsp_host's search for the frame-context setup stops at the seam's hook;
-        # its bounds as verify_dirty_state gives them
+    if args.image and (SEAM or not args.remix):
+        # an image with OCTA303 SEAM (or one named without its remix, which may have it): dsp_host's search for
+        # the frame-context setup stops at the seam's hook; its bounds as verify_dirty_state gives them
         cmd += ["-ctx", "372,39b,53e" if p == "A" else "17a,1a1,333"]
     rr = subprocess.run(cmd, capture_output=True, text=True)
     if rr.returncode != 0:
@@ -212,6 +231,26 @@ for p in "AB":
     got, log = host(p, acidL, acidR, knobs(DIRT=100, SPD=127, KEY=3), Q // 2, guard=True)
     bad = got is None or "guard clean" not in log or ", 0 stray write regions" not in log
     check(f"{p} -guard", not bad, "" if not bad else log.strip()[-200:])
+
+print("---- at most six on a core: every FX1, the FX2 of positions 1 and 3; dry on the FX2 of 0 and 2 ----")
+kn6 = knobs(BASE=30, DPTH=110, RES1=90, DIRT=40)
+for p in "AB":
+    runs, dry = [], []
+    for n_ in (1, 4, 7, 10, 2, 5, 8, 11):
+        got, log = host(p, acidL[:16 * 200], acidR[:16 * 200], kn6, r7n=n_)
+        if got is None:
+            check(f"{p} r7 0x{0x6000 + 0x100 * n_:x}", False, log.strip()[-200:])
+            continue
+        (dry if got[0] == acidL[:16 * 200] and got[1] == acidR[:16 * 200] else runs).append(n_)
+    check(f"{p} runs at every FX1 and the FX2 of T2/T4 (r7 0x6100 0x6400 0x6700 0x6a00 0x6500 0x6b00)",
+          runs == [1, 4, 7, 10, 5, 11], f"runs at {[hex(0x6000 + 0x100 * r) for r in runs]}")
+    check(f"{p} an exact dry pass at the FX2 of T1/T3 (r7 0x6200 0x6800)", dry == [2, 8],
+          f"dry at {[hex(0x6000 + 0x100 * r) for r in dry]}")
+    a1, _ = host(p, acidL[:16 * 200], acidR[:16 * 200], kn6, r7n=4)
+    a2, _ = host(p, acidL[:16 * 200], acidR[:16 * 200], kn6, r7n=11)
+    ref = model(acidL[:16 * 200], acidR[:16 * 200], kn6)
+    same = lambda g: g is not None and all(list(g[c]) == list(ref[c]) for c in (0, 1))
+    check(f"{p} FX1 at position 1 and FX2 at position 3 equal the model", same(a1) and same(a2))
 
 print("---- stability ----")
 for p in "AB":

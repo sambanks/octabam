@@ -36,6 +36,14 @@ init:
         rts                         
 
 proc:
+; ---- at most six on a core: every FX1, the FX2 of T2 T4 T6 T8; dry on the FX2 of T1 T3 T5 T7 ----
+        move r7,a                   
+        move #>$6200,x0             
+        cmp x0,a                    
+        beq mzend                   ; the FX2 of position 0 (T1, T5): dry
+        move #>$6800,x0             
+        cmp x0,a                    
+        beq mzend                   ; the FX2 of position 2 (T3, T7): dry
         move #>$ffffff,m5           
         move #>$fab1e0,r4           ; the ptable: LOG, EXP2, G, HARM
         move r0,r1                  
@@ -662,6 +670,7 @@ mzc3:
         move x0,x:(r0)+             ; R
 mzloop:
         nop                         
+mzend:
         rts                         
 
 ; ---- the knob word in a -> x0 = ws = w + w/127 ----

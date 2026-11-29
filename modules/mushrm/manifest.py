@@ -87,7 +87,7 @@ MODULE = Module(
     ),
     requires=("KEYBUS",),
     harness=Harness(layout_char=None, is_server=False),
-    gates=(Gate("tools/verify/verify_mushrm.py", remix_arg=False),),
+    gates=(Gate("tools/verify/verify_mushrm.py", stage="image"),),   # the remix's own image: its id, the parked table
     dear={"BASE": 127, "SENS": 127, "DPTH": 127, "RES1": 127, "RES2": 127, "HARM": 21, "MORF": 64,
           "KEY": 1, "SPD": 127, "DRIV": 127, "ASYM": 127, "DIRT": 127},
 )

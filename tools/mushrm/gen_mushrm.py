@@ -143,6 +143,20 @@ def gen():
     a("rts")
     L.append("")
     L.append("proc:")
+    # ---- at most six on a DSP core, built in ---------------------------------------------------------------
+    # Eight on a core (FX1 and FX2 of its four tracks) would ask 8 x 393..488 cycles a sample of the 3,120 usable
+    # (interlock_scan); six ask at most 2,928. So MU-SHRM runs on every FX1 and on the FX2 of positions 1 and 3
+    # (T2, T4, T6, T8) and is an exact dry pass on the FX2 of positions 0 and 2 (T1, T3, T5, T7). The FX2 blocks
+    # are r7 0x6200 + 0x300 pos, the FX1 blocks 0x6100 + 0x300 pos (modules/send/README.md, "An FX1 slot is
+    # not a client"). Nothing is written on a dry slot: the frames stay as they came.
+    a.c("---- at most six on a core: every FX1, the FX2 of T2 T4 T6 T8; dry on the FX2 of T1 T3 T5 T7 ----")
+    a("move r7,a")
+    a("move #>$6200,x0")
+    a("cmp x0,a")
+    a("beq mzend", "the FX2 of position 0 (T1, T5): dry")
+    a("move #>$6800,x0")
+    a("cmp x0,a")
+    a("beq mzend", "the FX2 of position 2 (T3, T7): dry")
     a("move #>$ffffff,m5")
     a("move #>$fab1e0,r4", "the ptable: LOG, EXP2, G, HARM")
     a("move r0,r1")
@@ -584,6 +598,7 @@ def gen():
     a("move x0,x:(r0)+", "R")
     a.label("mzloop")
     a("nop")
+    a.label("mzend")
     a("rts")
     _subs(a)
     return "\n".join(L) + "\n"
