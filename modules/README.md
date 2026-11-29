@@ -32,6 +32,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**LOFI2**](lofi2/README.md) | [Bryan T](https://github.com/bryantysinger) | Ring mod or frequency shifter, then sample-rate and bit reduction. |
 | [**MINIVERB**](miniverb/README.md) | [repeat98](https://github.com/repeat98) | Modulated diffused FDN reverb; independent FX2 buffers, smoothed controls. |
 | [**MODULATION**](modulation/README.md) | [Sam Banks](https://github.com/sambanks) | Modulation pedal: Juno chorus, Dimension, flanger, phaser and comb. |
+| [**MU-SHRM**](mushrm/README.md) | [MaMarko](https://github.com/braikomarko-hub) | The Mu-Tron III's photocell on two dirty Sherman-style filters: auto-wah, two resonances, side-chain KEY from any track, GATE. |
 | [**PEXT PROBE**](pextprobe/README.md) | [Sam Banks](https://github.com/sambanks) | Measurement instrument: tests P memory above P:0x2000 and code in the shared window, and reports it in the track's audio. |
 | [**RESONATOR**](resonator/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | Four pitched resonant band-pass filters in the style of the Torso S-4's RING, with decay and a limiter. FX1 only. |
 | [**SHATTER**](shatter/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | Crush insert: fold, clip, crush, chaotic FDBK, stereo peak limiter after MIX. |
