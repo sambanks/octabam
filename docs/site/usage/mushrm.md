@@ -20,17 +20,21 @@ left and right are summed, filtered once, and sent to both sides.
 | 2 | SPD | the photocell's speed; 127 is GATE |
 | 2 | DRIV | input drive, 0 to +30 dB (two thirds of it come back off at the output) |
 | 2 | ASYM | asymmetric saturation, before and after the filters |
-| 2 | DIRT | 0 clean; up to 63 noise and the switched-capacitor clock; above 64 a dirtier clock |
+| 2 | DIRT | 0 clean; 1–63 noise and the switched-capacitor clock; from 64 a slower, dirtier clock |
 
 At SPD 127 (GATE) the photocell is either shut or open, and it also opens
 and closes the output: with KEY on a kick, the track plays only on the kick.
 The dirt is heard most with F1 low, as on the Sherman: once the clock passes
 half the sample rate it stops leaking.
 
+MU-SHRM runs on every FX1 and on the FX2 of tracks 2, 4, 6 and 8. On the FX2
+of tracks 1, 3, 5 and 7 it passes the sound through untouched: eight on one DSP
+core would ask more than the core has, six fit.
+
 MU-SHRM uses its own effect ID rather than replacing a stock effect ID, though
-the remix still needs to free code space for it (`remixes/test/mushrm` gives up
-DJ EQ and LO-FI). Any remix with MU-SHRM also includes KEYBUS, which publishes
-the track levels KEY reads.
+the remix still needs to free code space for it (for example, by removing DJ EQ
+and LO-FI). Any remix with MU-SHRM also includes KEYBUS, which publishes the
+track levels KEY reads.
 
 ## A first patch: a bass that talks
 
@@ -43,6 +47,6 @@ the track levels KEY reads.
 
 ## Keyed: the kick opens the filter
 
-1. Put a kick on T1, a pad or a loop on T5, MU-SHRM on T5.
+1. Put a kick on T1, a pad or a loop on T5, MU-SHRM on T5's FX1.
 2. On page 2, set KEY to T1. The kick now moves T5's filter.
 3. Turn SPD to 127 (GATE): T5 is heard only while the kick is.
