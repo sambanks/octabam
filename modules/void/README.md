@@ -3,12 +3,12 @@
 Replaces **COMB FILTER** (FX2 id `0x13`, `replaces="COMB FILTER"`). In any remix
 that carries VOID, COMB is off the FX chooser; a Part saved with stock COMB
 opens without that effect (re-pick VOID or stamp defaults). Code sits in
-harvested **PLATE REV** words.
+harvested **PLATE REV** and **SPRING REV** words.
 
 Grit: this track’s input blended with white noise (shape with COLR/HPF; WID
 for stereo), amplitude-modulated by an audio-rate LFO or (SETUP **SRC=TRCK**)
-a chosen track’s KEYBUS peak. HPF/COLR/DRV/FDBK/AM hit the **noise**
-only; dry is unfiltered. Always wet — no dry/wet MIX.
+a chosen track’s KEYBUS peak with **ATK** / **REL** smoothing. HPF/COLR/DRV/FDBK/AM
+hit the **noise** only; dry is unfiltered. Always wet — no dry/wet MIX.
 
 r7 `$40..$4f` stays reserved for a longer FEED delay later.
 
@@ -17,13 +17,13 @@ r7 `$40..$4f` stays reserved for a longer FEED delay later.
 | page | slot | name | range | what it does |
 |---|---|---|---|---|
 | 1 | 0 | BAL | 0–127 | dry↔noise (**0 = exact dry**, 127 = pure noise) |
-| 1 | 1 | RATE | 0–127 | LFO rate; idle when SRC=TRCK |
+| 1 | 1 | RATE / REL | 0–127 | LFO rate (SRC=LFO) or release (SRC=TRCK) |
 | 1 | 2 | COLR | 0–127 | noise low-pass ~30 Hz..16 kHz; 127 = open |
 | 1 | 3 | HPF | 0–127 | noise high-pass before COLR; **0 = bypass** |
 | 1 | 4 | DRV | 0–127 | soft-clip on **noise** only; 0 = bypass |
 | 1 | 5 | FDBK | 0–127 | one-sample AC feedback on **noise** only |
-| 2 | 6 | SHPE | SIN / SQR / SAW | LFO shape; idle when SRC=TRCK |
-| 2 | 7 | (blank) | — | AM depth is always full |
+| 2 | 6 | MODE | 1 / 2 / 3 | LFO wave or envelope curve |
+| 2 | 7 | ATK | 0–127 | attack time when SRC=TRCK |
 | 2 | 8 | WID | 0–127 | mono → stereo grit (2nd noise, same HPF/COLR/DRV) |
 | 2 | 9 | SRC | LFO / TRCK | AM source (switch under WID) |
 | 2 | 10 | KEY | SELF, T1..T8 | KEYBUS track when SRC=TRCK (stepped; default **SELF**) |
@@ -44,7 +44,7 @@ AM’d noise. SETUP **WID**: 0 = mono; >0 = second white → same HPF/COLR/DRV
 
 Noise peaks around −6 dB at BAL=127. High FDBK + DRV screams (AC feedback).
 
-SETUP: SHPE · · WID / SRC · KEY · .
+SETUP: MODE · ATK · WID / SRC · KEY · .
 
 ## Storage and stock firmware
 
@@ -57,13 +57,13 @@ If the same page bytes are loaded under DARK REV, they read as DARK's knobs:
 | our slot | our name | stock DARK |
 |---|---|---|
 | 0 | BAL | TIME |
-| 1 | RATE | SHVG |
+| 1 | RATE / REL | SHVG |
 | 2 | COLR | SHVF |
 | 3 | HPF | HP |
 | 4 | DRV | LP |
 | 5 | FDBK | MIX |
-| 6 | SHPE (0–2) | PRE |
-| 7 | (blank) | BAL |
+| 6 | MODE | PRE |
+| 7 | ATK | BAL |
 | 8 | WID | MONO |
 | 9 | SRC (0–1) | (blank) |
 | 10 | KEY (0–8) | (blank) |

@@ -79,8 +79,9 @@ DEFAULTS = [(p.default or 0) for p in MOD.params]
 
 def params(**kw):
     v = list(DEFAULTS)
+    _alias = {"RATE": "REL"}  # slot 1 label is RATE in LFO, REL in TRCK
     for name, val in kw.items():
-        v[K[name]] = val
+        v[K[_alias.get(name, name)]] = val
     return v
 
 
@@ -456,6 +457,7 @@ if L_slow is not None:
     _kb_f = ((_qw << 8) >> 8) / (1 << 23)  # planted KEYBUS word as float
     _kb_lv = [_kb_f] * n
     ref_self_dry, _ = REF.process_block(carrier, carrier, src=1, key=0,
+                                        rate=10, atk=0,
                                         bal=127, depth=127, color=127, hpf=0,
                                         fdbk=0, drive=0)
     ref_t1_kb, _ = REF.process_block(carrier, carrier, src=1, key=1,
