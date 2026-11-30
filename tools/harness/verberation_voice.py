@@ -42,7 +42,9 @@ FRAMES = 16
 Q = 1 << 23
 LEN = [109, 157, 233, 386, 1440, 1776, 2973, 1667, 1449, 4167]
 RING_TODAY = 14366
-NAMES = ("AMNT", "GAIN", "TIME", "DIFF", "TONE", "GATE", "MODE", "LCUT", "MOD", "RATE", "SIZE", "PRE")   # slots 0-11
+NAMES = ("AMNT", "GAIN", "TIME", "DIFF", "TONE", "GATE", "MODE", "LCUT", "MOD", "RATE", "SIZE", "PRE")   # this sandbox's knobs
+# The module's slots 0-11 in this sandbox's names (the panel says MIX for AMNT, HP for LCUT, LP for TONE, TYPE for MODE)
+SLOT_NAMES = ("TIME", "DIFF", "GATE", "LCUT", "TONE", "AMNT", "MODE", "SIZE", "PRE", "MOD", "RATE", "GAIN")
 DEFAULTS = dict(AMNT=40, GAIN=51, TIME=64, DIFF=100, TONE=90, GATE=0, MODE=1, LCUT=0, MOD=64, RATE=64, SIZE=127, PRE=0)
 
 
@@ -53,7 +55,7 @@ def mode_view(mode):
     from remix import registry
     m = registry.by_key("VERBERATION")
     v = next(v for v in m.mode_views if v.mode == mode)
-    return {NAMES[slot]: val for slot, val in v.defaults.items()}
+    return {SLOT_NAMES[slot]: val for slot, val in v.defaults.items()}
 
 
 def s24(v):

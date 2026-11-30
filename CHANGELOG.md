@@ -16,6 +16,40 @@ including Image 90 (`usb-lean`). Other documents cite 94, 96 and 99 for
 
 The full text before this rewrite: `git show 666b6154:CHANGELOG.md`.
 
+## OCTABAM R1, 28 Nov 2026, octabam remix
+
+- Release candidate for 0.6, flashed on an MKII from the card (`OCTATRACK_OCTABAMR1.bin`). Built from main
+  `5f9e1a1c` with `make image REMIX=octabam BUILD=R1`; `OCTABAM R1.RMX`, `OCTABAM BUS R1.RMX` and
+  `OCTABAM-VRB R1.RMX` are the same commit.
+- SHA-256: `OCTATRACK_OCTABAMR1.bin` `98d31164d3b2f9949862e289f1faaeb4102cce1877a0184ee64c385feb70405e`;
+  `OCTABAM R1.RMX` `091d981b89ff864d96f88bf222fee49a56c090bf5b0aeee419d81614eb21e667`;
+  `OCTABAM BUS R1.RMX` `70117857900d7bc6b1d858e0a1127ed6a4e792a27e038bf7205f0f5d28a581b4`;
+  `OCTABAM-VRB R1.RMX` `413364004bbc3f47a04b7c5fb5b70c965960965318e23db19caaa9ea5be9009b`.
+- On this image (`ot_v06.py`, `docs/contributing/HARDWARE_V06.md`): 12 REMIX SWITCH boots between `OCTABAM R1`,
+  `OCTABAM-VRB R1` and `V06-RIG R1` all returned, MB_PARK 3 each time; the DISK MODE read of #1264 (551 blocks, 6 reads,
+  0 differing); the `octabam` matrix (7 layouts) and `octabam-verbs` matrix (9 layouts) ran with no crash or freeze;
+  DSP busy 61.5 % / 53.3 % with VERBERATION on 8 tracks; ColdFire 73 to 83 % across the matrices.
+
+## OCTABAM 83, 25 Nov 2026, octabam remix
+
+- Ilia confirmed on his MKII that the bundled SEQ changes work, including
+  live audio/MIDI switching and the RAND/JUMP pitch changes.
+- Built from `8a71eeda2a73e7721d6b306e23fc16c259e20608`.
+- Artifact SHA-256:
+  `a1a17cdef5e836c8ed02c90795ded2afe3fbf2333bcf4515764b5c586662d8b1`.
+
+## OCTABAM 82, 25 Nov 2026, octabam remix
+
+- SEQ switches the open window between audio and MIDI on the first **[MIDI]**
+  press and stays in sync across repeated presses. RAND starts at a random
+  in-scale pitch within **DPTH**; **JUMP** controls the maximum scale-degree
+  move. FM, SY and CX PTCH fills now use up to 64 semitones around the Part
+  pitch at **DPTH** 127, so saved non-zero settings sound wider.
+- Ilia confirmed the switching and RAND/JUMP changes work on his MKII.
+- Built as BUILD 82 from `fa3f3e01305fd972004eb6a30366050e4b961fcc`.
+- Artifact SHA-256:
+  `a3fb8da5b6bc50787989d1dfa65fc510ff0d20bb662e4181ae5439a89b6f288b`.
+
 ## OCTA S3, 16 Nov 2026, octabam remix
 
 - The author confirmed the handoff checklist on his MKII: the image loads
@@ -29,6 +63,17 @@ The full text before this rewrite: `git show 666b6154:CHANGELOG.md`.
 
 ## Unreleased
 
+- **VERBERATION: the stock reverbs' layout** (`modules/verberation`; layout proposed by machinista). The knobs sit where PLATE, SPRING and DARK REV put theirs: page 1 TIME DIFF GATE over HP LP MIX, page 2 TYPE SIZE PRE over MOD RATE GAIN (was AMNT GAIN TIME / DIFF TONE GATE, then MODE LCUT MOD / RATE SIZE PRE). Renamed: AMNT is MIX, TONE is LP, LCUT is HP, MODE is TYPE (not to be read as MOD beside it). GAIN moves to page 2, where MIX sits on page 1. The sound at the same knob values is unchanged; the asm reads each knob from its new slot, and `verify_verberation` lays its knob vectors out in the new order. A Part saved with VERBERATION before this opens with its values on the wrong knobs: re-pick the effect or turn TYPE. VERB PARTS' conversions follow the new defaults. `interlock_scan` treats TYPE as a mode select with views, as MODE.
+- **MORPH: AED stops following track changes** (`modules/morph`, PR #1305): the long press's timer cancelled itself with stock's `UNTIMER` from inside its own callback. The tick dispatcher (`0x4003197a`) reads the node's next pointer after the callback returns, `UNTIMER` had cleared it, and the timer list's head became 0: every other pending soft timer was lost. In AED a track key left the page on the previous track's sample and the panel stopped redrawing while the encoders still changed parameters. `lp_untimer` now clears only the slot's callback field. Gate: `tools/morph/test_morph.py` `no_untimer_in_callback` (the previous code fails it). In `octabam`, `octabam-verbs` and `octabam-bus`. Port: 10 to 12 missed AED title redraws in 20 track changes with MORPH, 0 without it and with this change. Unit (MKII): about 50 track changes with no freeze on `OCTABAM MFIX`.
+- **Site and builder version v0.6.1** (`tools/site/release.py`): the tag the web builder's patches are built from. The notes are `.github/releases/v0.6.1.md`.
+- **Site and builder version v0.6** (`tools/site/release.py`): the tag the web builder's patches are built from. The three published remixes are `octabam`, `octabam-verbs` and `octabam-bus`, as at v0.5. The notes are `.github/releases/v0.6.md`; the release candidate `OCTABAM R1` (flashed, main `5f9e1a1c`) is the entry above.
+- **USB: USB and DIN MIDI input together** (#1248; `modules/usb`). A USB message arriving between a DIN sender's running-status bytes replaced DIN's running status in the one stock framer both inputs share: after a USB program change, every later DIN data byte parsed as a program change, each a pattern change (the reporter's DAW program changes over USB, with the Octatrack's own MIDI out looped into DIN). The decoder now frames DIN's bytes first, saves the framer's state, parses the USB channel or system common message and puts DIN's state back, half-received message included. Realtime bytes and USB SysEx are unchanged. Gate: `verify_usb_midi_din_mix` (v0.5 fails all four checks); `verify_usbmidi_isr` stubs the framer, whose `rte` unicorn does not run. Not flashed.
+- **BROWSE PATH GUARD** (#1258; `modules/browse-path-guard`, new): the sample browser no longer locks up on a file whose full path passes 259 characters. Stock 1.40C built each file's path into 260-byte buffers with an unbounded `strcat` and `sprintf`; a longer path wrote over the browser's LOADING... flag (`0x460e49f4`), so the footer read LOADING... and the browser would not open again until a power cycle, and over its current folder (`0x460e4c00`). Three stock address operands now point at bounded copies; the file shows ERR. The card's 259-character limit itself is unchanged (a slot past it loads as ERROR): a `PATH=` can be at most 260 minus the set name's length. In `octabam`, `octabam-verbs` and `octabam-bus`, and `remixes/test/browse-path-guard`. Gate: `verify_browse_path_guard` (stock fails 14 of its 36 checks). Not flashed.
+- **ARR ROW CAP** (#1257; `modules/arr-row-cap`, new): adding a row at END OF ARR. stops at 256 rows with ROW LIMIT REACHED, as an insert anywhere else in the list already does. In stock 1.40C that append had no check: the 257th row was written past the arrangement's 5652-byte working state, over the next arrangement's name, row count and first row, and the next save wrote it into that arrangement's files. A 6-byte detour at `0x4009e50c`. In `octabam`, `octabam-verbs` and `octabam-bus`, and `remixes/test/arr-row-cap`. Gate: `verify_arr_row_cap` (under the port, stock's insert called at 100, 255 and 256 rows; stock fails 3 of its 7 checks). Not flashed.
+- **MIDI LOOPBACK in `octabam` and `octabam-verbs`, with MIDI SCENES** (`modules/midi-loopback`, `modules/midi-loopback-scenes`; radiohagen). Press CHAN on a MIDI track's NOTE SETUP for its per-Part DEST: EXT, INT (the Octatrack's own receiver) or BOTH. MIDI SCENES replaces stock's CC loop with its own sender, so with both selected a track's scene CCs went out DIN/USB whatever its DEST. radiohagen's bridge MIDI LOOPBACK SCENES now routes them by the DEST of the Part the scenes are mixing. Its manifest pins `modules/midi-scenes/scenes.s`. New `Module.joins`: the ledger refuses MIDI LOOPBACK with MIDI SCENES unless the bridge is there, and `registry.remix` adds it. `verify_midi_loopback` expects scene CCs before the note-on when MIDI SCENES is linked. Gate: `verify_midi_loopback_scenes`. Not flashed.
+- **USB: MIDI pauses in DISK MODE** (#1256; `modules/usb`). With CLOCK SEND on, files copied off the card in USB DISK MODE could come back with their first 4 bytes at a 64 KB boundary replaced by a USB-MIDI clock packet (`0f f8 00 00`), on about 2 % of blocks. Stock's dormant USB-MIDI buffers sit inside the mass-storage read buffer (packets at `0x4ecc8000`, receive at `0x4ecc9000`; the read buffer runs from `0x4ecb8000`), and the module had brought them into use. While the medium is the host's (`0x460bb422`), USB MIDI now queues, encodes and receives nothing; entry flushes EP2 and exit re-primes it. A detour on the medium setter `0x4001eb44`. DIN MIDI is unaffected. Gate: `verify_usb_midi_disk`. Not flashed.
+- **SEQ RAND avoids a repeated pitch at a reflected DEPTH edge** (`modules/seq`). If a reflected random step lands on its starting scale degree, it moves one degree toward that edge. The scenario gate checks that RAND moves do not repeat consecutive pitches. The MKI scenario also exercises the `[MIDI]` key-table handler while SEQ is open.
+- **FRAME GUARD's lower edge is 110 µs again** (#1173, #1255; `modules/frame-guard`). A late frame interrupt waits when it enters 110 to 190 µs late, as before #1255 moved the edge to 140. Read over USB on a stalled MKII (27 Nov 2026), the stalling entry was 135.6 µs late, below 140, and the 140 µs edge did not hold it. The cost is the one #1255 removed: on an MKI with 8 recorders and 8 voices, each bar start's next entry is 127 to 134 µs late and the guard waits on it, an audible click.
 - **VERBERATION: tester feedback** (#1231; `modules/verberation`). **Stop kill:** STOP, STOP now cuts the tail on VERBERATION and on the VERB PLATE, ROOM and HALL rows, as on the stock reverbs. `kill.s` detours the stock kill pass at `0x40004d0c` and marks MODE's field 127 on VERBERATION's ids, and the DSP goes dry and clears its tank and state while the mark holds. It detours the same site as BBD's `kill.s`, so the two cannot share a remix. **AMNT** keeps the dry at unity while the wet rises to full (0 to 64), then fades the dry out (64 to 127); it was Clouds' crossfade. The mode defaults move to keep each mode's balance: AMNT 45 → 35 (ROOM, PLATE), 50 → 41 (HALL), 64 (80S). **PRE** works at every SIZE: 24 samples a step (0 to 69 ms, was 32 a step clamped to the room SIZE leaves, so nothing at SIZE 127), smoothed. Past what SIZE leaves free it takes its room from the long delay. 80S's PRE is 27 (14.7 ms). **MOD and RATE** reach about four times the original at 127 (was twice); 0 to 64 is unchanged. **MODE is the algorithm**, as on SPECTRUM, MODULATION and CHARACTER, not only a preset: ROOM feeds the input diffuser's output into the wet as early reflections (8 to 10 dB more in the first 20 ms than PLATE), HALL swings delay 1 against the long delay, and 80S (was GATED) keys the gate on transients, so it shuts between hits on an input that never goes quiet. Cost 247 → 255 counted cycles a sample, the same in every mode (about 9.1 % a slot; four on a core's FX2 slots beside four MODULATIONs on FX1 is about 94.6 %); 822 words a payload (was 644). A saved Part's AMNT and PRE values now sound different (more dry, shorter predelay). Gate `verify_verberation` gains `amnt`, `kill` and `mode` checks and the new PRE checks. **`octabam-verbs` has one reverb row:** VERB PLATE, ROOM and HALL leave the chooser (`Remix.hidden`; their ids still run VERBERATION's code), and VERB PARTS rewrites a Part's stock reverb id to VERBERATION's with the matching mode's defaults (PLATE REV in PLATE, SPRING REV in ROOM, DARK REV in HALL); the id is the sign, so the page-2 slots 9-and-10 test is gone. `verify_verb_parts` checks the id and all three conversions under the port. The manual leaves out a hidden alias row. Not flashed.
 - **TEMPO BUS: scene locks on the bus engines' knobs** (#1221; `modules/tempo-bus`, `modules/scenes-p2`). With scene A or B held, A or B in the TEMPO window sets that scene's lock on the selected delay or reverb parameter, and a push released with no turn removes it; the rows show the held scene's locks. Page 1 is stock's lock byte, written as stock's scene-lock knob handlers write it; page 2 is a SCENES P2 cell, through its new `p2s_op`. Before, the host pages drew only DEL and REV, so no other bus knob could be scene-locked. Fixed with it: SCENE pressed with the window open pushed the scene's input layer over the window's, so a turn wrote a lock on knob A of the hidden page (T1 flat 0) and a push could remove one (`docs/contributing/TRAPS.md#trap-scene-layer`). Gate: `verify_tempo_bus`'s `scenes` boot. Not flashed.
 - **SCENES P2: page-2 scene locks from scene B** (`modules/scenes-p2`). With SCENE B held, a turn on an FX1 or FX2 SETUP page 2 wrote no lock: scene B's input layer installs its own knob handler, `0x40052e98`, and only scene A's `0x40053498` was detoured. Both are now. A page-2 lock edit also sets the lock view to the held scene (1 A, 2 B) as stock's editors do; it set A for both. Gate: `verify_scenes_p2`'s `panel` scenario turns a knob with each scene held. Not flashed.
@@ -231,6 +276,24 @@ Docs
 - ColdFire load on a unit: Bryan T's CF METER takes (4 Oct; `docs/firmware/ARCHITECTURE.md` section 6): ~16.5 µs per playing voice at CPI ~4.4 against the port, no first-voice premium (the morning's +37 µs retracted the same evening), the USB stack ~14 µs idle / ~25 µs playing, no crossbar contention; OUT TRACKS MAIN CUE costs 27–50 µs of frame interrupt over OUT MAIN CUE, most of it with no host connected; TSTR and the stock DELAY not measurable; interrupt levels from the ICR writes in `KERNEL.md`.
 - Removed: `PLAN.md`, `docs/TIMESTRETCH_PIPELINE.md` (27 Sep).
 - Demand loader (`modules/dlpump`, `modules/dlcopy`, `modules/dlprobe`; `docs/contributing/DEMAND_LOADER.md`): `octabam` copies SPECTRUM, CHARACTER, MODULATION and TRANSIENT into the DSP's shared window while a track uses them and withdraws them 10 s after the last use. All 14 stock effects stay; the stock reverbs run behind a guard that keeps them off loaded code. A block is held by whoever has it first: the FX1 and FX2 choosers refuse an effect whose block is under PLATE, DARK or SPRING REV, and a reverb on the block of a loaded effect a track uses, each with a toast (`NEEDS Tn FX2 FREE`, `Tn HOLDS <effect>`); other routes toast at the next page key. `octabam` lists the stations on FX1 (it offered SPECTRUM and CHARACTER on FX2 only, where they render dry). GATE VERB is not in `octabam`. New builder fields `Remix.window_demand`, `window_guard`, `window_loader`; the build refuses an uploaded window record above `0x37f00`. DLPROBE and `tools/hw/dl_state.py` (USB `0xc0/0x57` block 3) read the counters on a unit. Gates `verify_dlstub`, `verify_dlwrap`, `verify_dlload`, `verify_dlprobe`.
+
+## 22 Nov 2026 -- `test/usb-midi-tracks-hw` with `tools/hw/framelog.patch` (UMT-FL 2, UMT-FLO 2), MKII
+
+USB MIDI TRACKS' frame-entry lateness, SEND NOTES+CC against SEND OFF, by REMIX
+SWITCH (no flash; the patch is a test edit). 8 STARTs and 8 part changes each with
+INF retrig on two tracks: no stall, the longest gap between two frame entries 367.1
+and 367.9 us against the 362.8 us grid, and no entry 20 us late or back-to-back on
+either. No USB audio was streaming. `modules/usb-midi-tracks/README.md` has the table.
+
+## 16 Nov 2026 -- `test/usb-midi-tracks-hw` (UMT-HW 1, UMT-OLD 1, UMT-OFF 1), MKII
+
+USB MIDI TRACKS' unit test, by REMIX SWITCH (no flash): `tools/hw/ot_usbtracks.py`
+switched the three images over USB and ran each on one project (INF retrig on two
+tracks, trigs on four, a part change). The reviewed build follows TRIG CHANNEL,
+closes the note a part change strands (the first push leaves it open), is silent
+with SEND OFF, and drops nothing while the Mac reads; neither build stalled in 60 s,
+and the longest frame interrupt was about 310 us on both. Frame-entry lateness was
+not measured. `modules/usb-midi-tracks/README.md` has the table.
 
 ## OCTABAMS5 — 9 Nov 2026 (local remix `o4-stems`, branch `o4s-dl`)
 

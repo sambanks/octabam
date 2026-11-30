@@ -224,6 +224,11 @@ CASES = [
     ("two designs of one behaviour",
      [_cf("alpha", pokes=(_poke(0x40100000),), conflicts=(("BETA", "both retime a cued pattern"),)),
       _cf("beta", pokes=(_poke(0x40100010),))], "declared conflict"),
+    # ---- joined pairs (Module.joins) -------------------------------------
+    # No byte overlaps: MIDI SCENES' own CC sender bypasses MIDI LOOPBACK's
+    # routing, so the pair shares an image only with MIDI LOOPBACK SCENES.
+    ("MIDI LOOPBACK and MIDI SCENES without their bridge",
+     [registry.by_key(k) for k in ("MIDI LOOPBACK", "MIDI SCENES", "STORE", "USB")], "joined pair"),
     # ---- DSP data ranges -------------------------------------------------
     ("two modules on one shared-window range from different payloads",
      [_ranged("alpha", DspRange("y", 0x3a000, 0x100, "buf")),
@@ -381,7 +386,10 @@ def main():
                         ("adjacent pokes, agreeing keepers, ranges on different payloads",
                          CLEAN_CLAIMS),
                         ("a bridge's symbol ref, poke and table ref overriding another's",
-                         CLEAN_OVERRIDES)):
+                         CLEAN_OVERRIDES),
+                        ("MIDI LOOPBACK and MIDI SCENES with their bridge",
+                         [registry.by_key(k) for k in ("MIDI LOOPBACK", "MIDI SCENES", "MIDI LOOPBACK SCENES",
+                                                       "STORE", "USB", "MEMORY")])):
         found = ledger.check(mods)
         if found:
             bad += 1
@@ -1026,12 +1034,12 @@ def main():
     _rig = ("FILTER", "SPATIALIZER", "EQUALIZER", "PHASER", "FLANGER", "CHORUS",
                  "PLATE REV", "SPRING REV", "DARK REV", "COMPRESSOR", "LO-FI",
                  "DJ EQ", "COMB FILTER")
-    _want = {"chords": (), "chords-alone": (), "midi-follow": (), "midi-loopback": (), "midi-scales": (), "scales": (), "scales-quantizer": (), "mods": (), "ata-write-guard": (), "frame-guard": (), "remote": (), "usb-out-tracks-main-cue": ("PLATE REV",), "usb-out-tracks": (), "usb-out-master": (),
+    _want = {"chords": (), "chords-alone": (), "midi-follow": (), "midi-loopback": (), "midi-loopback-scenes": (), "midi-scales": (), "scales": (), "scales-quantizer": (), "mods": (), "ata-write-guard": (), "frame-guard": (), "remote": (), "usb-out-tracks-main-cue": ("PLATE REV",), "usb-out-tracks": (), "usb-out-master": (),
              "usb-out-tracks-post": (),
              "remix-switch": (), "remix-switch-trace": (),   # REMIX SWITCH's park in dead vectors, no region words
              "rs64": (),   # remix-switch with BBD placed in the shared window: no region words
              "usb-io-stock14": (),   # USB's RX inject at payload A's tail (DspSection.tail), no region words
-             "usb-out-main-cue": (), "usb-out-main": (), "usb-midi": (), "stems": (),     # stock effects + ColdFire modules, no DSP words
+             "usb-out-main-cue": (), "usb-out-main": (), "usb-midi": (), "usb-midi-tracks": (), "stems": (),     # stock effects + ColdFire modules, no DSP words
              "stems-brain": (),   # STEM REC under PROJECT + BRAIN/REMIX SWITCH; no DSP words
              "octa303": (), "rec-threshold": (), "buffer-saver": (), "plocks-p2": (), "scenes-midisc": (), "kits": (),
              "persistent-buffers": (),   # STORE + PERSISTENT BUFFERS on the stock effects, no DSP words
@@ -1048,6 +1056,7 @@ def main():
              "wavecf": (), "wavecf-octa303": (),   # WAVE CF (+ OCTA303): ColdFire, no DSP words
              "analog-bassdrum": ("SPRING REV",),
               "blackpyramids-303": ("SPRING REV",),   # its DSP voice in SPRING's words, as ANALOG BD's
+             "bp-varispeed": ("SPRING REV",),   # blackpyramids-303 + VARISPEED (ColdFire only) + STORE
              "sidechain-compressor": ("SPRING REV",), "kyoti-mute-sidechain": ("SPRING REV",),   # its DSP section in SPRING's words
              # Zac Kyoti's ColdFire modules on the stock effects, no DSP words
              **{_k: () for _k in ("direct-jump-kyoti", "batch-bugfixes", "reload-from-project",
@@ -1058,6 +1067,7 @@ def main():
                                   "scope", "scope-alone",  # SCOPE and SCOPE without TUNER: ColdFire, no DSP words
                                   "cxosc", "cxosc-core",
                                   "screen", "screen-usb")},  # CX OSC (+ CORE handoff); ColdFire, no DSP words
+             "v06-rig": ("PLATE REV",),   # the stock effects but PLATE REV
              "trackpatterns": (),   # pgstath's ColdFire module on the stock effects, no DSP words
              "trackpatterns-core": (),   # TRACK PATTERNS on the core modules and the 14 stock effects, which gives up nothing
              "free-loop": (),   # FREE LOOP: ColdFire, no DSP words, on the 14 stock effects
@@ -1068,11 +1078,14 @@ def main():
              "track-trig-mode": (), "page-loop": (), "trig-mute": (),   # TRACK TRIG MODE, PAGE LOOP and TRIG MUTE (Hteah): ColdFire, no DSP words, on the 14 stock effects
              # octabam-lazy-chop: octabam-verbs + LAZY CHOP, so the three stock reverbs (CONSUMED), as octabam-verbs
              "rec-cs1-skip": (),   # REC CS1 SKIP: ColdFire, no DSP words, on the 14 stock effects
+             "arr-row-cap": (),   # ARR ROW CAP: ColdFire, no DSP words, on the 14 stock effects
+             "browse-path-guard": (),   # BROWSE PATH GUARD: ColdFire, no DSP words, on the 14 stock effects
              "slow-lfo": (),   # SLOW LFO: ColdFire, no DSP words, on the 14 stock effects
              "bar-led": (),   # BAR LED: ColdFire, no DSP words, on the 14 stock effects
              "xfcurve": (), "xfcurve-scurve": (),   # XF CURVE: ColdFire, no DSP words, on the 14 stock effects
              # the twelve io remixes: the IN module's RX inject is placed in SPATIALIZER's words
              **{f"usb-io-{o}-{i}": ("SPATIALIZER",) for o in ("tracks", "tracks-main-cue", "main-cue", "main") for i in ("ab", "cd", "abcd")},
+             "usb-midi-tracks-hw": ("SPATIALIZER",), "usb-midi-tracks-hw-off": ("SPATIALIZER",),   # unit-test images: SPATIALIZER's DSP words go to LOAD METER
              "octatrick": ("SPATIALIZER",),   # USB's ABCD input inject, as in the io remixes
              "pext-probe": ("EQUALIZER", "PLATE REV", "SPRING REV"),   # the probe takes EQUALIZER's id and the two reverbs' words
              "window-mod": ("CHORUS", "PLATE REV", "SPRING REV", "DARK REV"), "window-ctl": ("CHORUS", "PLATE REV", "SPRING REV", "DARK REV"),   # MODULATION takes CHORUS's id; the reverbs' words hold LOAD METER and CORE
@@ -1081,10 +1094,10 @@ def main():
              "dl-probe": ("EQUALIZER",), "dl-probe-any": ("EQUALIZER",),   # DLPROBE takes EQUALIZER's id
              "ext-probe": ("EQUALIZER",),   # EXTPROBE takes EQUALIZER's id
              "stock-meter-a": ("PHASER",), "stock-meter-b": ("SPATIALIZER",),   # LOAD METER's DSP half in the given-up effect's words
+             "octa303-seam": ("PHASER", "COMPRESSOR", "LO-FI", "DJ EQ"),   # dEVILish takes PHASER's id; the seam's code in COMPRESSOR's and LO-FI's words, its tables in DJ EQ's curve bank
              "sos-capture": ("SPATIALIZER",),   # usb-io-tracks-ab + the recorder fixes
              "cfmeter": ("DARK REV",), "cfmeter-port": ("DARK REV",), "cfmeter-post": ("DARK REV",), "cfmeter-tracks": ("DARK REV",),   # the readout insert's words
              "waveload": ("DARK REV",), "waveload-port": ("DARK REV",),   # CF METER's readout insert, as cfmeter
-             "usb-out-tracks-main-cue": ("PLATE REV",),   # USB's inject is placed in its words (the remix lists 13)
              "transient": ("PLATE REV",),   # TRANSIENT runs in its words; the other 13 stay
              "void": ("PLATE REV",),        # VOID SCRAPE runs in its words; the other 13 stay
              "lofi2": ("PLATE REV", "SPRING REV"),   # LOFI2's 1,372 words with its table; PLATE alone is 594
@@ -1101,6 +1114,8 @@ def main():
              "resonator": ("PLATE REV",),   # RESONATOR runs in its words; the other 13 stay
              "vibrato": ("PLATE REV",),
              "vibrato-fx2": ("PLATE REV",),   # the same, with SLOTS = FX1+FX2   # VIBRATO's 593 words run in PLATE REV's 594; its table in PLATE's X data
+             "tuned-comb": ("PLATE REV", "SPRING REV"),   # TUNED COMB's 1,166 words and its table in one run of their words; DARK REV stays
+             "tuned-comb-fx2": ("PLATE REV", "SPRING REV"),   # the same, with SLOTS = FX1+FX2
              "vocoder": ("PLATE REV", "DJ EQ"),   # VOCODER runs in PLATE's words; DJ EQ out so the tables sit in X
              "vocoder-usb": ("PLATE REV", "DJ EQ"),   # the vocoder remix + USB MIDI and USB AUDIO (ColdFire, no DSP words)
              "events-empty": ("SPRING REV", "DARK REV"),

@@ -410,7 +410,10 @@ instance). The build writes its list row and cursor position;
 `verify_menu` checks that its descriptor and id entry are byte-identical to
 stock. A stock effect a remix leaves out is left alone entirely: an old
 project that selects it still runs it, it just has no row.
-`remixes/test/mods/remix.py` lists all fourteen.
+`stock.EFFECTS` (`tools/remix/stock.py`) is all fourteen, in the
+choosers' order: a remix keeps them with `*stock.EFFECTS`, gives some up
+with `*stock.effects("SPATIALIZER")`, and lists stock's FX1 chooser with
+`stock.FX1` or `stock.fx1_effects(...)`.
 
 Two rules, both enforced:
 
@@ -630,6 +633,14 @@ DRAM unless the code has to run before the loader, or you are matching an
 author's ROM layout byte for byte. A unit's `.bss` (uninitialised; KITS's
 1.6 MB library, PLOCKS P2's 1.5 MB table) lands in the same reserve and
 must end below its ceiling.
+
+A unit's engine can be written in C. The module checks in the generated
+`.s` as its `Linked` source, and its `generate.py` declares a
+`c_unit.Unit` (`tools/build/c_unit.py`): the C sources, the hand-written
+`.s` files, the stock calls the unit may make, and a sample `remix.inc`.
+`python3 generate.py` writes the unit, `--check` fails when it is stale,
+and both refuse a call outside the unit, a `.bss` and a unit that does
+not assemble for the 5475. `modules/chords` is the example.
 
 `Linked.include=fn` gives a unit data that depends on the REMIX: the build
 calls `fn(modules)` (the remix's modules by key), writes the text it
