@@ -1,0 +1,48 @@
+Stock's LFOs all start their cycle at the same point, and a waveform with an
+edge (SQR, RND, a designer step) moves its parameter in a jump. This adds
+two values to each LFO of an audio or a MIDI track: PHS, where in its cycle
+the LFO is read, and SMT, how smoothly its value follows the waveform.
+
+![PHS and SMT of the track's three LFOs.](../../img/lfo-phase-smooth/page.png)
+
+## Operation
+
+1. On a track press LFO, then LFO again. The LFO page's knobs give way to
+   PHS1, PHS2 and PHS3 over SMT1, SMT2 and SMT3: one column for each LFO.
+2. Turn encoders A to C for PHS, D to F for SMT.
+3. Press LFO once more for the LFO page. A double press opens LFO SETUP as
+   before.
+
+In MIDI mode the same presses open the page of the MIDI track.
+
+| value | range | what it does |
+|---|---|---|
+| PHS | 0 to 127 | reads the waveform that many 128ths of a cycle ahead: 32 is a quarter, 64 a half, 96 three quarters |
+| SMT | OFF, 1 to 127 | makes the LFO's value glide to where the waveform is; the glide doubles in length every 8 steps |
+
+PHS does not change the LFO's speed or TRIG mode. A trig restarts the LFO
+from the PHS point, so two LFOs at the same SPD and MULT stay PHS apart: a
+SIN on LFO 1 and a SIN on LFO 2 with PHS 32 trace a circle between two
+parameters.
+
+SMT rounds the edges of a waveform. A SQR with SMT at 56 glides for about a
+twentieth of a second at each change, at 64 for about a tenth, at 88 for
+about a second. A RND with SMT becomes a wandering line. A low SMT takes the
+click out of a jump on VOL or a filter.
+
+The glide is a length of time: it stays the same when the tempo changes,
+while the LFO itself speeds up or slows down. The same SMT gives the same
+glide on an audio track and on a MIDI track.
+
+## Notes
+
+- PHS and SMT are saved with the project for each Part, like the LFO page's
+  own values.
+- A MIDI track's LFO moves 96 times a quarter note, so it cannot glide for
+  less than one of those moves. At 120 BPM, SMT up to 31 does nothing on a
+  MIDI track; at 60 BPM up to 39.
+- They take no parameter locks. While you hold a scene, or a trig in GRID
+  RECORDING, the page closes and the LFO page's knobs take the lock.
+- PART RELOAD and copying a Part or a bank do not carry PHS and SMT. Part
+  Clear sets them to 0 and OFF.
+- Values turned since the bank was last saved are lost if the power is cut.

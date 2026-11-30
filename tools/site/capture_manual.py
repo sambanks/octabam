@@ -251,6 +251,14 @@ def capture_seq(p,r):
     p.press('midi',settle=300)
 
 
+def capture_lfo_phase_smooth(p,r):
+    p.press('pg_lfo',settle=400)
+    p.press('pg_lfo',settle=400)  # LFO again on its page: PAGES opens the PHS / SMT page
+    enc(p,0,32);enc(p,1,64);enc(p,4,40);p.run(400)
+    shot(p,'lfo-phase-smooth','page','PHS and SMT of the track\'s three LFOs: LFO pressed again on the LFO page.',r)
+    p.press('pg_lfo',settle=400)
+
+
 def capture_features(p,r):
     capture_seq(p,r)
     p.chord('func','recab');enc(p,3,12);close(p)
@@ -558,7 +566,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','morph','free-loop','vibrato','resonator','void','drummer'])
+    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','morph','free-loop','vibrato','resonator','void','drummer','lfo-phase-smooth'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -588,6 +596,7 @@ def main():
         elif group=='morph':jobs=[('morph',capture_morph,[])]
         elif group=='free-loop':jobs=[('free-loop',capture_free_loop,[])]
         elif group=='drummer':jobs=[('drummer',capture_drummer,[])]
+        elif group=='lfo-phase-smooth':jobs=[('lfo-phase-smooth',capture_lfo_phase_smooth,[])]
         elif group=='machines':jobs=[('analog-bassdrum',capture_analog,[]),('octatrick',capture_synth,[]),('blackpyramids-303',capture_blackpyramids,[]),('octa303',capture_octa303,[]),('cxosc',capture_cxosc,[])]
         elif group=='devilish':jobs=[('devilish',capture_fx,[(2,'fx2','DEVILISH')])]
         elif group=='vibrato':jobs=[('vibrato',capture_fx,[(2,'fx1','VIBRATO')])]

@@ -1,0 +1,99 @@
+| LFO PHASE SMOOTH: what page.c needs in assembly -- its page's input layer,
+| STORE's calls in the C convention, and the buffers.
+        .include "remix.inc"
+        .text
+        .globl  lp_layer, lp_parts, lp_fbuf, lp_path, lp_path2
+        .globl  lp_file_path, lp_file_open, lp_file_read, lp_file_write, lp_file_close
+        .globl  lp_file_crc, lp_file_refuse, lp_st_answer, lp_st_partclear
+        .globl  lpm_page_shown, lpm_page_open, lpm_page_close, lpm_page_tick
+
+| PAGES takes one prefix a key: the LFO key in MIDI mode is `lpm`, the same
+| page (page.c opens it for the mode the unit is in; lp_page_tick is the tick).
+        .set    lpm_page_shown, lp_page_shown
+        .set    lpm_page_open, lp_page_open
+        .set    lpm_page_close, lp_page_close
+lpm_page_tick:
+        rts
+
+| The page's input layer, as the stock ones: {0, keys, encoders, 0, 0, -1,
+| -1}. No key of its own; encoder records, 22 B: {index, 0, handler, 16 B}.
+        .balign 4
+lp_layer:
+        .long   0, lp_keys, lp_encs, 0, 0, -1, -1
+lp_keys:
+        .byte   0xff, 0
+        .long   0, 0, 0, 0, 0
+        .word   0, 0
+lp_encs:
+        .irp    k, 0, 1, 2, 3, 4, 5
+        .byte   \k, 0
+        .long   lp_page_enc, 0, 0, 0, 0
+        .endr
+        .byte   0xff, 0
+        .long   0, 0, 0, 0, 0
+
+| ---- STORE's file calls in the C convention (modules/store/store.s: a0, a1,
+| d0 in, d0 out, a2 = the context; each clobbers d0, d1, a0, a1), as CHORDS'.
+lp_file_path:                           | (format, out)
+        movea.l 4(%sp),%a0
+        movea.l 8(%sp),%a1
+        moveq   #0,%d0
+        jmp     store_path
+lp_file_open:                           | (path, mode) -> d0 < 0 failed
+        move.l  %a2,-(%sp)
+        movea.l 8(%sp),%a0
+        movea.l 12(%sp),%a1
+        lea     lp_ctx,%a2
+        jsr     store_fopen
+        movea.l (%sp)+,%a2
+        rts
+lp_file_read:                           | (buffer, length) -> 1 done
+        move.l  %a2,-(%sp)
+        movea.l 8(%sp),%a0
+        move.l  12(%sp),%d0
+        lea     lp_ctx,%a2
+        jsr     store_fread
+        movea.l (%sp)+,%a2
+        rts
+lp_file_write:
+        move.l  %a2,-(%sp)
+        movea.l 8(%sp),%a0
+        move.l  12(%sp),%d0
+        lea     lp_ctx,%a2
+        jsr     store_fwrite
+        movea.l (%sp)+,%a2
+        rts
+lp_file_close:
+        move.l  %a2,-(%sp)
+        lea     lp_ctx,%a2
+        jsr     store_fclose
+        movea.l (%sp)+,%a2
+        rts
+lp_file_crc:                            | (data, length) -> the CRC-32
+        movea.l 4(%sp),%a0
+        move.l  8(%sp),%d0
+        moveq   #0,%d1
+        jmp     store_crc32
+lp_file_refuse:
+        moveq   #LP_CLIENT,%d0
+        moveq   #0,%d1
+        jmp     store_refuse
+lp_st_answer:                           | d0 = IGNORE / OVERWRITE / BACKUP
+        move.l  %d0,-(%sp)
+        jsr     lp_answer
+        addq.l  #4,%sp
+        rts
+lp_st_partclear:                        | d0 = the Part
+        move.l  %d0,-(%sp)
+        jsr     lp_part_clear
+        addq.l  #4,%sp
+        rts
+
+| The buffers, in the image (zero at boot, unlike .bss: TRAPS trap-dram-bss).
+| lp_ctx: the stock file object and its 4 KB buffer (STORE's context).
+        .balign 4
+lp_ctx:         .space  4120
+lp_path:        .space  260
+lp_path2:       .space  260
+lp_parts:       .space  6144            | page.c's FILE_B: 64 Parts of 96 bytes
+lp_fbuf:        .space  6144

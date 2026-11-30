@@ -60,6 +60,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`kyoti-mute-jump`](kyoti-mute-jump/README.md) | stock effects with MUTE_MODES and DIRECT_JUMP_KYOTI together. |
 | [`kyoti-mute-sidechain`](kyoti-mute-sidechain/README.md) | stock effects with MUTE_MODES and SIDECHAIN_COMPRESSOR together: a muted KEY track keeps feeding the compressor (SC_KEY). |
 | [`lazy-chop`](lazy-chop/README.md) | stock effects with LAZY CHOP (tap TRIG 1..16 to slice a take) and BUFFER SAVER. |
+| [`lfo-phase-smooth`](lfo-phase-smooth/README.md) | stock effects with LFO PHASE SMOOTH, LFO WAVES, STORE and PAGES: a phase offset and a smoothing per LFO, on a page after the LFO page. |
 | [`lfo-waves`](lfo-waves/README.md) | stock effects with LFO WAVES: LFO WAVE gains SIN, SRND and one-sided up and down TRI, SIN, SAW, SQR and RND. |
 | [`lock-edit`](lock-edit/README.md) | stock effects with LOCK EDIT ([TRIG]+[BANK] in grid recording opens the audio editor on the step's sample and slice). |
 | [`lofi-amf-fix`](lofi-amf-fix/README.md) | Reference minimal build: the LO-FI AMF mpysu->mpyuu fix, alone. |

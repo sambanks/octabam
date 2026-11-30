@@ -1,0 +1,91 @@
+# `lfo-phase-smooth` — LFO PHASE SMOOTH
+
+A phase offset and a smoothing for each LFO of the audio and the MIDI
+tracks, on a page after the LFO page, kept for each Part.
+
+## What it does
+
+- **PHS**, 0 to 127: the LFO's waveform is read PHS / 128 of a cycle ahead.
+  A trig restarts an LFO from that point, and two LFOs at one rate stay
+  that far apart. The LFO's rate and TRIG mode are unchanged.
+- **SMT**, OFF then 1 to 127: the LFO's value glides to where its waveform
+  is instead of jumping there. The glide doubles in length every 8 steps,
+  from 0.4 ms at 1 to 21 s at 127; at 56 a jump takes about 46 ms to cover
+  two thirds of its way, at 64 about 93 ms. The time does not follow the
+  tempo, and is the same on an audio and on a MIDI track.
+
+## How to use it
+
+On a track press LFO, then LFO again: the six knobs of the LFO page give way
+to PHS1, PHS2, PHS3 over SMT1, SMT2, SMT3, one column an LFO. Encoders A to
+C turn PHS, D to F turn SMT. LFO once more is the LFO page again; a double
+press is LFO SETUP as before. In MIDI mode the same press gives the MIDI
+track's page.
+
+The values belong to the Part, as the LFO page's do: each Part of each bank
+has its own for every audio and MIDI track. They are saved with the project
+in `lfophs.work`, and `lfophs.strd` at SAVE PROJECT.
+
+## How it works
+
+**The engines.** Two detours in each LFO engine: at the waveform handler's
+call, and where the engine reads the LFO's value before DEP scales it. They
+are `0x4000d01e` and `0x4000d054` in the audio engine, which is inline in
+the frame builder, and `0x40003f5a` and `0x40003fa6` in the MIDI engine.
+Each reads one byte per LFO from the unit's tables, indexed by the engine's
+LFO number. A byte of 0 runs stock's displaced instructions. The audio
+hooks together add 288 instructions a frame with every value at 0.
+
+For PHS the handler is shown the moved phase and the engine's own phase is
+put back after the call. The handler's restart flag is made as stock makes
+it, but for the moved phase, so RND still draws 16 values a cycle and EXP
+restarts where the moved phase comes round.
+
+For SMT the engine is given a held value that moves towards the LFO's by
+2^-(n / 8) of what is left each pass. With SMT at OFF the held value is
+kept at the LFO's, so a smoothing turned on starts from where the LFO is.
+
+The audio engine passes 2,756 times a second and its n is SMT. The MIDI
+engine passes 96 times a quarter note, 192 times a second at 120 BPM, so
+its n is SMT less 8 × log2 of the two rates at the tempo played (31 at 120
+BPM): the same SMT takes the same time, within a tenth. A glide shorter
+than one pass of the MIDI engine cannot be made: on a MIDI track at 120 BPM
+SMT up to 31 does nothing, up to 39 at 60 BPM and up to 20 at 300.
+
+**The page** is a [PAGES](../pages/README.md) client on the LFO key, in
+audio and in MIDI mode. Its window covers the LFO page's six cells and
+nothing else: tempo, track, pattern and the bar under them stay stock's.
+It closes when the screen leaves the LFO page, when the mode changes, and
+under a dialog or a SETUP window.
+
+**The values** live in one table, 96 bytes a Part (24 PHS then 24 SMT for
+the audio tracks, the same again for the MIDI tracks; 3 × track + LFO) for
+the 64 Parts of the project. The display loop's tick copies each track's
+six bytes from the Part the track plays into its engine's tables, so a Part
+change is heard within a screen refresh. `lfophs.work` is the table behind
+a header (`LFPS`, version 1, length, CRC-32), written through
+[STORE](../store/README.md) when a value has moved. A file that does not
+read is listed by STORE's prompt and never written over.
+
+`unit.s` is the engines' side, `page.c` the page and the file, `hooks.s`
+the page's input layer and STORE's calls; `generate.py` builds
+`lfo_phase_smooth_unit.s` from the three.
+
+The unit takes 20,792 bytes of DRAM: 16,928 are the table, the copy the
+file is written from, two paths and STORE's file context.
+
+## Limits
+
+- **No locks.** PHS and SMT take no step lock and no scene lock. While a
+  scene is held, or a trig in GRID RECORDING, the page closes and the turn
+  is the LFO page's own lock.
+- **Part operations.** PART RELOAD, a Part copy and a bank copy leave PHS
+  and SMT as they were. Part Clear puts the Part's at 0.
+- **Power.** Values turned since the last save of the bank are not in
+  battery-backed memory: they are lost with the power.
+- **Without the module.** A project opened on an image without it plays
+  with no offset and no smoothing; `lfophs.work` stays on the card
+  untouched.
+- **Guard.** No setting of the two values stops an LFO engine or reaches
+  outside the LFO's own value: PHS only moves where a waveform is read,
+  and SMT's output always lies between its last output and the LFO's value.

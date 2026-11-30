@@ -14,9 +14,14 @@ clobbered). Registration is build-time: the cycle is direct calls, no table.
 
 Measured so far: SRC in MIDI mode (README "Measured": mode 1 = a single
 press again, mode 3 = the double press, NOTE SETUP) and in audio mode (mode 1
-leaves the track's PLAYBACK page as it was, mode 3 opens SRC SETUP). The opener 0x400322f0
-is every page key's (code, mode); the other keys and audio mode are declared
-when a client needs them and a gate has measured them.
+leaves the track's PLAYBACK page as it was, mode 3 opens SRC SETUP), and LFO
+in both modes (mode 1 leaves the LFO page as it was, mode 3 opens LFO SETUP;
+verify_lfo_phase_smooth). The opener 0x400322f0 is every page key's (code,
+mode); the other keys are declared when a client needs them and a gate has
+measured them.
+
+A prefix registers once: a client with the same page on a key in both modes
+registers a second prefix for the second mode (LFO PHASE SMOOTH's lp and lpm).
 """
 import re
 import runpy
@@ -27,10 +32,12 @@ from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Evidence,
 H = bytes.fromhex
 
 # The page keys PAGES may own: (mode, key) -> the key code at the opener.
-KEYS = {('midi', 'src'): 0x22, ('audio', 'src'): 0x22}
+KEYS = {('midi', 'src'): 0x22, ('audio', 'src'): 0x22, ('audio', 'lfo'): 0x24, ('midi', 'lfo'): 0x24}
 CLIENTS = {
     ('midi', 'src'): (('CHORDS FACTORY', 'ch'),),
     ('audio', 'src'): (('DRUMMER', 'dr'),),
+    ('audio', 'lfo'): (('LFO PHASE SMOOTH', 'lp'),),
+    ('midi', 'lfo'): (('LFO PHASE SMOOTH', 'lpm'),),      # a prefix registers once: the same page under a second one
 }
 
 # LOCKS: the pages whose parameters take step locks and scene locks (locks.c).

@@ -1,0 +1,322 @@
+/* LFO PHASE SMOOTH: the page and the file. unit.s is the engines' side: it
+ * reads a byte an LFO of PHS and of SMT, for the audio and the MIDI tracks.
+ *
+ * The page comes after LFO's (PAGES: LFO again on the LFO page, in audio or
+ * MIDI mode). A-C turn PHS of LFO 1-3, D-F their SMT, for the track and the
+ * Part the pages edit. The values live in lp_parts, 96 bytes a Part (24 PHS
+ * then 24 SMT for the audio tracks, the same for the MIDI tracks; 3 * track
+ * + LFO) for the 64 Parts of the project, and in lfophs.work (STORE).
+ * lp_page_tick, the display loop's, copies each track's three and three
+ * from the Part the track plays into the engines' tables. */
+#include <stdint.h>
+
+#define U8(a)  (*(volatile uint8_t *)(uintptr_t)(a))
+#define U16(a) (*(volatile uint16_t *)(uintptr_t)(a))
+#define U32(a) (*(volatile uint32_t *)(uintptr_t)(a))
+#define FN(addr, ...) ((uint32_t (*)(__VA_ARGS__))(uintptr_t)(addr))
+/* DRAM .bss is as the boot left it (TRAPS trap-dram-bss): state read before
+ * the unit first writes it lives in .data. */
+#define DATA __attribute__((section(".data")))
+
+enum {
+    CUR_TRACK = 0x100b14ccu,    /* byte: the track the pages edit */
+    CUR_PART  = 0x100b14cfu,    /* byte: the Part the pages edit */
+    CUR_BANK  = 0x80000002u,    /* byte: the current bank */
+    PLAY_BANK = 0x8000182au,    /* + track: the bank the audio engine plays the track from; + 8: its Part */
+    MPLAY_BANK = 0x8000666eu,   /* the same of the MIDI engine and its tracks */
+    TEMPO24   = 0x8000181cu,    /* long: the tempo played, BPM x 24 (720..7200) */
+    APPLIED   = 0x80001828u,    /* bank, Part: the engine's, for a track with none of its own yet */
+    LFO_VALUE = 0x800010f0u,    /* + 28 * (3 * track + LFO): the LFO's value, before DEP */
+    MIDI_MODE = 0x80000012u,    /* long: nonzero in MIDI mode */
+    PAGE      = 0x460d1684u,    /* long: the page shown, 1 = LFO */
+    SETUP     = 0x400bcd14u,    /* -> the setup window's record, +8 nonzero while open */
+    DIALOG_OPEN = 0x460e5cd0u,  /* long: nonzero while a stock dialog owns the keys */
+    TRIGS_HELD = 0x460d174au,   /* word: the trig keys held in GRID RECORDING */
+    SCENE_HELD = 0x460d169cu,   /* long: 0 none, 1 scene A, else B */
+    SCRDIRTY  = 0x46c7c72cu,    /* long 1: the screen is drawn again */
+    WCREATE   = 0x4005829cu,    /* (w, h, dx, dy, class, closed) -> handle, centred + (dx, dy) */
+    WDESTROY  = 0x40055db4u,    /* (&handle) */
+    LPUSH     = 0x40031494u,    /* (layer) */
+    LPOP      = 0x4003146cu,
+    CLEAR     = 0x40035624u,    /* (surface) */
+    TEXT      = 0x40012bd8u,    /* (font, surface, x, y, limit, text); y = the bottom row, from the bottom */
+    TWIDTH    = 0x40012f30u,    /* (font, limit, text) -> pixels */
+    FILL      = 0x40012254u,    /* (surface, x1, y1, x2, y2, mode): 1 set, 0 clear, -1 toggle */
+    FONT      = 0x400ba876u,    /* the small UI font: labels */
+    FONT5     = 0x400ba84eu,    /* the values */
+    F_COPY    = 0x40016388u,    /* (dst, src, 0) -> < 0 error */
+};
+/* The window lies over the LFO page's six knobs and nothing else: the left
+ * of the screen (tempo, track, pattern) and the bar under it stay stock's.
+ * Class 6 gives way to every stock popup. A window's place, text and fills
+ * all count y from the bottom row: PAGE_DY lifts the window from the
+ * screen's middle to its top. */
+enum { PAGE_W = 60, PAGE_H = 57, PAGE_DX = 25, PAGE_DY = 4, PAGE_CLASS = 6, CELL_W = 20, CELL_H = 28 };
+enum { TRACKS = 8, LFOS = 24, KIND_B = 2 * LFOS, PART_B = 2 * KIND_B, PARTS = 64, FILE_B = PARTS * PART_B, TOP = 127 };
+
+extern uint8_t lp_phase[LFOS], lp_smooth[LFOS];         /* unit.s: what the audio engine reads */
+extern uint8_t lp_mphase[LFOS], lp_msmooth[LFOS];       /* and the MIDI engine */
+extern int32_t lp_held[LFOS];                           /* unit.s: the audio smoothings' held values */
+extern uint8_t lp_parts[FILE_B], lp_fbuf[FILE_B];       /* hooks.s, in the image: zero at boot */
+_Static_assert(FILE_B == 6144, "hooks.s reserves 6144 bytes for lp_parts and for lp_fbuf");
+extern char    lp_path[260], lp_path2[260];
+extern const uint8_t lp_layer[];
+
+DATA uint32_t lp_win;                   /* the window, 0 closed */
+DATA uint8_t  lp_pushed;
+DATA uint8_t  lp_win_t, lp_win_c;       /* the track and the Part (bank * 4 + Part) the page shows */
+DATA uint8_t  lp_win_m;                 /* 1: the MIDI tracks' page */
+DATA uint8_t  lp_dirty, lp_nowrite, lp_backup;
+char lp_text[8];
+
+/* The Part the pages edit. */
+static unsigned ui_context(void) {
+    return (U8(CUR_BANK) & 15u) * 4u + (U8(CUR_PART) & 3u);
+}
+
+/* ---- the engines' tables ---- */
+
+/* The MIDI engine passes 96 times a quarter note and the audio engine
+ * 44100 / 16 times a second: 41343.75 / (BPM x 24) audio passes to a MIDI
+ * one. A smoothing takes 2^(n / 8) passes, so the MIDI engine's n for the
+ * same time is SMT less 8 * log2 of that ratio, to the nearest: the count
+ * of eighths of a doubling that bring the tempo to 41343.75 / 2^(1/16).
+ * In sixteenths of a unit, so 47 steps lose under a twentieth of one. */
+unsigned lp_midi_shift(uint32_t tempo24) {
+    unsigned n = 0;
+    if (tempo24 < 720 || tempo24 > 7200) tempo24 = 2880;
+    tempo24 <<= 4;
+    while (tempo24 < 633456 && n < 64) {
+        tempo24 = tempo24 * 4467u >> 12;        /* x 2^(1/8) */
+        n++;
+    }
+    return n;
+}
+
+static void follow(void) {
+    unsigned shift = lp_midi_shift(U32(TEMPO24));
+    for (unsigned m = 0; m < 2; m++)
+        for (unsigned t = 0; t < TRACKS; t++) {
+            uint32_t plays = m ? MPLAY_BANK : PLAY_BANK;
+            unsigned b = U8(plays + t), p = U8(plays + 8 + t);
+            if (b > 15 || p > 3) { b = U8(APPLIED); p = U8(APPLIED + 1); }
+            if (b > 15 || p > 3) continue;
+            const uint8_t *v = lp_parts + (b * 4 + p) * PART_B + m * KIND_B + 3 * t;
+            for (unsigned i = 3 * t; i < 3 * t + 3; i++, v++) {
+                unsigned smt = v[LFOS];
+                if (m) {
+                    /* under a pass of the MIDI engine there is nothing to smooth */
+                    lp_mphase[i] = v[0];
+                    lp_msmooth[i] = (uint8_t)(smt > shift ? smt - shift : 0);
+                } else {
+                    /* with no smoothing the held value is the LFO's, where one then starts */
+                    if (!smt) lp_held[i] = (int32_t)U32(LFO_VALUE + 28 * i);
+                    lp_phase[i] = v[0];
+                    lp_smooth[i] = (uint8_t)smt;
+                }
+            }
+        }
+}
+
+/* ---- the page ---- */
+
+static void text(uint32_t font, uint32_t s, int cx, int y, const char *t) {
+    int w = (int)FN(TWIDTH, uint32_t, int, const char *)(font, -1, t);
+    FN(TEXT, uint32_t, uint32_t, int, int, int, const char *)(font, s, cx - w / 2, y, -1, t);
+}
+
+static void fill(uint32_t s, int x1, int y1, int x2, int y2, int mode) {
+    FN(FILL, uint32_t, int, int, int, int, int)(s, x1, y1, x2, y2, mode);
+}
+
+static char *put_u(char *p, unsigned v) {
+    char d[4];
+    unsigned n = 0;
+    do { d[n++] = (char)('0' + v % 10); v /= 10; } while (v);
+    while (n) *p++ = d[--n];
+    return p;
+}
+
+static void page_draw(void) {
+    if (!lp_win) return;
+    uint32_t s = lp_win + 36;
+    const uint8_t *v = lp_parts + lp_win_c * PART_B + lp_win_m * KIND_B + 3 * lp_win_t;
+    FN(CLEAR, uint32_t)(s);
+    fill(s, 0, 0, PAGE_W - 1, PAGE_H - 1, 0);
+    /* two rows of three where the LFO page has SPD over DEP: PHS 1-3 over
+     * SMT 1-3, each label on its knob's label and each value on its knob */
+    for (unsigned k = 0; k < 6; k++) {
+        int cx = CELL_W / 2 - 1 + CELL_W * (int)(k % 3), y = k < 3 ? CELL_H + 9 : 9;
+        unsigned value = v[k < 3 ? k : LFOS + k - 3];
+        char *p = lp_text;
+        *p++ = k < 3 ? 'P' : 'S'; *p++ = k < 3 ? 'H' : 'M'; *p++ = k < 3 ? 'S' : 'T';
+        *p++ = (char)('1' + k % 3); *p = 0;
+        text(FONT, s, cx, y + 12, lp_text);
+        if (k >= 3 && !value) text(FONT5, s, cx, y, "OFF");
+        else { *put_u(lp_text, value) = 0; text(FONT5, s, cx, y, lp_text); }
+    }
+    /* the page's frame and dotted rules, pixel for pixel stock's */
+    for (int x = CELL_W - 1; x < PAGE_W - 1; x += CELL_W)
+        for (int y = 2; y < PAGE_H; y += 2) fill(s, x, y, x, y, 1);
+    for (int x = 1; x < PAGE_W - 1; x += 2) fill(s, x, CELL_H, x, CELL_H, 1);
+    fill(s, PAGE_W - 1, 0, PAGE_W - 1, PAGE_H - 1, 1);
+    fill(s, 0, PAGE_H - 1, PAGE_W - 1, PAGE_H - 1, 1);
+    U32(SCRDIRTY) = 1;
+}
+
+void lp_win_closed(void) {
+    lp_win = 0;
+    if (lp_pushed) {
+        lp_pushed = 0;
+        FN(LPOP, const void *)(lp_layer);
+    }
+}
+
+/* PAGES' calls. */
+unsigned lp_page_shown(void) {
+    return lp_win != 0;
+}
+
+void lp_page_close(void) {
+    if (lp_win) FN(WDESTROY, uint32_t *)(&lp_win);
+    lp_win_closed();
+}
+
+void lp_page_open(void) {
+    if (lp_win) return;
+    lp_win_t = U8(CUR_TRACK) & 7;
+    lp_win_c = (uint8_t)ui_context();
+    lp_win_m = U32(MIDI_MODE) != 0;
+    lp_win = FN(WCREATE, int, int, int, int, int, void (*)(void))(PAGE_W, PAGE_H, PAGE_DX, PAGE_DY, PAGE_CLASS, lp_win_closed);
+    if (!lp_win) return;
+    FN(LPUSH, const void *)(lp_layer);
+    lp_pushed = 1;
+    page_draw();
+}
+
+/* A held trig or scene puts stock's lock layer over the page's: a turn then
+ * locks the LFO page's knob under the window. PHS and SMT take no lock, so
+ * the page gives way and the lock is made in sight. */
+void lp_page_tick(void) {
+    follow();
+    if (!lp_win) return;
+    if (U32(PAGE) != 1 || (U32(MIDI_MODE) != 0) != lp_win_m || U32(DIALOG_OPEN) || U32(U32(SETUP) + 8) || U16(TRIGS_HELD) || U32(SCENE_HELD)) {
+        lp_page_close();
+        return;
+    }
+    unsigned t = U8(CUR_TRACK) & 7, c = ui_context();
+    if (t != lp_win_t || c != lp_win_c) {
+        lp_win_t = (uint8_t)t;
+        lp_win_c = (uint8_t)c;
+        page_draw();
+    }
+}
+
+/* An encoder turned: A-C PHS 1-3, D-F SMT 1-3, of the page's track. */
+void lp_page_enc(unsigned index, int delta) {
+    if (!lp_win) { lp_win_closed(); return; }
+    if (index > 5) return;
+    uint8_t *v = lp_parts + lp_win_c * PART_B + lp_win_m * KIND_B + 3 * lp_win_t + (index < 3 ? index : LFOS + index - 3);
+    int n = *v + delta;
+    n = n < 0 ? 0 : n > TOP ? TOP : n;
+    if (n != *v) {
+        *v = (uint8_t)n;
+        lp_dirty = 1;
+    }
+    page_draw();
+}
+
+/* ---- lfophs.work, through STORE (docs/specs/STORE.md) ----
+ * 'LFPS', version 1, payload length FILE_B, CRC-32; then lp_parts. Written
+ * at the bank writer and before the project store when a value changed;
+ * lfophs.strd is its copy at the project store, copied back at a reload. */
+
+enum { MAGIC = 0x4c465053u, VERSION = 1u };
+static const char WORK[] = "%s/lfophs.work", STRD[] = "%s/lfophs.strd", BAK[] = "%s/lfophs.bak";
+
+int32_t  lp_file_path(const char *format, char *out);
+int32_t  lp_file_open(const char *path, const char *mode);
+int32_t  lp_file_read(void *buffer, uint32_t length);
+int32_t  lp_file_write(const void *buffer, uint32_t length);
+void     lp_file_close(void);
+uint32_t lp_file_crc(const void *buffer, uint32_t length);
+void     lp_file_refuse(void);
+
+static int32_t file_copy(const char *to, const char *from) {
+    lp_file_path(to, lp_path);
+    lp_file_path(from, lp_path2);
+    return (int32_t)FN(F_COPY, const char *, const char *, uint32_t)(lp_path, lp_path2, 0);
+}
+
+/* Every Part without a phase offset or a smoothing: stock's LFOs. */
+static void fresh(void) {
+    for (unsigned i = 0; i < FILE_B; i++) lp_parts[i] = 0;
+    lp_nowrite = 0;
+    lp_backup = 0;
+    lp_dirty = 0;
+}
+
+/* The file is a copy taken at once: the page may turn a value while the
+ * card is written, and the CRC is the copy's. */
+static void save(void) {
+    if (lp_nowrite || !lp_dirty) return;
+    lp_dirty = 0;
+    for (unsigned i = 0; i < FILE_B; i++) lp_fbuf[i] = lp_parts[i];
+    if (lp_backup) {
+        lp_backup = 0;
+        file_copy(BAK, WORK);
+    }
+    uint32_t head[4] = {MAGIC, VERSION, FILE_B, lp_file_crc(lp_fbuf, FILE_B)};
+    lp_file_path(WORK, lp_path);
+    int32_t ok = lp_file_open(lp_path, "w") >= 0;
+    if (ok) {
+        ok = lp_file_write(head, sizeof head) == 1 && lp_file_write(lp_fbuf, FILE_B) == 1;
+        lp_file_close();
+    }
+    if (!ok) lp_dirty = 1;
+}
+
+static void load(void) {
+    uint32_t head[4];
+    fresh();
+    lp_file_path(WORK, lp_path);
+    if (lp_file_open(lp_path, "r") < 0) return;
+    unsigned good = lp_file_read(head, sizeof head) == 1 && head[0] == MAGIC && head[1] == VERSION
+                 && head[2] == FILE_B && lp_file_read(lp_fbuf, FILE_B) == 1;
+    lp_file_close();
+    if (!good || lp_file_crc(lp_fbuf, FILE_B) != head[3]) {
+        lp_nowrite = 1;
+        lp_file_refuse();
+        return;
+    }
+    for (unsigned i = 0; i < FILE_B; i++) lp_parts[i] = lp_fbuf[i] & TOP;
+}
+
+void lp_st_loadall_post(void)  { load(); }
+void lp_st_loadmask_post(void) { load(); }
+void lp_st_newproj(void)       { fresh(); }
+void lp_st_bankw_post(void)    { save(); }
+void lp_st_pstore_pre(void)    { save(); }
+void lp_st_pstore_post(void) {
+    if (!lp_nowrite) file_copy(STRD, WORK);
+}
+/* A reload with nothing stored: no offsets, and lfophs.work written so at the next save. */
+void lp_st_preload_post(void) {
+    if (file_copy(WORK, STRD) >= 0) { load(); return; }
+    fresh();
+    lp_dirty = 1;
+}
+/* Part Clear (hooks.s hands the Part over): the current bank's Part as a new one. */
+void lp_part_clear(unsigned part) {
+    uint8_t *v = lp_parts + ((U8(CUR_BANK) & 15u) * 4u + (part & 3u)) * PART_B;
+    for (unsigned i = 0; i < PART_B; i++) v[i] = 0;
+    lp_dirty = 1;
+    page_draw();
+}
+/* STORE's prompt for a file it refused: 0 keep it, 1 replace it, 2 back it up first. */
+void lp_answer(unsigned answer) {
+    if (!answer) return;
+    if (answer == 2) lp_backup = 1;
+    lp_nowrite = 0;
+    lp_dirty = 1;
+}

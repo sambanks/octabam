@@ -1305,6 +1305,24 @@ UART stream decoded by `tools/panel/panel_link.py`, not against the
 plane. `verify_screen` does this with the boot popup and MIXER up,
 on an empty card.
 
+
+<a id="trap-window-dy"></a>
+### A window's `dy` lifts it: the flush counts a window's rows from the bottom
+
+**`0x4005829c(w, h, dx, dy, class, closed)` PUTS THE WINDOW'S BOTTOM ROW
+`(64 - h) / 2 + dy` ROWS ABOVE THE SCREEN'S, AND `tools/emu/lcd_view.py`
+DRAWS IT THAT MANY ROWS BELOW THE TOP.** LFO PHASE SMOOTH's page, 57 rows
+high, was given `dy = -3` to sit at the top of the screen;
+`tools/emu/live_shots.py` showed it there and the manual's capture, which
+decodes the panel's serial stream, showed it 7 rows low, over the bar at
+the bottom. A window centred up and down (`dy = 0`, every earlier client's)
+reads the same both ways, so the viewer had always agreed. Text and fills
+inside a window count from its bottom row as well. Fix: `dy = +4`. Read a
+window's place from the decoded panel stream (`--serial-out`,
+`tools/panel/panel_link.py`; `tools/site/capture_manual.py`), never from
+`live_shots`. **Gate:** `verify_lfo_phase_smooth` compares the page with
+stock's LFO page on the panel stream, pixel by pixel.
+
 <a id="trap-icon-bit31"></a>
 ### Stock icon blit: bit 31 is the bottom row
 

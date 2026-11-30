@@ -1122,5 +1122,14 @@
       "source": "emulator panel UART",
       "firmware_sha256": "f8f5a4d726a186ca3e6d77a72bd81223697bb8aca3c5052759be43789dcc2c7f"
     }
+  },
+  "lfo-phase-smooth": {
+    "page": {
+      "image": "lfo-phase-smooth/page.png",
+      "caption": "PHS and SMT of the track's three LFOs: LFO pressed again on the LFO page.",
+      "remix": "lfo-phase-smooth",
+      "source": "emulator panel UART",
+      "firmware_sha256": "c5546b608ef688bd661ec4058b8e948f28ebebb46ed2ee651b95de67c8e34eb3"
+    }
   }
 }
