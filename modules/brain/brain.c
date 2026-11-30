@@ -2008,9 +2008,9 @@ struct piece { u16 off, len, rstride; u8 stride, rep; };
 static const struct piece pc_fx[]   = { { 0x000, 1, 0, 1, 1 }, { 0x008, 1, 0, 1, 1 },	/* the FX1 and FX2 ids */
 					{ 0x126, 12, 0, 24, 1 }, { 0x2fe, 12, 0, 30, 1 } };	/* FX1+FX2 page 1 and 2 */
 static const struct piece pc_lfo[]  = { { 0x11a, 6, 0, 24, 1 }, { 0x2f2, 6, 0, 30, 1 }, { 0x30a, 6, 0, 30, 1 } };
-/* the SRC pages of the machines that read no sample: the THRU, NEIGHBOR and PICKUP pages (types 2-4 of
- * the five a track keeps, 6 bytes each) */
-static const struct piece pc_src[]  = { { 0x02a + 12, 18, 0, 30, 1 }, { 0x1da + 12, 18, 0, 30, 1 } };
+/* a track's SRC pages of all five machine types (STATIC, FLEX, THRU, NEIGHBOR, PICKUP; 6 bytes each, two pages) */
+static const struct piece pc_src[]  = { { 0x02a, 30, 0, 30, 1 }, { 0x1da, 30, 0, 30, 1 } };
+static const struct piece pc_amp[]  = { { 0x120, 6, 0, 24, 1 }, { 0x2f8, 6, 0, 30, 1 } };	/* the AMP pages 1 and 2 */
 static const struct piece pc_midi[] = { { 0x3e2, 32, 0, 32, 1 }, { 0x4e2, 36, 0, 36, 1 } };	/* a MIDI track's two pages */
 static const struct piece pc_scn[]  = { { 0x662, 32, 256, 32, 16 } };				/* a track's lock in each of 16 scenes */
 static const struct piece pc_mach[] = { { 0x022, 1, 0, 1, 1 } };
@@ -2020,13 +2020,12 @@ static const struct piece px_lfo[]  = { { 0x1702, 304, 0, 0, 1 } };				/* the LF
 
 struct sec { const struct piece *pc, *ex; u8 n, nex; };
 #define SECP(a, x, b) { a, x, sizeof a / sizeof *a, b }
-enum { SEC_FX, SEC_LFO, SEC_SRC, SEC_MIDI, SEC_SCN, SEC_MACH, SEC_N };
+enum { SEC_FX, SEC_LFO, SEC_SRC, SEC_AMP, SEC_MIDI, SEC_SCN, SEC_MACH, SEC_N };
 static const struct sec sec[SEC_N] = {
-	SECP(pc_fx, 0, 0), SECP(pc_lfo, px_lfo, 1), SECP(pc_src, 0, 0), SECP(pc_midi, 0, 0), SECP(pc_scn, px_scn, 1),
+	SECP(pc_fx, 0, 0), SECP(pc_lfo, px_lfo, 1), SECP(pc_src, 0, 0), SECP(pc_amp, 0, 0), SECP(pc_midi, 0, 0), SECP(pc_scn, px_scn, 1),
 	SECP(pc_mach, 0, 0),
 };
-/* what a PART template takes and applies is what means the same in any project: no sample slots,
- * no AMP page and no Flex or Static SRC page (they are shaped around a sample), no levels */
+/* what a PART template takes and applies: no sample slots, no levels */
 #define SEC_ALL     ((1u << SEC_N) - 1)
 #define SEC_DEFAULT SEC_ALL
 
@@ -2358,7 +2357,8 @@ static void (*const page_fn[6])(u32) = { brain_menu_save, brain_menu_clear, brai
 void brain_page_func(void)
 {
 	pop_sel = 0;
-	LISTPOP(MIDI_MODE ? 6 : 5, 0, &pop_sel, page_lbl, (void *)page_fn);
+	/* an audio track's FX page has the default rows only: effects have no templates */
+	LISTPOP(MIDI_MODE ? 6 : PAGE_KIND >= 3 ? 2 : 5, 0, &pop_sel, page_lbl, (void *)page_fn);
 }
 
 static char tpl_lbl[TPL_MAX][TPL_NAME + 1];
@@ -2452,7 +2452,7 @@ static int str_lt(const char *a, const char *b);
 static u32 tpl_prefix(u32 e, char *o)
 {
 	static const char *const st_abbr[ST_N] = { "AMP", "LFO", "MIDI", "STAT", "FLEX", "THRU", "NBR", "PICK",
-						   "PROJ", "PART" };
+						   "PROJ", "KIT" };
 	const char *a = "TPL";
 	if (e >= ST_BASE)
 		a = st_abbr[e - ST_BASE];
@@ -2508,7 +2508,7 @@ static void tpl_named(u32 confirmed)
 		return;
 	brain_post_template(0x80000 | save_t | (save_kind << 8));
 	static const char *const kname[8] = { "FX1 TRACK ", "FX2 TRACK ", "AMP TRACK ", "LFO TRACK ",
-					      "MIDI TRACK ", "SRC TRACK ", "PART", "PROJECT" };
+					      "MIDI TRACK ", "SRC TRACK ", "KIT", "PROJECT" };
 	int k = 0;
 	for (const char *c = kname[save_kind]; *c; c++)
 		line1[k++] = *c;
@@ -2584,41 +2584,6 @@ static void new_default(u32 e) { new_ask(e, 0x10000000 | (e << 8)); }
 
 static void tpl_new_midi(u32 unused) { (void)unused; new_default(ST_BASE + 2); }
 
-/* NEW EFFECT and NEW SRC ask which: a list of the image's effects, alphabetical, or the five machine types */
-static const char *pick_l[MAX_FX];
-static u8 pick_e[MAX_FX];
-static void (*pick_f[MAX_FX])(u32);
-static u32 pick_sel;
-static void pick_fx_cb(u32 unused)
-{
-	(void)unused;
-	new_default(pick_e[pick_sel]);
-}
-
-static void tpl_new_fx(u32 unused)
-{
-	(void)unused;
-	u32 n = 0;
-	for (u32 e = 0; e < brain_fx_n && e < MAX_FX; e++) {
-		if (!desc[e][0] && !desc[e][1])
-			continue;
-		u32 at = n++;
-		while (at && str_lt(brain_fx[e].name, pick_l[at - 1])) {
-			pick_l[at] = pick_l[at - 1];
-			pick_e[at] = pick_e[at - 1];
-			at--;
-		}
-		pick_l[at] = brain_fx[e].name;
-		pick_e[at] = (u8)e;
-	}
-	for (u32 i = 0; i < n; i++)
-		pick_f[i] = pick_fx_cb;
-	pick_sel = 0;
-	if (n)
-		LISTPOP(n, 0, &pick_sel, pick_l, (void *)pick_f);
-}
-
-
 void brain_tpl_save(u32 unused)
 {
 	(void)unused;
@@ -2643,7 +2608,7 @@ void brain_tpl_save(u32 unused)
 static u32 trow_ref_sel;			/* e << 8 | i of the template the popup is about */
 
 static const char *const st_name[ST_N] = { "AMP", "LFO", "MIDI TRACK", "SRC STATIC", "SRC FLEX",
-					   "SRC THRU", "SRC NEIGHBOR", "SRC PICKUP", "PROJECT", "PART" };
+					   "SRC THRU", "SRC NEIGHBOR", "SRC PICKUP", "PROJECT", "KIT" };
 
 static const char *ent_name(u32 e)
 {
@@ -2739,34 +2704,6 @@ static u8 ld_kind[LD_MAX], ld_t[LD_MAX];
 static void (*ld_f[LD_MAX])(u32);
 static u32 ld_n, ld_ref, ld_sel;
 
-/* LOAD of an effect template onto a slot that has another effect: the Part with that slot's id and
- * its twelve page values through the stock Part paste (as PART FX's LOAD) */
-static struct view swap_view;
-static void load_fx_swap(u32 t, u32 fx, u32 e, const u8 *p)
-{
-	if (!view_meta(&swap_view, e))
-		return;
-	for (u32 i = 0; i < swap_view.n; i++)
-		swap_view.cur[i] = swap_view.def[i];
-	u8 vals[NSLOT];
-	tpl_values(p, &swap_view, vals);
-	u32 part = CUR_PART & 3;
-	const u8 *src = DBPTR + WORKING + part * PART_LEN;
-	for (u32 i = 0; i < PART_LEN; i++)
-		part_buf[i] = src[i];
-	part_buf[(fx ? 8 : 0) + t] = brain_fx[e].fx_id;
-	for (u32 s = 0; s < 12 && s < swap_view.n; s++) {
-		u32 at = s < 6 ? 0x8ee9a + t * 24 + (fx ? 18 : 12) + s : (fx ? 0x8f084 : 0x8f07e) + t * 30 + s - 6;
-		u32 v = vals[s];
-		part_buf[at - WORKING] = (u8)(v < swap_view.lo[s] ? swap_view.lo[s] : v > swap_view.hi[s] ? swap_view.hi[s] : v);
-	}
-	PART_PASTE(part_buf, part);
-	trow_name(tname, p);
-	msg[0] = tname;
-	msg[1] = "APPLIED";
-	POPUP("APPLY TEMPLATE", 2, msg, 0, 0);
-}
-
 static void load_pick(u32 unused)
 {
 	(void)unused;
@@ -2776,26 +2713,17 @@ static void load_pick(u32 unused)
 	const u8 *p = card_nth(e, ld_ref & 0xff);
 	if (!p)
 		return;
-	if (kind <= V_FX2 && (DBPTR + (CUR_PART & 3) * PART_LEN)[0x8ed80 + (kind ? 8 : 0) + t] != brain_fx[e].fx_id) {
-		load_fx_swap(t, kind, e, p);
-		return;
-	}
 	if (view_fill(&tpl_view, kind, t))
 		load_onto(p);
 }
 
 static void ld_add(u32 kind, u32 t)
 {
-	static const char *const nm[] = { "FX1", "FX2" };
 	if (ld_n >= LD_MAX)
 		return;
 	char *o = ld_lab[ld_n];
 	u32 k = put_s(o, "T");
 	k += put_dec(o + k, t + 1, 0);
-	if (kind <= V_FX2) {
-		o[k++] = ' ';
-		k += put_s(o + k, nm[kind]);
-	}
 	o[k] = 0;
 	ld_l[ld_n] = o;
 	ld_f[ld_n] = load_pick;
@@ -2806,8 +2734,8 @@ static void ld_add(u32 kind, u32 t)
 /* APPLY TO... on a PART template: which section (WHOLE PART or one), then, for a section, which
  * track of the template (ALL TRACKS, or one) and, for one, onto which track of the current Part */
 #define AP_ROWS (SEC_N + 1)
-static const char *const ap_secl[AP_ROWS] = { "WHOLE PART", "FX", "LFO", "INPUT SRC", "MIDI TRACKS", "SCENES",
-					      "MACHINES" };
+static const char *const ap_secl[AP_ROWS] = { "WHOLE KIT", "FX", "LFO", "SRC", "AMP", "MIDI TRACKS",
+					      "SCENES", "MACHINES" };
 static const char *ap_l[9];
 static char ap_lab[9][18];
 static void (*ap_f[9])(u32);
@@ -2927,13 +2855,8 @@ static void trow_load(u32 unused)
 	ld_n = 0;
 	ld_ref = trow_ref_sel;
 	for (u32 t = 0; t < 8; t++) {
-		if (e < brain_fx_n) {			/* every slot whose chooser lists the effect */
-			for (u32 fx = 0; fx < 2; fx++)
-				if (find((const u8 *const *)(fx ? FX2_IDS : FX1_IDS), brain_fx[e].fx_id))
-					ld_add(V_FX1 + fx, t);
-		} else if (e == ST_BASE + 2) {
+		if (e == ST_BASE + 2)
 			ld_add(V_MIDI, t);
-		}
 	}
 	if (!ld_n) {
 		msg[0] = ent_name(e);
@@ -2957,7 +2880,7 @@ static u32 pairs_sig(const u8 *pay, u32 from, u32 plen)
 
 static int can_default(u32 e)
 {
-	return e < brain_fx_n || e == E_PROJECT || e == E_PART;
+	return e == E_PROJECT || e == E_PART;
 }
 
 static int tpl_is_default(u32 e, const u8 *rec)
@@ -2969,7 +2892,7 @@ static int tpl_is_default(u32 e, const u8 *rec)
 		return bl && part_def_have && part_def_sig == crc32(bl, PART_LEN);
 	}
 	u32 sg = pairs_sig(rec + REC_HDR + align4(rec[1]), 16, be32(rec + 8));
-	return e == E_PROJECT ? pset_have && pset_sig == sg : e < MAX_FX && def_have[e] && def_sig[e] == sg;
+	return pset_have && pset_sig == sg;
 }
 
 /* SET AS DEFAULT: the engine task writes the template's values as the target's stored
@@ -3368,18 +3291,17 @@ static void ted_sub_open(u32 sb)
 }
 
 /* A PART template's groups: what its sections hold, edited in the Part image ted_part */
-enum { PP_MACH, PP_FX, PP_LFO, PP_SRC, PP_MIDI, PP_SCN, PP_N };
-static const char *const pp_name[PP_N] = { "MACHINES", "FX", "LFO", "INPUT SRC", "MIDI TRACKS", "SCENES" };
+enum { PP_MACH, PP_FX, PP_LFO, PP_SRC, PP_AMP, PP_MIDI, PP_SCN, PP_N };
+static const char *const pp_name[PP_N] = { "MACHINES", "FX", "LFO", "SRC", "AMP", "MIDI TRACKS", "SCENES" };
 static const char *const mach_name[5] = { "STATIC", "FLEX", "THRU", "NEIGHBOR", "PICKUP" };
 static const char *const pg_t[8] = { "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8" };
 static const char *const pg_m[8] = { "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8" };
 static char scn_val[2][4];
 static char ted_tt[16];
 
-/* track ted_sub's page in the group open (LFO, INPUT SRC, MIDI TRACKS): its slots from the stock page
- * descriptors; a slot's value is the byte of ted_part at its offset. An INPUT SRC page is the one of the
- * machine the template has on the track (a THRU, NEIGHBOR or PICKUP page; a sample machine's is not
- * a template's). */
+/* track ted_sub's page in the group open (LFO, SRC, AMP, MIDI TRACKS): its slots from the stock page
+ * descriptors; a slot's value is the byte of ted_part at its offset. An SRC page is the one of the
+ * machine the template has on the track. */
 static struct view pv;
 static char pv_lab[NSLOT][8], pv_val[NSLOT][12];
 static void pv_build(void)
@@ -3387,12 +3309,14 @@ static void pv_build(void)
 	u32 t = ted_sub & 7;
 	if (ted_grp == PP_LFO) {
 		view_fill(&pv, V_LFO, t);
+	} else if (ted_grp == PP_AMP) {
+		view_fill(&pv, V_AMP, t);
 	} else if (ted_grp == PP_MIDI) {
 		view_fill(&pv, V_MIDI, t);
 	} else {
 		u32 m = ted_part[0x22 + t];
 		pv.n = 0;
-		for (u32 sl = 0; m >= 2 && m <= 4 && sl < 12; sl++)
+		for (u32 sl = 0; m <= 4 && sl < 12; sl++)
 			slot(&pv, 1 + sl, (sl < 6 ? 0x8edaa : 0x8ef5a - 6) + t * 30 + m * 6 + sl, NOFLAT,
 			     D_PLAYBACK + m * 0x192, sl);
 	}
@@ -3418,7 +3342,7 @@ static const char *ted_title(void)
 	ted_tt[k++] = ted_grp == PP_MIDI ? 'M' : 'T';
 	ted_tt[k++] = (char)('1' + t);
 	ted_tt[k++] = ' ';
-	k += put_s(ted_tt + k, ted_grp == PP_LFO ? "LFO" : ted_grp == PP_MIDI ? "MIDI" : mach_name[ted_part[0x22 + t] % 5]);
+	k += put_s(ted_tt + k, ted_grp == PP_LFO ? "LFO" : ted_grp == PP_AMP ? "AMP" : ted_grp == PP_MIDI ? "MIDI" : mach_name[ted_part[0x22 + t] % 5]);
 	ted_tt[k] = 0;
 	return ted_tt;
 }
@@ -4155,7 +4079,7 @@ static void ted_delete(u32 unused)
 }
 
 /* a PART template's group: MACHINES, the FX slots (and one slot's values), a track list and a track's
- * page for LFO, INPUT SRC and MIDI TRACKS, SCENES' two selections */
+ * page for LFO, SRC, AMP and MIDI TRACKS, SCENES' two selections */
 static void build_part_page(void)
 {
 	if (ted_grp == PP_MACH) {
@@ -4191,18 +4115,15 @@ static void build_part_page(void)
 			add(K_TEXT, "NO VALUES", 0, 0);
 		return;
 	}
-	if (ted_sub == G_TOP) {				/* the tracks: INPUT SRC lists the ones with a THRU, NEIGHBOR or PICKUP */
+	if (ted_sub == G_TOP) {				/* the tracks, SRC with each one's machine */
 		for (u32 t = 0; t < 8; t++) {
 			u32 m = ted_part[0x22 + t];
 			if (ted_grp == PP_SRC) {
-				if (m >= 2 && m <= 4)
-					add(K_VALUE, pg_t[t], ted_sub_open, t)->val = mach_name[m];
+				add(K_VALUE, pg_t[t], ted_sub_open, t)->val = mach_name[m % 5];
 			} else {
 				add(K_ITEM, ted_grp == PP_MIDI ? pg_m[t] : pg_t[t], ted_sub_open, t);
 			}
 		}
-		if (sn == 0)
-			add(K_TEXT, "NO INPUT TRACKS", 0, 0);
 		return;
 	}
 	pv_build();
@@ -4244,7 +4165,7 @@ static void build_ted(void)
 	}
 	/* the actions, the same on every template's screen (SET AS DEFAULT where the target has a
 	 * moment to take it: an effect's selection, a new project), then the values */
-	add(K_ITEM, e == E_PROJECT ? "APPLY TO PROJECT" : e == E_PART ? "APPLY TO PART" : "APPLY TO...", trow_load, 0);
+	add(K_ITEM, e == E_PROJECT ? "APPLY TO PROJECT" : e == E_PART ? "APPLY TO KIT" : "APPLY TO...", trow_load, 0);
 	if (can_default(e)) {
 		if (tpl_is_default(e, rec))
 			add(K_ITEM, "CLEAR DEFAULT", trow_cleardef, 0);
@@ -4643,21 +4564,21 @@ static void build_set(void)
 
 /* TEMPLATES: a tab per type of target, LEFT and RIGHT between them; each opens on a row to save
  * one (the page in front when it is of that type) and lists that type's templates */
-#define TPL_TABS 4
-static const char *const tpl_tab_name[TPL_TABS] = { "PART", "FX", "MIDI", "PROJECT" };
+#define TPL_TABS 3
+static const char *const tpl_tab_name[TPL_TABS] = { "KIT", "MIDI", "PROJECT" };
 static u32 tpl_tab DATA;
 
-/* the tab a target's templates are on: PART 0, an effect 1, MIDI TRACK 2, PROJECT 3; the page
+/* the tab a target's templates are on: KIT 0, MIDI TRACK 1, PROJECT 2; the page
  * templates (AMP, LFO, SRC) the page shortcut saves are on none */
 static u32 tab_of_entry(u32 e)
 {
-	return e < ST_BASE ? 1 : e == ST_BASE + 2 ? 2 : e == E_PART ? 0 : e == E_PROJECT ? 3 : 9;	/* 9: page templates, by the shortcut */
+	return e == ST_BASE + 2 ? 1 : e == E_PART ? 0 : e == E_PROJECT ? 2 : 9;	/* 9: page templates, by the shortcut */
 }
 
 static void build_tpl(void)
 {
-	static void (*const newf[TPL_TABS])(u32) = { tpl_new_part, tpl_new_fx, tpl_new_midi, tpl_new_project };
-	static const char *const newl[TPL_TABS] = { "<NEW PART TEMPLATE>", "<NEW FX TEMPLATE>", "<NEW MIDI TEMPLATE>", "<NEW PROJECT TEMPLATE>" };
+	static void (*const newf[TPL_TABS])(u32) = { tpl_new_part, tpl_new_midi, tpl_new_project };
+	static const char *const newl[TPL_TABS] = { "<NEW KIT TEMPLATE>", "<NEW MIDI TEMPLATE>", "<NEW PROJECT TEMPLATE>" };
 	add(K_ITEM, newl[tpl_tab], newf[tpl_tab], 0);
 	if (del_e != 0xffff) {			/* the deleted template gone from the card: nothing left out */
 		u32 j = 0;

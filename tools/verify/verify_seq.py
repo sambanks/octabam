@@ -44,6 +44,14 @@ def pattern(n: int, k: int, rot: int = 0) -> list[int]:
     return out
 
 
+def _seq_p2_bridge_ok() -> bool:
+    p2 = (ROOT / "modules/plocks-p2/p2locks.s").read_text()
+    bridge = p2.split("plk_seq_store:", 1)[-1].split("| Refresh FX SETUP", 1)[0]
+    return (".globl  plk_seq_store" in p2 and "plk_init" in bridge
+            and "nv_touch" in bridge and "EDITED" in bridge
+            and "addl    %d1,%d0" in bridge and "jsr     DIRTY" in bridge)
+
+
 def depth_range(depth: int, base: int = 64) -> tuple[int, int]:
     """Generic DEST lock window: [Part-DEPTH .. Part+DEPTH] clamped 0..127."""
     lo = max(0, base - depth)
@@ -337,12 +345,16 @@ def check_ui(src: str) -> None:
           re.search(r"\.set\s+SLOT_B,\s*28\b", src) is not None)
     check("ef_bank has 8 slots",
           re.search(r"ef_bank:\s*\n\s*\.rept\s+8\b", src) is not None)
-    check("per-DEST depth + audio/MIDI PLOCK recipes and tonal state in euclid.work v11",
+    check("per-DEST depth + audio/MIDI PLOCK recipes and tonal state in seq.work v12",
           "ef_dep_mem:" in src and "ef_dep_load:" in src and "ef_dep_save:" in src
           and "ef_plk_mem:" in src and "ef_plk_load:" in src and "ef_plk_save:" in src
           and "ef_lane_mem:" in src and "ef_lane_load:" in src and "ef_lane_save:" in src
           and "ef_plk_expand_v3:" in src
-          and re.search(r"\.set\s+EF_VER,\s*11\b", src) is not None
+          and re.search(r"\.set\s+EF_VER,\s*12\b", src) is not None
+          and "EF_FILE_V11" in src and "el_v11:" in src
+          and "EF_P2_DEP_B" in src and "EF_P2_PLK_B" in src
+          and "ef_p2_dep_mem" in src and "ef_p2_plk_mem" in src
+          and "plk_seq_store" in src and "seq.work" in src
           and "EF_FILE_V4" in src and "el_v4:" in src
           and "EF_FILE_V5" in src and "el_v5:" in src
           and "ef_midi_bank" in src and "ef_midi_dep_mem" in src
@@ -595,16 +607,32 @@ def check_ui(src: str) -> None:
           and "ef_open" in page
           and "PAGE_GO" in page
           and "any PAGE press closes" not in src)
+    check("TRACK+PAGE release closes via ef_close then rts (not PAGE_GO)",
+          "bsr.w   ef_close" in page and "bra.w   8f" in page)
+    close = _block(src, "close_orphan:", "ef_no:")
+    check("close_orphan unlinks stale layer next links then LREBUILD",
+          "ef_unlink_stale" in close and "jsr     LREBUILD" in close)
+    check("ef_unlink_stale has re-entrancy guard and BFS queue",
+          "ef_unlink_busy" in close and "ef_unlink_queue" in close
+          and "ef_unlink_busy:" in src and "ef_unlink_queue:" in src
+          and "UE_MAX, 64" in src)
+    check("ef_page release opens when closed and closes when open",
+          re.search(r"tstl\s+ef_win\s*\n\s*beq\.w\s+ef_open", page, re.S)
+          and re.search(r"bsr\.w\s+ef_close", page) is not None
+          and "PAGE_GO" in page)
 
     for code, handler in (
         ("0x31", "ef_yes"),
         ("0x32", "ef_no"),
+        ("0x34", "ef_page_left"),
+        ("0x21", "ef_page_right"),
         ("0x2a", "ef_cue"),
+        ("0x35", "ef_midikey"),
         ("0x10", "ef_trkkey"),
         ("0x17", "ef_trkkey"),
     ):
-        check(f"key {code} -> {handler}",
-              re.search(rf"\.byte\s+{code},.*?\n\s*\.long\s+{handler}\b", keys, re.S)
+        check(f"key {code} -> {handler}_k",
+              re.search(rf"\.byte\s+{code},.*?\n\s*\.long\s+{handler}_k\b", keys, re.S)
               is not None)
     check("ef_trkkey stashes ef_pending (no load/store on key path)",
           "ef_trkkey:" in src
@@ -622,17 +650,37 @@ def check_ui(src: str) -> None:
           "UI_WINDOW" in _block(src, "ef_trkkey:", "ef_dest_label:")
           or "0x460d175c" in _block(src, "ef_trkkey:", "ef_dest_label:"))
     check("EF_KEYS CUE/TRACK wire press and release (not swallow release)",
-          re.search(r"\.byte\s+0x2a,.*?\n\s*\.long\s+ef_cue,\s*ef_cue\b", keys, re.S)
-          and re.search(r"\.byte\s+0x10,.*?\n\s*\.long\s+ef_trkkey,\s*ef_trkkey\b", keys, re.S))
+          re.search(r"\.byte\s+0x2a,.*?\n\s*\.long\s+ef_cue_k,\s*ef_cue_k\b", keys, re.S)
+          and re.search(r"\.byte\s+0x10,.*?\n\s*\.long\s+ef_trkkey_k,\s*ef_trkkey_k\b", keys, re.S))
+    thunked = ("ef_yes", "ef_no", "ef_page_left", "ef_page_right", "ef_cue",
+               "ef_midikey", "ef_trkkey", "ef_enc", "ef_cl_cancel")
+    layer = _block(src, "| ---- layer", "EF_LAYER:")
+    check("layer key/encoder handlers use kthunk save/restore",
+          ".macro  kthunk name" in layer
+          and all(f"kthunk  {name}" in layer for name in thunked)
+          and "\\name\\()_k:" in layer
+          and "movem.l %d2-%d7/%a2-%a6,(%sp)" in layer
+          and "bsr.w   \\name" in layer)
+    ef_lst = ROOT / "out/platform/runtime/54_ef.lst"
+    if ef_lst.exists():
+        lst_txt = ef_lst.read_text()
+        check("kthunk assembles *_k wrappers (54_ef.lst)",
+              all(f"{name}_k:" in lst_txt for name in thunked))
+    bad_keys = re.findall(
+        r"\.long\s+(ef_(?:yes|no|page_left|page_right|cue|midikey|trkkey|enc|cl_cancel)),",
+        keys,
+    )
+    check("EF_KEYS never calls layer handlers without _k",
+          not bad_keys, f"keys={bad_keys}")
     check("ef_trkkey calls stock SEL_TRACK (sequencer view)",
           ("0x40083bf8" in _block(src, "ef_trkkey:", "ef_dest_label:")
            or "SEL_TRACK" in _block(src, "ef_trkkey:", "ef_dest_label:")))
-    check("ef_store_slot marks ef_dirty for euclid.work",
+    check("ef_store_slot marks ef_dirty for seq.work",
           "ef_dirty" in _block(src, "ef_store_slot:", "ef_load_slot:"))
     check("STORE handlers persist ef_bank",
           "ef_st_pstore_pre:" in src and "ef_write_due" in src
           and "ef_st_loadall_post:" in src and "ef_load_file" in src
-          and "euclid.work" in src)
+          and '"%s/seq.work"' in src)
     check("ef_follow_ui applies ef_pending then load_slot",
           "ef_pending" in _block(src, "ef_follow_ui:", "ef_sync_len:")
           and "ef_load_slot" in _block(src, "ef_follow_ui:", "ef_sync_len:"))
@@ -654,19 +702,18 @@ def check_ui(src: str) -> None:
           "ef_hit:" in src and "ef_free" in _block(src, "ef_hit:", "ef_enc:"))
 
     encs = _block(src, "EF_ENCS:", "T_TITLE:")
-    check("encoder A (0) -> ef_enc",
-          re.search(r"\.byte\s+0,\s*0[^\n]*\n\s*\.long\s+ef_enc\b", encs) is not None)
-    check("encoder B (1) -> ef_enc",
-          re.search(r"\.byte\s+1,\s*0[^\n]*\n\s*\.long\s+ef_enc\b", encs) is not None)
-    check("encoder C (2) -> ef_enc (LANE)",
-          re.search(r"\.byte\s+2,\s*0[^\n]*\n\s*\.long\s+ef_enc\b", encs) is not None
-          and "L_LANE" in src and "ef_lane:" in src)
-    check("encoder D (3) -> ef_enc",
-          re.search(r"\.byte\s+3,\s*0[^\n]*\n\s*\.long\s+ef_enc\b", encs) is not None)
-    check("encoder E (4) -> ef_enc",
-          re.search(r"\.byte\s+4,\s*0[^\n]*\n\s*\.long\s+ef_enc\b", encs) is not None)
-    check("encoder F (5) -> ef_enc (page-specific)",
-          re.search(r"\.byte\s+5,\s*0[^\n]*\n\s*\.long\s+ef_enc\b", encs) is not None)
+    bad_encs = re.findall(
+        r"\.long\s+(ef_(?:yes|no|page_left|page_right|cue|midikey|trkkey|enc|cl_cancel)),",
+        encs,
+    )
+    check("EF_ENCS never calls layer handlers without _k",
+          not bad_encs, f"encs={bad_encs}")
+    for enc_id, label in ((0, "A"), (1, "B"), (2, "C"), (3, "D"), (4, "E"), (5, "F")):
+        extra = (" (LANE)" if enc_id == 2 else " (page-specific)" if enc_id == 5 else "")
+        ok = re.search(rf"\.byte\s+{enc_id},\s*0[^\n]*\n\s*\.long\s+ef_enc_k\b", encs) is not None
+        if enc_id == 2:
+            ok = ok and "L_LANE" in src and "ef_lane:" in src
+        check(f"encoder {label} ({enc_id}) -> ef_enc_k{extra}", ok)
     check("encoder LEVEL (6) -> ef_level",
           re.search(r"\.byte\s+6,\s*0[^\n]*\n\s*\.long\s+ef_level\b", encs) is not None)
     enc = _block(src, "ef_enc:", "ef_level:")
@@ -752,6 +799,8 @@ def check_ui(src: str) -> None:
           and "beq.s   wm_off" in _block(src, "wm0b:", "wm_on:")
           and "ef_pfree" not in _block(src, "wm0b:", "wm_on:"))
     man = (ROOT / "modules/seq/manifest.py").read_text()
+    check("SEQ requires PLOCKS P2 for FX page-two playback",
+          'requires=("STORE", "PLOCKS P2")' in man)
     check("FUNC+BANK clear LISTPOP (soft-close SEQ; restore on list close)",
           "ef_clear_menu:" in src
           and "M_OPEN" in src and "EF_CL_CBS" in src
@@ -802,7 +851,7 @@ def check_ui(src: str) -> None:
     check("TRIG reshape keeps other DEST locks (reconcile SETs TL when !thit)",
           "tr_keep:" in _block(src, "ef_tl_reconcile:", "ef_write_dest:")
           and "ef_tl_set" in _block(src, "tr_keep:", "ef_write_dest:")
-          and "bne.s   tr_keep" in _block(src, "ef_tl_reconcile:", "tr_clr:"))
+          and re.search(r"bne\.[sw]\s+tr_keep", _block(src, "ef_tl_reconcile:", "tr_clr:")))
     check("fill rebuilds plock LED bitmap (LOCK_COLL) after NOTIFY",
           re.search(r"\.set\s+LOCK_COLL,\s*0x400339d8", src) is not None
           and "jsr     LOCK_COLL" in _block(src, "ef_fill:", "fout:")
@@ -853,17 +902,33 @@ def check_ui(src: str) -> None:
           "movel   %d2,-(%sp)" in _block(src, "ef_dest_label:", "ef_draw_pat:")
           and "movel   (%sp)+,%d2" in _block(src, "ef_dest_label:", "ef_draw_pat:"))
     check("PLAYBACK DEST names via page resolver (same as LFO PMTR)",
-          "LFD_RESOLVER" in _block(src, "ef_dest_name:", "ef_is_synth:")
-          and "FLEX_P" in _block(src, "ef_dest_name:", "ef_is_synth:")
+          "LFD_RESOLVER" in _block(src, "ef_dest_name:", "ef_pitch_kind:")
+          and "FLEX_P" in _block(src, "ef_dest_name:", "ef_pitch_kind:")
           and "TITLE_OFF" in _block(src, "dn_got:", "dn_miss:"))
+    check("FX page-2 DESTs use PLOCKS P2 store and keep per-track settings",
+          "DEST_P2FIRST" in src and "DEST_P2LAST" in src
+          and "plk_seq_store" in _block(src, "ed_p2_store:", "ed_midi_store:")
+          and "ef_p2_dep_mem" in _block(src, "ef_dep_ptr:", "ef_dep_load:")
+          and "ef_p2_plk_mem" in _block(src, "ef_plk_ptr:", "ef_plk_load:")
+          and "ef_p2_clamp" in _block(src, "ed_p2_store:", "ed_midi_store:")
+          and "ef_fx_dest" in _block(src, "dn_p2:", "dn_fx1:")
+          and "DEST_P2LAST" in _block(src, "ef_clear_all_dest:", "cad_midi_rts:")
+          and _seq_p2_bridge_ok())
+    check("FX DEST navigation and labels share the descriptor resolver",
+          "ef_fx_dest" in _block(src, "ef_audio_dest_valid:", "ef_fx_dest:")
+          and "ef_fx_dest" in _block(src, "dn_p2:", "dn_amp:")
+          and "movel   ef_trk,%d0" in _block(src, "ef_fx_dest:", "ef_is_cx:"))
     check("CX DEST 30..34 SRC CAR..PWM via ef_cx_bank (stackable)",
           "ef_cxpriv_tab" in src and "DEST_CXLAST" in src and "ef_is_cx" in src
           and "ef_cx_bank" in src and "ef_cx_bits" in src
           and "ef_cx_store" in src and "ef_cx_clear" in src
           and "ef_part_setup" in src and "PLAY_SETUP" in src)
-    check("DEST clamp uses ef_dest_max (29 / 34 on CX)",
+    check("DEST clamp uses ef_dest_max (page 1, CX, and FX page 2)",
           "ef_dest_max" in _block(src, "ef_nudge:", "ef_nudge_rts:")
           and "ef_dest_max" in _block(src, "ef_load_slot:", "ef_follow_ui:"))
+    check("non-CX tracks skip CX's private destination range",
+          "ef_is_cx" in _block(src, "ef_audio_dest_valid:", "ef_fx_dest:")
+          and "ef_audio_dest_seek" in _block(src, "ef_load_slot:", "ef_follow_ui:"))
     check("load_slot snaps XVOL (17) to BAL (16)",
           "DEST_XVOL" in _block(src, "ef_load_slot:", "ef_follow_ui:"))
     check("DEPTH values use plain %d",
@@ -871,7 +936,7 @@ def check_ui(src: str) -> None:
 
     write = _block(src, "ef_write_mask:", "ef_write_dest:")
     check("write_mask calls ef_write_dest", "ef_write_dest" in write)
-    check("write_mask clears page-1 lock or CX bank slot only",
+    check("write_mask clears page-1 lock, CX bank slot, or PLOCKS P2 slot",
           "ef_cx_clear" in write
           and "addl    ef_dest,%d1" in write
           and "LOCK_VOL" not in write
@@ -908,9 +973,9 @@ def check_ui(src: str) -> None:
           "ef_tone_range" not in src and "L_RANGE" not in src
           and "ep_base:" not in ptch)
     check("ef_write_ptch writes LOCK_PTCH", "LOCK_PTCH" in ptch)
-    check("ef_is_synth accepts CX with FM/SY",
-          "0x4358" in _block(src, "ef_is_synth:", "ef_bit_addr:")
-          and "0x464d" in _block(src, "ef_is_synth:", "ef_bit_addr:"))
+    check("ef_pitch_kind accepts CX with FM/SY",
+          "0x4358" in _block(src, "ef_pitch_kind:", "ef_bit_addr:")
+          and "0x464d" in _block(src, "ef_pitch_kind:", "ef_bit_addr:"))
     check("ef_write_ptch rad = max_rad*DEPTH/127",
           "ef_depth" in ptch
           and re.search(r"moveq\s+#127,%d1", ptch) is not None
@@ -924,7 +989,7 @@ def check_ui(src: str) -> None:
           and re.search(r"movel\s+%d2,-\(%sp\)", ptch) is not None
           and "ep_clear_rad:" in ptch)
     check("ef_write_ptch window ±PIT_RAD synth / ±PIT_SAMP sample",
-          re.search(r"\.set\s+PIT_RAD,\s*24", src) is not None
+          re.search(r"\.set\s+PIT_RAD,\s*64", src) is not None
           and re.search(r"\.set\s+PIT_SAMP,\s*12", src) is not None
           and "PIT_RAD" in ptch and "PIT_SAMP" in ptch)
     check("ef_write_ptch tests pitch class relative to SEQ ROOT",
@@ -936,7 +1001,7 @@ def check_ui(src: str) -> None:
           and re.search(r"\.set\s+MACH_OFF,\s*0x8eda2", src) is not None
           and "ep_dst:" in ptch)
     check("ef_write_ptch encodes sample 64+5·st and synth 64+st",
-          "ef_is_synth" in ptch
+          "ef_pitch_kind" in ptch
           and "ep_samp:" in ptch
           and re.search(r"muls\.l\s+%d1,%d0", ptch) is not None
           and re.search(r"addi\.l\s+#64,%d0", ptch) is not None)
@@ -1063,17 +1128,17 @@ def check_cue_behavior() -> None:
 def check_pitch_behavior() -> None:
     """DEST=PTCH range + encoding + ROOT-relative scale filter."""
     print("DEST=PTCH behavior:")
-    check("rad DEPTH 0 -> 0 (no locks)", pitch_rad(0, 24) == 0)
-    check("rad DEPTH 1 -> at least 1", pitch_rad(1, 24) == 1)
-    check("rad DEPTH 127 synth -> 24", pitch_rad(127, 24) == 24)
+    check("rad DEPTH 0 -> 0 (no locks)", pitch_rad(0, 64) == 0)
+    check("rad DEPTH 1 -> at least 1", pitch_rad(1, 64) == 1)
+    check("rad DEPTH 127 synth -> 64", pitch_rad(127, 64) == 64)
     check("rad DEPTH 127 sample -> 12", pitch_rad(127, 12) == 12)
-    check("rad DEPTH 63 synth -> 11", pitch_rad(63, 24) == 11)
+    check("rad DEPTH 63 synth -> 31", pitch_rad(63, 64) == 31)
 
     # Major on C: bits 0,2,4,5,7,9,11
     major_pcs = {0, 2, 4, 5, 7, 9, 11}
     major_c = sum(1 << p for p in major_pcs)
-    cands = pitch_candidates(24, root=0, mask=major_c)
-    check("major/C ±24: only scale PCs",
+    cands = pitch_candidates(64, root=0, mask=major_c)
+    check("major/C ±64: only scale PCs",
           all((st % 12) in major_pcs for st in cands)
           and len(cands) > 0)
     # ROOT = D (2): the same relative major mask is anchored on D.
@@ -1103,8 +1168,8 @@ def check_pitch_behavior() -> None:
           encode_ptch(7, synth=True) == 71)
 
     # Encoding: sample |st|>12 must not produce a byte that clamps to 0 (-64).
-    check("synth st=-24 -> raw 40", encode_ptch(-24, synth=True) == 40)
-    check("synth st=+24 -> raw 88", encode_ptch(24, synth=True) == 88)
+    check("synth st=-64 -> raw 0", encode_ptch(-64, synth=True) == 0)
+    check("synth st=+63 -> raw 127", encode_ptch(63, synth=True) == 127)
     check("sample st=-12 -> raw 4", encode_ptch(-12, synth=False) == 4)
     check("sample st=+12 -> raw 124", encode_ptch(12, synth=False) == 124)
     # The -64 bug: sample encode of st=-24 wraps to a byte Part clamps to 0.

@@ -84,6 +84,7 @@
         .globl  plk_place, plk_clrlocks, plk_clrtrack, plk_tcopy, plk_tpaste
         .globl  plk_st_bankw_pre, plk_st_bankcopy, plk_st_loadall_pre, plk_st_loadmask_pre
         .globl  plk_st_newproj, plk_st_tocs1, plk_st_fromcs1, plk_st_answer
+        .globl  plk_seq_store
         .extern store_refuse
 
 
@@ -205,6 +206,8 @@ pe_loop:
         moveq   #REC,%d0
         mulu.l  %d0,%d1
         lea     %a4@(0,%d1:l),%a1      | a1 = this step's lock
+        movel   PMODE,%d0
+        bne.w   pe_push
         moveq   #0,%d0
         moveb   KROWS+(KFUNC>>3),%d0
         btst    #(KFUNC&7),%d0
@@ -240,6 +243,32 @@ pe_c1:  addl    %a0@(0x9a),%d1
         ble.s   pe_c2
         movel   %d1,%d0
 pe_c2:  moveb   %d0,%a1@
+        bra.w   pe_loop
+| A knob push (plk_ed_held_press_handle), as stock's page-1 toggle
+| 0x4005040c: the press locks an unlocked slot to the Part's value and
+| marks it new; the release takes off a lock the press found there.
+pe_push:
+        subql   #1,%d0
+        bne.s   pe_rel
+        movel   %d2,%d1
+        addql   #6,%d1
+        lsll    #2,%d1
+        lea     %a2@(0,%d1:l),%a0
+        tstl    %a0@(0x9a)             | a slot with no values takes no lock
+        beq.w   pe_loop
+        moveq   #0,%d0
+        moveb   %a1@,%d0
+        cmpil   #0xff,%d0
+        bne.s   pe_had
+        moveb   %a3@,%a1@              | locked to the Part's value
+        moveq   #1,%d0
+        movel   %d0,PFLAG
+        bra.w   pe_loop
+pe_had: clrl    PFLAG
+        bra.w   pe_loop
+pe_rel: tstl    PFLAG
+        bne.w   pe_loop
+        moveb   #0xff,%a1@             | release after a press on a lock: remove
         bra.w   pe_loop
 pe_commit:
         | Mirror stock's edited flag and pending trig-tap masks. Otherwise
@@ -279,6 +308,67 @@ pe_done:
         moveq   #0,%d0
         movem.l %sp@,%d2-%d7/%a2-%a6
         lea     %sp@(44),%sp
+        rts
+
+| SEQ page-2 bridge. Stack args: value, bank, pattern, track, step, FX slot.
+| FX slots 0..5 are FX1; 6..11 are FX2. 0xff clears the destination.
+| PLOCKS P2 already owns the pattern-scoped table and playback pipeline.
+plk_seq_store:
+        | Reject bad indices before initializing or touching the store.
+        movel   8(%sp),%d0
+        cmpi.l  #15,%d0
+        bhi.s   pss_invalid
+        movel   12(%sp),%d0
+        cmpi.l  #15,%d0
+        bhi.s   pss_invalid
+        movel   16(%sp),%d0
+        cmpi.l  #7,%d0
+        bhi.s   pss_invalid
+        movel   20(%sp),%d0
+        cmpi.l  #63,%d0
+        bhi.s   pss_invalid
+        movel   24(%sp),%d0
+        cmpi.l  #REC-1,%d0
+        bls.s   pss_valid
+pss_invalid:
+        moveq   #-1,%d0
+        rts
+pss_valid:
+        lea     %sp@(-28),%sp
+        movem.l %d2-%d7/%a2,%sp@
+        bsr.w   plk_init
+        movel   %sp@(32),%d6            | value
+        movel   %sp@(36),%d5            | bank
+        movel   %sp@(40),%d4            | pattern
+        movel   %sp@(44),%d3            | track
+        movel   %sp@(48),%d2            | step
+        movel   %sp@(52),%d1            | FX slot
+        movel   %d5,%d0
+        lsll    #4,%d0
+        addl    %d4,%d0                 | bank*16 + pattern
+        lsll    #3,%d0
+        addl    %d3,%d0                 | (bank*16 + pattern)*8 + track
+        lsll    #6,%d0
+        addl    %d2,%d0                 | track's 64 steps
+        moveq   #REC,%d2
+        mulu.l  %d2,%d0
+        addl    %d1,%d0                 | 12 page-2 slots per step
+        lea     STORE,%a0
+        moveb   %d6,%a0@(0,%d0:l)
+        moveq   #1,%d0
+        movel   %d0,EDITED
+        movel   %d5,%d0
+        bsr.w   nv_touch
+        movel   DBPTR,%d0
+        addil   #0x9b332,%d0
+        moveal  %d0,%a0
+        moveq   #1,%d0
+        movel   %d0,%a0@
+        movel   %d0,0x100f8598
+        jsr     DIRTY
+        moveq   #0,%d0
+        movem.l %sp@,%d2-%d7/%a2
+        lea     %sp@(28),%sp
         rts
 
 | Refresh FX SETUP after stock's hold-event and release page redraws.
@@ -1712,6 +1802,8 @@ NWMASK:  .long 0                        | banks whose p2lkNN.work was refused: n
 NEEDFILE: .long 0                       | bank + 1: read it from its file at the next bank load
 NVGEN:  .long   0                       | counts nv_save starts (see nv_save)
 EDITED: .long   0                       | set by a page-2 lock edit (the file pass reads it)
+PMODE:  .long   0                       | plk_edit's caller: 0 a turn, 1 a knob press, 2 its release
+PFLAG:  .long   1                       | the last press locked a slot: its release keeps it
 P2STAGE: .fill  8*REC,1,0xff            | the staging record, by track
 P2PEND: .fill   24*REC,1,0xff           | pending slots n = 0..2, index n*8 + track
 P2REC:  .fill   8*REC,1,0xff            | the trig record, by track
@@ -1733,8 +1825,35 @@ IOB:    .space  IOB_LEN                 | the stock file layer's buffer
 
         .text
         .globl plk_ed_claim, plk_ed_handle, plk_ed_copy_pre
+        .globl plk_ed_press_claim, plk_ed_press_handle
 plk_ed_handle:
         jmp plk_edit
+| edit.held_press: stock's trig-held knob push 0x4005040c(key, pressed),
+| keys 0x38..0x3d for knobs A..F. On FX SETUP it toggles the page-1 lock
+| of the slot behind the window (slot + page*6); page 2's is ours.
+plk_ed_press_claim:
+        subil #0x38,%d0
+        bra.s plk_ed_claim
+plk_ed_press_handle:
+        moveq #2,%d0                   | the release
+        tstl %sp@(8)
+        beq.s 1f
+        moveq #1,%d0                   | the press
+1:      movel %d0,PMODE
+        movel %sp@(4),%d0
+        subil #0x38,%d0
+        clrl %sp@-                     | ticks: none
+        movel %d0,%sp@-                | the slot
+        bsr.w pe_do
+        addql #8,%sp
+        movel PMODE,%d0
+        subql #2,%d0
+        bne.s 2f
+        moveq #1,%d0
+        movel %d0,PFLAG                | a stray release removes nothing
+2:      clrl PMODE
+        moveq #0,%d0
+        rts
 plk_ed_claim:
         tstl MIDITRK
         bne.s plk_ed_no
