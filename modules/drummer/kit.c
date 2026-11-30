@@ -15,33 +15,13 @@
  * SLICES trig mode's 0x4004f8dc), its slice handed to the start wrapper by
  * dr_preview (no STRT lock: STRT is DENS on a DRUMMER track). */
 
-#define DATA __attribute__((section(".data")))
-#define FN(addr, ...) ((uint32_t (*)(__VA_ARGS__))(uintptr_t)(addr))
-
 enum {
-    MIDI_MODE = 0x80000012u,    /* long: nonzero in MIDI mode */
     KEY_ROWS  = 0x46100b18u,    /* the key matrix's last state, a byte a row: rows 0-1 = trig keys 1-16 */
-    SETUP_WIN = 0x400bcd14u,    /* -> the setup window's record, +8 nonzero while open (CHORDS) */
-    SCRDIRTY  = 0x46c7c72cu,
-    WCREATE   = 0x4005829cu,    /* (w, h, dx, dy, class, closed) -> handle */
-    WDESTROY  = 0x40055db4u,    /* (&handle) */
-    WTITLE    = 0x40057c84u,    /* (window, title, 0) */
-    WINSIDE   = 0x400356a8u,    /* (surface) */
-    LPUSH     = 0x40031494u,
-    LPOP      = 0x4003146cu,
-    TEXT      = 0x40012bd8u,    /* (font, surface, x, y, limit, text) */
-    FILLR     = 0x40012254u,    /* (surface, x1, y1, x2, y2, mode) */
-    RULE      = 0x40011910u,    /* (surface, x, y, w, h) */
-    FONT      = 0x400ba876u,
-    ARROW_UP  = 0x400b4315u,
-    ARROW_DOWN = 0x400b4317u,
     TRIG_FIRE = 0x40005030u,    /* (track, 0x1d, 1, -1): the track's trig now (the SLICES mode's) */
     TRIG_EVT  = 0x46c80354u,    /* + 4t: the track's live trig event, 0x40 = the key let go (0x4004fa46) */
     TRIG_HOLD = 0x460d1ae2u,    /* bit t: stock skips the release (0x4004fa3a) */
     DIALOG    = 0x4006d57cu,    /* (title, lines, text[], 3, answer(0 = YES)): stock's YES/NO box (STORE's) */
     DIALOG_OPEN = 0x460e5cd0u,  /* long: nonzero while a stock dialog owns the keys (SCALES) */
-    NOTIFY    = 0x4005a2b8u,    /* (text, ticks): stock's toast */
-    FUNC_HELD = 0x46c7dd26u,    /* long: nonzero while [FUNCTION] is down */
     SLOT_STATE = 0x46c922c4u,   /* + 44 slot: flags (bit 0 stereo, bit 1 16-bit), +16 frames (SAMPLE_SAVE.md) */
 };
 enum { KW_W = 118, KW_H = 64, KW_DX = -1, KW_CLASS = 5, KW_ROWS = 4, KW_PITCH = 7, KW_ROW0 = 34,
@@ -321,7 +301,7 @@ static void kw_draw(void)
             }
         }
         if (i == dr_kw_sel)
-            FN(FILLR, uint32_t, int, int, int, int, int)(s, KW_BAR1, y, KW_BAR2, y + 6, -1);
+            FN(FILL, uint32_t, int, int, int, int, int)(s, KW_BAR1, y, KW_BAR2, y + 6, -1);
     }
     U32(SCRDIRTY) = 1;
 }
@@ -357,7 +337,7 @@ static unsigned trigs_held(void)
 
 static unsigned ui_drummer_track(void)
 {
-    unsigned t = U8(CUR_TRACK) & 7u;
+    unsigned t = U8(UI_TRACK) & 7u;
     if (U32(MIDI_MODE) || !bank_ok() || !signed_track(part_base(), t))
         return TRACKS;
     return t;
@@ -953,8 +933,7 @@ static unsigned flex_slot(unsigned t)
 /* The zones' mix, six bytes of the Part (STATIC's PLAYBACK column of the
  * track, unused on a FLEX track; adapter.c MIX_AT), shown in a window
  * (PAGES' page after LIVE: SRC again) and turned by A-F; 64 is the style's (100 %), 0 the zone out, 127 twice as busy (198 %). */
-enum { PAGE_SHOWN = 0x460d1684u,                  /* the page key shown: 0 SRC, 2 AMP (port) */
-       PART_DIRTY = 0x9b332u, SRAM_PART = 0x100a4eceu, SRAM_DIRTY = 0x100f8598u, EDITED = 0x40027e00u };
+enum { PART_DIRTY = 0x9b332u };
 extern const uint8_t dr_l2_layer[];
 DATA uint32_t dr_l2;              /* the window, 0 closed */
 DATA uint8_t  dr_l2_t, dr_l2_pushed, dr_l2_view;   /* view: 0 KIT BALANCE, 1 NEXT (SRC once more) */
@@ -969,10 +948,10 @@ static void part_put(unsigned off, unsigned v)
     volatile uint8_t *part = (volatile uint8_t *)part_base();
     uint32_t bank = U32(BANK_PTR);
     part[off] = (uint8_t)v;
-    U8(SRAM_PART + ((uint32_t)(uintptr_t)part - bank - PART_OFF) + off) = (uint8_t)v;
+    U8(PART_CS1 + ((uint32_t)(uintptr_t)part - bank - PART_OFF) + off) = (uint8_t)v;
     U32(bank + PART_DIRTY) = 1;
-    U32(SRAM_DIRTY) = 1;
-    FN(EDITED, void)();
+    U32(PROJECT_EDITED) = 1;
+    FN(LOCKS_DONE, void)();
 }
 
 /* KIT BALANCE's six bytes at 64 the first time (marked after "DR",1). */
@@ -1205,7 +1184,7 @@ static void nx_draw(uint32_t s)
     *p = 0;
     right(s, x0 + tw + 1, T, line);
     if (dr_nx_flash[t])                          /* just done: the line flashes */
-        FN(FILLR, uint32_t, int, int, int, int, int)(s, 0, T - 1, w - 4, T + 5, -1);
+        FN(FILL, uint32_t, int, int, int, int, int)(s, 0, T - 1, w - 4, T + 5, -1);
     /* the phrase, the whole width: a cell a bar, the beats ticked, filled to the playhead */
     FN(RULE, uint32_t, int, int, int, int)(s, x0, T - 3, x0 + tw, 1);
     FN(RULE, uint32_t, int, int, int, int)(s, x0, T - 8, x0 + tw, 1);
@@ -1259,7 +1238,7 @@ static void nx_draw(uint32_t s)
         kw_text(s, bx, by - 12, i == NX_WHEN && dr_nx_quiet[t] ? NXV_WHEN[dr_nx_pend[t] <= NXW_MAX ? dr_nx_pend[t] : 0]
                                                                : nx_value(t, (unsigned)i));
         if (armed && in && !blink)
-            FN(FILLR, uint32_t, int, int, int, int, int)(s, bx - 2, by - 13, bx + cw - 6, by - 7, -1);
+            FN(FILL, uint32_t, int, int, int, int, int)(s, bx - 2, by - 13, bx + cw - 6, by - 7, -1);
         else if (!armed && i != NX_WHEN && in)
             kw_text(s, bx + cw - 10, by - 6, "*");   /* set, waiting for WHEN */
     }
