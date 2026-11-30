@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SEQ port scenarios from docs/site/usage/seq.md (MenuPort, MKII).
+"""SEQ port scenarios from docs/site/usage/seq.md (MenuPort, MKI and MKII).
 
 Primes track bank/plock state, presses YES / FUNC+BANK / CUE, checks pattern
 bytes. Requires out/mainos_bus.bin + ot_emu (REMIX with SEQ, e.g. cx).
@@ -27,10 +27,14 @@ DBPTR_ADDR = 0x46c82456
 UI_PTN = 0x100b14d0
 UI_TRACK = 0x100b14cc
 UI_PART = 0x100b14cf
+CUR_BANK = 0x80000002
 MIDI_BANK_TRACKS = 0x8000666e
 MIDI_PART_TRACKS = MIDI_BANK_TRACKS + 8
 PTN_STR = 0x8ed8
 PART_STR = 0x18B2
+FX1_OFF = 0x8ed80
+FX2_OFF = 0x8ed88
+SIG_OFF = 0x8edbc
 BANK_STR = 0x9B340
 PARTS_BASE = 0x400E21E0 + 0x8ED80
 TRK_STR = 0x91a
@@ -46,6 +50,10 @@ DIALOG_OPEN = 0x460e5cd0
 UI_WINDOW = 0x460d175c
 POPUP = 0x46c7d34c
 HELD = 0x460fab40          # stock track-held bitmask (TRK_STOCK press)
+KEY_HELD = 0x46c7d8ee      # is_key_held: *(base + code*24); set_key_state 0x40031734
+KEY_STRIDE = 24
+CUE_CODE = 0x2a
+YES_CODE = 0x31
 MUTE_CUE = 0x80000008      # mute bit 8+t, cue bit 16+t (MIDI.md)
 POOL = 0x460e70e0          # machine / sample chooser pool (double-tap QA)
 
@@ -100,9 +108,9 @@ def poke8(p, a: int, v: int) -> None:
     p.poke(a, bytes([v & 0xFF]))
 
 
-def ensure_card() -> None:
+def ensure_card():
     # CI has no template_project: the image makes its own project (seq_port_fixture, main a6a4b3e).
-    stage_project(IMAGE, CARD, ROOT / "out/_seq_scenarios_tree")
+    return stage_project(IMAGE, CARD, ROOT / "out/_seq_scenarios_tree")
 
 
 def trac(p, trk: int = 0) -> int:
@@ -133,6 +141,11 @@ def popcount_mask(m: bytes) -> int:
 def mask_bit(m: bytes, step: int) -> bool:
     """Same packing as ef_bit_addr: byte 7-(step>>3), bit (step&7)."""
     return bool(m[7 - (step >> 3)] & (1 << (step & 7)))
+
+
+def key_held_u32(p, code: int) -> int:
+    """Stock runtime held flag for a panel keycode (docs/firmware memory-map)."""
+    return p.long(KEY_HELD + code * KEY_STRIDE)
 
 
 def locks_have_trig_or_tl(p, dest_locks: list[int], trk: int = 0) -> bool:
@@ -211,12 +224,15 @@ class SeqPort:
         poke32(self.p, b + 16, 0)
         self.p.poke(b + 20, bytes(8))
         poke8(self.p, self.lane_mem + trk, lane)
-        poke8(self.p, self.dep + trk * 36 + dest, depth & 0xFF)
-        off = (trk * 36 + dest) * 12
-        poke8(self.p, self.plk + off, pulses & 0xFF)
-        poke8(self.p, self.plk + off + 1, rot & 0xFF)
-        poke8(self.p, self.plk + off + 2, 0)
-        self.p.poke(self.plk + off + 4, bytes(8))
+        if dest >= 35:
+            slot = trk * 12 + dest - 35
+            poke8(self.p, local_sym("ef_p2_dep_mem") + slot, depth)
+            plk = local_sym("ef_p2_plk_mem") + slot * 12
+        else:
+            slot = trk * 36 + dest
+            poke8(self.p, self.dep + slot, depth)
+            plk = self.plk + slot * 12
+        self.p.poke(plk, bytes((pulses, rot)) + bytes(10))
         for a, v in (
             (self.lane, lane),
             (self.dest, dest),
@@ -259,7 +275,7 @@ def run_scenarios() -> int:
         print("SEQ scenarios: skip (no out/emu/ot_emu)")
         return 0
 
-    ensure_card()
+    remix = ensure_card()
     print("SEQ port scenarios (usage/seq.md):")
 
     with MenuPort(IMAGE, CARD, "OCTABAM", "A", mkii=True) as port:
@@ -284,6 +300,74 @@ def run_scenarios() -> int:
                   and port.long(local_sym("ef_win")) == 0,
                   f"geometry={popup_geometry(port.rt.uc)} ef_win={port.long(local_sym('ef_win')):#x}")
             port.press("no", settle=400)
+        s.open_seq()
+
+        # --- CUE release: stock key cache must stay on 0x2a (ef_cue_k) ---
+        poke32(port, s.unlocked, 1)
+        poke32(port, s.ask, 0)
+        port.press("cue", settle=700)
+        check("CUE release clears held on CUE (0x2a)",
+              key_held_u32(port, CUE_CODE) == 0,
+              f"cue={key_held_u32(port, CUE_CODE):#x}")
+        check("CUE release does not mark YES (0x31) held",
+              key_held_u32(port, YES_CODE) == 0,
+              f"yes={key_held_u32(port, YES_CODE):#x}")
+        s.close_seq()
+        check("SEQ closed before post-layer CUE", port.long(s.ef) == 0)
+        port.press("cue", settle=700)
+        check("bare CUE after SEQ close does not reopen SEQ",
+              port.long(s.ef) == 0,
+              f"ef_win={port.long(s.ef):#x}")
+        check("CUE release after SEQ close still clears CUE held",
+              key_held_u32(port, CUE_CODE) == 0,
+              f"cue={key_held_u32(port, CUE_CODE):#x}")
+        s.open_seq()
+
+        # --- TRACK+PAGE toggle and stale-layer close (unlink + LREBUILD) ---
+        s.close_seq()
+        port.chord("t1", "page", settle=500)
+        check("TRACK+PAGE release opens SEQ when closed",
+              port.long(s.ef) != 0, f"ef_win={port.long(s.ef):#x}")
+        port.chord("t1", "page", settle=500)
+        check("TRACK+PAGE release closes SEQ when open",
+              port.long(s.ef) == 0, f"ef_win={port.long(s.ef):#x}")
+        poke32(port, s.unlocked, 1)
+        poke32(port, s.ask, 0)
+        port.press("cue", settle=700)
+        check("bare CUE after TRACK+PAGE close does not reopen SEQ",
+              port.long(s.ef) == 0, f"ef_win={port.long(s.ef):#x}")
+        check("CUE held clear after TRACK+PAGE toggle path",
+              key_held_u32(port, CUE_CODE) == 0,
+              f"cue={key_held_u32(port, CUE_CODE):#x}")
+
+        s.open_seq()
+        port.key("t1", True)
+        port.run(120)
+        # Stock TRACK-held sub-map owns [NO]; close via TRACK+PAGE release instead.
+        port.chord("t1", "page", settle=500)
+        check("SEQ closes with TRACK key held (TRACK+PAGE release)",
+              port.long(s.ef) == 0, f"ef_win={port.long(s.ef):#x}")
+        port.key("t1", False)
+        port.run(120)
+        poke32(port, s.unlocked, 1)
+        poke32(port, s.ask, 0)
+        port.press("cue", settle=700)
+        check("bare CUE after TRACK-held NO does not reopen SEQ",
+              port.long(s.ef) == 0, f"ef_win={port.long(s.ef):#x}")
+        check("CUE held clear after TRACK-held close",
+              key_held_u32(port, CUE_CODE) == 0)
+
+        s.open_seq()
+        port.chord("cue", "t1", settle=500)
+        s.close_seq()
+        poke32(port, s.unlocked, 1)
+        poke32(port, s.ask, 0)
+        port.press("cue", settle=700)
+        check("bare CUE after CUE+TRACK and NO does not reopen SEQ",
+              port.long(s.ef) == 0, f"ef_win={port.long(s.ef):#x}")
+        check("CUE held clear after CUE+TRACK close",
+              key_held_u32(port, CUE_CODE) == 0)
+
         s.open_seq()
 
         # --- Place sample trigs (TRIG, PTCH, DPTH 0) ---
@@ -420,22 +504,67 @@ def run_scenarios() -> int:
             notes = [int((value - 64) / 5) for value in raw if value != 0xFF]
             audio_rand_rolls[jump_value] = notes
             ranks = [sample_scale_offsets.index(note) for note in notes]
-            stride = 1 + jump_value * 3 // 127
-            check(f"sample audio RAND JUMP {jump_value} sets neighboring pitch spacing",
+            max_step = 1 + (jump_value * (len(sample_scale_offsets) - 2)
+                            // 127)
+            check(f"sample audio RAND JUMP {jump_value} bounds random step size",
                   len(ranks) == 16
-                  and all(abs(b - a) == stride
+                  and all(a != b for a, b in zip(ranks, ranks[1:]))
+                  and all(abs(b - a) <= max_step
                           for a, b in zip(ranks, ranks[1:]))
+                  and (jump_value != 0
+                       or all(abs(b - a) == 1
+                              for a, b in zip(ranks, ranks[1:])))
                   and all(-12 <= note <= 12 and on_scale(note, 0, 0x0AB5)
                           for note in notes),
-                  f"notes={notes} ranks={ranks} stride={stride}")
-        check("sample audio RAND retains random direction and JUMP changes spacing",
+                  f"notes={notes} ranks={ranks} max_step={max_step}")
+        check("sample audio RAND JUMP 0 stays adjacent and higher JUMP allows wider moves",
               len({tuple(roll) for roll in audio_rand_rolls.values()}) == 3
-              and all({b - a for a, b in zip(
-                  [sample_scale_offsets.index(n) for n in roll],
-                  [sample_scale_offsets.index(n) for n in roll][1:])}
-                      == {-(1 + jump * 3 // 127), 1 + jump * 3 // 127}
-                      for jump, roll in audio_rand_rolls.items()),
+              and len({roll[0] for roll in audio_rand_rolls.values()}) == 1
+              and max(abs(b - a) for a, b in zip(
+                  [sample_scale_offsets.index(n) for n in audio_rand_rolls[0]],
+                  [sample_scale_offsets.index(n) for n in audio_rand_rolls[0]][1:]))
+                  == 1
+              and max(abs(b - a) for a, b in zip(
+                  [sample_scale_offsets.index(n) for n in audio_rand_rolls[127]],
+                  [sample_scale_offsets.index(n) for n in audio_rand_rolls[127]][1:]))
+                  > 1,
               f"rolls={audio_rand_rolls}")
+        inv_lcg = pow(1664525, -1, 1 << 32)
+        start_rolls = {}
+        for bucket, rank in enumerate((0, 7, 14)):
+            target = (bucket * 0x9E3779B9 + 0x7F4A7C15) & 0xFFFFFFFF
+            first_rng = rank + ((target - rank) // len(sample_scale_offsets)) * len(sample_scale_offsets)
+            seed = ((first_rng - 1013904223) * inv_lcg) & 0xFFFFFFFF
+            poke32(port, local_sym("ef_tone_phrase"), 0)  # RAND
+            poke32(port, local_sym("ef_tone_jump"), 0)
+            poke32(port, local_sym("ef_rng_state"), seed)
+            s.prime(lane=0, dest=LOCK_PTCH, depth=127, pulses=16,
+                    trig_pulses=16)
+            s.yes()
+            start_rolls[rank] = [int((value - 64) / 5)
+                                 for value in locks_of(port, LOCK_PTCH)
+                                 if value != 0xFF]
+        check("sample audio RAND chooses its first note randomly across DEPTH",
+              all(len(roll) == 16 and roll[0] == sample_scale_offsets[rank]
+                  for rank, roll in start_rolls.items()),
+              "starts=" + str([(rank, roll[0] if roll else None)
+                               for rank, roll in start_rolls.items()]))
+        edge_rolls = {}
+        for seed in (4, 9):
+            poke32(port, local_sym("ef_tone_phrase"), 0)  # RAND
+            poke32(port, local_sym("ef_tone_jump"), 127)
+            poke32(port, local_sym("ef_rng_state"), seed)
+            s.prime(lane=0, dest=LOCK_PTCH, depth=127, pulses=16,
+                    trig_pulses=16)
+            s.yes()
+            edge_rolls[seed] = [int((value - 64) / 5)
+                                for value in locks_of(port, LOCK_PTCH)
+                                if value != 0xFF]
+        check("sample audio RAND reflects at both DEPTH edges instead of wrapping",
+              len(edge_rolls[4]) == len(edge_rolls[9]) == 16
+              and edge_rolls[4][:2] == [-7, -8]
+              and edge_rolls[9][:2] == [11, 0],
+              f"low-edge={edge_rolls[4][:2]} high-edge={edge_rolls[9][:2]}")
         poke32(port, local_sym("ef_tone_phrase"), 1)  # restore UP for following tests
         poke32(port, local_sym("ef_tone_jump"), 127)
         s.prime(lane=0, dest=LOCK_PTCH, depth=127, pulses=16,
@@ -832,24 +961,47 @@ def run_scenarios() -> int:
               u8(port, UI_TRACK) == 1, f"UI_TRACK={u8(port, UI_TRACK)}")
 
         # --- MIDI-mode note trigs use the MIDI mask and keep audio data ---
-        s.close_seq()
-        port.press("midi", settle=300)
         port.press("t1", settle=300)
+        check("TRACK tap returns the open SEQ to audio T1",
+              u8(port, UI_TRACK) == 0 and port.long(local_sym("ef_tone_midi")) == 0)
         midi_bank = sym("ef_midi_bank")
         midi_dep = sym("ef_midi_dep_mem")
         midi_plk = sym("ef_midi_plk_mem")
         midi_lane = sym("ef_midi_lane_mem")
+        poke32(port, sym("ef_dest"), 16)
+        poke32(port, sym("ef_depth"), 11)
+        poke8(port, s.dep + 16, 11)  # audio T1 DEST 16 saved depth
         poke32(port, midi_bank, 3)
         poke32(port, midi_bank + 4, 0)
         poke32(port, midi_bank + 8, 20)  # CTRL1 CC1 flat
         poke32(port, midi_bank + 0xC, 4)
         poke8(port, midi_dep + 20, 4)
-        s.open_seq("t1")
-        check("MIDI mode opens SEQ on the MIDI track",
-              port.long(0x80000012) != 0 and port.long(s.ef) != 0)
-        poke32(port, local_sym("ef_tone_midi"), 1)
-        poke32(port, sym("ef_dest"), 20)
-        poke32(port, sym("ef_depth"), 4)
+        port.press("midi", settle=500)
+        check("MIDI switches the open SEQ to MIDI T1",
+              port.long(0x80000012) != 0
+              and port.long(local_sym("ef_tone_midi")) == 1
+              and port.long(sym("ef_dest")) == 20
+              and port.long(sym("ef_depth")) == 4,
+              f"mode={port.long(0x80000012)} latch={port.long(local_sym('ef_tone_midi'))} "
+              f"focus={port.long(sym('ef_focus'))} dest={port.long(sym('ef_dest'))} "
+              f"depth={port.long(sym('ef_depth'))}")
+        port.press("midi", settle=500)
+        check("MIDI switches the open SEQ back to audio T1 settings",
+              port.long(0x80000012) == 0
+              and port.long(local_sym("ef_tone_midi")) == 0
+              and port.long(sym("ef_dest")) == 16
+              and port.long(sym("ef_depth")) == 11,
+              f"mode={port.long(0x80000012)} latch={port.long(local_sym('ef_tone_midi'))} "
+              f"focus={port.long(sym('ef_focus'))} dest={port.long(sym('ef_dest'))} "
+              f"depth={port.long(sym('ef_depth'))}")
+        port.press("midi", settle=500)
+        check("MIDI can switch the open SEQ to MIDI T1 again",
+              port.long(local_sym("ef_tone_midi")) == 1
+              and port.long(sym("ef_dest")) == 20
+              and port.long(sym("ef_depth")) == 4,
+              f"mode={port.long(0x80000012)} latch={port.long(local_sym('ef_tone_midi'))} "
+              f"focus={port.long(sym('ef_focus'))} dest={port.long(sym('ef_dest'))} "
+              f"depth={port.long(sym('ef_depth'))}")
         poke32(port, s.lane, 0)
         poke32(port, s.from_cue, 0)
         poke32(port, s.free, 0)
@@ -1054,21 +1206,29 @@ def run_scenarios() -> int:
             notes = [value for value in values if value != 0xFF]
             midi_rand_rolls[jump_value] = notes
             ranks = [c_major_range.index(note) for note in notes]
-            stride = 1 + jump_value * 3 // 127
-            check(f"MIDI RAND JUMP {jump_value} sets neighboring pitch spacing",
+            max_step = 1 + (jump_value * (len(c_major_range) - 2) // 127)
+            check(f"MIDI RAND JUMP {jump_value} bounds random step size",
                   len(ranks) == 16
-                  and all(abs(b - a) == stride
+                  and all(a != b for a, b in zip(ranks, ranks[1:]))
+                  and all(abs(b - a) <= max_step
                           for a, b in zip(ranks, ranks[1:]))
+                  and (jump_value != 0
+                       or all(abs(b - a) == 1
+                              for a, b in zip(ranks, ranks[1:])))
                   and all(48 <= note <= 72 and on_scale(note, 0, 0x0AB5)
                           for note in notes),
-                  f"notes={notes} ranks={ranks} stride={stride}")
-        check("MIDI RAND retains random direction and JUMP changes spacing",
+                  f"notes={notes} ranks={ranks} max_step={max_step}")
+        check("MIDI RAND JUMP 0 stays adjacent and higher JUMP allows wider moves",
               len({tuple(roll) for roll in midi_rand_rolls.values()}) == 3
-              and all({b - a for a, b in zip(
-                  [c_major_range.index(n) for n in roll],
-                  [c_major_range.index(n) for n in roll][1:])}
-                      == {-(1 + jump * 3 // 127), 1 + jump * 3 // 127}
-                      for jump, roll in midi_rand_rolls.items()),
+              and len({roll[0] for roll in midi_rand_rolls.values()}) == 1
+              and max(abs(b - a) for a, b in zip(
+                  [c_major_range.index(n) for n in midi_rand_rolls[0]],
+                  [c_major_range.index(n) for n in midi_rand_rolls[0]][1:]))
+                  == 1
+              and max(abs(b - a) for a, b in zip(
+                  [c_major_range.index(n) for n in midi_rand_rolls[127]],
+                  [c_major_range.index(n) for n in midi_rand_rolls[127]][1:]))
+                  > 1,
               f"rolls={midi_rand_rolls}")
         poke32(port, midi_bank, 3)
         poke32(port, s.pulses, 3)
@@ -1257,12 +1417,259 @@ def run_scenarios() -> int:
             check(f"MIDI CUE trigs reach battery mirror at DPTH {depth}",
                   port.peek(mirror, 8) == port.peek(midi_record, 8))
 
+    run_mki_midikey()
+    run_fx_destinations()
+    run_fx_store_bounds()
+    run_fx_descriptor_matrix(remix.name)
     print(f"SEQ scenarios: {FAILS} failed checks")
     return FAILS
 
 
+def run_mki_midikey() -> None:
+    """Exercise ef_midikey's MKI key-table route while SEQ is open."""
+    with MenuPort(IMAGE, CARD, "OCTABAM", "A", mkii=False) as port:
+        port.settle()
+        for _ in range(3):
+            port.press("no", settle=80)
+        check("MKI panel reports the MKI key table",
+              port.long(0x46C8D18C) == 0,
+              f"MKII_FLAG={port.long(0x46C8D18C)}")
+        s = SeqPort(port)
+        s.open_seq("t1")
+        check("SEQ opens on T1 on MKI", port.long(s.ef) != 0)
+        poke32(port, s.dest, 16)
+        poke32(port, s.depth, 11)
+        poke8(port, s.dep + 16, 11)
+        midi_bank = sym("ef_midi_bank")
+        midi_dep = sym("ef_midi_dep_mem")
+        poke32(port, midi_bank + 8, 20)
+        poke32(port, midi_bank + 0xC, 4)
+        poke8(port, midi_dep + 20, 4)
+        port.press("midi", settle=500)
+        check("MKI [MIDI] press switches open SEQ to MIDI settings",
+              port.long(0x80000012) != 0
+              and port.long(local_sym("ef_tone_midi")) == 1
+              and port.long(s.dest) == 20 and port.long(s.depth) == 4,
+              f"mode={port.long(0x80000012)} latch={port.long(local_sym('ef_tone_midi'))} "
+              f"dest={port.long(s.dest)} depth={port.long(s.depth)}")
+        port.press("midi", settle=500)
+        check("MKI [MIDI] press switches open SEQ back to audio settings",
+              port.long(0x80000012) == 0
+              and port.long(local_sym("ef_tone_midi")) == 0
+              and port.long(s.dest) == 16 and port.long(s.depth) == 11,
+              f"mode={port.long(0x80000012)} latch={port.long(local_sym('ef_tone_midi'))} "
+              f"dest={port.long(s.dest)} depth={port.long(s.depth)}")
+
+
+def run_fx_destinations() -> None:
+    # Stock FILTER has controls on both pages. An empty T2 sits between
+    # two tracks with effects, so a lookup stuck on T1 cannot pass.
+    with MenuPort(IMAGE, CARD, "OCTABAM", "A", mkii=True) as port:
+        port.settle()
+        for _ in range(3):
+            port.press("no", settle=80)
+        s = SeqPort(port)
+        part = port.long(DBPTR_ADDR) + u8(port, UI_PART) * PART_STR
+        port.poke(part + FX1_OFF, bytes((4, 0, 4)))
+        port.poke(part + FX2_OFF, bytes((4, 0, 4)))
+        port.poke(0x80000ec4, bytes((4, 0, 4)))
+        port.poke(0x80000ecc, bytes((4, 0, 4)))
+        port.poke(part + SIG_OFF, bytes(3 * 30))
+        poke32(port, s.bank + 28 + 8, 44)  # saved FX destination, now absent
+        s.open_seq("t2")
+        check("T2 drops a saved destination for a removed effect",
+              port.long(s.dest) == 16, str(port.long(s.dest)))
+        cursor = local_sym("ef_cursor")
+
+        def forward() -> int:
+            poke32(port, cursor, 3)
+            port.proc.command("knob 0x33 1", "ok")
+            port.run(180)
+            return port.long(s.dest)
+
+        for lane in (0, 1):
+            poke32(port, s.lane, lane)
+            poke32(port, s.dest, 16)
+            actual = [forward() for _ in range(3)]
+            check(f"no FX on T2, lane {lane}: DEST stays at BAL",
+                  actual == [16, 16, 16], str(actual))
+
+        port.press("t3", settle=300)
+        poke32(port, s.dest, 23)
+        actual = [forward() for _ in range(14)]
+        expected = list(range(35, 41)) + list(range(24, 30)) + [41, 42]
+        check("T3 groups both pages of FX1 before both pages of FX2",
+              port.long(sym("ef_focus")) == 2 and actual == expected, str(actual))
+        if actual != expected or port.long(sym("ef_focus")) != 2:
+            return
+        actual = [forward() for _ in range(2)]
+        check("T3 moves forward through FX2 in order", actual == [43, 44], str(actual))
+        if actual != [43, 44]:
+            return
+        end = [forward() for _ in range(4)]
+        check("T3 stops at the last FX2 control", end == [45, 46, 46, 46], str(end))
+        # Generate locks through YES and read the live parameter as the
+        # pattern plays. Keep the other FX slot's generated lock as a canary.
+        trk = 2
+        base = 0x80000810 + trk * 72 + 0x32
+        bank, pattern = u8(port, CUR_BANK), u8(port, UI_PTN)
+        store = sym("STORE") + ((bank * 16 + pattern) * 8 + trk) * 64 * 12
+        expected_locks = {}
+        for fx, dest in ((2, 44), (1, 38)):
+            fx_slot = dest - 35
+            port.poke(part + 0x8f07e + trk * 30 + fx_slot, bytes((64,)))
+            for lane, lane_name in enumerate(("TRIG", "PLCK")):
+                if fx != 2 or lane:
+                    s.open_seq("t3")
+                trigs = mask_of(port, trk)
+                s.prime(lane=lane, dest=dest, depth=63, pulses=1, rot=lane, trk=trk)
+                s.yes()
+                if lane:
+                    check(f"FX{fx} PLCK keeps the sample trig and creates a trigless step",
+                          mask_of(port, trk) == trigs and mask_bit(tl_of(port, trk), 1))
+                records = port.peek(store, 64 * 12)
+                writes = {i: v for i, v in enumerate(records) if v != 255}
+                offset = lane * 12 + fx_slot
+                value = writes.get(offset)
+                if value is not None:
+                    expected_locks[fx_slot] = (offset, value)
+                check(f"FX{fx} {lane_name} YES updates only the selected T3 step and slot",
+                      value is not None and writes == dict(expected_locks.values()), str(writes))
+                s.close_seq()
+                port.press("play", settle=0)
+                seen = set()
+                for _ in range(50):
+                    port.run(40)
+                    seen.add(u8(port, base + fx_slot))
+                check(f"FX{fx} {lane_name} playback applies the generated lock",
+                      value is not None and value != 64 and value in seen,
+                      f"generated={value} live={seen}")
+                port.press("stop")
+
+
+def run_fx_store_bounds() -> None:
+    """Check that invalid bridge indices leave the store unchanged."""
+    with MenuPort(IMAGE, CARD, "OCTABAM", "A", mkii=True) as port:
+        port.settle()
+        port.rt.frame = False
+        port.run(50)
+        writer = sym("plk_seq_store")
+        store = sym("STORE")
+        store_size = 16 * 16 * 8 * 64 * 12
+        before = port.peek(store - 16, 32), port.peek(store + store_size - 16, 32)
+        for index, (name, limit) in enumerate(
+                (("bank", 16), ("pattern", 16), ("track", 8), ("step", 64), ("slot", 12))):
+            for value in (limit, 0xffffffff):
+                args = [91, 0, 0, 0, 0, 0]
+                args[index + 1] = value
+                reply = port.proc.command(
+                    f"call {writer:#x} " + " ".join(map(str, args)), "ok")
+                check(f"PLOCKS P2 rejects {name} index {value:#x}",
+                      int(reply.split("d0=")[1], 16) == 0xffffffff, reply)
+        check("Rejected PLOCKS P2 writes preserve both ends of the store",
+              before == (port.peek(store - 16, 32), port.peek(store + store_size - 16, 32)))
+
+
+def run_fx_descriptor_matrix(remix_name: str) -> None:
+    """Walk each FX slot's actual descriptor IDs in all four Parts."""
+    import idspace
+    from remix import registry
+
+    remix = registry.remix(remix_name)
+    tables = ((0x400d5f58, 32), (idspace.fx2_ids(remix), remix.id_space))
+    page_starts = ((18, 35), (24, 41))
+    for part_index in range(4):
+        with MenuPort(IMAGE, CARD, "OCTABAM", "A", mkii=True) as port:
+            port.settle()
+            for _ in range(3):
+                port.press("no", settle=80)
+            s = SeqPort(port)
+            bank_base = port.long(DBPTR_ADDR)
+            track = part_index + 1
+            part = bank_base + part_index * PART_STR
+            s.open_seq(f"t{track + 1}")
+            port.rt.frame = False
+            port.run(50)
+            # Set the UI Part byte with the engine stopped. Playback uses
+            # the separate panel-driven fixture above.
+            poke8(port, UI_PART, part_index)
+            port.poke(part + SIG_OFF + track * 30, bytes(3))
+
+            def turn(delta: int) -> int:
+                port.proc.command(f"knob 0x33 {delta}", "ok")
+                port.run(40)
+                return port.long(s.dest)
+
+            destinations = [{}, {}]
+            slots = (FX1_OFF + track, FX2_OFF + track)
+            for fx, (table, n_ids) in enumerate(tables):
+                port.poke(part + slots[1 - fx], bytes(1))
+                for effect in range(n_ids):
+                    desc = port.long(table + 4 * effect)
+                    if effect and (not desc or port.cstr(desc + 4, 5) == "NONE"):
+                        continue
+                    expected = []
+                    if effect:
+                        masks = (port.long(desc + 0x18e), port.long(desc + 0x18a))
+                        for param in range(12):
+                            word, nibble = (0, param) if param < 8 else (1, param - 8)
+                            name = u8(port, desc + 0x16 + param * 6)
+                            if masks[word] & (1 << (4 * nibble)) and name:
+                                expected.append(page_starts[fx][param // 6] + param % 6)
+                    port.poke(part + slots[fx], bytes((effect,)))
+                    poke32(port, s.dest, 16)
+                    actual = []
+                    for _ in range(len(expected) + 1):
+                        actual.append(turn(1))
+                    wanted = expected + [expected[-1]] if expected else [16]
+                    if actual != wanted:
+                        check(f"Part {part_index + 1} FX{fx + 1} id {effect:#x}",
+                              False, f"expected={wanted} actual={actual}")
+                    # Reverse to BAL through the same list without wrapping.
+                    actual = []
+                    for _ in expected:
+                        actual.append(turn(-1))
+                    wanted = list(reversed(expected[:-1])) + [16] if expected else []
+                    if actual != wanted:
+                        check(f"Part {part_index + 1} FX{fx + 1} id {effect:#x} reverse",
+                              False, f"expected={wanted} actual={actual}")
+                    destinations[fx][effect] = expected
+                print(f"  Part {part_index + 1} FX{fx + 1}: walked {len(destinations[fx])} effect IDs")
+            pairs = 0
+            for fx1, first in destinations[0].items():
+                port.poke(part + slots[0], bytes((fx1,)))
+                for fx2, second in destinations[1].items():
+                    port.poke(part + slots[1], bytes((fx2,)))
+                    # Check the join between effects. The walks above check
+                    # every position within each effect independently.
+                    left = first[-1] if first else 16
+                    right = second[0] if second else left
+                    poke32(port, s.dest, left)
+                    actual = turn(1)
+                    if actual != right:
+                        check(f"Part {part_index + 1} FX pair {fx1:#x}/{fx2:#x} forward",
+                              False, f"expected={right} actual={actual}")
+                    if second:
+                        actual = turn(-1)
+                        if actual != left:
+                            check(f"Part {part_index + 1} FX pair {fx1:#x}/{fx2:#x} reverse",
+                                  False, f"expected={left} actual={actual}")
+                    pairs += 1
+            print(f"  Part {part_index + 1}: checked {pairs} FX pair boundaries")
+
+
 def main() -> int:
-    # Static gate still accepts remix arg; ignore it.
+    if "--fx-matrix" in sys.argv:
+        remix = ensure_card()
+        run_fx_descriptor_matrix(remix.name)
+        return int(FAILS != 0)
+    if "--fx-safety" in sys.argv:
+        run_fx_store_bounds()
+        return int(FAILS != 0)
+    if "--fx-only" in sys.argv:
+        run_fx_destinations()
+        return int(FAILS != 0)
+    # The fixture uses stock effects on any supported remix.
     return 0 if run_scenarios() == 0 else 1
 
 
