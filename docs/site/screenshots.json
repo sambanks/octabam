@@ -892,14 +892,14 @@
       "caption": "VOID: effect selection and setup parameters.",
       "remix": "void",
       "source": "emulator panel UART",
-      "firmware_sha256": "f92b58c73fb041c3dd22e187b0b41a7215932369299d38ab42514eff9d1c603c"
+      "firmware_sha256": "41692a87d799a6a4c95bedf4807e402078240e2a79e0495fedfc15706f8ef910"
     },
     "main": {
       "image": "void/main.png",
       "caption": "VOID: main parameter page.",
       "remix": "void",
       "source": "emulator panel UART",
-      "firmware_sha256": "f92b58c73fb041c3dd22e187b0b41a7215932369299d38ab42514eff9d1c603c"
+      "firmware_sha256": "41692a87d799a6a4c95bedf4807e402078240e2a79e0495fedfc15706f8ef910"
     }
   },
   "stuttr": {

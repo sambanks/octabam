@@ -55,7 +55,8 @@ MODULE = Module(
     author="ilia-murzinov",
     author_url="https://github.com/ilia-murzinov",
     evidence=(Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", date="2026-11-20",
-        note="SRC=TRCK KEY=T1 drives VOID noise; MKII tip 2026-11-20; verify_void"),),
+        note="SRC=TRCK KEY=T1 drives VOID noise; ATK/REL/MODE; MKII tip 2026-11-20; verify_void; "
+             "cx-vres K8 hardware pass pending Nov 2026"),),
     doc="Noise texture: blends the track with noise shaped by an LFO or another track's level, with drive, feedback and stereo width.",
     requires=("KEYBUS",),
     menu=MenuEntry(
@@ -119,7 +120,10 @@ MODULE = Module(
     )),),
     gates=(Gate("tools/verify/verify_void.py", remix_arg=False),
            Gate("tools/verify/verify_void_stockcut.py", remix_arg=False,
-                venv=True, stage="image")),
+                venv=True, stage="image"),
+           Gate("tools/verify/verify_void_stockcut_playback.py", remix_arg=False,
+                venv=True, stage="image"),
+           Gate("tools/verify/verify_void_reson_stack.py", remix_arg=True)),
     dear={"BAL": 127, "REL": 127, "SHPE": 2, "DRV": 127,
           "FDBK": 100, "COLR": 0, "HPF": 127, "WID": 64},
 )
