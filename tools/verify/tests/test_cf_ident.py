@@ -61,6 +61,23 @@ class Align(unittest.TestCase):
         b[-10] += 1
         self.assertTrue(V.align(a, b)[1])
 
+    def test_a_candidate_that_stopped_is_a_difference(self):
+        # a run that stopped or lost frames: every sample it has matches, the rest is missing
+        a = started(1000, noise(16000, 8), 20000)
+        self.assertEqual(V.align(a, a[:15000])[1], [15000])
+        self.assertEqual(V.align(a[:15000], a)[1], [15000])
+
+    def test_a_length_within_the_limit_is_no_difference(self):
+        x = noise(16000, 9)
+        shifts, bad = V.align(started(1000, x, 20000), started(997, x, 20000)[:-100])
+        self.assertEqual(bad, [])
+        self.assertEqual([s for _, s in shifts], [-3])
+
+    def test_a_stopped_candidate_after_a_shift(self):
+        x = noise(16000, 10)
+        _, bad = V.align(started(1000, x, 20000), started(997, x, 14000))
+        self.assertTrue(bad)
+
 
 class Compare(unittest.TestCase):
     def setUp(self):
@@ -85,6 +102,12 @@ class Compare(unittest.TestCase):
         r = started(1000, self.y, 20000)
         r[12000] = -r[12000] or 1
         self.assertEqual(self.pair(started(1000, self.x, 20000), r), "CONTENT DIFFERS")
+
+    def test_a_shorter_candidate(self):
+        # a run that stopped early: every sample it has matches
+        self.assertEqual(self.pair(started(1000, self.x, 15000), started(1000, self.y, 15000)), "CONTENT DIFFERS")
+        lines = V.compare(self.d, self.d)[1]
+        self.assertTrue(any("20000 samples against 15000" in l for l in lines), lines)
 
     def test_midi(self):
         self.assertEqual(self.pair(started(1000, self.x, 20000), started(1000, self.y, 20000), b"\x90\x3c\x65"),

@@ -14,8 +14,8 @@ the internal clock from the transport start (default 2000), or a live script. Bo
 Verdicts:
   IDENTICAL                every file byte for byte (exit 0);
   EQUAL UP TO TIME SHIFTS  every WAV channel equal once shifted, and the same MIDI messages (exit 0);
-  CONTENT DIFFERS          a stretch of some channel that no shift within --max-shift explains, or different MIDI
-                           messages (exit 1);
+  CONTENT DIFFERS          a stretch of some channel that no shift within --max-shift explains, a channel longer
+                           than the other's by more than --max-shift, or different MIDI messages (exit 1);
   FAIL                     a run that did not load its project or wrote no audio (exit 2).
 
 Why shifts: the port runs the DSP in step with the ColdFire's instructions, so code that runs fewer instructions
@@ -46,7 +46,8 @@ LOADED = "load run ended: LOAD PROJECT handled"
 def align(a, b, max_shift=256, window=WINDOW):
     """Walk two sample lists. Returns (shifts, bad): shifts [(index in a, shift)] for every re-alignment, bad [index
     in a] where no shift within max_shift makes the next `window` samples match (at most 20 kept). A tail shorter
-    than the window is compared as it lies."""
+    than the window is compared as it lies. Two lists whose lengths differ by more than max_shift differ where the
+    walk ends: the longer one holds samples past it that no shift explains (a run that stopped or lost frames)."""
     i = j = 0
     shifts, bad = [], []
     while i < len(a) and j < len(b):
@@ -75,6 +76,8 @@ def align(a, b, max_shift=256, window=WINDOW):
             continue
         shifts.append((i, found))
         j += found
+    if abs(len(a) - len(b)) > max_shift and i not in bad[-1:]:
+        bad.append(i)
     return shifts, bad
 
 
@@ -156,7 +159,8 @@ def compare(da, db, max_shift=256, prefix=("base", "cand")):
         for c, (x, y) in enumerate(zip(channels(fa), channels(fb))):
             shifts, bad = align(x, y, max_shift)
             if bad:
-                lines.append(f"  {fa.name} ch{c}: CONTENT DIFFERS at samples {bad[:8]}")
+                lengths = f" ({len(x)} samples against {len(y)})" if len(x) != len(y) else ""
+                lines.append(f"  {fa.name} ch{c}: CONTENT DIFFERS at samples {bad[:8]}{lengths}")
                 verdict = "CONTENT DIFFERS"
                 moved = True
             elif shifts:

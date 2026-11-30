@@ -112,7 +112,7 @@ MIDI output, and compares them.
 |---|---|---|
 | IDENTICAL | every file is byte for byte the same | 0 |
 | EQUAL UP TO TIME SHIFTS | every audio channel is the same once shifted; the MIDI is the same messages | 0 |
-| CONTENT DIFFERS | a stretch of some channel no shift explains, or different MIDI messages | 1 |
+| CONTENT DIFFERS | a stretch of some channel no shift explains, a channel longer than the other's by more than `--max-shift`, or different MIDI messages | 1 |
 | FAIL | a run did not load its project or wrote no audio | 2 |
 
 **Why shifts are allowed.** The port runs the DSP in step with the
