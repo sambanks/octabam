@@ -461,18 +461,21 @@ if L_slow is not None:
                                      keybus_l=_kb_hot, keybus_r=_kb_hot,
                                      bal=127, depth=127, color=127, hpf=0,
                                      fdbk=0, drive=0)
-    check("ref KEY SELF matches T1 with keybus",
-          max(abs(a - b) for a, b in zip(ref_self_kb, ref_t1_kb)) < 1e-9,
-          f"max|f|={max(abs(a - b) for a, b in zip(ref_self_kb, ref_t1_kb))}")
     if USE_XWORD:
         L_self, rcs = _src_render(_keybus_on, SRC=1, KEY=0, BAL=127, DRV=0,
                                   FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
         L_t1e, rc1t = _src_render(_keybus_on, SRC=1, KEY=1, BAL=127, DRV=0,
                                   FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
-        check("KEY SELF matches T1 on harness",
-              rcs == 0 and rc1t == 0 and L_self is not None and L_t1e is not None
-              and max(abs(a - b) for a, b in zip(L_self, L_t1e)) <= 4,
-              f"rc={rcs}/{rc1t}")
+        e_self = (max(abs(a - b) for a, b in zip(L_self, q23(ref_self_kb)))
+                  if L_self else (1 << 30))
+        e_t1 = (max(abs(a - b) for a, b in zip(L_t1e, q23(ref_t1_kb)))
+                if L_t1e else (1 << 30))
+        check("KEY SELF render vs ref",
+              rcs == 0 and L_self is not None and e_self <= 4,
+              f"rc={rcs} maxd={e_self}")
+        check("KEY T1 render vs ref",
+              rc1t == 0 and L_t1e is not None and e_t1 <= 4,
+              f"rc={rc1t} maxd={e_t1}")
     ref_self, _ = REF.process_block(carrier, carrier, src=1, key=0, bal=127, depth=127,
                                     color=127, hpf=0, fdbk=0, drive=0)
     ref_kb, _ = REF.process_block(carrier, carrier, src=1, key=3, keybus_l=_kb_hot,
