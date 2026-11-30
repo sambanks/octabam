@@ -84,6 +84,19 @@ def _white_step(state: int) -> tuple[int, float]:
     return state, 0.5 * s / float(1 << 23)
 
 
+def _q23_i(x: float) -> int:
+    v = int(round(x * (1 << 23)))
+    return max(-(1 << 23), min((1 << 23) - 1, v))
+
+
+def _dry_mono_frac(in_l: float, in_r: float) -> float:
+    """|mean(dry L,R)| in float — matches vd_kb_dry (Q23 add, asr #1, abs)."""
+    mid = (_q23_i(in_l) + _q23_i(in_r)) >> 1
+    if mid < 0:
+        mid = -mid
+    return mid / float(1 << 23)
+
+
 def _kn_q23(k: int) -> float:
     """Panel 0..127 → Q23 gain; 127 is exact 1.0 (matches asm teq)."""
     k = max(0, min(127, int(k)))
@@ -129,6 +142,7 @@ def process_block(
 ) -> tuple[list[float], list[float]]:
     st = state or VoidState()
     inc = rate_inc(rate)
+    # AM depth is always full on the unit ($11 pinned in init); depth is unused.
     d = 1.0
     fb = max(0, min(127, int(fdbk))) / 128.0
     t = _kn_q23(bal)
@@ -157,7 +171,7 @@ def process_block(
         if use_trck:
             if int(key) == 0:
                 # KEY SELF: dry envelope (vd_kb_dry), not the KEYBUS lane.
-                mono = abs(0.5 * (in_l + in_r))
+                mono = _dry_mono_frac(in_l, in_r)
             elif keybus_l is not None and i < len(keybus_l):
                 kb_l = keybus_l[i]
                 kb_r = keybus_r[i] if keybus_r is not None else kb_l
