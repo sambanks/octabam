@@ -11,6 +11,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`batch-bugfixes`](batch-bugfixes/README.md) | stock effects with BATCH_BUGFIXES: the MIDI Plays-Free trig, empty-pattern LED and Part-change carryover fixes. |
 | [`bbd`](bbd/README.md) | BBD beside the stock effects (all but SPRING REV and PLATE REV, whose words it takes). |
 | [`blackpyramids-303`](blackpyramids-303/README.md) | BLACKPYRAMIDS_303 (BLKPYRAMD, a TB-303 voice as a track machine) with the stock effects, SPRING REV given up. |
+| [`bp-varispeed`](bp-varispeed/README.md) | BLACKPYRAMIDS_303 beside VARISPEED: a VARI track through BLKPYRAMD and back keeps its VARI. |
 | [`browse-path-guard`](browse-path-guard/README.md) | stock effects with BROWSE PATH GUARD: the sample browser stops at its 260-byte path buffers. |
 | [`buffer-saver`](buffer-saver/README.md) | stock effects with SAVE PROJECT offering to save the recorder buffers' unsaved takes, each assigned to itself. |
 | [`bus`](bus/README.md) | The plain two-server image: BusVerb + BusDelay + send bus + tempo sync. |
@@ -143,6 +144,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`usb-out-tracks`](usb-out-tracks/README.md) | stock + USB (TRACKS) (16 ch: the tracks). |
 | [`usb-out-tracks-main-cue`](usb-out-tracks-main-cue/README.md) | stock + USB MIDI + USB AUDIO (20 ch: tracks, MAIN, CUE); PLATE REV harvested for USB's words. |
 | [`usb-out-tracks-post`](usb-out-tracks-post/README.md) | stock + USB (TRACKS POST) (16 ch: the tracks after their own MAIN gain). |
+| [`v06-rig`](v06-rig/README.md) | CX OSC, VCA160 and KEYBUS beside the stock effects but PLATE REV, with REMOTE, USB and REMIX SWITCH for tools/hw/ot_v06.py. |
 | [`varispeed`](varispeed/README.md) | stock effects with VARISPEED: TSTR VARI, QUAN on PTCH. |
 | [`vca160`](vca160/README.md) | VCA160 on FX1 and FX2 with its own id, and KEYBUS for its KEY, beside the stock effects but PLATE REV, whose words it runs in. |
 | [`vca160-meter`](vca160-meter/README.md) | stock-meter-b with VCA160 (its own id) in PLATE REV's words: VCA160's slot cost on a unit. |
