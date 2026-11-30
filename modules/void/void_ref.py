@@ -155,12 +155,13 @@ def process_block(
         st.fb = n
 
         if use_trck:
-            if keybus_l is not None and i < len(keybus_l):
+            if int(key) == 0:
+                # KEY SELF: dry envelope (vd_kb_dry), not the KEYBUS lane.
+                mono = abs(0.5 * (in_l + in_r))
+            elif keybus_l is not None and i < len(keybus_l):
                 kb_l = keybus_l[i]
                 kb_r = keybus_r[i] if keybus_r is not None else kb_l
                 mono = 0.5 * (abs(kb_l) + abs(kb_r))
-            elif int(key) == 0:
-                mono = abs(0.5 * (in_l + in_r))
             else:
                 mono = 0.0
             st.env += _ENV_K * (abs(mono) - st.env)

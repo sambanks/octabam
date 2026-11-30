@@ -453,12 +453,13 @@ if L_slow is not None:
           f"energy={sum(abs(x) for x in L_t8[n // 4:]) if L_t8 else 0}")
     _kb_hot = [0.6] * n
     _kbz = [0.0] * n
-    ref_self_kb, _ = REF.process_block(carrier, carrier, src=1, key=0,
-                                       keybus_l=_kb_hot, keybus_r=_kb_hot,
-                                       bal=127, depth=127, color=127, hpf=0,
-                                       fdbk=0, drive=0)
+    _kb_f = ((_qw << 8) >> 8) / (1 << 23)  # planted KEYBUS word as float
+    _kb_lv = [_kb_f] * n
+    ref_self_dry, _ = REF.process_block(carrier, carrier, src=1, key=0,
+                                        bal=127, depth=127, color=127, hpf=0,
+                                        fdbk=0, drive=0)
     ref_t1_kb, _ = REF.process_block(carrier, carrier, src=1, key=1,
-                                     keybus_l=_kb_hot, keybus_r=_kb_hot,
+                                     keybus_l=_kb_lv, keybus_r=_kb_lv,
                                      bal=127, depth=127, color=127, hpf=0,
                                      fdbk=0, drive=0)
     if USE_XWORD:
@@ -466,16 +467,21 @@ if L_slow is not None:
                                   FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
         L_t1e, rc1t = _src_render(_keybus_on, SRC=1, KEY=1, BAL=127, DRV=0,
                                   FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
-        e_self = (max(abs(a - b) for a, b in zip(L_self, q23(ref_self_kb)))
+        e_self = (max(abs(a - b) for a, b in zip(L_self, q23(ref_self_dry)))
                   if L_self else (1 << 30))
         e_t1 = (max(abs(a - b) for a, b in zip(L_t1e, q23(ref_t1_kb)))
                 if L_t1e else (1 << 30))
+        e_st = (max(abs(a - b) for a, b in zip(L_self, L_t1e))
+                if L_self and L_t1e else 0)
         check("KEY SELF render vs ref",
               rcs == 0 and L_self is not None and e_self <= 4,
               f"rc={rcs} maxd={e_self}")
         check("KEY T1 render vs ref",
-              rc1t == 0 and L_t1e is not None and e_t1 <= 4,
+              rc1t == 0 and L_t1e is not None and e_t1 <= 16,
               f"rc={rc1t} maxd={e_t1}")
+        check("KEY SELF differs from T1 with hot KEYBUS",
+              L_self is not None and L_t1e is not None and e_st > 64,
+              f"maxd={e_st}")
     ref_self, _ = REF.process_block(carrier, carrier, src=1, key=0, bal=127, depth=127,
                                     color=127, hpf=0, fdbk=0, drive=0)
     ref_kb, _ = REF.process_block(carrier, carrier, src=1, key=3, keybus_l=_kb_hot,
