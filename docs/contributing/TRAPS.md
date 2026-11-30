@@ -1870,7 +1870,7 @@ every frame interrupt and no capture. Cost: the 0.5 hardware suite parked, a
 day of first-START trials, and stalls earlier put down to the modules that
 happened to move the timing (the CX OSC and STEM REC entries in
 `FAILURE_MODES.md` have the same signature; not re-run). The mechanism on the
-DSP side is inferred, not measured. Fix: FRAME GUARD holds an entry 140 to
+DSP side is inferred, not measured. Fix: FRAME GUARD holds an entry 110 to
 190 µs late until it is 190 µs late (`modules/frame-guard/README.md`); with
 it, 32 first STARTs and 192 program changes without a stall. Rule: ColdFire
 time added to the frame interrupt can cause or cure a DSP stall by a few
@@ -1973,3 +1973,23 @@ routine into use, list every stock reference into its buffers' neighbourhood
 (the 4 KB pages and the bases near them) and find what else uses that
 memory, and when. Fix: USB MIDI is paused while the medium is the host's.
 **Gate:** `verify_usb_midi_disk`.
+
+<a id="trap-timer-callback"></a>
+
+### Cancelling a stock soft timer from its own callback drops every other pending timer
+
+**STOCK'S `UNTIMER` (`0x40031abc`) CALLED FROM INSIDE A TIMER CALLBACK SETS THE
+TIMER LIST'S HEAD TO ZERO.** MORPH's long-press timer cancelled itself from its
+callback whenever a track key was released before the long press. In AED the
+track marker moved to the new track while the title and sample stayed on the
+old one, and the panel stopped redrawing while encoders still changed
+parameters; leaving AED and opening it again cleared it. It happened on about
+half of the track changes. The tick dispatcher (`0x4003197a`) calls the
+head timer's callback, then reads that node's next pointer (`+12`) and stores
+it as the head (`0x460d1e08`). `UNTIMER` of the head node clears that pointer
+(`clrl %a1@(12)`), so the dispatcher stores 0: every other timer in the list is
+never fired or re-armed. Fix: inside a callback, clear only the slot's callback
+field (`0x460d5a28 + 16*slot + 8`); the dispatcher then unlinks the slot and does
+not re-arm it. Call `UNTIMER` from key handlers and other non-callback code only.
+**Gate:** `tools/morph/test_morph.py` (`no_untimer_in_callback`).
+
