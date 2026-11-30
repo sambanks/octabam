@@ -17,9 +17,23 @@ and empty F. Harmony has A=**SCAL**, B=**ROOT**, D=**PHRS**, E=**JUMP** on
 audio and MIDI. MIDI C=**VOIC** 1 to 4 and F=**CHRD**; audio C and F are empty.
 Fresh audio settings select **SRC** / **PTCH**; MIDI settings select
 **NOTE**. The page hint sits at the top-right of the SEQ logo panel.
-Audio pitch availability follows the resolved parameter name: FLEX PTCH
-opens Harmony, while THRU INAB stays on Rhythm without the RIGHT hint.
-`verify_seq_tonal_port.py` checks both machines through the panel.
+Audio pitch availability follows the resolved parameter name (PTCH or
+TUNE) and the track's pitch kind (`ef_pitch_kind`, from the machine byte
+and the FLEX signature):
+
+| track | slot-0 locks | span | range |
+|---|---|---|---|
+| STATIC, FLEX, PICKUP | 64 + 5·st | 12 st | 0..127 |
+| FM SYNTH, SY, CX OSC (`FM` / `SY` / `CX`,1) | 64 + st | 64 st | clamp 0..127 |
+| OCTA-303, WAVE CF (`TB` / `WV`,1) | 64 + st, 64 = C3 | 24 st | fold into 40..88 (C1..C5) |
+| BLKPYRAMD (`OT`,1) | 60 + st, 0 = C0 | 24 st | fold into 0..96 (C0..C8) |
+| THRU, NEIGHBOR, ANALOG BD (`AB`,1), DRUMMER (`DR`,1) | not a pitch | | generic Part ± DPTH |
+
+A signature counts only on a FLEX track, as each machine's own check
+reads it. The first two rows keep their earlier behaviour.
+`verify_seq_tonal_port.py` checks THRU and FLEX through the panel, fills
+OCTA-303, WAVE CF and BLKPYRAMD tracks with Part pitch at the top of their
+range, and checks that ANALOG BD stays on Rhythm with generic locks.
 **LANE** selects whether A/B and the grid edit the **TRIG** rhythm or the
 **PLOCK** rhythm for the current destination. **`[YES]`** writes the TRIG
 rhythm and selected destination's locks. On audio tracks, TRIG writes sample
@@ -63,6 +77,7 @@ shows the active length (it is not a knob).
 |---|---|
 | **`[TRACK]`** + **`[PAGE]`** | open SEQ on that track |
 | **`[TRACK]`** (while open) | switch SEQ to that track |
+| **`[MIDI]`** (while open) | switch SEQ to the matching audio or MIDI track |
 | A | PULS of the focused lane |
 | B | ROT of the focused lane |
 | C | LANE — TRIG ↔ PLCK |
@@ -86,11 +101,10 @@ Hold **`[TRACK]`** + **`[PAGE]`** opens SEQ on that track. Selecting another tra
 open retargets **`[YES]`** and loads that track's per-track params. DPTH and
 PLOCK PULS/ROT are remembered **per DEST** on that track. D/E stay live
 even when LANE is TRIG (no auto-focus switch). Slots + DEST tables live in
-DRAM and in `euclid.work` (audio recipes, per-DEST depth/plock + LANE,
-separate MIDI-track recipes and per-flat depths, and per-track tonal
-settings; STORE client, `EF_VER` 11) on SAVE PROJECT / bank write. Older files
-migrate their saved tonal settings; files predating tonal settings use the
-defaults. **Pattern length:** shown as `LEN n` at
+DRAM and in `seq.work` (audio and MIDI settings, per-destination depth and
+PLOCK rhythm, plus FX page-two settings; STORE client, `EF_VER` 12) on SAVE
+PROJECT / bank write. Older files migrate their saved settings. **Pattern
+length:** shown as `LEN n` at
 the bottom right. Defaults: TRIG PULS 5,
 DEST = SRC PTCH on audio and NOTE on MIDI, ROT/DPTH/PLOCK PULS 0,
 LANE = TRIG.
@@ -113,7 +127,12 @@ only; writing the pattern is a separate YES.
 use (TRIG: reshape to trig set; PLOCK: clear on hits/misses). Non-zero:
 
 - **DEST = PTCH:** DPTH sets pitch variation around the Part PLAYBACK PTCH.
-  SEQ chooses pitches from SCAL and ROOT. Silent / PLCK misses fall back to Part.
+  SEQ chooses pitches from SCAL and ROOT. FM, SY and CX can span up to 64
+  semitones either side, limited by the raw PTCH range. OCTA-303 and WAVE CF
+  TUNE span up to 24 semitones, folded by octaves into C1..C5; BLKPYRAMD
+  PTCH the same, into C0..C8. Slot 0 on THRU, NEIGHBOR, ANALOG BD and
+  DRUMMER takes the generic rule below. Silent / PLCK misses fall back to
+  Part.
 - **DEST = AMP VOL:** unipolar below Part AMP VOL.
 - **Any other DEST:** uniform `[Part−DPTH .. Part+DPTH]` clamped 0..127.
 
@@ -162,6 +181,13 @@ Port (`--mkii`, remix `cx`): CLEAR DEST labels; one NO / list YES / FUNC+BANK
 again restores SEQ. FUNC+BANK is Detour/SymbolRef only (no EF_KEYS BANK) so
 the list does not toggle open/closed on a single chord.
 `verify_seq_func_bank.py` and `verify_seq_scenarios.py` cover the cases.
+`verify_seq.py` requires the layer tables to call `*_k` kthunk wrappers (not
+bare handlers) and checks `54_ef.lst` lists every wrapper. `verify_seq_scenarios.py`
+pokes the stock key-held cache at `0x46c7d8ee` after CUE release so a clobbered
+`d2` cannot mark the wrong key held or leave SEQ owning CUE after **`[NO]`**;
+it also runs **`[TRACK]`**+**`[PAGE]`** toggle open/close (including close while
+**`[TRACK]`** stays held), and **`[CUE]`**+**`[TRACK]`** then **`[NO]`**, then
+bare **`[CUE]`**.
 
 Manual site: [`docs/site/usage/seq.md`](../../docs/site/usage/seq.md).
 
@@ -170,14 +196,18 @@ Manual site: [`docs/site/usage/seq.md`](../../docs/site/usage/seq.md).
 The tonal page applies to audio and MIDI tracks. **SCAL** selects MAJ, MIN,
 PENT, DOR, PHR, MIX, WHOL or CHRO; **ROOT** selects C through B. **JUMP** is
 available on both audio and MIDI. It sets the spacing between successive
-phrase notes: 0 advances one scale position, and higher values skip farther
-(range 0..127). It changes pitch spacing, while **DPTH** sets the outer pitch
-span. UP starts at the Part pitch and ascends; DOWN starts there and descends.
+phrase notes (range 0..127). For UP, DOWN, ALT and TRI, 0 advances one
+scale position and higher values skip farther. For RAND, JUMP 0 moves one
+scale degree; higher values allow wider random moves. **DPTH** sets the outer
+pitch span. UP starts at the Part pitch and ascends; DOWN starts there and descends.
 Both wrap at the **DPTH** boundary. ALT moves up and down in alternation; TRI
 repeats a short up-and-down contour. RAND chooses a random direction for each
-step, with JUMP controlling the scale-degree distance; at a **DPTH** edge it
-turns around so the interval stays consistent. RAND is the first PHRS option
-and the default for new settings. Older saved phrase values migrate without
+step, with JUMP controlling the maximum scale-degree move. At JUMP 0, moves
+are one scale degree. Higher values allow wider moves, up to the full **DPTH**
+range at JUMP 127. At a **DPTH** edge the walk reflects into the range. If a
+reflected move would repeat the previous pitch, RAND moves one scale degree
+toward that edge. RAND is the first PHRS option and the default for new
+settings. Older saved phrase values migrate without
 changing their selected mode. Filling again rerolls RAND without changing
 the controls. Audio C and F are empty and inactive.
 On MIDI, **VOIC** selects one to four notes and
@@ -194,8 +224,13 @@ confirmed it works, including the fix that leaves unused NOTE3/4 slots empty
 at VOIC 2. SEQ 82 had displayed -64 in those slots. The report does not
 provide separate measurements of audio pitch or MIDI timing.
 
+Hardware report, 25 Nov 2026: the author confirmed OCTABAM 81.RMX on the MKII.
+Audio RAND PTCH starts at a random in-scale pitch from DPTH; JUMP 0 keeps
+neighboring notes one scale degree apart, and higher JUMP allows wider moves.
+No CX-specific check was reported.
+
 MIDI mode has separate TRIG/PLOCK rhythms, per-destination depth and
-settings stored in `euclid.work` version 11. The reader migrates earlier
+settings stored in `seq.work` version 12. The reader migrates earlier
 versions. The Part page-1 read window is registered with STORE;
 `store_part_midi_context` selects the playing MIDI Part independently of
 the audio engine and UI selection. All MIDI writes update the bank and

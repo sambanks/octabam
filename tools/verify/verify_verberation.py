@@ -7,7 +7,7 @@ Builds remix `verberation`, dumps payload A and runs one instance at track 1's
 FX2 slot (`-r7 2 -alloc 1`, Y:0x4000). Gates:
   clear     the first 22 calls (the ring is cleared 653 words a call) pass the
             input through untouched
-  dry       AMNT 0 is bit-exact dry
+  dry       MIX 0 is bit-exact dry
   model     an impulse and a noise burst through the module, against a float
             model of the same algorithm (same lengths, the same integer LFO
             phases and offsets, the same parameter laws and smoothing); the
@@ -24,8 +24,8 @@ FX2 slot (`-r7 2 -alloc 1`, Y:0x4000). Gates:
             (a second impulse, 190 ms after the gate shuts, rings as it does alone); against the float model
   pre       PRE moves the wet onset by 24 PRE samples at every SIZE (SIZE 127 included: the long
             delay gives up the room), against the model; no write outside the ring
-  amnt      to 64 the dry is at unity under the wet, at 127 it is gone; against the model
-  kill      MODE's field at 127 (the stop kill, kill.s) for 60 blocks: the output is the input
+  mix       to 64 the dry is at unity under the wet, at 127 it is gone; against the model
+  kill      TYPE's field at 127 (the stop kill, kill.s) for 60 blocks: the output is the input
             exactly, and from the kill on a run with a ringing tail is bit-identical to one from silence
   dirty     X and Y filled with garbage before the first call: the output
             from silence is silent
@@ -53,10 +53,15 @@ for _l in LEN:
     BASE.append(_b); _b += _l + 1
 N = BASE[-1] + LEN[-1]
 Q = 1 << 23
+# The gate writes a knob vector in one fixed order, the module's first: MIX GAIN TIME DIFF LP GATE, then TYPE HP
+# MOD RATE SIZE PRE. SLOTS says which entry each slot of the panel's layout takes (host() lays it out): page 1
+# TIME DIFF GATE / HP LP MIX, page 2 TYPE SIZE PRE / MOD RATE GAIN.
+SLOTS = (2, 3, 5, 7, 4, 0, 6, 10, 11, 8, 9, 1)
+
+
 def pg2(size=127, lcut=0, mod=64, rate=64, pre=0, mode=1):
-    """Page 2's slots 6-11 in order: MODE, LCUT, MOD, RATE, SIZE, PRE. The DSP does not read MODE (MODE DEFAULTS
-    applies a mode's knob values on the panel). SIZE 127, LCUT 0, MOD 64, RATE 64, PRE 0 are the constants the
-    code had before page 2, exactly."""
+    """The vector's entries 6-11: TYPE, HP, MOD, RATE, SIZE, PRE. SIZE 127, HP 0, MOD 64, RATE 64, PRE 0 are the
+    constants the code had before page 2, exactly."""
     return [mode, lcut, mod, rate, size, pre]
 
 
@@ -87,6 +92,9 @@ def host(samples, params, *, mem=MEM, extra=()):
     from remix import registry
     fxid = registry.by_key("VERBERATION").menu.fx2_id
     init, proc = send_probe.entry_points(mem, fxid)
+    if len(params) != len(SLOTS):
+        sys.exit(f"verify_verberation: {len(params)} knobs, not {len(SLOTS)}")
+    params = [params[i] for i in SLOTS]                     # the vector in slot order
     (TMP / "in.raw").write_bytes(b"".join(struct.pack("<i", s) for s in samples))
     cmd = [HOST, "-mem", mem, "-init", f"{init:x}", "-proc", f"{proc:x}", "-inst", "1", "-r7", "2", "-alloc", "1",
            "-inmask", "1", "-frames", str(FRAMES), "-blocks", str(len(samples) // FRAMES), "-in", str(TMP / "in.raw"),
@@ -117,7 +125,7 @@ def model(samples, params, blocks_skip):
     ph1 = ph2 = 0
     amt = gc = krt = kap = klp = 0
     lp1 = lp2 = 0.0
-    sz_f = mod_s = lc = pdq = 0          # page 2's smoothed values: SIZE's f, MOD's offset, LCUT's c, PRE (1/256)
+    sz_f = mod_s = lc = pdq = 0          # page 2's smoothed values: SIZE's f, MOD's offset, HP's c, PRE (1/256)
     hp1 = hp2 = 0.0
     mode, lcut, mod, rate, size, pre = list(params[6:12]) + pg2()[len(params[6:12]):]
     g_er = 0x500000 if mode == 0 else 0          # ROOM: the input diffuser's output into the wet
@@ -136,7 +144,7 @@ def model(samples, params, blocks_skip):
                 out_l.append(samples[2 * (blk * FRAMES + s)]); out_r.append(samples[2 * (blk * FRAMES + s) + 1])
             continue
         amt = smooth(amt, k[0])
-        W = min(2 * amt, Q - 1) / Q      # AMNT's law: the wet to full by 64, then the dry fades out
+        W = min(2 * amt, Q - 1) / Q      # MIX's law: the wet to full by 64, then the dry fades out
         Kd = min(mulf(max(amt - 0x400000, 0), 0x410410) * 4, Q - 1) / Q
         gc = smooth(gc, k[1] >> 3)
         krt = smooth(krt, mulf(k[2], 0x50A3D7) + 0x2CCCCD)
@@ -259,8 +267,8 @@ def main():
     check(f"clear: the first {CLEAR_CALLS} calls pass the input untouched",
           all(L[i] == imp[i] for i in range(CLEAR_CALLS * FRAMES)))
     L0, R0, _ = host(imp, [0] + params[1:] + TAIL)
-    check("dry: AMNT 0 is bit-exact dry", L0 == imp and R0 == imp)
-    check("wet: AMNT 64 changes the output after the clearing", L != imp)
+    check("dry: MIX 0 is bit-exact dry", L0 == imp and R0 == imp)
+    check("wet: MIX 64 changes the output after the clearing", L != imp)
     # model: mono input to both channels
     st = []
     for s in imp:
@@ -326,11 +334,11 @@ def main():
     # page 2 away from its defaults, against the model. SIZE's offsets and the long delay's tap are
     # integers in both, so a wrong one is wrong from the first samples on: the first 8,000 must match
     # to 50 dB. Later the tail decays toward the 24-bit truncation floor the float model has not got,
-    # and the match falls with it (57 dB to 20 dB over a second with LCUT 40), so the whole render is
+    # and the match falls with it (57 dB to 20 dB over a second with HP 40), so the whole render is
     # held to 40 dB.
-    p2 = {"SIZE 30": pg2(size=30), "SIZE 0, MOD 127": pg2(size=0, mod=127), "LCUT 90": pg2(lcut=90),
+    p2 = {"SIZE 30": pg2(size=30), "SIZE 0, MOD 127": pg2(size=0, mod=127), "HP 90": pg2(lcut=90),
           "MOD 0, RATE 0": pg2(mod=0, rate=0), "MOD 127, RATE 127": pg2(mod=127, rate=127),
-          "SIZE 60, LCUT 40, MOD 100, RATE 30": pg2(size=60, lcut=40, mod=100, rate=30)}
+          "SIZE 60, HP 40, MOD 100, RATE 30": pg2(size=60, lcut=40, mod=100, rate=30)}
     lv = {}
     for name, pg in p2.items():
         Lp, Rp, _ = host(imp, params + pg)
@@ -349,8 +357,8 @@ def main():
         for i in range(a0 + w, n0 + 40000):
             s0 += x[i] - x[i - w]; acc.append(s0 / w)
         return rms_db(acc)
-    check(f"page 2: LCUT 90 takes the low end out ({low_db(lv['LCUT 90']):.1f} dB against {low_db(L):.1f} dB under 150 Hz)",
-          low_db(lv["LCUT 90"]) < low_db(L) - 6)
+    check(f"page 2: HP 90 takes the low end out ({low_db(lv['HP 90']):.1f} dB against {low_db(L):.1f} dB under 150 Hz)",
+          low_db(lv["HP 90"]) < low_db(L) - 6)
     _, _, logp = host(imp[:400 * FRAMES], params + pg2(size=0, mod=127, rate=127), extra=["-guard", str(N), "-guard-shared"])
     check("page 2: SIZE 0, MOD 127: no write outside the ring", "0 stray write regions, 0 CLOBBERING" in logp)
     # PRE: a predelay of 24 PRE samples in the long delay's far end, past its tap. Where SIZE leaves less
@@ -379,28 +387,28 @@ def main():
     check("pre: SIZE 0, PRE 127: no write outside the ring", "0 stray write regions, 0 CLOBBERING" in logq)
     _, _, logq = host(imp[:400 * FRAMES], params + pg2(size=127, mod=127, pre=127), extra=["-guard", str(N), "-guard-shared"])
     check("pre: SIZE 127, MOD 127, PRE 127: no write outside the ring", "0 stray write regions, 0 CLOBBERING" in logq)
-    # AMNT's law: to 64 the dry stays at unity, at 127 it is gone. GAIN 0 sends nothing into the tank, so
+    # MIX's law: to 64 the dry stays at unity, at 127 it is gone. GAIN 0 sends nothing into the tank, so
     # the output is the dry alone. Against the model at 30 and 127.
     for amnt in (30, 64):
         La, Ra, _ = host(imp, [amnt, 0] + params[2:] + TAIL)
-        check(f"amnt: AMNT {amnt} keeps the dry at unity (GAIN 0: the output is the input exactly)",
+        check(f"mix: MIX {amnt} keeps the dry at unity (GAIN 0: the output is the input exactly)",
               La == imp and Ra == imp)
-    La, _, _ = host(pim, [127, 0] + params[2:] + TAIL)     # its impulse comes after AMNT's glide has settled
-    check(f"amnt: AMNT 127 takes the dry out (GAIN 0: {La[pt0]} where the input is {pim[pt0]}, under -96 dB)",
+    La, _, _ = host(pim, [127, 0] + params[2:] + TAIL)     # its impulse comes after MIX's glide has settled
+    check(f"mix: MIX 127 takes the dry out (GAIN 0: {La[pt0]} where the input is {pim[pt0]}, under -96 dB)",
           abs(La[pt0]) < pim[pt0] >> 16)
     for amnt in (30, 127):
         La, Ra, _ = host(imp, [amnt] + params[1:] + TAIL)
         mL_, mR_ = model(st, [amnt] + params[1:], CLEAR_CALLS)
         sa = min(snr_db(mL_[n0:], La[n0:]), snr_db(mR_[n0:], Ra[n0:]))
-        check(f"amnt: AMNT {amnt} against the float model, {sa:.1f} dB", sa > 50)
-    # the stop kill: MODE's field at 127 (kill.s writes it while the kill holds) cuts to dry and clears the
+        check(f"mix: MIX {amnt} against the float model, {sa:.1f} dB", sa > 50)
+    # the stop kill: TYPE's field at 127 (kill.s writes it while the kill holds) cuts to dry and clears the
     # state and the ring. A run with a ringing tail and a run with silence before the kill are bit-identical
     # from the kill on, and the output is the input exactly while it holds.
     kb, kn = CLEAR_CALLS + 400, 60       # the kill's first block, and its length in blocks
     kf = TMP / "kill.txt"
     live, dead = params + TAIL, params + [127] + TAIL[1:]
-    kf.write_text(f"0,{','.join(map(str, live))}\n{kb},{','.join(map(str, dead))}\n"
-                  f"{kb + kn},{','.join(map(str, live))}\n")
+    row = lambda v: ",".join(str(v[i]) for i in SLOTS)      # a paramfile row is in slot order, as host() lays it out
+    kf.write_text(f"0,{row(live)}\n{kb},{row(dead)}\n{kb + kn},{row(live)}\n")
     kin = list(imp)
     for i in range(kb * FRAMES, (kb + 10) * FRAMES):
         kin[i] = int(0.2 * Q * (random.random() - 0.5))
