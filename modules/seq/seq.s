@@ -28,13 +28,14 @@
 | ASSIGN, FUNC+TRACK mute, TRACK+PLAY/STOP/BANK) then SEQ retarget;
 | CUE+TRACK = stock cue-a-track.
 |
-| DEST = LFO SETUP PMTR targets that Euclid can drive:
+| DEST = LFO SETUP PMTR targets plus FX1/FX2 page-2 parameters:
 |   0..29 page-1 lock flats (skip AMP XVOL=17). Labels PAGE+PARAM.
 |   30..34 on CX OSC: SRC CAR/MOD/SYMM/FDBK/PWM (same as LFO). These are
 |   PLAYBACK SETUP knobs - not stock p-lock flats. YES stores per-step
 |   values in ef_cx_bank / ef_cx_bits (DRAM); CX OSC applies them to SETUP
 |   each frame. Slots stack: a later FOLD/CAR fill does not erase PWM.
-|   DEC is not a dest (LFO skips it too).
+|   35..46: FX1 page 2 slots 1..6, then FX2 page 2 slots 1..6. PLOCKS P2
+|   stores and plays them. DEC is not a dest (LFO skips it too).
 | DEPTH (0..127): lock uniform in [Part-DEPTH .. Part+DEPTH] (clamped).
 | DEST=AMP VOL is unipolar below Part VOL (never louder than AMP). DEST=PTCH
 | in-scale. Editing PULSE leaves free mode. Write-only: open/track switch
@@ -48,7 +49,7 @@
 |
 | Params: TRIG PULSE/ROT/DEST/DEPTH/free mask per track (ef_bank). DEPTH
 | and PLOCK PULSE/ROT/free/mask per track × DEST (ef_dep_mem / ef_plk_mem);
-| LANE per track (ef_lane_mem). All persist in euclid.work. D/E always
+| LANE per track (ef_lane_mem). Settings persist in seq.work. D/E always
 | live; C switches which rhythm A/B + grid edit. Selecting a track while
 | open retargets YES and loads its slot. Multi-target YES writes each
 | target's own stored params.
@@ -63,6 +64,9 @@
 
         .set    HELD,      0x460fab40   | held track keys, bit t
         .set    MIDI_MODE, 0x80000012   | nonzero selects MIDI sequencer records
+        .set    MIDI_PRESS,0x400c015a   | MKI [MIDI] press slot (SRC3 KEY may own it)
+        .set    STOCK_MIDI,0x40055678   | stock MIDI handler (both models)
+        .set    MKII_FLAG, 0x46c8d18c   | MKII keeps its key table stock
         .set    CUR_TRACK, 0x80000000   | UI-selected track 0..7
         .set    UI_TRACK,  0x100b14cc   | setup mirror of CUR_TRACK
         .set    SEL_TRACK, 0x40083bf8   | (track 0..7) CUR/UI + sequencer view
@@ -117,6 +121,9 @@
         .set    SPRINTF,   0x40013a08
         .set    LPUSH,     0x40031494
         .set    LPOP,      0x4003146c
+        .set    KEY_CACHE, 0x46c7d8de   | 64 key records of 24 bytes, layer at +12
+        .set    LAYER_ROOT, 0x460d165c  | top layer record; next links at +0 and +12
+        .set    LREBUILD, 0x4003125c    | refill the key cache from LAYER_ROOT (LPUSH/LPOP end here)
         .set    SCRDIRTY,  0x46c7c72c
         .set    TEMPO24,   0x80001814   | entropy seed (same as RND NAME)
         .set    CLOCKEST,  0x80001818
@@ -178,7 +185,8 @@
         .set    LOCK_STEP, 32
         .set    LOCK_VOL,  15          | AMP VOL flat (DEST default)
         .set    LOCK_PTCH, 0           | PLAYBACK PTCH flat (in-scale special)
-        .set    UI_BANK,   0x100b14cf  | bank index
+        .set    UI_PART,   0x100b14cf  | selected Part index
+        .set    CUR_BANK,  0x80000002  | selected bank index
         .set    PART_STR,  6322        | Part stride in the bank blob
         .set    SIG_OFF,   0x8edbc     | NEIGHBOR col: "FM",1 when FM SYNTH chosen
         .set    MACH_OFF,  0x8eda2     | Part: machine byte per track
@@ -193,7 +201,6 @@
         .set    LFO_DESC,  0x400d37f6  | audio LFO page descriptor (P)
         .set    AMP_DESC,  0x400d3988  | AMP page descriptor (P)
         .set    FX1_TBL,   0x400d5f58  | FX1 id -> descriptor (P)
-        .set    FX2_TBL,   0x400d5fdc  | FX2 id -> descriptor (P)
         .set    NAME_OFF,  0x16        | P+0x16: page-1 param names, 6 B each
         .set    TITLE_OFF, 4           | P+4: page short name (SRC/AMP/FILTR…)
         | Same PLAYBACK name path as LFO SETUP PMTR (cxosc po_lfdname):
@@ -204,17 +211,29 @@
         .set    FLEX_P,    0x400d31ae  | stock FLEX PLAYBACK descriptor
         .set    DEST_LAST, 29          | last page-1 flat
         .set    DEST_CXLAST, 34        | CX SETUP CAR..PWM (LFO PMTR)
+        .set    DEST_P2FIRST, 35       | FX1/FX2 page-2 slots follow CX
+        .set    DEST_P2LAST, 46        | six FX1 + six FX2 page-2 slots
+        .set    DEST_P2NSLOT, 12
+        .set    P2_REC,    12          | PLOCKS P2 bytes per step
         .set    DEST_XVOL, 17          | AMP XVOL - skipped in DEST list
         .set    PLAY_SETUP, 0x8ef60    | Part + t·30: CAR MOD DEC SYMM FDBK PWM
         .set    CX_STEPS,  64          | per-track CX SETUP fill bank (OT max)
         .set    CX_NSLOT,  5           | CAR MOD SYMM FDBK PWM
 
         | DEST=PTCH: rad = max_rad*DEPTH/127 (min 1 if DEPTH>0).
-        | PIT_RAD 24 = ±2 oct FM/SY; PIT_SAMP 12 = sample PLAYBACK max |st|.
-        .set    PIT_RAD,   24
+        | PIT_RAD 64 spans the full raw PTCH range around 64 for FM/SY/CX.
+        | PIT_SAMP 12 = sample PLAYBACK max |st|.
+        | PIT_TUNE 24 = OCTA-303 / WAVE CF TUNE, raw TUNE_LO..TUNE_HI (C1..C5),
+        | and BLKPYRAMD PTCH, raw 0..BP_HI (C0..C8).
+        .set    PIT_RAD,   64
         .set    PIT_SAMP,  12
+        .set    PIT_TUNE,  24
+        .set    TUNE_LO,   64-PIT_TUNE
+        .set    TUNE_HI,   64+PIT_TUNE
+        .set    BP_C5,     60
+        .set    BP_HI,     96
         .set    EF_MAGIC,  0x4546494c   | 'EFIL'
-        .set    EF_VER,    11           | v11: RAND is PHRS default and value 0
+        .set    EF_VER,    12           | v12 appends page-2 depth and plock settings
         .set    EF_BANK_B, 224          | 8 tracks * 28
         .set    DEST_NSLOT, 36          | 0..34 + pad; track*36 = <<5+<<2
         .set    EF_DEP_B,  8*DEST_NSLOT | per-track × DEST depth bytes
@@ -235,7 +254,11 @@
         .set    EF_FILE_V8,EF_FILE_V7+EF_TONE_B
         .set    EF_FILE_V9,EF_FILE_V8
         .set    EF_FILE_V10,EF_FILE_V9
-        .set    EF_FILE_B, EF_FILE_V10
+        .set    EF_FILE_V11,EF_FILE_V10   | v11 kept the same payload size
+        .set    EF_P2_DEP_B, 8*DEST_P2NSLOT
+        .set    EF_P2_PLK_B, 8*DEST_P2NSLOT*EF_PLK_SLOT
+        .set    EF_P2_B, EF_P2_DEP_B+EF_P2_PLK_B
+        .set    EF_FILE_B, EF_FILE_V11+EF_P2_B
         .set    TON_SCALE, 0
         .set    TON_ROOT,  1
         .set    TON_MODE,  2
@@ -255,6 +278,7 @@
         .globl  ef_st_loadall_post, ef_st_loadmask_post, ef_st_newproj
         .globl  ef_st_bankw_post, ef_st_pstore_pre, ef_st_pstore_post
         .globl  ef_st_preload_post, ef_st_answer
+        .extern plk_seq_store, STORE
 
 | ---- 0x4004ffc4: PAGE press/release. Track held -> toggle Euclid. --------
 | Displaced prologue: lea -16(sp),sp ; movem.l d2-d4/a2,(sp).
@@ -267,12 +291,33 @@ ef_page:
         cmpl    8(%sp),%d0
         bne.s   8f                      | press only
         tstl    ef_win
-        bne.w   ef_close                | TRACK+PAGE while open: close
-        bra.w   ef_open
+        beq.w   ef_open                 | release, closed: open
+        bsr.w   ef_close                | release, open: close
+        bra.w   8f
 8:      rts
 9:      lea     -16(%sp),%sp            | displaced prologue
         movem.l %d2-%d4/%a2,(%sp)
         jmp     PAGE_GO
+
+| The SEQ layer owns keys while open, so forward MIDI to its existing route.
+| MKI's slot may point at SRC3 KEY; MKII always uses stock MIDI directly.
+| Redraw after either edge so ef_follow_ui sees the final mode flag.
+ef_midikey:
+        tstl    MKII_FLAG
+        bne.s   mk_stock
+        moveal  MIDI_PRESS,%a0
+        bra.s   mk_call
+mk_stock:
+        moveal  #STOCK_MIDI,%a0
+mk_call:
+        movel   8(%sp),-(%sp)           | event
+        movel   8(%sp),-(%sp)           | keycode (original at 8 after first push)
+        jsr     (%a0)
+        addql   #8,%sp
+        tstl    ef_win
+        beq.s   mk_rts
+        bra.w   ef_draw
+mk_rts: rts
 
 | ---- open / close -------------------------------------------------------
 | Open: YES targets = HELD bitmask (else UI_TRACK). Focus/bank = first
@@ -525,7 +570,7 @@ etp_store:
 | ColdFire has no memory-to-memory move.l - stage each long through d1
 | (open called load_slot first; mem-to-mem illegal-insn hung TRACK+PAGE).
 ef_store_slot:
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   st_slot_recipe
         tstl    ef_lane
         beq.s   st_slot_recipe
@@ -535,7 +580,7 @@ st_slot_recipe:
         movel   ef_focus,%d0
         andil   #7,%d0
         lea     ef_bank,%a0
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   st_bank_ready
         lea     ef_midi_bank,%a0
 st_bank_ready:
@@ -563,7 +608,7 @@ st_m:   moveb   %a1@(0,%d0:l),%d1
         bpl.s   st_m
         bsr.w   ef_tone_save
         moveq   #1,%d0
-        movel   %d0,ef_dirty            | euclid.work on next project/bank save
+        movel   %d0,ef_dirty            | seq.work on next project/bank save
         rts
 
 | Load bank[d0] into working; set ef_focus = d0 & 7. Clobbers d0/d1/a0/a1.
@@ -571,7 +616,7 @@ ef_load_slot:
         andil   #7,%d0
         movel   %d0,ef_focus
         lea     ef_bank,%a0
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   ld_bank_ready
         lea     ef_midi_bank,%a0
 ld_bank_ready:
@@ -621,12 +666,20 @@ ld_d0:  movel   %d0,-(%sp)
         ble.s   ld_d1
         movel   %d1,%d0
 ld_d1:  moveq   #DEST_XVOL,%d1
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.s   ld_d2
         cmpl    %d1,%d0
         bne.s   ld_d2
         moveq   #16,%d0                 | BAL
-ld_d2:  movel   %d0,ef_dest
+ld_d2:  tstl    ef_tone_midi
+        bne.s   ld_dest_ready
+        movel   %d2,-(%sp)
+        moveq   #-1,%d2
+        moveq   #0,%d1
+        bsr.w   ef_audio_dest_seek
+        movel   (%sp)+,%d2
+ld_dest_ready:
+        movel   %d0,ef_dest
         movel   ef_depth,%d0
         tstl    %d0
         bpl.s   ld_e0
@@ -637,7 +690,7 @@ ld_e0:  moveq   #127,%d1
         movel   %d1,%d0
 ld_e1:  movel   %d0,ef_depth
         bsr.w   ef_dep_load             | depth := mem[focus][dest] (0 if none)
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.s   ld_midi_slot
         bsr.w   ef_plk_load             | plock rhythm for DEST
         bsr.w   ef_lane_load            | LANE for this track
@@ -648,9 +701,23 @@ ld_midi_slot:
 ld_slot_done:
         rts
 
-| ---- per-track × DEST depth memory (persisted in euclid.work v2) --------
+| ---- per-track × DEST depth memory (persisted in seq.work v2) -----------
 | Byte table: 0 = never set. DEST scroll loads; DEPTH edit / YES fill saves.
 ef_dep_ptr:
+        movel   ef_dest,%d1
+        cmpi.l  #DEST_P2FIRST,%d1
+        bcs.s   dp_legacy_start
+        cmpi.l  #DEST_P2LAST,%d1
+        bhi.s   dp_legacy_start
+        subi.l  #DEST_P2FIRST,%d1
+        movel   ef_focus,%d0
+        andil   #7,%d0
+        mulu.w  #DEST_P2NSLOT,%d0
+        addl    %d1,%d0
+        lea     ef_p2_dep_mem,%a0
+        addal   %d0,%a0
+        rts
+dp_legacy_start:
         moveq   #0,%d0
         movel   ef_focus,%d0
         andil   #7,%d0
@@ -663,12 +730,13 @@ ef_dep_ptr:
         tstl    %d1
         bpl.s   dp1
         clrl    %d1
-dp1:    cmpi.l  #DEST_CXLAST,%d1
+dp1:
+        cmpi.l  #DEST_CXLAST,%d1
         ble.s   dp2
         moveq   #DEST_CXLAST,%d1
 dp2:    addl    %d1,%d0
         lea     ef_dep_mem,%a0
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   dp3
         lea     ef_midi_dep_mem,%a0
 dp3:
@@ -700,14 +768,14 @@ dps1:   moveb   %d0,%a0@
         movel   %d0,ef_dirty
         rts
 
-| ---- per-track × DEST plock rhythm (euclid.work v4) ---------------------
+| ---- per-track × DEST plock rhythm (seq.work v4) ------------------------
 | 12 B/slot: [0]PULSE [1]ROT [2]free [3]pad [4..11]mask. + ef_lane_mem[8].
 ef_plk_ptr:
         moveq   #0,%d0
         movel   ef_focus,%d0
         andil   #7,%d0
         movel   %d0,%d1
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   pp_audio_stride
         lsll    #5,%d0                  | t*32 - t*2 = t*30
         lsll    #1,%d1
@@ -723,7 +791,21 @@ pp_stride_done:
         tstl    %d1
         bpl.s   pp1
         clrl    %d1
-pp1:    tstl    MIDI_MODE
+pp1:    cmpi.l  #DEST_P2FIRST,%d1
+        bcs.s   pp_legacy
+        cmpi.l  #DEST_P2LAST,%d1
+        bhi.s   pp_legacy
+        subi.l  #DEST_P2FIRST,%d1
+        movel   ef_focus,%d0
+        andil   #7,%d0
+        mulu.w  #DEST_P2NSLOT,%d0
+        addl    %d1,%d0
+        mulu.w  #EF_PLK_SLOT,%d0
+        lea     ef_p2_plk_mem,%a0
+        addal   %d0,%a0
+        rts
+pp_legacy:
+        tstl    ef_tone_midi
         bne.s   pp_midi_max
         cmpi.l  #DEST_CXLAST,%d1
         ble.s   pp2
@@ -739,7 +821,7 @@ pp2:    addl    %d1,%d0                 | slot index
         lsll    #2,%d1                  | *4
         addl    %d1,%d0                 | *12
         lea     ef_plk_mem,%a0
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   pp_base_ready
         lea     ef_midi_plk_mem,%a0
 pp_base_ready:
@@ -811,7 +893,7 @@ ef_lane_load:
         movel   ef_focus,%d0
         andil   #7,%d0
         lea     ef_lane_mem,%a0
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   ll_base_ready
         lea     ef_midi_lane_mem,%a0
 ll_base_ready:
@@ -829,7 +911,7 @@ ef_lane_save:
         movel   ef_focus,%d0
         andil   #7,%d0
         lea     ef_lane_mem,%a0
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   ls_base_ready
         lea     ef_midi_lane_mem,%a0
 ls_base_ready:
@@ -843,10 +925,11 @@ ls1:    moveb   %d1,%a0@(0,%d0:l)
         rts
 
 | While open: apply ef_pending (from T1..T8) or fall back to UI_TRACK.
-| No CUR_TRACK read/write here - that path bricked hardware.
+| A live MIDI-mode change switches the same track's settings too. Save with
+| the old kind before changing the latch. No CUR_TRACK read/write here.
 ef_follow_ui:
         tstl    ef_win
-        beq.s   fu_rts
+        beq.w   fu_rts
         movel   ef_pending,%d0
         moveq   #-1,%d1
         cmpl    %d1,%d0
@@ -857,14 +940,37 @@ fu_ui:  moveq   #0,%d0
         moveb   UI_TRACK,%d0
         andil   #7,%d0
 fu_do:  cmpl    ef_seen_trk,%d0
-        beq.s   fu_rts
-        movel   %d0,ef_seen_trk
+        beq.s   fu_check_mode
         movel   %d0,-(%sp)
         bsr.w   ef_store_slot
         movel   (%sp),%d0
+        movel   %d0,ef_seen_trk
         moveq   #1,%d1
         lsll    %d0,%d1
         movel   %d1,ef_targets
+        bra.s   fu_set_kind
+fu_check_mode:
+        tstl    MIDI_MODE
+        beq.s   fu_want_audio
+        tstl    ef_tone_midi
+        beq.s   fu_mode_change
+        bra.s   fu_rts
+fu_want_audio:
+        tstl    ef_tone_midi
+        beq.s   fu_rts
+fu_mode_change:
+        movel   ef_focus,%d0
+        movel   %d0,-(%sp)
+        bsr.w   ef_store_slot
+fu_set_kind:
+        tstl    MIDI_MODE
+        beq.s   fu_set_audio
+        moveq   #1,%d0
+        movel   %d0,ef_tone_midi
+        bra.s   fu_reload
+fu_set_audio:
+        clrl    ef_tone_midi
+fu_reload:
         movel   (%sp)+,%d0
         bsr.w   ef_load_slot
         bsr.w   ef_sync_len
@@ -880,7 +986,7 @@ ef_sync_len:
         movel   #PTN_STR,%d1
         mulu.l  %d1,%d0
         addal   %d0,%a0                 | a0 = pattern base
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.w   sl_midi                 | MIDI tracks always use their own LEN
         movel   %a0,%d1
         addil   #PAT_PER,%d1
@@ -981,8 +1087,85 @@ close_orphan:
         pea     EF_LAYER
         jsr     LPOP
         addql   #4,%sp
+        | Stale next links after TRACK hold / CUE chord: fix and LREBUILD.
+        lea     EF_LAYER,%a1
+        bsr.w   ef_unlink_stale
+        jsr     LREBUILD
 9:      rts
 
+| A layer stock pushed above ours (TRACK hold under TRACK+PAGE, clear list)
+| can keep a next link at ours after LPOP. Walk layer root and key-cache
+| layer pointers; repoint them like a real unlink. a1 = our layer record.
+| LPOP already refilled cache through stale links; LREBUILD follows.
+        .set    UE_MAX, 64
+ef_unlink_stale:
+        tstl    ef_unlink_busy          | WDESTROY can re-enter close_orphan
+        bne.w   9f
+        moveq   #1,%d0
+        movel   %d0,ef_unlink_busy
+        lea     -20(%sp),%sp
+        movem.l %d2-%d4/%a3-%a4,(%sp)
+        movea.l %a1,%a3
+        lea     ef_unlink_queue,%a4     | not on the key stack (64×4 B)
+        moveq   #0,%d3                  | queued
+        movel   LAYER_ROOT,%d0
+        bsr.s   ue_add
+        movea.l #KEY_CACHE+12,%a1
+        moveq   #64,%d2
+1:      movel   (%a1),%d0
+        bsr.s   ue_add
+        lea     24(%a1),%a1
+        subql   #1,%d2
+        bne.s   1b
+        moveq   #0,%d4                  | visited
+2:      cmpl    %d3,%d4
+        bge.s   9f
+        movel   (%a4,%d4.l*4),%d0
+        movea.l %d0,%a0
+        cmpa.l  (%a0),%a3
+        bne.s   3f
+        movel   (%a3),(%a0)
+3:      cmpa.l  12(%a0),%a3
+        bne.s   4f
+        movel   12(%a3),12(%a0)
+4:      movel   (%a0),%d0
+        movel   12(%a0),%d2
+        bsr.s   ue_add
+        movel   %d2,%d0
+        bsr.s   ue_add
+        addql   #1,%d4
+        bra.s   2b
+9:      movem.l (%sp),%d2-%d4/%a3-%a4
+        lea     20(%sp),%sp
+        clrl    ef_unlink_busy
+        rts
+
+| d0: a layer record to queue unless null, ours, odd, outside RAM, queued,
+| or the queue is full. Uses d1 and a0; keeps a1.
+ue_add:
+        tstl    %d0
+        beq.s   9f
+        cmpa.l  %d0,%a3
+        beq.s   9f
+        btst    #0,%d0
+        bne.s   9f
+        cmpil   #0x40000400,%d0
+        bcs.s   9f
+        cmpil   #0x47f00000-28,%d0
+        bhi.s   9f
+        moveq   #0,%d1
+1:      cmpl    %d3,%d1
+        bge.s   2f
+        cmpl    (%a4,%d1.l*4),%d0
+        beq.s   9f
+        addql   #1,%d1
+        bra.s   1b
+2:      moveq   #UE_MAX,%d1
+        cmpl    %d1,%d3
+        bge.s   9f
+        movel   %d0,(%a4,%d3.l*4)
+        addql   #1,%d3
+9:      rts
 
 ef_no:
         moveq   #1,%d0
@@ -1054,13 +1237,14 @@ cue_down:
 
 | SEQ random k-subset (former bare-CUE press body). Clobbers many regs.
 ef_cue_random:
+        bsr.w   ef_follow_ui            | MIDI may have changed since last draw
         bsr.w   ef_sync_len
         tstl    ef_lane
         bne.s   cue_go                  | PLOCK cue: no trig-clear prompt
         bsr.w   ef_rhythm_gate
         tstl    %d0
         beq.s   cue_go
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.w   ef_cue_rts
         moveq   #2,%d0
         movel   %d0,ef_pending_edit
@@ -1282,6 +1466,7 @@ ef_page_right:
 9:      rts
 
 ef_enc:
+        bsr.w   ef_follow_ui            | MIDI may have changed since last draw
         bsr.w   ef_cl_poll              | LISTPOP may have closed on NO already
         tstl    ef_ask                  | CLEAR PATTERN? dialog: all knobs dead
         bne.s   9f
@@ -1344,7 +1529,7 @@ nud_mode_ready:
         movel   (%sp)+,%d2
         tstl    %d0
         beq.s   nudge_go
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.w   ef_nudge_rts
         moveq   #1,%d0
         movel   %d0,ef_pending_edit
@@ -1430,14 +1615,18 @@ nd_dest:
         cmpl    %d0,%d1
         bne.w   nd_depth
         | DEST: save plock for old DEST, then change, load depth+plock
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.s   nds_midi_old
+        movel   %d2,-(%sp)
         bsr.w   ef_plk_save
+        movel   (%sp)+,%d2
         bra.s   nds_midi
 nds_midi_old:
         tstl    ef_lane
         beq.s   nds_midi
+        movel   %d2,-(%sp)
         bsr.w   ef_plk_save
+        movel   (%sp)+,%d2
 nds_midi:
         lea     ef_dest,%a0
         movel   %a0@,%d0
@@ -1466,22 +1655,26 @@ nds_midi_store:
         movel   %d0,%a0@
         bra.w   nds_midi_load
 nds_midi_audio:
+        tstl    ef_tone_midi
+        beq.s   nds_audio
         addl    %d2,%d0
-        tstl    %d0
         bpl.s   nds0
         clrl    %d0
-nds0:    movel   %a0,-(%sp)
-        movel   %d0,-(%sp)
-        movel   ef_focus,%d0
-        movel   %d0,ef_trk
+nds0:   movel   %d0,-(%sp)
         bsr.w   ef_dest_max
         movel   %d0,%d3
         movel   (%sp)+,%d0
-        movel   (%sp)+,%a0
         cmpl    %d3,%d0
-        ble.s   nds1
+        ble.s   nds_xvol
         movel   %d3,%d0
-nds1:
+        bra.s   nds_xvol
+nds_audio:
+        movel   ef_focus,%d1
+        movel   %d1,ef_trk
+        movel   %d2,%d1
+        bsr.w   ef_audio_dest_seek
+        bra.s   nds2
+nds_xvol:
         moveq   #DEST_XVOL,%d3
         cmpl    %d3,%d0
         bne.s   nds2
@@ -1490,7 +1683,7 @@ nds1:
         moveq   #18,%d0
         bra.s   nds2
 nds_m:   moveq   #16,%d0
-nds2:    movel   %d0,%a0@
+nds2:    movel   %d0,ef_dest
 nds_midi_load:
         bsr.w   ef_dep_load
         tstl    ef_tone_midi
@@ -1743,12 +1936,12 @@ ef_draw_tonal:
         lea     ef_root_names,%a1
         moveal  (%a1,%d2.l*4),%a0
         bsr.w   ef_tonal_cell
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   edt_phrase
         lea     L_MODE,%a0
         moveq   #2,%d0
         movel   ef_tone_mode,%d2
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   1f
         lea     L_VOIC,%a0
         movel   ef_tone_harm,%d2
@@ -1767,7 +1960,7 @@ edt_phrase:
         lea     ef_phrase_names,%a1
         moveal  (%a1,%d2.l*4),%a0
         bsr.w   ef_tonal_cell
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   edt_jump
         lea     L_CHORD,%a0
         movel   ef_tone_style,%d2
@@ -1809,7 +2002,7 @@ ef_tonal_draw_cell:
         moveal  (%a1,%d3.l*4),%a0
         cmpi.l  #2,%d3
         bne.s   5f
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   5f
         lea     L_VOIC,%a0
 5:
@@ -1845,7 +2038,7 @@ ef_tonal_draw_cell:
         rts
 
 ef_tonal_nudge:
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.s   9f
         movel   ef_cursor,%d1
         cmpi.l  #2,%d1
@@ -1874,7 +2067,7 @@ etn_mode:
         bne.s   etn_phrase
         lea     ef_tone_mode,%a0
         moveq   #1,%d3
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   etn_clamp
         lea     ef_tone_harm,%a0
         moveq   #4,%d3
@@ -2059,13 +2252,14 @@ tk_done:
         rts
 
 
-| Slot zero is NOTE on MIDI, but INAB on THRU. Use the audio descriptor's
-| actual parameter name for both the page hint and the RIGHT handler.
+| Slot zero is NOTE on MIDI, but INAB on THRU and TUNE on OCTA-303 / WAVE CF.
+| Use the audio descriptor's actual parameter name for both the page hint
+| and the RIGHT handler.
 | Keeps d2/d3, clobbers d0/d1/a0/a1 like ef_dest_label.
 ef_pitch_selected:
         tstl    ef_dest
         bne.s   eps_no
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.s   eps_yes
         bsr.w   ef_dest_label
         lea     ef_buf,%a0
@@ -2074,7 +2268,13 @@ eps_page:
         bne.s   eps_page
         movel   %a0@,%d0
         cmpil   #0x50544348,%d0         | PTCH
+        beq.s   eps_name
+        cmpil   #0x54554e45,%d0         | TUNE (OCTA-303, WAVE CF)
         bne.s   eps_no
+eps_name:
+        bsr.w   ef_pitch_kind           | ef_trk set by ef_dest_label
+        tstl    %d0
+        bmi.s   eps_no
 eps_yes:
         moveq   #1,%d0
         rts
@@ -2112,6 +2312,8 @@ ef_dest_static:
 ds0:    moveq   #DEST_LAST,%d1
         cmpl    %d1,%d0
         ble.s   ds1
+        cmpi.l  #DEST_P2FIRST,%d0
+        bcc.s   ds_p2miss
         moveq   #DEST_CXLAST,%d1
         cmpl    %d1,%d0
         ble.s   ds_cx
@@ -2140,6 +2342,16 @@ ds_cxc: moveb   (%a0)+,%d1
         bpl.s   ds_cxc
         clrb    (%a1)
 ds_rts: rts
+ds_p2miss:
+        lea     ef_buf,%a1
+        moveq   #0x2d,%d0
+        moveb   %d0,(%a1)+
+        moveb   %d0,(%a1)+
+        moveb   %d0,(%a1)+
+        moveb   %d0,(%a1)+
+        clrb    (%a1)+
+        clrb    (%a1)
+        rts
 ds1:    moveq   #0,%d2                  | page = flat / 6
         movel   %d0,%d3                 | slot = flat % 6
         moveq   #6,%d1
@@ -2325,6 +2537,7 @@ pnext:  movel   (%sp)+,%d2
 | ---- fill: Euclidean trigs + optional DEST locks on ef_targets ----------
 | Each target uses its own bank slot (PULSE/ROT/DEST/DEPTH/free mask).
 ef_fill:
+        bsr.w   ef_follow_ui            | MIDI may have changed since last draw
         bsr.w   ef_store_slot           | commit focused edits first
         movel   ef_focus,%d0            | restore UI after per-track loads
         movel   %d0,ef_fill_focus
@@ -2766,6 +2979,8 @@ wm_done:
 | ef_cx_clear saves/restores d2.
 ef_clear_dest_step:
         movel   ef_dest,%d0
+        cmpi.l  #DEST_P2FIRST,%d0
+        bcc.s   ecd_p2
         moveq   #DEST_LAST,%d1
         cmpl    %d1,%d0
         bhi.w   ef_cx_clear
@@ -2776,6 +2991,9 @@ ef_clear_dest_step:
         moveq   #-1,%d0
         moveb   %d0,%a2@(0,%d1:l)
         rts
+ecd_p2:
+        moveq   #-1,%d0
+        bra.w   ed_store
 
 | Trigless-lock bit (+0x10). d2=step, a2=trac. Clobbers d0/d1/a0.
 ef_tl_bit_addr:
@@ -2811,7 +3029,7 @@ ef_tl_clr:
 | invisible). No locks left -> clear TL. Clobbers d0/d1/a0.
 ef_tl_reconcile:
         tstl    ef_thit
-        bne.s   tr_clr
+        bne.w   tr_clr
         movel   %d2,%d1
         lsll    #5,%d1
         addil   #LOCK0,%d1
@@ -2820,7 +3038,7 @@ ef_tl_reconcile:
         moveq   #-1,%d0
 tr_scan:
         cmp.b   %a0@,%d0
-        bne.s   tr_keep                 | another DEST still locked -> TL
+        bne.w   tr_keep                 | another DEST still locked -> TL
         addql   #1,%a0
         subql   #1,%d1
         bpl.s   tr_scan
@@ -2835,7 +3053,36 @@ tr_scan:
         addl    %d2,%d1
         lea     ef_cx_bits,%a0
         tst.b   %a0@(0,%d1:l)
-        bne.s   tr_keep
+        bne.w   tr_keep
+        | Any page-2 lock on this step also needs a trigless record.
+        moveq   #0,%d0
+        moveb   CUR_BANK,%d0
+        cmpi.l  #15,%d0
+        bhi.s   tr_clr
+        lsll    #4,%d0
+        moveq   #0,%d1
+        moveb   UI_PTN,%d1
+        cmpi.l  #15,%d1
+        bhi.s   tr_clr
+        addl    %d1,%d0
+        lsll    #3,%d0
+        movel   ef_trk,%d1
+        cmpi.l  #7,%d1
+        bhi.s   tr_clr
+        addl    %d1,%d0
+        lsll    #6,%d0
+        addl    %d2,%d0
+        moveq   #P2_REC,%d1
+        mulu.l  %d1,%d0
+        addil   #STORE,%d0
+        moveal  %d0,%a0
+        moveq   #P2_REC-1,%d1
+        moveq   #-1,%d0
+tr_p2scan:
+        cmp.b   %a0@+,%d0
+        bne.w   tr_keep
+        subql   #1,%d1
+        bpl.s   tr_p2scan
 tr_clr: bsr.w   ef_tl_clr
         rts
 tr_keep:
@@ -2849,18 +3096,23 @@ ef_write_dest:
         movel   ef_depth,%d3
         tstl    %d3
         beq.w   ed_clear
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.w   ed_generic
         movel   ef_dest,%d0
         tstl    %d0
-        beq.w   ef_write_ptch           | PTCH special
+        bne.s   ed_notptch
+        bsr.w   ef_pitch_kind
+        tstl    %d0
+        bpl.w   ef_write_ptch           | PTCH / TUNE special
+        bra.s   ed_generic_base         | slot 0 is not a pitch here
+ed_notptch:
         moveq   #LOCK_VOL,%d1
         cmpl    %d1,%d0
         beq.w   ef_write_vol            | velocity: ceiling = AMP VOL
         | generic: uniform in [Part-DEPTH .. Part+DEPTH] clamped 0..127
         | (remul - not muls/divs (r-64)*D/64, which collapsed to 2 values).
 ed_generic:
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   ed_generic_base
         tstl    ef_dest
         beq.w   ef_write_midi_pitch
@@ -2891,16 +3143,18 @@ ed_hi:  movel   (%sp),%d1               | lo
         addl    %d1,%d0                 | lock
         bra.w   ed_store
 ed_clear:
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.s   ed_midi_clear
         bra.w   ef_clear_dest_step      | same clear as PULSE 0 / miss
 ed_midi_clear:
         moveq   #-1,%d0
         bra.w   ed_store
 ed_store:
-        tstl    MIDI_MODE
-        bne.s   ed_midi_store
+        tstl    ef_tone_midi
+        bne.w   ed_midi_store
         movel   ef_dest,%d1
+        cmpi.l  #DEST_P2FIRST,%d1
+        bcc.w   ed_p2_store
         moveq   #DEST_LAST,%d3
         cmpl    %d3,%d1
         bhi.w   ef_cx_store             | CX SETUP: bank, not a p-lock
@@ -2909,6 +3163,65 @@ ed_store:
         addil   #LOCK0,%d1
         addl    ef_dest,%d1
         moveb   %d0,%a2@(0,%d1:l)
+        rts
+ed_p2_store:
+        bsr.w   ef_p2_clamp
+        movel   ef_dest,%d1
+        subi.l  #DEST_P2FIRST,%d1
+        movel   %d1,-(%sp)              | FX page-2 slot
+        movel   %d2,-(%sp)              | step
+        movel   ef_trk,-(%sp)           | track
+        moveq   #0,%d1
+        moveb   UI_PTN,%d1
+        movel   %d1,-(%sp)              | pattern
+        moveq   #0,%d1
+        moveb   CUR_BANK,%d1
+        movel   %d1,-(%sp)              | bank
+        movel   %d0,-(%sp)              | value
+        jsr     plk_seq_store
+        lea     24(%sp),%sp
+        rts
+
+| Clamp a generated page-2 lock to the selected descriptor's min/count.
+| Missing/empty FX descriptors keep the generated 0..127 value unchanged.
+| d0=value in; d0=value out. Preserves d2.
+ef_p2_clamp:
+        movel   %d0,-(%sp)
+        movel   %d2,-(%sp)
+        tstl    %d0                    | clear path passes -1 (stored as 0xff)
+        bmi.w   epc_done
+        movel   ef_dest,%d0
+        bsr.w   ef_fx_dest
+        tstl    %a0
+        beq.w   epc_done
+        moveal  %a0,%a1
+        subql   #6,%d3
+        addal   #0x6a,%a0
+        addal   %d3,%a0
+        moveq   #0,%d1
+        moveb   %a0@,%d1               | minimum
+        moveal  %a1,%a0
+        addal   #0x9a,%a0
+        addal   %d3,%a0
+        moveq   #0,%d0
+        moveb   %a0@,%d0               | count
+        beq.w   epc_done
+        addl    %d1,%d0
+        subql   #1,%d0                 | maximum
+        movel   4(%sp),%d3             | generated value
+        cmpl    %d1,%d3
+        bcc.s   epc_max
+        movel   %d1,%d3
+        bra.s   epc_set
+epc_max:
+        cmpl    %d0,%d3
+        bls.s   epc_set
+        movel   %d0,%d3
+epc_set:
+        movel   %d3,4(%sp)
+epc_done:
+        movel   (%sp)+,%d2
+        movel   (%sp)+,%d0
         rts
 ed_midi_store:
         bsr.w   ef_midi_lock_store
@@ -2942,7 +3255,9 @@ ev1:    movel   %d1,%d0
 | lock encodes base_st+delta. Center is Part PLAYBACK PTCH (overall
 | knob), not unison - same byte stock unlocks fall back to.
 | FM/SY/CX: raw=64+st (max_rad=PIT_RAD). Sample: raw=64+5·st (PIT_SAMP).
-| Clamp raw to 0..127 before store.
+| OCTA-303 / WAVE CF TUNE: raw=64+st; BLKPYRAMD PTCH: raw=60+st (PIT_TUNE
+| both), folded by octaves into the machine's range (ef_pk_tab). Clamp raw
+| to 0..127 before store.
 | Caller keeps n in d5 and rot in d6 - park across the pick.
 | ef_tone_mask returns the selected SEQ-owned scale as a 12-bit mask.
 ef_tone_mask:
@@ -3060,7 +3375,7 @@ epr_triangle:
 3:      rts
 epr_random:
         cmpi.l  #1,%d3
-        bls.s   epr_rand_single
+        bls.w   epr_rand_single
         tstl    ef_rand_valid
         bne.s   epr_rand_next
         bsr.w   ef_rng
@@ -3072,33 +3387,53 @@ epr_random:
         movel   %d1,ef_rand_valid
         rts
 epr_rand_next:
-        | Pick a random direction; turn at DEPTH edges to keep the absolute
-        | scale-degree interval equal to JUMP.
-        bsr.w   ef_rng
-        movel   %d0,%d1
+        | JUMP=0 moves one scale degree. Higher JUMP widens the random step
+        | range up to the whole DEPTH span at JUMP=127.
         movel   %d3,%d5
-        subql   #1,%d5
-        lsrl    #2,%d5                 | leave room for random motion inside DEPTH
+        subql   #2,%d5                 | distance above the minimum step 1
         movel   ef_tone_jump,%d0
         mulu.w  %d5,%d0
         moveq   #127,%d5
         divu.l  %d5,%d0
-        addql   #1,%d0
+        addql   #1,%d0                 | max step from 1 to count-1
+        movel   %d0,%d5                | modulo divisor
+        bsr.w   ef_rng
+        movel   %d0,%d1                | retain random direction bit
+        remul   %d5,%d0,%d1
+        addql   #1,%d0                 | random distance 1..max step
         tstl    %d1
         bpl.s   epr_rand_dir
         negl    %d0
 epr_rand_dir:
         movel   %d0,%d1                | keep the requested signed interval
-        addl    ef_rand_rank,%d0
+        movel   ef_rand_rank,-(%sp)
+        addl    (%sp),%d0
         tstl    %d0
-        bmi.s   epr_rand_turn
-        cmpl    %d3,%d0
-        bcs.s   epr_rand_store
-epr_rand_turn:
-        movel   ef_rand_rank,%d0
-        subl    %d1,%d0                | reverse direction instead of wrapping
+        bpl.s   epr_rand_high
+        negl    %d0                    | reflect at the low DEPTH edge
+        bra.s   epr_rand_store
+epr_rand_high:
+        movel   %d3,%d5
+        subql   #1,%d5                 | highest candidate rank
+        cmpl    %d5,%d0
+        bls.s   epr_rand_store
+        lsll    #1,%d5
+        subl    %d0,%d5                | reflect at the high DEPTH edge
+        movel   %d5,%d0
 epr_rand_store:
+        cmpl    (%sp),%d0
+        bne.s   epr_rand_save
+        | A reflected step can land on its starting rank. Keep the walk
+        | moving toward the edge by one scale degree instead.
+        tstl    %d1
+        bmi.s   epr_rand_repeat_down
+        addql   #1,%d0
+        bra.s   epr_rand_save
+epr_rand_repeat_down:
+        subql   #1,%d0
+epr_rand_save:
         movel   %d0,ef_rand_rank
+        addql   #4,%sp
         rts
 epr_rand_single:
         clrl    %d0
@@ -3537,14 +3872,15 @@ ef_write_ptch:
         movel   %d6,-(%sp)              | park rot
         movel   %d4,-(%sp)              | park pulses
         movel   %d0,%d7                 | mask
-        bsr.w   ef_is_synth
-        moveq   #PIT_RAD,%d4            | max_rad
-        tstl    %d0
-        bne.s   1f
-        moveq   #PIT_SAMP,%d4
-1:      movel   %d0,-(%sp)              | park is_synth
+        bsr.w   ef_pitch_kind           | 0..3; ef_write_dest routed -1 away
+        lea     ef_pk_tab,%a0
+        movel   %d0,%d1
+        lsll    #2,%d1
+        moveq   #0,%d4
+        moveb   %a0@(0,%d1:l),%d4       | max_rad
+        movel   %d0,-(%sp)              | park pitch kind
         bsr.w   ef_part_ptch            | d0 = Part PTCH raw
-        movel   (%sp),%d1               | is_synth (still parked)
+        movel   (%sp),%d1               | pitch kind (still parked)
         tstl    %d1
         bne.s   ep_dsy
         subi.l  #64,%d0                 | sample: raw offset from unison
@@ -3569,7 +3905,12 @@ ep_sround_pos:
         blt.s   ep_dst
         addql   #1,%d0                 | nearest semitone above
         bra.s   ep_dst
-ep_dsy: subi.l  #64,%d0                 | synth: st = raw-64
+ep_dsy: lea     ef_pk_tab+1,%a0
+        lsll    #2,%d1
+        adda.l  %d1,%a0
+        moveq   #0,%d1
+        moveb   (%a0),%d1
+        subl    %d1,%d0                 | semitone machines: st = raw-centre
 ep_dst:
         movel   %d0,-(%sp)              | park base_st
         | DEPTH sets the pitch radius up to the machine's full range.
@@ -3657,12 +3998,30 @@ ep_got: | d1 = delta; abs st = base_st + delta
         move.l  %d1,%d3
         movel   (%sp)+,%d0              | base_st
         addl    %d0,%d3                 | abs st
-        movel   (%sp)+,%d0              | is_synth
-        tstl    %d0
+        movel   (%sp)+,%d1              | pitch kind
+        tstl    %d1
         beq.s   ep_samp
-        moveq   #64,%d0
-        addl    %d3,%d0                 | synth: 64+st
-        bra.s   ep_clamp
+        lea     ef_pk_tab,%a0
+        movel   %d1,%d0
+        lsll    #2,%d0
+        adda.l  %d0,%a0
+        moveq   #0,%d0
+        moveb   1(%a0),%d0
+        addl    %d3,%d0                 | centre+st
+        subql   #1,%d1
+        beq.s   ep_clamp                | FM/SY/CX clamp to 0..127
+        moveq   #0,%d1
+        moveb   2(%a0),%d1              | lo: fold up by octaves
+ep_tlo: cmpl    %d1,%d0
+        bge.s   ep_thi0
+        addil   #12,%d0
+        bra.s   ep_tlo
+ep_thi0:
+        moveb   3(%a0),%d1              | hi: fold down by octaves
+ep_thi: cmpl    %d1,%d0
+        ble.s   ep_ok
+        subil   #12,%d0
+        bra.s   ep_thi
 ep_samp: move.l  %d3,%d0
         moveq   #5,%d1
         muls.l  %d1,%d0
@@ -3681,7 +4040,7 @@ ep_ok:  movel   (%sp)+,%d4              | pulses
         bra.s   ep_store
 ep_clear_rad:
         movel   (%sp)+,%d0              | drop base_st
-        movel   (%sp)+,%d0              | drop is_synth
+        movel   (%sp)+,%d0              | drop pitch kind
         movel   (%sp)+,%d4
         movel   (%sp)+,%d6
         movel   (%sp)+,%d5
@@ -3698,12 +4057,14 @@ ep_store:
         rts
 
 | ef_part_flat: d0 := Part value for ef_dest on ef_trk.
-| 0..5 PLAYBACK p1; 6..29 LFO/AMP/FX1/FX2 p1; 30..34 PLAYBACK SETUP
-| (CAR MOD SYMM FDBK PWM - DEC skipped). Clobbers d0/d1/a0/a1.
+| 0..5 PLAYBACK p1; 6..29 LFO/AMP/FX1/FX2 p1; 30..34 CX SETUP;
+| 35..46 FX1/FX2 page 2. Clobbers d0/d1/a0/a1 (d2/d3 preserved on p2).
 ef_part_flat:
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.w   ef_midi_part_flat
         movel   ef_dest,%d0
+        cmpi.l  #DEST_P2FIRST,%d0
+        bcc.w   ef_part_p2
         moveq   #DEST_LAST,%d1
         cmpl    %d1,%d0
         bhi.w   ef_part_setup           | CX CAR..PWM
@@ -3714,7 +4075,7 @@ ef_part_flat:
         movel   %d0,-(%sp)
         moveal  DBPTR,%a0
         moveq   #0,%d0
-        moveb   UI_BANK,%d0
+        moveb   UI_PART,%d0
         move.l  #PART_STR,%d1
         muls.l  %d1,%d0
         addal   %d0,%a0                 | Part
@@ -3728,6 +4089,41 @@ ef_part_flat:
         movel   (%sp)+,%d1              | flat-6
         moveq   #0,%d0
         moveb   %a0@(0,%d1:l),%d0
+        rts
+
+| FX page-2 Part value. PLOCKS P2's lane is FX1 slots 0..5 then FX2 6..11.
+ef_part_p2:
+        lea     -8(%sp),%sp
+        movem.l %d2-%d3,(%sp)
+        subi.l  #DEST_P2FIRST,%d0
+        cmpi.l  #DEST_P2NSLOT-1,%d0
+        bhi.s   epp_invalid
+        movel   %d0,%d1
+        movel   ef_trk,%d0
+        cmpi.l  #7,%d0
+        bhi.s   epp_invalid
+        mulu.w  #30,%d0
+        moveal  DBPTR,%a0
+        tstl    %a0
+        beq.s   epp_invalid
+        moveq   #0,%d2
+        moveb   UI_PART,%d2
+        cmpi.l  #3,%d2
+        bhi.s   epp_invalid
+        movel   #PART_STR,%d3
+        muls.l  %d3,%d2
+        addal   %d2,%a0
+        addal   %d0,%a0
+        addal   #0x8f07e,%a0
+        addal   %d1,%a0
+        moveq   #0,%d0
+        moveb   %a0@,%d0
+        bra.s   epp_done
+epp_invalid:
+        moveq   #0,%d0
+epp_done:
+        movem.l (%sp),%d2-%d3
+        lea     8(%sp),%sp
         rts
 
 | MIDI Part page-1 value: Part + 0x8f162 + track*32 + flat.
@@ -3761,7 +4157,7 @@ ef_part_setup:
         movel   %d1,-(%sp)
         moveal  DBPTR,%a0
         moveq   #0,%d0
-        moveb   UI_BANK,%d0
+        moveb   UI_PART,%d0
         move.l  #PART_STR,%d1
         muls.l  %d1,%d0
         addal   %d0,%a0
@@ -3799,7 +4195,7 @@ ef_part_ptch:
 ef_part_ptch_base:
         moveal  DBPTR,%a0
         moveq   #0,%d0
-        moveb   UI_BANK,%d0
+        moveb   UI_PART,%d0
         move.l  #PART_STR,%d1
         muls.l  %d1,%d0
         addal   %d0,%a0                 | Part
@@ -3828,13 +4224,13 @@ ef_part_ptch_base:
 | 30..34 on CX: SRC\0CAR/MOD/… (same tokens as cx_lf_pmtr_fmt).
 | "----\0" on miss. Clobbers d0-d3/a0/a1.
 ef_dest_name:
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.w   dn_midi
         movel   ef_dest,%d0
         tstl    %d0
         bpl.s   dn_dc
         clrl    %d0
-dn_dc:  moveq   #DEST_CXLAST,%d1
+dn_dc:  moveq   #DEST_P2LAST,%d1
         cmpl    %d1,%d0
         ble.s   dn_cxchk
         movel   %d1,%d0
@@ -3842,6 +4238,8 @@ dn_cxchk:
         moveq   #DEST_LAST,%d1
         cmpl    %d1,%d0
         ble.w   dn_page1
+        cmpi.l  #DEST_P2FIRST,%d0
+        bcc.w   dn_p2
         | 30..34: CX private LFO dests only
         movel   %d0,%d3                 | park dest (move to Dn sets CCR)
         bsr.w   ef_is_cx
@@ -3872,12 +4270,6 @@ dn_cxc: moveb   (%a0)+,%d1
         clrb    (%a1)
         rts
 dn_page1:
-        moveal  DBPTR,%a0
-        moveq   #0,%d1
-        moveb   UI_BANK,%d1
-        move.l  #PART_STR,%d2
-        muls.l  %d2,%d1
-        addal   %d1,%a0                 | Part
         moveq   #0,%d1
         move.l  %d0,%d3
         moveq   #6,%d2
@@ -3887,34 +4279,26 @@ dn_div: cmpl    %d2,%d3
         addql   #1,%d1
         bra.s   dn_div                  | d1=page 0..4, d3=slot 0..5
 dn_pg:  tstl    %d1
-        beq.s   dn_pb
+        beq.w   dn_pb
         moveq   #1,%d2
         cmpl    %d2,%d1
-        beq.s   dn_lfo
+        beq.w   dn_lfo
         moveq   #2,%d2
         cmpl    %d2,%d1
-        beq.s   dn_amp
+        beq.w   dn_amp
         moveq   #3,%d2
         cmpl    %d2,%d1
-        beq.s   dn_fx1
-        addal   #FX2_OFF,%a0
-        move.l  ef_trk,%d0
-        moveq   #0,%d2
-        moveb   %a0@(0,%d0:l),%d2
-        moveq   #63,%d0
-        cmpl    %d0,%d2
-        bhi.w   dn_miss
-        moveal  #FX2_TBL,%a1
-        bra.s   dn_idx
-dn_fx1: addal   #FX1_OFF,%a0
-        move.l  ef_trk,%d0
-        moveq   #0,%d2
-        moveb   %a0@(0,%d0:l),%d2
-        moveq   #63,%d0
-        cmpl    %d0,%d2
-        bhi.w   dn_miss
-        moveal  #FX1_TBL,%a1
-        bra.s   dn_idx
+        beq.w   dn_fx1
+        movel   ef_dest,%d0
+        bsr.w   ef_fx_dest
+        bra.w   dn_got
+dn_p2:
+        bsr.w   ef_fx_dest
+        bra.w   dn_got
+dn_fx1:
+        movel   ef_dest,%d0
+        bsr.w   ef_fx_dest
+        bra.w   dn_got
 dn_amp: moveal  #AMP_DESC,%a0
         bra.s   dn_got
 dn_lfo: moveal  #LFO_DESC,%a0
@@ -3938,9 +4322,6 @@ dn_pb_done:
         movem.l (%sp),%d2-%d7/%a2-%a6
         lea     44(%sp),%sp
         moveal  %d1,%a0
-        bra.s   dn_got
-dn_idx: lsll    #2,%d2
-        moveal  %a1@(0,%d2:l),%a0
 dn_got: tstl    %a0
         beq.w   dn_miss
         | PAGE\0PARAM\0 - title at +4, param at +0x16 + slot*6
@@ -4008,27 +4389,183 @@ dnm_desc:
         moveal  %a1@(0,%d1:l),%a0
         bra.w   dn_got
 
-| ef_dest_max: d0 := DEST_LAST (29) or DEST_CXLAST (34) when ef_trk is CX.
-| Clobbers d0/d1/a0/a1 - callers must park a0 (EUCL19/20).
+| Upper bound for stored destination indices, before availability checks.
 ef_dest_max:
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         beq.s   edm_audio
         moveq   #DEST_LAST,%d0
         rts
 edm_audio:
-        bsr.w   ef_is_cx
-        tstl    %d0
-        beq.s   edm29
-        moveq   #DEST_CXLAST,%d0
+        moveq   #DEST_P2LAST,%d0
         rts
-edm29:  moveq   #DEST_LAST,%d0
+
+| Move through the display order while keeping the saved destination IDs.
+| d0 = current ID, d1 = detents (zero on load), d2 = search direction.
+ef_audio_dest_seek:
+        movel   %d2,-(%sp)
+        lea     ef_dest_order,%a0
+        moveq   #0,%d3
+ads_rank:
+        cmp.b   %a0@(0,%d3:l),%d0
+        beq.s   ads_advance
+        addql   #1,%d3
+        cmpi.l  #DEST_P2LAST,%d3
+        ble.s   ads_rank
+        moveq   #0,%d3
+ads_advance:
+        addl    %d1,%d3
+        bpl.s   ads_upper
+        moveq   #0,%d3
+ads_upper:
+        cmpi.l  #DEST_P2LAST,%d3
+        ble.s   ads_check
+        moveq   #DEST_P2LAST,%d3
+ads_check:
+        lea     ef_dest_order,%a0
+        moveq   #0,%d0
+        moveb   %a0@(0,%d3:l),%d0
+        movel   %d3,-(%sp)
+        movel   %d0,-(%sp)
+        bsr.w   ef_audio_dest_valid
+        movel   %d0,%d1
+        movel   (%sp)+,%d0
+        movel   (%sp)+,%d3
+        tstl    %d1
+        bne.s   ads_done
+        tstl    %d2
+        bmi.s   ads_prev
+        addql   #1,%d3
+        cmpi.l  #DEST_P2LAST,%d3
+        ble.s   ads_check
+        moveq   #-1,%d2                | stop on the last selectable control
+ads_prev:
+        subql   #1,%d3
+        bra.s   ads_check
+ads_done:
+        movel   (%sp)+,%d2
+        rts
+
+ef_dest_order:
+        .byte   0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17
+        .byte   30,31,32,33,34         | machine SETUP
+        .byte   18,19,20,21,22,23      | FX1 page 1
+        .byte   35,36,37,38,39,40      | FX1 page 2
+        .byte   24,25,26,27,28,29      | FX2 page 1
+        .byte   41,42,43,44,45,46      | FX2 page 2
+        .balign 2
+
+ef_audio_dest_valid:
+        cmpi.l  #18,%d0
+        bcc.s   adv_fx
+        cmpi.l  #DEST_XVOL,%d0
+        beq.s   adv_no
+        moveq   #1,%d0
+        rts
+adv_fx:
+        cmpi.l  #DEST_CXLAST,%d0
+        bhi.s   adv_descriptor
+        cmpi.l  #DEST_LAST,%d0
+        bhi.w   ef_is_cx
+adv_descriptor:
+        bsr.w   ef_fx_dest
+        tstl    %a0
+        beq.s   adv_no
+        moveq   #1,%d0
+        rts
+adv_no:
+        moveq   #0,%d0
+        rts
+
+| Resolve an FX destination for ef_trk in the selected Part.
+| Return the descriptor in a0 (zero for absent controls) and slot in d3.
+| Both pages use the stock enable bits and six-byte parameter labels.
+ef_fx_dest:
+        cmpi.l  #DEST_P2LAST,%d0
+        bhi.w   efd_no
+        cmpi.l  #18,%d0
+        bcs.w   efd_no
+        movel   %d0,%d3
+        cmpi.l  #DEST_P2FIRST,%d3
+        bcs.s   efd_page1
+        subi.l  #DEST_P2FIRST-6,%d3
+        cmpi.l  #12,%d3
+        bcs.s   efd_fx1
+        bra.s   efd_fx2
+efd_page1:
+        cmpi.l  #DEST_LAST,%d3
+        bhi.w   efd_no
+        subi.l  #18,%d3
+        cmpi.l  #6,%d3
+        bcs.s   efd_fx1
+efd_fx2:
+        subql   #6,%d3
+        moveal  #FX2_TBL,%a1
+        movel   #FX2_OFF,%d1
+        bra.s   efd_part
+efd_fx1:
+        moveal  #FX1_TBL,%a1
+        movel   #FX1_OFF,%d1
+efd_part:
+        moveal  DBPTR,%a0
+        tstl    %a0
+        beq.w   efd_no
+        addal   %d1,%a0
+        moveq   #0,%d0
+        moveb   UI_PART,%d0
+        cmpi.l  #3,%d0
+        bhi.w   efd_no
+        mulu.w  #PART_STR,%d0
+        addal   %d0,%a0
+        movel   ef_trk,%d0
+        cmpi.l  #7,%d0
+        bhi.s   efd_no
+        moveq   #0,%d1
+        moveb   %a0@(0,%d0:l),%d1
+        beq.s   efd_no
+        cmpi.l  #31,%d1
+        bls.s   efd_id_valid
+        cmpi.l  #FX2_ID_MAX,%d1
+        bhi.s   efd_no
+        cmpal   #FX2_TBL,%a1
+        bne.s   efd_no
+efd_id_valid:
+        lsll    #2,%d1
+        moveal  %a1@(0,%d1:l),%a0
+        tstl    %a0
+        beq.s   efd_no
+        moveq   #0,%d1
+        movel   %d3,%d0
+        cmpi.l  #8,%d0
+        bcc.s   efd_hi
+        cmpi.l  #4,%d0
+        bcc.s   efd_mid
+        movew   0x190(%a0),%d1
+        bra.s   efd_bit
+efd_mid:
+        subql   #4,%d0
+        movew   0x18e(%a0),%d1
+        bra.s   efd_bit
+efd_hi:
+        subql   #8,%d0
+        movew   0x18c(%a0),%d1
+efd_bit:
+        lsll    #2,%d0
+        btst    %d0,%d1
+        beq.s   efd_no
+        movel   %d3,%d0
+        mulu.w  #6,%d0
+        tstb    NAME_OFF(%a0,%d0:l)
+        beq.s   efd_no
+        rts
+efd_no:
+        subal   %a0,%a0
         rts
 
 | ef_is_cx: d0 := 1 when ef_trk's Part NEIGHBOR sig is "CX",1. Else 0.
 ef_is_cx:
         moveal  DBPTR,%a0
         moveq   #0,%d0
-        moveb   UI_BANK,%d0
+        moveb   UI_PART,%d0
         move.l  #PART_STR,%d1
         muls.l  %d1,%d0
         addal   %d0,%a0
@@ -4112,13 +4649,17 @@ ecc_done:
         movel   (%sp)+,%d2
         rts
 
-| ef_is_synth: d0 := 1 when ef_trk's Part NEIGHBOR sig is "FM",1 / "SY",1
-| / "CX",1 (same semitone encoding as qz_is_synth / qz_fmtrack). Else 0.
+| ef_pitch_kind: d0 := how ef_trk's slot 0 encodes pitch (ef_pk_tab row).
+|  0 STATIC / FLEX / PICKUP sample PTCH, 5 raw a semitone around 64.
+|  1 sig "FM",1 / "SY",1 / "CX",1: raw 64+st (qz_is_synth / qz_fmtrack).
+|  2 FLEX signed "TB",1 (OCTA-303) or "WV",1 (WAVE CF): TUNE, 64 = C3.
+|  3 FLEX signed "OT",1 (BLKPYRAMD): PTCH 0..96, 0 = C0.
+| -1 no pitch on slot 0 (THRU, NEIGHBOR, ANALOG BD "AB", DRUMMER "DR").
 | Clobbers d0/d1/a0/a1 only - caller parks what it needs.
-ef_is_synth:
+ef_pitch_kind:
         moveal  DBPTR,%a0
         moveq   #0,%d0
-        moveb   UI_BANK,%d0
+        moveb   UI_PART,%d0
         move.l  #PART_STR,%d1
         muls.l  %d1,%d0
         addal   %d0,%a0                 | Part
@@ -4126,21 +4667,55 @@ ef_is_synth:
         mulu.w  #30,%d0
         lea     %a0@(0,%d0:l),%a1
         addal   #SIG_OFF,%a1            | NEIGHBOR column
+        move.l  ef_trk,%d1
+        addal   %d1,%a0
+        addal   #MACH_OFF,%a0           | a0 = this track's machine byte
         moveq   #0,%d0
         moveb   2(%a1),%d0
         subql   #1,%d0
-        bne.s   eis_no                  | not kind 1
+        bne.s   epk_stock               | not kind 1
         moveq   #0,%d0
         movew   (%a1),%d0
         cmpil   #0x464d,%d0             | "FM"
-        beq.s   eis_yes
+        beq.s   epk_synth
         cmpil   #0x5359,%d0             | "SY"
-        beq.s   eis_yes
+        beq.s   epk_synth
         cmpil   #0x4358,%d0             | "CX"
-        bne.s   eis_no
-eis_yes: moveq   #1,%d0
+        beq.s   epk_synth
+        moveq   #2,%d1
+        cmpil   #0x5442,%d0             | "TB"
+        beq.s   epk_flex
+        cmpil   #0x5756,%d0             | "WV"
+        beq.s   epk_flex
+        moveq   #3,%d1
+        cmpil   #0x4f54,%d0             | "OT"
+        beq.s   epk_flex
+        moveq   #-1,%d1
+        cmpil   #0x4142,%d0             | "AB"
+        beq.s   epk_flex
+        cmpil   #0x4452,%d0             | "DR"
+        bne.s   epk_stock
+epk_flex:
+        moveq   #0,%d0
+        moveb   (%a0),%d0
+        subql   #1,%d0                  | FLEX
+        bne.s   epk_stock               | a stale sig on another machine
+        movel   %d1,%d0
         rts
-eis_no: moveq   #0,%d0
+epk_synth:
+        moveq   #1,%d0
+        rts
+epk_stock:
+        moveq   #0,%d0
+        moveb   (%a0),%d0
+        subql   #2,%d0                  | THRU
+        beq.s   epk_none
+        subql   #1,%d0                  | NEIGHBOR
+        beq.s   epk_none
+        moveq   #0,%d0
+        rts
+epk_none:
+        moveq   #-1,%d0
         rts
 
 | d2=step, a2=trac -> a0=&byte, d0=bitmask. Clobbers d0,d1,a0.
@@ -4244,7 +4819,7 @@ eda_rts: rts
 | steps 0..STEPS-1, else 0. Caller must ef_sync_len first. Clobbers
 | d1-d3/a0-a2.
 ef_trk_baked:
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.w   bkd_midi
         bsr.w   ef_trac_focus           | a2 = TRAC, d3 = n
         moveq   #0,%d2
@@ -4511,7 +5086,7 @@ ef_trac_n:
 
 | Clear focused DEST over 0..n-1 + reset that DEST's depth/plock recipe.
 ef_clear_cur_dest:
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.w   ef_midi_clear_dest
         lea     -28(%sp),%sp
         movem.l %d2-%d7/%a2,(%sp)
@@ -4556,14 +5131,14 @@ rcp_z:  clrb    %a0@(0,%d0:l)
 
 | Clear every DEST SEQ knows on the focused track; leave sample trigs.
 ef_clear_all_dest:
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.w   ef_midi_clear_all
         lea     -32(%sp),%sp
         movem.l %d2-%d7/%a2-%a3,(%sp)
         bsr.w   ef_trac_n
         movel   ef_dest,-(%sp)          | restore after
         moveq   #0,%d6                  | dest
-cad_d:  moveq   #DEST_CXLAST,%d0
+cad_d:  moveq   #DEST_P2LAST,%d0
         cmpl    %d0,%d6
         bhi.s   cad_fin
         moveq   #DEST_XVOL,%d0
@@ -4597,7 +5172,7 @@ cad_midi_rts:
 
 | Zero all depth + plock slots for focused track; working DEST params 0.
 ef_reset_all_plk:
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.w   ef_reset_midi_plk
         moveq   #0,%d0
         movel   ef_focus,%d0
@@ -4631,6 +5206,29 @@ rap_d:  clrb    %a0@(0,%d1:l)
 rap_p:  clrb    %a0@(0,%d0:l)
         subql   #1,%d0
         bpl.s   rap_p
+        moveq   #0,%d0
+        movel   ef_focus,%d0
+        andil   #7,%d0
+        movel   %d0,%d1
+        lsll    #3,%d0
+        lsll    #2,%d1
+        addl    %d1,%d0                 | track*12
+        lea     ef_p2_dep_mem,%a0
+        addal   %d0,%a0
+        moveq   #DEST_P2NSLOT-1,%d1
+rap_p2d: clrb    %a0@(0,%d1:l)
+        subql   #1,%d1
+        bpl.s   rap_p2d
+        movel   %d0,%d1
+        lsll    #3,%d0
+        lsll    #2,%d1
+        addl    %d1,%d0                 | track*12*12
+        lea     ef_p2_plk_mem,%a0
+        addal   %d0,%a0
+        movel   #DEST_P2NSLOT*EF_PLK_SLOT-1,%d1
+rap_p2p: clrb    %a0@(0,%d1:l)
+        subql   #1,%d1
+        bpl.s   rap_p2p
 rap_work:
         clrl    ef_depth
         clrl    ef_ppulses
@@ -4750,7 +5348,7 @@ mct_mask:
 
 | Wipe sample trigs 0..n-1 + reset TRIG recipe defaults (PULSE 5).
 ef_clear_trigs:
-        tstl    MIDI_MODE
+        tstl    ef_tone_midi
         bne.w   ef_midi_clear_trigs
         lea     -28(%sp),%sp
         movem.l %d2-%d7/%a2,(%sp)
@@ -4818,6 +5416,32 @@ ef_clear_finish:
         rts
 
 | ---- layer --------------------------------------------------------------
+| Stock's key and encoder dispatch keeps the key number in d2 across the
+| handler call and indexes the key cache with it afterwards; the handlers
+| below clobber d2-d7/a2-a6, so the layer tables call them through these.
+        .macro  kthunk name
+\name\()_k:
+        lea     -44(%sp),%sp
+        movem.l %d2-%d7/%a2-%a6,(%sp)
+        movel   56(%sp),-(%sp)
+        movel   56(%sp),-(%sp)
+        movel   56(%sp),-(%sp)
+        bsr.w   \name
+        lea     12(%sp),%sp
+        movem.l (%sp),%d2-%d7/%a2-%a6
+        lea     44(%sp),%sp
+        rts
+        .endm
+        kthunk  ef_yes
+        kthunk  ef_no
+        kthunk  ef_page_left
+        kthunk  ef_page_right
+        kthunk  ef_cue
+        kthunk  ef_midikey
+        kthunk  ef_trkkey
+        kthunk  ef_enc
+        kthunk  ef_cl_cancel
+
         .balign 4
 EF_LAYER:
         .long   0, EF_KEYS, EF_ENCS, 0, 0, -1, -1
@@ -4826,67 +5450,70 @@ EF_KEYS:
         | stock (never closes). Listing PAGE here swallows step banks.
 
         .byte   0x31, 0                 | YES
-        .long   ef_yes, 0, 0, 0, 0
+        .long   ef_yes_k, 0, 0, 0, 0
         .word   0, 0
         .byte   0x32, 0                 | NO
-        .long   ef_no, 0, 0, 0, 0
+        .long   ef_no_k, 0, 0, 0, 0
         .word   0, 0
         | LEFT/RIGHT switch SEQ knob pages. UP/DOWN / PROJ/PART/AED/ARR
         | remain omitted (a -1 row can break stock navigation).
         .byte   0x34, 0                 | LEFT (stock key id used by FUNC+LEFT)
-        .long   ef_page_left, 0, 0, 0, 0
+        .long   ef_page_left_k, 0, 0, 0, 0
         .word   0, 0
         .byte   0x21, 0                 | RIGHT
-        .long   ef_page_right, 0, 0, 0, 0
+        .long   ef_page_right_k, 0, 0, 0, 0
         .word   0, 0
         | Listing with 0 swallows; listing with -1 still stores aux=0
         | and has been seen to break DOWN after Euclid → PROJECT.
         .byte   0x2a, 0                 | CUE: press+release (0 swallows release)
-        .long   ef_cue, ef_cue, 0, 0, 0
+        .long   ef_cue_k, ef_cue_k, 0, 0, 0
+        .word   0, 0
+        .byte   0x35, 0                 | MIDI: forward through stock / SRC3 KEY
+        .long   ef_midikey_k, ef_midikey_k, 0, 0, 0
         .word   0, 0
         | BANK (0x2f): omit - FUNC+BANK is Detour / MKI SymbolRef only.
 | T1..T8: press+release both ef_trkkey (stock needs release to clear
 | HELD). On press, retarget SEQ only if UI_WINDOW still ef_win.
         .byte   0x10, 0
-        .long   ef_trkkey, ef_trkkey, 0, 0, 0
+        .long   ef_trkkey_k, ef_trkkey_k, 0, 0, 0
         .word   0, 0
         .byte   0x11, 0
-        .long   ef_trkkey, ef_trkkey, 0, 0, 0
+        .long   ef_trkkey_k, ef_trkkey_k, 0, 0, 0
         .word   0, 0
         .byte   0x12, 0
-        .long   ef_trkkey, ef_trkkey, 0, 0, 0
+        .long   ef_trkkey_k, ef_trkkey_k, 0, 0, 0
         .word   0, 0
         .byte   0x13, 0
-        .long   ef_trkkey, ef_trkkey, 0, 0, 0
+        .long   ef_trkkey_k, ef_trkkey_k, 0, 0, 0
         .word   0, 0
         .byte   0x14, 0
-        .long   ef_trkkey, ef_trkkey, 0, 0, 0
+        .long   ef_trkkey_k, ef_trkkey_k, 0, 0, 0
         .word   0, 0
         .byte   0x15, 0
-        .long   ef_trkkey, ef_trkkey, 0, 0, 0
+        .long   ef_trkkey_k, ef_trkkey_k, 0, 0, 0
         .word   0, 0
         .byte   0x16, 0
-        .long   ef_trkkey, ef_trkkey, 0, 0, 0
+        .long   ef_trkkey_k, ef_trkkey_k, 0, 0, 0
         .word   0, 0
         .byte   0x17, 0
-        .long   ef_trkkey, ef_trkkey, 0, 0, 0
+        .long   ef_trkkey_k, ef_trkkey_k, 0, 0, 0
         .word   0, 0
         .byte   0xff, 0
         .long   0, 0, 0, 0, 0
         .word   0, 0
 EF_ENCS:
         .byte   0, 0                    | A = PULSE
-        .long   ef_enc, 0, 0, 0, 0
+        .long   ef_enc_k, 0, 0, 0, 0
         .byte   1, 0                    | B = ROT
-        .long   ef_enc, 0, 0, 0, 0
+        .long   ef_enc_k, 0, 0, 0, 0
         .byte   2, 0                    | C = LANE
-        .long   ef_enc, 0, 0, 0, 0
+        .long   ef_enc_k, 0, 0, 0, 0
         .byte   3, 0                    | D = DEST
-        .long   ef_enc, 0, 0, 0, 0
+        .long   ef_enc_k, 0, 0, 0, 0
         .byte   4, 0                    | E = DEPTH
-        .long   ef_enc, 0, 0, 0, 0
+        .long   ef_enc_k, 0, 0, 0, 0
         .byte   5, 0                    | F = empty
-        .long   ef_enc, 0, 0, 0, 0
+        .long   ef_enc_k, 0, 0, 0, 0
         .byte   6, 0                    | LEVEL = noop
         .long   ef_level, 0, 0, 0, 0
         .byte   0xff, 0
@@ -4926,7 +5553,7 @@ EF_CL_NO_LAYER:
         .long   0, EF_CL_NO_KEYS, 0, 0, 0, -1, -1
 EF_CL_NO_KEYS:
         .byte   0x32, 0                 | NO
-        .long   ef_cl_cancel, 0, 0, 0, 0
+        .long   ef_cl_cancel_k, 0, 0, 0, 0
         .word   0, 0
         .byte   0xff, 0
         .long   0, 0, 0, 0, 0
@@ -5047,6 +5674,13 @@ ef_scale_masks:
 ef_scale_counts:
         .byte 7,7,5,7,7,7,6,12
         .balign 4
+| ef_pitch_kind rows: max radius, raw of st 0 (a C on the semitone
+| machines, so SEQ's ROOT matches the note names), lowest raw, highest raw.
+ef_pk_tab:
+        .byte PIT_SAMP, 64, 0, 127              | sample PTCH (5 raw a semitone)
+        .byte PIT_RAD, 64, 0, 127               | FM / SY / CX
+        .byte PIT_TUNE, 64, TUNE_LO, TUNE_HI    | OCTA-303 / WAVE CF TUNE
+        .byte PIT_TUNE, BP_C5, 0, BP_HI         | BLKPYRAMD PTCH
 | SEQ mark 29×29: 3 rings E(4,12) LED; mid hollow squares at 45°.
 | Column-major; bit 31 = bottom row.
 ef_icon_bmp:
@@ -5121,13 +5755,15 @@ ef_cx_slots:                            | DEST 30..34 -> PLAYBACK SETUP slot (sk
         .byte   0, 1, 3, 4, 5
         .balign 4
 
-| ---- euclid.work (STORE client): bank + depths + plock + LANE ----------
+| ---- seq.work (STORE client): bank + depths + plock + page-2 + LANE ----
 | Header 16 B: magic 'EFIL', version EF_VER, EF_FILE_B, CRC-32 of the
-| contiguous payload ef_bank through ef_tone_mem.
+| contiguous payload ef_bank through ef_p2_plk_mem.
 | Written on bank/project save when dirty; .strd = copy.
-FMT_EWORK: .asciz "%s/euclid.work"
-FMT_ESTRD: .asciz "%s/euclid.strd"
-FMT_EBAK:  .asciz "%s/euclid.bak"
+FMT_EWORK: .asciz "%s/seq.work"
+FMT_ESTRD: .asciz "%s/seq.strd"
+FMT_EBAK:  .asciz "%s/seq.bak"
+FMT_EOLD:  .asciz "%s/euclid.work"
+FMT_EOLDSTRD: .asciz "%s/euclid.strd"
 EF_MODE_R: .asciz "r"
 EF_MODE_W: .asciz "w"
         .balign 4
@@ -5157,6 +5793,16 @@ ed_1:   moveq   #5,%d1
 ed_z:   clrl    %a0@+
         subql   #1,%d0
         bpl.s   ed_z
+        lea     ef_p2_dep_mem,%a0
+        movel   #EF_P2_DEP_B/4-1,%d0
+ed_p2z: clrl    %a0@+
+        subql   #1,%d0
+        bpl.s   ed_p2z
+        lea     ef_p2_plk_mem,%a0
+        movel   #EF_P2_PLK_B/4-1,%d0
+ed_p2p: clrl    %a0@+
+        subql   #1,%d0
+        bpl.s   ed_p2p
         clrl    ef_lane
         clrl    ef_ppulses
         clrl    ef_prot
@@ -5221,7 +5867,7 @@ ef_copy_file:
         lea     12(%sp),%sp
         rts
 
-| Write ef_bank + ef_dep_mem to euclid.work when dirty. Clobbers everything.
+| Write all SEQ settings to seq.work.
 ef_write_due:
         tstl    ef_dirty
         beq.w   ew_rts
@@ -5259,18 +5905,30 @@ ew_1:   lea     ef_bank,%a0             | bank || dep contiguous
         jsr     store_fwrite
         movel   %d0,%d2
         lea     ef_bank,%a0
-        movel   #EF_FILE_B,%d0
+        movel   #EF_FILE_V11,%d0
         jsr     store_fwrite
         movel   %d0,%d3
+        lea     ef_p2_dep_mem,%a0
+        movel   #EF_P2_DEP_B,%d0
+        jsr     store_fwrite
+        movel   %d0,%d4
+        lea     ef_p2_plk_mem,%a0
+        movel   #EF_P2_PLK_B,%d0
+        jsr     store_fwrite
+        movel   %d0,%d5
         jsr     store_fclose
-        subql   #1,%d2
+        cmpil   #1,%d2
         bne.s   ew_rts
-        subql   #1,%d3
+        cmpil   #1,%d3
+        bne.s   ew_rts
+        cmpil   #1,%d4
+        bne.s   ew_rts
+        cmpil   #1,%d5
         bne.s   ew_rts
         clrl    ef_dirty
 ew_rts: rts
 
-| Load euclid.work. Missing -> defaults. Bad -> refuse + defaults.
+| Load seq.work, migrating the prior settings file when needed.
 | v1 bank; v2 bank+dep; v3 bank+dep+plk. Older payloads zero the rest.
 ef_load_file:
         bsr.w   ef_tone_defaults
@@ -5285,7 +5943,20 @@ ef_load_file:
         lea     ef_ctx,%a2
         jsr     store_fopen
         tstl    %d0
+        bpl.s   el_open
+        | New projects have no seq.work yet. Try the previous filename once
+        | so existing Euclid settings migrate without user intervention.
+        lea     FMT_EOLD,%a0
+        lea     ef_path,%a1
+        moveq   #0,%d0
+        jsr     store_path
+        lea     ef_path,%a0
+        lea     EF_MODE_R,%a1
+        lea     ef_ctx,%a2
+        jsr     store_fopen
+        tstl    %d0
         bmi.w   ef_defaults
+el_open:
         lea     ef_hdr,%a0
         moveq   #16,%d0
         jsr     store_fread
@@ -5327,6 +5998,9 @@ ef_load_file:
         moveq   #10,%d0
         cmpl    %d0,%d2
         beq.w   el_v10
+        moveq   #11,%d0
+        cmpl    %d0,%d2
+        beq.w   el_v11
         moveq   #EF_VER,%d0
         cmpl    %d0,%d2
         bne.w   el_bad
@@ -5334,7 +6008,17 @@ ef_load_file:
         cmpl    %d0,%d3
         bne.w   el_bad
         lea     ef_bank,%a0
-        movel   #EF_FILE_B,%d0
+        movel   #EF_FILE_V11,%d0
+        jsr     store_fread
+        subql   #1,%d0
+        bne.w   el_bad
+        lea     ef_p2_dep_mem,%a0
+        movel   #EF_P2_DEP_B,%d0
+        jsr     store_fread
+        subql   #1,%d0
+        bne.w   el_bad
+        lea     ef_p2_plk_mem,%a0
+        movel   #EF_P2_PLK_B,%d0
         jsr     store_fread
         subql   #1,%d0
         bne.w   el_bad
@@ -5346,6 +6030,36 @@ ef_load_file:
         cmpl    ef_hdr+12,%d0
         bne.w   el_crc
         clrl    ef_dirty
+        rts
+| v11 predates page-2 destination depths. Preserve its payload and zero the
+| appended table, then rewrite as v12 on the next STORE save.
+el_v11: movel   #EF_FILE_V11,%d0
+        cmpl    %d0,%d3
+        bne.w   el_bad
+        lea     ef_bank,%a0
+        movel   %d3,%d0
+        jsr     store_fread
+        subql   #1,%d0
+        bne.w   el_bad
+        jsr     store_fclose
+        lea     ef_bank,%a0
+        movel   #EF_FILE_V11,%d0
+        moveq   #0,%d1
+        jsr     store_crc32
+        cmpl    ef_hdr+12,%d0
+        bne.w   el_crc
+        lea     ef_p2_dep_mem,%a0
+        movel   #EF_P2_DEP_B/4-1,%d0
+el11_z: clrl    %a0@+
+        subql   #1,%d0
+        bpl.s   el11_z
+        lea     ef_p2_plk_mem,%a0
+        movel   #EF_P2_PLK_B/4-1,%d0
+el11_p: clrl    %a0@+
+        subql   #1,%d0
+        bpl.s   el11_p
+        moveq   #1,%d0
+        movel   %d0,ef_dirty
         rts
 | v9 stored RANG in the byte now used by JUMP. Keep the tonal settings,
 | reset that byte for all tracks so old ranges do not become wide jumps.
@@ -5671,7 +6385,12 @@ ef_st_preload_post:
         lea     FMT_EWORK,%a1
         bsr.w   ef_copy_file
         tstl    %d0
-        bmi.s   ep_rts
+        bmi.s   ep_old_strd
+        bra.w   ef_load_file
+ep_old_strd:
+        lea     FMT_EOLDSTRD,%a0
+        lea     FMT_EWORK,%a1
+        bsr.w   ef_copy_file
         bra.w   ef_load_file
 
 ef_st_answer:
@@ -5777,6 +6496,10 @@ ef_midi_lane_mem:
         .space  EF_MIDI_LANE_B         | MIDI track LANE (0=TRIG, 1=PLOCK)
 ef_tone_mem:
         .space  EF_TONE_B              | audio + MIDI tonal settings, appended v8
+ef_p2_dep_mem:
+        .space  EF_P2_DEP_B             | per-track depths for 12 FX page-2 slots, v12
+ef_p2_plk_mem:
+        .space  EF_P2_PLK_B             | per-track page-2 pulse recipes, v12
         .balign 4
 ef_dirty:   .long 0
 ef_ask:     .long 0                     | 1: ARE YOU SURE? dialog pending
@@ -5787,10 +6510,12 @@ ef_pending_cursor: .long 0
 ef_dlg_guard: .long 0                   | 1: soft-close on class-5 eviction
 ef_need_restore: .long 0                | 1: recreate window after dialog
 ef_layer_on: .long 0                    | 1: EF_LAYER registered (LPOP even if ef_win=0)
+ef_unlink_busy: .long 0
+ef_unlink_queue: .space 256
 ef_cl_nolayer: .long 0                  | 1: EF_CL_NO_LAYER pushed over CLEAR
 ef_cl_sel:  .long 0                     | clear LISTPOP cursor
 ef_nowrite: .long 0                     | refused file: do not overwrite
-ef_backup:  .long 0                     | next write copies to euclid.bak first
+ef_backup:  .long 0                     | next write copies seq.work to seq.bak first
 ef_hdr:     .space 16                   | magic, ver, len, crc
 ef_ctx:     .space 4120                 | STORE_CTX
 ef_path:    .space 260

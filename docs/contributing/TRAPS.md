@@ -1308,6 +1308,19 @@ hollow line at **h=10** (not h=11, not a fill). Documented in
 `modules/cxosc/page.s` (header + `pg_ic_fdbk` / `pg_ic_decay`) and
 `modules/cxosc/README.md`.
 
+<a id="trap-displaced-instruction-resume"></a>
+### A detour must resume before every displaced instruction it still needs
+
+CX OSC's frame-builder detour at `0x4000d514` replaced the stock `movea.l
+(%a4),%a0` and resumed at `0x4000d51e`. That skipped the following stock
+`mvz.b (%a2),%d0`, which reloads the current START nibble before the second
+FLEX render call. The first render used the normalized START, while the second
+used stale `d0` from the original subframe offset; the packed frame then ended
+with that many silent samples. The audible result was a short dropout/click
+while turning FOLD with decay at infinity. Resume at `0x4000d51c` so the stock
+reload and subsequent offset calculation both run. `verify_cxosc` invokes the
+linked detour with stale `d0` and checks the stock continuation computes zero.
+
 <a name="trap-movem-sp"></a>
 
 ### `moveml %sp@` is the mode-2 form: it stores at sp and leaves sp unchanged
@@ -1787,6 +1800,62 @@ while a scene is held needs the same.
 **GATE.** `verify_tempo_bus`'s `scenes` boot (both orders, scene A and B,
 a push removing a lock, a page-2 cell, no lock on any other flat).
 
+<a id="trap-func-layer"></a>
+
+### A key record in a window's layer is not reached while FUNC is held: FUNC+REC and FUNC+STOP ran stock's
+
+**SYMPTOM.** TEMPO BUS's copy and paste, first built as REC and STOP records
+in the window's layer (`TB_LAYER`) that tested FUNC: under the port FUNC+REC
+copied nothing, and FUNC+STOP pasted nothing. The module's data (`CLIP`,
+`UST`) read all zero after the keys.
+
+**CAUSE.** FUNC's record in the main layer carries a sub-map, and the TEMPO
+layer `0x400bb4ec` carries one of its own (`0x400c52aa`). The dispatcher
+`0x40031734` appends every layer's sub-map for the key to the list before
+the press, so with FUNC held the list ends `… TB_LAYER, 0x400bfa1e,
+0x400c52aa` (list and cache read from the port with FUNC held). Handlers are
+looked up after that rebuild and the last layer naming a key wins (inferred
+from those dumps, not read from the dispatcher's code): REC and STOP resolved to stock's FUNC-map handlers
+(cache `0x46c7d8ee + code*24`: STOP `0x40060eb4`, REC `0x4005e038`). A
+record for FUNC itself in `TB_LAYER` (the scene keys' re-push) is never
+chosen either: the FUNC map has a FUNC record of its own.
+
+**FIX.** FUNC's record in `TB_KEYS` has press and release `-1` (stock's stay)
+and a sub-map of its own, `TB_FLAYER`, holding the REC and STOP records. The
+dispatcher chains every layer's sub-map, this module's last, so `TB_FLAYER`
+is above stock's FUNC maps while FUNC is held and gone at its release.
+FUNC+UP, DOWN and the rest still reach stock's FUNC map.
+
+**GATE.** `verify_tempo_bus`'s `copy/paste` and `copy/undo` boots: the
+values copied, changed and pasted read back from the live lanes. To find a
+layer order like this: dump `0x460d165c` (the list head), walk the `next`
+words, and read the handler cache with the key held.
+
+<a id="trap-shared-framer"></a>
+
+### Two MIDI inputs feed one framer: a USB message replaced DIN's running status
+
+**SYMPTOM.** With a DAW sending program changes over USB and the Octatrack's
+own MIDI out looped into its DIN input, patterns nobody chose were selected
+(#1248). Under the port, DIN `90 3c 64 3d 64`, USB `C0 05`, DIN `3e 64`
+parsed as `90 3c 64 90 3d 64 c0 05 c0 3e c0 64`.
+
+**CAUSE.** USB-MIDI events and DIN bytes reach one FIFO (`0x40092bbc`) and
+one framer (`0x40092bf4`), whose running status (`0x46100b70`), "second data
+byte pending" flag (`0x46100b74`) and half-received message at the write
+index are per framer, not per source. A USB event always carries its status,
+so it sets the running status DIN's later data bytes are read with.
+
+**FIX.** For a USB channel or system common event, `usbmidi_rx_decode` runs
+the framer until the FIFO is empty, saves its state at SR `0x2700`, enqueues
+and frames the event, and restores DIN's state (`usbmidi_rx_rs_save` /
+`_restore`). Anything else that injects bytes into this FIFO needs the same;
+MIDI LOOPBACK posts whole messages to the MIDI thread's queue instead.
+
+**GATE.** `verify_usb_midi_din_mix`: running-status pairs, a USB message
+between a DIN message's two data bytes, a three-byte USB message, and a DIN
+SysEx followed by a stray data byte.
+
 <a id="trap-late-frame"></a>
 **A FRAME INTERRUPT THAT ENTERS ABOUT 150 µs LATE STOPS THE DSP'S FRAME
 EXCHANGE.** At START and at a program change one frame interrupt runs 475 to
@@ -1858,3 +1927,69 @@ the maximum, silently omitting the gain pass. Mark such modules with
 The original limiter also used the previous block's level, allowing the
 first transient through. The shared render gates now inject signed impulses
 at and around block boundaries and check the actual first-block peak.
+
+<a id="trap-seq-fx-context"></a>
+
+### A byte read from a long track index selects T1
+
+SEQ stores its zero-based track index in a big-endian long. Reading the
+first byte for an FX descriptor lookup always selected T1. The lookup
+now reads the long and uses the selected Part. PLOCKS P2 stores generated
+locks by bank and pattern, so SEQ passes the bank index separately.
+The SEQ scenario puts effects on T1 and T3, leaves T2 empty, and checks
+both destination selection and the live parameter during playback.
+
+<a id="trap-no-sample-voice"></a>
+
+### A voice with no sample stops on its first frame and takes the retrig count with it
+
+**A VOICE WITH NO SAMPLE ON THE CARD IS STOPPED ON ITS FIRST FRAME, AND THE
+STOP ROUTINE ZEROES THE RETRIG COUNT.** USB MIDI TRACKS read "a retrig count for
+one frame, no repeat ever" under the port (3 Nov 2026) and the search went
+through the renderer for what cleared it. The renderer's sample reader
+`0x40007960` calls the stop routine `0x40006820` when the voice's descriptor
+(voice +4) has +8 non-zero (read 3 for a missing file, +12 = -12) or an empty
+sample (read 1 for an empty slot), and it does so every frame; the routine
+clears render state +4 (`0x8000489c + 40*t`). Note numbers still come out, so
+the trig looks healthy. The fixture staged the slot the file's Part named, and
+an old-layout project's Part reads as garbage while the engine plays another
+machine, and sample locks point elsewhere again. Check voice +4 before reading
+anything downstream of a voice, and put a sample behind every slot the track can
+reach. `--watch-mem`'s PC found this in one run after reading had not.
+**Gate:** `verify_usbmidi_tracks` with OT_PROJECT requires repeats on the wire.
+
+<a id="trap-dormant-buffer"></a>
+
+### A dormant stock buffer can sit inside a live one
+
+**STOCK CODE THAT NOTHING CALLS CAN OWN MEMORY THAT LIVE STOCK CODE ALSO
+USES.** USB MIDI brought up 1.40C's dormant USB-MIDI encoder, whose packet
+buffer `0x4ecc8000` and EP2 OUT buffer `0x4ecc9000` sit 64 and 68 KB into the
+mass-storage read buffer (`0x4ecb8000`, linear through a whole READ). Stock
+never ran both at once. With CLOCK SEND on, a clock packet tore the first word
+of about 2 % of the 64 KB blocks a host read in DISK MODE, the file on the card
+intact, a different block on each read (#1256). Before bringing a dormant
+routine into use, list every stock reference into its buffers' neighbourhood
+(the 4 KB pages and the bases near them) and find what else uses that
+memory, and when. Fix: USB MIDI is paused while the medium is the host's.
+**Gate:** `verify_usb_midi_disk`.
+
+<a id="trap-timer-callback"></a>
+
+### Cancelling a stock soft timer from its own callback drops every other pending timer
+
+**STOCK'S `UNTIMER` (`0x40031abc`) CALLED FROM INSIDE A TIMER CALLBACK SETS THE
+TIMER LIST'S HEAD TO ZERO.** MORPH's long-press timer cancelled itself from its
+callback whenever a track key was released before the long press. In AED the
+track marker moved to the new track while the title and sample stayed on the
+old one, and the panel stopped redrawing while encoders still changed
+parameters; leaving AED and opening it again cleared it. It happened on about
+half of the track changes. The tick dispatcher (`0x4003197a`) calls the
+head timer's callback, then reads that node's next pointer (`+12`) and stores
+it as the head (`0x460d1e08`). `UNTIMER` of the head node clears that pointer
+(`clrl %a1@(12)`), so the dispatcher stores 0: every other timer in the list is
+never fired or re-armed. Fix: inside a callback, clear only the slot's callback
+field (`0x460d5a28 + 16*slot + 8`); the dispatcher then unlinks the slot and does
+not re-arm it. Call `UNTIMER` from key handlers and other non-callback code only.
+**Gate:** `tools/morph/test_morph.py` (`no_untimer_in_callback`).
+
