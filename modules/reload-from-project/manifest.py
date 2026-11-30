@@ -1,7 +1,7 @@
 """RELOAD_FROM_PROJECT -- reload from the CF card without stopping the transport: [PTN] + [TRACK n] a track's sequence, [BANK] + [TRACK n] with its Part slice (machine, FX, pages, scene locks, LFO designer), [PTN] + [BANK] + trig a whole pattern. Running, a reload lands on the track's next step, in phase, and that step already plays it.
 
 Source: `upstream/` is Zac Kyoti's repository (Zac-Kyoti/octatrack-kyoti-fw,
-submodule, pinned to `dd1ad1e`). The declaration is
+submodule, pinned to `f5458a6`). The declaration is
 `upstream/octabam-modules/reload-from-project/manifest.py`: one DRAM unit (`patch_reload3.s`), each re-linked and
 compared with the author's own bytes (`reference`) every build. Its source
 paths are derived from its own directory, so it is executed here from the
@@ -35,4 +35,7 @@ MODULE = dataclasses.replace(
              " V1.7 image (this octabam form not flashed)"),
               Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="140C_RLCP4", date="2026-11-14",
         note="Clyps' landing rules (dd1ad1e), the standalone image, every item of the author's FLASHING "
-             "walk-through (this octabam form not flashed)"),))
+             "walk-through (this octabam form not flashed)"),
+              Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="KY18 RLC2", date="2026-11-28",
+        note="the toasts that name the track (T3 SEQ / M2 FULL, the track asked last), in the KYOTI V1.8 image; "
+             "[PTN] / [BANK] + TRACK, the MIDI side, several TRACKs in one hold (this octabam form not flashed)"),))
