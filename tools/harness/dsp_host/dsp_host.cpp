@@ -1189,9 +1189,9 @@ int main(int argc, char** argv) {
         Core& C = *R.C; Instance& I = inst[call.inst];
         if (a.allocProc == "perinst") setAlloc(C, I.alloc);
         setParams(C, I.pv, static_cast<size_t>(call.inst));
-        // Stock publishes the playing track at x:$420 before each effect proc.
-        // Under -audio 0 the frame builder often leaves garbage there.
-        C.mem->set(MemArea_X, 0x420, static_cast<TWord>(I.pos & 7));
+        // -xword seeds X before each proc (KEYBUS gate plants, VOID SELF=0).
+        // Do not overwrite x:$420 every block: the image setup leaves the
+        // per-payload track index and verify_keybus keys off that value.
         for (auto& pv : a.pokeX)
             C.mem->set(MemArea_X, pv.first, pv.second);
         DSP& D = *C.dsp;
