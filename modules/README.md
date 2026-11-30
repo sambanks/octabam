@@ -40,6 +40,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**TAPE ECHO**](tapeecho/README.md) | [repeat98](https://github.com/repeat98) | Economy CPU tape echo: two biquads, simple FREE slew, snapped BEAT TIME and page-1 AGE. |
 | [**TESTGEN**](testgen/README.md) | [Ignorato](https://github.com/Ignorato) | Measurement source: a sine, sweep, pink or white noise, impulses, a needle pulse train or DC replace the track's audio. |
 | [**TRANSIENT**](transient/README.md) | [Ignorato](https://github.com/Ignorato) | Transient shaper: ATCK and SUST reshape onsets and tails, level-independent. |
+| [**TUNED COMB**](tuned-comb/README.md) | [Bryan T](https://github.com/bryantysinger) | Stock COMB's page with the pitch held in tune at any LP and FB, on FX1, or FX1 and FX2 (SLOTS). |
 | [**VCA160**](vca160/README.md) | [MaMarko](https://github.com/braikomarko-hub) | Modelled on the dbx 160 compressor: true-RMS detector, threshold, ratio to infinity and beyond, side-chain KEY from any track. |
 | [**VERBERATION**](verberation/README.md) | [Sam Banks](https://github.com/sambanks) | A plate reverb for rooms to halls, after the reverb stage of Mutable Instruments Clouds (Emilie Gillet; Griesinger topology), with a desk-style gate: amount, gain, time, diffusion, tone, gate; size, low cut, modulation depth and rate. One FX2 slot per instance. |
 | [**VERB HALL**](verberation-hall/README.md) | [Sam Banks](https://github.com/sambanks) | VERBERATION on DARK REV's id, in HALL mode, with no chooser row in octabam-verbs (Remix.hidden): VERB PARTS reads its defaults to move a Part saved with DARK REV onto VERBERATION. |
@@ -55,7 +56,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 |---|---|---|
 | [**ANALOG BD**](analog-bassdrum/README.md) | [repeat98](https://github.com/repeat98) | Analog BD track machine: switchable 808/909 circuit-informed synthesis. |
 | [**BAR LED**](bar-led/README.md) | [nathangroth](https://github.com/nathangroth) | The tempo LED flashes green on the pattern's 1 while playing; the other beats stay red. |
-| [**BLACKPYRAMIDS_303**](blackpyramids-303/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | BLKPYRAMD: a TB-303 voice (built on Open303, recalibrated on the TB-303 circuit) as a track machine, one per DSP core, played by the sequencer, the chromatic keys and MIDI. |
+| [**BLACKPYRAMIDS_303**](blackpyramids-303/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | BLKPYRAMD: a TB-303 voice (adapted from Open303, recalibrated on the TB-303 circuit) as a track machine, one per DSP core, played by the sequencer, the chromatic keys and MIDI. |
 | [**CX OSC**](cxosc/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | Buchla-style complex oscillator as a machine: FM, a wavefolder, waveform morphs and feedback. |
 | [**DIRECT JUMP**](direct-jump/README.md) | [timhastie](https://github.com/timhastie) | CHAIN AFTER: DIRECT (its unused value 1) -- a pattern change lands at the next step, the step count continuing (A4/Rytm direct jump). |
 | [**DIRECT_JUMP_KYOTI**](direct-jump-kyoti/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | Clock-locked DIRECT JUMP ([PTN]+[YES]): a cued pattern lands on the next step exactly where it would be had it played since PLAY or the last pattern change. |
