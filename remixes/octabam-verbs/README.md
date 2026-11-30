@@ -10,7 +10,7 @@ this remix does not.
 
 | row | FX1 | FX2 | id | |
 |---|---|---|---|---|
-| VERBERATION | | ✓ | 0x1a | rooms to halls with a desk-style gate; MODE (ROOM, PLATE, HALL, 80S), LCUT, MOD, RATE, SIZE, PRE on page 2 |
+| VERBERATION | | ✓ | 0x1a | rooms to halls with a desk-style gate; TYPE (ROOM, PLATE, HALL, 80S), SIZE, PRE, MOD, RATE, GAIN on page 2 |
 | VERB PLATE | | hidden | 0x14 (PLATE REV's) | no chooser row: VERB PARTS turns the id into VERBERATION in PLATE mode |
 | VERB ROOM | | hidden | 0x15 (SPRING REV's) | the same, ROOM mode |
 | VERB HALL | | hidden | 0x16 (DARK REV's) | the same, HALL mode |

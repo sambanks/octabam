@@ -10,8 +10,8 @@ Select a track, press FX2, and choose VERBERATION from the chooser. It is
 included in [Octabam Verbs](../../remix-octabam-verbs.md), replacing the three
 stock reverbs.
 
-VERBERATION has four modes (ROOM, PLATE, HALL, and 80S), selected with MODE on
-page 2. Each mode changes the reverb algorithm, and switching MODE also loads
+VERBERATION has four modes (ROOM, PLATE, HALL, and 80S), selected with TYPE on
+page 2. Each mode changes the reverb algorithm, and switching TYPE also loads
 default values for the other knobs:
 
 - **ROOM** adds early reflections: a dense, wide burst in the first 20 ms ahead
@@ -31,17 +31,17 @@ maps to PLATE mode, SPRING REV maps to ROOM mode, and DARK REV maps to HALL
 mode, each loaded with that mode's default knob settings. A Part converts when
 it is loaded or played, and saving the project keeps the converted settings.
 
-![FX2 SETUP with Verberation selected: MODE (here PLAT), LCUT, MOD, RATE, SIZE and PRE on its page 2.](../../img/verberation/setup.png)
+![FX2 SETUP with Verberation selected: TYPE (here PLAT), SIZE, PRE, MOD, RATE and GAIN on its page 2.](../../img/verberation/setup.png)
 
-*FX2 SETUP with Verberation selected: MODE (here PLAT), LCUT, MOD, RATE, SIZE and PRE on its page 2.*
+*FX2 SETUP with Verberation selected: TYPE (here PLAT), SIZE, PRE, MOD, RATE and GAIN on its page 2.*
 
 ## Operation
 
-For a classic 1980s gated reverb, turn MODE to 80S, or set it up manually by
-turning TIME and DIFF high, raising GAIN and AMNT, and adjusting GATE until the
-tail cuts off where you want.
+For a classic 1980s gated reverb, turn TYPE to 80S, or set it up manually by
+turning TIME and DIFF high, raising MIX and GAIN (page 2), and adjusting GATE
+until the tail cuts off where you want.
 
-Up to 64, AMNT keeps the dry signal at full level while bringing in the reverb,
+Up to 64, MIX keeps the dry signal at full level while bringing in the reverb,
 so both are at full level at 64. Past 64, the dry signal fades out until 127
 leaves only the reverb. GAIN controls how hard the input drives the reverb,
 acting as a second wet level control.
@@ -60,21 +60,24 @@ gate open, allowing the reverb to carry from one hit to the next.
 
 ## Parameters
 
+The knobs sit where the stock reverbs' do: page 1 is TIME, DIFF and GATE over
+HP, LP and MIX; page 2 is TYPE, SIZE and PRE over MOD, RATE and GAIN.
+
 | Knob | Default | What it does |
 |---|---|---|
-| AMNT | 35 | Wet/dry mix. 0 is fully dry. Up to 64, the reverb blends in under the full-level dry signal; above 64, the dry fades out until 127 is reverb only |
-| GAIN | 51 | Input level sent into the reverb |
 | TIME | 82 | Tail decay length (0.35 to 0.98 loop gain) |
 | DIFF | 100 | Diffusion (how smeared the tail is) |
-| TONE | 90 | Damping: lower is darker, higher is brighter |
 | GATE | 0 | Gate hold time. 0 is off; above 0, holds the wet signal for 52–784 ms after the input falls quiet, then fades out like a desk gate |
-| MODE | PLATE | Page 2, first knob: ROOM, PLATE, HALL, or 80S (see above). Changing it also loads default values for the other knobs |
-| LCUT | 20 | Page 2. Low-cut filter inside the reverb; raising it thins the low end so the tail sits in a mix (0 is off) |
-| MOD | 64 | Page 2. Tail modulation depth: 0 is static, 64 adds gentle movement to prevent metallic ringing, and 127 is about four times deeper for noticeable detune on long tails |
-| RATE | 64 | Page 2. Modulation speed: 0 is frozen, 64 is slow (under 1 Hz), and 127 is about four times faster |
+| HP | 20 | High-pass filter inside the reverb; raising it thins the low end so the tail sits in a mix (0 is off) |
+| LP | 90 | Damping: lower is darker, higher is brighter |
+| MIX | 35 | Wet/dry mix. 0 is fully dry. Up to 64, the reverb blends in under the full-level dry signal; above 64, the dry fades out until 127 is reverb only |
+| TYPE | PLATE | Page 2, first knob: ROOM, PLATE, HALL, or 80S (see above). Changing it also loads default values for the other knobs |
 | SIZE | 127 | Page 2. Space size: lower for a smaller room and shorter, denser tail; 127 is the full original size |
-| PRE | 0 | Page 2, last knob (beside SIZE). Predelay from 0 to 69 ms at any SIZE. At large SIZE settings, long predelay slightly shortens the tail because it shares memory with the reverb |
+| PRE | 0 | Page 2 (beside SIZE). Predelay from 0 to 69 ms at any SIZE. At large SIZE settings, long predelay slightly shortens the tail because it shares memory with the reverb |
+| MOD | 64 | Page 2. Tail modulation depth: 0 is static, 64 adds gentle movement to prevent metallic ringing, and 127 is about four times deeper for noticeable detune on long tails |
+| RATE | 64 | Page 2 (beside MOD). Modulation speed: 0 is frozen, 64 is slow (under 1 Hz), and 127 is about four times faster |
+| GAIN | 51 | Page 2, last knob. Input level sent into the reverb |
 
-A Part saved with VERBERATION before page 2 existed opens with SIZE, MOD, and
-RATE at 0, producing a small, static room. Re-select the effect to restore the
-current defaults.
+A Part saved with VERBERATION before the knobs took this layout opens with its
+values on the wrong knobs, and the reverb sounds wrong. Re-select the effect,
+or turn TYPE, to load a mode's defaults.

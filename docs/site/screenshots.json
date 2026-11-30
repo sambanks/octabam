@@ -262,14 +262,14 @@
       "caption": "VERBERATION: main parameter page.",
       "remix": "verberation",
       "source": "emulator panel UART",
-      "firmware_sha256": "d99117895e3b68a30826c0912a735afc667430ea3ba6f4bcc280e7051b1ab94d"
+      "firmware_sha256": "be3b762f13e5f5cf9bc30e8be5f08964259134036f94672851cc7b82fa4dac63"
     },
     "setup": {
       "image": "verberation/setup.png",
       "caption": "VERBERATION: effect selection and setup parameters.",
       "remix": "verberation",
       "source": "emulator panel UART",
-      "firmware_sha256": "d99117895e3b68a30826c0912a735afc667430ea3ba6f4bcc280e7051b1ab94d"
+      "firmware_sha256": "be3b762f13e5f5cf9bc30e8be5f08964259134036f94672851cc7b82fa4dac63"
     }
   },
   "delay": {
