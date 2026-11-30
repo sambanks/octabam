@@ -177,5 +177,6 @@ MODULE = Module(
     doc='System: the extra pages a page key cycles through (SRC again on MIDI NOTE: CHORDS FACTORY ...).',
     linked=(UNIT,), detours=DETOURS,
     select=select,
-    gates=(Gate('tools/verify/verify_chords.py', venv=True, stage='image'),),
+    gates=(Gate('tools/verify/verify_chords.py', venv=True, stage='image'),
+           Gate('tools/verify/verify_c_units.py', remix_arg=False)),
 )

@@ -125,6 +125,7 @@ MODULE = Module(
         ("MORPH", "both replace the [TRACK]-held key table 0x400d1594"),
     ),
     gates=(Gate("modules/free-loop/verify.py", remix_arg=False),
-           Gate("tools/verify/verify_free_loop.py", venv=True)),
+           Gate("tools/verify/verify_free_loop.py", venv=True),
+           Gate("tools/verify/verify_c_units.py", remix_arg=False)),
     select=select,
 )

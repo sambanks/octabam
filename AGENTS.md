@@ -248,6 +248,7 @@ moment it costs real work, and add its line here.
 
 - [Resident relinks can republish imported staging addresses](docs/contributing/TRAPS.md#trap-resident-import-exports) — publish only owned exports; `midi-follow-events` exercises descriptor relocation with MIDI Part State.
 - [A ColdFire save frame sized for the wrong register count overwrites the return address](docs/contributing/TRAPS.md#trap-cf-frame) — `lea -4N(%sp)` + `movem.l regs,(%sp)`; no pre-decrement `movem`, no `eor <mem>,Dn`, no `st <mem>`, no `move.b #imm,abs.l`.
+- [A DRAM unit's `.bss` is not zeroed on the unit; the port boots zeroed RAM](docs/contributing/TRAPS.md#trap-dram-bss) — state read before the unit writes it goes in `.data`; `c_unit.py` refuses `.bss` in a C unit.
 - [An unused-looking project byte can be rewritten on save](docs/contributing/TRAPS.md#trap-unused-bytes) — mark, load, save, diff before using one.
 - [A file opened through the stock layer keeps unwritten bytes in the buffer you gave it](docs/contributing/TRAPS.md#trap-file-buffer) — PLOCKS P2's empty files lost their header to a fill of that buffer; write from anything else while the file is open.
 - [A dormant stock buffer can sit inside a live one](docs/contributing/TRAPS.md#trap-dormant-buffer) — USB MIDI's encoder buffers are inside DISK MODE's read buffer; list stock's references near a dormant routine's buffers before using it.
