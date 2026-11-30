@@ -457,6 +457,7 @@ if L_slow is not None:
     _kb_f = ((_qw << 8) >> 8) / (1 << 23)  # planted KEYBUS word as float
     _kb_lv = [_kb_f] * n
     ref_self_dry, _ = REF.process_block(carrier, carrier, src=1, key=0,
+                                        rate=10, atk=0,
                                         bal=127, depth=127, color=127, hpf=0,
                                         fdbk=0, drive=0)
     ref_t1_kb, _ = REF.process_block(carrier, carrier, src=1, key=1,
