@@ -133,7 +133,7 @@ check("KEY SELF T1..T8 default SELF",
       and tuple(_key.labels) == _key_labels
       and _key.widget_word is not None)
 _nnamed = sum(1 for p in MOD.params if p.name)
-check("ten named params", _nnamed == 10, f"n={_nnamed}")
+check("eleven named params", _nnamed == 11, f"n={_nnamed}")
 check("defaults SRC LFO KEY SELF",
       DEFAULTS[K["SRC"]] == 0 and DEFAULTS[K["KEY"]] == 0)
 check("KEYBUS seed path", True,
@@ -412,13 +412,13 @@ check("SRC=LFO RATE still works",
 L_slow, rc = _auto_trck(BAL=0, DRV=0, FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
 check("SRC=TRCK host ok", rc == 0 and L_slow is not None, f"rc={rc}")
 if L_slow is not None:
-    L_r10, _ = _auto_trck(BAL=127, DRV=0, FDBK=0, COLR=127, HPF=0,
+    L_r10, _ = _auto_trck(KEY=0, BAL=127, DRV=0, FDBK=0, COLR=127, HPF=0,
                           RATE=10, SHPE=0)
-    L_r100, rc2 = _auto_trck(BAL=127, DRV=0, FDBK=0, COLR=127, HPF=0,
+    L_r100, rc2 = _auto_trck(KEY=0, BAL=127, DRV=0, FDBK=0, COLR=127, HPF=0,
                              RATE=100, SHPE=0)
-    check("SRC=TRCK RATE ignored",
+    check("SRC=TRCK RATE controls release",
           rc2 == 0 and L_r10 is not None and L_r100 is not None
-          and max(abs(a - b) for a, b in zip(L_r10, L_r100)) <= 2,
+          and max(abs(a - b) for a, b in zip(L_r10, L_r100)) > (1 << 16),
           f"rc={rc2} maxd="
           f"{None if not (L_r10 and L_r100) else max(abs(a-b) for a,b in zip(L_r10, L_r100))}")
     energy = sum(abs(x) for x in L_slow)
@@ -510,10 +510,32 @@ if L_slow is not None:
               f"energy={sum(abs(x) for x in Lk[n // 4:]) if Lk else 0}")
     L_sh0, _ = _auto_trck(SHPE=0, BAL=127)
     L_sh2, rsh = _auto_trck(SHPE=2, BAL=127)
-    check("SRC=TRCK SHPE ignored",
+    check("SRC=TRCK SHPE changes contour",
           rsh == 0 and L_sh0 is not None and L_sh2 is not None
-          and max(abs(a - b) for a, b in zip(L_sh0, L_sh2)) <= 2,
+          and max(abs(a - b) for a, b in zip(L_sh0, L_sh2)) > (1 << 16),
           f"maxd={None if not (L_sh0 and L_sh2) else max(abs(a-b) for a,b in zip(L_sh0, L_sh2))}")
+    shaped = [_auto_trck(KEY=0, RATE=0, ATK=0, BAL=127, COLR=127,
+                         HPF=0, DRV=0, FDBK=0, SHPE=s)[0] for s in range(3)]
+    levels = [sum(abs(v) for v in x) if x else 0 for x in shaped]
+    check("TRCK curves stay positive and ordered",
+          all(shaped) and levels[1] > levels[0] > levels[2] > 0,
+          f"LIN/SOFT/HARD={levels}")
+    L_fast, rf = _auto_trck(KEY=0, SHPE=0, ATK=0, RATE=0, BAL=127)
+    L_atk, ra = _auto_trck(KEY=0, SHPE=0, ATK=100, RATE=0, BAL=127)
+    L_rel, rr = _auto_trck(KEY=0, SHPE=0, ATK=0, RATE=100, BAL=127)
+    ref_fast, _ = REF.process_block(carrier, carrier, src=1, key=0,
+                                    bal=127, atk=0, rate=0)
+    direct_error = (max(abs(a-b) for a,b in zip(L_fast, q23(ref_fast)))
+                    if L_fast is not None else None)
+    check("SELF sine follows unsmoothed rectified samples",
+          direct_error is not None and direct_error < (1 << 15),
+          f"max|LSB|={direct_error}")
+    check("SELF sine attack changes modulation",
+          rf == ra == 0 and L_fast is not None and L_atk is not None
+          and max(abs(a-b) for a,b in zip(L_fast,L_atk)) > (1 << 16))
+    check("SELF sine release changes modulation",
+          rf == rr == 0 and L_fast is not None and L_rel is not None
+          and max(abs(a-b) for a,b in zip(L_fast,L_rel)) > (1 << 16))
     L_k0, r0 = _src_render(_keybus_on, SRC=0, BAL=127, RATE=10, KEY=0,
                            COLR=127, HPF=0, SHPE=0, DRV=0, FDBK=0)
     L_k8, r8 = _src_render(_keybus_on, SRC=0, BAL=127, RATE=100, KEY=8,

@@ -6,7 +6,7 @@ reserved for a longer FEED delay / MODE=VOID later.
 """
 import math as _m
 
-from remix.schema import (BusRole, Category, Detour, DspSection, Formatter, Gate, Harness,
+from remix.schema import (BusRole, Category, Detour, DspSection, Formatter, Gate, Harness, ModeView, NameSelect,
                           Kind, Linked, MenuEntry, Module, Param, Evidence, Level, YBase)
 
 _FS = 44100.0
@@ -44,6 +44,8 @@ def _onepole(f: float) -> int:
 RATE = tuple(_rate_inc(min(k, 127)) for k in range(129))
 HPF = tuple(_onepole(20.0 * (400.0) ** (k / 127.0)) for k in range(129))  # 20 Hz .. 8 kHz
 COLOR = tuple(_onepole(30.0 * (16000.0 / 30.0) ** (k / 127.0)) for k in range(129))  # 30 Hz .. 16 kHz
+ATTACK = tuple(0x7fffff if k == 0 else _q(1.0 - _m.exp(-1.0 / (_FS * .0001 * 1000.0 ** (k / 127.0)))) for k in range(129))
+RELEASE = tuple(0x7fffff if k == 0 else _q(1.0 - _m.exp(-1.0 / (_FS * .001 * 1000.0 ** (k / 127.0)))) for k in range(129))
 
 MODULE = Module(
     name="void",
@@ -70,8 +72,8 @@ MODULE = Module(
         # ---- page 1 --------------------------------------------------------
         Param(b"BAL", 0, 128, active=True, formatter=_P,
               doc="dry to noise: 0 is exact dry, 127 pure noise; AM, DRV and FDBK act on the noise only"),
-        Param(b"RATE", 72, 128, active=True, formatter=_P,
-              doc="LFO rate; no effect when SRC is TRCK"),
+        Param(b"REL", 72, 128, active=True, formatter=_P,
+              doc="LFO rate; release time when SRC is TRCK (0 follows each sample)"),
         Param(b"COLR", 64, 128, active=True, formatter=_P,
               doc="low-pass on the noise, after the HPF; 127 is open; the dry is untouched"),
         Param(b"HPF", 0, 128, active=True, **_ICON("wid_hpf"),
@@ -84,9 +86,9 @@ MODULE = Module(
         # Top: SHPE · WID ; bottom: SRC KEY · . (AM depth is always full)
         # SHPE=$c; WID=$d + SRC companion; KEY=$e.
         Param(b"SHPE", 0, 3, active=True, formatter=_S,
-              labels=("SIN", "SQR", "SAW"),
-              doc="LFO shape; no effect when SRC is TRCK"),
-        _BLANK,
+              labels=("1", "2", "3"),
+              doc="LFO wave shape or track-envelope curve"),
+        Param(b"ATK", 0, 128, active=True, formatter=_P),
         Param(b"WID", 0, 128, active=True, formatter=_P,
               doc="noise stereo width; 0 is mono; the side shares HPF, COLR and DRV"),
         Param(b"SRC", 0, 2, active=True, formatter=_S,
@@ -99,7 +101,7 @@ MODULE = Module(
     ),
     dsp=DspSection(
         asm="modules/void/void.asm",
-        ptable=RATE + HPF + COLOR,
+        ptable=RATE + HPF + COLOR + ATTACK + RELEASE,
         # After RESONATOR (17), before LOAD METER (21) on personal cx stacks.
         priority=18,
         bus_role=BusRole.NONE,
@@ -110,9 +112,13 @@ MODULE = Module(
     detours=(Detour(0x40004DCC, bytes.fromhex("4a3980000037"), "void_mute", "void_mute_back",
                     "restore stock post-FX mute cut for tracks carrying VOID"),),
     harness=Harness(layout_char="M", is_server=False),  # B = MULTIBCOMP; W = RESONATOR; V = DARK
+    name_selects=(NameSelect(9, (
+        ModeView(0, names={1: b"RATE", 6: b"MODE"}),
+        ModeView(1, names={1: b"REL", 6: b"MODE"}),
+    )),),
     gates=(Gate("tools/verify/verify_void.py", remix_arg=False),
            Gate("tools/verify/verify_void_stockcut.py", remix_arg=False,
                 venv=True, stage="image")),
-    dear={"BAL": 127, "RATE": 127, "SHPE": 2, "DRV": 127,
+    dear={"BAL": 127, "REL": 127, "SHPE": 2, "DRV": 127,
           "FDBK": 100, "COLR": 0, "HPF": 127, "WID": 64},
 )

@@ -31,6 +31,11 @@ def onepole_coef(f: float) -> float:
     return 1.0 - math.exp(-2.0 * math.pi * f / FS)
 
 
+def env_coef(k: int, base_seconds: float) -> float:
+    k = max(0, min(127, int(k)))
+    return 1.0 if k == 0 else 1.0 - math.exp(-1.0 / (FS * base_seconds * 1000.0 ** (k / 127.0)))
+
+
 def hpf_coef(k: int) -> float:
     k = max(0, min(127, int(k)))
     if k == 0:
@@ -126,6 +131,7 @@ def process_block(
     bal: int = 0,
     rate: int = 80,
     shape: int = 0,
+    atk: int = 0,
     depth: int = 127,
     drive: int = 0,
     fdbk: int = 0,
@@ -150,6 +156,8 @@ def process_block(
     hc = hpf_coef(hpf)
     cc = color_coef(color)
     use_trck = int(src) != 0
+    attack_coef = env_coef(atk, .0001)
+    release_coef = env_coef(rate, .001)
     out_l, out_r = [], []
     for i, (x_l, x_r) in enumerate(zip(left, right)):
         st.noise, n = _white_step(st.noise)
@@ -178,8 +186,13 @@ def process_block(
                 mono = 0.5 * (abs(kb_l) + abs(kb_r))
             else:
                 mono = 0.0
-            st.env += _ENV_K * (abs(mono) - st.env)
-            uni = min(1.0, st.env * 4.0)
+            target = abs(mono)
+            st.env += (attack_coef if target >= st.env else release_coef) * (target - st.env)
+            uni = min(1.0, st.env)
+            if shape == 1:
+                uni = uni + uni * (1.0 - uni)
+            elif shape == 2:
+                uni = uni * uni
         else:
             st.phase = _wrap_signed(st.phase + inc)
             o = osc(shape, st.phase)

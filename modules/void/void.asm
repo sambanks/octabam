@@ -66,10 +66,18 @@ proc:
         move    x:(r6+$1),a
         and     #>$7f0000,a             ; LFO-word trap: ignore low bits
         asr     #$10,a,a
+        move    a1,x:(r7+$39)           ; RATE is REL when SRC=TRCK
         move    a1,n5
         move    (r5)+n5
         move    p:(r5),x0
         move    x0,x:(r7+$10)            ; RATE step
+        move    r4,r5
+        move    x:(r7+$39),a
+        add     #>$000204,a
+        move    a1,n5
+        move    (r5)+n5
+        move    p:(r5),x0
+        move    x0,x:(r7+$39)           ; release coefficient
 ; COLR page1 $2: kn; 127 → open flag; table +258
         move    x:(r6+$2),a
         and     #>$7f0000,a
@@ -118,6 +126,16 @@ proc:
         move    #0,y0
         tgt     y0,a
         move    a,x:(r7+$17)            ; SHPE
+; SETUP companion knob: ATK at $c.
+        move    x:(r6+$c),a
+        and     #>$007f00,a
+        asr     #$8,a,a
+        move    r4,r5
+        add     #>$000183,a
+        move    a1,n5
+        move    (r5)+n5
+        move    p:(r5),x0
+        move    x0,x:(r7+$38)
         move    #>$7fffff,a
         move    a,x:(r7+$11)
 ; WID = $d knob; SRC = $d companion
@@ -245,7 +263,11 @@ vd_kb_go:
         move    x:(r7+$1f),b            ; env one-pole
         sub     b,a
         move    a,x0
-        move    #>$051eb8,y1            ; ≈0.04 — kill clicks, keep grit
+        move    x:(r7+$38),y1           ; attack when target rises
+        tst     a
+        bge     vd_env_coef
+        move    x:(r7+$39),y1           ; release when target falls
+vd_env_coef:
         mpy     x0,y1,a
         add     b,a
         move    a,x:(r7+$1f)
@@ -364,10 +386,24 @@ vd_nz_drv:
         tst     a
         beq     vd_am_lfo               ; not KEY → skip key uni
         move    x:(r7+$1e),a
-        asl     #$2,a,a                 ; ×4 makeup
-        move    #>$7fffff,x0
-        cmp     x0,a
-        tgt     x0,a
+        move    x:(r7+$17),b
+        tst     b
+        beq     vd_key_shape_done
+        move    #>$000001,x0
+        cmp     x0,b
+        bne     vd_key_hard
+        move    a,x0
+        move    #>$7fffff,b
+        sub     a,b                     ; 1 − level
+        move    b,y1
+        mpy     x0,y1,b                 ; level · (1 − level)
+        add     b,a                     ; SOFT: 2u − u²
+        bra     vd_key_shape_done
+vd_key_hard:
+        move    a,x0
+        move    x0,y1
+        mpy     x0,y1,a                 ; HARD: u²
+vd_key_shape_done:
         move    a,x:(r7+$26)            ; park uni'
 vd_am_lfo:
         move    x:(r7+$1b),a
