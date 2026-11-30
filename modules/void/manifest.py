@@ -54,9 +54,13 @@ MODULE = Module(
     category=Category.TRACK,
     author="ilia-murzinov",
     author_url="https://github.com/ilia-murzinov",
-    evidence=(Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", date="2026-11-20",
-        note="SRC=TRCK KEY=T1 drives VOID noise; ATK/REL/MODE; MKII tip 2026-11-20; verify_void; "
-             "cx-vres K8 hardware pass pending Nov 2026"),),
+    evidence=(
+        Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", date="2026-11-20",
+                 note="SRC=TRCK KEY=T1 drives VOID noise; MKII tip 2026-11-20; verify_void"),
+        Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", image="VOID 87.RMX",
+                 date="2026-11-30", commit="df97c340",
+                 note="remix void on MKII: LFO and TRCK SRC, ATK/REL/MODE labels, KEYBUS, OTFX mute cut; all good"),
+    ),
     doc="Noise texture: blends the track with noise shaped by an LFO or another track's level, with drive, feedback and stereo width.",
     requires=("KEYBUS",),
     menu=MenuEntry(

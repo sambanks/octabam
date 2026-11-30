@@ -46,6 +46,10 @@ Noise peaks around −6 dB at BAL=127. High FDBK + DRV screams (AC feedback).
 
 SETUP: MODE · ATK · WID / SRC · KEY · .
 
+On 30 Nov 2026, Ilia ran `VOID 87.RMX` (remix `void`, commit `df97c340`) on an
+MKII via REMIX SWITCH: LFO and TRCK SRC, ATK/REL/MODE labels, KEYBUS KEY
+lanes, and OTFX mute on a VOID track all behaved as intended.
+
 ## Storage and stock firmware
 
 The page descriptor is cloned from **DARK REV** (`donor_desc=0x400d58b8`).
