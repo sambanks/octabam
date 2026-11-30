@@ -588,6 +588,7 @@ ms_3:   subq.l  #S_TOP-S_ARMED,%d0
         .set    LPOP,     0x4003146c    | (layer)
         .set    TIMER,    0x40031a0c    | (period, callback) -> slot; ~0.5 s = 60
         .set    UNTIMER,  0x40031abc    | (slot)
+        .set    TIMER_SLOTS, 0x460d5a28 | 32 slots of 16 bytes: next-expiry, ..., callback at +8 (0 = free)
         .set    SCRDIRTY, 0x46c7c72c
         .set    STOCK_TKEY, 0x40040250  | the stock track key handler (press, release, repeat)
         .set    ROWS,     0x46100b18    | the panel's key rows: code = row * 8 + bit
@@ -1403,13 +1404,13 @@ lp_toast:                               | "T2 MORPH ON": NOTIFY(text, 0x30), as 
 lp_cancel:
         moveq   #-1,%d0
         move.l  %d0,lp_cand
-lp_untimer:
+lp_untimer:                             | only from lp_tick, the timer's own callback
         move.l  lp_timer,%d0
         bmi     lp_t9
-        move.l  %d0,-(%sp)
-        jsr     UNTIMER
-        addq.l  #4,%sp
-        moveq   #-1,%d0
+        lsl.l   #4,%d0                  | stock's UNTIMER would unlink the slot and clear its next pointer, which the tick
+        lea     TIMER_SLOTS,%a0         | dispatcher (0x4003197a) reads after the callback returns: the list head becomes 0 and
+        clr.l   8(%a0,%d0.l)            | every other pending timer is lost. Clearing the callback field alone: the dispatcher
+        moveq   #-1,%d0                 | unlinks the slot and does not re-arm it.
         move.l  %d0,lp_timer
 lp_t9:  rts
 
