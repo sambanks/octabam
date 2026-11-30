@@ -77,11 +77,11 @@ MODULE = Module(
               doc="LFO rate; release time when SRC is TRCK (0 follows each sample)"),
         Param(b"COLR", 64, 128, active=True, formatter=_P,
               doc="low-pass on the noise, after the HPF; 127 is open; the dry is untouched"),
-        Param(b"HPF", 0, 128, active=True, **_ICON("wid_hpf"),
+        Param(b"HPF", 0, 128, active=True, **_ICON("void_wid_hpf"),
               doc="high-pass on the noise, before COLR; 0 bypasses; the dry is untouched"),
         Param(b"DRV", 0, 128, active=True, formatter=_P,
               doc="soft-clip on the noise only (before BAL); 0 bypasses"),
-        Param(b"FDBK", 0, 128, active=True, **_ICON("wid_fdbk"),
+        Param(b"FDBK", 0, 128, active=True, **_ICON("void_wid_fdbk"),
               doc="one-sample AC feedback on the noise only; 0 is off"),
         # ---- page 2 --------------------------------------------------------
         # Top: SHPE · WID ; bottom: SRC KEY · . (AM depth is always full)
@@ -104,8 +104,8 @@ MODULE = Module(
     dsp=DspSection(
         asm="modules/void/void.asm",
         ptable=RATE + HPF + COLOR + ATTACK + RELEASE,
-        # After RESONATOR (17), before LOAD METER (21) on personal cx stacks.
-        priority=18,
+        # SHATTER keeps 18 on cx; 19 when TRANSIENT/STUTTR are absent.
+        priority=19,
         bus_role=BusRole.NONE,
         ybase=YBase.NEVER,
     ),
