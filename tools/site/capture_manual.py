@@ -291,6 +291,17 @@ def capture_fx(p,r,assignments):
         shot(p,m.name,'main',f'{key}: main parameter page.',r)
 
 
+def capture_void(p, r, assignments):
+    capture_fx(p, r, assignments)
+    records = json.loads(RECORDS.read_text()) if RECORDS.exists() else {}
+    if "void" in records:
+        records["void"].setdefault("setup", {})["caption"] = (
+            "VOID SETUP: MODE, ATK, WID, SRC (LFO or TRCK), and KEY.")
+        records["void"].setdefault("main", {})["caption"] = (
+            "VOID page 1: BAL, RATE or REL, COLR, HPF, DRV, and FDBK.")
+        RECORDS.write_text(json.dumps(records, indent=2) + "\n")
+
+
 def capture_bus(p,r):
     capture_fx(p,r,[(2,'fx2','SEND')])
     # The servers draw DEL and REV on their host track's FX2 page; the rest is in the TEMPO window,
@@ -581,7 +592,8 @@ def main():
         elif group=='devilish':jobs=[('devilish',capture_fx,[(2,'fx2','DEVILISH')])]
         elif group=='vibrato':jobs=[('vibrato',capture_fx,[(2,'fx1','VIBRATO')])]
         elif group=='resonator':jobs=[('resonator',capture_fx,[(2,'fx1','RESONATOR')])]
-        elif group=='void':jobs=[('void',capture_fx,[(2,'fx2','VOID')])]
+        elif group=='void':
+            jobs=[('test/void',capture_void,[(2,'fx2','VOID')])]
         elif group=='probes':jobs=[('cfmeter',capture_fx,[(8,'fx2','CF METER')])]
         elif group=='utilities':jobs=[('buffer-saver',capture_buffer_saver,[])]
         elif group=='varispeed':jobs=[('varispeed',capture_varispeed,[])]
