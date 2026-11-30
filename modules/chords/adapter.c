@@ -54,6 +54,9 @@ enum {
     LEDS      = 0x4007e998u,    /* (0): the trig LEDs drawn again (the pass, then ch_leds) */
     SET_LEVEL = 0x400135b0u,    /* (led, level): 2k red, 2k + 1 green of trig key k (SCALES' kl_chromatic) */
     LED_ON    = 0x400131a0u,    /* (led) */
+    MODE_AWAY = 0x400c0aecu,    /* long: the trig mode of the side not shown (audio / MIDI), -1 none (0x40055586) */
+    DRAW_MODE = 0x4004581cu,    /* (): the trig mode's label and the trig LEDs drawn again */
+    CS1_MODE  = 0x100f859cu,    /* 4 bytes of battery RAM (manifest claim): "CHRD" while MIDI's trig mode is CHORDS */
 };
 
 /* The whole screen; class 6 gives way to every stock popup. y from the bottom. */
@@ -501,7 +504,33 @@ void ch_page_open(void) {
 
 static void up_layer_tick(void);
 
+/* The trig mode over a power cycle. Stock keeps it in DRAM, so a power-up
+ * comes back in TRACKS; MIDI mode itself is in battery RAM. CS1_MODE holds
+ * "CHRD" while MIDI's trig mode is CHORDS (shown, or kept aside in MODE_AWAY
+ * while the audio tracks are shown) and zeros otherwise. The first tick puts
+ * CHORDS back where stock left TRACKS / none; later ticks follow the mode. */
+enum { CHRD = 0x43485244u };
+DATA uint8_t ch_mode_back;
+
+static void mode_tick(void) {
+    unsigned midi = U32(MIDI_MODE) != 0;
+    if (!ch_mode_back) {
+        ch_mode_back = 1;
+        if (U32(CS1_MODE) != CHRD) return;
+        if (midi && U32(TRIG_MODE) == 0) {
+            U32(TRIG_MODE) = 2;
+            FN(DRAW_MODE, void)();
+        } else if (!midi && (int32_t)U32(MODE_AWAY) < 0) {
+            U32(MODE_AWAY) = 2;
+        }
+        return;
+    }
+    uint32_t want = (midi ? U32(TRIG_MODE) : U32(MODE_AWAY)) == 2 ? CHRD : 0;
+    if (U32(CS1_MODE) != want) U32(CS1_MODE) = want;
+}
+
 void ch_page_tick(void) {
+    mode_tick();
     up_layer_tick();
     if (ch_on_left && !--ch_on_left && !ch_on_held) silence();
     /* A chord key still held when the keys leave CHORDS (another trig mode,

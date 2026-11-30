@@ -45,6 +45,11 @@ for a slot that holds a chord, yellow while held. The trig mode box on the
 main screen shows `n/16`, the chord last played (name and bass, under them
 the spread of a built chord, `VOIX n` or `EDIT`) and the sixteen slots.
 
+CHORDS stays chosen over a power cycle. Stock forgets the trig mode at
+power-up (it comes back in TRACKS); CHORDS keeps four bytes of battery RAM
+(`0x100f859c`) that say whether the MIDI tracks' trig mode is CHORDS, and
+puts it back at the first display tick after the boot.
+
 A chord goes on a trig by live recording (one trig: NOTE and NOT2-4) or,
 in GRID RECORDING, with trigs held and **UP**: a chooser of MAIN MENU's
 size lists the bank's chords (UP / DOWN, heard; YES places it on the held
