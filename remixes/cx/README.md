@@ -2,7 +2,7 @@
 
 CX OSC handoff stack. CX OSC + SHATTER + VOID + SCOPE + SCREEN + COPY PROJECT +
 DARK REV + stock COMPRESSOR. No SIDECHAIN / RESONATOR / SYNTH / STUTTR.
-PLATE / SPRING harvested so VOID + SHATTER fit.
+PLATE / SPRING harvested so VOID fits; PHASER harvested so VOID + SHATTER fit.
 
 Shared with octabam: PATTERN MUTE, LOAD METER, FRAME GUARD and REMOTE.
 

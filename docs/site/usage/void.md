@@ -1,5 +1,6 @@
-VOID is a noise and grit effect for FX2 that replaces **COMB FILTER**. It
-blends the clean dry input with shaped noise gated by an audio-rate LFO or by
+VOID is a noise and grit effect for FX2 on Ilia's builds (its own menu row;
+**COMB FILTER** stays available when the remix lists it). It blends the clean
+dry input with shaped noise gated by an audio-rate LFO or by
 a track KEYBUS envelope, creating vinyl crackle and rhythmic AM texture.
 
 The noise passes through **HPF**, **COLR**, **DRV**, **FDBK**, and amplitude

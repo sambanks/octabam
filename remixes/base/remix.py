@@ -24,6 +24,7 @@ REMIX = Remix(
         "FLANGER",
         "CHORUS",
         "VOID",
+        "COMB FILTER",
         "COMPRESSOR",
         "LO-FI",
     ),

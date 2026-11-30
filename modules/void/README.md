@@ -1,9 +1,9 @@
 # `void` — VOID
 
-Replaces **COMB FILTER** (FX2 id `0x13`, `replaces="COMB FILTER"`). In any remix
-that carries VOID, COMB is off the FX chooser; a Part saved with stock COMB
-opens without that effect (re-pick VOID or stamp defaults). Code sits in
-harvested **PLATE REV** and **SPRING REV** words.
+Uses FX2 id **0x1f** (its own row; **COMB FILTER** may stay on the menu in
+Ilia's remixes). DSP sits in harvested **PLATE REV** and **SPRING REV** words.
+Parts saved with VOID on older images that used id `0x13` need VOID
+re-selected or stamp defaults after an upgrade.
 
 Grit: this track’s input blended with white noise (shape with COLR/HPF; WID
 for stereo), amplitude-modulated by an audio-rate LFO or (SETUP **SRC=TRCK**)

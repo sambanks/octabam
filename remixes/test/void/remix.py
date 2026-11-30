@@ -1,9 +1,11 @@
-"""VOID replaces COMB FILTER; PLATE REV and SPRING REV words host its DSP.
+"""VOID beside stock FX; PLATE REV and SPRING REV words host its DSP."""
 
-PLATE alone is 594 words; VOID needs PLATE+SPRING (lofi2/bbd pattern).
-"""
 from remix.schema import Evidence, Level, Remix
-from remix import stock
+
+_STOCK = (
+    "FILTER", "EQUALIZER", "DJ EQ", "PHASER", "FLANGER", "CHORUS",
+    "SPATIALIZER", "COMB FILTER", "COMPRESSOR", "LO-FI", "DELAY", "DARK REV",
+)
 
 REMIX = Remix(
     family="effects",
@@ -11,8 +13,20 @@ REMIX = Remix(
         who="ilia-murzinov", date="2026-11-20",
         note="SRC=TRCK KEY=T1 drives VOID noise; MKII tip 2026-11-20; verify_void.py"),),
     name="void",
-    doc="VOID replaces COMB FILTER; PLATE REV and SPRING REV words host its DSP.",
-    modules=("VOID", "KEYBUS",
-             *stock.effects("COMB FILTER", "PLATE REV", "SPRING REV")),
+    doc="VOID beside stock FX; PLATE+SPRING harvested for VOID DSP.",
+    modules=("VOID", "KEYBUS", *_STOCK),
+    fx1=(
+        "FILTER",
+        "EQUALIZER",
+        "DJ EQ",
+        "PHASER",
+        "FLANGER",
+        "CHORUS",
+        "SPATIALIZER",
+        "COMB FILTER",
+        "VOID",
+        "COMPRESSOR",
+        "LO-FI",
+    ),
     fallback="NONE",
 )

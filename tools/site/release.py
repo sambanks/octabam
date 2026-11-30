@@ -10,7 +10,7 @@ REMIXES = ()
 
 # Web builder offers these only. base* / cx-stuttr stay in remixes/ for local flash.
 BUILDER_REMIXES = (
-    "cx", "cx-reson", "cx-vres",
+    "cx-reson", "cx-vres", "ilia-all", "cx",
 )
 
 # Module keys authored by Ilia — documented on this site.
@@ -50,7 +50,8 @@ BUILDER_FEATURE_ROWS = (
 )
 
 BUILDER_FEATURES = {
-    "cx":       {"VOID", "SHATTER"},
-    "cx-reson": {"RESONATOR", "SHATTER"},
-    "cx-vres":  {"VOID", "RESONATOR"},
+    "cx":        {"VOID", "SHATTER"},
+    "cx-reson":  {"RESONATOR", "SHATTER"},
+    "cx-vres":   {"VOID", "RESONATOR"},
+    "ilia-all":  {"VOID", "RESONATOR", "SHATTER"},
 }

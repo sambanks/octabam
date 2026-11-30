@@ -47,6 +47,15 @@ COLOR = tuple(_onepole(30.0 * (16000.0 / 30.0) ** (k / 127.0)) for k in range(12
 ATTACK = tuple(0x7fffff if k == 0 else _q(1.0 - _m.exp(-1.0 / (_FS * .0001 * 1000.0 ** (k / 127.0)))) for k in range(129))
 RELEASE = tuple(0x7fffff if k == 0 else _q(1.0 - _m.exp(-1.0 / (_FS * .001 * 1000.0 ** (k / 127.0)))) for k in range(129))
 
+FX2_ID = 0x1f
+
+
+def id_inc(modules, remix):
+    """VOID's assigned id in this remix (`registry.assign_ids`), for void_mute.s."""
+    i = modules["VOID"].menu.fx2_id
+    return f"        .equ    VOID_ID, 0x{i:02x}\n"
+
+
 MODULE = Module(
     name="void",
     key="VOID",
@@ -60,10 +69,8 @@ MODULE = Module(
     doc="Noise texture: blends the track with noise shaped by an LFO or another track's level, with drive, feedback and stereo width.",
     requires=("KEYBUS",),
     menu=MenuEntry(
-        # No free custom FX2 id left in-tree (SHATTER=0x0a, …). PLATE is
-        # VERBERATION's (GATE VERB's until 6 Nov 2026). Replace COMB FILTER; DSP still sits in harvested PLATE.
-        fx2_id=0x13,
-        replaces="COMB FILTER",
+        # 0x1f: free stock slot (LOFI2 pattern). Own row; COMB FILTER may stay on the menu.
+        fx2_id=FX2_ID,
         donor_desc=0x400d58b8,  # DARK REV page layout (12 knobs)
         abbr=b"VOID",
         fullname=b"VOID",
@@ -109,7 +116,7 @@ MODULE = Module(
         bus_role=BusRole.NONE,
         ybase=YBase.NEVER,
     ),
-    linked=(Linked("void_mute", "modules/void/void_mute.s", cpu="5475", dram=True),
+    linked=(Linked("void_mute", "modules/void/void_mute.s", cpu="5475", dram=True, include=id_inc),
             Linked(_UI, "modules/void/ui.s", cpu="5475", dram=True)),
     detours=(Detour(0x40004DCC, bytes.fromhex("4a3980000037"), "void_mute", "void_mute_back",
                     "restore stock post-FX mute cut for tracks carrying VOID"),),

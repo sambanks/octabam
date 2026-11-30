@@ -23,6 +23,7 @@ REMIX = Remix(
         "CHORUS",
         "VOID",
         "RESONATOR",
+        "COMB FILTER",
         "COMPRESSOR",
         "LO-FI",
     ),
