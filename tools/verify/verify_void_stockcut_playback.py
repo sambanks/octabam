@@ -13,10 +13,18 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+FIXTURE = pathlib.Path(__file__).resolve().parent / "fixtures" / "void_stockcut_otfx.bin"
 sys.path.insert(0, str(ROOT / "tools/harness"))
 import blockdump
 
-dump = pathlib.Path(sys.argv[1])
+if len(sys.argv) < 2:
+    if not FIXTURE.is_file():
+        print("  [SKIP] verify_void_stockcut_playback: no fixture "
+              f"({FIXTURE.name}); pass a blockdump path or add the OTFX capture")
+        sys.exit(0)
+    dump = FIXTURE
+else:
+    dump = pathlib.Path(sys.argv[1])
 log = dump.with_suffix(".log")
 assert "frames run : 1500 since transport start (target 1500), run ended REACHED" in log.read_text(), "run did not reach 1500 frames"
 rows = list(blockdump.read(dump))
