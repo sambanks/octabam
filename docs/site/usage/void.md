@@ -1,60 +1,53 @@
-VOID is a noise and grit effect for FX2. It has its own menu row, so **COMB FILTER** remains available. VOID mixes clean audio with shaped noise. An LFO or the level of the track or physical inputs opens the noise gate.
+VOID is a noise and grit effect for FX2 that replaces **COMB FILTER**. It
+blends the clean dry input with shaped noise gated by an audio-rate LFO or by
+a track KEYBUS envelope, creating vinyl crackle and rhythmic AM texture.
 
-Select a track, press **[FX2]**, and choose **VOID**. The first page has **BAL**, **RATE** or **REL**, **COLR**, **HPF**, **DRV**, and **FDBK**. The SETUP page has **MODE**, **ATK**, **WID**, **SRC**, and **EXT**.
+The noise passes through **HPF**, **COLR**, **DRV**, **FDBK**, and amplitude
+modulation while the dry signal stays clean. **BAL** controls the balance
+between dry and noise (there is no separate **MIX** knob). SETUP **SRC** and
+**KEY** choose what modulates the noise:
 
-![VOID main page.](../../img/void/main.png)
+![VOID SRC=LFO: RATE/SHPE LFO amplitude-modulates the noise.](../../img/void/path.svg)
 
-![VOID SETUP page.](../../img/void/setup.png)
+## Access
 
-## Source and balance
+Select a track, press **`[FX2]`**, and choose **VOID**.
 
-**SRC** selects the signal that controls the noise gate:
+- Page 1: **BAL**, **RATE**, **COLR**, **HPF**, **DRV**, **FDBK**
+- Page 2 (SETUP): **SHPE**, **WID**, **SRC**, **KEY**
 
-| SRC | Gate follows | Audio at BAL 0 |
-|---|---|---|
-| LFO | Internal LFO | Track |
-| TRCK | This track's audio level | Track |
-| AB | Physical inputs A and B | Track and AB, set by EXT |
-| CD | Physical inputs C and D | Track and CD, set by EXT |
+## Operation
 
-**EXT** works with **SRC=AB** or **SRC=CD**. At **0**, BAL's clean side is the track. At **127**, it is the selected input pair. Values between blend the two. This lets VOID use an input pair without a THRU machine on another track. With LFO or TRCK, EXT has no effect.
-
-**BAL** then blends that clean side with VOID's noise. At **0**, the output is clean audio selected by EXT. At **127**, it is only gated noise. **HPF**, **COLR**, **DRV**, **FDBK**, and amplitude modulation affect the noise only.
-
-![VOID with SRC=TRCK: this track's level controls the noise.](../../img/void/path-trck.svg)
-
-## Gate controls
-
-With **SRC=LFO**, **RATE** sets the speed and **MODE** selects the contour:
-
-| MODE | LFO contour |
-|---|---|
-| 1 | Rounded pump |
-| 2 | Hard on/off chatter |
-| 3 | Rising ramp, then drop |
-
-![VOID with SRC=LFO.](../../img/void/path.svg)
-
-With **SRC=TRCK**, **AB**, or **CD**, the first-page control reads **REL**. **ATK** smooths the envelope's rise; **REL** smooths its fall. **ATK=0** follows attacks immediately. **MODE** sets the envelope curve: **1** linear, **2** softer, **3** harder. When the source is quiet, the noise gate closes.
-
-**WID** adds stereo grit with a second noise generator. At **0**, the noise is mono. **FDBK** adds one-sample feedback to the noise; **DRV** shapes it.
-
-## Muting
-
-Muting or soloing out the track carrying VOID cuts its output after FX, including generated noise. This also applies when **MUTE MODES** is set to **OTFX** or **OTFX-T**.
+- **BAL** crossfades between dry audio and noise (**0** is exact dry; **127**
+  is pure noise). AM, **DRV**, and **FDBK** affect only the noise path.
+- **COLR** and **HPF** filter the noise path only. **COLR** at 127 leaves the
+  low-pass filter open, and **HPF** at 0 bypasses the high-pass filter.
+- **SRC** (SETUP): **LFO** (default) uses **RATE** and **SHPE**. **TRCK**
+  uses a KEYBUS envelope (level only; no other track’s audio enters VOID).
+  **KEY** (SETUP) picks **SELF** (this track’s dry level) or **T1**…**T8**
+  (that track’s KEYBUS). When the source is quiet, the noise stops.
+  **RATE** and **SHPE** are idle in **TRCK** mode. This needs
+  **KEYBUS**.
+- Muting a track carrying VOID applies the stock post-FX cut in every MUTE
+  MODE. In **OTFX**, this also cuts VOID's generated noise while another track
+  drives **KEY**.
+- **WID** adds stereo grit using a second noise generator routed through the
+  same **HPF**, **COLR**, and **DRV** stages (without **FDBK**). At **0**, the
+  noise is mono.
+- Combining **FDBK** and **DRV** produces intense resonance. The feedback loop
+  is AC-coupled so it continues scraping without latching.
 
 ## Parameters
 
-| Page | Knob | Range | Default | Action |
+| Page | Knob | Range | Default | What it does |
 |---|---|---|---|---|
-| 1 | BAL | 0..127 | 0 | Clean audio to gated noise |
-| 1 | RATE / REL | 0..127 | 72 | LFO speed or envelope release |
-| 1 | COLR | 0..127 | 64 | Noise low-pass; 127 is open |
-| 1 | HPF | 0..127 | 0 | Noise high-pass; 0 bypasses |
-| 1 | DRV | 0..127 | 0 | Noise drive |
-| 1 | FDBK | 0..127 | 0 | Noise feedback |
-| 2 | MODE | 1 / 2 / 3 | 1 | LFO contour or envelope curve |
-| 2 | ATK | 0..127 | 0 | Envelope attack |
-| 2 | WID | 0..127 | 0 | Noise stereo width |
-| 2 | SRC | LFO / TRCK / AB / CD | LFO | Noise gate source and optional clean input pair |
-| 2 | EXT | 0..127 | 0 | Track to selected input pair, before BAL |
+| 1 | BAL | 0..127 | 0 | dry↔noise (0 = exact dry, 127 = pure noise) |
+| 1 | RATE | 0..127 | 72 | LFO rate; idle when SRC=TRCK |
+| 1 | COLR | 0..127 | 64 | noise low-pass; 127 = open |
+| 1 | HPF | 0..127 | 0 | noise high-pass; 0 = bypass |
+| 1 | DRV | 0..127 | 0 | soft-clip on noise only |
+| 1 | FDBK | 0..127 | 0 | one-sample feedback on noise only |
+| 2 | SHPE | SIN / SQR / SAW | SIN | LFO shape; idle when SRC=TRCK |
+| 2 | WID | 0..127 | 0 | mono → stereo grit |
+| 2 | SRC | LFO / TRCK | LFO | AM source |
+| 2 | KEY | SELF / T1..T8 | SELF | dry level or KEYBUS track when SRC=TRCK |
