@@ -76,3 +76,23 @@ followed by one skipped frame.
 
 Not measured: what the skipped frame does to audio that is sounding at
 that moment; an MKI; a remix other than `octabam`.
+
+## The lower edge: 110 µs, not 140 (26 to 27 Nov 2026)
+
+#1255 moved the edge to 140 µs (`FG_LLO`) because on an MKI with 8 recorders and 8 voices each bar
+start's next entry is 127 to 134 µs late and, at 110 µs, the guard waited on it: an audible click
+(#1173). It was reverted the next day.
+
+Read over USB from a stalled MKII (27 Nov 2026, `octabam` at main `01dfe53c` with
+`tools/hw/framelog.patch`, USB capture open, a program change or START from the host): the frame
+interrupt count stopped, and the last entries were a 494 µs frame interrupt (the START frame), the
+next entry 498.4 µs after it (135.6 µs late), then entries 293.4 and 269.8 µs after the previous
+one, then none. Below the 140 µs edge, so the guard did not act. In the same log a 471.8 µs START
+frame was followed by an entry 113.6 µs late, one 290 µs gap, and the unit ran on. The frame
+interrupts in those images run 270 to 300 µs of the 362.8 µs period.
+
+The MKI's harmless bar starts (up to 134 µs late) and the MKII's stall (135.6 µs late) are 1.6 µs
+apart, so no single edge separates them on these two measurements. `FG_LLO` (timer counts, 132 a µs; 110 µs is 14,520) is a build-time override for testing other
+edges: `FG_LLO=18480 make rmx REMIX=octabam BUILD=<tag>` builds the 140 µs edge; unset, the image is the
+110 µs one. Not measured: the 110 µs edge on the image that stalled, over enough START and
+program-change cycles to count.

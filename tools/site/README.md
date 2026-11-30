@@ -5,7 +5,7 @@ GitHub Pages by `.github/workflows/pages.yml` on pushes to main. The same
 build, without the deploy, runs as the `site` job on every PR
 (`.github/workflows/ci.yml`).
 
-`release.py` says what the site publishes: one release (`v0.5`, the git tag
+`release.py` says what the site publishes: one release (`v0.6.1`, the git tag
 the web builder's patches are built from) of three remixes (`octabam`, `octabam-verbs`,
 `octabam-bus`). A remix
 that is not listed (the community and test remixes) is not in the manual and has no
@@ -113,6 +113,15 @@ tag, so a published patch names a commit anyone can check out; the manifest name
 the release. `tools/web/stale.py --check` verifies the committed patches in CI;
 a manifest that names a release is locked to it, and later changes are listed,
 not warned about.
+
+## The GitHub release
+
+`.github/workflows/release.yml` publishes a tag's GitHub release from
+`.github/releases/<tag>.md` on main. Pushing a `v*` tag runs it; a tag cut
+before its notes were written fails the run, and dispatching the workflow
+for that tag once the file is on main publishes it. A dispatch for a tag that
+has a release edits it. The newest tag is marked latest; older releases are
+left as they are.
 
 ## Rules the doclinks gate forces on these files
 
