@@ -210,7 +210,7 @@ struct Args {
     bool stereo = false;                       // -in is interleaved L,R
     std::vector<std::vector<int>> pv;          // one parameter set per instance
     std::vector<std::array<TWord, 3>> pwords;   // -pword: (instance, offset, word)
-    std::vector<std::pair<TWord, TWord>> pokeX;
+    std::vector<std::pair<TWord, TWord>> pokeX;  // -xword: seed X before the run (KEYBUS gates)
     std::vector<std::vector<ParamEvent>> paramEvents; // one event stream per instance
     std::string allocProc = "perinst";
     bool guard = false, guardShared = false; TWord guardWords = 0x3800;
@@ -1189,6 +1189,11 @@ int main(int argc, char** argv) {
         Core& C = *R.C; Instance& I = inst[call.inst];
         if (a.allocProc == "perinst") setAlloc(C, I.alloc);
         setParams(C, I.pv, static_cast<size_t>(call.inst));
+        // Stock publishes the playing track at x:$420 before each effect proc.
+        // Under -audio 0 the frame builder often leaves garbage there.
+        C.mem->set(MemArea_X, 0x420, static_cast<TWord>(I.pos & 7));
+        for (auto& pv : a.pokeX)
+            C.mem->set(MemArea_X, pv.first, pv.second);
         DSP& D = *C.dsp;
         D.regs().r[6].var = C.pblock;
         D.regs().r[7].var = I.state;

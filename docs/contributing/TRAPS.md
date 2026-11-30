@@ -927,6 +927,21 @@ receives the stock `0x8c` frame command and B does not.
 **Fix and gate:** DLPUMP sends to core B on ping-0 frames only (`verify_dlload`). Whether the unit
 loses the same frames is open.
 
+<a name="trap-void-mute-publisher"></a>
+
+### A published mute marker can coexist with audible DSP noise
+
+On E3, a repeated USB capture found the T5 mute bit and the ColdFire publisher's
+`0x55aa` marker steady while T5 VOID emitted bursts under OTFX with KEY=T1.
+With FX1 set to NONE, T5's readback was zero. Single snapshots missed the
+bursts; the full port passed the same case. The marker in ColdFire RAM did not
+prove the DSP consumed it. Later publisher variants stalled or still leaked;
+EG also faulted with `VEC:0E` at `0x40ac31ea`, cause unconfirmed. For a generator
+that must stop on track mute, use the stock post-FX mixer cut and measure MAIN
+through open, muted and reopened phases. **Gates:** `verify_void_stockcut.py`
+checks the actual ColdFire detour; `verify_void_stockcut_playback.py` checks
+the OTFX fixture's MAIN. Hardware confirmation for the new cut is pending.
+
 <a name="trap-stock-x-scratch"></a>
 
 ### Payload B's frame routine writes `x:$3f7f..$3fbf` every frame, and the guard's base cells were there

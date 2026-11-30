@@ -1,7 +1,7 @@
 """Float reference for VOID SCRAPE — same law as modules/void/void.asm.
 
 Order: white → HPF/COLR → FDBK+DRV → AM on noise → WID → BAL vs dry → out.
-wet = (1−BAL)·dry + BAL·noise''  with  noise'' = driven_noise·((1−DPTH)+DPTH·uni).
+wet = (1−BAL)·dry + BAL·noise''  with  noise'' = driven_noise·uni (AM depth always full).
 BAL=0 ⇒ exact dry always (AM/DRV/FDBK never touch dry).
 WID: 0 = mono (L=R=mid); >0 = second white → same HPF/COLR/DRV (no FDBK)
 → same AM; L=mid+(w/2)·side, R=mid−(w/2)·side (mono keeps mid/LFO).
@@ -90,6 +90,8 @@ def _kn_q23(k: int) -> float:
     return 1.0 if k >= 127 else k / 128.0
 
 
+
+
 class VoidState:
     def __init__(self):
         self.phase = 0.0
@@ -118,19 +120,22 @@ def process_block(
     hpf: int = 0,
     wid: int = 0,
     src: int = 0,
-    nbr_l: list[float] | None = None,
-    nbr_r: list[float] | None = None,
+    key: int = 0,
+    keybus_l: list[float] | None = None,
+    keybus_r: list[float] | None = None,
+    host_keybus_l: list[float] | None = None,
+    host_keybus_r: list[float] | None = None,
     state: VoidState | None = None,
 ) -> tuple[list[float], list[float]]:
     st = state or VoidState()
     inc = rate_inc(rate)
-    d = _kn_q23(depth)
+    d = 1.0
     fb = max(0, min(127, int(fdbk))) / 128.0
     t = _kn_q23(bal)
     w_wid = _kn_q23(wid)
     hc = hpf_coef(hpf)
     cc = color_coef(color)
-    use_nbr = int(src) != 0 and nbr_l is not None
+    use_trck = int(src) != 0
     out_l, out_r = [], []
     for i, (x_l, x_r) in enumerate(zip(left, right)):
         st.noise, n = _white_step(st.noise)
@@ -149,13 +154,15 @@ def process_block(
         st.dc += _DC_K * (n - st.dc)
         st.fb = n
 
-        if use_nbr:
-            if i >= len(nbr_l):
-                mono = 0.0
+        if use_trck:
+            if keybus_l is not None and i < len(keybus_l):
+                kb_l = keybus_l[i]
+                kb_r = keybus_r[i] if keybus_r is not None else kb_l
+                mono = 0.5 * (abs(kb_l) + abs(kb_r))
+            elif int(key) == 0:
+                mono = abs(0.5 * (in_l + in_r))
             else:
-                n_l = nbr_l[i]
-                n_r = nbr_r[i] if nbr_r is not None else n_l
-                mono = 0.5 * (n_l + n_r)
+                mono = 0.0
             st.env += _ENV_K * (abs(mono) - st.env)
             uni = min(1.0, st.env * 4.0)
         else:
