@@ -79,8 +79,9 @@ DEFAULTS = [(p.default or 0) for p in MOD.params]
 
 def params(**kw):
     v = list(DEFAULTS)
+    _alias = {"RATE": "REL"}  # slot 1 label is RATE in LFO, REL in TRCK
     for name, val in kw.items():
-        v[K[name]] = val
+        v[K[_alias.get(name, name)]] = val
     return v
 
 
