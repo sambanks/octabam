@@ -8,7 +8,7 @@
 ; DLCOPY, LOAD METER, SIDECHAIN_COMPRESSOR's window and the mailbox above it),
 ; 24-bit buffer words instead of Clouds' 12-bit (a value is held as value/8, so
 ; the buffer's range matches Clouds' +-8), parabolic LFOs updated once a block. A gate on the wet output
-; (p5 GATE): hold 2048 + 256 k samples after the input falls under a threshold, then a
+; (p2 GATE): hold 2048 + 256 k samples after the input falls under a threshold, then a
 ; desk gate's release (-60 dB in about 320 ms); once the gate is shut the tank's loop gain is 0,
 ; so the tank empties and the next hit starts from silence.
 ;
@@ -26,18 +26,18 @@
 ;
 ; Scalars at x:(r7+n). The one-word slots ($20..$3f) hold what the sample loop reads: $20 ring base,
 ; $21 write pointer, $22 1.0 and $23 2^-11 (the gate's constants), $24 $26 the damping states, $25 GC (input
-; gain/4), $27 $3b LCUT's states, $28 KLP, $29 $2a LFO phases, $2c $2d the smear and delay fractions, $2e $2f
+; gain/4), $27 $3b HP's states, $28 KLP, $29 $2a LFO phases, $2c $2d the smear and delay fractions, $2e $2f
 ; the smear and delay offsets, $30 ROOM's early-reflection gain, $31 80S's transient key (1 in 80S), $32 apout,
 ; $33 input envelope, $34 hold counter, $35 gate gain, $36 hold length (0x7fffff = gate off), $37 $38 the loop
-; gain and allpass coefficient in use (KRT and KAP, or 0 under a shut gate), $39 LCUT's coefficient, $3a delay
-; 1's fraction (HALL), $3c SIZE's f, $3d the long delay's swing, $3e $3f AMNT's wet gain and dry cut. Two-word
+; gain and allpass coefficient in use (KRT and KAP, or 0 under a shut gate), $39 HP's coefficient, $3a delay
+; 1's fraction (HALL), $3c SIZE's f, $3d the long delay's swing, $3e $3f MIX's wet gain and dry cut. Two-word
 ; slots: $40..$44 the tank's read offsets, $45 the long delay's centre, $46 MOD's smoothed offset, $47 $48 the
 ; predelay's write and read offsets, $49 the predelay smoothed (1/256 samples), $4c the room past the long
 ; delay's tap, $4d the predelay in samples, $4e $4f the LFO steps, $5a delay 1's read offset, $5b the long
 ; delay's LFO, $60 AMT, $61 KRT, $62 KAP (smoothed), $63 clear calls left, $64 clear pointer.
-; The stop kill: MODE's field at 127 (kill.s) clears the state and the ring again (proc's head).
-; Knobs: p0 AMNT amount, p1 GAIN input gain, p2 TIME reverb time, p3 DIFF
-; diffusion, p4 TONE damping, p5 GATE hold (0 off); page 2: MODE, LCUT, MOD, RATE, SIZE, PRE
+; The stop kill: TYPE's field at 127 (kill.s) clears the state and the ring again (proc's head).
+; Knobs: p0 TIME reverb time, p1 DIFF diffusion, p2 GATE hold (0 off), p3 HP the tank's
+; high-pass, p4 LP damping, p5 MIX amount; page 2: TYPE, SIZE, PRE, MOD, RATE, GAIN input gain
 ; (slots 6-11).
 
 init:
@@ -64,8 +64,8 @@ gv_zero:
         rts
 
 proc:
-; The stop kill (kill.s): STOP, STOP sets MODE's knob field (slot 6, x:(r6+$c) bits 16-23) to 127, which
-; the panel never sends (MODE has four values). While it holds: start init's clear again (the state
+; The stop kill (kill.s): STOP, STOP sets TYPE's knob field (slot 6, x:(r6+$c) bits 16-23) to 127, which
+; the panel never sends (TYPE has four values). While it holds: start init's clear again (the state
 ; zeroed, the ring cleared 653 words a call, the output dry), so nothing rings on when the track plays.
         move    x:(r6+$c),a
         and     #>$7f0000,a
@@ -107,7 +107,8 @@ gv_clear:
         rts
 gv_ready:
 ; Knob words carry a non-zero low byte under an LFO: masked before any use.
-        move    x:(r6+$0),a
+; MIX (slot 5).
+        move    x:(r6+$5),a
         and     #>$7f0000,a
         move    a1,x0
         move    x0,a
@@ -117,8 +118,8 @@ gv_ready:
         add     b,a
         move    a,x:(r7+$60)
         move    x:(r7+$60),a
-; AMNT's law: to 64 the wet rises to full over the whole dry (W = 2a, K = 0); from 64 to 127 the dry
-; fades out (W = 1, K = (a - 1/2) 128/63, 1 at 127). a is AMNT/128, smoothed; 0 is exactly dry.
+; MIX's law: to 64 the wet rises to full over the whole dry (W = 2a, K = 0); from 64 to 127 the dry
+; fades out (W = 1, K = (a - 1/2) 128/63, 1 at 127). a is MIX/128, smoothed; 0 is exactly dry.
         move    a,b
         asl     #$1,a,a
         move    a,x:(r7+$3e)
@@ -132,17 +133,19 @@ gv_ready:
         mpy     x0,y1,b
         asl     #$2,b,b
         move    b,x:(r7+$3f)
-        move    x:(r6+$1),a
-        and     #>$7f0000,a
+; GAIN (slot 11, x:(r6+$e)'s companion, bits 8-15): (GAIN << 16)/8, as GC
+        move    x:(r6+$e),a
+        and     #>$007f00,a
         move    a1,x0
         move    x0,a
-        asr     #$3,a,a
+        asl     #$5,a,a
         move    x:(r7+$25),b
         sub     b,a
         asr     #$4,a,a
         add     b,a
         move    a,x:(r7+$25)
-        move    x:(r6+$2),a
+; TIME (slot 0)
+        move    x:(r6+$0),a
         and     #>$7f0000,a
         move    a1,x0
         move    #>$50a3d7,y1
@@ -154,7 +157,8 @@ gv_ready:
         asr     #$4,a,a
         add     b,a
         move    a,x:(r7+$61)
-        move    x:(r6+$3),a
+; DIFF (slot 1)
+        move    x:(r6+$1),a
         and     #>$7f0000,a
         move    a1,x0
         move    #>$666666,y1
@@ -164,6 +168,7 @@ gv_ready:
         asr     #$4,a,a
         add     b,a
         move    a,x:(r7+$62)
+; LP (slot 4): the damping low-pass
         move    x:(r6+$4),a
         and     #>$7f0000,a
         move    a1,x0
@@ -176,17 +181,18 @@ gv_ready:
         asr     #$4,a,a
         add     b,a
         move    a,x:(r7+$28)
-; Page 2 (5 Nov 2026). At their defaults (SIZE 127, LCUT 0, MOD 64, RATE 64) every value below is
+; Page 2 (5 Nov 2026). At their defaults (SIZE 127, HP 0, MOD 64, RATE 64) every value below is
 ; the one the code had as a constant before, exactly.
 ; Page 2 is three words of two controls (docs/firmware/PARAM_PAGES.md): slot 6 is x:(r6+$c)'s
 ; knob field (bits 16-23), slot 7 its companion (bits 8-15); slots 8 and 9 the same in x:(r6+$d), 10 and
 ; 11 in x:(r6+$e).
-; MODE (slot 6, x:(r6+$c)'s knob field) is not read here: it picks a voicing, whose knob values MODE DEFAULTS
-; writes on the panel (the manifest's mode_views).
-; SIZE (slot 10, x:(r6+$e)'s knob field): f = 0.8 (127 - SIZE)/127, smoothed; the tank's read taps move in by f
+; TYPE (slot 6, x:(r6+$c)'s knob field) is the algorithm, read below; turning it also lands the other knobs
+; on its voicing (MODE DEFAULTS, the manifest's mode_views).
+; SIZE (slot 7, x:(r6+$c)'s companion): f = 0.8 (127 - SIZE)/127, smoothed; the tank's read taps move in by f
 ; of each length.
-        move    x:(r6+$e),a
-        and     #>$7f0000,a
+        move    x:(r6+$c),a
+        and     #>$007f00,a
+        asl     #$8,a,a
         move    a1,x0
         move    #$7f,a                   ; (short immediate: bits 23-16)
         sub     x0,a
@@ -226,11 +232,12 @@ gv_ready:
         move    #>$ffd82b,x1
         add     x1,a
         move    a1,x:(r7+$44)
-; MOD (slot 8): the long delay's swing, 4 dS h with dS its depth after SIZE and h = 1/4 + s, s smoothed
+; MOD (slot 9, x:(r6+$d)'s companion): the long delay's swing, 4 dS h with dS its depth after SIZE and h = 1/4 + s, s smoothed
 ; from 0 toward t - 1/4, t = MOD/256 + max(0, MOD - 64)/128: 0 static, 64 the original (h = 1/4), 127 about
 ; four times it (h = 0.99).
         move    x:(r6+$d),a
-        and     #>$7f0000,a
+        and     #>$007f00,a
+        asl     #$8,a,a
         move    a1,x1
         move    x1,b
         move    #$40,x0                  ; (short immediate: bits 23-16)
@@ -260,14 +267,14 @@ gv_ready:
         move    a1,x0
         mpy     y0,x0,a
         move    a1,x:(r7+$3d)
-; PRE (slot 11, x:(r6+$e)'s companion, beside SIZE): a predelay of 24 PRE samples (0 to 69 ms) on the mono
+; PRE (slot 8, x:(r6+$d)'s knob field, beside SIZE): a predelay of 24 PRE samples (0 to 69 ms) on the mono
 ; input, smoothed (in 1/256 samples, rounded), held in the far end of the long delay past its tap. Its room is
 ; m = 4167 f words, what SIZE leaves unread; a predelay longer than m - 2 takes the rest from the long delay,
 ; whose tap moves in to leave pd + 2 (at SIZE 127 and PRE 127 its tap reads 1,115 words in, not 4,165).
 ; m' (x:(r7+$4c)) is that room; pd (x:(r7+$4d)) the predelay in samples. With PRE 0, m' = m.
-        move    x:(r6+$e),a
-        and     #>$007f00,a
-        asr     #$3,a,a
+        move    x:(r6+$d),a
+        and     #>$7f0000,a
+        asr     #$b,a,a
         move    a1,x1
         asr     #$2,a,a
         move    a1,x0
@@ -283,7 +290,7 @@ gv_ready:
         add     x0,a
         asr     #$8,a,a
         move    a1,x:(r7+$4d)
-; MODE (slot 6, x:(r6+$c)'s knob field, 0 ROOM 1 PLATE 2 HALL 3 80S). ROOM: early reflections, the input
+; TYPE (slot 6, x:(r6+$c)'s knob field, 0 ROOM 1 PLATE 2 HALL 3 80S). ROOM: early reflections, the input
 ; diffuser's output (apout, diffused input from the first milliseconds) straight into the wet, + left and - right,
 ; twice x:(r7+$30) its gain. HALL: delay 1 swung too (at the LFOs, below). 80S: the gate keyed on transients (x:(r7+$31) 1).
         move    x:(r6+$c),b
@@ -343,11 +350,10 @@ gv_ready:
         tst     b
         teq     x0,a
         move    a1,x:(r7+$47)
-; RATE (slot 9, x:(r6+$d)'s companion): both LFOs' steps, h = RATE/256 + max(0, RATE - 64)/128 times
+; RATE (slot 10, x:(r6+$e)'s knob field): both LFOs' steps, h = RATE/256 + max(0, RATE - 64)/128 times
 ; four times the original: 0 frozen, 64 the original (0.5 and 0.3 Hz), 127 about four times it (2 and 1.2 Hz)
-        move    x:(r6+$d),a
-        and     #>$007f00,a
-        asl     #$8,a,a
+        move    x:(r6+$e),a
+        and     #>$7f0000,a
         move    a1,x1
         move    x1,b
         move    #$40,x0                  ; (short immediate: bits 23-16)
@@ -365,11 +371,10 @@ gv_ready:
         move    #>456,x0
         mpy     y0,x0,a
         move    a1,x:(r7+$4f)
-; LCUT (slot 7, x:(r6+$c)'s companion): a one-pole high-pass in each half of the tank, c = 0.1447 LCUT^2, smoothed (about
+; HP (slot 3): a one-pole high-pass in each half of the tank, c = 0.1447 HP^2, smoothed (about
 ; 1 kHz at 127, 250 Hz at 64; 0 passes the tank untouched)
-        move    x:(r6+$c),a
-        and     #>$007f00,a
-        asl     #$8,a,a
+        move    x:(r6+$3),a
+        and     #>$7f0000,a
         move    a1,x0
         move    a1,y1
         mpy     x0,y1,a
@@ -383,8 +388,8 @@ gv_ready:
         asr     #$4,a,a
         add     b,a
         move    a,x:(r7+$39)
-; GATE: 0 is off (hold length at maximum); k > 0 holds 2048 + 256 k samples.
-        move    x:(r6+$5),a
+; GATE (slot 2): 0 is off (hold length at maximum); k > 0 holds 2048 + 256 k samples.
+        move    x:(r6+$2),a
         and     #>$7f0000,a
         move    a1,x0
         move    x0,a

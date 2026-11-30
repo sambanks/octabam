@@ -7,8 +7,8 @@
 | (PLATE, SPRING, DARK REV) gets slot A, slot F and slot 11 (record +24, +34,
 | +53) zeroed every frame. VERBERATION uses every slot, and 0 is a value each
 | of those can hold, so a track on VERBERATION's id or on one of its rows (VERB
-| PLATE, ROOM and HALL take 0x14..0x16 in octabam-verbs) gets MODE's knob field
-| (slot 6, record +48: x:(r6+$c) bits 16-23) set to 127 instead, a value MODE
+| PLATE, ROOM and HALL take 0x14..0x16 in octabam-verbs) gets TYPE's knob field
+| (slot 6, record +48: x:(r6+$c) bits 16-23) set to 127 instead, a value TYPE
 | (four values) never has; the stock zeroing is skipped. verberation.asm cuts to
 | dry and clears its tank and state while it reads 127.
 
@@ -22,5 +22,5 @@ vb_kill:
         add.l   #-20,%d0                        | displaced: addil #-20,%d0
         jmp     0x40004d16                      | stock: the reverbs' range test
 2:      moveq   #0x7f,%d1
-        move.b  %d1,48(%a2)                     | MODE = 127: the kill's mark
+        move.b  %d1,48(%a2)                     | TYPE = 127: the kill's mark
         jmp     0x40004d2e

@@ -93,8 +93,23 @@ def h_lpop(cpu):
     a = arg(cpu, 0)
     assert a in ui['layers'], 'LPOP of a layer not pushed'
     ui['layers'].remove(a)
-def h_timer(cpu): s = 7 + len(ui['timers']); ui['timers'][s] = (arg(cpu, 0), arg(cpu, 1)); cpu.d[0] = s
-def h_untimer(cpu): ui['untimers'].append(arg(cpu, 0)); ui['timers'].pop(arg(cpu, 0), None)
+TIMER_SLOTS = 0x460d5a28             # stock's soft-timer table: 16 bytes a slot, the callback at +8 (0 = free)
+in_callback = [False]
+cb_untimers = []                     # UNTIMER calls made from inside a timer callback
+def h_timer(cpu):
+    s = 7 + len(ui['timers']); ui['timers'][s] = (arg(cpu, 0), arg(cpu, 1)); cpu.d[0] = s
+    mem.w(TIMER_SLOTS + 16 * s + 8, 'l', arg(cpu, 1))
+def h_untimer(cpu):
+    # stock's UNTIMER clears the slot's next pointer, which the tick dispatcher (0x4003197a) reads after the callback
+    # returns: called from the callback it sets the list head to 0 and every other pending timer is lost
+    if in_callback[0]: cb_untimers.append(arg(cpu, 0))
+    ui['untimers'].append(arg(cpu, 0)); ui['timers'].pop(arg(cpu, 0), None)
+def dispatch_tick(fn):               # the tick dispatcher: runs the callback, then drops a slot whose callback field is 0
+    in_callback[0] = True
+    try: fn()
+    finally: in_callback[0] = False
+    for s in list(ui['timers']):
+        if mem.r(TIMER_SLOTS + 16 * s + 8, 'l') == 0: ui['timers'].pop(s)
 noop = lambda c: None
 # ---- STORE's file calls, mocked: a dict of paths (modules/store/store.s: registers in, d0 out)
 STORE = dict(store_path=0x4f000000, store_fopen=0x4f000010, store_fread=0x4f000020,
@@ -159,7 +174,7 @@ def tkey(code, ev):                  # a track key through the key table's press
 def lp_ticks(n):                     # the long press's soft timer, n times (while it runs)
     for _ in range(n):
         if mem.r(C['lp_timer'], 'l') == 0xffffffff: return
-        cpu.a[7] = SP; cpu.call('lp_tick')
+        cpu.a[7] = SP; dispatch_tick(lambda: cpu.call('lp_tick'))
 def long_press(t, hold=70):          # T(t+1) down alone ~1 s (LONG = 58 ticks), then up
     tkey(0x10 + t, 1); lp_ticks(hold); tkey(0x10 + t, 0)
 def prime(t): return bool(mem.r(C['mp_prime'], 'l') >> t & 1)
@@ -478,6 +493,7 @@ key('morph_up', 0b10); tkey(0x11, 1); lp_ticks(70); tkey(0x11, 0)
 check('our_window_open_does_nothing', state(1) == 5)
 key('mw_no')
 check('timer_gone', mem.r(C['lp_timer'], 'l') == 0xffffffff and mem.r(C['lp_cand'], 'l') == 0xffffffff)
+check('no_untimer_in_callback', not cb_untimers, f'UNTIMER from lp_tick: {cb_untimers}')
 long_press(1); to_next_step()
 check('long_press_starts_again', state(1) == 1)   # (with the MIXER open: on the port, not here)
 long_press(1)

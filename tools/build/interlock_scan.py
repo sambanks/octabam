@@ -607,6 +607,11 @@ def _name(q):
     return (n.decode() if isinstance(n, bytes) else n) or ""
 
 
+def _is_mode(mod, sel):
+    """MODE, or a TYPE select whose values have views (VERBERATION's); SPRING REV's TYPE has none."""
+    return sel == "MODE" or (sel == "TYPE" and bool(getattr(mod, "mode_views", None)))
+
+
 def selector(mod):
     """The knob a sweep runs every value of: MODE, else the first select of at most 8 values."""
     names = [_name(q) for q in mod.params]
@@ -647,12 +652,12 @@ def settings_for(mod, args, sweep=False, views=True):
         v = list(base)
         label = "defaults"
         if sv is not None:
-            view = mod.view_for(sv) if views and sel == "MODE" and hasattr(mod, "view_for") else None
+            view = mod.view_for(sv) if views and _is_mode(mod, sel) and hasattr(mod, "view_for") else None
             for slot, val in (view.defaults.items() if view is not None else ()):
                 v[K[mod.canon_name(slot)]] = val
             v[K[sel]] = sv
             label = (qsel.labels[sv] if qsel.labels else f"{sel}={sv}")
-            if sel != "MODE":
+            if not _is_mode(mod, sel):
                 label = f"{sel}={label}"
         variants = [("def", v)]
         if sweep:
