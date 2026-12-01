@@ -308,7 +308,8 @@ rewritten when the card store loads and after an edit.
 | `0x100fbdc0..0x100fbdf0` | PATTERN MUTE (since | 48 |
 | `0x100fbdf0..0x100ffe00` | MIDI SCENES | 16,400 |
 | `0x100ffe00..0x100fff00` | KITS | 256 |
-| `0x100f859c..0x100f85a0`, `0x100f85e8..0x100f8600` | free in bottleservice | 4 + 24 |
+| `0x100f859c..0x100f85a0` | CHORDS FACTORY (the MIDI trig mode is CHORDS) | 4 |
+| `0x100f85e8..0x100f8600` | free in bottleservice | 24 |
 
 The block is a 4-byte header (magic, version, 16-bit sum) and the early
 values at build-assigned offsets: 20 value bytes at `0x100f85e8` in a

@@ -52,6 +52,10 @@ back at the end.
   locks VEL 90, LEN none); the chooser closed, both layers popped once the
   trig is let go. Then trig 3 held and UP again: the window opens with G7
   marked (the step's chord), and NO leaves the locks as they were.
+- power: the mode run's CS1 holds "CHRD" (leave's, ending on CHROMATIC,
+  zeros); booted again with that CS1 and the firmware's own power-up load
+  (a power cycle), the trig mode is CHORDS (2) again: stock keeps it in
+  DRAM and comes back in TRACKS.
 - arp: Dm7 in slot 1, CHORDS, ARP MODE turned on (encoder C on the ARP
   page), trig 1 held 3 s with the sequencer stopped: the arpeggiator plays
   the chord's notes one at a time (at least eight note-ons, only D F A C,
@@ -152,6 +156,7 @@ RUNS["pick"] = (tap(2600, 0x29) + [(3200, "key 0x02 down")] + tap(3600, 0x33) + 
                 + [(7400, "key 0x02 up")])
 EXTRA = {"mode": ("--serial-out", "mode-panel")}
 TRIG_MODE = 0x460d16f0
+CS1_MODE = 0x100f859c                       # adapter.c: "CHRD" while MIDI's trig mode is CHORDS
 
 
 def run(out, image, sym, name, script_lines, card=None, extra=()):
@@ -166,6 +171,9 @@ def run(out, image, sym, name, script_lines, card=None, extra=()):
         dumps.append(f"{sym['tm_win']:#x},4={out}/{name}.tmwin")
     if name == "mode":
         dumps.append(f"{TRIG_MODE:#x},4={out}/{name}.trigmode")
+        dumps.append(f"0x10000000,0x100000={out}/{name}.cs1all")      # the power cycle's CS1 (power())
+    if name == "leave":
+        dumps.append(f"{CS1_MODE:#x},4={out}/{name}.cs1mode")
     if name == "pick":
         b = sym["ch_bank"]
         pk = [f"{b:#x}=4"] + [f"{b + 1 + i:#x}={n}" for i, n in enumerate((50, 53, 57, 60))] + [f"{b + 11:#x}={MODE_EDIT}"]
@@ -290,6 +298,34 @@ def persist(out, image, sym):
         bad.append(f"reboot: exited {rc}, slot 1 {s}")
     print(f"  [{'FAIL' if bad else 'PASS'}] verify_chords: chords.work (SAVE PROJECT writes .work and .strd; "
           f"the saved card boots it back; no save, no file)")
+    for line in bad:
+        print(f"      {line}")
+    return bool(bad)
+
+
+def power(out, image):
+    """A power cycle after the mode run: its CS1, the firmware's own power-up
+    load. Stock keeps the trig mode in DRAM (TRACKS after a power-up); CHORDS
+    comes back from its CS1 bytes."""
+    bad = []
+    cs1 = (out / "mode.cs1all").read_bytes()
+    if cs1[CS1_MODE - 0x10000000:CS1_MODE - 0x10000000 + 4] != b"CHRD":
+        bad.append(f"mode: CS1 {CS1_MODE:#x} holds {cs1[CS1_MODE - 0x10000000:][:4].hex()}, want CHRD")
+    if (out / "leave.cs1mode").read_bytes() != bytes(4):
+        bad.append(f"leave (CHROMATIC): CS1 {CS1_MODE:#x} holds {(out / 'leave.cs1mode').read_bytes().hex()}, want 0")
+    script = out / "power.script"
+    vt.page_script(script, [(4000, "key 0x32 down"), (4040, "key 0x32 up")], midi=False)   # MIDI mode comes back from CS1
+    cmd = [str(ROOT / "out/emu/ot_emu"), "--image", str(image), "--card", str(out / "card.img"),
+           "--set", "OCTABAM", "--project", PROJECT, "--load-ms", "90000", "--mkii", "--boot-load",
+           "--cs1-in", str(out / "mode.cs1all"), "--live-script", str(script),
+           "--mem-dump", f"{TRIG_MODE:#x},4={out}/power.trigmode;0x80000012,4={out}/power.midimode"]
+    with (out / "power.log").open("w") as f:
+        rc = subprocess.run(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT).returncode
+    mode = int.from_bytes((out / "power.trigmode").read_bytes(), "big") if (out / "power.trigmode").exists() else -1
+    midi = int.from_bytes((out / "power.midimode").read_bytes(), "big") if (out / "power.midimode").exists() else -1
+    if rc or mode != 2 or not midi:
+        bad.append(f"power: exited {rc}, MIDI mode {midi}, trig mode {mode}; want MIDI, 2 (CHORDS)")
+    print(f"  [{'FAIL' if bad else 'PASS'}] verify_chords: power (CHORDS kept over a power cycle, CS1)")
     for line in bad:
         print(f"      {line}")
     return bool(bad)
@@ -462,6 +498,7 @@ def main():
             print(f"      {line}")
         fails += bool(bad)
     fails += persist(out, image, sym)
+    fails += power(out, image)
     return int(bool(fails))
 
 

@@ -27,7 +27,7 @@ generate.py builds chords_unit.s from it, adapter.c and hooks.s.
 import runpy
 from pathlib import Path
 
-from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Poke, Evidence, Level, SymbolRef
+from remix.schema import Category, Claims, Detour, Gate, Kind, Linked, Module, Poke, Evidence, Level, SymbolRef
 
 H = bytes.fromhex
 MIDI_MODES = 0x400A74C0                 # stock's MIDI trig modes: 0, 1, 4 (TRACKS, CHROMATIC, QUICK MUTE)
@@ -82,6 +82,7 @@ MODULE = Module(
     pokes=(Poke(0x4005872E, H("7003"), H("7004"), "the MIDI trig modes' list has four rows"),),
     symbol_refs=tuple(SymbolRef(a, MIDI_MODES, "ch", "ch_midimodes", "the MIDI trig modes: 0, 1, 2 (CHORDS), 4")
                       for a in (0x40035A24, 0x40051EFC, 0x40051F6C)),
+    claims=Claims(sram=((0x100F859C, 4, "CHORDS FACTORY: MIDI's trig mode is CHORDS, over a power cycle"),)),
     requires=("STORE", "PAGES"),
     gates=(Gate("modules/chords/verify.py", remix_arg=False),
            Gate("tools/verify/verify_chords.py", venv=True, stage="image"),

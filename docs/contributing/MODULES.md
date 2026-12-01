@@ -642,7 +642,11 @@ A unit's engine can be written in C. The module checks in the generated
 and both refuse a call outside the unit, a `.bss` and a unit that does
 not assemble for the 5475. The module declares
 `Gate("tools/verify/verify_c_units.py", remix_arg=False)`, which runs every
-C module's `--check` once per run. `modules/chords` is the example.
+C module's `--check` once per run. `modules/chords` is the example. The C
+includes `tools/build/include/ot_stock.h`: the access macros (`U8`,
+`U16`, `U32`, `ADDR`, `FN`, `DATA`) and the stock addresses more than one
+C module uses, each under one name. Take an address from there; when a
+second module needs one of yours, move it there.
 
 `Linked.include=fn` gives a unit data that depends on the REMIX: the build
 calls `fn(modules)` (the remix's modules by key), writes the text it

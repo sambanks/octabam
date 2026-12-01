@@ -1,52 +1,20 @@
 /* CHORDS FACTORY: the firmware side of the engine, the atelier page. hooks.s
  * calls in; PAGES opens it (SRC again on MIDI NOTE, after TURING's). */
 #include "chords.h"
-
-#define U8(a)  (*(volatile uint8_t *)(uintptr_t)(a))
-#define U32(a) (*(volatile uint32_t *)(uintptr_t)(a))
-#define FN(addr, ...) ((uint32_t (*)(__VA_ARGS__))(uintptr_t)(addr))
-/* The platform leaves a unit's .bss as the boot left it, nonzero on the unit
- * (TRAPS trap-dram-bss): state read before the unit first writes it lives in
- * .data; verify.py checks the symbols' sections. */
-#define DATA __attribute__((section(".data")))
+#include "ot_stock.h"
 
 enum {
-    UI_TRACK  = 0x100b14ccu,    /* byte: the MIDI track the pages edit (MIDI_TRACKS.md) */
-    BANK      = 0x80000002u,    /* byte: the current bank (MIDI_TRACKS.md) */
-    FUNC_HELD = 0x46c7dd26u,    /* long: nonzero while [FUNCTION] is down */
-    MIDI_MODE = 0x80000012u,    /* long: nonzero in MIDI mode */
-    PAGE      = 0x460d1684u,    /* long: the page shown, 0 = SRC */
-    SETUP     = 0x400bcd14u,    /* -> the setup window's record, +8 nonzero while open */
-    SCRDIRTY  = 0x46c7c72cu,    /* long 1: the screen is drawn again */
-    WCREATE   = 0x4005829cu,    /* (w, h, dx, dy, class, closed) -> handle, centred + (dx, dy) */
-    WDESTROY  = 0x40055db4u,    /* (&handle) */
-    LPUSH     = 0x40031494u,    /* (layer) */
-    LPOP      = 0x4003146cu,
-    CLEAR     = 0x40035624u,    /* (surface) */
-    TEXT      = 0x40012bd8u,    /* (font, surface, x, y, limit, text); y = the bottom row, from the bottom */
-    TWIDTH    = 0x40012f30u,    /* (font, limit, text) -> pixels */
-    FILL      = 0x40012254u,    /* (surface, x1, y1, x2, y2, mode): 1 set, 0 clear, -1 toggle */
-    FONT      = 0x400ba876u,    /* the small UI font: labels */
     FONT5     = 0x400ba84eu,    /* the values */
     MIDI_SEND = 0x40010bc8u,    /* (len, bytes): the MIDI OUT queue (MIDI_TRACKS.md section 4) */
-    F_COPY    = 0x40016388u,    /* (dst, src, 0) -> < 0 error */
     NOTE_EVT  = 0x4009e9a8u,    /* (track, note, velocity, post): a MIDI track's note on (velocity 0: off), the
                                  * call stock's CHROMATIC note 0x40043664 makes once it has kept the note; post
                                  * 1 also posts the note's event (0x46 / 0x4a) from ONE static record 0x46c77bea */
-    POST      = 0x40000c3cu,    /* (queue, record): an event to a task's queue */
     SYS_QUEUE = 0x460d17aeu,    /* the queue 0x4009e9a8 posts its note events to (the sys task: live recording) */
     EV_TIME   = 0x46104cf4u,    /* long: the time a note event carries (where live recording puts it) */
     NOW       = 0x46c7a19cu,    /* long: the clock a note-off event's length is counted on */
-    BANK_RAM  = 0x46c82456u,    /* -> the bank's RAM (MIDI_TRACKS.md: B) */
-    UI_PART   = 0x100b14cfu,    /* byte: the Part the pages edit */
-    HELD      = 0x460d174au,    /* u16: the trig keys held in GRID RECORDING, bit k = trig k + 1 */
-    STEP_PAGE = 0x460d174cu,    /* long: the step of trig key 1 on the page shown (STEP_LOCKS.md) */
     UI_PATTERN = 0x100b14d0u,   /* byte: the pattern edited */
     CS1_PATTERNS = 0x1001614eu, /* the battery-backed copy of the current bank's patterns, same offsets */
-    EDITED    = 0x100f8598u,    /* long 1: the project edited (the lock editor's, 0x40050ea0) */
-    LOCKS_DONE = 0x40027e00u,   /* (): after a lock is written (the lock editor's call) */
     TRACK_DONE = 0x4009da20u,   /* (track): its step records again; a MIDI track is 8 + t (0x40051eb2) */
-    NOTIFY    = 0x4005a2b8u,    /* (text, ticks): stock's toast; 0x30, about 0.8 s (QUANTIZE_LIVE_REC_TOGGLE) */
     PAGE_DRAW = 0x4004d948u,    /* (-1): the page's values drawn again (the lock editor's, 0x40050efe) */
     SCREEN    = 0x400bf10au,    /* the main screen's surface (the trig mode's box draws on it) */
     TEXTF     = 0x40013904u,    /* (font, surface, x, y, align, inverse, widest, format, ...): the box's numbers */
@@ -54,6 +22,9 @@ enum {
     LEDS      = 0x4007e998u,    /* (0): the trig LEDs drawn again (the pass, then ch_leds) */
     SET_LEVEL = 0x400135b0u,    /* (led, level): 2k red, 2k + 1 green of trig key k (SCALES' kl_chromatic) */
     LED_ON    = 0x400131a0u,    /* (led) */
+    MODE_AWAY = 0x400c0aecu,    /* long: the trig mode of the side not shown (audio / MIDI), -1 none (0x40055586) */
+    DRAW_MODE = 0x4004581cu,    /* (): the trig mode's label and the trig LEDs drawn again */
+    CS1_MODE  = 0x100f859cu,    /* 4 bytes of battery RAM (manifest claim): "CHRD" while MIDI's trig mode is CHORDS */
 };
 
 /* The whole screen; class 6 gives way to every stock popup. y from the bottom. */
@@ -146,18 +117,18 @@ static void post(unsigned code, unsigned note, unsigned vel, uint32_t length) {
     r[0] = (uint8_t)code; r[1] = 8; r[2] = (uint8_t)note; r[3] = (uint8_t)vel;
     r[4] = (uint8_t)(t >> 24); r[5] = (uint8_t)(t >> 16); r[6] = (uint8_t)(t >> 8); r[7] = (uint8_t)t;
     r[8] = (uint8_t)(length >> 24); r[9] = (uint8_t)(length >> 16); r[10] = (uint8_t)(length >> 8); r[11] = (uint8_t)length;
-    FN(POST, uint32_t, const uint8_t *)(SYS_QUEUE, r);
+    FN(QUEUE_POST, uint32_t, const uint8_t *)(SYS_QUEUE, r);
 }
 
 void ch_chord_key(unsigned key, unsigned edge) {
     ready();
     key &= 15;
     if (edge) {
-        const ChVoicing *v = &ch_bank[U8(BANK) & 15][key].v;
+        const ChVoicing *v = &ch_bank[U8(UI_BANK) & 15][key].v;
         unsigned t = U8(UI_TRACK) & 7;
         if (ch_held_n[key] || !v->n) return;
         /* the track's VEL, as stock's CHROMATIC note reads it (0x400436ac) */
-        unsigned vel = U8(U32(BANK_RAM) + U8(UI_PART) * 0x18b2u + t * 0x20u + 0x8f163u);
+        unsigned vel = U8(U32(BANK_PTR) + U8(UI_PART) * 0x18b2u + t * 0x20u + 0x8f163u);
         for (unsigned k = 0; k < v->n; k++) {      /* the lowest first: live recording's NOTE, the rest NOT2-4 */
             ch_held[key][k] = v->note[k];
             FN(NOTE_EVT, unsigned, unsigned, unsigned, unsigned)(t, v->note[k], vel, 0);
@@ -181,7 +152,7 @@ void ch_chord_key(unsigned key, unsigned edge) {
  * yellow, an empty slot dark. */
 void ch_leds(void) {
     ready();
-    const ChSlot *bank = ch_bank[U8(BANK) & 15];
+    const ChSlot *bank = ch_bank[U8(UI_BANK) & 15];
     for (unsigned k = 0; k < CH_SLOTS; k++) {
         unsigned held = ch_held_n[k] != 0, full = bank[k].v.n != 0;
         FN(SET_LEVEL, unsigned, unsigned)(2 * k, held ? 15 : 0);
@@ -490,7 +461,7 @@ void ch_page_open(void) {
     if (ch_win) return;
     ready();
     ch_win_t = U8(UI_TRACK) & 7;
-    ch_win_b = U8(BANK) & 15;
+    ch_win_b = U8(UI_BANK) & 15;
     ch_win = FN(WCREATE, int, int, int, int, int, void (*)(void))(PAGE_W, PAGE_H, PAGE_DX, 0, PAGE_CLASS, ch_win_closed);
     if (!ch_win) return;
     FN(LPUSH, const void *)(ch_layer);
@@ -501,7 +472,33 @@ void ch_page_open(void) {
 
 static void up_layer_tick(void);
 
+/* The trig mode over a power cycle. Stock keeps it in DRAM, so a power-up
+ * comes back in TRACKS; MIDI mode itself is in battery RAM. CS1_MODE holds
+ * "CHRD" while MIDI's trig mode is CHORDS (shown, or kept aside in MODE_AWAY
+ * while the audio tracks are shown) and zeros otherwise. The first tick puts
+ * CHORDS back where stock left TRACKS / none; later ticks follow the mode. */
+enum { CHRD = 0x43485244u };
+DATA uint8_t ch_mode_back;
+
+static void mode_tick(void) {
+    unsigned midi = U32(MIDI_MODE) != 0;
+    if (!ch_mode_back) {
+        ch_mode_back = 1;
+        if (U32(CS1_MODE) != CHRD) return;
+        if (midi && U32(TRIG_MODE) == 0) {
+            U32(TRIG_MODE) = 2;
+            FN(DRAW_MODE, void)();
+        } else if (!midi && (int32_t)U32(MODE_AWAY) < 0) {
+            U32(MODE_AWAY) = 2;
+        }
+        return;
+    }
+    uint32_t want = (midi ? U32(TRIG_MODE) : U32(MODE_AWAY)) == 2 ? CHRD : 0;
+    if (U32(CS1_MODE) != want) U32(CS1_MODE) = want;
+}
+
 void ch_page_tick(void) {
+    mode_tick();
     up_layer_tick();
     if (ch_on_left && !--ch_on_left && !ch_on_held) silence();
     /* A chord key still held when the keys leave CHORDS (another trig mode,
@@ -510,8 +507,8 @@ void ch_page_tick(void) {
         for (unsigned k = 0; k < CH_SLOTS; k++)
             if (ch_held_n[k]) ch_chord_key(k, 0);
     if (!ch_win) return;
-    if (U32(PAGE) != 0 || !U32(MIDI_MODE) || U32(U32(SETUP) + 8)) { page_close(); return; }
-    unsigned t = U8(UI_TRACK) & 7, b = U8(BANK) & 15;
+    if (U32(PAGE_SHOWN) != 0 || !U32(MIDI_MODE) || U32(U32(SETUP_WIN) + 8)) { page_close(); return; }
+    unsigned t = U8(UI_TRACK) & 7, b = U8(UI_BANK) & 15;
     if (t != ch_win_t || b != ch_win_b) {
         silence();
         ch_win_t = (uint8_t)t;
@@ -654,12 +651,12 @@ static unsigned filled(const ChSlot *bank) {
 void ch_box_header(void) {
     ready();
     FN(TEXTF, uint32_t, uint32_t, int, int, int, int, const char *, const char *, unsigned)(
-        FONT, SCREEN, 0x75, 0x1a, 2, 1, "00/16", "%d/16", filled(ch_bank[U8(BANK) & 15]));
+        FONT, SCREEN, 0x75, 0x1a, 2, 1, "00/16", "%d/16", filled(ch_bank[U8(UI_BANK) & 15]));
 }
 
 void ch_box_picture(void) {
     ready();
-    const ChSlot *bank = ch_bank[U8(BANK) & 15];
+    const ChSlot *bank = ch_bank[U8(UI_BANK) & 15];
     unsigned cur = ch_current[U8(UI_TRACK) & 7];
     fill(SCREEN, 61, 7, 117, 24, 0);                /* down to y 7: no sample bar in MIDI mode (ch_box_bar) */
     for (unsigned k = 0; k < CH_SLOTS; k++) {
@@ -728,13 +725,8 @@ void ch_kbd_leds(void) {
  * copy, the edited flags, 0x40027e00; then the track's records again. */
 
 enum {
-    WTITLE    = 0x40057c84u,    /* (window, title, 0): its frame and title band (SCALES') */
-    WINSIDE   = 0x400356a8u,    /* (surface): the inside cleared */
     TEXTFIT   = 0x40012f88u,    /* (font, width, text) -> the characters that fit */
     ICON      = 0x400128a8u,    /* (icon, surface, x, y) */
-    RULE      = 0x40011910u,    /* (surface, x, y, w, h) */
-    ARROW_UP  = 0x400b4315u,    /* PERSONALIZE's scroll arrows */
-    ARROW_DOWN = 0x400b4317u,
 };
 /* SCALES' chooser: MAIN MENU's 118 x 64 at x -1, STEMS's class 5; five rows
  * 7 apart, the first's bar at 34; the bar from 3 to 107; the mark at 77. */
@@ -762,14 +754,14 @@ static unsigned chord_lock(const ChVoicing *v, unsigned k) {
 }
 
 static void lock_step(unsigned t, unsigned step, const ChVoicing *v) {
-    volatile uint8_t *ram = step_locks(U32(BANK_RAM), t, step), *cs1 = step_locks(CS1_PATTERNS, t, step);
+    volatile uint8_t *ram = step_locks(U32(BANK_PTR), t, step), *cs1 = step_locks(CS1_PATTERNS, t, step);
     ram[0] = cs1[0] = v->note[0];
     for (unsigned k = 1; k < CH_VOICES; k++) ram[2 + k] = cs1[2 + k] = (uint8_t)chord_lock(v, k);
 }
 
 /* The slot whose chord the step holds + 1, 0 none. */
 static unsigned step_chord(unsigned t, unsigned step, const ChSlot *bank) {
-    volatile uint8_t *l = step_locks(U32(BANK_RAM), t, step);
+    volatile uint8_t *l = step_locks(U32(BANK_PTR), t, step);
     for (unsigned i = 0; i < CH_SLOTS; i++) {
         const ChVoicing *v = &bank[i].v;
         if (!v->n || l[0] != v->note[0]) continue;
@@ -846,9 +838,9 @@ void ch_pk_close(void) {
 /* UP with trigs held: the chooser on the bank's chords. */
 void ch_trig_up(void) {
     ready();
-    unsigned held = U8(HELD) << 8 | U8(HELD + 1);
+    unsigned held = U8(TRIG_HELD) << 8 | U8(TRIG_HELD + 1);
     if (!held || ch_pk_win || !U32(MIDI_MODE)) return;
-    const ChSlot *bank = ch_bank[U8(BANK) & 15];
+    const ChSlot *bank = ch_bank[U8(UI_BANK) & 15];
     ch_pk_n = 0;
     for (unsigned i = 0; i < CH_SLOTS; i++)
         if (bank[i].v.n) ch_pk_rows[ch_pk_n++] = (uint8_t)i;
@@ -857,7 +849,7 @@ void ch_trig_up(void) {
         return;
     }
     ch_pk_t = U8(UI_TRACK) & 7;
-    ch_pk_b = U8(BANK) & 15;
+    ch_pk_b = U8(UI_BANK) & 15;
     ch_pk_held = (uint16_t)held;
     ch_pk_page = U32(STEP_PAGE);
     unsigned first = 0;
@@ -898,8 +890,8 @@ void ch_pk_yes(void) {
     const ChVoicing *v = &ch_bank[ch_pk_b][i].v;
     for (unsigned k = 0; k < 16; k++)
         if (ch_pk_held >> k & 1 && ch_pk_page + k < 64) lock_step(t, ch_pk_page + k, v);
-    U32(U32(BANK_RAM) + 0x9b332u) = 1;
-    U32(EDITED) = 1;
+    U32(U32(BANK_PTR) + 0x9b332u) = 1;
+    U32(PROJECT_EDITED) = 1;
     FN(LOCKS_DONE, void)();
     FN(TRACK_DONE, unsigned)(8 + t);
     ch_pick = (uint8_t)(i + 1);
@@ -912,9 +904,9 @@ void ch_pk_yes(void) {
  * held on a MIDI track with no window of ours, popped when they are let go;
  * the chooser closed when the unit leaves MIDI mode or the bank changes. */
 static void up_layer_tick(void) {
-    if (ch_pk_win && (!U32(MIDI_MODE) || ch_pk_b != (U8(BANK) & 15))) ch_pk_close();
-    unsigned want = U32(MIDI_MODE) && (U8(HELD) | U8(HELD + 1)) && !ch_win && !ch_pk_win
-                    && !U32(U32(SETUP) + 8);
+    if (ch_pk_win && (!U32(MIDI_MODE) || ch_pk_b != (U8(UI_BANK) & 15))) ch_pk_close();
+    unsigned want = U32(MIDI_MODE) && (U8(TRIG_HELD) | U8(TRIG_HELD + 1)) && !ch_win && !ch_pk_win
+                    && !U32(U32(SETUP_WIN) + 8);
     if (want && !ch_up_pushed) {
         FN(LPUSH, const void *)(ch_up_layer);
         ch_up_pushed = 1;

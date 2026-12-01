@@ -42,7 +42,7 @@ def host():
             sys.exit('[FAIL] CHORDS FACTORY engine')
 
 
-DATA_SYMS = ('ch_ready', 'ch_win', 'ch_pushed', 'ch_slot', 'ch_func', 'ch_answers', 'ch_on_n',
+DATA_SYMS = ('ch_ready', 'ch_mode_back', 'ch_win', 'ch_pushed', 'ch_slot', 'ch_func', 'ch_answers', 'ch_on_n',
              'ch_on_ch', 'ch_on_held', 'ch_on_note', 'ch_on_left', 'ch_nowrite', 'ch_backup',
              'ch_held_n', 'ch_held_t', 'ch_held', 'ch_current',
              'ch_held_at', 'ch_ev', 'ch_ev_next', 'ch_pick', 'ch_up_pushed', 'ch_pk_win',
