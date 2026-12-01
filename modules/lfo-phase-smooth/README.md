@@ -24,7 +24,8 @@ track's page.
 
 The values belong to the Part, as the LFO page's do: each Part of each bank
 has its own for every audio and MIDI track. They are saved with the project
-in `lfophs.work`, and `lfophs.strd` at SAVE PROJECT.
+in `lfophs.work`, and `lfophs.strd` at SAVE PROJECT. A value turned and not
+yet saved is kept over a power cut, as stock keeps an unsaved edit.
 
 ## How it works
 
@@ -67,11 +68,22 @@ a header (`LFPS`, version 1, length, CRC-32), written through
 [STORE](../store/README.md) when a value has moved. A file that does not
 read is listed by STORE's prompt and never written over.
 
+**Over a power cut.** Stock keeps the current bank in battery-backed memory
+(CS1) and writes a bank to the card when it is left. The values go the same
+way. The current bank's four Parts are copied to 400 bytes of CS1
+(`0x100fbc30`: `LPCS`, the bank, a sum, then the copy) at every turn and
+whenever stock copies a bank there. A turn also marks the bank edited as a
+stock edit does, so a bank change writes `lfophs.work` with the bank left.
+At power-up the current bank is taken from CS1 and the others from the
+file; with no copy in CS1 the file gives all of them. The 400 bytes come
+from the top of [PLOCKS P2](../plocks-p2/README.md)'s range: its own copy
+holds 134 locks fewer.
+
 `unit.s` is the engines' side, `page.c` the page and the file, `hooks.s`
 the page's input layer and STORE's calls; `generate.py` builds
 `lfo_phase_smooth_unit.s` from the three.
 
-The unit takes 20,792 bytes of DRAM: 16,928 are the table, the copy the
+The unit takes 21,404 bytes of DRAM: 16,928 are the table, the copy the
 file is written from, two paths and STORE's file context.
 
 ## Limits
@@ -81,8 +93,6 @@ file is written from, two paths and STORE's file context.
   is the LFO page's own lock.
 - **Part operations.** PART RELOAD, a Part copy and a bank copy leave PHS
   and SMT as they were. Part Clear puts the Part's at 0.
-- **Power.** Values turned since the last save of the bank are not in
-  battery-backed memory: they are lost with the power.
 - **Without the module.** A project opened on an image without it plays
   with no offset and no smoothing; `lfophs.work` stays on the card
   untouched.

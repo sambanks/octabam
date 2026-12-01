@@ -65,8 +65,8 @@ in a dictionary. The stock variables it reads are memory the gate sets.
      SETUP window, and while a trig (GRID RECORDING) or a scene is held.
      Closed, an encoder changes nothing.
  10. lfophs.work: written only when a value moved, as 'LFPS', version 1,
-     6144, the CRC-32 of a copy of the table, then the copy; read back at a
-     load; a missing file is every Part at 0. A file with another magic,
+     6144, the CRC-32 of a copy of the table, then the copy; read back
+     before a load of every bank; a missing file is every Part at 0. A file with another magic,
      version or length, a wrong CRC or a short payload is refused to STORE
      as client 12, read as nothing and never written over, until STORE's
      prompt answers: replace it, or back it up first. A failed write stays
@@ -74,6 +74,21 @@ in a dictionary. The stock variables it reads are memory the gate sets.
      copies it back, or starts every Part at 0. Part Clear clears that Part
      of the current bank.
  11. The entries PAGES calls keep d2-d7 and a2-a6.
+ 12. The current bank in battery RAM (CS1, played by a page of memory whose
+     writes are recorded in order). STORE's tocs1 copies that bank's four
+     Parts to 0x100fbc30: no magic first, then the bank, the copy and its
+     sum, 'LPCS' last, and nothing beside those 400 bytes; the interrupt
+     mask is left as found. A copy that finds one running writes nothing
+     and asks it for another pass; a copy asked so (another task played at
+     the write of the sum) makes that pass for the bank asked last and
+     sets the magic once. fromcs1 takes a whole copy of the bank into the
+     table and marks the file due; with no magic, another bank, a wrong
+     sum or a changed byte it takes nothing, and the load that follows
+     reads that bank from the file with the others. A load of some banks
+     reads those and leaves the rest. A turn that moves a value, and Part
+     Clear, copy the current bank and mark the bank edited, in RAM and in
+     CS1, as a stock edit does; a new project and a reload leave the copy as
+     the table then is.
 
 Controls: lp_value's run compared against the model for another SMT fails;
 the engines' tables compared with the Part beside the one played differ.
@@ -102,7 +117,7 @@ import lfo_phase_smooth_ref as ref  # noqa: E402
 from lfo_phase_smooth_ref import CYCLE  # noqa: E402
 
 try:
-    from unicorn import Uc, UC_ARCH_M68K, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE
+    from unicorn import Uc, UC_ARCH_M68K, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE, UC_HOOK_MEM_WRITE
     from unicorn import m68k_const as M
 except ImportError:
     print("  [SKIP] verify_lfo_phase_smooth_unit: no unicorn (the .venv: make emu-setup)")
@@ -154,9 +169,13 @@ STOCK = {0x4005829c: "wcreate", 0x40055db4: "wdestroy", 0x40031494: "lpush", 0x4
 CUR_TRACK, CUR_PART, CUR_BANK, MIDI_MODE = 0x100b14cc, 0x100b14cf, 0x80000002, 0x80000012
 PLAY_BANK, MPLAY_BANK, APPLIED, LFO_VALUE, TEMPO24 = 0x8000182a, 0x8000666e, 0x80001828, 0x800010f0, 0x8000181c
 PAGE_SHOWN, SETUP, DIALOG, TRIGS_HELD, SCENE_HELD = 0x460d1684, 0x400bcd14, 0x460e5cd0, 0x460d174a, 0x460d169c
-RAM = (0x100b1000, 0x80000000, 0x80001000, 0x80006000, 0x460d1000, 0x460e5000, 0x46c7c000, 0x400bc000)
+CS1, CS1_B, CS1_MAGIC, EDITED = 0x100fbc30, 400, b"LPCS", 0x100f8598     # battery RAM: the current bank's copy; stock's copy of the bank's edited flag
+BANK_PTR, BANK_EDITED, BLOB = 0x46c82456, 0x9b332, 0x46c65000          # -> the current bank in RAM, its edited flag; the gate's bank
+RAM = (0x100b1000, 0x80000000, 0x80001000, 0x80006000, 0x460d1000, 0x460e5000, 0x46c7c000, 0x400bc000,
+       CS1 & ~0xfff, EDITED & ~0xfff, BANK_PTR & ~0xfff, (BLOB + BANK_EDITED) & ~0xfff)
 SETUP_RECORD, WINDOW = 0x40322000, 0x40323000
 KIND_B, PART_B, FILE_B, CLIENT = 2 * ref.LFOS, 4 * ref.LFOS, 64 * 4 * ref.LFOS, 12      # a Part: the audio tracks' 48 bytes, the MIDI tracks'
+BANK_B = 4 * PART_B
 DIR = "/SET/PROJECT"
 WORK, STRD, BAK = (f"{DIR}/lfophs.{e}" for e in ("work", "strd", "bak"))
 KEPT = ("d2", "d3", "d4", "d5", "d6", "d7", "a2", "a3", "a4", "a5", "a6")
@@ -422,7 +441,9 @@ class Whole:
         for a in (*self.names, RETURN):
             uc.hook_add(UC_HOOK_CODE, self._answer, begin=a, end=a)
         self.put(SETUP, SETUP_RECORD, 4)
-        self.calls, self.files, self.file, self.fail = [], {}, None, set()
+        self.put(BANK_PTR, BLOB, 4)
+        uc.hook_add(UC_HOOK_MEM_WRITE, self._battery, begin=CS1 & ~0xfff, end=(CS1 & ~0xfff) + 0xfff)
+        self.calls, self.files, self.file, self.fail, self.writes, self.on_write = [], {}, None, set(), [], None
 
     # -- memory
     def put(self, at, value, size=1):
@@ -445,6 +466,15 @@ class Whole:
 
     def set_table(self, data):
         self.uc.mem_write(self.syms["lp_parts"], bytes(data))
+
+    def _battery(self, uc, _access, addr, size, value, _data):
+        """Every write to CS1's page, in order; on_write plays another task coming in at one."""
+        self.writes.append((addr, size, value & ((1 << 8 * size) - 1)))
+        if self.on_write:
+            self.on_write(addr)
+
+    def copy(self):
+        return bytes(self.uc.mem_read(CS1, CS1_B))
 
     # -- the firmware's side
     def _answer(self, uc, addr, _size, _data):
@@ -500,8 +530,8 @@ class Whole:
             self.calls.append((name, d0, d1))
         uc.reg_write(M.UC_M68K_REG_D0, out)
 
-    def run(self, symbol, *args, d0=0):
-        """Call a routine of the unit, C arguments on the stack and d0 as given -> (d0, the registers it must keep that it changed)."""
+    def run(self, symbol, *args, d0=0, d1=None):
+        """Call a routine of the unit, C arguments on the stack, d0 and d1 as given -> (d0, the registers it must keep that it changed)."""
         uc = self.uc
         sp = STACK - 4 * (len(args) + 1)
         uc.mem_write(sp, struct.pack(f">{len(args) + 1}I", RETURN, *(v & MASK for v in args)))
@@ -510,8 +540,10 @@ class Whole:
         for name, reg in REGS.items():
             uc.reg_write(reg, before[name])
         uc.reg_write(M.UC_M68K_REG_D0, d0)
+        if d1 is not None:
+            uc.reg_write(M.UC_M68K_REG_D1, d1)
         uc.reg_write(M.UC_M68K_REG_A7, sp)
-        self.calls = []
+        self.calls, self.writes = [], []
         uc.emu_start(self.syms[symbol], 0, count=2_000_000)
         return uc.reg_read(M.UC_M68K_REG_D0), [n for n in KEPT if uc.reg_read(REGS[n]) != before[n]]
 
@@ -695,18 +727,20 @@ def page(w):
     check("the entries PAGES and the layer call keep d2-d7 and a2-a6", not kept, ", ".join(sorted(kept)))
 
 
+def packed(payload, magic=b"LFPS", version=1, length=FILE_B, crc=None):
+    """lfophs.work with that table."""
+    return magic + struct.pack(">3I", version, length, zlib.crc32(payload) if crc is None else crc) + payload
+
+
 def file(w):
     rng = random.Random(11)
     parts = bytes(rng.randrange(128) for _ in range(FILE_B))
-
-    def packed(payload, magic=b"LFPS", version=1, length=FILE_B, crc=None):
-        return magic + struct.pack(">3I", version, length, zlib.crc32(payload) if crc is None else crc) + payload
 
     def flags():
         return tuple(w.var(n) for n in ("lp_dirty", "lp_nowrite", "lp_backup"))
 
     def state(dirty=0, nowrite=0, backup=0, table=parts, files=None):
-        for n, v in (("lp_dirty", dirty), ("lp_nowrite", nowrite), ("lp_backup", backup)):
+        for n, v in (("lp_dirty", dirty), ("lp_nowrite", nowrite), ("lp_backup", backup), ("lp_needfile", 0)):
             w.put(w.syms[n], v)
         w.set_table(table)
         w.files, w.fail = dict(files or {}), set()
@@ -735,16 +769,17 @@ def file(w):
 
     wrong = []
     high = bytes(v | 0x80 if i % 5 == 0 else v for i, v in enumerate(parts))       # a byte past 127 reads as its low seven bits
-    for event in ("lp_st_loadall_post", "lp_st_loadmask_post"):
+    for event in ("lp_st_loadall_pre", "lp_st_loadmask_pre"):
         state(dirty=1, nowrite=1, backup=1, table=bytes(FILE_B), files={WORK: packed(high)})
-        w.run(event)
+        w.run(event, d1=0xffff)
         if w.table() != parts or flags() != (0, 0, 0) or any(c[0] == "store_refuse" for c in w.calls):
             wrong.append(f"{event}: flags {flags()}, table {'right' if w.table() == parts else 'wrong'}")
         state(dirty=1, table=parts)
-        w.run(event)
+        w.run(event, d1=0xffff)
         if w.table() != bytes(FILE_B) or flags() != (0, 0, 0) or any(c[0] == "store_refuse" for c in w.calls):
             wrong.append(f"{event} with no file: flags {flags()}")
-    check("a load reads the file back, each value 0..127; with no file every Part is at 0 and nothing is refused", not wrong, "; ".join(wrong))
+    check("a load of every bank reads the file back, each value 0..127, with nothing left to write; with no file every Part is at 0 "
+          "and nothing is refused", not wrong, "; ".join(wrong))
 
     wrong = []
     bad = {"another magic": packed(parts, magic=b"LFPX"), "another version": packed(parts, version=2),
@@ -752,7 +787,7 @@ def file(w):
            "a short payload": packed(parts)[:-1], "a short header": packed(parts)[:10]}
     for name, data in bad.items():
         state(table=parts, files={WORK: data})
-        w.run("lp_st_loadall_post")
+        w.run("lp_st_loadall_pre")
         refused = [c for c in w.calls if c[0] == "store_refuse"]
         w.put(w.syms["lp_dirty"], 1)
         w.run("lp_st_bankw_post")
@@ -802,6 +837,158 @@ def file(w):
           f"{flags()}")
 
 
+def battery(w):
+    rng = random.Random(21)
+    parts = bytes(rng.randrange(128) for _ in range(FILE_B))
+    other = bytes(rng.randrange(128) for _ in range(FILE_B))
+    bank_of = lambda table, bank: table[bank * BANK_B:(bank + 1) * BANK_B]                     # noqa: E731
+
+    def block(bank, data, magic=CS1_MAGIC, total=None):
+        """CS1's 400 bytes for that bank's copy; the header's fourth long is not the unit's."""
+        total = (bank + sum(struct.unpack(f">{BANK_B // 4}I", data))) & MASK if total is None else total
+        return magic + struct.pack(">2I", bank, total) + b"\xa5" * 4 + data
+
+    def holds(bank, table=parts):
+        return w.copy() == block(bank, bank_of(table, bank))
+
+    def flag(name):
+        return w.var(name)
+
+    def marks():
+        return w.get(BLOB + BANK_EDITED, 4), w.get(EDITED, 4)
+
+    def reset(table=parts, bank=3, dirty=0, files=None):
+        w.set_table(table)
+        w.uc.mem_write(CS1 & ~0xfff, b"\xa5" * 0x1000)
+        for n, v in (("lp_dirty", dirty), ("lp_nowrite", 0), ("lp_backup", 0), ("lp_needfile", 0), ("lp_cs1_busy", 0), ("lp_cs1_again", 0)):
+            w.put(w.syms[n], v)
+        w.put(CUR_BANK, bank), w.put(EDITED, 0, 4), w.put(BLOB + BANK_EDITED, 0, 4)
+        w.files, w.fail, w.on_write = dict(files or {}), set(), None
+
+    def masked():
+        return w.uc.reg_read(M.UC_M68K_REG_SR) & 0x0700
+
+    magic = (CS1, 4, int.from_bytes(CS1_MAGIC, "big"))
+    wrong = []
+    for d0 in (0, 5, 15, 0x35):
+        bank = d0 & 15
+        reset()
+        w.run("lp_st_tocs1", d0=d0)
+        page = bytes(w.uc.mem_read(CS1 & ~0xfff, 0x1000))
+        at = CS1 & 0xfff
+        if not holds(bank) or holds(bank ^ 1) or page[:at] + page[at + CS1_B:] != b"\xa5" * (0x1000 - CS1_B):
+            wrong.append(f"bank {d0:#x}: head {w.copy()[:16].hex()}, want {block(bank, bank_of(parts, bank))[:16].hex()}")
+        if w.writes[0] != (CS1, 4, 0) or w.writes[-1] != magic or w.writes.count(magic) != 1 or masked():
+            wrong.append(f"bank {d0:#x}: first write {w.writes[0]}, last {w.writes[-1]}, interrupt mask {masked() >> 8}")
+    check("stock's copy of a bank into CS1 (tocs1) copies that bank's four Parts to 0x100fbc30: no magic first, then the bank, the copy and "
+          "the sum, 'LPCS' last; nothing beside the 400 bytes is written and the interrupt mask is as it was",
+          not wrong, "; ".join(wrong[:2]))
+
+    reset()
+    w.put(w.syms["lp_cs1_busy"], 1)
+    w.run("lp_st_tocs1", d0=7)
+    check("a copy that finds one running writes nothing: it leaves its bank and asks the running one for another pass",
+          not w.writes and (flag("lp_cs1_again"), flag("lp_cs1_want")) == (1, 7) and not masked(),
+          f"{len(w.writes)} writes, again {flag('lp_cs1_again')}, want {flag('lp_cs1_want')}")
+
+    # another task comes in as the first pass ends (its sum is written): it turns a value of bank 9 and asks for bank 9
+    reset()
+    turned = bytearray(parts)
+    turned[9 * BANK_B + 40] ^= 0x15
+    came = []
+
+    def comes_in(addr):
+        if addr == CS1 + 8 and not came:
+            came.append(len(w.writes))
+            w.set_table(turned)
+            w.put(w.syms["lp_cs1_want"], 9), w.put(w.syms["lp_cs1_again"], 1)
+    w.on_write = comes_in
+    w.run("lp_st_tocs1", d0=3)
+    w.on_write = None
+    check("a copy asked for another pass makes it, for the bank asked last and with what the table then holds, and sets 'LPCS' once, last",
+          came and holds(9, turned) and not holds(3) and w.writes.count(magic) == 1 and w.writes[-1] == magic
+          and (flag("lp_cs1_busy"), flag("lp_cs1_again")) == (0, 0) and not masked(),
+          f"came in at write {came}, {len(w.writes)} writes, head {w.copy()[:12].hex()}, busy {flag('lp_cs1_busy')}, again {flag('lp_cs1_again')}")
+
+    # the power-up: the bank from CS1
+    high = bytes(v | 0x80 if i % 7 == 0 else v for i, v in enumerate(bank_of(parts, 6)))      # a byte past 127 reads as its low seven bits
+    reset(table=other)
+    w.uc.mem_write(CS1, block(6, high))
+    w.run("lp_st_fromcs1", d0=6)
+    want = other[:6 * BANK_B] + bank_of(parts, 6) + other[7 * BANK_B:]
+    check("the power-up's bank from CS1 (fromcs1): a whole copy of that bank replaces the table's, each value 0..127, no other bank moves, "
+          "and the file is due", w.table() == want and (flag("lp_dirty"), flag("lp_needfile")) == (1, 0),
+          f"to write {flag('lp_dirty')}, to read {flag('lp_needfile')}, table {'right' if w.table() == want else 'wrong'}")
+
+    wrong = []
+    data = bank_of(parts, 0)
+    flipped = bytes([data[0] ^ 1]) + data[1:]
+    total = sum(struct.unpack(f">{BANK_B // 4}I", data)) & MASK                              # bank 0's sum
+    bad = {"no magic": block(0, data, magic=b"\0\0\0\0"), "another bank's copy": block(1, data),
+           "another bank's number over this bank's sum": block(1, data, total=total), "a wrong sum": block(0, data, total=1),
+           "a byte that is not the sum's": block(0, flipped, total=total)}
+    for name, cs in bad.items():
+        reset(table=other, files={WORK: packed(parts)})
+        w.uc.mem_write(CS1, cs)
+        w.run("lp_st_fromcs1", d0=0)
+        after = (w.table() == other, flag("lp_dirty"), flag("lp_needfile"))
+        w.run("lp_st_loadmask_pre", d1=0xfffe)
+        if after != (True, 0, 1) or w.table() != parts or flag("lp_needfile"):
+            wrong.append(f"{name}: after fromcs1 {after}, after the load the table is {'the file' if w.table() == parts else 'not the file'}")
+    check(f"with {', '.join(bad)} in CS1 nothing is taken from it, and the load of the other banks that follows reads that bank from "
+          "lfophs.work too", not wrong, "; ".join(wrong))
+
+    # the power-up's load: every bank but the current one, which came from CS1
+    wrong = []
+    kept = bank_of(other, 0)
+    for name, files, rest, refused in (("the file", {WORK: packed(parts)}, parts[BANK_B:], 0), ("no file", {}, bytes(FILE_B - BANK_B), 0),
+                                       ("a file with a wrong CRC", {WORK: packed(parts, crc=1)}, bytes(FILE_B - BANK_B), 1)):
+        reset(table=other, files=files)
+        w.uc.mem_write(CS1, block(0, kept))
+        w.run("lp_st_fromcs1", d0=0)
+        for _twice in range(2):                         # stock makes that load twice
+            w.run("lp_st_loadmask_pre", d1=0xfffe)
+        got = (w.table() == kept + rest, flag("lp_dirty"), flag("lp_nowrite"), dict(w.files) == files)
+        if got != (True, 1, refused, True):
+            wrong.append(f"{name}: {got}")
+    check("a load of the other banks reads them from lfophs.work and leaves the bank that came from CS1, still due: with the file, with "
+          "none (the others at 0), and with one that is refused (the others at 0, the file kept)", not wrong, "; ".join(wrong))
+
+    # what changes the current bank's values puts them in CS1
+    track, bank, part = 2, 3, 1
+    at = (4 * bank + part) * PART_B + 3 * track
+    reset(bank=bank)
+    w.put(CUR_TRACK, track), w.put(CUR_PART, part), w.put(TRIGS_HELD, 0, 2), w.put(SCENE_HELD, 0, 4)
+    w.put(PAGE_SHOWN, 1, 4), w.put(MIDI_MODE, 0, 4), w.put(DIALOG, 0, 4), w.put(SETUP_RECORD + 8, 0, 4)
+    w.run("lp_page_close")
+    w.run("lp_page_open")
+    w.run("lp_page_enc", 0, 200)
+    turned = parts[:at] + b"\x7f" + parts[at + 1:]
+    moved = (w.table() == turned, holds(bank, turned), marks(), flag("lp_dirty"))
+    reset(table=turned, bank=bank)
+    w.run("lp_page_enc", 0, 1)
+    still = (w.table() == turned, len(w.writes), marks(), flag("lp_dirty"))
+    w.run("lp_page_close")
+    check("a turn that moves a value copies the current bank to CS1 and marks the bank edited, in RAM and in CS1, as a stock edit does; "
+          "a turn at the stop writes nothing", moved == (True, True, (1, 1), 1) and still == (True, 0, (0, 0), 0), f"moved {moved}, at the stop {still}")
+
+    reset(bank=bank)
+    w.run("lp_st_partclear", d0=2)
+    cleared = parts[:14 * PART_B] + bytes(PART_B) + parts[15 * PART_B:]
+    check("Part Clear does the same with the Part at 0", w.table() == cleared and holds(bank, cleared) and marks() == (1, 1), f"marks {marks()}")
+
+    reset(bank=bank, dirty=1)
+    w.run("lp_st_newproj")
+    new = holds(bank, bytes(FILE_B))
+    reset(table=other, bank=bank, files={STRD: packed(parts)})
+    w.run("lp_st_preload_post")
+    back = holds(bank, parts)
+    reset(table=other, bank=bank)
+    w.run("lp_st_preload_post")
+    check("a new project and a reload leave the current bank's copy in CS1 as the table then is: at 0, as stored, and at 0 with nothing stored",
+          new and back and holds(bank, bytes(FILE_B)), f"new {new}, reloaded {back}")
+
+
 def main():
     if not shutil.which("m68k-elf-as"):
         GATE.skip("verify_lfo_phase_smooth_unit", "no m68k-elf binutils (make setup-mac / make setup-linux)")
@@ -822,6 +1009,7 @@ def main():
     follow(whole)
     page(whole)
     file(whole)
+    battery(whole)
     print(f"verify_lfo_phase_smooth_unit: {len(GATE.fails)} failed of {GATE.checks} checks")
     return GATE.exit_code()
 

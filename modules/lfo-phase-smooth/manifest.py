@@ -9,13 +9,14 @@ unit's own tables; a byte of 0 runs stock's displaced instructions. unit.s
 has the ground.
 
 The page is a PAGES client (LFO again on the LFO page, in audio and in MIDI
-mode); the values are a STORE client's file, lfophs.work. page.c has both.
+mode); the values are a STORE client's file, lfophs.work, and the current
+bank's are in battery RAM as stock's bank is. page.c has all three.
 """
 
 import runpy
 from pathlib import Path
 
-from remix.schema import Category, Detour, Evidence, Gate, Kind, Level, Linked, Module
+from remix.schema import Category, Claims, Detour, Evidence, Gate, Kind, Level, Linked, Module
 
 
 def _inc(modules, _remix):
@@ -47,6 +48,8 @@ MODULE = Module(
                "MIDI LFO engine, the value DEP scales: a held value that follows the LFO's, as long as on an audio track", kind="jmp"),
     ),
     requires=("STORE", "PAGES"),
+    # page.c's CS1: 16 bytes of header and the current bank's four Parts, from the top of PLOCKS P2's range
+    claims=Claims(sram=((0x100FBC30, 0x190, "LFO PHASE SMOOTH: the current bank's PHS and SMT"),)),
     gates=(Gate("tools/verify/verify_lfo_phase_smooth_unit.py", remix_arg=False, venv=True),
            Gate("tools/verify/verify_lfo_phase_smooth.py", venv=True, stage="image", project=True),
            # the render: eight boots with the DSP cores; it runs itself only when the module is modified

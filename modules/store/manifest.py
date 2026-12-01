@@ -74,8 +74,9 @@ CLIENTS = (
     ("PATTERN MUTE", "pm", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post", "pstore_pre",
                             "pstore_post", "preload_post", "tocs1", "fromcs1")),
     # lfophs.work: every Part's PHS and SMT (modules/lfo-phase-smooth)
-    ("LFO PHASE SMOOTH", "lp", ("loadall_post", "loadmask_post", "newproj", "bankw_post",
-                              "pstore_pre", "pstore_post", "preload_post", "partclear")),
+    ("LFO PHASE SMOOTH", "lp", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post",
+                              "pstore_pre", "pstore_post", "preload_post", "tocs1", "fromcs1",
+                              "partclear")),
 )
 
 

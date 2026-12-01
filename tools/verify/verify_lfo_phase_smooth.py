@@ -65,7 +65,19 @@ the unit's table, its window and the engines' tables are read at the end.
      and lfophs.strd ('LFPS', 1, 6144, the CRC-32 of the table, the table
      with the turned values); with no save it has neither; the saved card
      boots with the values in the table and in the engine's.
- 12. refused, kept: a card whose lfophs.work has a wrong CRC. STORE lists
+ 12. The current bank in battery RAM (CS1). unsaved: the turns are in the
+     unit's 400 bytes there ('LPCS', the bank, the sum, the bank's four
+     Parts) and the bank is marked edited there; open (control): no turn, a
+     copy at 0, nothing marked. power: the unsaved card and that run's CS1
+     (`--cs1-in`), powered up with the firmware's own load (`--no-post`),
+     have the values; powerblank (control): the same with the unit's 400
+     bytes blank has none. flashed: the saved card and CS1 without the
+     copy read the current bank from lfophs.work with the others. bank:
+     turns, then bank B chosen with nothing saved: stock writes the bank
+     left, lfophs.work is on the card with the turns, and CS1 holds bank
+     B's Parts. powerbank: the same bank change made after the power cut
+     writes the values CS1 brought back.
+ 13. refused, kept: a card whose lfophs.work has a wrong CRC. STORE lists
      the file as client 12's, its prompt at the first encoder turn names
      LFO PHASE SMOOTH, every Part is at 0, and after SAVE PROJECT the
      file is as it was, with no lfophs.strd beside it.
@@ -77,7 +89,8 @@ here), and in run 3 the square each held value follows must swing.
 SKIPs without a project (OT_PROJECT / --project), without the port or the
 image, and for a remix without LFO PHASE SMOOTH. What it cannot see: the
 sound (verify_lfo_phase_smooth_audio), the bytes on MIDI OUT, a TRIG mode
-other than FREE, what the page's own pixels read, a Part reload or copy.
+other than FREE, what the page's own pixels read, a Part reload or copy,
+that CS1 holds with the power off on a unit (stock's own bank relies on it).
 """
 import argparse
 import os
@@ -142,7 +155,12 @@ PLAYS, APPLIED = 0x8000182a, 0x80001828     # each track's bank then each track'
 MPLAYS = 0x8000666e                         # the same of the MIDI tracks
 T1_PAGES, T1_PAGES_B = 0x80000510, 48       # track 1's page parameters, the LFO page's among them
 LFO, AMP, MIDI, PART, RIGHT, YES, NO, T3, SCENE_A, REC, TRIG1 = 0x24, 0x23, 0x35, 0x1d, 0x21, 0x31, 0x32, 0x12, 0x19, 0x29, 0x00
+BANK, TRIG2 = 0x2f, 0x01
 FILE_B, PART_B = 6144, 96                   # the table: 64 Parts of an audio and a MIDI engine's bytes
+BANK_B = 4 * PART_B
+SRAM, SRAM_B = 0x10000000, 0x100000         # CS1, the memory that holds with the power off: --cs1-in takes a dump of it
+CS1, CS1_B, EDITED = 0x100fbc30, 16 + BANK_B, 0x100f8598     # the unit's copy of the current bank there; stock's copy of the bank's edited flag
+CUR_BANK = 0x80000002
 TURNS = (32, 64, 127, 16, 40, 100)          # A-F on the page
 
 
@@ -189,6 +207,12 @@ def scripts():
         save += pp.tap(t2, key)
         t2 += 40 + gap
     out["saved"] = out["unsaved"] + save + pp.tap(t2, NO)
+    # BANK held and trig 2, then trig 1: bank B's first pattern, which makes stock write the bank left if it was edited
+    def bank_b(at):
+        return [(at, f"key {BANK:#x} down"), (at + 300, f"key {TRIG2:#x} down"), (at + 450, f"key {TRIG2:#x} up"),
+                (at + 700, f"key {BANK:#x} up"), *pp.tap(at + 1200, TRIG1), (at + 6500, "enc 6 0")]
+    out["bank"] = out["unsaved"] + bank_b(t + 1500)
+    out["powerbank"] = bank_b(2200)
     out["reboot"] = pp.tap(2200, NO)
     out["refused"] = [(2200, "enc 1 1"), (3000, "enc 6 0")]          # the first turn after the load: STORE's prompt
     out["kept"] = [(t - 1200 + at, x) for at, x in save] + pp.tap(t2, NO)
@@ -206,9 +230,10 @@ def panel(image, card, bad_card, sym, pointer):
              "mphase": (sym["lp_mphase"], ref.LFOS), "msmooth": (sym["lp_msmooth"], ref.LFOS), "mplays": (MPLAYS, 16),
              "tempo": (TEMPO_PLAYED, 4),
              "npend": (sym["store_npend"], 4), "pend": (sym["store_pend"], 32), "prompt": (sym["store_info_lines"], 4),
-             "dialog": (DIALOG, 4)}
+             "dialog": (DIALOG, 4), "cs1": (CS1, CS1_B), "edited": (EDITED, 4), "bank": (CUR_BANK, 1)}
 
-    def boot(name, lines, use=None, keep=False):
+    def boot(name, lines, use=None, keep=False, sram=None):
+        """`keep`: the card and CS1 as the run leaves them. `sram`: a power-up on that CS1, with the firmware's own load."""
         stock = name.startswith("stock")
         script = work / f"{name}.script"
         pp.page_script(script, sorted(lines), midi=False)
@@ -217,7 +242,10 @@ def panel(image, card, bad_card, sym, pointer):
                "--load-ms", "90000", "--mkii", "--live-script", script, "--mem-dump", ";".join(dumps),
                "--serial-out", work / name]                 # <name>.a: the panel's stream, the screen itself (TRAPS trap-page-plane)
         cmd += ["--watch-pc", hex(OPENER)] if stock else []
-        cmd += ["--card-out", work / f"{name}.img"] if keep else []
+        if keep:
+            cmd[cmd.index("--mem-dump") + 1] += f";{SRAM:#x},{SRAM_B:#x}={work / f'{name}.sram'}"
+            cmd += ["--card-out", work / f"{name}.img"]
+        cmd += ["--cs1-in", sram, "--no-post"] if sram else []
         with open(work / f"{name}.log", "w") as f:
             rc = subprocess.run(list(map(str, cmd)), cwd=ROOT, stdout=f, stderr=subprocess.STDOUT).returncode
         got = {what: (work / f"{name}.{what}").read_bytes() for what in reads if (work / f"{name}.{what}").is_file()}
@@ -226,13 +254,23 @@ def panel(image, card, bad_card, sym, pointer):
         got["screen"] = [[1 if v else 0 for v in row] for row in link.lcd_rows()]
         return name, {**got, "rc": rc, "log": (work / f"{name}.log").read_text(errors="replace") if stock else ""}
 
+    def without(name):
+        """That run's CS1 with the unit's copy blank, as an image without the copy leaves it."""
+        raw = bytearray((work / f"{name}.sram").read_bytes() if (work / f"{name}.sram").is_file() else SRAM_B)
+        raw[CS1 - SRAM:CS1 - SRAM + CS1_B] = bytes(CS1_B)
+        (work / f"{name}_blank.sram").write_bytes(raw)
+        return work / f"{name}_blank.sram"
+
     runs = scripts()
-    reboot = runs.pop("reboot")
+    idle, leave = runs.pop("reboot"), runs.pop("powerbank")
     with ThreadPoolExecutor(min(8, os.cpu_count() or 2)) as pool:
         out = dict(pool.map(lambda kv: boot(kv[0], kv[1], use=bad_card if kv[0] in ("refused", "kept") else None,
-                                            keep=kv[0] in ("saved", "unsaved", "kept")), runs.items()))
-    out.update([boot("reboot", reboot, use=work / "saved.img")])
-    for name in ("saved", "unsaved", "kept"):
+                                            keep=kv[0] in ("saved", "unsaved", "kept", "bank")), runs.items()))
+        later = (("reboot", "saved.img", None, idle), ("power", "unsaved.img", work / "unsaved.sram", idle),
+                 ("powerblank", "unsaved.img", without("unsaved"), idle), ("flashed", "saved.img", without("saved"), idle),
+                 ("powerbank", "unsaved.img", work / "unsaved.sram", leave))
+        out.update(pool.map(lambda j: boot(j[0], j[3], use=work / j[1], sram=j[2], keep=j[3] is leave), later))
+    for name in ("saved", "unsaved", "kept", "bank", "powerbank"):
         img = work / f"{name}.img"
         out[name]["files"] = {k.lower(): v for k, v in emu_card.extract_image(img.read_bytes()).items()} if img.is_file() else {}
     return out
@@ -322,6 +360,33 @@ def page_checks(r, sym, bad):
     stray = [k for k in r["unsaved"]["files"] if "lfophs" in k]
     check("with no save the card has neither", not stray and holds("unsaved", {0: 32, ref.LFOS + 1: 40}), f"{stray}; {told('unsaved')}")
     check("the saved card boots with the values in the table and in the engine's tables", holds("reboot", {0: 32, ref.LFOS + 1: 40}), told("reboot"))
+
+    # the current bank in battery RAM
+    def copy(name):                                     # -> (magic, bank, the sum holds, {offset in the bank: value})
+        c = r[name]["cs1"]
+        bank, total = struct.unpack_from(">2I", c, 4)
+        return (c[:4], bank, total == (bank + sum(struct.unpack(f">{BANK_B // 4}I", c[16:]))) & 0xffffffff, {i: b for i, b in enumerate(c[16:]) if b})
+
+    turned = {0: 32, ref.LFOS + 1: 40}
+    check("the turns are in CS1 as they are made: 'LPCS', the bank, its sum, the bank's four Parts with the turned values; and the bank is "
+          "marked edited there. Control: with no turn the copy is of a bank at 0 and nothing is marked",
+          copy("unsaved") == (b"LPCS", 0, True, turned) and long(r["unsaved"]["edited"]) == 1
+          and copy("open") == (b"LPCS", 0, True, {}) and long(r["open"]["edited"]) == 0,
+          f"turned: {copy('unsaved')}, edited {long(r['unsaved']['edited'])}; not turned: {copy('open')}, edited {long(r['open']['edited'])}")
+    check("power cut with nothing saved: the unsaved card and CS1 as that run left them, powered up with the firmware's own load, have the "
+          "values in the table and in the engine's tables", holds("power", turned), told("power"))
+    check("control: the same power-up with the unit's 400 bytes of CS1 blank has none", holds("powerblank", {}), told("powerblank"))
+    check("with no copy in CS1 (an image without one ran last) the power-up reads the current bank from lfophs.work with the others",
+          holds("flashed", turned), told("flashed"))
+    files = {k.rsplit("/", 1)[-1]: f for k, f in r["bank"]["files"].items() if "lfophs" in k}
+    check("a bank change with nothing saved: stock writes the bank left and lfophs.work goes with it, the turned values in it; CS1 then "
+          "holds the new bank's Parts",
+          r["bank"]["bank"] == b"\1" and files == {"lfophs.work": head + bytes(want)} and copy("bank") == (b"LPCS", 1, True, {}),
+          f"bank {r['bank']['bank'].hex()}, on the card { {k: len(f) for k, f in files.items()} }, CS1 {copy('bank')}")
+    files = {k.rsplit("/", 1)[-1]: f for k, f in r["powerbank"]["files"].items() if "lfophs" in k}
+    check("the same bank change made after the power cut, on the values CS1 brought back: lfophs.work is written with them",
+          r["powerbank"]["bank"] == b"\1" and files == {"lfophs.work": head + bytes(want)} and holds("powerbank", turned),
+          f"bank {r['powerbank']['bank'].hex()}, on the card { {k: len(f) for k, f in files.items()} }; {told('powerbank')}")
 
     v = r["refused"]
     listed = [(v["pend"][2 * i], v["pend"][2 * i + 1]) for i in range(min(long(v["npend"]), 16))]

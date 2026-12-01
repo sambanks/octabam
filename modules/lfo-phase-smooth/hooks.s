@@ -1,10 +1,11 @@
 | LFO PHASE SMOOTH: what page.c needs in assembly -- its page's input layer,
-| STORE's calls in the C convention, and the buffers.
+| STORE's calls in the C convention, the interrupt mask, and the buffers.
         .include "remix.inc"
         .text
         .globl  lp_layer, lp_parts, lp_fbuf, lp_path, lp_path2
         .globl  lp_file_path, lp_file_open, lp_file_read, lp_file_write, lp_file_close
         .globl  lp_file_crc, lp_file_refuse, lp_st_answer, lp_st_partclear
+        .globl  lp_st_loadmask_pre, lp_st_tocs1, lp_st_fromcs1, lp_irq_off, lp_irq_on
         .globl  lpm_page_shown, lpm_page_open, lpm_page_close, lpm_page_tick
 
 | PAGES takes one prefix a key: the LFO key in MIDI mode is `lpm`, the same
@@ -78,15 +79,43 @@ lp_file_refuse:
         moveq   #LP_CLIENT,%d0
         moveq   #0,%d1
         jmp     store_refuse
-lp_st_answer:                           | d0 = IGNORE / OVERWRITE / BACKUP
+
+| STORE's events that come with an argument, handed to page.c.
+lp_st_answer:                           | IGNORE / OVERWRITE / BACKUP
         move.l  %d0,-(%sp)
         jsr     lp_answer
         addq.l  #4,%sp
         rts
-lp_st_partclear:                        | d0 = the Part
+lp_st_partclear:                        | the Part
         move.l  %d0,-(%sp)
         jsr     lp_part_clear
         addq.l  #4,%sp
+        rts
+lp_st_loadmask_pre:                     | the banks stock is about to load
+        move.l  %d1,-(%sp)
+        jsr     lp_loadmask
+        addq.l  #4,%sp
+        rts
+lp_st_tocs1:                            | the bank stock copies into CS1
+        move.l  %d0,-(%sp)
+        jsr     lp_cs1
+        addq.l  #4,%sp
+        rts
+lp_st_fromcs1:                          | the bank the power-up took from CS1
+        move.l  %d0,-(%sp)
+        jsr     lp_cs1_restore
+        addq.l  #4,%sp
+        rts
+
+| The interrupt mask around the instructions of lp_cs1 that decide: lp_irq_off
+| raises it and returns the status register before, lp_irq_on(that) puts it back.
+lp_irq_off:
+        move.w  %sr,%d0
+        move.w  #0x2700,%sr
+        rts
+lp_irq_on:
+        move.l  4(%sp),%d0
+        move.w  %d0,%sr
         rts
 
 | The buffers, in the image (zero at boot, unlike .bss: TRAPS trap-dram-bss).

@@ -5,9 +5,10 @@
  * MIDI mode). A-C turn PHS of LFO 1-3, D-F their SMT, for the track and the
  * Part the pages edit. The values live in lp_parts, 96 bytes a Part (24 PHS
  * then 24 SMT for the audio tracks, the same for the MIDI tracks; 3 * track
- * + LFO) for the 64 Parts of the project, and in lfophs.work (STORE).
- * lp_page_tick, the display loop's, copies each track's three and three
- * from the Part the track plays into the engines' tables. */
+ * + LFO) for the 64 Parts of the project, in lfophs.work (STORE), and the
+ * current bank's four Parts in battery RAM as well. lp_page_tick, the
+ * display loop's, copies each track's three and three from the Part the
+ * track plays into the engines' tables. */
 #include <stdint.h>
 
 #define U8(a)  (*(volatile uint8_t *)(uintptr_t)(a))
@@ -45,6 +46,10 @@ enum {
     FONT      = 0x400ba876u,    /* the small UI font: labels */
     FONT5     = 0x400ba84eu,    /* the values */
     F_COPY    = 0x40016388u,    /* (dst, src, 0) -> < 0 error */
+    BANK_PTR  = 0x46c82456u,    /* -> the current bank in RAM; + BANK_EDITED, long 1: the next bank write writes it */
+    BANK_EDITED = 0x9b332u,
+    EDITED    = 0x100f8598u,    /* that long's copy in CS1: the power-up brings the mark back with the bank */
+    CS1       = 0x100fbc30u,    /* battery RAM, 400 bytes: the current bank's Parts (lp_cs1) */
 };
 /* The window lies over the LFO page's six knobs and nothing else: the left
  * of the screen (tempo, track, pattern) and the bar under it stay stock's.
@@ -52,7 +57,7 @@ enum {
  * all count y from the bottom row: PAGE_DY lifts the window from the
  * screen's middle to its top. */
 enum { PAGE_W = 60, PAGE_H = 57, PAGE_DX = 25, PAGE_DY = 4, PAGE_CLASS = 6, CELL_W = 20, CELL_H = 28 };
-enum { TRACKS = 8, LFOS = 24, KIND_B = 2 * LFOS, PART_B = 2 * KIND_B, PARTS = 64, FILE_B = PARTS * PART_B, TOP = 127 };
+enum { TRACKS = 8, LFOS = 24, KIND_B = 2 * LFOS, PART_B = 2 * KIND_B, BANK_B = 4 * PART_B, PARTS = 64, FILE_B = PARTS * PART_B, TOP = 127 };
 
 extern uint8_t lp_phase[LFOS], lp_smooth[LFOS];         /* unit.s: what the audio engine reads */
 extern uint8_t lp_mphase[LFOS], lp_msmooth[LFOS];       /* and the MIDI engine */
@@ -67,6 +72,7 @@ DATA uint8_t  lp_pushed;
 DATA uint8_t  lp_win_t, lp_win_c;       /* the track and the Part (bank * 4 + Part) the page shows */
 DATA uint8_t  lp_win_m;                 /* 1: the MIDI tracks' page */
 DATA uint8_t  lp_dirty, lp_nowrite, lp_backup;
+DATA uint8_t  lp_needfile;              /* bank + 1: battery RAM had no copy of it, the next load reads it */
 char lp_text[8];
 
 /* The Part the pages edit. */
@@ -116,6 +122,81 @@ static void follow(void) {
                 }
             }
         }
+}
+
+/* ---- the current bank in battery RAM ----
+ * Stock keeps the current bank in CS1, the memory that holds with the power
+ * off: a bank change copies the new bank there, an edit writes through, and
+ * the power-up puts the bank back and reads only the other banks from the
+ * card. The bank's four Parts of lp_parts go the same way, at CS1: 'LPCS'
+ * (written last: a copy cut short has none), the bank, the sum of the bank
+ * and of the copy's longs, a long unused; then the copy.
+ *
+ * The UI task (a turn, a bank change) can come in at any instruction of the
+ * engine task's copy (a load). A copy that finds one running leaves its bank
+ * in lp_cs1_want and asks for another pass; the running one's last pass is
+ * the copy that stands. The interrupt mask covers the instructions that
+ * decide, never the copy. */
+uint32_t lp_irq_off(void);              /* hooks.s: the interrupts masked -> the status register before */
+void     lp_irq_on(uint32_t sr);
+enum { CS1_MAGIC = 0x4c504353u, CS1_DATA = CS1 + 16 };
+DATA volatile uint8_t lp_cs1_busy, lp_cs1_again, lp_cs1_want;
+
+void lp_cs1(unsigned bank) {
+    uint32_t sr = lp_irq_off();
+    lp_cs1_want = (uint8_t)(bank & 15u);
+    if (lp_cs1_busy) {
+        lp_cs1_again = 1;
+        lp_irq_on(sr);
+        return;
+    }
+    lp_cs1_busy = 1;
+    do {
+        lp_cs1_again = 0;
+        lp_irq_on(sr);
+        bank = lp_cs1_want;
+        const uint8_t *v = lp_parts + bank * BANK_B;
+        uint32_t sum = bank;
+        U32(CS1) = 0;
+        U32(CS1 + 4) = bank;
+        for (unsigned i = 0; i < BANK_B; i += 4) {
+            uint32_t four = U32(v + i);
+            U32(CS1_DATA + i) = four;
+            sum += four;
+        }
+        U32(CS1 + 8) = sum;
+        sr = lp_irq_off();
+    } while (lp_cs1_again);
+    U32(CS1) = CS1_MAGIC;
+    lp_cs1_busy = 0;
+    lp_irq_on(sr);
+}
+
+/* The power-up's bank from CS1 (STORE's fromcs1): a whole copy of that bank
+ * replaces the table's, and the file is due: the copy may hold turns it
+ * lacks. With no such copy the load that follows reads the bank from
+ * lfophs.work with the others. */
+void lp_cs1_restore(unsigned bank) {
+    bank &= 15u;
+    uint32_t sum = bank;
+    for (unsigned i = 0; i < BANK_B; i += 4) sum += U32(CS1_DATA + i);
+    if (U32(CS1) != CS1_MAGIC || U32(CS1 + 4) != bank || U32(CS1 + 8) != sum) {
+        lp_needfile = (uint8_t)(bank + 1);
+        return;
+    }
+    uint8_t *v = lp_parts + bank * BANK_B;
+    for (unsigned i = 0; i < BANK_B; i++) v[i] = U8(CS1_DATA + i) & TOP;
+    lp_dirty = 1;
+}
+
+/* A value of the current bank moved: the file is due, the copy in CS1
+ * follows, and the bank is marked as stock's editors mark it, so a bank
+ * change writes the bank left and lfophs.work with it. */
+static void edited(void) {
+    lp_dirty = 1;
+    lp_cs1(U8(CUR_BANK));
+    U32(U32(BANK_PTR) + BANK_EDITED) = 1;
+    U32(EDITED) = 1;
 }
 
 /* ---- the page ---- */
@@ -221,7 +302,7 @@ void lp_page_enc(unsigned index, int delta) {
     n = n < 0 ? 0 : n > TOP ? TOP : n;
     if (n != *v) {
         *v = (uint8_t)n;
-        lp_dirty = 1;
+        edited();
     }
     page_draw();
 }
@@ -229,7 +310,9 @@ void lp_page_enc(unsigned index, int delta) {
 /* ---- lfophs.work, through STORE (docs/specs/STORE.md) ----
  * 'LFPS', version 1, payload length FILE_B, CRC-32; then lp_parts. Written
  * at the bank writer and before the project store when a value changed;
- * lfophs.strd is its copy at the project store, copied back at a reload. */
+ * lfophs.strd is its copy at the project store, copied back at a reload.
+ * Read before stock loads its banks: stock's copy of the current bank into
+ * CS1, made in that load, then finds the table read. */
 
 enum { MAGIC = 0x4c465053u, VERSION = 1u };
 static const char WORK[] = "%s/lfophs.work", STRD[] = "%s/lfophs.strd", BAK[] = "%s/lfophs.bak";
@@ -248,12 +331,19 @@ static int32_t file_copy(const char *to, const char *from) {
     return (int32_t)FN(F_COPY, const char *, const char *, uint32_t)(lp_path, lp_path2, 0);
 }
 
-/* Every Part without a phase offset or a smoothing: stock's LFOs. */
+/* The banks of `mask` without a phase offset or a smoothing: stock's LFOs. */
+static void wipe(unsigned mask) {
+    for (unsigned i = 0; i < FILE_B; i++)
+        if (mask >> i / BANK_B & 1) lp_parts[i] = 0;
+}
+
+/* A project with nothing read and nothing to write. */
 static void fresh(void) {
-    for (unsigned i = 0; i < FILE_B; i++) lp_parts[i] = 0;
+    wipe(0xffff);
     lp_nowrite = 0;
     lp_backup = 0;
     lp_dirty = 0;
+    lp_needfile = 0;
 }
 
 /* The file is a copy taken at once: the page may turn a value while the
@@ -276,9 +366,17 @@ static void save(void) {
     if (!ok) lp_dirty = 1;
 }
 
-static void load(void) {
+/* The banks of `mask` from the file, as stock reads its own: every bank at a
+ * project load, the others at power-up, when the current one came from CS1
+ * (and that one too when CS1 had no copy of it). */
+static void load(unsigned mask) {
     uint32_t head[4];
-    fresh();
+    if (lp_needfile) {
+        mask |= 1u << (lp_needfile - 1);
+        lp_needfile = 0;
+    }
+    if ((mask & 0xffffu) == 0xffffu) fresh();
+    else wipe(mask);
     lp_file_path(WORK, lp_path);
     if (lp_file_open(lp_path, "r") < 0) return;
     unsigned good = lp_file_read(head, sizeof head) == 1 && head[0] == MAGIC && head[1] == VERSION
@@ -289,12 +387,16 @@ static void load(void) {
         lp_file_refuse();
         return;
     }
-    for (unsigned i = 0; i < FILE_B; i++) lp_parts[i] = lp_fbuf[i] & TOP;
+    for (unsigned i = 0; i < FILE_B; i++)
+        if (mask >> i / BANK_B & 1) lp_parts[i] = lp_fbuf[i] & TOP;
 }
 
-void lp_st_loadall_post(void)  { load(); }
-void lp_st_loadmask_post(void) { load(); }
-void lp_st_newproj(void)       { fresh(); }
+void lp_st_loadall_pre(void)   { load(0xffff); }
+void lp_loadmask(unsigned mask) { load(mask); }         /* hooks.s hands loadmask_pre's banks over */
+void lp_st_newproj(void) {
+    fresh();
+    lp_cs1(U8(CUR_BANK));
+}
 void lp_st_bankw_post(void)    { save(); }
 void lp_st_pstore_pre(void)    { save(); }
 void lp_st_pstore_post(void) {
@@ -302,15 +404,18 @@ void lp_st_pstore_post(void) {
 }
 /* A reload with nothing stored: no offsets, and lfophs.work written so at the next save. */
 void lp_st_preload_post(void) {
-    if (file_copy(WORK, STRD) >= 0) { load(); return; }
-    fresh();
-    lp_dirty = 1;
+    if (file_copy(WORK, STRD) >= 0) load(0xffff);
+    else {
+        fresh();
+        lp_dirty = 1;
+    }
+    lp_cs1(U8(CUR_BANK));
 }
 /* Part Clear (hooks.s hands the Part over): the current bank's Part as a new one. */
 void lp_part_clear(unsigned part) {
     uint8_t *v = lp_parts + ((U8(CUR_BANK) & 15u) * 4u + (part & 3u)) * PART_B;
     for (unsigned i = 0; i < PART_B; i++) v[i] = 0;
-    lp_dirty = 1;
+    edited();
     page_draw();
 }
 /* STORE's prompt for a file it refused: 0 keep it, 1 replace it, 2 back it up first. */
