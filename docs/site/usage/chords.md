@@ -16,7 +16,7 @@ Hold a **trig key** to select its slot and audition the chord. Hold **FUNC** to 
 
 ## Playing the chords
 
-Hold the track key and select **CHORDS** in the trig-mode list (FUNC + DOWN). The trig keys then trigger the chord slots, lighting green when populated and yellow while held. The arpeggiator plays the notes of the triggered chord, and the box on the main screen displays the last chord played, its bass note, and how it was built.
+Hold the track key and select **CHORDS** in the trig-mode list (FUNC + DOWN). CHORDS stays selected after a power cycle; the other trig modes come back in TRACKS, as on the stock OS. The trig keys then trigger the chord slots, lighting green when populated and yellow while held. The arpeggiator plays the notes of the triggered chord, and the box on the main screen displays the last chord played, its bass note, and how it was built.
 
 To record chords into a pattern, record live (press REC + PLAY and play the trig keys), or hold trigs in GRID RECORDING and press **UP** to select a chord from the list (use UP and DOWN to audition each slot, then press **YES**). When SCALES is active, sequenced chord steps play as written regardless of the KEY setting.
 
