@@ -56,7 +56,7 @@ def case(label, mute, fx1=0, fx2=0, d5=0, solo=0, want=0):
     assert [u.reg_read(r) for r in regs] == [0x12340000 + i for i in range(5)], label + " regs"
     print("PASS", label)
 
-_VOID_ID = 0x1f
+_VOID_ID = 0x0f
 
 case("OTFX T5 muted, FX1 VOID", 0x10, fx1=_VOID_ID, want=0x1000)
 case("OTFX T5 muted, FX2 VOID", 0x10, fx2=_VOID_ID, want=0x1000)

@@ -1,6 +1,6 @@
 # `void` — VOID
 
-Uses FX2 id **0x1f** (its own row; **COMB FILTER** may stay on the menu when the
+Uses FX2 id **0x0f** (its own row; **COMB FILTER** may stay on the menu when the
 remix lists it). Code sits in harvested **PLATE REV** and **SPRING REV** words.
 Parts saved with VOID on images that coupled VOID to COMB id `0x13` need VOID
 re-selected or stamp defaults after an upgrade.
@@ -53,7 +53,7 @@ lanes, and OTFX mute on a VOID track all behaved as intended.
 ## Storage and stock firmware
 
 The page descriptor is cloned from **DARK REV** (`donor_desc=0x400d58b8`).
-VOID uses FX2 id **0x1f**, not COMB's `0x13`. The page descriptor is still
+VOID uses FX2 id **0x0f**, not COMB's `0x13`. The page descriptor is still
 cloned from **DARK REV**; Part bytes saved under the old VOID/COMB coupling
 need VOID re-selected after upgrade.
 

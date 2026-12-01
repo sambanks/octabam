@@ -47,7 +47,7 @@ COLOR = tuple(_onepole(30.0 * (16000.0 / 30.0) ** (k / 127.0)) for k in range(12
 ATTACK = tuple(0x7fffff if k == 0 else _q(1.0 - _m.exp(-1.0 / (_FS * .0001 * 1000.0 ** (k / 127.0)))) for k in range(129))
 RELEASE = tuple(0x7fffff if k == 0 else _q(1.0 - _m.exp(-1.0 / (_FS * .001 * 1000.0 ** (k / 127.0)))) for k in range(129))
 
-FX2_ID = 0x1f
+FX2_ID = 0x0f
 
 
 def id_inc(modules, remix):
@@ -73,7 +73,8 @@ MODULE = Module(
     doc="Noise texture: blends the track with noise shaped by an LFO or another track's level, with drive, feedback and stereo width.",
     requires=("KEYBUS",),
     menu=MenuEntry(
-        # 0x1f: own FX2 row (LO-FI stock slot pattern). COMB FILTER may stay on the menu.
+        # 0x0f: non-stock pool slot (SPECTRUM is the only other claimant). Not 0x1f
+        # (LOFI2). COMB FILTER may stay on the menu.
         fx2_id=FX2_ID,
         donor_desc=0x400d58b8,  # DARK REV page layout (12 knobs)
         abbr=b"VOID",
