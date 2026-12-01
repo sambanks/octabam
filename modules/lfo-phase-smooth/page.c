@@ -5,8 +5,9 @@
  * MIDI mode). A-C turn PHS of LFO 1-3, D-F their SMT, for the track and the
  * Part the pages edit. The values live in lp_parts, 96 bytes a Part (24 PHS
  * then 24 SMT for the audio tracks, the same for the MIDI tracks; 3 * track
- * + LFO) for the 64 Parts of the project, in lfophs.work (STORE), and the
- * current bank's four Parts in battery RAM as well. lp_page_tick, the
+ * + LFO), 768 bytes a bank: its four Parts, then the copy PART SAVE made of
+ * each, which PART RELOAD puts back. The table is lfophs.work (STORE), and
+ * the current bank's 768 bytes are in battery RAM as well. lp_page_tick, the
  * display loop's, copies each track's three and three from the Part the
  * track plays into the engines' tables. */
 #include <stdint.h>
@@ -48,8 +49,10 @@ enum {
     F_COPY    = 0x40016388u,    /* (dst, src, 0) -> < 0 error */
     BANK_PTR  = 0x46c82456u,    /* -> the current bank in RAM; + BANK_EDITED, long 1: the next bank write writes it */
     BANK_EDITED = 0x9b332u,
-    EDITED    = 0x100f8598u,    /* that long's copy in CS1: the power-up brings the mark back with the bank */
-    CS1       = 0x100fbc30u,    /* battery RAM, 400 bytes: the current bank's Parts (lp_cs1) */
+    UNSAVED   = 0x95048u,       /* + this, a byte: bit p set, Part p was edited since its PART SAVE */
+    EDITED    = 0x100f8598u,    /* BANK_EDITED's copy in CS1: the power-up brings the mark back with the bank */
+    UNSAVED_CS1 = 0x100b145eu,  /* UNSAVED's */
+    CS1       = 0x100fbab0u,    /* battery RAM, 784 bytes: the current bank's Parts and saved copies (lp_cs1) */
 };
 /* The window lies over the LFO page's six knobs and nothing else: the left
  * of the screen (tempo, track, pattern) and the bar under it stay stock's.
@@ -57,13 +60,13 @@ enum {
  * all count y from the bottom row: PAGE_DY lifts the window from the
  * screen's middle to its top. */
 enum { PAGE_W = 60, PAGE_H = 57, PAGE_DX = 25, PAGE_DY = 4, PAGE_CLASS = 6, CELL_W = 20, CELL_H = 28 };
-enum { TRACKS = 8, LFOS = 24, KIND_B = 2 * LFOS, PART_B = 2 * KIND_B, BANK_B = 4 * PART_B, PARTS = 64, FILE_B = PARTS * PART_B, TOP = 127 };
+enum { TRACKS = 8, LFOS = 24, KIND_B = 2 * LFOS, PART_B = 2 * KIND_B, SAVED_B = 4 * PART_B, BANK_B = 2 * SAVED_B, FILE_B = 16 * BANK_B, TOP = 127 };
 
 extern uint8_t lp_phase[LFOS], lp_smooth[LFOS];         /* unit.s: what the audio engine reads */
 extern uint8_t lp_mphase[LFOS], lp_msmooth[LFOS];       /* and the MIDI engine */
 extern int32_t lp_held[LFOS];                           /* unit.s: the audio smoothings' held values */
 extern uint8_t lp_parts[FILE_B], lp_fbuf[FILE_B];       /* hooks.s, in the image: zero at boot */
-_Static_assert(FILE_B == 6144, "hooks.s reserves 6144 bytes for lp_parts and for lp_fbuf");
+_Static_assert(FILE_B == 12288, "hooks.s reserves 12288 bytes for lp_parts and for lp_fbuf");
 extern char    lp_path[260], lp_path2[260];
 extern const uint8_t lp_layer[];
 
@@ -78,6 +81,11 @@ char lp_text[8];
 /* The Part the pages edit. */
 static unsigned ui_context(void) {
     return (U8(CUR_BANK) & 15u) * 4u + (U8(CUR_PART) & 3u);
+}
+
+/* A Part's 96 bytes; its saved copy is SAVED_B on. */
+static uint8_t *part_of(unsigned bank, unsigned part) {
+    return lp_parts + (bank & 15u) * BANK_B + (part & 3u) * PART_B;
 }
 
 /* ---- the engines' tables ---- */
@@ -107,7 +115,7 @@ static void follow(void) {
             unsigned b = U8(plays + t), p = U8(plays + 8 + t);
             if (b > 15 || p > 3) { b = U8(APPLIED); p = U8(APPLIED + 1); }
             if (b > 15 || p > 3) continue;
-            const uint8_t *v = lp_parts + (b * 4 + p) * PART_B + m * KIND_B + 3 * t;
+            const uint8_t *v = part_of(b, p) + m * KIND_B + 3 * t;
             for (unsigned i = 3 * t; i < 3 * t + 3; i++, v++) {
                 unsigned smt = v[LFOS];
                 if (m) {
@@ -128,7 +136,7 @@ static void follow(void) {
  * Stock keeps the current bank in CS1, the memory that holds with the power
  * off: a bank change copies the new bank there, an edit writes through, and
  * the power-up puts the bank back and reads only the other banks from the
- * card. The bank's four Parts of lp_parts go the same way, at CS1: 'LPCS'
+ * card. The bank's 768 bytes of lp_parts go the same way, at CS1: 'LPCS'
  * (written last: a copy cut short has none), the bank, the sum of the bank
  * and of the copy's longs, a long unused; then the copy.
  *
@@ -199,6 +207,19 @@ static void edited(void) {
     U32(EDITED) = 1;
 }
 
+/* A turn is an edit of its Part, marked as stock marks one: FUNC + CUE
+ * reloads only a Part with the mark. */
+static void turned(unsigned part) {
+    edited();
+    U8(U32(BANK_PTR) + UNSAVED) |= (uint8_t)(1u << (part & 3u));
+    U8(UNSAVED_CS1) |= (uint8_t)(1u << (part & 3u));
+}
+
+/* The bytes the page shows and turns. */
+static uint8_t *shown(void) {
+    return part_of(lp_win_c >> 2, lp_win_c) + lp_win_m * KIND_B + 3 * lp_win_t;
+}
+
 /* ---- the page ---- */
 
 static void text(uint32_t font, uint32_t s, int cx, int y, const char *t) {
@@ -221,7 +242,7 @@ static char *put_u(char *p, unsigned v) {
 static void page_draw(void) {
     if (!lp_win) return;
     uint32_t s = lp_win + 36;
-    const uint8_t *v = lp_parts + lp_win_c * PART_B + lp_win_m * KIND_B + 3 * lp_win_t;
+    const uint8_t *v = shown();
     FN(CLEAR, uint32_t)(s);
     fill(s, 0, 0, PAGE_W - 1, PAGE_H - 1, 0);
     /* two rows of three where the LFO page has SPD over DEP: PHS 1-3 over
@@ -297,12 +318,12 @@ void lp_page_tick(void) {
 void lp_page_enc(unsigned index, int delta) {
     if (!lp_win) { lp_win_closed(); return; }
     if (index > 5) return;
-    uint8_t *v = lp_parts + lp_win_c * PART_B + lp_win_m * KIND_B + 3 * lp_win_t + (index < 3 ? index : LFOS + index - 3);
+    uint8_t *v = shown() + (index < 3 ? index : LFOS + index - 3);
     int n = *v + delta;
     n = n < 0 ? 0 : n > TOP ? TOP : n;
     if (n != *v) {
         *v = (uint8_t)n;
-        edited();
+        turned(lp_win_c);
     }
     page_draw();
 }
@@ -411,10 +432,23 @@ void lp_st_preload_post(void) {
     }
     lp_cs1(U8(CUR_BANK));
 }
-/* Part Clear (hooks.s hands the Part over): the current bank's Part as a new one. */
+/* Stock's Part Clear, Save and Reload of a Part of the current bank (hooks.s
+ * hands the Part over): the Part and its saved copy as a new Part's, the
+ * Part to its saved copy, the saved copy back. Stock marks the Part itself. */
 void lp_part_clear(unsigned part) {
-    uint8_t *v = lp_parts + ((U8(CUR_BANK) & 15u) * 4u + (part & 3u)) * PART_B;
-    for (unsigned i = 0; i < PART_B; i++) v[i] = 0;
+    uint8_t *v = part_of(U8(CUR_BANK), part);
+    for (unsigned i = 0; i < PART_B; i++) v[i] = v[SAVED_B + i] = 0;
+    edited();
+    page_draw();
+}
+void lp_part_saved(unsigned part) {
+    uint8_t *v = part_of(U8(CUR_BANK), part);
+    for (unsigned i = 0; i < PART_B; i++) v[SAVED_B + i] = v[i];
+    edited();
+}
+void lp_part_reloaded(unsigned part) {
+    uint8_t *v = part_of(U8(CUR_BANK), part);
+    for (unsigned i = 0; i < PART_B; i++) v[i] = v[SAVED_B + i];
     edited();
     page_draw();
 }

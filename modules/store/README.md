@@ -1,7 +1,8 @@
 # STORE
 
 Platform module. Holds the stock sites where a project's side files are
-written, read, copied and cleared, and where a Part is saved or cleared. The
+written, read, copied and cleared, and where a Part is saved, cleared or
+reloaded. The
 ledger allows one detour on a site; KITS and PLOCKS P2 each hooked some of
 these sites, so the sites are held once here and each module is a client that
 STORE calls at the event.

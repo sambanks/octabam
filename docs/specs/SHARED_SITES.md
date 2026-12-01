@@ -6,7 +6,7 @@ tree let modules share a site. Choose by what the modules need:
 
 | the need | use | a module declares | where |
 |---|---|---|---|
-| save, load, copy, CS1, Part save/clear: persistence events, and native Part access (edited / playing Part reads and writes) | **STORE** | `requires=("STORE",)`, an entry in STORE's `CLIENTS`, handlers named `<prefix>_st_<event>` | [STORE](../../modules/store/README.md) |
+| save, load, copy, CS1, Part save/clear/reload: persistence events, and native Part access (edited / playing Part reads and writes) | **STORE** | `requires=("STORE",)`, an entry in STORE's `CLIENTS`, handlers named `<prefix>_st_<event>` | [STORE](../../modules/store/README.md) |
 | transport, accepted MIDI, the held-step editor, native copy | **EVENTS** | `requires=("EVENTS",)`, an entry per family in EVENTS's `CLIENTS` | [EVENTS](../../modules/events/README.md) |
 | a site that two named in-tree or submodule modules already hook, each proven alone | **HOOKS** | nothing: the registry appends HOOKS when a remix carries two participants of one bridge | [HOOKS](../../modules/hooks/README.md) |
 | two modules share a site that no platform module owns | `schema.Override` in a bridge module of its own | `overrides=(Override(site, "<KEY>"),)`, `requires` both | `docs/contributing/MODULES.md`, "Claims" |

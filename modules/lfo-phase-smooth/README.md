@@ -23,9 +23,11 @@ press is LFO SETUP as before. In MIDI mode the same press gives the MIDI
 track's page.
 
 The values belong to the Part, as the LFO page's do: each Part of each bank
-has its own for every audio and MIDI track. They are saved with the project
-in `lfophs.work`, and `lfophs.strd` at SAVE PROJECT. A value turned and not
-yet saved is kept over a power cut, as stock keeps an unsaved edit.
+has its own for every audio and MIDI track. PART SAVE keeps them with the
+rest of the Part, and RELOAD (FUNC + CUE, or the Part menu) brings them
+back. They are saved with the project in `lfophs.work`, and `lfophs.strd`
+at SAVE PROJECT. A value turned and not yet saved is kept over a power cut,
+as stock keeps an unsaved edit.
 
 ## How it works
 
@@ -60,30 +62,38 @@ It closes when the screen leaves the LFO page, when the mode changes, and
 under a dialog or a SETUP window.
 
 **The values** live in one table, 96 bytes a Part (24 PHS then 24 SMT for
-the audio tracks, the same again for the MIDI tracks; 3 × track + LFO) for
-the 64 Parts of the project. The display loop's tick copies each track's
-six bytes from the Part the track plays into its engine's tables, so a Part
-change is heard within a screen refresh. `lfophs.work` is the table behind
-a header (`LFPS`, version 1, length, CRC-32), written through
-[STORE](../store/README.md) when a value has moved. A file that does not
-read is listed by STORE's prompt and never written over.
+the audio tracks, the same again for the MIDI tracks; 3 × track + LFO) and
+768 bytes a bank: its four Parts, then a saved copy of each. The display
+loop's tick copies each track's six bytes from the Part the track plays
+into its engine's tables, so a Part change is heard within a screen
+refresh. `lfophs.work` is the table behind a header (`LFPS`, version 1,
+length, CRC-32), written through [STORE](../store/README.md) when a value
+has moved. A file that does not read is listed by STORE's prompt and never
+written over.
+
+**PART SAVE and RELOAD.** Stock keeps a saved copy of every Part beside the
+one played. STORE calls the unit at the tail of stock's Part Save and of
+its Part Reload: the first copies the Part's 96 bytes to their saved copy,
+the second copies them back. A turn marks its Part as edited since its
+save, as a stock edit does; FUNC + CUE reloads only a Part with that mark.
+Part Clear puts the Part and its saved copy at 0.
 
 **Over a power cut.** Stock keeps the current bank in battery-backed memory
 (CS1) and writes a bank to the card when it is left. The values go the same
-way. The current bank's four Parts are copied to 400 bytes of CS1
-(`0x100fbc30`: `LPCS`, the bank, a sum, then the copy) at every turn and
-whenever stock copies a bank there. A turn also marks the bank edited as a
-stock edit does, so a bank change writes `lfophs.work` with the bank left.
-At power-up the current bank is taken from CS1 and the others from the
-file; with no copy in CS1 the file gives all of them. The 400 bytes come
-from the top of [PLOCKS P2](../plocks-p2/README.md)'s range: its own copy
-holds 134 locks fewer.
+way. The current bank's 768 bytes are copied to 784 bytes of CS1
+(`0x100fbab0`: `LPCS`, the bank, a sum, then the copy) at every turn, PART
+SAVE and RELOAD, and whenever stock copies a bank there. A turn also marks
+the bank edited as a stock edit does, so a bank change writes `lfophs.work`
+with the bank left. At power-up the current bank is taken from CS1 and the
+others from the file; with no copy in CS1 the file gives all of them. The
+784 bytes come from the top of [PLOCKS P2](../plocks-p2/README.md)'s range:
+its own copy holds 262 locks fewer.
 
 `unit.s` is the engines' side, `page.c` the page and the file, `hooks.s`
 the page's input layer and STORE's calls; `generate.py` builds
 `lfo_phase_smooth_unit.s` from the three.
 
-The unit takes 21,404 bytes of DRAM: 16,928 are the table, the copy the
+The unit takes 34,060 bytes of DRAM: 29,216 are the table, the copy the
 file is written from, two paths and STORE's file context.
 
 ## Limits
@@ -91,8 +101,9 @@ file is written from, two paths and STORE's file context.
 - **No locks.** PHS and SMT take no step lock and no scene lock. While a
   scene is held, or a trig in GRID RECORDING, the page closes and the turn
   is the LFO page's own lock.
-- **Part operations.** PART RELOAD, a Part copy and a bank copy leave PHS
-  and SMT as they were. Part Clear puts the Part's at 0.
+- **Copies.** A Part copy and a bank copy leave PHS and SMT as they were.
+- **KITS.** A Kit does not carry PHS and SMT: they belong to the Part slot
+  the Kit is played from.
 - **Without the module.** A project opened on an image without it plays
   with no offset and no smoothing; `lfophs.work` stays on the card
   untouched.

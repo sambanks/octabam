@@ -65,19 +65,22 @@ in a dictionary. The stock variables it reads are memory the gate sets.
      SETUP window, and while a trig (GRID RECORDING) or a scene is held.
      Closed, an encoder changes nothing.
  10. lfophs.work: written only when a value moved, as 'LFPS', version 1,
-     6144, the CRC-32 of a copy of the table, then the copy; read back
-     before a load of every bank; a missing file is every Part at 0. A file with another magic,
-     version or length, a wrong CRC or a short payload is refused to STORE
+     12288, the CRC-32 of a copy of the table, then the copy (768 bytes a
+     bank: its four Parts, then the copy PART SAVE made of each); read back
+     before a load of every bank; a missing file is every Part at 0. A file
+     with another magic, version or length (a table with no saved copies
+     among them), a wrong CRC or a short payload is refused to STORE
      as client 12, read as nothing and never written over, until STORE's
      prompt answers: replace it, or back it up first. A failed write stays
      to be written. The project store copies it to lfophs.strd and a reload
      copies it back, or starts every Part at 0. Part Clear clears that Part
-     of the current bank.
+     of the current bank and its saved copy.
  11. The entries PAGES calls keep d2-d7 and a2-a6.
  12. The current bank in battery RAM (CS1, played by a page of memory whose
      writes are recorded in order). STORE's tocs1 copies that bank's four
-     Parts to 0x100fbc30: no magic first, then the bank, the copy and its
-     sum, 'LPCS' last, and nothing beside those 400 bytes; the interrupt
+     Parts and their saved copies to 0x100fbab0: no magic first, then the
+     bank, the copy and its sum, 'LPCS' last, and nothing beside those 784
+     bytes; the interrupt
      mask is left as found. A copy that finds one running writes nothing
      and asks it for another pass; a copy asked so (another task played at
      the write of the sum) makes that pass for the bank asked last and
@@ -87,8 +90,22 @@ in a dictionary. The stock variables it reads are memory the gate sets.
      reads that bank from the file with the others. A load of some banks
      reads those and leaves the rest. A turn that moves a value, and Part
      Clear, copy the current bank and mark the bank edited, in RAM and in
-     CS1, as a stock edit does; a new project and a reload leave the copy as
-     the table then is.
+     CS1, as a stock edit does; a turn also marks its Part not saved, in
+     both, and leaves the other Parts' marks. A new project and a reload
+     leave the copy as the table then is.
+ 13. PART SAVE and RELOAD (STORE's partsaved and partreloaded): the first
+     copies that Part of the current bank over its saved copy, the second
+     the saved copy back over the Part, and neither moves another byte; the
+     file is due, CS1 has the bank with it, the bank is marked edited, and
+     the page open on the Part shows what came back. lp_page_tick plays a
+     Part's values, never its saved copy's.
+ 14. STORE's partreloaded on its own: modules/store/store.s assembled with
+     the tables of a remix of STORE and this module, its wrapper entered as
+     the detour at the tail of stock's Part Reload enters it. After a
+     reload (stock's result 1) the unit's handler is called once with the
+     Part; with no saved copy (result 0) it is not; the registers stock
+     saved come back from its frame, the others and the result are kept
+     whatever the handler leaves, and the routine returns to its caller.
 
 Controls: lp_value's run compared against the model for another SMT fails;
 the engines' tables compared with the Part beside the one played differ.
@@ -101,6 +118,7 @@ the screen as stock draws it, STORE's own CRC and card, the keys
 import math
 import pathlib
 import random
+import runpy
 import shutil
 import struct
 import subprocess
@@ -169,13 +187,16 @@ STOCK = {0x4005829c: "wcreate", 0x40055db4: "wdestroy", 0x40031494: "lpush", 0x4
 CUR_TRACK, CUR_PART, CUR_BANK, MIDI_MODE = 0x100b14cc, 0x100b14cf, 0x80000002, 0x80000012
 PLAY_BANK, MPLAY_BANK, APPLIED, LFO_VALUE, TEMPO24 = 0x8000182a, 0x8000666e, 0x80001828, 0x800010f0, 0x8000181c
 PAGE_SHOWN, SETUP, DIALOG, TRIGS_HELD, SCENE_HELD = 0x460d1684, 0x400bcd14, 0x460e5cd0, 0x460d174a, 0x460d169c
-CS1, CS1_B, CS1_MAGIC, EDITED = 0x100fbc30, 400, b"LPCS", 0x100f8598     # battery RAM: the current bank's copy; stock's copy of the bank's edited flag
+CS1, CS1_B, CS1_MAGIC, EDITED = 0x100fbab0, 784, b"LPCS", 0x100f8598     # battery RAM: the current bank's copy; stock's copy of the bank's edited flag
 BANK_PTR, BANK_EDITED, BLOB = 0x46c82456, 0x9b332, 0x46c65000          # -> the current bank in RAM, its edited flag; the gate's bank
+UNSAVED, UNSAVED_CS1 = 0x95048, 0x100b145e      # a bank's Parts edited since their PART SAVE, a bit a Part: in the bank, and stock's copy in CS1
 RAM = (0x100b1000, 0x80000000, 0x80001000, 0x80006000, 0x460d1000, 0x460e5000, 0x46c7c000, 0x400bc000,
-       CS1 & ~0xfff, EDITED & ~0xfff, BANK_PTR & ~0xfff, (BLOB + BANK_EDITED) & ~0xfff)
+       CS1 & ~0xfff, EDITED & ~0xfff, BANK_PTR & ~0xfff, (BLOB + BANK_EDITED) & ~0xfff, (BLOB + UNSAVED) & ~0xfff)
 SETUP_RECORD, WINDOW = 0x40322000, 0x40323000
-KIND_B, PART_B, FILE_B, CLIENT = 2 * ref.LFOS, 4 * ref.LFOS, 64 * 4 * ref.LFOS, 12      # a Part: the audio tracks' 48 bytes, the MIDI tracks'
-BANK_B = 4 * PART_B
+KIND_B, PART_B, CLIENT = 2 * ref.LFOS, 4 * ref.LFOS, 12         # a Part: the audio tracks' 48 bytes, the MIDI tracks'
+SAVED_B = 4 * PART_B            # a bank in the table: its four Parts, then the copy PART SAVE made of each
+BANK_B = 2 * SAVED_B
+FILE_B = 16 * BANK_B
 DIR = "/SET/PROJECT"
 WORK, STRD, BAK = (f"{DIR}/lfophs.{e}" for e in ("work", "strd", "bak"))
 KEPT = ("d2", "d3", "d4", "d5", "d6", "d7", "a2", "a3", "a4", "a5", "a6")
@@ -533,6 +554,9 @@ class Whole:
     def run(self, symbol, *args, d0=0, d1=None):
         """Call a routine of the unit, C arguments on the stack, d0 and d1 as given -> (d0, the registers it must keep that it changed)."""
         uc = self.uc
+        if symbol not in self.syms:
+            check(f"the unit has {symbol}", False)
+            return 0, []
         sp = STACK - 4 * (len(args) + 1)
         uc.mem_write(sp, struct.pack(f">{len(args) + 1}I", RETURN, *(v & MASK for v in args)))
         uc.reg_write(M.UC_M68K_REG_SR, 0x2000)
@@ -558,7 +582,7 @@ def follow(w):
     # each track's bank and Part; 0xff, a 17th bank and a 5th Part are no Part of its own
     plays = [(0, 0), (3, 2), (15, 3), (0xff, 0xff), (16, 0), (2, 4), (7, 1), (0, 3)]
     mplays = [(1, 1), (0xff, 0), (15, 0), (4, 2), (0, 0), (9, 9), (2, 3), (12, 1)]
-    wrong, beside, shifts = [], 0, []
+    wrong, beside, kept, shifts = [], 0, 0, []
     for applied, tempo24 in (((5, 1), 2880), ((0xff, 0), 2160), ((0, 9), 4320), ((6, 2), 7200)):
         for t in range(8):
             w.put(PLAY_BANK + t, plays[t][0]), w.put(PLAY_BANK + 8 + t, plays[t][1])
@@ -582,8 +606,9 @@ def follow(w):
                     if b > 15 or p > 3:
                         want = (before[2 * midi][i], before[2 * midi + 1][i], 0 if midi else 0x55 + i)
                     else:
-                        at = (4 * b + p) * PART_B + midi * KIND_B + i
+                        at = b * BANK_B + p * PART_B + midi * KIND_B + i
                         phs, smt = parts[at], parts[at + ref.LFOS]
+                        kept += (phs, smt) != (parts[at + SAVED_B], parts[at + SAVED_B + ref.LFOS])
                         want = (phs, ref.midi_n(smt, tempo24), 0) if midi else (phs, smt, 0x55 + i if smt else 0x1000 * i + 7)
                         other = (at + PART_B) % FILE_B
                         beside += (phs, smt) != (parts[other], parts[other + ref.LFOS])
@@ -593,7 +618,8 @@ def follow(w):
         shifts.append((tempo24, w.run("lp_midi_shift", tempo24)[0]))
     check("lp_page_tick gives each engine each track's PHS and SMT from the Part the track plays: the audio engine's SMT as it is, with a held "
           "value from the LFO's at SMT 0; the MIDI engine's less the tempo's shift", not wrong, f"{len(wrong)}: " + "; ".join(wrong[:2]))
-    check("control: those are not the values of the Part beside it", beside > 100, f"{beside} of them differ")
+    check("control: those are not the values of the Part beside it, nor of the Part's saved copy", beside > 100 and kept > 100,
+          f"{beside} and {kept} of them differ")
     every = [(t, w.run("lp_midi_shift", t)[0], ref.midi_shift(t)) for t in (0, 719, *range(720, 7201, 8), 7201, 1 << 20)]
     check("lp_midi_shift is the model's for every tempo", all(got == want for _t, got, want in every),
           "; ".join(f"{t}: {got}, want {want}" for t, got, want in every if got != want)[:200])
@@ -603,10 +629,9 @@ def page(w):
     rng = random.Random(8)
     parts = bytearray(rng.randrange(3, 125) for _ in range(FILE_B))
     track, bank, part = 2, 3, 1
-    ctx = 4 * bank + part
 
-    def at(index, t=track, c=ctx, midi=0):
-        return c * PART_B + midi * KIND_B + 3 * t + (index if index < 3 else ref.LFOS + index - 3)
+    def at(index, t=track, p=part, midi=0):
+        return bank * BANK_B + p * PART_B + midi * KIND_B + 3 * t + (index if index < 3 else ref.LFOS + index - 3)
 
     def stock(page=1, midi=0, dialog=0, setup=0, trigs=0, scene=0, t=track, p=part):
         w.put(CUR_TRACK, t), w.put(CUR_PART, p), w.put(CUR_BANK, bank)
@@ -616,8 +641,8 @@ def page(w):
             w.put(PLAY_BANK + t2, 0xff)
         w.put(APPLIED, 0), w.put(APPLIED + 1, 0)
 
-    def values(t=track, c=ctx, midi=0):
-        return [str(parts[at(k, t, c, midi)]) for k in range(6)]
+    def values(t=track, p=part, midi=0):
+        return [str(parts[at(k, t, p, midi)]) for k in range(6)]
 
     labels = ["PHS1", "PHS2", "PHS3", "SMT1", "SMT2", "SMT3"]
     w.set_table(parts)
@@ -661,12 +686,11 @@ def page(w):
         stock(t=t, p=p)
         _d, k = w.run("lp_page_tick")
         kept |= set(k)
-        c = 4 * bank + p
         drawn = w.drawn()
         w.run("lp_page_enc", 4, 1)
-        parts[at(4, t, c)] += 1
+        parts[at(4, t, p)] += 1
         check(f"the tick follows {name}: its values drawn, its byte turned",
-              sorted(drawn) == sorted(labels + [str(v) for v in [parts[at(k2, t, c)] - (k2 == 4) for k2 in range(6)]])
+              sorted(drawn) == sorted(labels + [str(v) for v in [parts[at(k2, t, p)] - (k2 == 4) for k2 in range(6)]])
               and w.table() == bytes(parts), f"{drawn}")
     stock(t=5, p=2)
     w.run("lp_page_tick")
@@ -756,7 +780,7 @@ def file(w):
         if w.files != {WORK: packed(parts)} or flags() != (0, 0, 0):
             wrong.append(f"{event}: {sorted(w.files)}, {len(w.files.get(WORK, b''))} B, flags {flags()}")
     check("lfophs.work is written at the bank writer and before the project store, only when a value moved: "
-          "'LFPS', 1, 3072, the CRC-32, the table", not wrong, "; ".join(wrong))
+          "'LFPS', 1, 12288, the CRC-32, the table", not wrong, "; ".join(wrong))
 
     wrong = []
     for what in ("open", "write"):
@@ -784,6 +808,7 @@ def file(w):
     wrong = []
     bad = {"another magic": packed(parts, magic=b"LFPX"), "another version": packed(parts, version=2),
            "another length": packed(parts, length=FILE_B - 1), "a wrong CRC": packed(parts, crc=1),
+           "the length of a table with no saved copies": packed(parts[:FILE_B // 2], length=FILE_B // 2),
            "a short payload": packed(parts)[:-1], "a short header": packed(parts)[:10]}
     for name, data in bad.items():
         state(table=parts, files={WORK: data})
@@ -832,9 +857,10 @@ def file(w):
     w.put(CUR_BANK, 3)
     w.run("lp_st_partclear", d0=2)
     want = bytearray(parts)
-    want[14 * PART_B:15 * PART_B] = bytes(PART_B)
-    check("Part Clear puts that Part of the current bank at 0, no other, and marks the file", w.table() == bytes(want) and flags() == (1, 0, 0),
-          f"{flags()}")
+    for at in (3 * BANK_B + 2 * PART_B, 3 * BANK_B + SAVED_B + 2 * PART_B):
+        want[at:at + PART_B] = bytes(PART_B)
+    check("Part Clear puts that Part of the current bank and its saved copy at 0, no other, and marks the file",
+          w.table() == bytes(want) and flags() == (1, 0, 0), f"{flags()}")
 
 
 def battery(w):
@@ -844,7 +870,7 @@ def battery(w):
     bank_of = lambda table, bank: table[bank * BANK_B:(bank + 1) * BANK_B]                     # noqa: E731
 
     def block(bank, data, magic=CS1_MAGIC, total=None):
-        """CS1's 400 bytes for that bank's copy; the header's fourth long is not the unit's."""
+        """CS1's 784 bytes for that bank's copy; the header's fourth long is not the unit's."""
         total = (bank + sum(struct.unpack(f">{BANK_B // 4}I", data))) & MASK if total is None else total
         return magic + struct.pack(">2I", bank, total) + b"\xa5" * 4 + data
 
@@ -855,7 +881,8 @@ def battery(w):
         return w.var(name)
 
     def marks():
-        return w.get(BLOB + BANK_EDITED, 4), w.get(EDITED, 4)
+        """The bank edited, in RAM and in CS1; its Parts not saved, in RAM and in CS1."""
+        return w.get(BLOB + BANK_EDITED, 4), w.get(EDITED, 4), w.get(BLOB + UNSAVED), w.get(UNSAVED_CS1)
 
     def reset(table=parts, bank=3, dirty=0, files=None):
         w.set_table(table)
@@ -863,6 +890,7 @@ def battery(w):
         for n, v in (("lp_dirty", dirty), ("lp_nowrite", 0), ("lp_backup", 0), ("lp_needfile", 0), ("lp_cs1_busy", 0), ("lp_cs1_again", 0)):
             w.put(w.syms[n], v)
         w.put(CUR_BANK, bank), w.put(EDITED, 0, 4), w.put(BLOB + BANK_EDITED, 0, 4)
+        w.put(BLOB + UNSAVED, 8), w.put(UNSAVED_CS1, 8)                 # Part 4 has an edit of stock's not saved
         w.files, w.fail, w.on_write = dict(files or {}), set(), None
 
     def masked():
@@ -880,8 +908,8 @@ def battery(w):
             wrong.append(f"bank {d0:#x}: head {w.copy()[:16].hex()}, want {block(bank, bank_of(parts, bank))[:16].hex()}")
         if w.writes[0] != (CS1, 4, 0) or w.writes[-1] != magic or w.writes.count(magic) != 1 or masked():
             wrong.append(f"bank {d0:#x}: first write {w.writes[0]}, last {w.writes[-1]}, interrupt mask {masked() >> 8}")
-    check("stock's copy of a bank into CS1 (tocs1) copies that bank's four Parts to 0x100fbc30: no magic first, then the bank, the copy and "
-          "the sum, 'LPCS' last; nothing beside the 400 bytes is written and the interrupt mask is as it was",
+    check("stock's copy of a bank into CS1 (tocs1) copies that bank's four Parts and their saved copies to 0x100fbab0: no magic first, then "
+          "the bank, the copy and the sum, 'LPCS' last; nothing beside the 784 bytes is written and the interrupt mask is as it was",
           not wrong, "; ".join(wrong[:2]))
 
     reset()
@@ -956,7 +984,7 @@ def battery(w):
 
     # what changes the current bank's values puts them in CS1
     track, bank, part = 2, 3, 1
-    at = (4 * bank + part) * PART_B + 3 * track
+    at = bank * BANK_B + part * PART_B + 3 * track
     reset(bank=bank)
     w.put(CUR_TRACK, track), w.put(CUR_PART, part), w.put(TRIGS_HELD, 0, 2), w.put(SCENE_HELD, 0, 4)
     w.put(PAGE_SHOWN, 1, 4), w.put(MIDI_MODE, 0, 4), w.put(DIALOG, 0, 4), w.put(SETUP_RECORD + 8, 0, 4)
@@ -969,13 +997,38 @@ def battery(w):
     w.run("lp_page_enc", 0, 1)
     still = (w.table() == turned, len(w.writes), marks(), flag("lp_dirty"))
     w.run("lp_page_close")
-    check("a turn that moves a value copies the current bank to CS1 and marks the bank edited, in RAM and in CS1, as a stock edit does; "
-          "a turn at the stop writes nothing", moved == (True, True, (1, 1), 1) and still == (True, 0, (0, 0), 0), f"moved {moved}, at the stop {still}")
+    check("a turn that moves a value copies the current bank to CS1 and marks the bank edited and that Part not saved (Part 4 stays so), in "
+          "RAM and in CS1, as a stock edit does; a turn at the stop writes nothing",
+          moved == (True, True, (1, 1, 10, 10), 1) and still == (True, 0, (0, 0, 8, 8), 0), f"moved {moved}, at the stop {still}")
 
+    a = bank * BANK_B + 2 * PART_B                      # Part 3 of the current bank; its saved copy is SAVED_B on
     reset(bank=bank)
     w.run("lp_st_partclear", d0=2)
-    cleared = parts[:14 * PART_B] + bytes(PART_B) + parts[15 * PART_B:]
-    check("Part Clear does the same with the Part at 0", w.table() == cleared and holds(bank, cleared) and marks() == (1, 1), f"marks {marks()}")
+    cleared = parts[:a] + bytes(PART_B) + parts[a + PART_B:a + SAVED_B] + bytes(PART_B) + parts[a + SAVED_B + PART_B:]
+    check("Part Clear copies the bank to CS1 with the Part and its saved copy at 0, and marks the bank edited; the Parts not saved are stock's "
+          "to mark", w.table() == cleared and holds(bank, cleared) and marks() == (1, 1, 8, 8), f"marks {marks()}")
+
+    # PART SAVE and RELOAD: the Part's saved copy
+    reset(bank=bank)
+    w.run("lp_st_partsaved", d0=2)
+    kept = parts[:a + SAVED_B] + parts[a:a + PART_B] + parts[a + SAVED_B + PART_B:]
+    check("PART SAVE (partsaved) copies that Part of the current bank over its saved copy and moves nothing else; the file is due, CS1 has "
+          "the bank with it and the bank is marked edited", w.table() == kept and holds(bank, kept) and marks() == (1, 1, 8, 8)
+          and flag("lp_dirty") == 1, f"table {'right' if w.table() == kept else 'wrong'}, CS1 {holds(bank, kept)}, marks {marks()}, "
+          f"to write {flag('lp_dirty')}")
+    reset(bank=bank)
+    w.put(CUR_PART, 2)
+    w.run("lp_page_open")
+    w.run("lp_st_partreloaded", d0=2)
+    drawn = w.drawn()
+    w.run("lp_page_close")
+    back = parts[:a] + parts[a + SAVED_B:a + SAVED_B + PART_B] + parts[a + PART_B:]
+    shown = [str(back[a + 3 * track + k]) for k in range(3)] + [str(v) if v else "OFF" for v in back[a + 3 * track + ref.LFOS:][:3]]
+    check("PART RELOAD (partreloaded) copies the saved copy back over that Part and moves nothing else; the file is due, CS1 has the bank "
+          "with it, the bank is marked edited, and the page open on that Part shows the values",
+          w.table() == back and holds(bank, back) and marks() == (1, 1, 8, 8) and flag("lp_dirty") == 1 and all(v in drawn for v in shown),
+          f"table {'right' if w.table() == back else 'wrong'}, CS1 {holds(bank, back)}, marks {marks()}, to write {flag('lp_dirty')}, "
+          f"drawn {drawn}, want {shown}")
 
     reset(bank=bank, dirty=1)
     w.run("lp_st_newproj")
@@ -987,6 +1040,68 @@ def battery(w):
     w.run("lp_st_preload_post")
     check("a new project and a reload leave the current bank's copy in CS1 as the table then is: at 0, as stored, and at 0 with nothing stored",
           new and back and holds(bank, bytes(FILE_B)), f"new {new}, reloaded {back}")
+
+
+def store_event():
+    """STORE's partreloaded: store.s assembled with the tables of a remix of STORE and this module, its wrapper entered as the
+    detour at the tail of stock's Part Reload (0x4004abc0) enters it, the client's handler played here."""
+    inc = runpy.run_path(str(ROOT / "modules/store/manifest.py"))["store_inc"]({"STORE", "LFO PHASE SMOOTH"}, None)
+    with tempfile.TemporaryDirectory() as d:
+        d = pathlib.Path(d)
+        (d / "remix.inc").write_text(inc)
+        subprocess.run(["m68k-elf-as", "-mcpu=5475", "-I", str(d), "-o", str(d / "s.o"), str(ROOT / "modules/store/store.s")], check=True)
+        missing = [ln.split()[-1] for ln in subprocess.check_output(["m68k-elf-nm", "-u", str(d / "s.o")], text=True).splitlines()]
+        stubs = {n: STUB + 0x200 + 16 * i for i, n in enumerate(missing)}
+        subprocess.run(["m68k-elf-ld", "-N", "-Ttext", hex(AT), "-e", "0", "-o", str(d / "s.elf"), str(d / "s.o"),
+                        *[f"--defsym={n}={a:#x}" for n, a in stubs.items()]], check=True, capture_output=True)
+        subprocess.run(["m68k-elf-objcopy", "-O", "binary", str(d / "s.elf"), str(d / "s.bin")], check=True)
+        nm = subprocess.check_output(["m68k-elf-nm", str(d / "s.elf")], text=True)
+        syms = {ln.split()[2]: int(ln.split()[0], 16) for ln in nm.splitlines() if len(ln.split()) == 3}
+        code = (d / "s.bin").read_bytes()
+    name = "STORE's partreloaded, at the tail of stock's Part Reload: after a reload each client's handler is called once with the Part; " \
+           "with no saved copy (stock returned 0) none is; either way the registers stock saved come back from its frame, the others " \
+           "and stock's result are kept whatever a handler leaves, and the routine returns to its caller"
+    if not check("store.s has the wrapper and the unit's handler is in its table", "store_partreloaded" in syms
+                 and "lp_st_partreloaded" in stubs and len(stubs) < 200, f"{sorted(n for n in syms if 'part' in n)}"):
+        check(name, False, "no wrapper")
+        return
+    uc = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
+    uc.ctl_set_cpu_model(M.UC_CPU_M68K_CFV4E)
+    uc.mem_map(AT, STACK + 0x1000 - AT)
+    uc.mem_write(AT, code)
+    uc.mem_map(STUB, 0x1000)
+    uc.mem_write(STUB, bytes.fromhex("4e75") * 0x800)
+    heard = []
+
+    def handler(uc, addr, _size, _data):
+        if addr == RETURN:
+            uc.emu_stop()
+            return
+        heard.append(uc.reg_read(M.UC_M68K_REG_D0))
+        for reg in REGS.values():                       # a handler may leave every register changed
+            uc.reg_write(reg, 0x0bad0bad)
+    for a in (stubs["lp_st_partreloaded"], RETURN):
+        uc.hook_add(UC_HOOK_CODE, handler, begin=a, end=a)
+    frame = [0x11110000 + n for n in range(6)] + [0x22220001, 0x22220002]      # d2-d5, a2, a3 as Part Reload saved them; its eight bytes
+    saved = dict(zip(("d2", "d3", "d4", "d5", "a2", "a3"), frame))
+    wrong = []
+    for result, part in ((1, 2), (1, 0), (0, 3)):
+        sp = STACK - 4 * (len(frame) + 1)
+        uc.mem_write(sp, struct.pack(f">{len(frame) + 1}I", *frame, RETURN))
+        uc.reg_write(M.UC_M68K_REG_SR, 0x2000)
+        before = {n: 0x5a000000 + i for i, n in enumerate(REGS)} | {"d0": result, "d4": part}
+        for n, reg in REGS.items():
+            uc.reg_write(reg, before[n])
+        uc.reg_write(M.UC_M68K_REG_A7, sp)
+        heard.clear()
+        uc.emu_start(syms["store_partreloaded"], 0, count=10_000)
+        after = {n: uc.reg_read(reg) for n, reg in REGS.items()}
+        got = (list(heard), {n: f"{v:#x}" for n, v in after.items() if v != (before | saved)[n]}, uc.reg_read(M.UC_M68K_REG_A7) - sp,
+               uc.reg_read(M.UC_M68K_REG_PC) == RETURN)
+        if got != ([part] if result else [], {}, 4 * (len(frame) + 1), True):
+            wrong.append(f"stock's result {result}, Part {part}: handlers called with {got[0]}, registers {got[1]}, sp moved {got[2]}, "
+                         f"{'returned' if got[3] else 'did not return'}")
+    check(name, not wrong, "; ".join(wrong))
 
 
 def main():
@@ -1010,6 +1125,7 @@ def main():
     page(whole)
     file(whole)
     battery(whole)
+    store_event()
     print(f"verify_lfo_phase_smooth_unit: {len(GATE.fails)} failed of {GATE.checks} checks")
     return GATE.exit_code()
 

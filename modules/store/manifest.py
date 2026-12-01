@@ -1,10 +1,10 @@
 """STORE -- the stock sites where a project's side files are written, read,
-copied and cleared, and where a Part is saved or cleared, owned once.
+copied and cleared, and where a Part is saved, cleared or reloaded, owned once.
 
 KITS (kits.work), PLOCKS P2 (p2lkNN.work), MIDI SCENES' storage and PERSISTENT BUFFERS (BUFFERS/RECn.wav) each need the same stock events: a load of
 every bank, a masked bank load, a new project, the bank writer, the project
 store and reload, the bank file copy, the bank to and from CS1, and the Part
-Save and Part Clear. The ledger allows one detour on a site, so STORE holds
+Save, Clear and Reload. The ledger allows one detour on a site, so STORE holds
 the detours and calls each client's handler at the event
 (modules/store/store.s). A client names its handlers in CLIENTS below; a
 client that is not in the remix is left out of the tables.
@@ -22,7 +22,7 @@ H = bytes.fromhex
 EVENTS = (
     "loadall_pre", "loadall_post", "loadmask_pre", "loadmask_post", "newproj",
     "bankw_pre", "bankw_post", "pstore_pre", "pstore_post", "preload_post",
-    "bankcopy", "tocs1", "fromcs1", "partsaved", "partclear",
+    "bankcopy", "tocs1", "fromcs1", "partsaved", "partclear", "partreloaded",
 )
 
 # (module key, symbol prefix, events handled). Table order is run order. A key may
@@ -73,10 +73,10 @@ CLIENTS = (
     # pmute.work and the current bank's copy in CS1 (modules/pattern-mute, sambanks/octabam#1143)
     ("PATTERN MUTE", "pm", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post", "pstore_pre",
                             "pstore_post", "preload_post", "tocs1", "fromcs1")),
-    # lfophs.work: every Part's PHS and SMT (modules/lfo-phase-smooth)
+    # lfophs.work: every Part's PHS and SMT, and their saved copies (modules/lfo-phase-smooth)
     ("LFO PHASE SMOOTH", "lp", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post",
                               "pstore_pre", "pstore_post", "preload_post", "tocs1", "fromcs1",
-                              "partclear")),
+                              "partsaved", "partclear", "partreloaded")),
 )
 
 
@@ -161,6 +161,8 @@ MODULE = Module(
                "the Part Save's tail", pad_to=10),
         Detour(0x4004A9D0, H("4feffff048d70c0c"), "store", "store_partclear",
                "the Part Clear's entry", pad_to=8),
+        Detour(0x4004ABC0, H("4cd70c3c4fef00204e75"), "store", "store_partreloaded",
+               "the Part Reload's tail", pad_to=10),
         Detour(0x40061E00, H("4eb940031944"), "store", "store_ctl",
                "the encoder dispatch call: a refused file's prompt opens at an encoder turn, "
                "LEVEL scrolls it; else KITS' list scroll or stock's dispatch", kind="jsr"),

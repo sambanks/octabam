@@ -48,8 +48,8 @@ MODULE = Module(
                "MIDI LFO engine, the value DEP scales: a held value that follows the LFO's, as long as on an audio track", kind="jmp"),
     ),
     requires=("STORE", "PAGES"),
-    # page.c's CS1: 16 bytes of header and the current bank's four Parts, from the top of PLOCKS P2's range
-    claims=Claims(sram=((0x100FBC30, 0x190, "LFO PHASE SMOOTH: the current bank's PHS and SMT"),)),
+    # page.c's CS1: 16 bytes of header, the current bank's four Parts and their saved copies, from the top of PLOCKS P2's range
+    claims=Claims(sram=((0x100FBAB0, 0x310, "LFO PHASE SMOOTH: the current bank's PHS and SMT"),)),
     gates=(Gate("tools/verify/verify_lfo_phase_smooth_unit.py", remix_arg=False, venv=True),
            Gate("tools/verify/verify_lfo_phase_smooth.py", venv=True, stage="image", project=True),
            # the render: eight boots with the DSP cores; it runs itself only when the module is modified

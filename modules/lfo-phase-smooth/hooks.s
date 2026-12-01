@@ -6,6 +6,7 @@
         .globl  lp_file_path, lp_file_open, lp_file_read, lp_file_write, lp_file_close
         .globl  lp_file_crc, lp_file_refuse, lp_st_answer, lp_st_partclear
         .globl  lp_st_loadmask_pre, lp_st_tocs1, lp_st_fromcs1, lp_irq_off, lp_irq_on
+        .globl  lp_st_partsaved, lp_st_partreloaded
         .globl  lpm_page_shown, lpm_page_open, lpm_page_close, lpm_page_tick
 
 | PAGES takes one prefix a key: the LFO key in MIDI mode is `lpm`, the same
@@ -91,6 +92,16 @@ lp_st_partclear:                        | the Part
         jsr     lp_part_clear
         addq.l  #4,%sp
         rts
+lp_st_partsaved:                        | the Part stock saved
+        move.l  %d0,-(%sp)
+        jsr     lp_part_saved
+        addq.l  #4,%sp
+        rts
+lp_st_partreloaded:                     | the Part stock reloaded
+        move.l  %d0,-(%sp)
+        jsr     lp_part_reloaded
+        addq.l  #4,%sp
+        rts
 lp_st_loadmask_pre:                     | the banks stock is about to load
         move.l  %d1,-(%sp)
         jsr     lp_loadmask
@@ -124,5 +135,5 @@ lp_irq_on:
 lp_ctx:         .space  4120
 lp_path:        .space  260
 lp_path2:       .space  260
-lp_parts:       .space  6144            | page.c's FILE_B: 64 Parts of 96 bytes
-lp_fbuf:        .space  6144
+lp_parts:       .space  12288           | page.c's FILE_B: 16 banks of 8 x 96 bytes
+lp_fbuf:        .space  12288

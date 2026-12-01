@@ -21,6 +21,7 @@ provenance are in the [STORE module](../../modules/store/README.md). Which of ST
 | fromcs1 | `0x40025808` (power-up bank from CS1) | d0 = bank; after stock's call |
 | partsaved | `0x4004a9c4` (Part Save tail) | d0 = part |
 | partclear | `0x4004a9d0` (Part Clear entry) | d0 = part |
+| partreloaded | `0x4004abc0` (Part Reload tail) | d0 = part; only after a reload (a Part with no saved copy reloads nothing) |
 | ctl (not an event) | `0x40061e00` (the encoder dispatch call) | opens the refusal prompt, scrolls it; else KITS' list scroll or stock's dispatch |
 
 A handler may clobber every register. Handlers of one event run in the order
@@ -56,7 +57,7 @@ a nested tuple of one key as that key.
 | VARISPEED (`vs`) | partsaved, partclear |
 | REMOTE (`rmt`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_post, preload_post |
 | PATTERN MUTE (`pm`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, tocs1, fromcs1 |
-| LFO PHASE SMOOTH (`lp`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, tocs1, fromcs1, partclear |
+| LFO PHASE SMOOTH (`lp`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, tocs1, fromcs1, partsaved, partclear, partreloaded |
 
 ## File calls
 
