@@ -576,39 +576,29 @@ static unsigned brk_cut(unsigned seed, uint32_t bar, unsigned b, unsigned brk)
     return cut;
 }
 
-void dr_step(const DrKit *k, const DrParams *p, DrState *s, uint32_t bar, unsigned step,
-             unsigned forced, DrHit *out)
-{
-    const Style *st = style_of(p);
-    const DrLoop *lp = p->loop && p->loop->len && p->bar ? p->loop : 0;
-    unsigned own = 0, use_own = 0;                   /* REDRUM: the loop's slice + 1 on this step */
-    int own_mt = 0;
-    unsigned seed = dr_seed_variant(p->seed), phrase = p->phrase ? p->phrase : 4, brk = p->brk;
-    unsigned h_var = amt(p->human, p->var), h_ghost = p->ghost;   /* GHST alone (image 65; x HUMN / 64 before: HUMN 64's level kept) */
-    unsigned h_vel = amt(p->human, p->vel), h_round = amt(p->human, p->round);
-    unsigned h_time = amt(p->human, p->time), h_orn = p->orn * 2u;   /* ORN alone (image 64; ORN x HUMN / 64 before): 127 reaches every ornament */
-    unsigned mask, z, zone = DR_OUT, slice = 0, ok = 0, flags = 0, vel, fill_from = DR_STEPS, i, lib = 0, land;
+/* One step's working set, filled in stage by stage (dr_step, below). */
+typedef struct {
+    const DrKit *k;
+    const DrParams *p;
+    DrState *s;
+    const Style *st;
+    uint32_t bar;
+    unsigned step, forced, seed, phrase, brk, L, beat;
+    unsigned h_var, h_ghost, h_vel, h_round, h_time, h_orn;
+    unsigned own, use_own;                           /* REDRUM: the loop's slice + 1 on this step; it plays */
+    int own_mt;
     Fill fl;
-    int mt = 0;
+    unsigned lib, land, flags, mask, zone, slice, ok, vel;
+    int mt;
+} Step;
 
-    unsigned L, beat;
-    if (lp) {
-        st = loop_style(k, p, bar);
-        step %= DR_STEPS;
-        own = lp->slice[(bar * DR_STEPS + step) % lp->len];
-        own_mt = lp->mt[(bar * DR_STEPS + step) % lp->len];
-        if (own > k->count)
-            own = 0;
-    }
-    L = st->len; beat = L == 12 ? 3u : 4u;
-    step %= L;
-    fl.fam = FF_WRITTEN; fl.orch = 0; fl.stick = 0; fl.kind = 0; fl.from = 0;
-    fl.mt = 0; fl.rtrg = 0; fl.rtim = 0; fl.acc = 0; fl.slice = 0;
-    out->play = 0; out->slice = 0; out->vel = 0; out->mtime = 0;
-    out->rtrg = 0; out->rtim = 0; out->zone = DR_OUT; out->flags = 0;
-
-    /* 1. the groove, BRK's variation layer, the fills */
-    mask = groove_hits(p, st, step);
+/* 1. the groove, BRK's variation layer, VAR's changes */
+static void step_groove(Step *t)
+{
+    const Style *st = t->st;
+    unsigned z, seed = t->seed, step = t->step, brk = t->brk, h_var = t->h_var;
+    uint32_t bar = t->bar;
+    unsigned mask = groove_hits(t->p, st, step);
     if (brk && brk < 32)
         for (z = 0; z < DR_ZONES; z++)
             if (rnd(seed, bar, 20 + z, step) % 100 < cell(st->lv[2][z], step) * brk / 32)
@@ -628,7 +618,18 @@ void dr_step(const DrKit *k, const DrParams *p, DrState *s, uint32_t bar, unsign
                 mask |= 1u << z;
         }
     }
-    {   /* the fills: BRK 32..63 asks for one at every bar's end (FILLS' FREQ 2BAR every 2nd, PHRS the
+    t->mask = mask;
+}
+
+/* The fills: the step a fill starts on this bar (DR_STEPS for none), and its family,
+ * orchestration, sticking and triplet kind in t->fl. */
+static unsigned fill_start(Step *t)
+{
+    const DrParams *p = t->p;
+    unsigned seed = t->seed, L = t->L, beat = t->beat, brk = t->brk, phrase = t->phrase, h_var = t->h_var;
+    uint32_t bar = t->bar;
+    unsigned fill_from = DR_STEPS;
+    {   /* BRK 32..63 asks for one at every bar's end (FILLS' FREQ 2BAR every 2nd, PHRS the
          * phrase's end), as long as BRK's place says (32 half a beat, 40 a beat, 48 two, 56 a bar) unless
          * FILLS' LONG says; FREQ AUTO also lets VAR place its own (the phrase's end; near the top most bars'
          * end; past half two beats, now and then a bar), FREQ BRK, 2BAR and PHRS do not (image 75) */
@@ -654,55 +655,71 @@ void dr_step(const DrKit *k, const DrParams *p, DrState *s, uint32_t bar, unsign
             fill_from = lng == 1 ? L - beat : lng == 2 ? L - 2 * beat : 0;
     }
     if (fill_from < L) {
-        fl.fam = (uint8_t)fill_family(p, st, seed, bar);
-        if (fl.fam != FF_WRITTEN) {
-            fl.from = (uint8_t)(fill_from - fill_from % beat);
+        Fill *fl = &t->fl;
+        fl->fam = (uint8_t)fill_family(p, t->st, seed, bar);
+        if (fl->fam != FF_WRITTEN) {
+            fl->from = (uint8_t)(fill_from - fill_from % beat);
             {
-                unsigned m = rnd(seed, bar, 113, p->style) % 24u, fs = p->fill[DR_F_STIK], c = dr_fill_sticks(fl.fam);
+                unsigned m = rnd(seed, bar, 113, p->style) % 24u, fs = p->fill[DR_F_STIK], c = dr_fill_sticks(fl->fam);
                 unsigned o = p->fill[DR_F_ORCH], tk = p->fill[DR_F_TRIP];
-                fl.orch = (uint8_t)(o && o <= DR_ORCH_MAX ? o - 1u : rnd(seed, bar, 112, p->style) % 3u);
-                fl.stick = (uint8_t)(fs && p->fill[DR_F_FILL] && c ? (fs - 1u) % c : c ? m % c : 0);
-                fl.kind = (uint8_t)(tk && tk <= DR_TRIP_MAX ? tk - 1u : m / 8u % 3u);
+                fl->orch = (uint8_t)(o && o <= DR_ORCH_MAX ? o - 1u : rnd(seed, bar, 112, p->style) % 3u);
+                fl->stick = (uint8_t)(fs && p->fill[DR_F_FILL] && c ? (fs - 1u) % c : c ? m % c : 0);
+                fl->kind = (uint8_t)(tk && tk <= DR_TRIP_MAX ? tk - 1u : m / 8u % 3u);
             }
-            fill_from = fl.from;
+            fill_from = fl->from;
         }
     }
+    return fill_from;
+}
+
+/* The fill from `fill_from` on, its landing, a phrase's crash, half-time */
+static void step_fill(Step *t, unsigned fill_from)
+{
+    DrState *s = t->s;
+    unsigned step = t->step, L = t->L, brk = t->brk;
+    unsigned mask = t->mask;
     /* a fill of a beat or more lands on a crash, the next bar's 1 (image 76): the last step's
      * fill is kept in the state, so BRK let go as the fill ends still lands; a whole-bar fill
      * going on (BRK 56 held) lands when it stops */
-    land = step == 0 && s->fill_len >= beat && !forced && fill_from > 0;
+    t->land = step == 0 && s->fill_len >= t->beat && !t->forced && fill_from > 0;
     s->fill_len = (uint8_t)(step >= fill_from ? L - fill_from : 0);
     if (step >= fill_from) {
-        flags |= DRF_FILL;
-        if (fl.fam == FF_WRITTEN) {
-            mask = fill_mask(st, step);
+        t->flags |= DRF_FILL;
+        if (t->fl.fam == FF_WRITTEN) {
+            mask = fill_mask(t->st, step);
         } else {
-            z = fill_stroke(k, st, &fl, step);
+            unsigned z = fill_stroke(t->k, t->st, &t->fl, step);
             mask = z < DR_ZONES ? 1u << z : 0;
-            lib = 1;
+            t->lib = 1;
         }
     }
-    if (h_var && step == 0 && bar && bar % phrase == 0 && rnd(seed, bar, 98, 0) % 127 < h_var)
+    if (t->h_var && step == 0 && t->bar && t->bar % t->phrase == 0 && rnd(t->seed, t->bar, 98, 0) % 127 < t->h_var)
         mask |= 1u << DR_CRASH;                      /* a phrase starts on a crash */
-    if (land)
+    if (t->land)
         mask |= (1u << DR_CRASH) | (1u << DR_KICK);
     if (brk >= 80 && brk < 96) {                     /* half-time: one snare, on 3 */
         mask &= ~(1u << DR_SNARE);
         if (step == L / 2)
             mask |= 1u << DR_SNARE;
     }
+    t->mask = mask;
+}
 
-    /* KIT BALANCE, the zones' mix: below 64 a zone's hits drop out (all of them at
-     * 0), above it the zone plays more: the cells any level of the style has
-     * there, then (past 100) any step for the light zones, the 8ths for the
-     * others. GHOST's soft snares follow SNARE's mix (step 4). */
+/* KIT BALANCE, the zones' mix: below 64 a zone's hits drop out (all of them at
+ * 0), above it the zone plays more: the cells any level of the style has
+ * there, then (past 100) any step for the light zones, the 8ths for the
+ * others. GHOST's soft snares follow SNARE's mix (step 4). */
+static void kit_balance(Step *t)
+{
+    unsigned z, seed = t->seed, step = t->step, mask = t->mask;
+    uint32_t bar = t->bar;
     for (z = 0; z < DR_ZONES; z++) {
-        unsigned m = p->mix[MIX_OF[z]];
+        unsigned m = t->p->mix[MIX_OF[z]];
         if (m < 64) {
             if ((mask & (1u << z)) && rnd(seed, bar, 600 + z, step) % 64 >= m)
                 mask &= ~(1u << z);
         } else if (m > 64 && !(mask & (1u << z))) {
-            unsigned cand = any_level(st, z, step) ? (m - 64) * 100u / 63u
+            unsigned cand = any_level(t->st, z, step) ? (m - 64) * 100u / 63u
                           : m <= 100 ? 0u
                           : (LIGHT >> z & 1u) || step % 2u == 0 ? (m - 100) * 3u : 0u;   /* light zones any
                                                                   * step, the others the 8ths */
@@ -710,20 +727,27 @@ void dr_step(const DrKit *k, const DrParams *p, DrState *s, uint32_t bar, unsign
                 mask |= 1u << z;
         }
     }
+    if (t->land && !(mask & (1u << DR_CRASH)))
+        t->land = 0;                                 /* KIT BALANCE's CYMB took the crash */
+    t->mask = mask;
+}
 
-    if (land && !(mask & (1u << DR_CRASH)))
-        land = 0;                                    /* KIT BALANCE's CYMB took the crash */
-
+/* 2. the zones the kit plays: the ride for the hats, a carried zone, the kit's substitutes */
+static void kit_zones(Step *t)
+{
+    const DrKit *k = t->k;
+    DrState *s = t->s;
+    unsigned z, i, mask = t->mask;
     /* a kit with a RIDE on a style that writes none: every other phrase the
      * closed hats move to the ride (HUMAN and VAR past 32; HUMAN 0 untouched) */
-    if (h_var > 32 && zone_has(k, DR_RIDE) && !any_level(st, DR_RIDE, step) && (bar / phrase) % 2u == 1u
-        && (mask & (1u << DR_HATC)) && !(flags & DRF_FILL))
+    if (t->h_var > 32 && zone_has(k, DR_RIDE) && !any_level(t->st, DR_RIDE, t->step) && (t->bar / t->phrase) % 2u == 1u
+        && (mask & (1u << DR_HATC)) && !(t->flags & DRF_FILL))
         mask = (mask & ~(1u << DR_HATC)) | (1u << DR_RIDE);
 
-    /* 2. a zone carried from the step before (SHIFT) takes a free step */
+    /* a zone carried from the step before (SHIFT) takes a free step */
     if (s->carry && !mask) {
         mask = 1u << (s->carry - 1);
-        flags |= DRF_SHIFT;
+        t->flags |= DRF_SHIFT;
     }
     s->carry = 0;
 
@@ -733,11 +757,11 @@ void dr_step(const DrKit *k, const DrParams *p, DrState *s, uint32_t bar, unsign
         mask &= ~(1u << DR_GHOST);
         if (!(mask & (1u << DR_SNARE)) && zone_has(k, DR_SNARE)) {
             mask |= 1u << DR_SNARE;
-            flags |= DRF_GHOST;
+            t->flags |= DRF_GHOST;
         }
     }
     /* a fill's toms on a kit with no TOM: the snare plays them */
-    if ((flags & DRF_FILL) && (mask & (1u << DR_TOM)) && !zone_has(k, DR_TOM) && zone_has(k, DR_SNARE))
+    if ((t->flags & DRF_FILL) && (mask & (1u << DR_TOM)) && !zone_has(k, DR_TOM) && zone_has(k, DR_SNARE))
         mask = (mask & ~(1u << DR_TOM)) | (1u << DR_SNARE);
     /* a zone the kit does not have: the nearest one it has (SUBST), so a kit
      * of three zones plays every style; none of them, the zone is silent */
@@ -752,44 +776,52 @@ void dr_step(const DrKit *k, const DrParams *p, DrState *s, uint32_t bar, unsign
                 }
             }
         }
+    t->mask = mask;
+}
 
+/* 3. one zone: the landing, REDRUM's raw slice, the collisions, a crash left to ring */
+static void step_zone(Step *t)
+{
+    const DrKit *k = t->k;
+    DrState *s = t->s;
+    unsigned i, z, mask = t->mask, zone = DR_OUT;
     /* the landing: a combo slice with the crash (and the kick when it plays), else the
      * crash alone, over the kick's priority; a kit with no crash at all lands as it would */
-    if (land) {
+    if (t->land) {
         unsigned want = (1u << DR_CRASH) | (mask & (1u << DR_KICK));
         for (i = 0; i < k->count && i < DR_SLICES; i++)
             if (k->zone[i] == DR_COMBO && (k->combo[i] & want) == want) {
-                zone = DR_COMBO; slice = i; ok = 1; flags |= DRF_COMBO;
+                zone = DR_COMBO; t->slice = i; t->ok = 1; t->flags |= DRF_COMBO;
                 break;
             }
-        if (!ok && zone_has(k, DR_CRASH))
+        if (!t->ok && zone_has(k, DR_CRASH))
             zone = DR_CRASH;
     }
     /* REDRUM: the loop's slice OUT of the kit (a SIMILAR copy) plays raw on its step, as DENS
      * and VAR's drops let it (no zone: KIT BALANCE and SEED do not reach it) */
-    if (zone == DR_OUT && !mask && own && k->zone[own - 1u] == DR_OUT && !(flags & DRF_FILL)) {
-        unsigned pr = p->dens < 64 ? (p->dens + 16u) * 100u / 80u : 100u;
-        if (rnd(seed, bar, 500, step) % 100 < pr
-            && !(h_var > 64 && rnd(seed, bar, 501, step) % 100 < (h_var - 64) / 4)) {
-            zone = DR_COMBO; slice = own - 1u; ok = 1; use_own = 1;
+    if (zone == DR_OUT && !mask && t->own && k->zone[t->own - 1u] == DR_OUT && !(t->flags & DRF_FILL)) {
+        unsigned pr = t->p->dens < 64 ? (t->p->dens + 16u) * 100u / 80u : 100u;
+        if (rnd(t->seed, t->bar, 500, t->step) % 100 < pr
+            && !(t->h_var > 64 && rnd(t->seed, t->bar, 501, t->step) % 100 < (t->h_var - 64) / 4)) {
+            zone = DR_COMBO; t->slice = t->own - 1u; t->ok = 1; t->use_own = 1;
         }
     }
-    /* 3. collisions: the combo slice holding exactly these zones, else the priority */
+    /* the collisions: the combo slice holding exactly these zones, else the priority */
     if (zone != DR_OUT) {
         /* the landing chose */
     } else if (popcount(mask) >= 2) {
         for (i = 0; i < k->count && i < DR_SLICES; i++)
             if (k->zone[i] == DR_COMBO && k->combo[i] == mask) {
-                zone = DR_COMBO; slice = i; ok = 1; flags |= DRF_COMBO;
+                zone = DR_COMBO; t->slice = i; t->ok = 1; t->flags |= DRF_COMBO;
                 break;
             }
-        if (!ok) {
+        if (!t->ok) {
             for (i = 0; i < DR_ZONES; i++)
                 if (mask & (1u << k->prio[i])) {
                     zone = k->prio[i];
                     break;
                 }
-            if (p->shift) {
+            if (t->p->shift) {
                 unsigned lose = mask & ~(1u << zone) & LIGHT;
                 for (i = 0; i < DR_ZONES && lose; i++)
                     if (lose & (1u << k->prio[i])) {
@@ -805,25 +837,32 @@ void dr_step(const DrKit *k, const DrParams *p, DrState *s, uint32_t bar, unsign
     }
 
     /* a hat right after a crash would cut it: let the crash ring */
-    if (!forced && (zone == DR_HATC || zone == DR_HATO) && s->since_crash >= 2 && s->since_crash <= 3 &&
+    if (!t->forced && (zone == DR_HATC || zone == DR_HATO) && s->since_crash >= 2 && s->since_crash <= 3 &&
         popcount(mask) == 1)
         zone = DR_OUT;
+    t->zone = zone;
+}
 
-    /* 4. GHOST: soft snares on free steps, near the backbeat, not every bar */
-    if (zone == DR_OUT && !forced && h_ghost && !lib) {
-        unsigned w = L == 16 && (step == 3 || step == 5 || step == 11 || step == 13) ? 3 : step % beat ? 2 : 1;
+/* 4-5. a free step: GHOST's soft snare, the track's trig, BRK's stutter */
+static void free_step(Step *t)
+{
+    const DrKit *k = t->k;
+    unsigned i, step = t->step, beat = t->beat;
+    /* GHOST: soft snares on free steps, near the backbeat, not every bar */
+    if (t->zone == DR_OUT && !t->forced && t->h_ghost && !t->lib) {
+        unsigned w = t->L == 16 && (step == 3 || step == 5 || step == 11 || step == 13) ? 3 : step % beat ? 2 : 1;
         unsigned g = zone_has(k, DR_GHOST) ? DR_GHOST : zone_has(k, DR_SNARE) ? DR_SNARE : DR_OUT;
-        if (g != DR_OUT && rnd(seed, bar, 30, step) % 400 * 64u < h_ghost * w / 2 * p->mix[DR_MIX_SNARE]) {
-            zone = g;
-            flags |= DRF_GHOST;
+        if (g != DR_OUT && rnd(t->seed, t->bar, 30, step) % 400 * 64u < t->h_ghost * w / 2 * t->p->mix[DR_MIX_SNARE]) {
+            t->zone = g;
+            t->flags |= DRF_GHOST;
         }
     }
 
-    /* 5. the track's trig plays, whatever the engine chose */
-    if (forced) {
-        flags |= DRF_FORCED;
-        if (zone == DR_OUT) {
-            zone = step % (2 * beat) == 0 ? DR_KICK : DR_SNARE;
+    /* the track's trig plays, whatever the engine chose */
+    if (t->forced) {
+        t->flags |= DRF_FORCED;
+        if (t->zone == DR_OUT) {
+            unsigned zone = step % (2 * beat) == 0 ? DR_KICK : DR_SNARE;
             if (!zone_has(k, zone))
                 for (i = 0, zone = DR_OUT; i < DR_ZONES; i++)
                     if (zone_has(k, k->prio[i])) {
@@ -832,58 +871,64 @@ void dr_step(const DrKit *k, const DrParams *p, DrState *s, uint32_t bar, unsign
                     }
             if (zone == DR_OUT && k->count) {
                 zone = DR_COMBO;                     /* a kit with no zone: slice 0 */
-                slice = 0; ok = 1;
+                t->slice = 0; t->ok = 1;
             }
+            t->zone = zone;
         }
     }
     /* BRK past 96: a repeated beat stutters on all its steps, the empty ones too (image 78) */
-    if (zone == DR_OUT && brk >= 96 && s->prev_slice && brk_cut(seed, bar, step / beat, brk) == 1)
-        zone = s->prev_zone ? s->prev_zone - 1u : DR_SNARE;
-    if (zone == DR_OUT)
-        goto done;
-    /* REDRUM: the step plays the loop's own slice where it plays that slice's zone (or its combo) */
-    if (own && !use_own && !(flags & (DRF_FILL | DRF_GHOST))) {
-        unsigned oz = k->zone[own - 1u];
-        use_own = (zone < DR_ZONES && zone == oz)
-                  || (zone == DR_COMBO && oz == DR_COMBO && (flags & DRF_COMBO) && k->combo[slice] == k->combo[own - 1u]);
-    }
+    if (t->zone == DR_OUT && t->brk >= 96 && t->s->prev_slice && brk_cut(t->seed, t->bar, step / beat, t->brk) == 1)
+        t->zone = t->s->prev_zone ? t->s->prev_zone - 1u : DR_SNARE;
+}
 
-    /* 6. the level: the zone's, shaped by the metre and a little chance (the loop's own slice
-     * at its own level) */
-    vel = (flags & DRF_GHOST) ? 40 : use_own ? 100 : zone == DR_COMBO ? 105 : BASE_VEL[zone];
+/* 6. the level: the zone's, shaped by the metre and a little chance (the loop's own slice
+ * at its own level) */
+static void step_level(Step *t)
+{
+    unsigned zone = t->zone, step = t->step, beat = t->beat, flags = t->flags, h_vel = t->h_vel;
+    unsigned vel = (flags & DRF_GHOST) ? 40 : t->use_own ? 100 : zone == DR_COMBO ? 105 : BASE_VEL[zone];
     /* VEL: the metre (beats loud, off-16ths soft, hats the most) and chance;
      * twice as wide at HUMN 127; past that, random full accents */
     if (h_vel) {
-        int off = L == 16 ? (step & 1) : step % beat != 0;
+        int off = t->L == 16 ? (step & 1) : step % beat != 0;
         int metric = step % beat == 0 ? 25 : !off ? 0 :
                      (zone == DR_HATC || zone == DR_HATO || zone == DR_RIDE) ? -42 : -24;
-        int jitter = (int)(rnd(seed, bar, 40, step) % 49) - 24;
+        int jitter = (int)(rnd(t->seed, t->bar, 40, step) % 49) - 24;
         vel = (unsigned)clampi((int)vel + (metric + jitter) * (int)h_vel / 127, 1, 127);
-        if (h_vel > 96 && rnd(seed, bar, 41, step) % 100 < (h_vel - 96) / 4)
-            vel = rnd(seed, bar, 42, step) & 1 ? 127 : 8;   /* past half: a full accent, or nearly nothing */
+        if (h_vel > 96 && rnd(t->seed, t->bar, 41, step) % 100 < (h_vel - 96) / 4)
+            vel = rnd(t->seed, t->bar, 42, step) & 1 ? 127 : 8;   /* past half: a full accent, or nearly nothing */
     }
-    if (lib && zone != DR_COMBO && !forced)      /* a library fill: its accents, the rest under them */
-        vel = zone == DR_KICK ? (fl.acc ? 112u : 88u) : fl.acc ? 120u : fl.orch == FO_SNARE ? 46u : 70u;
+    if (t->lib && zone != DR_COMBO && !t->forced)    /* a library fill: its accents, the rest under them */
+        vel = zone == DR_KICK ? (t->fl.acc ? 112u : 88u) : t->fl.acc ? 120u : t->fl.orch == FO_SNARE ? 46u : 70u;
     if (flags & DRF_FILL)
-        vel = (unsigned)clampi((int)vel + clampi(((int)step - (int)(L - 4)) * 6, -12, 18), 1, 127);
-    if (forced && vel < 118)
+        vel = (unsigned)clampi((int)vel + clampi(((int)step - (int)(t->L - 4)) * 6, -12, 18), 1, 127);
+    if (t->forced && vel < 118)
         vel = 118;
-    if (land && (zone == DR_CRASH || (flags & DRF_COMBO)) && vel < 116)
+    if (t->land && (zone == DR_CRASH || (flags & DRF_COMBO)) && vel < 116)
         vel = 116;                                   /* the landing, accented */
+    t->vel = vel;
+}
 
-    /* 7. the slice: COMBO chosen above; BRK's shuffle and repeat; else the zone's */
+/* 7. the slice: COMBO chosen above; BRK's shuffle and repeat; else the zone's.
+ * 0: nothing plays (a hole in the break, or no slice for the zone). */
+static unsigned step_slice(Step *t, DrHit *out)
+{
+    const DrKit *k = t->k;
+    DrState *s = t->s;
+    unsigned seed = t->seed, step = t->step, brk = t->brk, h_round = t->h_round;
+    uint32_t bar = t->bar;
     if (brk >= 96 && s->prev_slice) {
-        unsigned cut = brk_cut(seed, bar, step / beat, brk);
-        if (cut == 1 || (cut == 2 && forced)) {
-            slice = s->prev_slice - 1; ok = 1; flags |= DRF_BREAK;
-            zone = s->prev_zone ? s->prev_zone - 1u : zone;
+        unsigned cut = brk_cut(seed, bar, step / t->beat, brk);
+        if (cut == 1 || (cut == 2 && t->forced)) {
+            t->slice = s->prev_slice - 1; t->ok = 1; t->flags |= DRF_BREAK;
+            t->zone = s->prev_zone ? s->prev_zone - 1u : t->zone;
             out->rtrg = (uint8_t)(1 + rnd(seed, bar, 52, step) % 3);
             out->rtim = (uint8_t)(brk >= 112 ? 6 : 12);
         } else if (cut == 2) {
-            goto done;                                     /* a hole in the break */
+            return 0;                                /* a hole in the break */
         }
     }
-    if (!ok && brk >= 64 && brk < 96 && rnd(seed, bar, 60, step) % 100 < (brk - 64) * 3) {
+    if (!t->ok && brk >= 64 && brk < 96 && rnd(seed, bar, 60, step) % 100 < (brk - 64) * 3) {
         unsigned n = 0, pick, j;
         for (j = 0; j < k->count && j < DR_SLICES; j++)
             n += k->zone[j] != DR_OUT;
@@ -891,88 +936,148 @@ void dr_step(const DrKit *k, const DrParams *p, DrState *s, uint32_t bar, unsign
             pick = rnd(seed, bar, 61, step) % n;
             for (j = 0; j < k->count && j < DR_SLICES; j++)
                 if (k->zone[j] != DR_OUT && !pick--) {
-                    slice = j; ok = 1; flags |= DRF_BREAK;
+                    t->slice = j; t->ok = 1; t->flags |= DRF_BREAK;
                     break;
                 }
         }
     }
     /* REDRUM: the loop's slice and its place off the step; ALT (x HUMN) swaps it now and then for
      * another of its zone -- the redrum -- a raw one (OUT of the kit) always plays itself */
-    if (use_own && !(flags & DRF_BREAK)
-        && (k->zone[own - 1u] == DR_OUT || !(h_round && rnd(seed, bar, 72, step) % 254 < h_round))) {
-        slice = own - 1u; ok = 1; mt = own_mt;
+    if (t->use_own && !(t->flags & DRF_BREAK)
+        && (k->zone[t->own - 1u] == DR_OUT || !(h_round && rnd(seed, bar, 72, step) % 254 < h_round))) {
+        t->slice = t->own - 1u; t->ok = 1; t->mt = t->own_mt;
     }
-    if (!ok && h_round > 150 && zone < DR_ZONES && rnd(seed, bar, 71, step) % 100 < (h_round - 150) * 3 / 5) {
+    if (!t->ok && h_round > 150 && t->zone < DR_ZONES && rnd(seed, bar, 71, step) % 100 < (h_round - 150) * 3 / 5) {
         /* ALT near the top: a neighbour's sound now and then */
         static const uint8_t NEXT[DR_ZONES] = { DR_TOM, DR_GHOST, DR_SNARE, DR_HATO, DR_RIDE, DR_HATC,
                                                  DR_RIDE, DR_KICK, DR_TOM };
-        if (zone_has(k, NEXT[zone]))
-            zone = NEXT[zone];
+        if (zone_has(k, NEXT[t->zone]))
+            t->zone = NEXT[t->zone];
     }
-    if (!ok && lib && zone == DR_TOM && fl.slice) {
-        slice = fl.slice - 1u; ok = 1;           /* round the toms */
+    if (!t->ok && t->lib && t->zone == DR_TOM && t->fl.slice) {
+        t->slice = t->fl.slice - 1u; t->ok = 1;      /* round the toms */
     }
-    if (!ok)
-        slice = pick_slice(k, s, zone, (flags & DRF_GHOST) ? 1 : vel, h_round, rnd(seed, bar, 70, step), &ok);
-    if (!ok)
-        goto done;
+    if (!t->ok)
+        t->slice = pick_slice(k, s, t->zone, (t->flags & DRF_GHOST) ? 1 : t->vel, h_round,
+                              rnd(seed, bar, 70, step), &t->ok);
+    return t->ok;
+}
 
-    /* 8. the timing: a laid-back snare, swung hats, a little looseness */
+/* 8. the timing: a laid-back snare, swung hats, a little looseness */
+static void step_timing(Step *t, DrHit *out)
+{
+    unsigned zone = t->zone, step = t->step, h_time = t->h_time;
+    int mt = t->mt;
     /* SWNG: a laid-back snare, swung off-16ths (hats first); past HUMN x SWNG
      * 127 every off-16th shuffles, up to a third of a step (a triplet feel),
      * and the looseness grows */
     if (h_time) {
-        unsigned odd = L == 16 ? (step & 1) : step % beat == 2;
+        unsigned odd = t->L == 16 ? (step & 1) : step % t->beat == 2;
         int loose = 2 + (int)h_time / 64;
         if (zone == DR_SNARE || zone == DR_GHOST)
-            mt += (int)((st->late * 2 * h_time + 63) / 127);
-        if (odd && (zone == DR_HATC || zone == DR_HATO || zone == DR_RIDE || (flags & DRF_GHOST)))
-            mt += (int)(((st->swing + 2) * h_time + 63) / 127);
+            mt += (int)((t->st->late * 2 * h_time + 63) / 127);
+        if (odd && (zone == DR_HATC || zone == DR_HATO || zone == DR_RIDE || (t->flags & DRF_GHOST)))
+            mt += (int)(((t->st->swing + 2) * h_time + 63) / 127);
         if (odd && h_time > 127)
             mt += (int)((h_time - 127) * 8 / 125);
-        mt += ((int)(rnd(seed, bar, 80, step) % (unsigned)(2 * loose + 1)) - loose) * (int)h_time / 127;
+        mt += ((int)(rnd(t->seed, t->bar, 80, step) % (unsigned)(2 * loose + 1)) - loose) * (int)h_time / 127;
     }
-    if (lib)
-        mt += fl.mt;                             /* a triplet's place: the fill's, not the humanisation's */
-    mt = clampi(mt, -23, 12);
-    if (lib && fl.rtrg && !out->rtrg) {
-        out->rtrg = fl.rtrg; out->rtim = fl.rtim;   /* a sextuplet's pair */
+    if (t->lib)
+        mt += t->fl.mt;                              /* a triplet's place: the fill's, not the humanisation's */
+    t->mt = clampi(mt, -23, 12);
+    if (t->lib && t->fl.rtrg && !out->rtrg) {
+        out->rtrg = t->fl.rtrg; out->rtim = t->fl.rtim;   /* a sextuplet's pair */
     }
+}
 
-    /* 9. ornaments: a rare flam on a loud snare, a roll closing a fill */
-    /* ORN: flams on loud snares, a roll closing a fill; past half, ruffs
-     * leading into the backbeat and doubled hats. Each ornament's spacing is
-     * drawn from three, tight to open (image 68, the user's: not always the
-     * tightest), on a draw of its own: the hits ornamented stay the same. */
-    if (h_orn && !out->rtrg && !(lib && (fl.fam == FF_TRIPLET || step < L - 1))) {   /* a library fill's
-                                                 * sticking is its ornament: ORN closes a rudiment with its roll alone */
-        static const uint8_t FLAM[3] = { 2, 3, 4 }, ROLL[3] = { 4, 6, 8 }, RUFF[3] = { 3, 4, 6 },
-                             DBL[3] = { 6, 8, 12 }, TRPL[3] = { 4, 6, 8 };
-        unsigned w = rnd(seed, bar, 95, step) % 3u;
-        if (zone == DR_SNARE && vel >= 100 && !lib && rnd(seed, bar, 90, step) % 200 < h_orn) {
-            out->rtrg = 1; out->rtim = FLAM[w];      /* a flam */
-        } else if ((flags & DRF_FILL) && step >= L - 2 && rnd(seed, bar, 91, step) % 150 < h_orn) {
-            out->rtrg = (uint8_t)(2 + (h_orn > 127)); out->rtim = ROLL[w];   /* a roll closing the fill */
-        } else if (lib) {
-            ;                                    /* no ruff, no doubled hit in a library fill */
-        } else if (h_orn > 96 && (step + 1) % (2 * beat) == beat && rnd(seed, bar, 92, step) % 250 < h_orn - 96) {
-            out->rtrg = 2; out->rtim = RUFF[w];      /* a ruff into the backbeat */
-        } else if (h_orn > 150 && (zone == DR_HATC || zone == DR_HATO || zone == DR_RIDE || zone == DR_PERC)
-                   && rnd(seed, bar, 93, step) % 150 < h_orn - 150) {
-            out->rtrg = (uint8_t)(1 + (h_orn > 220));   /* doubled, tripled hats and bells */
-            out->rtim = h_orn > 220 ? TRPL[w] : DBL[w];
-        }
+/* 9. ornaments: a rare flam on a loud snare, a roll closing a fill.
+ * ORN: flams on loud snares, a roll closing a fill; past half, ruffs
+ * leading into the backbeat and doubled hats. Each ornament's spacing is
+ * drawn from three, tight to open (image 68, the user's: not always the
+ * tightest), on a draw of its own: the hits ornamented stay the same. */
+static void step_ornament(Step *t, DrHit *out)
+{
+    static const uint8_t FLAM[3] = { 2, 3, 4 }, ROLL[3] = { 4, 6, 8 }, RUFF[3] = { 3, 4, 6 },
+                         DBL[3] = { 6, 8, 12 }, TRPL[3] = { 4, 6, 8 };
+    unsigned zone = t->zone, step = t->step, L = t->L, h_orn = t->h_orn, lib = t->lib, w;
+    uint32_t bar = t->bar;
+    if (!h_orn || out->rtrg || (lib && (t->fl.fam == FF_TRIPLET || step < L - 1)))
+        return;                                      /* a library fill's sticking is its ornament:
+                                                      * ORN closes a rudiment with its roll alone */
+    w = rnd(t->seed, bar, 95, step) % 3u;
+    if (zone == DR_SNARE && t->vel >= 100 && !lib && rnd(t->seed, bar, 90, step) % 200 < h_orn) {
+        out->rtrg = 1; out->rtim = FLAM[w];          /* a flam */
+    } else if ((t->flags & DRF_FILL) && step >= L - 2 && rnd(t->seed, bar, 91, step) % 150 < h_orn) {
+        out->rtrg = (uint8_t)(2 + (h_orn > 127)); out->rtim = ROLL[w];   /* a roll closing the fill */
+    } else if (lib) {
+        ;                                            /* no ruff, no doubled hit in a library fill */
+    } else if (h_orn > 96 && (step + 1) % (2 * t->beat) == t->beat && rnd(t->seed, bar, 92, step) % 250 < h_orn - 96) {
+        out->rtrg = 2; out->rtim = RUFF[w];          /* a ruff into the backbeat */
+    } else if (h_orn > 150 && (zone == DR_HATC || zone == DR_HATO || zone == DR_RIDE || zone == DR_PERC)
+               && rnd(t->seed, bar, 93, step) % 150 < h_orn - 150) {
+        out->rtrg = (uint8_t)(1 + (h_orn > 220));    /* doubled, tripled hats and bells */
+        out->rtim = h_orn > 220 ? TRPL[w] : DBL[w];
     }
+}
+
+void dr_step(const DrKit *k, const DrParams *p, DrState *s, uint32_t bar, unsigned step,
+             unsigned forced, DrHit *out)
+{
+    const DrLoop *lp = p->loop && p->loop->len && p->bar ? p->loop : 0;
+    Step t;
+    t.k = k; t.p = p; t.s = s; t.bar = bar; t.forced = forced;
+    t.st = style_of(p);
+    t.seed = dr_seed_variant(p->seed); t.phrase = p->phrase ? p->phrase : 4; t.brk = p->brk;
+    t.h_var = amt(p->human, p->var); t.h_ghost = p->ghost;   /* GHST alone (image 65; x HUMN / 64 before: HUMN 64's level kept) */
+    t.h_vel = amt(p->human, p->vel); t.h_round = amt(p->human, p->round);
+    t.h_time = amt(p->human, p->time); t.h_orn = p->orn * 2u;   /* ORN alone (image 64; ORN x HUMN / 64 before): 127 reaches every ornament */
+    t.own = 0; t.use_own = 0; t.own_mt = 0;
+    t.lib = 0; t.land = 0; t.flags = 0; t.mask = 0; t.zone = DR_OUT; t.slice = 0; t.ok = 0; t.vel = 0; t.mt = 0;
+
+    if (lp) {
+        t.st = loop_style(k, p, bar);
+        step %= DR_STEPS;
+        t.own = lp->slice[(bar * DR_STEPS + step) % lp->len];
+        t.own_mt = lp->mt[(bar * DR_STEPS + step) % lp->len];
+        if (t.own > k->count)
+            t.own = 0;
+    }
+    t.L = t.st->len; t.beat = t.L == 12 ? 3u : 4u;
+    t.step = step % t.L;
+    t.fl.fam = FF_WRITTEN; t.fl.orch = 0; t.fl.stick = 0; t.fl.kind = 0; t.fl.from = 0;
+    t.fl.mt = 0; t.fl.rtrg = 0; t.fl.rtim = 0; t.fl.acc = 0; t.fl.slice = 0;
+    out->play = 0; out->slice = 0; out->vel = 0; out->mtime = 0;
+    out->rtrg = 0; out->rtim = 0; out->zone = DR_OUT; out->flags = 0;
+
+    step_groove(&t);
+    step_fill(&t, fill_start(&t));
+    kit_balance(&t);
+    kit_zones(&t);
+    step_zone(&t);
+    free_step(&t);
+    if (t.zone == DR_OUT)
+        goto done;
+    /* REDRUM: the step plays the loop's own slice where it plays that slice's zone (or its combo) */
+    if (t.own && !t.use_own && !(t.flags & (DRF_FILL | DRF_GHOST))) {
+        unsigned oz = k->zone[t.own - 1u];
+        t.use_own = (t.zone < DR_ZONES && t.zone == oz)
+                    || (t.zone == DR_COMBO && oz == DR_COMBO && (t.flags & DRF_COMBO) && k->combo[t.slice] == k->combo[t.own - 1u]);
+    }
+    step_level(&t);
+    if (!step_slice(&t, out))
+        goto done;
+    step_timing(&t, out);
+    step_ornament(&t, out);
 
     out->play = 1;
-    out->slice = (uint8_t)slice;
-    out->vel = (uint8_t)vel;
-    out->mtime = (int8_t)mt;
-    out->zone = (uint8_t)zone;
-    out->flags = (uint8_t)flags;
-    s->prev_zone = (uint8_t)(zone + 1);
-    s->prev_slice = (uint8_t)(slice + 1);
-    if (zone == DR_CRASH || (zone == DR_COMBO && (k->combo[slice] & (1u << DR_CRASH))))
+    out->slice = (uint8_t)t.slice;
+    out->vel = (uint8_t)t.vel;
+    out->mtime = (int8_t)t.mt;
+    out->zone = (uint8_t)t.zone;
+    out->flags = (uint8_t)t.flags;
+    s->prev_zone = (uint8_t)(t.zone + 1);
+    s->prev_slice = (uint8_t)(t.slice + 1);
+    if (t.zone == DR_CRASH || (t.zone == DR_COMBO && (k->combo[t.slice] & (1u << DR_CRASH))))
         s->since_crash = 1;
 done:
     if (s->since_crash && s->since_crash < 255)

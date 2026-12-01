@@ -88,7 +88,7 @@ which is not what an MD or MnM Kit holds.
 | reload the current Kit from the library (KIT RELOADED) | FUNC+CUE | FUNC+CUE |
 | the pasted pattern plays a copy of its Kit in the next empty Kit | FUNC+PASTE+PART (PART while STOP is held after the paste) | FUNC+PASTE+MIDI |
 | save the Kit, copy it and the pattern to the next empty ones, play the copy | PTN+FUNC+RIGHT | PTN+FUNC+RIGHT |
-| copy / paste / clear an inactive pattern of the current bank (paste or clear again: undo) | hold PTN, FUNC and the pattern's TRIG; REC / STOP / PLAY | the same |
+| copy / paste / clear an inactive pattern of the current bank (paste or clear again: done again) | hold PTN, FUNC and the pattern's TRIG; REC / STOP / PLAY | the same |
 
 - **PTN+FUNC+RIGHT** skips a pattern that holds only parameter locks:
   BATCH_BUGFIXES' content test counts them, and KITS requires it.

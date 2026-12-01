@@ -85,5 +85,6 @@ MODULE = Module(
     claims=Claims(sram=((0x100F859C, 4, "CHORDS FACTORY: MIDI's trig mode is CHORDS, over a power cycle"),)),
     requires=("STORE", "PAGES"),
     gates=(Gate("modules/chords/verify.py", remix_arg=False),
-           Gate("tools/verify/verify_chords.py", venv=True, stage="image")),
+           Gate("tools/verify/verify_chords.py", venv=True, stage="image"),
+           Gate("tools/verify/verify_c_units.py", remix_arg=False)),
 )
