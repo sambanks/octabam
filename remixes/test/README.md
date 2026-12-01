@@ -28,6 +28,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`chords-alone`](chords-alone/README.md) | CHORDS FACTORY without SCALES, on the 14 stock effects: the atelier alone on SRC, chords played as written (no scale). |
 | [`copy-project`](copy-project/README.md) | stock effects with COPY PROJECT: duplicate a project on the card without loading it. |
 | [`cxosc`](cxosc/README.md) | CX OSC (machine list, no marker): PLAYBACK PTCH RATO INDX FINE FOLD MIX; SETUP CAR MOD DEC SYMM FDBK PWM; stock FX. |
+| [`delay-pingpong`](delay-pingpong/README.md) | DELAY with X as a cross-feed knob, alone. |
 | [`devilish`](devilish/README.md) | OCTA303 and dEVILish (the Devil Fish mods on FX1 or FX2 of an OCTA-303 track) beside the stock effects but PHASER. |
 | [`direct-jump-kyoti`](direct-jump-kyoti/README.md) | stock effects with DIRECT_JUMP_KYOTI: [PTN] + [YES] toggles an immediate, clock-locked pattern change. |
 | [`distorx`](distorx/README.md) | DISTORX on FX1 and FX2, beside the stock effects but CHORUS, PLATE REV and SPRING REV, whose words it takes. |

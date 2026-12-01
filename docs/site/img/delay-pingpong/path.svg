@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" role="img">
+  <title>DELAY PINGPONG signal path</title>
+  <rect width="960" height="360" fill="#fff"/>
+
+  <style>
+    .box { fill:#fff; stroke:#111; stroke-width:2; }
+    .fill { fill:#111; stroke:#111; stroke-width:2; }
+    .t { font: 13px ui-monospace, Menlo, Consolas, monospace; fill:#111; }
+    .t-inv { font: 13px ui-monospace, Menlo, Consolas, monospace; fill:#fff; }
+    .t-sm { font: 11px ui-monospace, Menlo, Consolas, monospace; fill:#333; }
+    .t-sm-inv { font: 11px ui-monospace, Menlo, Consolas, monospace; fill:#fff; }
+    .arr { fill:none; stroke:#111; stroke-width:2.5; marker-end:url(#a); }
+    .wire { fill:none; stroke:#111; stroke-width:2.5; }
+    .split { fill:none; stroke:#111; stroke-width:1.5; stroke-dasharray:4 4; }
+  </style>
+  <defs>
+    <marker id="a" markerUnits="userSpaceOnUse" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#111"/>
+    </marker>
+  </defs>
+
+  <text class="t-sm" x="480" y="22" text-anchor="middle">X sets the two black stages. The dry path never passes through them.</text>
+
+  <!-- in, split -->
+  <text class="t" x="20" y="64">in</text>
+  <line class="wire" x1="44" y1="60" x2="80" y2="60"/>
+
+  <!-- dry: DIR straight to the output mix -->
+  <line class="arr" x1="80" y1="60" x2="148" y2="60"/>
+  <rect class="box" x="150" y="40" width="80" height="40" rx="2"/>
+  <text class="t" x="190" y="64" text-anchor="middle">DIR</text>
+  <line class="arr" x1="230" y1="60" x2="838" y2="60"/>
+  <text class="t-sm" x="530" y="52" text-anchor="middle">dry</text>
+  <rect class="box" x="840" y="40" width="50" height="40" rx="2"/>
+  <text class="t" x="865" y="65" text-anchor="middle">+</text>
+  <line class="arr" x1="890" y1="60" x2="922" y2="60"/>
+  <text class="t" x="926" y="64">out</text>
+
+  <!-- into the delay: slide, SEND, + feedback, write -->
+  <path class="arr" d="M80 60 L80 170 L108 170"/>
+  <rect class="fill" x="110" y="146" width="160" height="48" rx="2"/>
+  <text class="t-inv" x="190" y="166" text-anchor="middle">X SLIDE</text>
+  <text class="t-sm-inv" x="190" y="183" text-anchor="middle">65-127: input to R</text>
+  <line class="arr" x1="270" y1="170" x2="298" y2="170"/>
+  <rect class="box" x="300" y="150" width="70" height="40" rx="2"/>
+  <text class="t" x="335" y="174" text-anchor="middle">SEND</text>
+  <line class="arr" x1="370" y1="170" x2="408" y2="170"/>
+  <rect class="box" x="410" y="150" width="40" height="40" rx="2"/>
+  <text class="t" x="430" y="175" text-anchor="middle">+</text>
+  <line class="arr" x1="450" y1="170" x2="498" y2="170"/>
+  <text class="t-sm" x="474" y="162" text-anchor="middle">write</text>
+
+  <!-- the rings -->
+  <rect class="box" x="500" y="130" width="160" height="80" rx="2"/>
+  <line class="split" x1="508" y1="170" x2="652" y2="170"/>
+  <text class="t" x="580" y="156" text-anchor="middle">ring L</text>
+  <text class="t" x="580" y="196" text-anchor="middle">ring R</text>
+  <text class="t-sm" x="580" y="228" text-anchor="middle">4 s per side</text>
+
+  <!-- read back, filter, cross -->
+  <path class="arr" d="M660 170 L820 170 L820 280 L802 280"/>
+  <text class="t-sm" x="740" y="162" text-anchor="middle">read TIME later</text>
+  <rect class="box" x="680" y="258" width="120" height="44" rx="2"/>
+  <text class="t" x="740" y="285" text-anchor="middle">BASE/WDTH</text>
+  <line class="arr" x1="680" y1="280" x2="612" y2="280"/>
+  <rect class="fill" x="470" y="256" width="140" height="48" rx="2"/>
+  <text class="t-inv" x="540" y="276" text-anchor="middle">X CROSS</text>
+  <text class="t-sm-inv" x="540" y="293" text-anchor="middle">1-127: L/R swap</text>
+  <line class="wire" x1="470" y1="280" x2="430" y2="280"/>
+  <circle cx="430" cy="280" r="4" fill="#111"/>
+  <text class="t-sm" x="418" y="300" text-anchor="end">wet</text>
+
+  <!-- feedback and output -->
+  <line class="arr" x1="430" y1="280" x2="430" y2="192"/>
+  <text class="t" x="440" y="240">FB</text>
+  <path class="arr" d="M430 280 L430 330 L865 330 L865 82"/>
+  <text class="t" x="650" y="322" text-anchor="middle">VOL</text>
+</svg>

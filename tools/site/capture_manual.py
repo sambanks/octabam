@@ -382,6 +382,15 @@ def capture_octa303(p,r):
     shot(p,'octa303','setup','SRC SETUP with OCTA-303: WAVE, GATE, FINE, SLID, DRIV, ACCV.',r)
 
 
+def capture_delay_pingpong(p,r):
+    # T2's FX2 is DELAY PINGPONG with X at 96 (prepare): a value stock's OFF/ON switch cannot show.
+    press(p,'t2')
+    press(p,'pg_fx2')
+    p.chord('func','pg_fx2')
+    shot(p,'delay-pingpong','setup','FX2 SETUP with DELAY PINGPONG, X at 96: X, TAPE, DIR, SYNC, LOCK, PASS.',r)
+    close(p)
+
+
 def capture_cxosc(p,r):
     # Sixth machine-list row → CX OSC. PLAYBACK: PTCH RATO INDX FINE FOLD MIX.
     # FUNC+PLAYBACK SETUP: CAR MOD DEC SYMM FDBK PWM.
@@ -518,7 +527,9 @@ def prepare(remix,project,assignments):
                                      guard=False)  # T1 FLEX: SRC/PTCH, not THRU's SRC/INAB
     for track,slot,key in assignments:
         m=registry.modules()[key]
-        values=otp.module_defaults(m)
+        values=list(otp.module_defaults(m))
+        if key=='DELAY PINGPONG':
+            values[6]=96    # X in the slide range
         otp.set_fx(fixture,slot,track,key,page=values[:6],page2=values[6:],guard=False)
     if assignments and not any(fixture.glob('bank*.work')):
         raise SystemExit(f'{fixture}: set_fx had no banks to write')
@@ -558,7 +569,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','morph','free-loop','vibrato','resonator','void','drummer'])
+    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -590,6 +601,7 @@ def main():
         elif group=='drummer':jobs=[('drummer',capture_drummer,[])]
         elif group=='machines':jobs=[('analog-bassdrum',capture_analog,[]),('octatrick',capture_synth,[]),('blackpyramids-303',capture_blackpyramids,[]),('octa303',capture_octa303,[]),('cxosc',capture_cxosc,[])]
         elif group=='devilish':jobs=[('devilish',capture_fx,[(2,'fx2','DEVILISH')])]
+        elif group=='delay-pingpong':jobs=[('delay-pingpong',capture_delay_pingpong,[(2,'fx2','DELAY PINGPONG')])]
         elif group=='vibrato':jobs=[('vibrato',capture_fx,[(2,'fx1','VIBRATO')])]
         elif group=='resonator':jobs=[('resonator',capture_fx,[(2,'fx1','RESONATOR')])]
         elif group=='void':

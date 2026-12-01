@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 280" role="img">
+  <title>What X sets: the cross and the slide</title>
+  <rect width="820" height="280" fill="#fff"/>
+
+  <style>
+    .t { font: 13px ui-monospace, Menlo, Consolas, monospace; fill:#111; }
+    .t-b { font: bold 13px ui-monospace, Menlo, Consolas, monospace; fill:#111; }
+    .t-lg { font: 11px ui-monospace, Menlo, Consolas, monospace; fill:#111; }
+    .t-sm { font: 11px ui-monospace, Menlo, Consolas, monospace; fill:#333; }
+    .axis { fill:none; stroke:#111; stroke-width:2; }
+    .grid { fill:none; stroke:#bbb; stroke-width:1; stroke-dasharray:3 4; }
+    .cross { fill:none; stroke:#111; stroke-width:3; }
+    .slide { fill:none; stroke:#111; stroke-width:3; stroke-dasharray:9 5; }
+  </style>
+
+  <!-- legend, left of the graph -->
+  <line class="cross" x1="12" y1="118" x2="38" y2="118" style="stroke-width:2.5"/>
+  <text class="t-lg" x="44" y="122">X CROSS</text>
+  <line class="slide" x1="12" y1="142" x2="38" y2="142" style="stroke-width:2.5;stroke-dasharray:6 4"/>
+  <text class="t-lg" x="44" y="146">X SLIDE</text>
+
+  <!-- the graph, moved right to make room for the legend -->
+  <g transform="translate(100 0)">
+    <!-- grid: X = 32, 64, 96, 127; half and full -->
+    <line class="grid" x1="216" y1="50" x2="216" y2="210"/>
+    <line class="grid" x1="362" y1="50" x2="362" y2="210"/>
+    <line class="grid" x1="508" y1="50" x2="508" y2="210"/>
+    <line class="grid" x1="650" y1="50" x2="650" y2="210"/>
+    <line class="grid" x1="70" y1="130" x2="650" y2="130"/>
+    <line class="grid" x1="70" y1="50" x2="650" y2="50"/>
+    <path class="axis" d="M70 46 L70 210 L654 210"/>
+
+    <text class="t-sm" x="62" y="54" text-anchor="end">full</text>
+    <text class="t-sm" x="62" y="134" text-anchor="end">half</text>
+    <text class="t-sm" x="62" y="214" text-anchor="end">none</text>
+    <text class="t" x="70" y="230" text-anchor="middle">0</text>
+    <text class="t" x="216" y="230" text-anchor="middle">32</text>
+    <text class="t" x="362" y="230" text-anchor="middle">64</text>
+    <text class="t" x="508" y="230" text-anchor="middle">96</text>
+    <text class="t" x="650" y="230" text-anchor="middle">127</text>
+    <text class="t-b" x="360" y="258" text-anchor="middle">X</text>
+
+    <!-- cross: 0 -> full at 64, then held; slide: none to 64, then up to full at 127 -->
+    <path class="cross" d="M70 210 L362 50 L650 50"/>
+    <path class="slide" d="M70 210 L362 210 L650 50"/>
+
+    <text class="t-sm" x="70" y="34" text-anchor="middle">stock OFF</text>
+    <text class="t-sm" x="216" y="34" text-anchor="middle">repeats mono</text>
+    <text class="t-sm" x="362" y="34" text-anchor="middle">stock ON</text>
+    <text class="t-sm" x="650" y="34" text-anchor="middle">input all in R</text>
+  </g>
+</svg>
