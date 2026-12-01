@@ -37,7 +37,7 @@ link cannot find stops the build. A client declares `requires=("STORE",)`.
 A client's key may be a tuple of module keys, present when all of them are; a
 tuple nested in it is present when any one of its keys is. PAGES' locks
 (`pglocks.work`, client 10) take PAGES' `LOCKS_KEY`: PAGES, EVENTS, STORE and
-one of the clients in its `LOCKS` (DRUMMER's KIT BALANCE today), the condition
+one of the clients in its `LOCKS` (DRUMMER's KIT BALANCE, or LFO PHASE SMOOTH LOCKS for LFO PHASE SMOOTH's page), the condition
 PAGES links its locks unit on. The clients table writes such a key `A + B + C`,
 a nested tuple of one key as that key.
 
@@ -53,7 +53,7 @@ a nested tuple of one key as that key.
 | CHORDS FACTORY (`ch`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post |
 | DRUMMER (`dr`) | loadall_pre, loadall_post, loadmask_pre, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post |
 | SEQ (`ef`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post |
-| PAGES + EVENTS + STORE + DRUMMER (`pg`) | loadall_pre/post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post |
+| PAGES + EVENTS + STORE + (DRUMMER or LFO PHASE SMOOTH LOCKS) (`pg`) | loadall_pre/post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post |
 | VARISPEED (`vs`) | partsaved, partclear |
 | REMOTE (`rmt`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_post, preload_post |
 | PATTERN MUTE (`pm`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, tocs1, fromcs1 |

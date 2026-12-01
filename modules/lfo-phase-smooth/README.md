@@ -114,15 +114,18 @@ its own copy holds 262 locks fewer.
 the page's input layer and STORE's and EVENTS' calls; `generate.py` builds
 `lfo_phase_smooth_unit.s` from the three.
 
-The unit takes 35,628 bytes of DRAM: 29,408 are the table, the copy the
+The unit takes 36,444 bytes of DRAM: 29,408 are the table, the copy the
 file is written from, the two Parts kept for a paste and its undo, two
 paths and STORE's file context.
 
 ## Limits
 
-- **No locks.** PHS and SMT take no step lock and no scene lock. While a
-  scene is held, or a trig in GRID RECORDING, the page closes and the turn
-  is the LFO page's own lock.
+- **Locks.** PHS and SMT of the audio tracks take step locks and scene
+  locks in a remix with
+  [LFO PHASE SMOOTH LOCKS](../lfo-phase-smooth-locks/README.md). Without
+  it, and on the MIDI tracks' page, they take none: while a scene is held,
+  or a trig in GRID RECORDING, the page closes and the turn is the LFO
+  page's own lock.
 - **A bank's file copied on a computer.** Every bank's PHS and SMT are in
   the one `lfophs.work`: a `bankNN.work` copied to another project or
   another bank's name does not bring them.

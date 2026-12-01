@@ -48,8 +48,11 @@ glide on an audio track and on a MIDI track.
 - A MIDI track's LFO moves 96 times a quarter note, so it cannot glide for
   less than one of those moves. At 120 BPM, SMT up to 31 does nothing on a
   MIDI track; at 60 BPM up to 39.
-- They take no parameter locks. While you hold a scene, or a trig in GRID
-  RECORDING, the page closes and the LFO page's knobs take the lock.
+- On their own they take no parameter locks: while you hold a scene, or a
+  trig in GRID RECORDING, the page closes and the LFO page's knobs take the
+  lock. In a remix with LFO PHASE SMOOTH LOCKS the page of an audio track
+  stays open instead, and a turn locks PHS or SMT on the held trig or
+  scene. The locked value is shown inverted.
 - A bank's file copied on a computer does not bring its PHS and SMT: every
   bank's are in the project's `lfophs.work`. With KITS, a Kit does not carry
   them either: they stay with the Part.

@@ -41,7 +41,9 @@ four symbols under both.
 ## Locks
 
 A client can declare pages whose parameters take **step locks** and **scene
-locks**, as a stock page's do. Today: DRUMMER's KIT BALANCE (page 1).
+locks**, as a stock page's do. Today: DRUMMER's KIT BALANCE (page 1), and
+LFO PHASE SMOOTH's page on the audio tracks (page 2) in a remix with
+[LFO PHASE SMOOTH LOCKS](../lfo-phase-smooth-locks/README.md).
 
 On the panel, with the page in front:
 
@@ -96,6 +98,13 @@ trig)` when its step is decided, `pg_lk_value(page, track, slot, base)` for
 the value to play (`base` the Part's), `pg_lk_shown` / `pg_lk_where` for
 its drawing (`locks.c`). A client that must work without the locks calls
 them through thunks of its own (DRUMMER's `dr_pl_*`, `HAVE_PAGELOCKS`).
+`pg_lk_value` plays the scene locks of the Part the track plays; a track
+with no bank and Part of its own yet plays the engine's.
+
+A client whose locks are a module of their own names it in `LOCKS_WITH`:
+its page takes locks only with that module in the remix, and the client
+alone links no locks unit (LFO PHASE SMOOTH, which can then share a remix
+with PLOCKS P2 and SCENES P2).
 
 The locks unit (`locks.c` + `locks.s`, built by `generate.py` into
 `locks_unit.s`) enters a remix with PAGES, EVENTS, STORE and a client that

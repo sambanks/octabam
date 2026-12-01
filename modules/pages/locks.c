@@ -47,6 +47,7 @@ enum {
     UI_PTN      = 0x100b14d0u,
     TRK_BANK    = 0x8000182au,   /* + t: the track's playing bank, 0xff none */
     TRK_PART    = 0x80001832u,   /* + t: its Part */
+    APPLIED     = 0x80001828u,   /* bank, Part: the engine's, played by a track with none of its own */
     WEIGHTS     = 0x80003c60u,   /* + 4t: hi word = -wA */
     SCENE_A_OFF = 0x80000006u,   /* nonzero: scene A disabled */
     SCENE_B_OFF = 0x80000007u,
@@ -390,9 +391,13 @@ unsigned pg_lk_value(unsigned page, unsigned track, unsigned slot, unsigned base
     if (pg_lk_active[page][track][slot] != NONE)
         v = pg_lk_active[page][track][slot];
     bank = U8(TRK_BANK + track);
-    if (bank > 15u)
-        return v;
-    part = U8(TRK_PART + track) & 3u;
+    part = U8(TRK_PART + track);
+    if (bank > 15u || part > 3u) {                /* none of its own yet (a project just loaded, no */
+        bank = U8(APPLIED);                       /* Part or pattern change since): the engine's */
+        part = U8(APPLIED + 1u);
+        if (bank > 15u || part > 3u)
+            return v;
+    }
     win = BANK_BLOB + bank * BANK_STRIDE + part * PART_STRIDE + SEL_OFF;
     sa = U8(win) & 15u;
     sb = U8(win + 1u) & 15u;

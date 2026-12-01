@@ -7,6 +7,7 @@
         .globl  lp_file_crc, lp_file_refuse, lp_st_answer, lp_st_partclear
         .globl  lp_st_loadmask_pre, lp_st_tocs1, lp_st_fromcs1, lp_irq_off, lp_irq_on
         .globl  lp_st_partsaved, lp_st_partreloaded, lp_st_bankcopy, lp_ed_copy_pre
+        .globl  lp_pl_step, lp_pl_value, lp_pl_shown, lp_locks
         .globl  lpm_page_shown, lpm_page_open, lpm_page_close, lpm_page_tick
 
 | PAGES takes one prefix a key: the LFO key in MIDI mode is `lpm`, the same
@@ -133,6 +134,33 @@ lp_ed_copy_pre:
         jsr     lp_copy
         lea     12(%sp),%sp
         rts
+
+| PAGES' locks (pages/locks.c) when the remix has LFO PHASE SMOOTH LOCKS
+| (LP_LOCKS from manifest.py); else the page takes no lock: the value played
+| is the Part's and nothing is held.
+lp_pl_step:                             | (page, track, bank, pattern, step, trig)
+        .if     LP_LOCKS
+        jmp     pg_lk_step
+        .else
+        rts
+        .endif
+lp_pl_value:                            | (page, track, slot, base) -> the value played
+        .if     LP_LOCKS
+        jmp     pg_lk_value
+        .else
+        move.l  16(%sp),%d0
+        rts
+        .endif
+lp_pl_shown:                            | (page, track, slot) -> 0xffff nothing held
+        .if     LP_LOCKS
+        jmp     pg_lk_shown
+        .else
+        move.l  #0xffff,%d0
+        rts
+        .endif
+lp_locks:
+        .byte   LP_LOCKS
+        .balign 2
 
 | The interrupt mask around the instructions of lp_cs1 that decide: lp_irq_off
 | raises it and returns the status register before, lp_irq_on(that) puts it back.

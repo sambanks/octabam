@@ -45,10 +45,20 @@ _Static_assert(FILE_B == 12288, "hooks.s reserves 12288 bytes for lp_parts and f
 extern char    lp_path[260], lp_path2[260];
 extern const uint8_t lp_layer[];
 
+/* PAGES' locks (pages/locks.c), with LFO PHASE SMOOTH LOCKS in the remix:
+ * lp_locks is 1 and these are pg_lk_value, pg_lk_shown and pg_lk_step.
+ * Without that module hooks.s answers for no lock: the base, nothing held. */
+enum { LK_PAGE = 2, LK_NONE = 0xffffu, LK_IS = 0x100u };       /* the page's id in PAGES' LOCKS; pg_lk_shown's answers */
+extern const uint8_t lp_locks;
+unsigned lp_pl_value(unsigned page, unsigned track, unsigned slot, unsigned base);
+unsigned lp_pl_shown(unsigned page, unsigned track, unsigned slot);
+void     lp_pl_step(unsigned page, unsigned track, unsigned bank, unsigned pattern, unsigned step, unsigned trig);
+
 DATA uint32_t lp_win;                   /* the window, 0 closed */
 DATA uint8_t  lp_pushed;
 DATA uint8_t  lp_win_t, lp_win_c;       /* the track and the Part (bank * 4 + Part) the page shows */
 DATA uint8_t  lp_win_m;                 /* 1: the MIDI tracks' page */
+DATA uint32_t lp_win_h;                 /* the trigs and the scene held when the page was drawn */
 DATA uint8_t  lp_dirty, lp_nowrite, lp_backup;
 DATA uint8_t  lp_needfile;              /* bank + 1: battery RAM had no copy of it, the next load reads it */
 char lp_text[8];
@@ -56,6 +66,11 @@ char lp_text[8];
 /* The Part the pages edit. */
 static unsigned ui_context(void) {
     return (U8(UI_BANK) & 15u) * 4u + (U8(UI_PART) & 3u);
+}
+
+/* The trigs (GRID RECORDING) and the scene held, 0 none. */
+static uint32_t held(void) {
+    return (uint32_t)U16(TRIG_HELD) << 2 | (U32(SCENE_HELD) ? 1u + (U32(SCENE_HELD) != 1) : 0u);
 }
 
 /* A Part's 96 bytes; its saved copy is SAVED_B on. */
@@ -99,8 +114,11 @@ static void follow(void) {
                     lp_msmooth[i] = (uint8_t)(smt > shift ? smt - shift : 0);
                 } else {
                     /* with no smoothing the held value is the LFO's, where one then starts */
+                    /* the step's lock, the scenes' on the crossfader, or the Part's */
+                    unsigned k = i - 3 * t, phs = lp_pl_value(LK_PAGE, t, k, v[0]) & TOP;
+                    smt = lp_pl_value(LK_PAGE, t, 3 + k, smt) & TOP;
                     if (!smt) lp_held[i] = (int32_t)U32(LFO_VALUE + 28 * i);
-                    lp_phase[i] = v[0];
+                    lp_phase[i] = (uint8_t)phs;
                     lp_smooth[i] = (uint8_t)smt;
                 }
             }
@@ -225,12 +243,17 @@ static void page_draw(void) {
     for (unsigned k = 0; k < 6; k++) {
         int cx = CELL_W / 2 - 1 + CELL_W * (int)(k % 3), y = k < 3 ? CELL_H + 9 : 9;
         unsigned value = v[k < 3 ? k : LFOS + k - 3];
+        /* a trig or a scene held: the slot's lock, when it has one */
+        unsigned lock = lp_win_m ? LK_NONE : lp_pl_shown(LK_PAGE, lp_win_t, k);
+        if (lock != LK_NONE && (lock & LK_IS)) value = lock & TOP;
+        else lock = LK_NONE;
         char *p = lp_text;
         *p++ = k < 3 ? 'P' : 'S'; *p++ = k < 3 ? 'H' : 'M'; *p++ = k < 3 ? 'S' : 'T';
         *p++ = (char)('1' + k % 3); *p = 0;
         text(FONT, s, cx, y + 12, lp_text);
         if (k >= 3 && !value) text(FONT5, s, cx, y, "OFF");
         else { *put_u(lp_text, value) = 0; text(FONT5, s, cx, y, lp_text); }
+        if (lock != LK_NONE) fill(s, cx - 8, y - 1, cx + 8, y + 7, -1);         /* a lock: its value inverted */
     }
     /* the page's frame and dotted rules, pixel for pixel stock's */
     for (int x = CELL_W - 1; x < PAGE_W - 1; x += CELL_W)
@@ -264,6 +287,7 @@ void lp_page_open(void) {
     lp_win_t = U8(UI_TRACK) & 7;
     lp_win_c = (uint8_t)ui_context();
     lp_win_m = U32(MIDI_MODE) != 0;
+    lp_win_h = held();
     lp_win = FN(WCREATE, int, int, int, int, int, void (*)(void))(PAGE_W, PAGE_H, PAGE_DX, PAGE_DY, PAGE_CLASS, lp_win_closed);
     if (!lp_win) return;
     FN(LPUSH, const void *)(lp_layer);
@@ -271,22 +295,68 @@ void lp_page_open(void) {
     page_draw();
 }
 
-/* A held trig or scene puts stock's lock layer over the page's: a turn then
- * locks the LFO page's knob under the window. PHS and SMT take no lock, so
- * the page gives way and the lock is made in sight. */
+/* A held trig or scene puts stock's lock layer over the page's. With the
+ * locks the turn is then PAGES' (lp_lk_turn) for the audio tracks' page,
+ * which stays and shows the locks. Without them, and on the MIDI tracks'
+ * page, the turn would lock the LFO page's knob under the window: the page
+ * gives way and that lock is made in sight. */
 void lp_page_tick(void) {
     follow();
     if (!lp_win) return;
-    if (U32(PAGE_SHOWN) != 1 || (U32(MIDI_MODE) != 0) != lp_win_m || U32(DIALOG_OPEN) || U32(U32(SETUP_WIN) + 8) || U16(TRIG_HELD) || U32(SCENE_HELD)) {
+    uint32_t h = held();
+    if (U32(PAGE_SHOWN) != 1 || (U32(MIDI_MODE) != 0) != lp_win_m || U32(DIALOG_OPEN) || U32(U32(SETUP_WIN) + 8) || (h && (!lp_locks || lp_win_m))) {
         lp_page_close();
         return;
     }
     unsigned t = U8(UI_TRACK) & 7, c = ui_context();
-    if (t != lp_win_t || c != lp_win_c) {
+    if (t != lp_win_t || c != lp_win_c || h != lp_win_h) {
+        lp_win_h = h;
         lp_win_t = (uint8_t)t;
         lp_win_c = (uint8_t)c;
         page_draw();
     }
+}
+
+/* ---- the locks' side: PAGES' callbacks for page LK_PAGE, and the steps ---- */
+
+unsigned lp_lk_ctx(void) {              /* the lockable page in front: 0x8000 | page << 8 | track */
+    return lp_win && !lp_win_m ? 0x8000u | LK_PAGE << 8 | lp_win_t : 0;
+}
+
+int lp_lk_turn(unsigned page, unsigned slot, unsigned value, int delta) {      /* a lock's value turned; -1, no lock */
+    if (page != LK_PAGE || slot > 5) return -1;
+    int n = (int)(value & TOP) + delta;
+    return n < 0 ? 0 : n > TOP ? TOP : n;
+}
+
+unsigned lp_lk_part(unsigned page, unsigned track, unsigned slot) {            /* where a new lock starts: the Part's */
+    if (page != LK_PAGE || slot > 5 || track >= TRACKS) return 0;
+    unsigned c = ui_context();
+    return part_of(c >> 2, c)[3 * track + (slot < 3 ? slot : LFOS + slot - 3)];
+}
+
+void lp_lk_redraw(unsigned page) {
+    if (page == LK_PAGE) page_draw();
+}
+
+/* Stock builds a track's step one step ahead (0x4009d1e8; LFO PHASE SMOOTH
+ * LOCKS calls here at its entry), and a step starts as the sequencer's tick
+ * builds the next: the step built before is the one whose locks play from
+ * now. The rebuild (the builder's n at -1: the stopped sequencer, an edit)
+ * builds a step in place of that one, which then never started. */
+enum { PATTERN_LEN = 0x8ed8u, TRACK_LEN = 0x91au, TRIGLESS = 0x10u };
+DATA uint32_t lp_built[TRACKS] = {~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u};     /* bank << 16 | pattern << 8 | step */
+
+void lp_lk_built(unsigned track, unsigned bank, unsigned pattern, unsigned step, int n) {
+    if (!lp_locks || track >= TRACKS) return;
+    uint32_t now = (bank & 15u) << 16 | (pattern & 15u) << 8 | (step & 63u), was = lp_built[track];
+    if (now == was) return;
+    lp_built[track] = now;
+    if (was == ~0u || n == -1) return;
+    unsigned b = was >> 16, p = was >> 8 & 15u, s = was & 63u;
+    /* the track's trigs, and its trigless ones: step s is bit s % 8 of byte 7 - s / 8 */
+    uint32_t trigs = BANK_BLOB + b * BANK_STRIDE + p * PATTERN_LEN + track * TRACK_LEN + 7u - (s >> 3);
+    lp_pl_step(LK_PAGE, track, b, p, s, ((U8(trigs) | U8(trigs + TRIGLESS)) >> (s & 7u)) & 1u);
 }
 
 /* An encoder turned: A-C PHS 1-3, D-F SMT 1-3, of the page's track. */

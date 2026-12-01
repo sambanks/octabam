@@ -78,7 +78,7 @@ def main():
     # Exercise the registry's actual bound selection, not only the helper.
     # edit.copy_pre is 23 sites: stock's pattern, track and Part copies, the Part paste core among them
     for remix, count in (('events-empty', 0), ('euclid', 2), ('plocks-p2', 25), ('octabam', 25), ('events-clients', 27), ('midi-follow', 4), ('midi-follow-events', 29),
-                         ('lfo-phase-smooth', 23)):
+                         ('lfo-phase-smooth', 23), ('lfo-phase-smooth-locks', 31)):
         selected = {m.key: m for m in registry.selected(registry.remix(remix))}
         assert len(selected['EVENTS'].detours) == count, remix
         assert selected['EVENTS'].select is not None

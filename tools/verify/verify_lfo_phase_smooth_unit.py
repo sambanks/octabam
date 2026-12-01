@@ -130,6 +130,26 @@ in a dictionary. The stock variables it reads are memory the gate sets.
      and opens no file: another file, two banks, two files of one kind, a
      number that is not 01..16, a name that only ends like a bank's. With
      lfophs.work refused neither touches a file.
+ 17. Locks, with LFO PHASE SMOOTH LOCKS in the remix (the unit linked a
+     second time as that remix builds it, PAGES' locks unit played by the
+     gate). PAGES' callbacks: lp_lk_ctx is page 2 on the page's track for
+     the open audio page and none otherwise; lp_lk_turn moves a slot's
+     value in 0..127 and refuses a seventh slot or another page;
+     lp_lk_part is the edited Part's value; lp_lk_redraw draws the open
+     page. With a trig or a scene held the audio page stays open, the MIDI
+     tracks' page closes, and a slot with a lock shows the lock, marked.
+     lp_page_tick gives the audio engine what pg_lk_value answers for each
+     of a track's six values, asked with the Part's as base. lp_lk_built
+     hands the step built before on a track to pg_lk_step, with its trig,
+     once, and nothing at a rebuild (the stopped sequencer, an edit). Built without the locks, the unit links with no symbol of
+     PAGES' locks, the page closes while a trig or a scene is held and
+     the engine gets the Part's values.
+ 18. LFO PHASE SMOOTH LOCKS' detour on its own (its step.s, entered as the
+     detour at the entry of stock's step builder 0x4009d1e8 enters it):
+     lp_lk_built is called once with the builder's track, bank, pattern,
+     step and n, and the builder goes on at 0x4009d1f0 with every register as
+     its caller left it, the frame its two displaced instructions make,
+     and its arguments in place.
 
 Controls: lp_value's run compared against the model for another SMT fails;
 the engines' tables compared with the Part beside the one played differ.
@@ -205,6 +225,8 @@ WHOLE = ROOT / "modules/lfo-phase-smooth/lfo_phase_smooth_unit.s"
 STUB = 0x40200000
 STORE = {n: STUB + 16 * i for i, n in enumerate(("store_path", "store_fopen", "store_fread", "store_fwrite", "store_fclose",
                                                  "store_crc32", "store_refuse"))}
+LOCKS_API = {n: STUB + 0x80 + 16 * i for i, n in enumerate(("pg_lk_step", "pg_lk_value", "pg_lk_shown"))}    # PAGES' locks unit, played here
+LK_PAGE, PATTERNS = 2, 0x400e21e0               # the page's id in PAGES' LOCKS; bank 0's patterns (0x9b340 a bank, 0x8ed8 a pattern, 0x91a a track)
 RETURN = STUB + 0x100
 STOCK = {0x4005829c: "wcreate", 0x40055db4: "wdestroy", 0x40031494: "lpush", 0x4003146c: "lpop", 0x40035624: "clear",
          0x40012bd8: "text", 0x40012f30: "twidth", 0x40012254: "fill", 0x40016388: "fcopy"}
@@ -217,7 +239,8 @@ PART_LEN, PARTS_AT, PARTS_CS1 = 0x18b2, 0x8ed80, 0x100a4ece    # stock's Part; a
 CLIP, UNDO = 0x460c8122, 0x460bf218             # stock's clipboard and its undo buffer
 UNSAVED, UNSAVED_CS1 = 0x95048, 0x100b145e      # a bank's Parts edited since their PART SAVE, a bit a Part: in the bank, and stock's copy in CS1
 RAM = (0x100b1000, 0x80000000, 0x80001000, 0x80006000, 0x460d1000, 0x460e5000, 0x46c7c000, 0x400bc000,
-       CS1 & ~0xfff, EDITED & ~0xfff, BANK_PTR & ~0xfff, (BLOB + BANK_EDITED) & ~0xfff, (BLOB + UNSAVED) & ~0xfff)
+       CS1 & ~0xfff, EDITED & ~0xfff, BANK_PTR & ~0xfff, (BLOB + BANK_EDITED) & ~0xfff, (BLOB + UNSAVED) & ~0xfff,
+       (PATTERNS + 2 * 0x9b340 + 3 * 0x8ed8 + 5 * 0x91a) & ~0xfff)   # bank 3's pattern 4, tracks 6 and 7: their trigs
 SETUP_RECORD, WINDOW = 0x40322000, 0x40323000
 KIND_B, PART_B, CLIENT = 2 * ref.LFOS, 4 * ref.LFOS, 12         # a Part: the audio tracks' 48 bytes, the MIDI tracks'
 SAVED_B = 4 * PART_B            # a bank in the table: its four Parts, then the copy PART SAVE made of each
@@ -467,12 +490,15 @@ def tempo():
 class Whole:
     """page.c, unit.s and hooks.s as checked in, with the firmware they call played here."""
 
-    def __init__(self, d):
-        d = pathlib.Path(d)
-        (d / "remix.inc").write_text(f".set LP_CLIENT, {CLIENT}\n")
+    def __init__(self, d, locks=0):
+        """`locks`: built as in a remix with LFO PHASE SMOOTH LOCKS, PAGES' locks unit played here; else it must link without one."""
+        d = pathlib.Path(d) / f"locks{locks}"
+        d.mkdir()
+        (d / "remix.inc").write_text(f".set LP_CLIENT, {CLIENT}\n.set LP_LOCKS, {locks}\n")
+        stubs = {**STORE, **(LOCKS_API if locks else {})}
         subprocess.run(["m68k-elf-as", "-mcpu=5475", "-I", str(d), "-o", str(d / "w.o"), str(WHOLE)], check=True)
         subprocess.run(["m68k-elf-ld", "-N", "-Ttext", hex(AT), "-e", "lp_page_tick", "-o", str(d / "w.elf"), str(d / "w.o"),
-                        *[f"--defsym={n}={a:#x}" for n, a in STORE.items()]], check=True, capture_output=True)
+                        *[f"--defsym={n}={a:#x}" for n, a in stubs.items()]], check=True, capture_output=True)
         subprocess.run(["m68k-elf-objcopy", "-O", "binary", str(d / "w.elf"), str(d / "w.bin")], check=True)
         nm = subprocess.check_output(["m68k-elf-nm", str(d / "w.elf")], text=True)
         self.syms = {ln.split()[2]: int(ln.split()[0], 16) for ln in nm.splitlines() if len(ln.split()) == 3}
@@ -480,7 +506,8 @@ class Whole:
         uc.ctl_set_cpu_model(M.UC_CPU_M68K_CFV4E)
         uc.mem_map(AT, STACK + 0x1000 - AT)
         uc.mem_write(AT, (d / "w.bin").read_bytes())
-        self.names = {**{a: n for n, a in STORE.items()}, **STOCK}
+        self.names = {**{a: n for n, a in stubs.items()}, **STOCK}
+        self.locked, self.held = {}, {}                 # pg_lk_value's and pg_lk_shown's answers, by (track, slot)
         for page in sorted({a & ~0xfff for a in self.names} | set(RAM)):
             uc.mem_map(page, 0x1000)
             if page not in RAM:
@@ -575,6 +602,16 @@ class Whole:
             out = zlib.crc32(bytes(uc.mem_read(a0, d0)), d1)
         elif name == "store_refuse":
             self.calls.append((name, d0, d1))
+        elif name == "fill":
+            if arg(5) == MASK:                          # a toggle: a value shown as a lock
+                self.calls.append((name, *[arg(n) for n in range(1, 5)]))
+        elif name == "pg_lk_step":
+            self.calls.append((name, *[arg(n) for n in range(6)]))
+        elif name == "pg_lk_value":
+            self.calls.append((name, *[arg(n) for n in range(4)]))
+            out = self.locked.get((arg(1), arg(2)), arg(3)) if arg(0) == LK_PAGE else 0x55
+        elif name == "pg_lk_shown":
+            out = self.held.get((arg(1), arg(2)), self.held.get("all", 0xffff)) if arg(0) == LK_PAGE else 0x155
         uc.reg_write(M.UC_M68K_REG_D0, out)
 
     def run(self, symbol, *args, d0=0, d1=None, d2=None):
@@ -1294,6 +1331,193 @@ def bank_stored(w):
     check("with lfophs.work refused and not replaced, a bank's save and reload touch neither the table nor a file", not wrong, "; ".join(wrong))
 
 
+def locks(w0, w):
+    """Step and scene locks: the unit as built with LFO PHASE SMOOTH LOCKS (`w`, PAGES' locks unit played by the gate) and without (`w0`)."""
+    need = ("lp_lk_ctx", "lp_lk_turn", "lp_lk_part", "lp_lk_redraw", "lp_lk_built")
+    if not check("the unit has PAGES' four lock callbacks and the step entry, with the locks and without",
+                 all(n in x.syms for n in need for x in (w, w0)), f"{[n for n in need if n not in w.syms]}"):
+        return
+    rng = random.Random(51)
+    parts = bytes(rng.randrange(1, 120) for _ in range(FILE_B))
+    track, bank, part = 2, 3, 1
+    here = bank * BANK_B + part * PART_B + 3 * track            # the page's Part and track: PHS 1-3, then SMT 1-3 LFOS on
+
+    def stock(x, midi=0, trigs=0, scene=0):
+        x.set_table(parts)
+        x.put(CUR_TRACK, track), x.put(CUR_PART, part), x.put(CUR_BANK, bank)
+        x.put(TRIGS_HELD, trigs, 2), x.put(SCENE_HELD, scene, 4)
+        x.put(PAGE_SHOWN, 1, 4), x.put(MIDI_MODE, midi, 4), x.put(DIALOG, 0, 4), x.put(SETUP_RECORD + 8, 0, 4)
+        for t in range(8):                              # every track plays the page's Part
+            x.put(PLAY_BANK + t, bank), x.put(PLAY_BANK + 8 + t, part)
+            x.put(MPLAY_BANK + t, bank), x.put(MPLAY_BANK + 8 + t, part)
+        x.locked, x.held = {}, {}
+
+    def opened(x, midi=0, **state):
+        stock(x, midi)
+        x.run("lp_page_close")
+        x.run("lpm_page_open" if midi else "lp_page_open")
+        stock(x, midi, **state)
+
+    # PAGES' callbacks
+    opened(w)
+    ctx = [w.run("lp_lk_ctx")[0]]
+    w.run("lp_page_close")
+    ctx.append(w.run("lp_lk_ctx")[0])
+    opened(w, midi=1)
+    ctx.append(w.run("lp_lk_ctx")[0])
+    w.run("lp_page_close")
+    check("lp_lk_ctx: the audio page in front is PAGES' page 2 on its track; closed, or the MIDI tracks' page, it is none",
+          ctx == [0x8000 | LK_PAGE << 8 | track, 0, 0], f"{[hex(c) for c in ctx]}")
+    turns = [(LK_PAGE, 0, 10, 5, 15), (LK_PAGE, 5, 126, 9, 127), (LK_PAGE, 3, 2, -9, 0), (LK_PAGE, 1, 77, 0, 77), (LK_PAGE, 6, 10, 1, MASK),
+             (1, 0, 10, 1, MASK), (3, 2, 10, 1, MASK)]
+    got = [w.run("lp_lk_turn", p, slot, value, delta)[0] for p, slot, value, delta, _want in turns]
+    check("lp_lk_turn: a turn of one of the page's six slots gives the value moved and held in 0..127, the value itself for no turn; a "
+          "seventh slot or another page takes no lock", got == [t[4] for t in turns], f"{got}")
+    stock(w)
+    got = [w.run("lp_lk_part", LK_PAGE, t, slot)[0] for t in (track, 7) for slot in range(6)]
+    want = [parts[bank * BANK_B + part * PART_B + 3 * t + (slot if slot < 3 else ref.LFOS + slot - 3)] for t in (track, 7) for slot in range(6)]
+    check("lp_lk_part: the slot's value in the Part the pages edit, where a new lock starts", got == want, f"{got}, want {want}")
+    opened(w)
+    w.run("lp_lk_redraw", LK_PAGE)
+    drawn = len(w.drawn())
+    w.run("lp_lk_redraw", 1)
+    other = len(w.drawn())
+    w.run("lp_page_close")
+    w.run("lp_lk_redraw", LK_PAGE)
+    check("lp_lk_redraw draws the open page for its own id, and nothing for another page's or when closed",
+          (drawn, other, len(w.drawn())) == (12, 0, 0), f"{drawn}, {other}, {len(w.drawn())} texts")
+
+    # the page while a trig or a scene is held
+    wrong = []
+    for name, state in (("a trig", dict(trigs=0x0010)), ("scene A", dict(scene=1)), ("scene B", dict(scene=2))):
+        opened(w, **state)
+        w.run("lp_page_tick")
+        stays = w.run("lp_page_shown")[0]
+        opened(w, midi=1, **state)
+        w.run("lp_page_tick")
+        midi = w.run("lp_page_shown")[0]
+        opened(w0, **state)
+        w0.run("lp_page_tick")
+        if (stays, midi, w0.run("lp_page_shown")[0]) != (1, 0, 0):
+            wrong.append(f"{name}: with the locks the audio page is {'open' if stays else 'closed'}, the MIDI page "
+                         f"{'open' if midi else 'closed'}; without them the audio page is {'open' if w0.run('lp_page_shown')[0] else 'closed'}")
+    check("with the locks the audio page stays open while a trig or a scene is held, the turn being PAGES' lock; the MIDI tracks' page "
+          "closes, and without the locks so does the audio page", not wrong, "; ".join(wrong))
+    w.run("lp_page_close"), w0.run("lp_page_close")
+
+    opened(w, trigs=0x0010)
+    w.held = {(track, 0): 0x100 | 99, (track, 4): 0x100 | 0, (track, 5): 0, "all": 0}      # held: PHS 1 locked at 99, SMT 2 at OFF
+    w.run("lp_lk_redraw", LK_PAGE)
+    drawn, marks = w.drawn(), [c for c in w.calls if c[0] == "fill"]
+    values = ["99", str(parts[here + 1]), str(parts[here + 2]), str(parts[here + ref.LFOS]), "OFF", str(parts[here + ref.LFOS + 2])]
+    w.held = {}
+    w.run("lp_lk_redraw", LK_PAGE)
+    plain, none = w.drawn(), [c for c in w.calls if c[0] == "fill"]
+    w.run("lp_page_close")
+    check("drawn with a trig or a scene held, a slot with a lock shows the lock's value, marked, and the others the Part's; with none "
+          "held every slot shows the Part's and none is marked",
+          all(v in drawn for v in values) and len(marks) == 2 and not none
+          and all(str(parts[here + (k if k < 3 else ref.LFOS + k - 3)]) in plain for k in range(6)), f"{drawn}, {len(marks)} marked; {plain}, {len(none)}")
+
+    # what the audio engine plays
+    stock(w)
+    w.locked = {(track, 0): 100, (track, 4): 0, (5, 2): 200}      # PHS 1 and SMT 2 of the track, PHS 3 of track 6 (past 127: its low bits)
+    w.put(TEMPO24, 2880, 4)
+    w.run("lp_page_tick")
+    asked = [c[1:] for c in w.calls if c[0] == "pg_lk_value"]
+    phase, smooth = (bytes(w.uc.mem_read(w.syms[n], ref.LFOS)) for n in ("lp_phase", "lp_smooth"))
+    mphase = bytes(w.uc.mem_read(w.syms["lp_mphase"], ref.LFOS))
+    base = lambda t, slot: parts[bank * BANK_B + part * PART_B + 3 * t + (slot if slot < 3 else ref.LFOS + slot - 3)]     # noqa: E731
+    want_p = bytes(w.locked.get((i // 3, i % 3), base(i // 3, i % 3)) & 127 for i in range(ref.LFOS))
+    want_s = bytes(w.locked.get((i // 3, 3 + i % 3), base(i // 3, 3 + i % 3)) & 127 for i in range(ref.LFOS))
+    check("lp_page_tick asks PAGES' locks for each audio track's six values, with the Part's as the base, and gives the engine what "
+          "they answer in 0..127; the MIDI engine's are the Part's, unasked",
+          sorted(asked) == sorted((LK_PAGE, t, slot, base(t, slot)) for t in range(8) for slot in range(6))
+          and (phase, smooth) == (want_p, want_s) and mphase == bytes(parts[bank * BANK_B + part * PART_B + KIND_B:][:ref.LFOS]),
+          f"{len(asked)} asked; PHS {phase[6:9].hex()} want {want_p[6:9].hex()}, SMT {smooth[6:9].hex()} want {want_s[6:9].hex()}")
+    stock(w0)
+    w0.run("lp_page_tick")
+    check("without the locks the engine gets the Part's values and nothing of PAGES' locks is called (the unit links without them)",
+          bytes(w0.uc.mem_read(w0.syms["lp_phase"], ref.LFOS)) == bytes(base(i // 3, i % 3) for i in range(ref.LFOS))
+          and not any(c[0].startswith("pg_lk") for c in w0.calls))
+
+    # a step built: its locks play when the next one is built, which is when it starts
+    pat = lambda b, p, t, step, less=0: PATTERNS + b * 0x9b340 + p * 0x8ed8 + t * 0x91a + 0x10 * less + 7 - step // 8      # noqa: E731
+    w.put(pat(2, 3, 5, 9), 1 << 1), w.put(pat(2, 3, 5, 9, 1), 0)                 # step 10 has a trig; step 11 none; step 12 a trigless one
+    w.put(pat(2, 3, 5, 0), 0), w.put(pat(2, 3, 5, 0, 1), 0), w.put(pat(2, 3, 5, 11, 1), 1 << 3 | w.get(pat(2, 3, 5, 11, 1)))
+    seen = []
+    # (track, step, the builder's n: -1 from the rebuild, which the stopped sequencer and an edit make)
+    for t, step, n in ((5, 9, 0), (5, 9, 1), (5, 10, 0), (5, 11, 1), (5, 12, 0), (6, 3, 0), (6, 4, 0), (5, 0, -1), (5, 0, -1), (5, 1, 0),
+                       (8, 1, 0), (8, 2, 0)):
+        w.run("lp_lk_built", t, 2, 3, step, n)
+        seen.append([c[1:] for c in w.calls if c[0] == "pg_lk_step"])
+    w0.run("lp_lk_built", 5, 2, 3, 9, 0)
+    w0.run("lp_lk_built", 5, 2, 3, 10, 0)
+    check("lp_lk_built (stock builds a step one ahead): the step built before on that track is handed to PAGES' locks, with whether it "
+          "carries a trig or a trigless trig; the same step built again hands nothing; a rebuild hands nothing, the step built before it "
+          "never started, and the step it builds is handed at the next; each track keeps its own, and a ninth track none",
+          seen == [[], [], [(LK_PAGE, 5, 2, 3, 9, 1)], [(LK_PAGE, 5, 2, 3, 10, 0)], [(LK_PAGE, 5, 2, 3, 11, 1)], [], [(LK_PAGE, 6, 2, 3, 3, 0)],
+                   [], [], [(LK_PAGE, 5, 2, 3, 0, 0)], [], []]
+          and not any(c[0] == "pg_lk_step" for c in w0.calls), f"{seen}")
+
+
+def step_wrapper():
+    """LFO PHASE SMOOTH LOCKS' detour at the entry of stock's step builder (modules/lfo-phase-smooth-locks/step.s), on its own."""
+    builder = 0x4009d1f0                            # where the builder goes on, past the two instructions the detour displaced
+    with tempfile.TemporaryDirectory() as d:
+        d = pathlib.Path(d)
+        subprocess.run(["m68k-elf-as", "-mcpu=5475", "-o", str(d / "s.o"), str(ROOT / "modules/lfo-phase-smooth-locks/step.s")], check=True)
+        subprocess.run(["m68k-elf-ld", "-N", "-Ttext", hex(AT), "-e", "lpl_built", "-o", str(d / "s.elf"), str(d / "s.o"),
+                        f"--defsym=lp_lk_built={STUB + 0x200:#x}"], check=True, capture_output=True)
+        subprocess.run(["m68k-elf-objcopy", "-O", "binary", str(d / "s.elf"), str(d / "s.bin")], check=True)
+        code = (d / "s.bin").read_bytes()
+    uc = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
+    uc.ctl_set_cpu_model(M.UC_CPU_M68K_CFV4E)
+    uc.mem_map(AT, STACK + 0x1000 - AT)
+    uc.mem_write(AT, code)
+    for page in (STUB, builder & ~0xfff):
+        uc.mem_map(page, 0x1000)
+        uc.mem_write(page, bytes.fromhex("4e75") * 0x800)
+    heard, left = [], []
+
+    def hook(uc, addr, _size, _data):
+        if addr == builder:
+            left.append(addr)
+            uc.emu_stop()
+            return
+        sp = uc.reg_read(M.UC_M68K_REG_A7)
+        heard.append(struct.unpack(">5I", uc.mem_read(sp + 4, 20)))
+        for n in ("d0", "d1", "a0", "a1"):              # what a C routine may change
+            uc.reg_write(REGS[n], 0x0bad0bad)
+    for a in (STUB + 0x200, builder):
+        uc.hook_add(UC_HOOK_CODE, hook, begin=a, end=a)
+    wrong = []
+    for args in ((0, 0, 0, 0, MASK), (7, 15, 15, 63, 3), (3, 2, 9, 17, 1)):       # (track, bank, pattern, step, n)
+        stack = [0x4009dca2, *args]
+        sp = STACK - 4 * len(stack)
+        uc.mem_write(sp, struct.pack(f">{len(stack)}I", *stack))
+        uc.reg_write(M.UC_M68K_REG_SR, 0x2000)
+        before = {n: 0x5a000000 + i for i, n in enumerate(REGS)}
+        for n, reg in REGS.items():
+            uc.reg_write(reg, before[n])
+        uc.reg_write(M.UC_M68K_REG_A7, sp)
+        heard.clear(), left.clear()
+        uc.emu_start(AT, 0, count=10_000)
+        after = {n: uc.reg_read(reg) for n, reg in REGS.items()}
+        now = uc.reg_read(M.UC_M68K_REG_A7)
+        frame = list(struct.unpack(">11I", uc.mem_read(now, 44))) if now == sp - 104 else []
+        got = (list(heard), {n: f"{v:#x}" for n, v in after.items() if v != before[n]}, now - sp, bool(left),
+               frame == [before[n] for n in ("d2", "d3", "d4", "d5", "d6", "d7", "a2", "a3", "a4", "a5", "a6")],
+               list(struct.unpack(f">{len(stack)}I", uc.mem_read(sp, 4 * len(stack)))) == stack)
+        if got != ([args], {}, -104, True, True, True):
+            wrong.append(f"{args}: lp_lk_built called with {got[0]}, registers changed {got[1]}, sp moved {got[2]}, "
+                         f"{'went on' if got[3] else 'did not go on'}, frame {'right' if got[4] else 'wrong'}, arguments "
+                         f"{'kept' if got[5] else 'changed'}")
+    check("LFO PHASE SMOOTH LOCKS' detour at the step builder's entry: lp_lk_built is called once with the builder's track, bank, pattern, "
+          "step and n; the builder then goes on with every register as its caller left it, its frame made as the displaced instructions "
+          "make it, and its arguments in place", not wrong, "; ".join(wrong))
+
+
 def store_event():
     """STORE's partreloaded: store.s assembled with the tables of a remix of STORE and this module, its wrapper entered as the
     detour at the tail of stock's Part Reload (0x4004abc0) enters it, the client's handler played here."""
@@ -1362,7 +1586,7 @@ def main():
         return 0
     with tempfile.TemporaryDirectory() as d:
         unit = Unit(*assemble(d))
-        whole = Whole(d)
+        whole, locked = Whole(d), Whole(d, locks=1)
     call(unit)
     value(unit)
     model()
@@ -1379,6 +1603,8 @@ def main():
     battery(whole)
     copied(whole)
     bank_stored(whole)
+    locks(whole, locked)
+    step_wrapper()
     store_event()
     print(f"verify_lfo_phase_smooth_unit: {len(GATE.fails)} failed of {GATE.checks} checks")
     return GATE.exit_code()

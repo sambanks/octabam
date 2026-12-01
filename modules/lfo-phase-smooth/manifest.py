@@ -22,9 +22,12 @@ from remix.schema import Category, Claims, Detour, Evidence, Gate, Kind, Level, 
 
 
 def _inc(modules, _remix):
-    """remix.inc: the module's number in STORE's refusal registry."""
-    ids = runpy.run_path(str(Path(__file__).parents[1] / "store/manifest.py"))["CLIENT_IDS"]
-    return f".set LP_CLIENT, {ids['LFO PHASE SMOOTH']}\n"
+    """remix.inc: the module's number in STORE's refusal registry, and LP_LOCKS: PAGES' locks take
+    its page (LFO PHASE SMOOTH LOCKS in the remix: pages/manifest.py LOCKS_WITH)."""
+    here = Path(__file__).parents[1]
+    ids = runpy.run_path(str(here / "store/manifest.py"))["CLIENT_IDS"]
+    locks = any(entry[0] == "LFO PHASE SMOOTH" for entry in runpy.run_path(str(here / "pages/manifest.py"))["lock_clients"](modules))
+    return f".set LP_CLIENT, {ids['LFO PHASE SMOOTH']}\n.set LP_LOCKS, {int(locks)}\n"
 
 
 MODULE = Module(

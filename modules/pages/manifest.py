@@ -59,12 +59,16 @@ CLIENTS = {
 # a client of them; without EVENTS the pages work without locks.
 LOCKS = (
     ('DRUMMER', 'dr', 1, 'KIT BALANCE', 'trig'),
+    ('LFO PHASE SMOOTH', 'lp', 2, 'LFO PHASE SMOOTH', 'trig'),
 )
 HOLDS = {'trig': 0, 'step': 1}
+# A client whose locks are a module of their own: its page takes them only
+# with that module in the remix, so the client alone links no locks unit.
+LOCKS_WITH = {'LFO PHASE SMOOTH': 'LFO PHASE SMOOTH LOCKS'}
 # The locks' presence, one key for every manifest that wires them (EVENTS'
 # registration, STORE's client, DRUMMER's HAVE_PAGELOCKS): PAGES, EVENTS and
 # STORE, and any one of the LOCKS clients (a nested tuple reads "any of").
-LOCKS_KEY = ('PAGES', 'EVENTS', 'STORE', tuple(dict.fromkeys(entry[0] for entry in LOCKS)))
+LOCKS_KEY = ('PAGES', 'EVENTS', 'STORE', tuple(dict.fromkeys(LOCKS_WITH.get(entry[0], entry[0]) for entry in LOCKS)))
 
 
 def key_present(key, modules):
@@ -134,7 +138,7 @@ def lock_clients(modules):
         prefixes.add(prefix)
     if not key_present(LOCKS_KEY, modules):     # STORE: PGLOCKS.WORK (client 10)
         return []
-    return [entry for entry in LOCKS if entry[0] in modules]
+    return [entry for entry in LOCKS if entry[0] in modules and LOCKS_WITH.get(entry[0], entry[0]) in modules]
 
 
 def locks_inc(modules, remix=None):
