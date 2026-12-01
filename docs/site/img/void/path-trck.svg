@@ -1,63 +1,64 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 360" role="img">
-  <title>VOID SRC=TRCK</title>
-  <rect width="900" height="360" fill="#fff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 390" role="img" aria-labelledby="title desc">
+  <title id="title">VOID input and noise paths</title>
+  <desc id="desc">The selected input level controls noise amplitude. EXT blends physical AB or CD input with track audio before BAL. BAL mixes clean audio with gated noise.</desc>
+  <rect width="900" height="390" fill="#fff"/>
   <style>
     .box { fill:#fff; stroke:#111; stroke-width:2; }
-    .fill { fill:#111; stroke:#111; stroke-width:2; }
-    .t { font: 13px ui-monospace, Menlo, Consolas, monospace; fill:#111; }
-    .t-inv { font: 13px ui-monospace, Menlo, Consolas, monospace; fill:#fff; }
-    .t-sm { font: 11px ui-monospace, Menlo, Consolas, monospace; fill:#333; }
-    .arr { fill:none; stroke:#111; stroke-width:2.5; marker-end:url(#a); }
-    .side { fill:none; stroke:#111; stroke-width:1.5; stroke-dasharray:4 3; }
+    .dark { fill:#111; stroke:#111; stroke-width:2; }
+    .t { font: 15px ui-monospace, Menlo, Consolas, monospace; fill:#111; }
+    .inv { font: 15px ui-monospace, Menlo, Consolas, monospace; fill:#fff; }
+    .sm { font: 13px ui-monospace, Menlo, Consolas, monospace; fill:#333; }
+    .arr { fill:none; stroke:#111; stroke-width:2.5; marker-end:url(#arrow); }
+    .tap { fill:none; stroke:#555; stroke-width:2; stroke-dasharray:6 5; marker-end:url(#tapArrow); }
   </style>
   <defs>
-    <marker id="a" markerUnits="userSpaceOnUse" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto">
-      <path d="M0 0 L10 5 L0 10 Z" fill="#111"/>
-    </marker>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#111"/></marker>
+    <marker id="tapArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#555"/></marker>
   </defs>
+  <text class="t" x="450" y="30" text-anchor="middle">VOID signal flow</text>
 
-  <text class="t" x="450" y="28" text-anchor="middle">SETUP SRC = TRCK</text>
-  <text class="t-sm" x="450" y="48" text-anchor="middle">This track's audio level opens the noise gate; no other track is needed</text>
+  <rect class="box" x="24" y="70" width="155" height="58" rx="3"/>
+  <text class="t" x="101" y="94" text-anchor="middle">Track audio</text>
+  <text class="sm" x="101" y="115" text-anchor="middle">SRC = TRCK level</text>
+  <path class="arr" d="M179 99H248V145H286"/>
 
-  <text class="t" x="24" y="94">track</text>
-  <line class="arr" x1="48" y1="90" x2="100" y2="90"/>
-  <rect class="box" x="102" y="68" width="70" height="44" rx="2"/>
-  <text class="t" x="137" y="95" text-anchor="middle">dry</text>
-  <path class="arr" d="M172 90 L770 90 L770 168"/>
-  <text class="t-sm" x="460" y="82" text-anchor="middle">BAL blends this track with noise</text>
+  <rect class="box" x="24" y="158" width="155" height="58" rx="3"/>
+  <text class="t" x="101" y="182" text-anchor="middle">Physical inputs</text>
+  <text class="sm" x="101" y="203" text-anchor="middle">SRC = AB or CD</text>
+  <path class="arr" d="M179 187H286"/>
 
-  <rect class="box" x="40" y="184" width="90" height="44" rx="2"/>
-  <text class="t" x="85" y="211" text-anchor="middle">noise</text>
-  <line class="arr" x1="130" y1="206" x2="168" y2="206"/>
-  <rect class="box" x="170" y="184" width="70" height="44" rx="2"/>
-  <text class="t" x="205" y="211" text-anchor="middle">HPF</text>
-  <line class="arr" x1="240" y1="206" x2="278" y2="206"/>
-  <rect class="box" x="280" y="184" width="70" height="44" rx="2"/>
-  <text class="t" x="315" y="211" text-anchor="middle">COLR</text>
-  <line class="arr" x1="350" y1="206" x2="388" y2="206"/>
-  <rect class="box" x="390" y="184" width="70" height="44" rx="2"/>
-  <text class="t" x="425" y="211" text-anchor="middle">DRV</text>
-  <line class="arr" x1="460" y1="206" x2="498" y2="206"/>
-  <rect class="box" x="500" y="184" width="70" height="44" rx="2"/>
-  <text class="t" x="535" y="211" text-anchor="middle">FDBK</text>
-  <path class="side" d="M512 184 C512 160 558 160 558 184"/>
-  <line class="arr" x1="570" y1="206" x2="608" y2="206"/>
+  <rect class="dark" x="286" y="119" width="145" height="62" rx="3"/>
+  <text class="inv" x="358" y="145" text-anchor="middle">EXT blend</text>
+  <text class="inv" x="358" y="166" text-anchor="middle">track to AB/CD</text>
+  <path class="arr" d="M431 150H480"/>
 
-  <rect class="fill" x="610" y="184" width="96" height="44" rx="2"/>
-  <text class="t-inv" x="658" y="211" text-anchor="middle">AM</text>
+  <rect class="box" x="480" y="119" width="130" height="62" rx="3"/>
+  <text class="t" x="545" y="145" text-anchor="middle">Dry signal</text>
+  <text class="sm" x="545" y="166" text-anchor="middle">Input mix</text>
+  <path class="arr" d="M610 150H730V174"/>
 
-  <rect class="box" x="562" y="278" width="192" height="58" rx="2"/>
-  <text class="t" x="658" y="300" text-anchor="middle">track envelope</text>
-  <text class="t-sm" x="658" y="318" text-anchor="middle">ATK / REL / MODE on SETUP</text>
-  <line class="arr" x1="658" y1="278" x2="658" y2="232"/>
+  <rect class="box" x="24" y="278" width="112" height="56" rx="3"/>
+  <text class="t" x="80" y="312" text-anchor="middle">Noise</text>
+  <path class="arr" d="M136 306H167"/>
+  <rect class="box" x="169" y="278" width="220" height="56" rx="3"/>
+  <text class="t" x="279" y="312" text-anchor="middle">HPF · COLR · DRV · FDBK</text>
+  <path class="arr" d="M389 306H422"/>
+  <rect class="dark" x="424" y="278" width="108" height="56" rx="3"/>
+  <text class="inv" x="478" y="312" text-anchor="middle">AM</text>
+  <path class="arr" d="M532 306H730V224"/>
 
-  <text class="t-sm" x="776" y="268" text-anchor="start">quiet: gate down</text>
-  <text class="t-sm" x="776" y="286" text-anchor="start">REL smooths the fall</text>
-  <text class="t-sm" x="776" y="304" text-anchor="start">page 1 shows REL</text>
+  <rect class="box" x="424" y="210" width="108" height="50" rx="3"/>
+  <text class="t" x="478" y="232" text-anchor="middle">Gate level</text>
+  <text class="sm" x="478" y="251" text-anchor="middle">ATK · REL · MODE</text>
+  <path class="tap" d="M358 181V235H424"/>
+  <path class="arr" d="M478 260V278"/>
+  <text class="sm" x="548" y="235">LFO when SRC=LFO</text>
 
-  <line class="arr" x1="706" y1="206" x2="748" y2="206"/>
-  <rect class="fill" x="750" y="178" width="90" height="56" rx="2"/>
-  <text class="t-inv" x="795" y="212" text-anchor="middle">BAL</text>
-  <line class="arr" x1="840" y1="206" x2="870" y2="206"/>
-  <text class="t" x="872" y="210">out</text>
+  <rect class="dark" x="730" y="174" width="100" height="50" rx="3"/>
+  <text class="inv" x="780" y="205" text-anchor="middle">BAL</text>
+  <path class="arr" d="M830 199H872"/>
+  <text class="t" x="875" y="204">out</text>
+  <text class="sm" x="780" y="250" text-anchor="middle">clean to gated noise</text>
+
+  <text class="sm" x="450" y="370" text-anchor="middle">EXT changes the clean input. SRC selects the level that opens the noise gate.</text>
 </svg>

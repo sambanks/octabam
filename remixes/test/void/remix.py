@@ -9,7 +9,7 @@ REMIX = Remix(
     family="effects",
     evidence=(
         Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", date="2026-11-20",
-                 note="SRC=TRCK KEY=T1 drives VOID noise; MKII tip 2026-11-20; verify_void.py"),
+                 note="Earlier VOID version: SRC=TRCK with KEYBUS track selection; MKII tip 2026-11-20"),
         Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", image="VOID 87.RMX",
                  date="2026-11-30", commit="df97c340",
                  note="Ilia: VOID 87 on unit, all good."),
