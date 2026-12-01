@@ -72,5 +72,6 @@ MODULE = Module(
     gates=(Gate("modules/drummer/verify.py", remix_arg=False),
            # PAGES' locks on KIT BALANCE: the panel, the steps' life, SAVE PROJECT and a boot
            # (its own synthetic card; SKIPs without PAGES' locks)
-           Gate("modules/pages/verify_locks.py", venv=True, stage="image"),),
+           Gate("modules/pages/verify_locks.py", venv=True, stage="image"),
+           Gate("tools/verify/verify_c_units.py", remix_arg=False)),
 )

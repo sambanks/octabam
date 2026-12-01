@@ -1645,6 +1645,23 @@ mismatch`: `eor.l <mem>,Dn` (eor takes Dn as the source), `st <mem>` (Scc
 takes Dn) and `move.b #imm,<abs.l>`. Rule: count registers, then multiply by
 four, once, in a comment next to the frame.
 
+<a name="trap-dram-bss"></a>
+
+### A DRAM unit's `.bss` is not zeroed on the unit; the port boots zeroed RAM
+
+**A DRAM UNIT'S `.BSS` IS NOT ZEROED ON THE UNIT.** The platform loads a
+unit's image and leaves its `.bss` as the boot left it (the depack stage sits
+inside it, `tools/remix/platform_build.py`). The port and `dsp_host` boot
+zeroed RAM, so no port gate sees a flag that is only right when it starts at
+zero. BRAIN's first-snapshot flag in `.bss` halted the unit on every
+power-on ([FAILURE_MODES.md](FAILURE_MODES.md#a-halt-on-every-power-on-exception-vec04-addr400d7790)),
+and an open-window handle in `.bss` made a display hook close a window that
+did not exist. Rule: state read before the unit first writes it goes in
+`.data` (`__attribute__((section(".data")))` in C), or is zeroed by the
+unit itself. `tools/build/c_unit.py` refuses a C unit with `.bss` or
+common symbols; `verify_brain` and `modules/chords/verify.py` check their
+symbols' sections.
+
 <a name="trap-unused-bytes"></a>
 
 ### An unused-looking project byte can be rewritten on save
