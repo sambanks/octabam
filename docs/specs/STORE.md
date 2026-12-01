@@ -57,7 +57,7 @@ a nested tuple of one key as that key.
 | VARISPEED (`vs`) | partsaved, partclear |
 | REMOTE (`rmt`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_post, preload_post |
 | PATTERN MUTE (`pm`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, tocs1, fromcs1 |
-| LFO PHASE SMOOTH (`lp`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, tocs1, fromcs1, partsaved, partclear, partreloaded |
+| LFO PHASE SMOOTH (`lp`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, bankcopy, tocs1, fromcs1, partsaved, partclear, partreloaded |
 
 ## File calls
 

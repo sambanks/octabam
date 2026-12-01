@@ -91,7 +91,18 @@ the unit's table, its window and the engines' tables are read at the end.
      (paste) and YES: Part 2 has PHS 1 at 32, in the table and in the
      engine's. pundo: the same with FUNC + STOP pressed again before YES
      (stock's undo): Part 2 is at 0 again.
- 15. refused, kept: a card whose lfophs.work has a wrong CRC. STORE lists
+ 15. A bank saved and reloaded on its own (PROJECT > BANKS). bsave: PHS 1
+     turned to 32, then SAVE CUR BANK with the project never saved:
+     lfophs.strd is on the card with that bank's values and the other
+     banks at 0. bleft (control): PHS 1 turned on to 52 after that, then
+     bank B and bank A again, which makes stock write the bank left: the
+     table and lfophs.work have 52. breload: RELOAD CUR BANK after that
+     puts 32 back in the table and in the engine's. bnever: RELOAD CUR
+     BANK on a bank never saved, which stock refuses, leaves the turned
+     value. projreload: the saved card booted, PHS 1 turned on to 52, then
+     RELOAD PROJECT, which copies every bank's file back: the stored
+     values again.
+ 16. refused, kept: a card whose lfophs.work has a wrong CRC. STORE lists
      the file as client 12's, its prompt at the first encoder turn names
      LFO PHASE SMOOTH, every Part is at 0, and after SAVE PROJECT the
      file is as it was, with no lfophs.strd beside it.
@@ -103,7 +114,7 @@ here), and in run 3 the square each held value follows must swing.
 SKIPs without a project (OT_PROJECT / --project), without the port or the
 image, and for a remix without LFO PHASE SMOOTH. What it cannot see: the
 sound (verify_lfo_phase_smooth_audio), the bytes on MIDI OUT, a TRIG mode
-other than FREE, what the page's own pixels read, a bank copy, the undo
+other than FREE, what the page's own pixels read, the undo
 of a Part Clear, RELOAD in the Part menu (the same stock routine as FUNC + CUE's), that
 CS1 holds with the power off on a unit (stock's own bank relies on it).
 """
@@ -225,8 +236,8 @@ def scripts():
         t2 += 40 + gap
     out["saved"] = out["unsaved"] + save + pp.tap(t2, NO)
     # BANK held and trig 2, then trig 1: bank B's first pattern, which makes stock write the bank left if it was edited
-    def bank_b(at):
-        return [(at, f"key {BANK:#x} down"), (at + 300, f"key {TRIG2:#x} down"), (at + 450, f"key {TRIG2:#x} up"),
+    def bank_b(at, trig=TRIG2):
+        return [(at, f"key {BANK:#x} down"), (at + 300, f"key {trig:#x} down"), (at + 450, f"key {trig:#x} up"),
                 (at + 700, f"key {BANK:#x} up"), *pp.tap(at + 1200, TRIG1), (at + 6500, "enc 6 0")]
     out["bank"] = out["unsaved"] + bank_b(t + 1500)
     out["powerbank"] = bank_b(2200)
@@ -246,6 +257,22 @@ def scripts():
     pasted = out["open"] + [(t, "enc 0 32")] + window + chord(t2, FUNC, REC) + pp.tap(t2 + 1200, RIGHT) + chord(t2 + 2000, FUNC, STOP)
     out["pcopy"] = pasted + pp.tap(t2 + 3200, YES)
     out["pundo"] = pasted + chord(t2 + 3200, FUNC, STOP) + pp.tap(t2 + 4400, YES)
+    # PROJECT's list ends with BANKS: SAVE CUR BANK is its tenth entry and RELOAD CUR BANK the last; each asks, YES
+    def project(at, downs):
+        entry, at = keys(0x1c, RIGHT, *[DOWN] * downs, YES, at=at, gap=500)
+        return entry + pp.tap(at + 1000, YES), at + 1000
+    stored, t2 = project(t + 800, 9)
+    out["bsave"] = out["open"] + [(t, "enc 0 32")] + stored + [(t2 + 7000, "enc 6 0")]
+    again, t3 = keys(LFO, at=t2 + 7000)
+    # PHS 1 turned on to 52, then bank B and bank A again: stock writes the bank left, so lfophs.work has the 52
+    out["bleft"] = out["open"] + [(t, "enc 0 32")] + stored + again + [(t3, "enc 0 20")] + bank_b(t3 + 800) + bank_b(t3 + 8000, TRIG1)
+    back, t4 = project(t3 + 15500, 12)
+    out["breload"] = out["bleft"] + back + [(t4 + 12000, "enc 6 0")]
+    never, t2 = project(t + 800, 12)                                  # a bank never saved: stock reloads nothing
+    out["bnever"] = out["open"] + [(t, "enc 0 32")] + never + [(t2 + 9000, "enc 6 0")]
+    # on the saved card: PHS 1 turned on by 20, then RELOAD, PROJECT's third entry, which copies every bank's file back
+    entry, t2 = keys(0x1c, RIGHT, DOWN, DOWN, YES, at=t + 800, gap=500)
+    out["projreload"] = out["open"] + [(t, "enc 0 20")] + entry + pp.tap(t2 + 1000, YES) + [(t2 + 32000, "enc 6 0")]
     out["reboot"] = pp.tap(2200, NO)
     out["refused"] = [(2200, "enc 1 1"), (3000, "enc 6 0")]          # the first turn after the load: STORE's prompt
     out["kept"] = [(t - 1200 + at, x) for at, x in save] + pp.tap(t2, NO)
@@ -295,15 +322,16 @@ def panel(image, card, bad_card, sym, pointer):
         return work / f"{name}_blank.sram"
 
     runs = scripts()
-    idle, leave, reload = runs.pop("reboot"), runs.pop("powerbank"), runs.pop("powerreload")
+    idle, leave, reload, again = runs.pop("reboot"), runs.pop("powerbank"), runs.pop("powerreload"), runs.pop("projreload")
     with ThreadPoolExecutor(min(8, os.cpu_count() or 2)) as pool:
         out = dict(pool.map(lambda kv: boot(kv[0], kv[1], use=bad_card if kv[0] in ("refused", "kept") else None,
-                                            keep=kv[0] in ("saved", "unsaved", "kept", "bank", "psave")), runs.items()))
+                                            keep=kv[0] in ("saved", "unsaved", "kept", "bank", "psave", "bsave", "bleft")), runs.items()))
         later = (("reboot", "saved.img", None, idle), ("power", "unsaved.img", work / "unsaved.sram", idle),
                  ("powerblank", "unsaved.img", without("unsaved"), idle), ("flashed", "saved.img", without("saved"), idle),
-                 ("powerbank", "unsaved.img", work / "unsaved.sram", leave), ("powerreload", "psave.img", work / "psave.sram", reload))
+                 ("powerbank", "unsaved.img", work / "unsaved.sram", leave), ("powerreload", "psave.img", work / "psave.sram", reload),
+                 ("projreload", "saved.img", None, again))
         out.update(pool.map(lambda j: boot(j[0], j[3], use=work / j[1], sram=j[2], keep=j[3] is leave), later))
-    for name in ("saved", "unsaved", "kept", "bank", "powerbank"):
+    for name in ("saved", "unsaved", "kept", "bank", "powerbank", "bsave", "bleft"):
         img = work / f"{name}.img"
         out[name]["files"] = {k.lower(): v for k, v in emu_card.extract_image(img.read_bytes()).items()} if img.is_file() else {}
     return out
@@ -441,6 +469,24 @@ def page_checks(r, sym, bad):
           told("pcopy"))
     check("FUNC + STOP pressed again undoes the paste: Part 2's PHS 1 is its own 0 again", two("pundo") and holds("pundo", {0: 32}),
           told("pundo"))
+
+    # a bank saved and reloaded on its own (PROJECT > BANKS)
+    on_card = lambda name, e: next((f for k, f in r[name]["files"].items() if k.endswith(f"/phase/lfophs.{e}")), None)   # noqa: E731
+    want = bytearray(FILE_B)
+    want[0] = 32
+    found = on_card("bsave", "strd")
+    check("SAVE CUR BANK, the project never saved: lfophs.strd is on the card with the bank's values, PHS 1 at 32, and every other bank at 0",
+          found == b"LFPS" + struct.pack(">3I", 1, FILE_B, zlib.crc32(bytes(want))) + bytes(want) and holds("bsave", {0: 32}),
+          ("no lfophs.strd" if found is None else f"{len(found)} B, PHS 1 {found[16] if len(found) > 16 else '?'}") + f"; {told('bsave')}")
+    found = on_card("bleft", "work")
+    check("control: PHS 1 turned on to 52 after that save, then bank B and bank A again: the table and lfophs.work have 52",
+          holds("bleft", {0: 52}) and found is not None and found[16:17] == b"\x34" and r["bleft"]["bank"] == b"\0",
+          ("no lfophs.work" if found is None else f"lfophs.work PHS 1 {found[16]}") + f", bank {r['bleft']['bank'].hex()}; {told('bleft')}")
+    check("RELOAD CUR BANK then puts the bank's stored values back: PHS 1 at 32 again, in the table and in the engine's",
+          holds("breload", {0: 32}) and r["breload"]["bank"] == b"\0", f"bank {r['breload']['bank'].hex()}; {told('breload')}")
+    check("RELOAD CUR BANK on a bank never saved, which stock refuses, leaves the turned value", holds("bnever", {0: 32}), told("bnever"))
+    check("RELOAD PROJECT on the saved card, after PHS 1 turned on to 52, puts the project's stored values back in every bank",
+          holds("projreload", {0: 32, ref.LFOS + 1: 40}), told("projreload"))
 
     v = r["refused"]
     listed = [(v["pend"][2 * i], v["pend"][2 * i + 1]) for i in range(min(long(v["npend"]), 16))]

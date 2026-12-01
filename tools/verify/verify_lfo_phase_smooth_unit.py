@@ -116,6 +116,20 @@ in a dictionary. The stock variables it reads are memory the gate sets.
      changes nothing: another length, the Part's copy in CS1, an address
      that is not the start of one of the bank's four Parts, a copy between
      the two buffers or between two Parts.
+ 16. A bank saved and reloaded on its own (STORE's bankcopy, called after
+     stock's copy of a file with the path copied to and the path copied
+     from). A bank's .work to its .strd (SAVE CUR BANK): lfophs.strd takes
+     that bank's 768 bytes from the table and keeps its other banks, or is
+     written with the others at 0 when there is none or it is not the
+     unit's; a bank stored as it is already is read and not written. A
+     bank's .strd to its .work (RELOAD CUR BANK): the table's bank is
+     lfophs.strd's, at 0 with nothing stored; lfophs.work is written for the
+     load that follows; CS1 has the bank when it is the current one; the
+     bank is not marked edited; the open page shows the values. A reload
+     stock had no .strd for changes nothing. Any other copy changes nothing
+     and opens no file: another file, two banks, two files of one kind, a
+     number that is not 01..16, a name that only ends like a bank's. With
+     lfophs.work refused neither touches a file.
 
 Controls: lp_value's run compared against the model for another SMT fails;
 the engines' tables compared with the Part beside the one played differ.
@@ -1141,6 +1155,145 @@ def copied(w):
           f"pasted {'right' if pasted != parts else 'nothing'}, undone {'right' if undone == parts else 'wrong'}")
 
 
+def bank_stored(w):
+    """SAVE CUR BANK and RELOAD CUR BANK: STORE's bankcopy (d0 the file stock copied to, d1 the one it copied from), after stock's copy."""
+    clients = runpy.run_path(str(ROOT / "modules/store/manifest.py"))["CLIENTS"]
+    if not check("the unit follows a bank's save and reload: lp_st_bankcopy, registered with STORE",
+                 "lp_st_bankcopy" in w.syms and any(c[1] == "lp" and "bankcopy" in c[2] for c in clients)):
+        return
+    rng = random.Random(51)
+    parts, stored, old = (bytes(rng.randrange(128) for _ in range(FILE_B)) for _ in range(3))
+    high = bytes(v | 0x80 if i % 7 == 0 else v for i, v in enumerate(stored))                   # a byte past 127 reads as its low seven bits
+    bank_of = lambda table, b: table[b * BANK_B:(b + 1) * BANK_B]                               # noqa: E731
+    with_bank = lambda table, b, data: table[:b * BANK_B] + data + table[(b + 1) * BANK_B:]     # noqa: E731
+    path = lambda b, kind: f"{DIR}/bank{b + 1:02d}.{kind}"                                      # noqa: E731  (stock's "%s/bank%02d.work")
+    bad = {"none": None, "a wrong CRC": packed(stored, crc=1), "another length": packed(stored[:FILE_B // 2], length=FILE_B // 2)}
+
+    def reset(current=3, dirty=0, nowrite=0, table=parts, files=None):
+        w.set_table(table)
+        w.uc.mem_write(CS1 & ~0xfff, b"\xa5" * 0x1000)
+        for n, v in (("lp_dirty", dirty), ("lp_nowrite", nowrite), ("lp_backup", 0), ("lp_needfile", 0), ("lp_cs1_busy", 0), ("lp_cs1_again", 0)):
+            w.put(w.syms[n], v)
+        w.put(CUR_BANK, current), w.put(EDITED, 0, 4), w.put(BLOB + BANK_EDITED, 0, 4)
+        w.files, w.fail = {k: v for k, v in (files or {}).items() if v is not None}, set()
+
+    def copy(to, source):
+        """Stock copied `source` to `to` -> the table, the files, the file due, the bank marked edited (RAM, CS1), the writes to CS1."""
+        w.uc.mem_write(STATE, to.encode() + b"\0")
+        w.uc.mem_write(STATE + 0x200, source.encode() + b"\0")
+        w.run("lp_st_bankcopy", d0=STATE, d1=STATE + 0x200)
+        return w.table(), dict(w.files), w.var("lp_dirty"), w.get(BLOB + BANK_EDITED, 4), w.get(EDITED, 4), len(w.writes)
+
+    wrong = []
+    for b in (0, 3, 15):
+        mine = {path(b, "work"): b"stock's", path(b, "strd"): b"stock's"}
+        reset(files={STRD: packed(stored), **mine})
+        got = copy(path(b, "strd"), path(b, "work"))
+        if got != (parts, {STRD: packed(with_bank(stored, b, bank_of(parts, b))), **mine}, 0, 0, 0, 0):
+            wrong.append(f"bank {b + 1}: table {'kept' if got[0] == parts else 'moved'}, files {sorted(got[1])}, lfophs.strd "
+                         f"{'right' if got[1].get(STRD) == packed(with_bank(stored, b, bank_of(parts, b))) else 'wrong'}, {got[2:]}")
+    check("SAVE CUR BANK (a bank's .work copied to its .strd): lfophs.strd takes that bank's 768 bytes from the table and keeps its other "
+          "banks; the table, lfophs.work, the marks and CS1 are not touched", not wrong, "; ".join(wrong))
+
+    wrong = []
+    for name, data in bad.items():
+        mine = {path(5, "work"): b"stock's", path(5, "strd"): b"stock's"}
+        reset(files={STRD: data, **mine})
+        got = copy(path(5, "strd"), path(5, "work"))
+        if got[1] != {STRD: packed(with_bank(bytes(FILE_B), 5, bank_of(parts, 5))), **mine} or got[0] != parts:
+            wrong.append(f"{name}: files {sorted(got[1])}")
+    check(f"with no lfophs.strd, or one that is not the unit's ({', '.join(n for n in bad if n != 'none')}), it is written with that bank "
+          "and every other bank at 0", not wrong, "; ".join(wrong))
+
+    wrong = []
+    track, p = 2, 1
+    for b, current in ((3, 3), (0, 0), (15, 15), (3, 9)):
+        mine = {path(b, "work"): b"stock's", path(b, "strd"): b"stock's"}
+        reset(current=current, files={STRD: packed(high), WORK: packed(old), **mine})
+        w.put(CUR_TRACK, track), w.put(CUR_PART, p), w.put(TRIGS_HELD, 0, 2), w.put(SCENE_HELD, 0, 4)
+        w.put(PAGE_SHOWN, 1, 4), w.put(MIDI_MODE, 0, 4), w.put(DIALOG, 0, 4), w.put(SETUP_RECORD + 8, 0, 4)
+        w.run("lp_page_close")
+        w.run("lp_page_open")
+        got = copy(path(b, "work"), path(b, "strd"))
+        drawn, cs1 = w.drawn(), w.copy()
+        w.run("lp_page_close")
+        want = with_bank(parts, b, bank_of(stored, b))
+        held = bank_of(want, current)[p * PART_B:(p + 1) * PART_B]
+        shown = [str(held[3 * track + k]) for k in range(3)] + [str(v) if v else "OFF" for v in held[3 * track + ref.LFOS:][:3]]
+        in_cs1 = cs1[:4] == CS1_MAGIC and cs1[16:] == bank_of(want, b) if b == current else got[5] == 0
+        if (got[:5] != (want, {STRD: packed(high), WORK: packed(want), **mine}, 0, 0, 0) or not in_cs1
+                or not all(v in drawn for v in shown)):
+            wrong.append(f"bank {b + 1} with bank {current + 1} current: table {'right' if got[0] == want else 'wrong'}, lfophs.work "
+                         f"{'right' if got[1].get(WORK) == packed(want) else 'wrong'}, due and marks {got[2:5]}, CS1 "
+                         f"{'right' if in_cs1 else 'wrong'}, drawn {drawn}")
+    check("RELOAD CUR BANK (a bank's .strd copied to its .work): the table's bank is lfophs.strd's, each value 0..127, and no other bank "
+          "moves; lfophs.work is written with it for the load that follows, nothing is left due, the bank is not marked edited, the "
+          "open page shows the values, and CS1 has the bank when it is the current one and is not written for another", not wrong,
+          "; ".join(wrong))
+
+    wrong = []
+    mine = {path(3, "work"): b"stock's", path(3, "strd"): b"stock's"}
+    same = with_bank(parts, 3, bank_of(stored, 3))                  # the table's bank is what is stored already
+    reset(dirty=1, table=same, files={STRD: packed(stored), WORK: packed(old), **mine})
+    got = copy(path(3, "work"), path(3, "strd"))
+    if got[:3] != (same, {STRD: packed(stored), WORK: packed(same), **mine}, 0):
+        wrong.append(f"turned back and not written: lfophs.work {'right' if got[1].get(WORK) == packed(same) else 'not the table'}, due {got[2]}")
+    reset(table=same, files={STRD: packed(stored), WORK: packed(old), **mine})
+    got = copy(path(3, "work"), path(3, "strd"))
+    if got[:3] != (same, {STRD: packed(stored), WORK: packed(old), **mine}, 0) or any(c[:1] == ("store_fopen",) and c[2] == "w" for c in w.calls):
+        wrong.append(f"nothing moved: {[c for c in w.calls if c[0] == 'store_fopen']}")
+    reset(table=same, files={STRD: packed(stored), **mine})
+    got = copy(path(3, "strd"), path(3, "work"))
+    if got[:2] != (same, {STRD: packed(stored), **mine}) or any(c[:1] == ("store_fopen",) and c[2] == "w" for c in w.calls):
+        wrong.append(f"a save with nothing to store: {[c for c in w.calls if c[0] == 'store_fopen']}")
+    check("a bank that is as stored already. Reloaded: values turned back and not yet written are written, so the load that follows "
+          "reads them, and with nothing due no file is written. Saved: lfophs.strd is read and not written", not wrong, "; ".join(wrong))
+
+    wrong = []
+    for name, data in bad.items():
+        reset(files={STRD: data, WORK: packed(old), **mine})
+        got = copy(path(3, "work"), path(3, "strd"))
+        want = with_bank(parts, 3, bytes(BANK_B))
+        if got[0] != want or got[1].get(WORK) != packed(want) or got[2]:
+            wrong.append(f"{name}: table {'right' if got[0] == want else 'wrong'}, due {got[2]}")
+    check("a bank reloaded with no lfophs.strd, or one that is not the unit's, has every Part at 0, as a project reloaded with nothing "
+          "stored; the other banks stay", not wrong, "; ".join(wrong))
+
+    reset(files={STRD: packed(stored), WORK: packed(old), path(3, "work"): b"stock's"})
+    files = dict(w.files)
+    got = copy(path(3, "work"), path(3, "strd"))
+    check("a reload stock had no stored bank for (its copy failed: no bank04.strd) changes nothing",
+          got == (parts, files, 0, 0, 0, 0), f"table {'kept' if got[0] == parts else 'moved'}, files {sorted(got[1])}, {got[2:]}")
+
+    wrong = []
+    project = f"{DIR}/project"
+    others = {"the project's file": (f"{project}.strd", f"{project}.work"), "two banks": (path(3, "strd"), path(4, "work")),
+              "two banks back": (path(3, "work"), path(4, "strd")),
+              "a .work to a .work": (path(3, "work"), path(3, "work")), "a .strd to a .strd": (path(3, "strd"), path(3, "strd")),
+              "bank00": (f"{DIR}/bank00.strd", f"{DIR}/bank00.work"), "bank17": (f"{DIR}/bank17.work", f"{DIR}/bank17.strd"),
+              "one digit": (f"{DIR}/bank4.strd", f"{DIR}/bank4.work"), "letters for the number": (f"{DIR}/bankAB.work", f"{DIR}/bankAB.strd"),
+              "the character after 9 for a digit": (f"{DIR}/bank0:.work", f"{DIR}/bank0:.strd"),
+              "a longer name": (f"{DIR}/xbank04.strd", f"{DIR}/xbank04.work"), "a directory named as a bank": (f"{DIR}/bank04.work/a", f"{DIR}/bank04.strd/a"),
+              "another kind": (f"{DIR}/bank04.bak", f"{DIR}/bank04.work"), "another kind back": (f"{DIR}/bank04.work", f"{DIR}/bank04.bak"),
+              "capitals": (f"{DIR}/BANK04.STRD", f"{DIR}/BANK04.WORK"), "empty paths": ("", "")}
+    for name, (to, source) in others.items():
+        reset(files={STRD: packed(stored), WORK: packed(old), to: b"stock's", source: b"stock's"})
+        files = dict(w.files)
+        got = copy(to, source)
+        if got != (parts, files, 0, 0, 0, 0) or any(c[0].startswith("store_f") for c in w.calls):
+            wrong.append(f"{name}: table {'kept' if got[0] == parts else 'moved'}, files {'kept' if got[1] == files else 'changed'}, {w.calls[:2]}")
+    check(f"any other copy changes nothing and opens no file: {', '.join(others)}", not wrong, "; ".join(wrong))
+
+    wrong = []
+    for name, (to, source) in (("save", (path(3, "strd"), path(3, "work"))), ("reload", (path(3, "work"), path(3, "strd")))):
+        reset(nowrite=1, files={STRD: packed(stored), WORK: packed(old), **mine})
+        files = dict(w.files)
+        got = copy(to, source)
+        if got != (parts, files, 0, 0, 0, 0):
+            wrong.append(f"{name}: table {'kept' if got[0] == parts else 'moved'}, files {'kept' if got[1] == files else 'changed'}")
+    check("with lfophs.work refused and not replaced, a bank's save and reload touch neither the table nor a file", not wrong, "; ".join(wrong))
+
+
 def store_event():
     """STORE's partreloaded: store.s assembled with the tables of a remix of STORE and this module, its wrapper entered as the
     detour at the tail of stock's Part Reload (0x4004abc0) enters it, the client's handler played here."""
@@ -1225,6 +1378,7 @@ def main():
     file(whole)
     battery(whole)
     copied(whole)
+    bank_stored(whole)
     store_event()
     print(f"verify_lfo_phase_smooth_unit: {len(GATE.fails)} failed of {GATE.checks} checks")
     return GATE.exit_code()

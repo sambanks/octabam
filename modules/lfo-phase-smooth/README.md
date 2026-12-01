@@ -27,8 +27,9 @@ has its own for every audio and MIDI track. PART SAVE keeps them with the
 rest of the Part, and RELOAD (FUNC + CUE, or the Part menu) brings them
 back. A Part copied and pasted takes them along, and the paste's undo puts
 them back. They are saved with the project in `lfophs.work`, and `lfophs.strd`
-at SAVE PROJECT. A value turned and not yet saved is kept over a power cut,
-as stock keeps an unsaved edit.
+at SAVE PROJECT. SAVE CUR BANK and RELOAD CUR BANK (PROJECT > BANKS) store
+and bring back the current bank's with the bank. A value turned and not yet
+saved is kept over a power cut, as stock keeps an unsaved edit.
 
 ## How it works
 
@@ -79,6 +80,16 @@ the second copies them back. A turn marks its Part as edited since its
 save, as a stock edit does; FUNC + CUE reloads only a Part with that mark.
 Part Clear puts the Part and its saved copy at 0.
 
+**A bank saved and reloaded.** SAVE CUR BANK copies the bank's file to its
+`.strd`, and RELOAD CUR BANK copies it back and loads the bank. STORE calls
+the unit after each copy (`bankcopy`). At a save the bank's 768 bytes go
+into `lfophs.strd`, whose other banks stay as they were stored; with no
+`lfophs.strd` yet the others are written at 0. At a reload they come back
+from it, at 0 with nothing stored, and `lfophs.work` is written at once,
+because the load that follows reads it. A bank that was never saved is
+left alone: stock reloads nothing there. The project's own store and reload
+copy every bank's file the same way and then the whole of `lfophs.work`.
+
 **A Part copied.** Stock copies a Part to its clipboard at COPY and to its
 undo buffer before a paste or a clear, and copies either one back over a
 Part at PASTE and at UNDO. The unit is an [EVENTS](../events/README.md)
@@ -103,7 +114,7 @@ its own copy holds 262 locks fewer.
 the page's input layer and STORE's and EVENTS' calls; `generate.py` builds
 `lfo_phase_smooth_unit.s` from the three.
 
-The unit takes 34,764 bytes of DRAM: 29,408 are the table, the copy the
+The unit takes 35,628 bytes of DRAM: 29,408 are the table, the copy the
 file is written from, the two Parts kept for a paste and its undo, two
 paths and STORE's file context.
 
@@ -112,7 +123,9 @@ paths and STORE's file context.
 - **No locks.** PHS and SMT take no step lock and no scene lock. While a
   scene is held, or a trig in GRID RECORDING, the page closes and the turn
   is the LFO page's own lock.
-- **Bank copy.** A bank copy leaves PHS and SMT as they were.
+- **A bank's file copied on a computer.** Every bank's PHS and SMT are in
+  the one `lfophs.work`: a `bankNN.work` copied to another project or
+  another bank's name does not bring them.
 - **KITS.** A Kit does not carry PHS and SMT: they belong to the Part slot
   the Kit is played from.
 - **Without the module.** A project opened on an image without it plays

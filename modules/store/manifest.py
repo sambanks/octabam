@@ -75,7 +75,7 @@ CLIENTS = (
                             "pstore_post", "preload_post", "tocs1", "fromcs1")),
     # lfophs.work: every Part's PHS and SMT, and their saved copies (modules/lfo-phase-smooth)
     ("LFO PHASE SMOOTH", "lp", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post",
-                              "pstore_pre", "pstore_post", "preload_post", "tocs1", "fromcs1",
+                              "pstore_pre", "pstore_post", "preload_post", "bankcopy", "tocs1", "fromcs1",
                               "partsaved", "partclear", "partreloaded")),
 )
 

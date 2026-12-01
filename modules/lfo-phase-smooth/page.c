@@ -306,7 +306,8 @@ void lp_page_enc(unsigned index, int delta) {
 /* ---- lfophs.work, through STORE (docs/specs/STORE.md) ----
  * 'LFPS', version 1, payload length FILE_B, CRC-32; then lp_parts. Written
  * at the bank writer and before the project store when a value changed;
- * lfophs.strd is its copy at the project store, copied back at a reload.
+ * lfophs.strd is its copy at the project store, copied back at a reload,
+ * and takes one bank at that bank's own save (lp_bank_copy).
  * Read before stock loads its banks: stock's copy of the current bank into
  * CS1, made in that load, then finds the table read. */
 
@@ -342,6 +343,27 @@ static void fresh(void) {
     lp_needfile = 0;
 }
 
+/* lp_fbuf to the file at `format`, under its header -> written whole. */
+static int put(const char *format) {
+    uint32_t head[4] = {MAGIC, VERSION, FILE_B, lp_file_crc(lp_fbuf, FILE_B)};
+    lp_file_path(format, lp_path);
+    if (lp_file_open(lp_path, "w") < 0) return 0;
+    int ok = lp_file_write(head, sizeof head) == 1 && lp_file_write(lp_fbuf, FILE_B) == 1;
+    lp_file_close();
+    return ok;
+}
+
+/* The file at `format` into lp_fbuf -> 1 the unit's and whole, 0 not, -1 no file. */
+static int staged(const char *format) {
+    uint32_t head[4];
+    lp_file_path(format, lp_path);
+    if (lp_file_open(lp_path, "r") < 0) return -1;
+    unsigned good = lp_file_read(head, sizeof head) == 1 && head[0] == MAGIC && head[1] == VERSION
+                 && head[2] == FILE_B && lp_file_read(lp_fbuf, FILE_B) == 1;
+    lp_file_close();
+    return good && lp_file_crc(lp_fbuf, FILE_B) == head[3];
+}
+
 /* The file is a copy taken at once: the page may turn a value while the
  * card is written, and the CRC is the copy's. */
 static void save(void) {
@@ -352,33 +374,22 @@ static void save(void) {
         lp_backup = 0;
         file_copy(BAK, WORK);
     }
-    uint32_t head[4] = {MAGIC, VERSION, FILE_B, lp_file_crc(lp_fbuf, FILE_B)};
-    lp_file_path(WORK, lp_path);
-    int32_t ok = lp_file_open(lp_path, "w") >= 0;
-    if (ok) {
-        ok = lp_file_write(head, sizeof head) == 1 && lp_file_write(lp_fbuf, FILE_B) == 1;
-        lp_file_close();
-    }
-    if (!ok) lp_dirty = 1;
+    if (!put(WORK)) lp_dirty = 1;
 }
 
 /* The banks of `mask` from the file, as stock reads its own: every bank at a
  * project load, the others at power-up, when the current one came from CS1
  * (and that one too when CS1 had no copy of it). */
 static void load(unsigned mask) {
-    uint32_t head[4];
     if (lp_needfile) {
         mask |= 1u << (lp_needfile - 1);
         lp_needfile = 0;
     }
     if ((mask & 0xffffu) == 0xffffu) fresh();
     else wipe(mask);
-    lp_file_path(WORK, lp_path);
-    if (lp_file_open(lp_path, "r") < 0) return;
-    unsigned good = lp_file_read(head, sizeof head) == 1 && head[0] == MAGIC && head[1] == VERSION
-                 && head[2] == FILE_B && lp_file_read(lp_fbuf, FILE_B) == 1;
-    lp_file_close();
-    if (!good || lp_file_crc(lp_fbuf, FILE_B) != head[3]) {
+    int got = staged(WORK);
+    if (got < 0) return;
+    if (!got) {
         lp_nowrite = 1;
         lp_file_refuse();
         return;
@@ -406,6 +417,58 @@ void lp_st_preload_post(void) {
         lp_dirty = 1;
     }
     lp_cs1(U8(UI_BANK));
+}
+
+/* Stock's "<project>/bankNN.work" or ".strd" -> the bank, 1..16, and
+ * whether it is the .strd; 0 for any other path. */
+static unsigned bank_file(const char *path, unsigned *stored) {
+    unsigned n = 0;
+    while (n < 260 && path[n]) n++;
+    if (n < 12 || n == 260) return 0;
+    const char *s = path + n - 12;
+    unsigned tens = (unsigned)(s[5] - '0'), ones = (unsigned)(s[6] - '0'), bank = 10 * tens + ones;
+    *stored = s[8] == 's';
+    if (s[0] != '/' || s[1] != 'b' || s[2] != 'a' || s[3] != 'n' || s[4] != 'k' || tens > 1 || ones > 9 || s[7] != '.'
+        || (*stored ? s[9] != 't' || s[10] != 'r' || s[11] != 'd' : s[8] != 'w' || s[9] != 'o' || s[10] != 'r' || s[11] != 'k'))
+        return 0;
+    return bank > 16 ? 0 : bank;
+}
+
+/* SAVE CUR BANK and RELOAD CUR BANK (PROJECT > BANKS) copy a bank's file to
+ * its .strd and back, and the project's store and reload copy every bank's
+ * the same way. STORE's bankcopy comes after each copy, done or failed. The
+ * bank's 768 bytes follow: into lfophs.strd, beside the other banks stored
+ * there, or back from it, at 0 with nothing stored. A reload writes
+ * lfophs.work at once, because stock loads the bank next and that load
+ * reads the file; a bank stock has no .strd of is not reloaded (its copy
+ * failed, and it loads nothing). */
+void lp_bank_copy(const char *to, const char *from) {
+    unsigned stored, source, bank = bank_file(to, &stored);
+    if (!bank || bank_file(from, &source) != bank || source == stored || lp_nowrite) return;
+    uint8_t *v = lp_parts + --bank * BANK_B, *f = lp_fbuf + bank * BANK_B;
+    if (stored) {
+        unsigned same = staged(STRD) > 0;
+        if (!same)
+            for (unsigned i = 0; i < FILE_B; i++) lp_fbuf[i] = 0;
+        for (unsigned i = 0; i < BANK_B; i++) {
+            same &= f[i] == v[i];
+            f[i] = v[i];
+        }
+        if (!same) put(STRD);
+        return;
+    }
+    if (lp_file_open(from, "r") < 0) return;
+    lp_file_close();
+    unsigned moved = 0, got = staged(STRD) > 0;
+    for (unsigned i = 0; i < BANK_B; i++) {
+        uint8_t n = got ? f[i] & TOP : 0;
+        moved |= n != v[i];
+        v[i] = n;
+    }
+    if (moved) lp_dirty = 1;
+    save();
+    if (moved && bank == (U8(UI_BANK) & 15u)) lp_cs1(bank);
+    page_draw();
 }
 /* Stock's Part Clear, Save and Reload of a Part of the current bank (hooks.s
  * hands the Part over): the Part and its saved copy as a new Part's, the

@@ -43,10 +43,13 @@ glide on an audio track and on a MIDI track.
   (FUNC + CUE) brings them back. Part Clear sets them to 0 and OFF.
 - A Part you copy and paste takes its PHS and SMT along, and undoing the
   paste puts the old ones back.
+- SAVE CUR BANK and RELOAD CUR BANK, in the PROJECT menu, store and bring
+  back the bank's PHS and SMT with the rest of the bank.
 - A MIDI track's LFO moves 96 times a quarter note, so it cannot glide for
   less than one of those moves. At 120 BPM, SMT up to 31 does nothing on a
   MIDI track; at 60 BPM up to 39.
 - They take no parameter locks. While you hold a scene, or a trig in GRID
   RECORDING, the page closes and the LFO page's knobs take the lock.
-- Copying a bank does not carry PHS and SMT. With KITS, a Kit does not
-  carry them either: they stay with the Part.
+- A bank's file copied on a computer does not bring its PHS and SMT: every
+  bank's are in the project's `lfophs.work`. With KITS, a Kit does not carry
+  them either: they stay with the Part.
