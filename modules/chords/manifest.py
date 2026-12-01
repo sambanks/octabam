@@ -84,5 +84,6 @@ MODULE = Module(
                       for a in (0x40035A24, 0x40051EFC, 0x40051F6C)),
     requires=("STORE", "PAGES"),
     gates=(Gate("modules/chords/verify.py", remix_arg=False),
-           Gate("tools/verify/verify_chords.py", venv=True, stage="image")),
+           Gate("tools/verify/verify_chords.py", venv=True, stage="image"),
+           Gate("tools/verify/verify_c_units.py", remix_arg=False)),
 )

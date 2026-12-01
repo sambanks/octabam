@@ -640,7 +640,9 @@ A unit's engine can be written in C. The module checks in the generated
 `.s` files, the stock calls the unit may make, and a sample `remix.inc`.
 `python3 generate.py` writes the unit, `--check` fails when it is stale,
 and both refuse a call outside the unit, a `.bss` and a unit that does
-not assemble for the 5475. `modules/chords` is the example.
+not assemble for the 5475. The module declares
+`Gate("tools/verify/verify_c_units.py", remix_arg=False)`, which runs every
+C module's `--check` once per run. `modules/chords` is the example.
 
 `Linked.include=fn` gives a unit data that depends on the REMIX: the build
 calls `fn(modules)` (the remix's modules by key), writes the text it

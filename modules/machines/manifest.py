@@ -177,5 +177,6 @@ MODULE = Module(
         ("BLACKPYRAMIDS_303", "both own the machine list's sites; the port is not a MACHINES client"),
         ("SYNTH MACHINE", "both own SRC SETUP's sites; the port is not a MACHINES client"),
     ),
-    gates=(Gate("modules/machines/verify.py", remix_arg=False, venv=True),),
+    gates=(Gate("modules/machines/verify.py", remix_arg=False, venv=True),
+           Gate("tools/verify/verify_c_units.py", remix_arg=False)),
 )
