@@ -21,7 +21,7 @@ Kit.
 | Reload the current Kit from the library (`KIT RELOADED`) | FUNC+CUE | FUNC+CUE |
 | Paste a pattern with a copy of its Kit in the next empty slot | FUNC+PASTE, then PART while STOP is held | FUNC+PASTE+MIDI |
 | Save the Kit, copy it and the pattern to the next empty slots, and switch to the copy | PTN+FUNC+RIGHT | PTN+FUNC+RIGHT |
-| Copy, paste, or clear an inactive pattern in the current bank (repeat paste or clear to undo) | Hold PTN and FUNC, press the pattern's TRIG, then REC / STOP / PLAY | Same as MKII |
+| Copy, paste, or clear an inactive pattern in the current bank (repeating a paste or clear does it again) | Hold PTN and FUNC, press the pattern's TRIG, then REC / STOP / PLAY | Same as MKII |
 
 ## The lists
 

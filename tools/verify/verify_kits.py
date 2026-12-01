@@ -105,7 +105,8 @@ level, so a project made by tools/hw/ot_fresh.py serves (sambanks/octabam#1125).
             a copy of that Kit.
   inactive  PTN and FUNC held: TRIG 1 + REC (copy pattern 1), TRIG 14 +
             STOP (paste): pattern 14 is pattern 1 with its Kit.
-  inundo    ... and TRIG 14 + STOP again: pattern 14 as it was.
+  inagain   ... and TRIG 14 + STOP again: pasted again, not undone (#1315:
+            stock's undo buffer may hold another pattern by then).
   mki*      the MKI panel (no --mkii), its own load. FUNC+BANK: on the
             main screen PATTERN SETTINGS (mkiptn); after FUNC+MIDI (LOAD
             KIT) SAVE KIT in its place (mkilist), closed by FUNC+BANK
@@ -660,7 +661,7 @@ def main():
             s.down(13, 100); s.tap("stop", 300); s.up(13, 200)
         s.up("func"); s.up("ptn", 800)
     s = Script(); inactive(s); add("inactive", s, [(pa(0), 5)])
-    s = Script(); inactive(s, True); add("inundo", s, [(pa(0), 5)])
+    s = Script(); inactive(s, True); add("inagain", s, [(pa(0), 5)])
 
     def loadkit(s):
         s.tap("no"); s.tap("part", 800); s.tap("up", 200); s.tap("up", 200); s.tap("yes", 1500)
@@ -1255,12 +1256,12 @@ def main():
         same = all(b[i] == b[13 * PSTRIDE + i] for i in range(PSTRIDE) if i != PBYTE)
         check(f"inactive: pattern 14 = pattern 1 ({same}) with its Kit ({im[O_ASSIGN + BANK * 16 + 13] + 1}), "
               , same and im[O_ASSIGN + BANK * 16 + 13] == 5)
-    if exists("inundo") and exists("base"):
-        clean("inundo")
-        b, b0 = b3_("inundo"), b3_("base")
-        same = b[13 * PSTRIDE:14 * PSTRIDE] == b0[13 * PSTRIDE:14 * PSTRIDE]
-        check(f"inundo: the second paste gave pattern 14 back as it was ({same}, Kit "
-              f"{img('inundo')[O_ASSIGN + BANK * 16 + 13]})", same)
+    if exists("inagain"):
+        clean("inagain")
+        im, b = img("inagain"), b3_("inagain")
+        same = all(b[i] == b[13 * PSTRIDE + i] for i in range(PSTRIDE) if i != PBYTE)
+        check(f"inagain: the second paste pasted again: pattern 14 = pattern 1 ({same}) with its Kit "
+              f"({im[O_ASSIGN + BANK * 16 + 13] + 1}), not undone", same and im[O_ASSIGN + BANK * 16 + 13] == 5)
 
     # ---- the save, a second boot, power cycles --------------------------------
     if exists("saveproj"):
