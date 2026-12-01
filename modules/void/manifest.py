@@ -6,13 +6,16 @@ reserved for a longer FEED delay / MODE=VOID later.
 """
 import math as _m
 
-from remix.schema import (BusRole, Category, DspSection, Formatter, Gate, Harness,
-                          Kind, MenuEntry, Module, Param, Evidence, Level, YBase)
+from remix.schema import (BusRole, Category, Detour, DspSection, Formatter, Gate, Harness, ModeView, NameSelect,
+                          Kind, Linked, MenuEntry, Module, Param, Evidence, Level, YBase)
 
 _FS = 44100.0
 _P = Formatter.PLAIN
 _S = Formatter.STEPPED
 _BLANK = Param(b"", 0)
+_KEY_LABELS = ("SELF", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8")
+_UI = "void_ui"
+_ICON = lambda symbol: dict(formatter_word=0, widget_word=(_UI, symbol), word_12a=0)
 
 
 def _q(v: float) -> int:
@@ -41,16 +44,23 @@ def _onepole(f: float) -> int:
 RATE = tuple(_rate_inc(min(k, 127)) for k in range(129))
 HPF = tuple(_onepole(20.0 * (400.0) ** (k / 127.0)) for k in range(129))  # 20 Hz .. 8 kHz
 COLOR = tuple(_onepole(30.0 * (16000.0 / 30.0) ** (k / 127.0)) for k in range(129))  # 30 Hz .. 16 kHz
+ATTACK = tuple(0x7fffff if k == 0 else _q(1.0 - _m.exp(-1.0 / (_FS * .0001 * 1000.0 ** (k / 127.0)))) for k in range(129))
+RELEASE = tuple(0x7fffff if k == 0 else _q(1.0 - _m.exp(-1.0 / (_FS * .001 * 1000.0 ** (k / 127.0)))) for k in range(129))
 
 MODULE = Module(
     name="void",
     key="VOID",
-    kind=Kind.DSP_EFFECT,
+    kind=Kind.HYBRID,
     category=Category.TRACK,
     author="ilia-murzinov",
     author_url="https://github.com/ilia-murzinov",
-    evidence=(Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", date="2026-11-20",
-        note="NBR beside CX: KEYBUS level drives VOID noise; confirmed on tip dafb11b3; verify_void"),),
+    evidence=(
+        Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", date="2026-11-20",
+                 note="SRC=TRCK KEY=T1 drives VOID noise; MKII tip 2026-11-20; verify_void"),
+        Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", image="VOID 87.RMX",
+                 date="2026-11-30", commit="df97c340",
+                 note="remix void on MKII: LFO and TRCK SRC, ATK/REL/MODE labels, KEYBUS, OTFX mute cut; all good"),
+    ),
     doc="Noise texture: blends the track with noise shaped by an LFO or another track's level, with drive, feedback and stereo width.",
     requires=("KEYBUS",),
     menu=MenuEntry(
@@ -67,41 +77,57 @@ MODULE = Module(
         # ---- page 1 --------------------------------------------------------
         Param(b"BAL", 0, 128, active=True, formatter=_P,
               doc="dry to noise: 0 is exact dry, 127 pure noise; AM, DRV and FDBK act on the noise only"),
-        Param(b"RATE", 72, 128, active=True, formatter=_P,
-              doc="LFO rate; no effect when SRC is NBR"),
+        Param(b"REL", 72, 128, active=True, formatter=_P,
+              doc="LFO rate; release time when SRC is TRCK (0 follows each sample)"),
         Param(b"COLR", 64, 128, active=True, formatter=_P,
               doc="low-pass on the noise, after the HPF; 127 is open; the dry is untouched"),
-        Param(b"HPF", 0, 128, active=True, formatter=_P,
+        Param(b"HPF", 0, 128, active=True, **_ICON("wid_hpf"),
               doc="high-pass on the noise, before COLR; 0 bypasses; the dry is untouched"),
         Param(b"DRV", 0, 128, active=True, formatter=_P,
               doc="soft-clip on the noise only (before BAL); 0 bypasses"),
-        Param(b"FDBK", 0, 128, active=True, formatter=_P,
+        Param(b"FDBK", 0, 128, active=True, **_ICON("wid_fdbk"),
               doc="one-sample AC feedback on the noise only; 0 is off"),
         # ---- page 2 --------------------------------------------------------
-        # Top: SHPE DPTH WID ; bottom: SRC · · .
-        # SHPE=$c knob; DPTH=$c companion; WID=$d knob; SRC=$d companion.
+        # Top: SHPE · WID ; bottom: SRC KEY · . (AM depth is always full)
+        # SHPE=$c; WID=$d + SRC companion; KEY=$e.
         Param(b"SHPE", 0, 3, active=True, formatter=_S,
-              labels=("SIN", "SQR", "SAW"),
-              doc="LFO shape; no effect when SRC is NBR"),
-        Param(b"DPTH", 127, 128, active=True, formatter=_P,
-              doc="AM depth on the noise (LFO or neighbour envelope); full by default"),
+              labels=("1", "2", "3"),
+              doc="LFO wave shape or track-envelope curve"),
+        Param(b"ATK", 0, 128, active=True, formatter=_P,
+              doc="attack time on the KEYBUS envelope when SRC is TRCK; 0 is instant"),
         Param(b"WID", 0, 128, active=True, formatter=_P,
               doc="noise stereo width; 0 is mono; the side shares HPF, COLR and DRV"),
         Param(b"SRC", 0, 2, active=True, formatter=_S,
-              labels=("LFO", "NBR"),
-              doc="AM source: the LFO, or NBR, the previous track's key-bus envelope"),
-        _BLANK,
+              labels=("LFO", "TRCK"),
+              doc="AM source: the LFO or a track KEYBUS envelope (KEY when SRC is TRCK)"),
+        Param(b"KEY", 0, 9, active=True, labels=_KEY_LABELS,
+              formatter_word=(_UI, "fmt_key"), widget_word=(_UI, "void_key_widget"), word_12a=0,
+              doc="KEYBUS track when SRC is TRCK; SELF follows this track's dry level"),
         _BLANK,
     ),
     dsp=DspSection(
         asm="modules/void/void.asm",
-        ptable=RATE + HPF + COLOR,
-        priority=22,
+        ptable=RATE + HPF + COLOR + ATTACK + RELEASE,
+        # After RESONATOR (17), before LOAD METER (21) on personal cx stacks.
+        priority=18,
         bus_role=BusRole.NONE,
         ybase=YBase.NEVER,
     ),
+    linked=(Linked("void_mute", "modules/void/void_mute.s", cpu="5475", dram=True),
+            Linked(_UI, "modules/void/ui.s", cpu="5475", dram=True)),
+    detours=(Detour(0x40004DCC, bytes.fromhex("4a3980000037"), "void_mute", "void_mute_back",
+                    "restore stock post-FX mute cut for tracks carrying VOID"),),
     harness=Harness(layout_char="M", is_server=False),  # B = MULTIBCOMP; W = RESONATOR; V = DARK
-    gates=(Gate("tools/verify/verify_void.py", remix_arg=False),),
-    dear={"BAL": 127, "RATE": 127, "SHPE": 2, "DPTH": 127, "DRV": 127,
+    name_selects=(NameSelect(9, (
+        ModeView(0, names={1: b"RATE", 6: b"MODE"}),
+        ModeView(1, names={1: b"REL", 6: b"MODE"}),
+    )),),
+    gates=(Gate("tools/verify/verify_void.py", remix_arg=False),
+           Gate("tools/verify/verify_void_stockcut.py", remix_arg=False,
+                venv=True, stage="image"),
+           Gate("tools/verify/verify_void_stockcut_playback.py", remix_arg=False,
+                venv=True, stage="image"),
+           Gate("tools/verify/verify_void_reson_stack.py", remix_arg=True)),
+    dear={"BAL": 127, "REL": 127, "SHPE": 2, "DRV": 127,
           "FDBK": 100, "COLR": 0, "HPF": 127, "WID": 64},
 )

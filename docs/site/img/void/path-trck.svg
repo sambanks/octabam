@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 360" role="img">
+  <title>VOID SRC=TRCK</title>
+  <rect width="900" height="360" fill="#fff"/>
+  <style>
+    .box { fill:#fff; stroke:#111; stroke-width:2; }
+    .fill { fill:#111; stroke:#111; stroke-width:2; }
+    .t { font: 13px ui-monospace, Menlo, Consolas, monospace; fill:#111; }
+    .t-inv { font: 13px ui-monospace, Menlo, Consolas, monospace; fill:#fff; }
+    .t-sm { font: 11px ui-monospace, Menlo, Consolas, monospace; fill:#333; }
+    .arr { fill:none; stroke:#111; stroke-width:2.5; marker-end:url(#a); }
+    .side { fill:none; stroke:#111; stroke-width:1.5; stroke-dasharray:4 3; }
+  </style>
+  <defs>
+    <marker id="a" markerUnits="userSpaceOnUse" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#111"/>
+    </marker>
+  </defs>
+
+  <text class="t" x="450" y="28" text-anchor="middle">SETUP SRC = TRCK</text>
+  <text class="t-sm" x="450" y="48" text-anchor="middle">KEY picks SELF or T1..T8 KEYBUS level (needs KEYBUS in the remix)</text>
+
+  <text class="t" x="24" y="94">in</text>
+  <line class="arr" x1="48" y1="90" x2="100" y2="90"/>
+  <rect class="box" x="102" y="68" width="70" height="44" rx="2"/>
+  <text class="t" x="137" y="95" text-anchor="middle">dry</text>
+  <path class="arr" d="M172 90 L770 90 L770 168"/>
+  <text class="t-sm" x="460" y="82" text-anchor="middle">untouched. BAL blends this track</text>
+
+  <rect class="box" x="40" y="184" width="90" height="44" rx="2"/>
+  <text class="t" x="85" y="211" text-anchor="middle">noise</text>
+  <line class="arr" x1="130" y1="206" x2="168" y2="206"/>
+  <rect class="box" x="170" y="184" width="70" height="44" rx="2"/>
+  <text class="t" x="205" y="211" text-anchor="middle">HPF</text>
+  <line class="arr" x1="240" y1="206" x2="278" y2="206"/>
+  <rect class="box" x="280" y="184" width="70" height="44" rx="2"/>
+  <text class="t" x="315" y="211" text-anchor="middle">COLR</text>
+  <line class="arr" x1="350" y1="206" x2="388" y2="206"/>
+  <rect class="box" x="390" y="184" width="70" height="44" rx="2"/>
+  <text class="t" x="425" y="211" text-anchor="middle">DRV</text>
+  <line class="arr" x1="460" y1="206" x2="498" y2="206"/>
+  <rect class="box" x="500" y="184" width="70" height="44" rx="2"/>
+  <text class="t" x="535" y="211" text-anchor="middle">FDBK</text>
+  <path class="side" d="M512 184 C512 160 558 160 558 184"/>
+  <line class="arr" x1="570" y1="206" x2="608" y2="206"/>
+
+  <rect class="fill" x="610" y="184" width="96" height="44" rx="2"/>
+  <text class="t-inv" x="658" y="211" text-anchor="middle">AM</text>
+
+  <rect class="box" x="562" y="278" width="192" height="58" rx="2"/>
+  <text class="t" x="658" y="300" text-anchor="middle">KEYBUS envelope</text>
+  <text class="t-sm" x="658" y="318" text-anchor="middle">ATK / REL / MODE on SETUP</text>
+  <line class="arr" x1="658" y1="278" x2="658" y2="232"/>
+
+  <text class="t-sm" x="776" y="268" text-anchor="start">quiet: gate down</text>
+  <text class="t-sm" x="776" y="286" text-anchor="start">release: 16-frame loop</text>
+  <text class="t-sm" x="776" y="304" text-anchor="start">page 1 shows REL</text>
+
+  <line class="arr" x1="706" y1="206" x2="748" y2="206"/>
+  <rect class="fill" x="750" y="178" width="90" height="56" rx="2"/>
+  <text class="t-inv" x="795" y="212" text-anchor="middle">BAL</text>
+  <line class="arr" x1="840" y1="206" x2="870" y2="206"/>
+  <text class="t" x="872" y="210">out</text>
+</svg>

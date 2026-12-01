@@ -5,12 +5,12 @@
 ; Stages: white → HPF/COLR → FDBK+DRV (noise only) → AM → WID → BAL vs dry
 ; Law: modules/void/void_ref.py
 ;
-; BAL = this track ↔ noise always (neighbour never replaces the dry source).
-; SETUP SRC ($d companion, bottom left): LFO (default) or NBR. NBR AM’s noise
-; from previous track’s KEYBUS X:($37f60+track−1); quiet → noise stops.
-; X:$420 = absolute track (0..7); harness $420=0 invents abs from FX2 pos.
-; KEYBUS publishes the block peak of |mono| in X:$37f60+track.
-; Law: noise' = FDBK+DRV(noise);  noise'' = noise'·((1−DPTH)+DPTH·uni);
+; BAL = this track ↔ noise always (TRCK never replaces the dry source).
+; SETUP SRC ($d companion): LFO (default) or TRCK. TRCK AM’s noise from KEYBUS
+; X:($37f60+abs_track). SETUP KEY ($e knob, slot 10): SELF or T1..T8 (SELF = x:$420
+; or harness FX2 position when x:$420 is 0). Quiet KEYBUS → noise stops.
+; KEYBUS publishes the block peak of |mono| in X:$37f60+track (0..7).
+; Law: noise' = FDBK+DRV(noise);  noise'' = noise'·uni  (AM depth always full)
 ;       WID stereoizes noise'';  wet = (1−BAL)·dry + BAL·noise''.
 ;       Dry never AM/DRV/FDBK'd — BAL=0 is always exact dry.
 ; WID (SETUP $d): 0 = mono (L=R=mid); >0 = 2nd white → same HPF/COLR/DRV
@@ -25,8 +25,10 @@
 ;     $06 fbL   $07 fbR   (FDBK on mid only; both kept in step when mono)
 ;     $0c dcL   $0d dcR   (feedback DC tracker — high FDBK+DRV otherwise rails)
 ;     $10..$19 block knobs/flags ($16 = BAL)
-;     $1b use_nbr (SRC=NBR)  $1c pos  $1d keybus X: address
-;     $1e nbr uni (smoothed |mono|)  $1f env one-pole state
+;     $1b use_trck (SRC=TRCK)  $1c harness pos cache  $1d keybus X: address
+;     $1e key uni (smoothed peak)  $1f env one-pole state
+;     $2a host track (abs 0..7)  $2b host-mute one-pole (TRCK only)
+;     $2c key_self (1 = KEY SELF uses dry, not KEYBUS)
 ;     $20 nL after AM/width  $21 nR after AM/width  $22 dryL  $23 dryR
 ;     $24 scratch (u / pre-HP / m)
 ;     $25 noise sample / sqr osc (reused after src)
@@ -64,10 +66,18 @@ proc:
         move    x:(r6+$1),a
         and     #>$7f0000,a             ; LFO-word trap: ignore low bits
         asr     #$10,a,a
+        move    a1,x:(r7+$39)           ; RATE is REL when SRC=TRCK
         move    a1,n5
         move    (r5)+n5
         move    p:(r5),x0
         move    x0,x:(r7+$10)            ; RATE step
+        move    r4,r5
+        move    x:(r7+$39),a
+        add     #>$000204,a
+        move    a1,n5
+        move    (r5)+n5
+        move    p:(r5),x0
+        move    x0,x:(r7+$39)           ; release coefficient
 ; COLR page1 $2: kn; 127 → open flag; table +258
         move    x:(r6+$2),a
         and     #>$7f0000,a
@@ -107,7 +117,7 @@ proc:
         move    x:(r6+$5),a
         and     #>$7f0000,a
         move    a,x:(r7+$12)            ; FDBK
-; SHPE = $c knob (SETUP); DPTH = $c companion
+; SHPE = $c knob (SETUP); AM depth always full ($11 = 1.0)
         move    x:(r6+$c),a
         and     #>$7f0000,a
         asr     #$10,a,a
@@ -116,15 +126,18 @@ proc:
         move    #0,y0
         tgt     y0,a
         move    a,x:(r7+$17)            ; SHPE
+; SETUP companion knob: ATK at $c.
         move    x:(r6+$c),a
         and     #>$007f00,a
         asr     #$8,a,a
-        asl     #$10,a,a                ; kn<<16
-        move    #$7f,x0                  ; (short immediate: bits 23-16)
-        cmp     x0,a
-        move    #>$7fffff,x0
-        teq     x0,a
-        move    a,x:(r7+$11)            ; DPTH (127 → exact 1.0)
+        move    r4,r5
+        add     #>$000183,a
+        move    a1,n5
+        move    (r5)+n5
+        move    p:(r5),x0
+        move    x0,x:(r7+$38)
+        move    #>$7fffff,a
+        move    a,x:(r7+$11)
 ; WID = $d knob; SRC = $d companion
         move    x:(r6+$d),a
         and     #>$7f0000,a
@@ -140,13 +153,22 @@ proc:
         move    #0,a
         move    #>$000001,x0
         tne     x0,a
-        move    a,x:(r7+$1b)            ; use_nbr (0=LFO, 1=NBR)
+        move    a,x:(r7+$1b)            ; use_trck (0=LFO, 1=TRCK)
         clr     a
         move    a,x:(r7+$1d)
+        move    a,x:(r7+$2c)
         move    x:(r7+$1b),a
         tst     a
-        beq     vd_nbr_go               ; LFO — no keybus
-; FX2 pos from r7 (harness invents abs track when X:$420 is 0)
+        beq     vd_key_go               ; LFO — no keybus
+; KEY track for KEYBUS read: SELF or T1..T8 (slot 10 knob $e, bits 16-23)
+        move    x:(r6+$e),a
+        and     #>$7f0000,a
+        asr     #$10,a,a                ; 0..8
+        tst     a
+        bne     vd_key_pick
+        move    #>$000001,a
+        move    a,x:(r7+$2c)            ; KEY SELF: dry envelope, not KEYBUS
+; SELF — absolute track from x:$420 or harness FX2 slot base in r7
         move    #0,a
         move    r7,b
         move    #>$6500,x0
@@ -164,19 +186,51 @@ proc:
         move    a,x:(r7+$1c)
         move    x:>$420,b
         tst     b
-        bne     vd_abs
+        bne     vd_key_addr
         move    a,b                     ; harness: abs = pos
         tst     b
-        bne     vd_abs
-        move    #>$000001,b             ; pos0 harness → model T2 reading T1
-vd_abs:
-        move    b,a
+        bne     vd_key_addr
+        clr     b                      ; pos0 harness → track 0 (T1)
+        bra     vd_key_addr
+vd_key_pick:
+        clr     a
+        move    a,x:(r7+$2c)            ; T1..T8: KEYBUS track pick
+        move    x:(r6+$e),a
+        and     #>$7f0000,a
+        asr     #$10,a,a
         move    #>$000001,x0
-        sub     x0,a                    ; previous absolute track
+        sub     x0,a                    ; T1..T8 → abs 0..7
+        move    a,b
+vd_key_addr:
+        move    b,a
         move    #>$37f60,x0
-        add     x0,a                    ; X:keybus word for previous track
+        add     x0,a
         move    a,x:(r7+$1d)
-vd_nbr_go:
+vd_key_go:
+; host absolute track for TRCK gate (x:$420, or harness FX2 slot when $420 is 0)
+        move    #0,a
+        move    r7,b
+        move    #>$6500,x0
+        cmp     x0,b
+        move    #>$000001,y0
+        teq     y0,a
+        move    #>$6800,x0
+        cmp     x0,b
+        move    #>$000002,y0
+        teq     y0,a
+        move    #>$6b00,x0
+        cmp     x0,b
+        move    #>$000003,y0
+        teq     y0,a
+        move    x:>$420,b
+        tst     b
+        bne     vd_hst_set
+        move    a,b
+        tst     b
+        bne     vd_hst_set
+        clr     b
+vd_hst_set:
+        move    b,x:(r7+$2a)
         move    #$1,n0
 
         do      n7,>vd_end
@@ -184,20 +238,36 @@ vd_nbr_go:
         move    a,x:(r7+$22)
         move    x:(r0+n0),a
         move    a,x:(r7+$23)
-; neighbour AM uni: smoothed published keybus peak (BAL source stays this track)
+; KEY AM uni: smoothed published keybus peak (BAL source stays this track)
         move    x:(r7+$1b),a
         tst     a
         beq     vd_have_in
+        move    x:(r7+$2c),b
+        tst     b
+        bne     vd_kb_dry
         move    x:(r7+$1d),b
         tst     b
         beq     vd_have_in
         move    b,r5
         move    x:(r5),a
         abs     a                       ; KEYBUS publishes |mono| peak in X
+        bra     vd_kb_go
+vd_kb_dry:
+        move    x:(r7+$22),a
+        move    x:(r7+$23),b
+        add     a,b
+        asr     #$1,b,b               ; this block's |dry mono|
+        move    b,a
+        abs     a
+vd_kb_go:
         move    x:(r7+$1f),b            ; env one-pole
         sub     b,a
         move    a,x0
-        move    #>$051eb8,y1            ; ≈0.04 — kill clicks, keep grit
+        move    x:(r7+$38),y1           ; attack when target rises
+        tst     a
+        bge     vd_env_coef
+        move    x:(r7+$39),y1           ; release when target falls
+vd_env_coef:
         mpy     x0,y1,a
         add     b,a
         move    a,x:(r7+$1f)
@@ -311,15 +381,29 @@ vd_nz_drv:
         move    x:(r7+$25),x0
         move    x0,x:(r7+$28)            ; park driven mid
 ; AM modulator → apply to noise only (dry never gated). Forward skips only.
-; Neighbour slot: envelope only (no LFO). First slot / harness: LFO.
+; KEY slot: envelope only (no LFO). LFO path skips this block.
         move    x:(r7+$1b),a
         tst     a
-        beq     vd_am_lfo               ; not nbr → skip nbr uni
+        beq     vd_am_lfo               ; not KEY → skip key uni
         move    x:(r7+$1e),a
-        asl     #$2,a,a                 ; ×4 makeup
-        move    #>$7fffff,x0
-        cmp     x0,a
-        tgt     x0,a
+        move    x:(r7+$17),b
+        tst     b
+        beq     vd_key_shape_done
+        move    #>$000001,x0
+        cmp     x0,b
+        bne     vd_key_hard
+        move    a,x0
+        move    #>$7fffff,b
+        sub     a,b                     ; 1 − level
+        move    b,y1
+        mpy     x0,y1,b                 ; level · (1 − level)
+        add     b,a                     ; SOFT: 2u − u²
+        bra     vd_key_shape_done
+vd_key_hard:
+        move    a,x0
+        move    x0,y1
+        mpy     x0,y1,a                 ; HARD: u²
+vd_key_shape_done:
         move    a,x:(r7+$26)            ; park uni'
 vd_am_lfo:
         move    x:(r7+$1b),a
@@ -480,6 +564,7 @@ vd_side_drv:
 vd_wid0:
         move    x:(r7+$20),x0
         move    x0,x:(r7+$21)
+        bra     vd_bal
 vd_bal:
 ; BAL: wet = (1−BAL)·dry + BAL·noise''  (per channel)
         move    x:(r7+$16),y1

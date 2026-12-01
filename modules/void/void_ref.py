@@ -1,7 +1,7 @@
 """Float reference for VOID SCRAPE — same law as modules/void/void.asm.
 
 Order: white → HPF/COLR → FDBK+DRV → AM on noise → WID → BAL vs dry → out.
-wet = (1−BAL)·dry + BAL·noise''  with  noise'' = driven_noise·((1−DPTH)+DPTH·uni).
+wet = (1−BAL)·dry + BAL·noise''  with  noise'' = driven_noise·uni (AM depth always full).
 BAL=0 ⇒ exact dry always (AM/DRV/FDBK never touch dry).
 WID: 0 = mono (L=R=mid); >0 = second white → same HPF/COLR/DRV (no FDBK)
 → same AM; L=mid+(w/2)·side, R=mid−(w/2)·side (mono keeps mid/LFO).
@@ -29,6 +29,11 @@ def rate_inc(k: int) -> float:
 
 def onepole_coef(f: float) -> float:
     return 1.0 - math.exp(-2.0 * math.pi * f / FS)
+
+
+def env_coef(k: int, base_seconds: float) -> float:
+    k = max(0, min(127, int(k)))
+    return 1.0 if k == 0 else 1.0 - math.exp(-1.0 / (FS * base_seconds * 1000.0 ** (k / 127.0)))
 
 
 def hpf_coef(k: int) -> float:
@@ -84,10 +89,25 @@ def _white_step(state: int) -> tuple[int, float]:
     return state, 0.5 * s / float(1 << 23)
 
 
+def _q23_i(x: float) -> int:
+    v = int(round(x * (1 << 23)))
+    return max(-(1 << 23), min((1 << 23) - 1, v))
+
+
+def _dry_mono_frac(in_l: float, in_r: float) -> float:
+    """|mean(dry L,R)| in float — matches vd_kb_dry (Q23 add, asr #1, abs)."""
+    mid = (_q23_i(in_l) + _q23_i(in_r)) >> 1
+    if mid < 0:
+        mid = -mid
+    return mid / float(1 << 23)
+
+
 def _kn_q23(k: int) -> float:
     """Panel 0..127 → Q23 gain; 127 is exact 1.0 (matches asm teq)."""
     k = max(0, min(127, int(k)))
     return 1.0 if k >= 127 else k / 128.0
+
+
 
 
 class VoidState:
@@ -111,6 +131,7 @@ def process_block(
     bal: int = 0,
     rate: int = 80,
     shape: int = 0,
+    atk: int = 0,
     depth: int = 127,
     drive: int = 0,
     fdbk: int = 0,
@@ -118,19 +139,25 @@ def process_block(
     hpf: int = 0,
     wid: int = 0,
     src: int = 0,
-    nbr_l: list[float] | None = None,
-    nbr_r: list[float] | None = None,
+    key: int = 0,
+    keybus_l: list[float] | None = None,
+    keybus_r: list[float] | None = None,
+    host_keybus_l: list[float] | None = None,
+    host_keybus_r: list[float] | None = None,
     state: VoidState | None = None,
 ) -> tuple[list[float], list[float]]:
     st = state or VoidState()
     inc = rate_inc(rate)
-    d = _kn_q23(depth)
+    # AM depth is always full on the unit ($11 pinned in init); depth is unused.
+    d = 1.0
     fb = max(0, min(127, int(fdbk))) / 128.0
     t = _kn_q23(bal)
     w_wid = _kn_q23(wid)
     hc = hpf_coef(hpf)
     cc = color_coef(color)
-    use_nbr = int(src) != 0 and nbr_l is not None
+    use_trck = int(src) != 0
+    attack_coef = env_coef(atk, .0001)
+    release_coef = env_coef(rate, .001)
     out_l, out_r = [], []
     for i, (x_l, x_r) in enumerate(zip(left, right)):
         st.noise, n = _white_step(st.noise)
@@ -149,15 +176,23 @@ def process_block(
         st.dc += _DC_K * (n - st.dc)
         st.fb = n
 
-        if use_nbr:
-            if i >= len(nbr_l):
-                mono = 0.0
+        if use_trck:
+            if int(key) == 0:
+                # KEY SELF: dry envelope (vd_kb_dry), not the KEYBUS lane.
+                mono = _dry_mono_frac(in_l, in_r)
+            elif keybus_l is not None and i < len(keybus_l):
+                kb_l = keybus_l[i]
+                kb_r = keybus_r[i] if keybus_r is not None else kb_l
+                mono = 0.5 * (abs(kb_l) + abs(kb_r))
             else:
-                n_l = nbr_l[i]
-                n_r = nbr_r[i] if nbr_r is not None else n_l
-                mono = 0.5 * (n_l + n_r)
-            st.env += _ENV_K * (abs(mono) - st.env)
-            uni = min(1.0, st.env * 4.0)
+                mono = 0.0
+            target = abs(mono)
+            st.env += (attack_coef if target >= st.env else release_coef) * (target - st.env)
+            uni = min(1.0, st.env)
+            if shape == 1:
+                uni = uni + uni * (1.0 - uni)
+            elif shape == 2:
+                uni = uni * uni
         else:
             st.phase = _wrap_signed(st.phase + inc)
             o = osc(shape, st.phase)

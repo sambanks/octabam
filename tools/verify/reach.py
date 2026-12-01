@@ -646,7 +646,11 @@ def route_tool(path, ctx):
         return [CMD["test-acceptance"]] + ctx.every() + [cmd_accept(r) for r in ctx.floor], f"the acceptance machinery: {ctx.floor_note()}"
     if path.startswith("tools/emu/ot_emu/"):
         return [CMD["ci-emu"], CMD["emu-cf"]] + ctx.every_remix(), f"the ColdFire port: the per-remix half of {ctx.floor_note()} (the set gates need OT_PROJECT)"
-    if path.startswith(("tools/harness/dsp_host/", "tools/patches/")) or path in ("scripts/setup.sh", "scripts/vendor.sh"):
+    if path.startswith("tools/harness/dsp_host/"):
+        # Harness sources only: they are not linked into any remix image.
+        return [CMD["ci-dsp"], CMD["verify-bus"]], ("the DSP harness (scripts/setup.sh; an isolated-tree build for "
+                                                    "dsp_host changes, AGENTS.md); verify-bus")
+    if path.startswith("tools/patches/") or path in ("scripts/setup.sh", "scripts/vendor.sh"):
         return [CMD["ci-dsp"], CMD["verify-bus"]] + ctx.every(), f"the DSP toolchain: rebuild it first (scripts/setup.sh; a dsp_host change in an isolated tree, AGENTS.md); {ctx.floor_note()}"
     if path == "scripts/refhash.sh":
         return [CMD["refhash"]], ""

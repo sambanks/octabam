@@ -17,7 +17,7 @@
     </marker>
   </defs>
 
-  <text class="t" x="410" y="28" text-anchor="middle">SRC = LFO (default)</text>
+  <text class="t" x="410" y="28" text-anchor="middle">SETUP SRC = LFO</text>
 
   <text class="t" x="40" y="56">in</text>
   <line class="arr" x1="60" y1="52" x2="110" y2="52"/>
@@ -42,10 +42,9 @@
   <path class="side" d="M450 140 C450 116 496 116 496 140"/>
   <line class="arr" x1="508" y1="162" x2="548" y2="162"/>
 
-  <!-- LFO into AM -->
   <rect class="box" x="550" y="210" width="90" height="44" rx="2"/>
   <text class="t" x="595" y="230" text-anchor="middle">LFO</text>
-  <text class="t-sm" x="595" y="246" text-anchor="middle">RATE / SHPE</text>
+  <text class="t-sm" x="595" y="246" text-anchor="middle">RATE / MODE</text>
   <line class="arr" x1="595" y1="210" x2="595" y2="186"/>
 
   <rect class="fill" x="550" y="140" width="90" height="44" rx="2"/>
@@ -57,5 +56,5 @@
   <line class="arr" x1="780" y1="144" x2="810" y2="144"/>
   <text class="t" x="812" y="148">out</text>
 
-  <text class="t-sm" x="410" y="290" text-anchor="middle">DPTH = AM depth. WID adds stereo noise. BAL=0 exact dry.</text>
+  <text class="t-sm" x="410" y="290" text-anchor="middle">WID adds stereo grit. BAL 0 = exact dry.</text>
 </svg>
