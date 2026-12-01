@@ -59,6 +59,14 @@ On 1 Dec 2026, Ilia tested `OCTATRACK_OCTABAM85.bin` on an MKII and confirmed
 that TRCK, AB/CD input, and EXT worked. This image was built from PR #1324's
 `311edb97` tip plus the changes in this PR.
 
+On 1 Dec 2026, Ilia tested `OCTATRACK_OCTABAM87.bin` (BUILD 87) on an MKII:
+SRC LFO/TRCK/AB/CD, EXT, and the MODE setup label all worked.
+
+On 1 Dec 2026, Ilia tested `OCTATRACK_OCTABAM12.bin` (BUILD 12, commit
+`1ffa36dd`: isolate-EXT, BAL=0 noise bypass, octabam CORE carrier) on an MKII
+and confirmed the loud AB/EXT BAL crossfade and dry BAL=0 path. Later tip
+commits only change the test carrier and docs; they do not change VOID DSP.
+
 ## Storage and stock firmware
 
 The page descriptor is cloned from **DARK REV** (`donor_desc=0x400d58b8`).
