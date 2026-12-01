@@ -145,8 +145,10 @@ def clamp(v, lo, hi):
 
 # =============================================================================
 # LOFI: hold + quantise, one counter for both channels. At the LINE WRITE in
-# the line modes and COMB (the taps read through the stairs, the ring
-# recirculates them), on the wet in PHSR. hold = 1 + floor(k^2 / 256) samples
+# the line modes (the taps read through the stairs), on the wet in PHSR and
+# COMB. Not in COMB's ring: a held stair recirculated through the Hermite
+# read overshoots, and the loop's gain passed 1 (it self-oscillated at full
+# scale from LOFI 16). hold = 1 + floor(k^2 / 256) samples
 # (the DSP's mpy + asr 17); the mask on k >> 3 from LOFI_MASK, the DSP's
 # P table. The and on the 24-bit word is a floor toward -inf, as the DSP's.
 # =============================================================================
@@ -430,10 +432,10 @@ class Comb:
                 self.x2[ch] = self.x1[ch]
                 self.x1[ch] = s
                 y = clamp(y, -1.0, 1.0)
+                self.lines[ch].write(y)                         # the sample written: the ring stays clean
                 if ch == 0:
                     self.lofi.step()
-                y = self.lofi.run(ch, y)                        # the sample written
-                self.lines[ch].write(y)
+                y = self.lofi.run(ch, y)                        # LOFI on the wet, as PHSR's
                 w = 0.25119 * y                                 # -12 dB trim, outside the ring
                 outs.append(x + self.m * (w - x))
             outL.append(outs[0])

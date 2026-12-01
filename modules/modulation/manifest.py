@@ -27,14 +27,18 @@ and writes nothing. `Claims(fx1_only=True)` declares that and the render
 gate proves it. Two lines of 1,024 words out of the 3,072 an FX1 slot
 gives, each a modulo-1024 ring.
 
+The stop kill (STOP, STOP) reaches MODULATION as it reaches the stock reverbs:
+kill.s marks MODE's field 127 in the frame's DSP record, and the DSP goes dry
+and clears its lines.
+
 Not a bus client: does not housekeep, does not write the bus."""
 
 import importlib.util
 import pathlib
 
 from remix import stations
-from remix.schema import (Store, Gate, Category, Evidence, Level, BusRole, Claims, DspSection, Formatter, Harness,
-                          Kind, MenuEntry, ModeView, Module, Param, YBase)
+from remix.schema import (Store, Gate, Category, Evidence, Level, BusRole, Claims, Detour, DspSection, Formatter,
+                          Harness, Kind, Linked, MenuEntry, ModeView, Module, Param, YBase)
 
 # The float reference is also the source of the P table and the MODE labels,
 # so the build, the DSP and the gate read one copy (vibrato's manifest does
@@ -43,6 +47,12 @@ _spec = importlib.util.spec_from_file_location("modulation_ref",
                                                pathlib.Path(__file__).with_name("modulation_ref.py"))
 _ref = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_ref)
+
+
+def id_inc(modules, remix):
+    """MODULATION's id in this remix (`registry.assign_ids`), for kill.s."""
+    return f"        .set    MOD_ID, {modules['MODULATION'].menu.fx2_id}\n"
+
 
 _PLAIN = Formatter.PLAIN
 _STEP = Formatter.STEPPED
@@ -108,21 +118,23 @@ MODULE = Module(
     # Dimension's mode 1 (0.25 Hz, 5..12 ms),
     # Dattorro's flanger (0..10 ms; his 0.15 Hz slowed to 0.12 by ear), ChowPhaser's defaults (4 Hz,
     # depth 0.95 -> 121, 8 stages), Rings at a mid pitch with a 2 s ring.
+    # Every view sets LOFI (slot 4) to 0: a MODE change never carries the
+    # last mode's LOFI into the next.
     mode_slot=6,
     mode_views=(
         ModeView(mode=0,                        # JUNO
-                 defaults={0: 26, 1: 21, 2: 18, 3: 64, 5: 70, 7: 80, 8: 127}),
+                 defaults={0: 26, 1: 21, 2: 18, 3: 64, 4: 0, 5: 70, 7: 80, 8: 127}),
         ModeView(mode=1,                        # DIM
-                 defaults={0: 18, 1: 41, 2: 47, 3: 64, 5: 127, 7: 80, 8: 127}),
+                 defaults={0: 18, 1: 41, 2: 47, 3: 64, 4: 0, 5: 127, 7: 80, 8: 127}),
         ModeView(mode=2,                        # FLNG
                  names={2: b"MANL"},
-                 defaults={0: 8, 1: 59, 2: 27, 3: 19, 5: 127, 7: 127, 8: 0}),   # RATE 8 = 0.12 Hz (Sam, 16 Sep: 14 too fast)
+                 defaults={0: 8, 1: 59, 2: 27, 3: 19, 4: 0, 5: 127, 7: 127, 8: 0}),   # RATE 8 = 0.12 Hz (Sam, 16 Sep: 14 too fast)
         ModeView(mode=3,                        # COMB: no LFO (RATE DPTH WDTH `---`)
                  names={0: b"---", 1: b"---", 3: b"DCAY", 2: b"PTCH", 7: b"BRIT", 8: b"---"},   # TONE = the FIR's brightness
-                 defaults={0: 0, 1: 0, 2: 64, 3: 82, 5: 64, 7: 100, 8: 0}),   # FDBK 82: rt60 ~ 1 s
+                 defaults={0: 0, 1: 0, 2: 64, 3: 82, 4: 0, 5: 64, 7: 100, 8: 0}),   # FDBK 82: rt60 ~ 1 s
         ModeView(mode=4,                        # PHSR (last: dropping it
                  names={2: b"STGS", 7: b"---"},  # would move no other mode); no line filter: TONE `---`
-                 defaults={0: 28, 1: 121, 2: 127, 3: 64, 5: 64, 7: 127, 8: 64}),
+                 defaults={0: 28, 1: 121, 2: 127, 3: 64, 4: 0, 5: 64, 7: 127, 8: 64}),
     ),
     dsp=DspSection(
         asm="modules/modulation/modulation.asm",
@@ -139,6 +151,13 @@ MODULE = Module(
     # is the promise that an FX2 instance writes nothing; the ledger admits
     # it beside a server on that basis and verify_modulation proves it.
     claims=Claims(stock_instance_buffer=True, buffer_words=2048, fx1_only=True),
+    # The stop kill (STOP, STOP): kill.s marks MODE 127 in the frame's DSP record
+    # and the DSP goes dry and clears its lines. Its site is the kill-mask test
+    # just before BBD's and VERBERATION's (0x40004d0c), so it shares a remix with
+    # either.
+    linked=(Linked("mo_kill", "modules/modulation/kill.s", include=id_inc),),
+    detours=(Detour(0x40004d04, bytes.fromhex("242f003209026722"), "mo_kill", "mo_kill",
+                    "the stop kill's mask test: MODULATION's ids mark MODE 127", pad_to=8),),
     harness=Harness(layout_char="3", is_server=False, bus_client=False),
     store=Store("octabam.modulation"),
     settings=(stations.setting(),),
