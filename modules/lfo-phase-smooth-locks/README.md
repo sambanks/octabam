@@ -61,5 +61,6 @@ The unit takes 60 bytes of DRAM.
   crossfader at that rate.
 - **Stopped.** A step lock stays in play after STOP until the next trig
   plays.
-- **Parts and banks.** As PAGES' other locks: RELOAD PART, a Part copy and a
-  bank copy leave them as they were.
+- **Parts and banks.** As PAGES' other locks: RELOAD PART and a Part copy
+  leave them as they were, and SAVE CUR BANK and RELOAD CUR BANK do not
+  store or bring them back.
