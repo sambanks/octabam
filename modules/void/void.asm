@@ -116,7 +116,7 @@ proc:
         move    x:(r6+$5),a
         and     #>$7f0000,a
         move    a,x:(r7+$12)            ; FDBK
-; SHPE = $c knob (SETUP); AM depth always full ($11 = 1.0)
+; MODE = $c knob (SETUP); AM depth always full ($11 = 1.0)
         move    x:(r6+$c),a
         and     #>$7f0000,a
         asr     #$10,a,a
@@ -124,7 +124,7 @@ proc:
         cmp     x0,a
         move    #0,y0
         tgt     y0,a
-        move    a,x:(r7+$17)            ; SHPE
+        move    a,x:(r7+$17)            ; MODE
 ; SETUP companion knob: ATK at $c.
         move    x:(r6+$c),a
         and     #>$007f00,a

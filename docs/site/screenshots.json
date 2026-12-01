@@ -889,7 +889,7 @@
   "void": {
     "setup": {
       "image": "void/setup.png",
-      "caption": "VOID SETUP: SHPE, ATK, WID, SRC (LFO, TRCK, AB, CD), and EXT.",
+      "caption": "VOID SETUP: MODE, ATK, WID, SRC (LFO, TRCK, AB, CD), and EXT.",
       "remix": "test/void",
       "source": "emulator panel UART",
       "firmware_sha256": "43099611d89149b3b6716fda9388c2933607cd8e1402e543439ce0bdacaad926"

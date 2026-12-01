@@ -150,21 +150,21 @@ check("BAL0 noise passthrough", d1 <= 1, f"max|d|={d1}")
 
 # AM/DRV live on the noise leg — use BAL=127 so they are audible.
 sine = [0.5 * math.sin(2 * math.pi * 220 * i / FS) for i in range(n)]
-kw = dict(BAL=127, RATE=90, SHPE=0, DRV=0, FDBK=0, COLR=127, HPF=0, WID=0)
+kw = dict(BAL=127, RATE=90, MODE=0, DRV=0, FDBK=0, COLR=127, HPF=0, WID=0)
 L, R = render(q23(sine), **kw)
 ref_l, _ = REF.process_block(sine, sine, bal=127, rate=90, shape=0, depth=127,
                              drive=0, fdbk=0, color=127, hpf=0, wid=0)
 err = max(abs(a - b) for a, b in zip(L, q23(ref_l)))
 check("AM noise vs ref", err <= 64, f"max|LSB|={err}")
 
-kw_drv = dict(BAL=127, RATE=60, SHPE=0, DRV=40, FDBK=0, COLR=127, HPF=0, WID=0)
+kw_drv = dict(BAL=127, RATE=60, MODE=0, DRV=40, FDBK=0, COLR=127, HPF=0, WID=0)
 L, R = render(q23(sine), **kw_drv)
 ref_l, _ = REF.process_block(sine, sine, bal=127, rate=60, shape=0, depth=80,
                              drive=40, fdbk=0, color=127, hpf=0, wid=0)
 # feedback loops diverge sample-to-sample; DRV-only stays near the float law
 err = max(abs(a - b) for a, b in zip(L, q23(ref_l)))
 check("DRV on noise vs ref", err <= (1 << 19), f"max|LSB|={err}")
-L_fb, _ = render(q23(sine), BAL=127, RATE=60, SHPE=0, DRV=40, FDBK=64,
+L_fb, _ = render(q23(sine), BAL=127, RATE=60, MODE=0, DRV=40, FDBK=64,
                  COLR=127, HPF=0, WID=0)
 check("FDBK changes noise path",
       max(abs(a - b) for a, b in zip(L, L_fb)) > (1 << 12),
@@ -208,7 +208,7 @@ dc = max(abs(a - b) for a, b in zip(Lo, Lc))
 check("COLR closed ≠ open", dc > 1000, f"max|d|={dc}")
 
 sine = [0.3 * math.sin(2 * math.pi * 220 * i / FS) for i in range(n)]
-L, R = render(q23(sine), BAL=127, RATE=60, SHPE=0, DRV=80, FDBK=80,
+L, R = render(q23(sine), BAL=127, RATE=60, MODE=0, DRV=80, FDBK=80,
               COLR=127, HPF=0, WID=0)
 tail = L[n // 2:]
 mean = sum(tail) / len(tail)

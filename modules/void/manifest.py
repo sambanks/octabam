@@ -100,9 +100,9 @@ MODULE = Module(
         Param(b"FDBK", 0, 128, active=True, **_ICON("wid_fdbk"),
               doc="one-sample AC feedback on the noise only; 0 is off"),
         # ---- page 2 --------------------------------------------------------
-        # Top: SHPE · WID ; bottom: SRC EXT · . (AM depth is always full)
-        # SHPE=$c; WID=$d + SRC companion; EXT=$e.
-        Param(b"SHPE", 0, 3, active=True, formatter=_S,
+        # Top: MODE · WID ; bottom: SRC EXT · . (AM depth is always full)
+        # MODE=$c; WID=$d + SRC companion; EXT=$e.
+        Param(b"MODE", 0, 3, active=True, formatter=_S,
               labels=("1", "2", "3"),
               doc="LFO wave shape or track-envelope curve"),
         Param(b"ATK", 0, 128, active=True, formatter=_P,
@@ -143,6 +143,6 @@ MODULE = Module(
            Gate("tools/verify/verify_void_stockcut_playback.py", remix_arg=False,
                 venv=True, stage="image"),
            Gate("tools/verify/verify_void_reson_stack.py", remix_arg=True)),
-    dear={"BAL": 127, "REL": 127, "SHPE": 2, "DRV": 127,
+    dear={"BAL": 127, "REL": 127, "MODE": 2, "DRV": 127,
           "FDBK": 100, "COLR": 0, "HPF": 127, "WID": 64},
 )
