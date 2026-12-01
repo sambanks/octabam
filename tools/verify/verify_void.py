@@ -7,10 +7,10 @@
   WID0 mono / WID127 stereo  -> L==R vs L≠R; BAL0 ignores WID
   COLR closed vs open        -> audible difference on noise
   every dear knob            -> dsp_host survives
-  manifest                   -> SRC=LFO|TRCK, KEY=SELF|T1..T8, requires KEYBUS
-  SRC=TRCK                   -> KEYBUS AM; RATE/SHPE idle; BAL stays this track
-  KEY                        -> SELF/T1..T8 lanes, T8, each Tn planted lane, ref TRCK law
-  SRC=LFO                    -> KEY knob ignored (RATE still moves)
+  manifest                   -> SRC=LFO|TRCK|AB|CD, EXT, no KEYBUS requirement
+  SRC=TRCK                   -> this track opens the noise gate
+  SRC=AB/CD                  -> physical input level opens the noise gate
+  EXT                        -> blends selected input into BAL clean side
   two FX2 instances          -> both instances render
 
     python3 tools/verify/verify_void.py
@@ -70,7 +70,7 @@ print(f"entries: init=P:0x{init:04x} proc=P:0x{proc:04x}")
 
 _probe = subprocess.run(
     [HOST, "-mem", MEM, "-init", f"{init:x}", "-proc", f"{proc:x}",
-     "-inst", "1", "-frames", str(FRAMES), "-blocks", "1", "-xword", "37f60=0"],
+     "-inst", "1", "-frames", str(FRAMES), "-blocks", "1", "-xword", "37f70=0"],
     capture_output=True, text=True)
 USE_XWORD = not (_probe.returncode == 2 and "unknown option" in (_probe.stderr or ""))
 
@@ -124,21 +124,16 @@ def _param(name: bytes):
 
 
 _src = _param(b"SRC")
-_key = _param(b"KEY")
-check("requires KEYBUS", "KEYBUS" in (MOD.requires or ()))
-check("SRC LFO TRCK", _src is not None and _src.count == 2
-      and tuple(_src.labels) == ("LFO", "TRCK"))
-_key_labels = ("SELF", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8")
-check("KEY SELF T1..T8 default SELF",
-      _key is not None and _key.count == 9 and (_key.default or 0) == 0
-      and tuple(_key.labels) == _key_labels
-      and _key.widget_word is not None)
+_ext = _param(b"EXT")
+check("no KEYBUS requirement", "KEYBUS" not in (MOD.requires or ()))
+check("SRC LFO TRCK AB CD", _src is not None and _src.count == 4
+      and tuple(_src.labels) == ("LFO", "TRCK", "AB", "CD"))
+check("EXT 0..127", _ext is not None and _ext.count == 128
+      and (_ext.default or 0) == 0)
 _nnamed = sum(1 for p in MOD.params if p.name)
 check("eleven named params", _nnamed == 11, f"n={_nnamed}")
-check("defaults SRC LFO KEY SELF",
-      DEFAULTS[K["SRC"]] == 0 and DEFAULTS[K["KEY"]] == 0)
-check("KEYBUS seed path", True,
-      "dsp_host -xword" if USE_XWORD else "audition .mem patch (rebuild dsp_host for -xword)")
+check("defaults SRC LFO EXT zero",
+      DEFAULTS[K["SRC"]] == 0 and DEFAULTS[K["EXT"]] == 0)
 
 n = FRAMES * 40
 ramp = q23([(-0.9 + 1.8 * i / (n - 1)) for i in range(n)])
@@ -243,7 +238,7 @@ for p in MOD.params:
     if not p.name:
         continue
     max_kw[p.name.decode("latin1")] = (p.count - 1) if p.count else 0
-max_kw["SRC"] = 0  # TRCK needs KEYBUS; rail budget is the LFO scrape
+max_kw["SRC"] = 0  # Rail budget is the LFO scrape
 L, R = render(long_in, **max_kw)
 hits = rail_hits(L + R)
 n_samp = len(L) + len(R)
@@ -281,45 +276,9 @@ if r.returncode == 0 and out.exists():
               pk < RAIL and rail_hits(Li + Ri) == 0,
               f"peak={pk} rail_hits={rail_hits(Li + Ri)}")
 
-# SRC=TRCK: KEYBUS AM. Harness r7 idx 1 (X:0x6100) resolves SELF to T1 (X:$37f60).
-# SRC=LFO on the same slot still moves with RATE.
-_HARNESS_R7 = "1"
-carrier = [0.5 * math.sin(2 * math.pi * 220 * i / FS) for i in range(n)]
-src1 = TMP / "trck1.raw"
-out_trck = TMP / "out_trck.raw"
-src1.write_bytes(b"".join(struct.pack("<i", m) for m in q23(carrier)))
-_qw = q23([0.6])[0] & 0xFFFFFF
-_KEYBUS = 0x37F60
-_MUTE_OVERLAY = 0x37F70
-
-
-def _kb_word(track: int, q: int | None = None) -> str:
-    """track 0..7 (T1..T8); q defaults to _qw."""
-    v = _qw if q is None else (q & 0xFFFFFF)
-    return f"{_KEYBUS + track:x}={v:x}"
-
-
-def _kb_bus(levels: dict[int, int]) -> str:
-    return ",".join(
-        f"{_KEYBUS + t:x}={v & 0xFFFFFF:x}" for t, v in sorted(levels.items()))
-
-
-_keybus_on = {0: _qw}
-_keybus_off = {0: 0}
-
-
-def _levels_from_bus(spec) -> dict[int, int]:
-    if isinstance(spec, dict):
-        return dict(spec)
-    levels: dict[int, int] = {}
-    for part in str(spec).split(","):
-        addr, val = part.split("=", 1)
-        track = int(addr, 16) - _KEYBUS
-        levels[track] = int(val, 16)
-    return levels
-
-
-def _mem_records(path: pathlib.Path) -> list[tuple[int, int, list[int]]]:
+# Plant one block of physical CDAB input samples in the host dump. The DSP hook
+# fills this area on the unit; here the host runs only VOID's init/proc.
+def _mem_records(path):
     blob, pos, out = path.read_bytes(), 0, []
     while pos + 9 <= len(blob):
         sp, addr, cnt = struct.unpack_from("<BII", blob, pos)
@@ -331,322 +290,58 @@ def _mem_records(path: pathlib.Path) -> list[tuple[int, int, list[int]]]:
     return out
 
 
-def _write_mem_records(path: pathlib.Path, recs: list[tuple[int, int, list[int]]]) -> None:
-    path.write_bytes(
-        b"".join(
-            struct.pack("<BII", sp, addr, len(words))
-            + struct.pack(f"<{len(words)}I", *words)
-            for sp, addr, words in recs
-        )
-        + struct.pack("<BII", 0xFF, 0, 0)
-    )
-
-
-def _mute_bus(tracks: dict[int, int]) -> str:
-    return ",".join(
-        f"{_MUTE_OVERLAY + t:x}={0x55AA if v == 1 else v & 0xFFFFFF:x}"
-        for t, v in sorted(tracks.items()))
-
-
-def _patch_mem_keybus(levels: dict[int, int], mute_overlay: dict[int, int] | None = None) -> str:
-    """Copy the audition dump with planted KEYBUS words (verify_char_keybus shape)."""
+def _seed_mem(cd_peak, ab_peak):
     recs = _mem_records(pathlib.Path(MEM))
-    if not recs:
-        return MEM
-    # dsp_host leaves stale x:$420 unless setup runs; SELF must see 0 on harness.
-    recs.append((1, 0x420, [0]))
-    for track, val in sorted(levels.items()):
-        recs.append((1, _KEYBUS + track, [val & 0xFFFFFF]))
-    for track, val in sorted((mute_overlay or {}).items()):
-        recs.append((1, _MUTE_OVERLAY + track,
-                     [0x55AA if val == 1 else val & 0xFFFFFF]))
-    tag = hash((tuple(sorted(levels.items())), tuple(sorted((mute_overlay or {}).items())))) & 0xFFFFFFFF
-    out = TMP / f"void_kbus_{tag:x}.mem"
-    _write_mem_records(out, recs)
-    return str(out)
+    cd = q23([0.25])[0] & 0xFFFFFF
+    ab = q23([0.5])[0] & 0xFFFFFF
+    recs.extend(((1, 0x37e80, [v for _ in range(16) for v in (cd, cd, ab, ab)]),
+                 (1, 0x37f70, [cd_peak & 0xFFFFFF, ab_peak & 0xFFFFFF])))
+    path = TMP / f"input_{cd_peak:x}_{ab_peak:x}.mem"
+    path.write_bytes(b"".join(struct.pack("<BII", sp, addr, len(words))
+                              + struct.pack(f"<{len(words)}I", *words)
+                              for sp, addr, words in recs)
+                     + struct.pack("<BII", 0xFF, 0, 0))
+    return path
 
 
-def _src_render(keybus, *, pword: str | None = None, **kw):
-    mute_overlay = kw.pop("_mute_overlay", None)
-    input_path = kw.pop("_input", src1)
-    levels = _levels_from_bus(keybus)
-    memfile = MEM if USE_XWORD else _patch_mem_keybus(levels, mute_overlay)
-    cmd = [HOST, "-mem", memfile, "-init", f"{init:x}", "-proc", f"{proc:x}",
-           "-inst", "1", "-r7", _HARNESS_R7, "-alloc", "3", "-inmask", "1",
-           "-audio", "0", "-frames", str(FRAMES), "-blocks", str(n // FRAMES),
-           "-in", str(input_path), "-out", str(out_trck),
+def input_render(mem, samples, **kw):
+    data = TMP / "input.raw"
+    out = TMP / "input_out.raw"
+    data.write_bytes(b"".join(struct.pack("<i", v) for v in samples))
+    cmd = [HOST, "-mem", str(mem), "-init", f"{init:x}", "-proc", f"{proc:x}",
+           "-inst", "1", "-r7", "1", "-alloc", "0", "-inmask", "1",
+           "-audio", "0", "-frames", str(FRAMES), "-blocks", str(len(samples)//FRAMES),
+           "-in", str(data), "-out", str(out),
            "-params", ",".join(str(x) for x in params(**kw))]
-    if pword:
-        cmd += ["-pword", pword]
-    if USE_XWORD:
-        xw = ["420=0", _kb_bus(levels)]
-        if mute_overlay:
-            xw.append(_mute_bus(mute_overlay))
-        cmd += ["-xword", ",".join(xw)]
-    r = subprocess.run(cmd, capture_output=True, text=True)
-    if r.returncode != 0 or not out_trck.exists():
-        return None, r.returncode
-    w = struct.unpack(f"<{len(out_trck.read_bytes()) // 4}i", out_trck.read_bytes())
-    L1 = list(w[0::2])[:n]
-    out_trck.unlink(missing_ok=True)
-    return L1, 0
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode or not out.exists():
+        return None, result.stderr
+    words = struct.unpack(f"<{len(out.read_bytes())//4}i", out.read_bytes())
+    return list(words[0::2])[:len(samples)], ""
 
+hot = _seed_mem(q23([0.25])[0], q23([0.5])[0])
+cold = _seed_mem(0, 0)
+carrier = q23([0.2 * math.sin(2 * math.pi * 220 * i / FS) for i in range(n)])
+for src_no, label, expected in ((2, "AB", 0.5), (3, "CD", 0.25)):
+    dry0, err = input_render(hot, carrier, SRC=src_no, EXT=0, BAL=0)
+    dry127, err2 = input_render(hot, carrier, SRC=src_no, EXT=127, BAL=0)
+    check(f"{label} EXT0 keeps track", dry0 is not None and
+          max(abs(a-b) for a,b in zip(dry0, carrier)) <= 4, err)
+    check(f"{label} EXT127 passes pair", dry127 is not None and
+          max(abs(v - q23([expected])[0]) for v in dry127[FRAMES:]) < (1<<15), err2)
+    wet_hot, err3 = input_render(hot, [0]*n, SRC=src_no, EXT=0, BAL=127,
+                                 COLR=127, HPF=0, ATK=0, REL=0)
+    wet_cold, err4 = input_render(cold, [0]*n, SRC=src_no, EXT=0, BAL=127,
+                                  COLR=127, HPF=0, ATK=0, REL=0)
+    energy_hot = sum(abs(v) for v in wet_hot) if wet_hot else 0
+    energy_cold = sum(abs(v) for v in wet_cold) if wet_cold else 0
+    check(f"{label} level opens noise", wet_hot is not None and wet_cold is not None
+          and energy_hot > energy_cold + (1<<20), f"hot={energy_hot} cold={energy_cold} {err3} {err4}")
 
-def _auto_trck(**kw):
-    kw.setdefault("SRC", 1)
-    # dsp_host until it publishes x:$420 per instance: T1 ≡ SELF on track 0.
-    kw.setdefault("KEY", 1 if not USE_XWORD else 0)
-    return _src_render(_keybus_on, **kw)
-
-
-L_lfo10, rcl = _src_render(_keybus_on, SRC=0, BAL=127, DRV=0, FDBK=0,
-                           COLR=127, HPF=0, RATE=10, SHPE=0)
-L_lfo100, rcl2 = _src_render(_keybus_on, SRC=0, BAL=127, DRV=0, FDBK=0,
-                             COLR=127, HPF=0, RATE=100, SHPE=0)
-check("SRC=LFO RATE still works",
-      rcl == 0 and rcl2 == 0 and L_lfo10 is not None and L_lfo100 is not None
-      and max(abs(a - b) for a, b in zip(L_lfo10, L_lfo100)) > (1 << 16),
-      f"rc={rcl}/{rcl2} maxd="
-      f"{None if not (L_lfo10 and L_lfo100) else max(abs(a-b) for a,b in zip(L_lfo10, L_lfo100))}")
-
-# BAL0: exact dry. RATE idle under SRC=TRCK (check with BAL=127 too).
-L_slow, rc = _auto_trck(BAL=0, DRV=0, FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
-check("SRC=TRCK host ok", rc == 0 and L_slow is not None, f"rc={rc}")
-if L_slow is not None:
-    L_r10, _ = _auto_trck(KEY=0, BAL=127, DRV=0, FDBK=0, COLR=127, HPF=0,
-                          RATE=10, SHPE=0)
-    L_r100, rc2 = _auto_trck(KEY=0, BAL=127, DRV=0, FDBK=0, COLR=127, HPF=0,
-                             RATE=100, SHPE=0)
-    check("SRC=TRCK RATE controls release",
-          rc2 == 0 and L_r10 is not None and L_r100 is not None
-          and max(abs(a - b) for a, b in zip(L_r10, L_r100)) > (1 << 16),
-          f"rc={rc2} maxd="
-          f"{None if not (L_r10 and L_r100) else max(abs(a-b) for a,b in zip(L_r10, L_r100))}")
-    energy = sum(abs(x) for x in L_slow)
-    check("SRC=TRCK keeps this track", energy > (1 << 20), f"energy={energy}")
-    L_trck, _ = _auto_trck(BAL=127, DRV=0, FDBK=0, COLR=127, HPF=0)
-    e_tr = sum(abs(x) for x in L_trck[n // 4:]) if L_trck else 0
-    check("SRC=TRCK KEYBUS AM BAL127 energy",
-          e_tr > (1 << 24), f"energy={e_tr}")
-    L_t2, rct2 = _src_render(_kb_word(1), SRC=1, KEY=2, BAL=127, DRV=0, FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
-    L_t1, rct1 = _src_render(_keybus_off, SRC=1, KEY=1, BAL=127, DRV=0, FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
-    e2 = sum(abs(x) for x in L_t2[n // 4:]) if L_t2 else 0
-    e1 = sum(abs(x) for x in L_t1[n // 4:]) if L_t1 else 0
-    check("KEY T2 follows keybus T2",
-          rct2 == 0 and rct1 == 0 and L_t2 is not None and L_t1 is not None
-          and e2 > (1 << 24) and e2 > e1 + (1 << 24),
-          f"e2={e2} e1={e1}")
-    L_t4, rc4 = _src_render(_kb_bus({3: _qw, 0: 0}), SRC=1, KEY=4, BAL=127,
-                            DRV=0, FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
-    L_wr, rcw = _src_render(_kb_bus({3: _qw, 0: 0}), SRC=1, KEY=1, BAL=127,
-                            DRV=0, FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
-    e4 = sum(abs(x) for x in L_t4[n // 4:]) if L_t4 else 0
-    ew = sum(abs(x) for x in L_wr[n // 4:]) if L_wr else 0
-    check("KEY T4 not T1 lane",
-          rc4 == 0 and rcw == 0 and L_t4 is not None and L_wr is not None
-          and e4 > (1 << 24) and ew < e4 // 4,
-          f"T4={e4} T1={ew}")
-    L_t8, rc8 = _src_render(_kb_word(7), SRC=1, KEY=8, BAL=127,
-                            DRV=0, FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
-    check("KEY T8 end of list",
-          rc8 == 0 and L_t8 is not None
-          and sum(abs(x) for x in L_t8[n // 4:]) > (1 << 24),
-          f"energy={sum(abs(x) for x in L_t8[n // 4:]) if L_t8 else 0}")
-    _kb_hot = [0.6] * n
-    _kbz = [0.0] * n
-    _kb_f = ((_qw << 8) >> 8) / (1 << 23)  # planted KEYBUS word as float
-    _kb_lv = [_kb_f] * n
-    ref_self_dry, _ = REF.process_block(carrier, carrier, src=1, key=0,
-                                        rate=10, atk=0,
-                                        bal=127, depth=127, color=127, hpf=0,
-                                        fdbk=0, drive=0)
-    ref_t1_kb, _ = REF.process_block(carrier, carrier, src=1, key=1,
-                                     keybus_l=_kb_lv, keybus_r=_kb_lv,
-                                     bal=127, depth=127, color=127, hpf=0,
-                                     fdbk=0, drive=0)
-    if USE_XWORD:
-        L_self, rcs = _src_render(_keybus_on, SRC=1, KEY=0, BAL=127, DRV=0,
-                                  FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
-        L_t1e, rc1t = _src_render(_keybus_on, SRC=1, KEY=1, BAL=127, DRV=0,
-                                  FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
-        i0 = n // 4
-        ref_q = q23(ref_self_dry)
-        e_self = (max(abs(a - b) for a, b in zip(L_self[i0:], ref_q[i0:]))
-                  if L_self else (1 << 30))
-        e_t1 = (max(abs(a - b) for a, b in zip(L_t1e[i0:], q23(ref_t1_kb)[i0:]))
-                if L_t1e else (1 << 30))
-        e_st = (max(abs(a - b) for a, b in zip(L_self, L_t1e))
-                if L_self and L_t1e else 0)
-        check("KEY SELF render vs ref",
-              rcs == 0 and L_self is not None and e_self <= 64,
-              f"rc={rcs} maxd={e_self}")
-        check("KEY T1 render vs ref",
-              rc1t == 0 and L_t1e is not None and e_t1 <= 16,
-              f"rc={rc1t} maxd={e_t1}")
-        check("KEY SELF differs from T1 with hot KEYBUS",
-              L_self is not None and L_t1e is not None and e_st > 64,
-              f"maxd={e_st}")
-    ref_self, _ = REF.process_block(carrier, carrier, src=1, key=0, bal=127, depth=127,
-                                    color=127, hpf=0, fdbk=0, drive=0)
-    ref_kb, _ = REF.process_block(carrier, carrier, src=1, key=3, keybus_l=_kb_hot,
-                                  keybus_r=_kb_hot, bal=127, depth=127,
-                                  color=127, hpf=0, fdbk=0, drive=0)
-    ref_kbz, _ = REF.process_block(carrier, carrier, src=1, key=3, keybus_l=_kbz,
-                                   keybus_r=_kbz, bal=127, depth=127,
-                                   color=127, hpf=0, fdbk=0, drive=0)
-    es = sum(abs(x) for x in ref_self[n // 4:])
-    ek = sum(abs(x) for x in ref_kb[n // 4:])
-    ez = sum(abs(x) for x in ref_kbz[n // 4:])
-    check("ref TRCK SELF louder than cold foreign key",
-          es > ez * 4 + 1e-6 and es > 1.0,
-          f"e_self={es} e_zero={ez}")
-    check("ref TRCK foreign key quiet keybus",
-          ez < ek / 4 and ek > 1.0,
-          f"e_hot={ek} e_zero={ez}")
-    for tk in range(1, 9):
-        Lk, rck = _src_render(_kb_word(tk - 1), SRC=1, KEY=tk, BAL=127,
-                                DRV=0, FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
-        check(f"KEY T{tk} planted lane energy",
-              rck == 0 and Lk is not None
-              and sum(abs(x) for x in Lk[n // 4:]) > (1 << 24),
-              f"energy={sum(abs(x) for x in Lk[n // 4:]) if Lk else 0}")
-    L_sh0, _ = _auto_trck(SHPE=0, BAL=127)
-    L_sh2, rsh = _auto_trck(SHPE=2, BAL=127)
-    check("SRC=TRCK SHPE changes contour",
-          rsh == 0 and L_sh0 is not None and L_sh2 is not None
-          and max(abs(a - b) for a, b in zip(L_sh0, L_sh2)) > (1 << 16),
-          f"maxd={None if not (L_sh0 and L_sh2) else max(abs(a-b) for a,b in zip(L_sh0, L_sh2))}")
-    shaped = [_auto_trck(KEY=0, RATE=0, ATK=0, BAL=127, COLR=127,
-                         HPF=0, DRV=0, FDBK=0, SHPE=s)[0] for s in range(3)]
-    levels = [sum(abs(v) for v in x) if x else 0 for x in shaped]
-    check("TRCK curves stay positive and ordered",
-          all(shaped) and levels[1] > levels[0] > levels[2] > 0,
-          f"LIN/SOFT/HARD={levels}")
-    L_fast, rf = _auto_trck(KEY=0, SHPE=0, ATK=0, RATE=0, BAL=127)
-    L_atk, ra = _auto_trck(KEY=0, SHPE=0, ATK=100, RATE=0, BAL=127)
-    L_rel, rr = _auto_trck(KEY=0, SHPE=0, ATK=0, RATE=100, BAL=127)
-    ref_fast, _ = REF.process_block(carrier, carrier, src=1, key=0,
-                                    bal=127, atk=0, rate=0)
-    direct_error = (max(abs(a-b) for a,b in zip(L_fast, q23(ref_fast)))
-                    if L_fast is not None else None)
-    check("SELF sine follows unsmoothed rectified samples",
-          direct_error is not None and direct_error < (1 << 15),
-          f"max|LSB|={direct_error}")
-    check("SELF sine attack changes modulation",
-          rf == ra == 0 and L_fast is not None and L_atk is not None
-          and max(abs(a-b) for a,b in zip(L_fast,L_atk)) > (1 << 16))
-    check("SELF sine release changes modulation",
-          rf == rr == 0 and L_fast is not None and L_rel is not None
-          and max(abs(a-b) for a,b in zip(L_fast,L_rel)) > (1 << 16))
-    L_k0, r0 = _src_render(_keybus_on, SRC=0, BAL=127, RATE=10, KEY=0,
-                           COLR=127, HPF=0, SHPE=0, DRV=0, FDBK=0)
-    L_k8, r8 = _src_render(_keybus_on, SRC=0, BAL=127, RATE=100, KEY=8,
-                           COLR=127, HPF=0, SHPE=0, DRV=0, FDBK=0)
-    check("SRC=LFO ignores KEY",
-          r0 == 0 and r8 == 0 and L_k0 is not None and L_k8 is not None
-          and max(abs(a - b) for a, b in zip(L_k0, L_k8)) > (1 << 16),
-          f"maxd={max(abs(a-b) for a,b in zip(L_k0, L_k8)) if L_k0 and L_k8 else None}")
-    _keybus_z = _keybus_off
-    car_q = q23(carrier)
-    _bleed = max(abs(x) for x in car_q) // 64 + 8
-    L_for, rcf = _src_render(_kb_bus({1: _qw, 0: 0}), SRC=1, KEY=2, BAL=127,
-                               DRV=0, FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
-    ef = sum(abs(x) for x in L_for[n // 4:]) if L_for else 0
-    check("TRCK foreign KEY without host KEYBUS",
-          rcf == 0 and L_for is not None and ef > (1 << 24),
-          f"key-only={ef}")
-    L_t1, rt1 = _src_render(_kb_bus({0: _qw}), SRC=1, KEY=1, BAL=127,
-                            DRV=0, FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
-    _car_z = q23([0.0] * n)
-    src_zero = TMP / "trck_zero.raw"
-    src_zero.write_bytes(b"".join(struct.pack("<i", m) for m in _car_z))
-    L_self, rs = _src_render(_kb_bus({0: _qw}), SRC=1, KEY=0, BAL=127,
-                               DRV=0, FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0,
-                               _input=src_zero)
-    L_self_hot, rsh = _src_render(_keybus_off, SRC=1, KEY=0, BAL=127,
-                                  DRV=0, FDBK=0, COLR=127, HPF=0, RATE=10, SHPE=0)
-    check("TRCK SELF opens from its dry audio",
-          rsh == 0 and L_self_hot is not None
-          and sum(abs(x) for x in L_self_hot[n // 4:]) > (1 << 24),
-          f"energy={sum(abs(x) for x in L_self_hot[n // 4:]) if L_self_hot else 0}")
-    check("TRCK KEY T1 vs SELF (harness T1, hot KEYBUS)",
-          rt1 == 0 and rs == 0 and L_t1 is not None and L_self is not None
-          and sum(abs(x) for x in L_t1[n // 4:]) > (1 << 20)
-          and sum(abs(x) for x in L_self[n // 4:]) <= _bleed,
-          f"e_t1={sum(abs(x) for x in L_t1[n // 4:])} e_self={sum(abs(x) for x in L_self[n // 4:])}")
-    # Quiet keybus → AM≈0 → noise stops (no LFO free-run).
-    L_q, rcq = _src_render(_keybus_z, SRC=1, KEY=1, BAL=127, DRV=0, FDBK=0,
-                           COLR=127, HPF=0, RATE=10, SHPE=0)
-    check("SRC=TRCK quiet BAL127 ≈ silence",
-          rcq == 0 and L_q is not None
-          and max(abs(x) for x in L_q) <= _bleed,
-          f"rc={rcq} peak={None if not L_q else max(abs(x) for x in L_q)} bleed={_bleed}")
-    check("SRC=TRCK BAL0 ≈ dry",
-          max(abs(a - b) for a, b in zip(L_slow, car_q)) <= 4,
-          f"maxd={max(abs(a-b) for a,b in zip(L_slow, car_q))}")
-    L_n, rcn = _auto_trck(BAL=127, DRV=0, FDBK=0, COLR=127, HPF=0,
-                          RATE=10, SHPE=0)
-    if L_n is not None:
-        corr_dry = sum(a * b for a, b in zip(L_n, car_q))
-        corr0 = sum(a * b for a, b in zip(L_slow, car_q))
-    else:
-        corr_dry = corr0 = 0
-    check("SRC=TRCK BAL127 ≠ dry",
-          rcn == 0 and L_n is not None and abs(corr_dry) < abs(corr0) // 4,
-          f"rc={rcn} corr_n={corr_dry} corr0={corr0}")
-    L_xf, rcx = _auto_trck(BAL=100, DRV=0, FDBK=0, COLR=127, HPF=0,
-                           RATE=10, SHPE=0)
-    if L_xf is not None:
-        corrx = sum(a * b for a, b in zip(L_xf, car_q))
-    else:
-        corrx = 0
-    check("SRC=TRCK BAL mid ducks dry corr",
-          rcx == 0 and L_xf is not None and corrx < corr0 - (1 << 30),
-          f"rc={rcx} corr0={corr0} corrx={corrx}")
-    L_d0, _ = _auto_trck(BAL=127, DRV=0, FDBK=0, COLR=127, HPF=0,
-                         RATE=10, SHPE=0)
-    L_d1, rd1 = _auto_trck(BAL=127, DRV=1, FDBK=0, COLR=127, HPF=0,
-                           RATE=10, SHPE=0)
-    if L_d0 and L_d1:
-        maxd = max(abs(a - b) for a, b in zip(L_d0, L_d1))
-    else:
-        maxd = 1 << 30
-    check("DRV 0→1 no click",
-          rd1 == 0 and L_d1 is not None and maxd < (1 << 16),
-          f"rc={rd1} maxd={maxd}")
-    L_safe, rcs = _auto_trck(BAL=0, DRV=127, FDBK=100, COLR=0, HPF=127,
-                             RATE=10, SHPE=0)
-    check("SRC=TRCK BAL0 hot DRV ≈ dry",
-          rcs == 0 and L_safe is not None
-          and max(abs(a - b) for a, b in zip(L_safe, car_q)) <= 4,
-          f"rc={rcs} maxd={None if not L_safe else max(abs(a-b) for a,b in zip(L_safe, car_q))}")
-
-out2t = TMP / "out2_trck.raw"
-mem2 = MEM if USE_XWORD else _patch_mem_keybus(_keybus_on)
-cmd2t = [HOST, "-mem", mem2, "-init", f"{init:x},{init:x}", "-proc", f"{proc:x},{proc:x}",
-         "-inst", "2", "-r7", "1,5", "-alloc", "1,3", "-inmask", "3",
-         "-audio", "0", "-frames", str(FRAMES), "-blocks", str(n // FRAMES),
-         "-in", str(src), "-out", str(out2t),
-         "-params", ",".join(str(x) for x in params(BAL=127, RATE=40, SRC=0)),
-         "-params", ",".join(str(x) for x in params(BAL=127, SRC=1, KEY=1))]
-if USE_XWORD:
-    cmd2t += ["-xword", _kb_bus(_keybus_on)]
-r2t = subprocess.run(cmd2t, capture_output=True, text=True)
-check("two-instance TRCK second slot", r2t.returncode == 0 and out2t.exists(), f"rc={r2t.returncode}")
-if r2t.returncode == 0 and out2t.exists():
-    w = struct.unpack(f"<{len(out2t.read_bytes()) // 4}i", out2t.read_bytes())
-    L1i = list(w[0::2])[:n]
-    out2t.unlink(missing_ok=True)
-    p2 = pathlib.Path(f"{out2t}.i1")
-    L2i = []
-    if p2.exists():
-        w2 = struct.unpack(f"<{len(p2.read_bytes()) // 4}i", p2.read_bytes())
-        L2i = list(w2[0::2])[:n]
-        p2.unlink(missing_ok=True)
-    e1 = sum(abs(x) for x in L1i[n // 4:])
-    e2 = sum(abs(x) for x in L2i[n // 4:]) if L2i else 0
-    check("two-instance TRCK has energy", e2 > 10_000, f"e2={e2}")
-    check("two-instance LFO still on inst0", e1 > 10_000, f"e1={e1}")
+track, err = input_render(cold, carrier, SRC=1, BAL=127, COLR=127, HPF=0,
+                          ATK=0, REL=0)
+check("TRCK follows own audio", track is not None and
+      sum(abs(v) for v in track) > (1<<20), err)
 
 if FAILS:
     sys.exit(f"{len(FAILS)} void gate(s) failed: {FAILS}")

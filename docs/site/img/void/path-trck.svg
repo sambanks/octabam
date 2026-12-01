@@ -17,14 +17,14 @@
   </defs>
 
   <text class="t" x="450" y="28" text-anchor="middle">SETUP SRC = TRCK</text>
-  <text class="t-sm" x="450" y="48" text-anchor="middle">KEY picks SELF or T1..T8 KEYBUS level (needs KEYBUS in the remix)</text>
+  <text class="t-sm" x="450" y="48" text-anchor="middle">This track's audio level opens the noise gate; no other track is needed</text>
 
-  <text class="t" x="24" y="94">in</text>
+  <text class="t" x="24" y="94">track</text>
   <line class="arr" x1="48" y1="90" x2="100" y2="90"/>
   <rect class="box" x="102" y="68" width="70" height="44" rx="2"/>
   <text class="t" x="137" y="95" text-anchor="middle">dry</text>
   <path class="arr" d="M172 90 L770 90 L770 168"/>
-  <text class="t-sm" x="460" y="82" text-anchor="middle">untouched. BAL blends this track</text>
+  <text class="t-sm" x="460" y="82" text-anchor="middle">BAL blends this track with noise</text>
 
   <rect class="box" x="40" y="184" width="90" height="44" rx="2"/>
   <text class="t" x="85" y="211" text-anchor="middle">noise</text>
@@ -47,12 +47,12 @@
   <text class="t-inv" x="658" y="211" text-anchor="middle">AM</text>
 
   <rect class="box" x="562" y="278" width="192" height="58" rx="2"/>
-  <text class="t" x="658" y="300" text-anchor="middle">KEYBUS envelope</text>
+  <text class="t" x="658" y="300" text-anchor="middle">track envelope</text>
   <text class="t-sm" x="658" y="318" text-anchor="middle">ATK / REL / MODE on SETUP</text>
   <line class="arr" x1="658" y1="278" x2="658" y2="232"/>
 
   <text class="t-sm" x="776" y="268" text-anchor="start">quiet: gate down</text>
-  <text class="t-sm" x="776" y="286" text-anchor="start">release: 16-frame loop</text>
+  <text class="t-sm" x="776" y="286" text-anchor="start">REL smooths the fall</text>
   <text class="t-sm" x="776" y="304" text-anchor="start">page 1 shows REL</text>
 
   <line class="arr" x1="706" y1="206" x2="748" y2="206"/>

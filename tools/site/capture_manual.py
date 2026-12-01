@@ -296,7 +296,7 @@ def capture_void(p, r, assignments):
     records = json.loads(RECORDS.read_text()) if RECORDS.exists() else {}
     if "void" in records:
         records["void"].setdefault("setup", {})["caption"] = (
-            "VOID SETUP: MODE, ATK, WID, SRC (LFO or TRCK), and KEY.")
+            "VOID SETUP: MODE, ATK, WID, SRC (LFO, TRCK, AB, CD), and EXT.")
         records["void"].setdefault("main", {})["caption"] = (
             "VOID page 1: BAL, RATE or REL, COLR, HPF, DRV, and FDBK.")
         RECORDS.write_text(json.dumps(records, indent=2) + "\n")
