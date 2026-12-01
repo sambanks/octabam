@@ -8,22 +8,10 @@
  * Derived from ANALOG BD's registration (modules/analog-bassdrum, repeat98),
  * which DRUMMER, OCTA303 and WAVE CF each carried a copy of.
  */
-#include <stdint.h>
-
-#define U8(a)  (*(volatile uint8_t *)(uintptr_t)(a))
-#define U32(a) (*(volatile uint32_t *)(uintptr_t)(a))
-#define ADDR(a) ((volatile uint8_t *)(uintptr_t)(a))
+#include "ot_stock.h"
 
 enum {
-    BANK_PTR = 0x46c82456u,     /* the bank in DRAM */
-    PART_OFF = 0x8ed80u,        /* the working Parts in a bank */
-    PART_IDX = 0x100b14cfu,     /* the Part playing (low two bits) */
-    PART_STRIDE = 6322u,
-    SRAM_PART = 0x100a4eceu,    /* the battery copy of the working Parts */
-    CUR_TRACK = 0x100b14ccu,    /* the UI track */
     SRC_WIN = 0x460d175cu,      /* SRC SETUP's window while it is open, else 0 (measured under the port) */
-    PB_TABLE = 0x400d5f38u,     /* the PLAYBACK page of each machine row */
-    FLEX_DEFAULTS = 0x400d320cu,
     MACHINE = 0x22u,            /* a track's stored machine byte: Part + 0x22 + track */
     SIG = 0x2au + 18u,          /* NEIGHBOR's PLAYBACK column: Part + 0x3c + 30 * track */
     KNOBS1 = 0x2au + 6u,        /* FLEX's PLAYBACK bytes: page 1, then page 2 */
@@ -49,10 +37,10 @@ extern const mc_keep_fn mc_keeps[];         /* 0: none */
 
 /* The row a pick of the base's slot list came from (0: no pick), and the
  * base's page it displaced from PB_TABLE meanwhile. DRAM .bss is not zeroed. */
-__attribute__((section(".data"))) uint8_t mc_pick;
-__attribute__((section(".data"))) uint32_t mc_pick_win;   /* SRC_WIN when the pick began (machines.s) */
-__attribute__((section(".data"))) uint8_t mc_pb_held;      /* base + 1 while its page is displaced */
-__attribute__((section(".data"))) uint32_t mc_pb_saved;
+DATA uint8_t mc_pick;
+DATA uint32_t mc_pick_win;   /* SRC_WIN when the pick began (machines.s) */
+DATA uint8_t mc_pb_held;      /* base + 1 while its page is displaced */
+DATA uint32_t mc_pb_saved;
 
 static unsigned bank_ok(void)
 {
@@ -62,7 +50,7 @@ static unsigned bank_ok(void)
 
 static volatile uint8_t *part_base(void)
 {
-    return ADDR(U32(BANK_PTR) + PART_OFF + (U8(PART_IDX) & 3u) * PART_STRIDE);
+    return ADDR(U32(BANK_PTR) + PART_OFF + (U8(UI_PART) & 3u) * PART_STRIDE);
 }
 
 static unsigned base_of(unsigned i)
@@ -141,7 +129,7 @@ unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
     uintptr_t off = (uintptr_t)part - U32(BANK_PTR) - PART_OFF;
     if (t < TRACKS) {
         sign_one(part + SIG + 30u * t, i);
-        sign_one(ADDR(SRAM_PART + off + SIG + 30u * t), i);
+        sign_one(ADDR(PART_CS1 + off + SIG + 30u * t), i);
     }
     return i >= 0 ? base_of((unsigned)i) : row;
 }
@@ -160,7 +148,7 @@ void mc_pick_page(void)
     uint32_t page;
     if (mc_pick) {
         base = base_of(mc_pick - ROW0);
-        page = mc_page(mc_pick, bank_ok() ? part_base() + MACHINE + (U8(CUR_TRACK) & 7u) : 0);
+        page = mc_page(mc_pick, bank_ok() ? part_base() + MACHINE + (U8(UI_TRACK) & 7u) : 0);
         if (U32(PB_TABLE + 4u * base) != page) {
             if (!mc_pb_held) {
                 mc_pb_saved = U32(PB_TABLE + 4u * base);
@@ -179,7 +167,7 @@ void mc_pick_page(void)
  * its page changes between ticks. */
 void mc_publish(void)
 {
-    const volatile uint8_t *ptr = bank_ok() ? part_base() + MACHINE + (U8(CUR_TRACK) & 7u) : 0;
+    const volatile uint8_t *ptr = bank_ok() ? part_base() + MACHINE + (U8(UI_TRACK) & 7u) : 0;
     unsigned i;
     for (i = 0; i < mc_count; ++i)
         U32(PB_TABLE + 4u * (ROW0 + i)) = mc_pages[i](ptr);

@@ -22,6 +22,9 @@ Before anything is written or compared, the unit must:
     module's manifest writes into remix.inc, so a stub the ColdFire cannot
     encode fails here and not in the firmware build.
 
+The C includes `include/` beside this file as well as its own directory:
+`ot_stock.h` holds the stock addresses more than one module uses.
+
 Needs m68k-elf-gcc. Reads no firmware. Stdlib only.
 """
 import dataclasses
@@ -38,6 +41,7 @@ FLAGS = ('-mcpu=5475', '-msoft-float', '-O2', '-ffreestanding', '-fno-builtin', 
 CALLS = ('jsr', 'jbsr', 'bsr', 'jmp', 'jra', 'bsr.l')
 LIBRARY = re.compile(r'^_|^(memcpy|memset|memmove|memcmp|strlen|strcpy|strcmp|abort)$')
 BSS = re.compile(r'^\s*\.(bss|comm|lcomm)\b', re.M)
+INCLUDE = pathlib.Path(__file__).resolve().parent / 'include'   # ot_stock.h
 LABEL = re.compile(r'^([A-Za-z_.$][\w.$]*):', re.M)
 
 
@@ -81,7 +85,7 @@ def compile_c(unit):
             src = unit.here.name.replace('-', '_') + '_unit.c'
             (pathlib.Path(td) / src).write_text(''.join(f'#include "{unit.here / n}"\n' for n in unit.sources))
         out = pathlib.Path(td) / 'unit.s'
-        subprocess.run([compiler(), *FLAGS, '-I', str(unit.here), '-S', src, '-o', str(out)], cwd=td, check=True)
+        subprocess.run([compiler(), *FLAGS, '-I', str(unit.here), '-I', str(INCLUDE), '-S', src, '-o', str(out)], cwd=td, check=True)
         return out.read_text()
 
 
