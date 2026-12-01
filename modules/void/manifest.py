@@ -99,16 +99,16 @@ MODULE = Module(
               doc="LFO rate; release time when SRC is TRCK (0 follows each sample)"),
         Param(b"COLR", 64, 128, active=True, formatter=_P,
               doc="low-pass on the noise, after the HPF; 127 is open; the dry is untouched"),
-        Param(b"HPF", 0, 128, active=True, **_ICON("wid_hpf"),
+        Param(b"HPF", 0, 128, active=True, **_ICON("wid_void_hpf"),
               doc="high-pass on the noise, before COLR; 0 bypasses; the dry is untouched"),
         Param(b"DRV", 0, 128, active=True, formatter=_P,
               doc="soft-clip on the noise only (before BAL); 0 bypasses"),
-        Param(b"FDBK", 0, 128, active=True, **_ICON("wid_fdbk"),
+        Param(b"FDBK", 0, 128, active=True, **_ICON("wid_void_fdbk"),
               doc="one-sample AC feedback on the noise only; 0 is off"),
         # ---- page 2 --------------------------------------------------------
-        # Top: SHPE · WID ; bottom: SRC EXT · . (AM depth is always full)
-        # SHPE=$c; WID=$d + SRC companion; EXT=$e.
-        Param(b"SHPE", 0, 3, active=True, formatter=_S,
+        # Top: MODE · WID ; bottom: SRC EXT · . (AM depth is always full)
+        # MODE=$c; WID=$d + SRC companion; EXT=$e.
+        Param(b"MODE", 0, 3, active=True, formatter=_S,
               labels=("1", "2", "3"),
               doc="LFO wave shape or track-envelope curve"),
         Param(b"ATK", 0, 128, active=True, formatter=_P,
@@ -130,7 +130,7 @@ MODULE = Module(
                        "core A input ring: publish AB/CD block peaks for VOID"),),
         ptable=RATE + HPF + COLOR + ATTACK + RELEASE,
         # After RESONATOR (17), before LOAD METER (21) on personal cx stacks.
-        priority=18,
+        priority=19,
         bus_role=BusRole.NONE,
         ybase=YBase.NEVER,
     ),
@@ -149,6 +149,6 @@ MODULE = Module(
            Gate("tools/verify/verify_void_stockcut_playback.py", remix_arg=False,
                 venv=True, stage="image"),
            Gate("tools/verify/verify_void_reson_stack.py", remix_arg=True)),
-    dear={"BAL": 127, "REL": 127, "SHPE": 2, "DRV": 127,
+    dear={"BAL": 127, "REL": 127, "MODE": 2, "DRV": 127,
           "FDBK": 100, "COLR": 0, "HPF": 127, "WID": 64},
 )

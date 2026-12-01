@@ -1,14 +1,14 @@
 | VOID panel icons. The feedback bitmap and widget calling convention are
 | the same as SHATTER.
         .text
-        .global wid_hpf, wid_fdbk
+        .global wid_void_hpf, wid_void_fdbk
         .set STOCK_WIDGET, 0x400479b4
         .set BLIT, 0x400128a8
 
-wid_hpf:
+wid_void_hpf:
         moveq   #0,%d0
         bra     wid
-wid_fdbk:
+wid_void_fdbk:
         moveq   #1,%d0
         bra     wid
 
