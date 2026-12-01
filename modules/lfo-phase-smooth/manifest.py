@@ -53,5 +53,6 @@ MODULE = Module(
     gates=(Gate("tools/verify/verify_lfo_phase_smooth_unit.py", remix_arg=False, venv=True),
            Gate("tools/verify/verify_lfo_phase_smooth.py", venv=True, stage="image", project=True),
            # the render: eight boots with the DSP cores; it runs itself only when the module is modified
-           Gate("tools/verify/verify_lfo_phase_smooth_audio.py", venv=True, once=True, project=True)),
+           Gate("tools/verify/verify_lfo_phase_smooth_audio.py", venv=True, once=True, project=True),
+           Gate("tools/verify/verify_c_units.py", remix_arg=False)),
 )

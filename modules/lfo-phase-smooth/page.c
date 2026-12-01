@@ -10,48 +10,21 @@
  * the current bank's 768 bytes are in battery RAM as well. lp_page_tick, the
  * display loop's, copies each track's three and three from the Part the
  * track plays into the engines' tables. */
-#include <stdint.h>
-
-#define U8(a)  (*(volatile uint8_t *)(uintptr_t)(a))
-#define U16(a) (*(volatile uint16_t *)(uintptr_t)(a))
-#define U32(a) (*(volatile uint32_t *)(uintptr_t)(a))
-#define FN(addr, ...) ((uint32_t (*)(__VA_ARGS__))(uintptr_t)(addr))
-/* DRAM .bss is as the boot left it (TRAPS trap-dram-bss): state read before
- * the unit first writes it lives in .data. */
-#define DATA __attribute__((section(".data")))
+#include "ot_stock.h"
 
 enum {
-    CUR_TRACK = 0x100b14ccu,    /* byte: the track the pages edit */
-    CUR_PART  = 0x100b14cfu,    /* byte: the Part the pages edit */
-    CUR_BANK  = 0x80000002u,    /* byte: the current bank */
     PLAY_BANK = 0x8000182au,    /* + track: the bank the audio engine plays the track from; + 8: its Part */
     MPLAY_BANK = 0x8000666eu,   /* the same of the MIDI engine and its tracks */
-    TEMPO24   = 0x8000181cu,    /* long: the tempo played, BPM x 24 (720..7200) */
+    TEMPO_PLAYED = 0x8000181cu, /* long: the tempo played, BPM x 24 (720..7200) */
     APPLIED   = 0x80001828u,    /* bank, Part: the engine's, for a track with none of its own yet */
     LFO_VALUE = 0x800010f0u,    /* + 28 * (3 * track + LFO): the LFO's value, before DEP */
-    MIDI_MODE = 0x80000012u,    /* long: nonzero in MIDI mode */
-    PAGE      = 0x460d1684u,    /* long: the page shown, 1 = LFO */
-    SETUP     = 0x400bcd14u,    /* -> the setup window's record, +8 nonzero while open */
     DIALOG_OPEN = 0x460e5cd0u,  /* long: nonzero while a stock dialog owns the keys */
-    TRIGS_HELD = 0x460d174au,   /* word: the trig keys held in GRID RECORDING */
     SCENE_HELD = 0x460d169cu,   /* long: 0 none, 1 scene A, else B */
-    SCRDIRTY  = 0x46c7c72cu,    /* long 1: the screen is drawn again */
-    WCREATE   = 0x4005829cu,    /* (w, h, dx, dy, class, closed) -> handle, centred + (dx, dy) */
-    WDESTROY  = 0x40055db4u,    /* (&handle) */
-    LPUSH     = 0x40031494u,    /* (layer) */
-    LPOP      = 0x4003146cu,
-    CLEAR     = 0x40035624u,    /* (surface) */
-    TEXT      = 0x40012bd8u,    /* (font, surface, x, y, limit, text); y = the bottom row, from the bottom */
-    TWIDTH    = 0x40012f30u,    /* (font, limit, text) -> pixels */
-    FILL      = 0x40012254u,    /* (surface, x1, y1, x2, y2, mode): 1 set, 0 clear, -1 toggle */
-    FONT      = 0x400ba876u,    /* the small UI font: labels */
-    FONT5     = 0x400ba84eu,    /* the values */
-    F_COPY    = 0x40016388u,    /* (dst, src, 0) -> < 0 error */
-    BANK_PTR  = 0x46c82456u,    /* -> the current bank in RAM; + BANK_EDITED, long 1: the next bank write writes it */
-    BANK_EDITED = 0x9b332u,
-    UNSAVED   = 0x95048u,       /* + this, a byte: bit p set, Part p was edited since its PART SAVE */
-    EDITED    = 0x100f8598u,    /* BANK_EDITED's copy in CS1: the power-up brings the mark back with the bank */
-    UNSAVED_CS1 = 0x100b145eu,  /* UNSAVED's */
+    FONT5     = 0x400ba84eu,    /* the values' font (FONT: the labels') */
+    BANK_EDITED = 0x9b332u,     /* BANK_PTR + this, long 1: the next bank write writes it. PROJECT_EDITED is
+                                 * its copy in CS1: the power-up brings the mark back with the bank */
+    UNSAVED   = 0x95048u,       /* BANK_PTR + this, a byte: bit p set, Part p was edited since its PART SAVE */
+    UNSAVED_CS1 = 0x100b145eu,  /* UNSAVED's copy in CS1 */
     CS1       = 0x100fbab0u,    /* battery RAM, 784 bytes: the current bank's Parts and saved copies (lp_cs1) */
 };
 /* The window lies over the LFO page's six knobs and nothing else: the left
@@ -80,7 +53,7 @@ char lp_text[8];
 
 /* The Part the pages edit. */
 static unsigned ui_context(void) {
-    return (U8(CUR_BANK) & 15u) * 4u + (U8(CUR_PART) & 3u);
+    return (U8(UI_BANK) & 15u) * 4u + (U8(UI_PART) & 3u);
 }
 
 /* A Part's 96 bytes; its saved copy is SAVED_B on. */
@@ -108,7 +81,7 @@ unsigned lp_midi_shift(uint32_t tempo24) {
 }
 
 static void follow(void) {
-    unsigned shift = lp_midi_shift(U32(TEMPO24));
+    unsigned shift = lp_midi_shift(U32(TEMPO_PLAYED));
     for (unsigned m = 0; m < 2; m++)
         for (unsigned t = 0; t < TRACKS; t++) {
             uint32_t plays = m ? MPLAY_BANK : PLAY_BANK;
@@ -202,9 +175,9 @@ void lp_cs1_restore(unsigned bank) {
  * change writes the bank left and lfophs.work with it. */
 static void edited(void) {
     lp_dirty = 1;
-    lp_cs1(U8(CUR_BANK));
+    lp_cs1(U8(UI_BANK));
     U32(U32(BANK_PTR) + BANK_EDITED) = 1;
-    U32(EDITED) = 1;
+    U32(PROJECT_EDITED) = 1;
 }
 
 /* A turn is an edit of its Part, marked as stock marks one: FUNC + CUE
@@ -286,7 +259,7 @@ void lp_page_close(void) {
 
 void lp_page_open(void) {
     if (lp_win) return;
-    lp_win_t = U8(CUR_TRACK) & 7;
+    lp_win_t = U8(UI_TRACK) & 7;
     lp_win_c = (uint8_t)ui_context();
     lp_win_m = U32(MIDI_MODE) != 0;
     lp_win = FN(WCREATE, int, int, int, int, int, void (*)(void))(PAGE_W, PAGE_H, PAGE_DX, PAGE_DY, PAGE_CLASS, lp_win_closed);
@@ -302,11 +275,11 @@ void lp_page_open(void) {
 void lp_page_tick(void) {
     follow();
     if (!lp_win) return;
-    if (U32(PAGE) != 1 || (U32(MIDI_MODE) != 0) != lp_win_m || U32(DIALOG_OPEN) || U32(U32(SETUP) + 8) || U16(TRIGS_HELD) || U32(SCENE_HELD)) {
+    if (U32(PAGE_SHOWN) != 1 || (U32(MIDI_MODE) != 0) != lp_win_m || U32(DIALOG_OPEN) || U32(U32(SETUP_WIN) + 8) || U16(TRIG_HELD) || U32(SCENE_HELD)) {
         lp_page_close();
         return;
     }
-    unsigned t = U8(CUR_TRACK) & 7, c = ui_context();
+    unsigned t = U8(UI_TRACK) & 7, c = ui_context();
     if (t != lp_win_t || c != lp_win_c) {
         lp_win_t = (uint8_t)t;
         lp_win_c = (uint8_t)c;
@@ -416,7 +389,7 @@ void lp_st_loadall_pre(void)   { load(0xffff); }
 void lp_loadmask(unsigned mask) { load(mask); }         /* hooks.s hands loadmask_pre's banks over */
 void lp_st_newproj(void) {
     fresh();
-    lp_cs1(U8(CUR_BANK));
+    lp_cs1(U8(UI_BANK));
 }
 void lp_st_bankw_post(void)    { save(); }
 void lp_st_pstore_pre(void)    { save(); }
@@ -430,24 +403,24 @@ void lp_st_preload_post(void) {
         fresh();
         lp_dirty = 1;
     }
-    lp_cs1(U8(CUR_BANK));
+    lp_cs1(U8(UI_BANK));
 }
 /* Stock's Part Clear, Save and Reload of a Part of the current bank (hooks.s
  * hands the Part over): the Part and its saved copy as a new Part's, the
  * Part to its saved copy, the saved copy back. Stock marks the Part itself. */
 void lp_part_clear(unsigned part) {
-    uint8_t *v = part_of(U8(CUR_BANK), part);
+    uint8_t *v = part_of(U8(UI_BANK), part);
     for (unsigned i = 0; i < PART_B; i++) v[i] = v[SAVED_B + i] = 0;
     edited();
     page_draw();
 }
 void lp_part_saved(unsigned part) {
-    uint8_t *v = part_of(U8(CUR_BANK), part);
+    uint8_t *v = part_of(U8(UI_BANK), part);
     for (unsigned i = 0; i < PART_B; i++) v[SAVED_B + i] = v[i];
     edited();
 }
 void lp_part_reloaded(unsigned part) {
-    uint8_t *v = part_of(U8(CUR_BANK), part);
+    uint8_t *v = part_of(U8(UI_BANK), part);
     for (unsigned i = 0; i < PART_B; i++) v[i] = v[SAVED_B + i];
     edited();
     page_draw();
