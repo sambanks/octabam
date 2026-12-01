@@ -45,7 +45,7 @@ MODULE = Module(
         Param(b"WDTH", 127, active=True, formatter=_PLAIN, doc="low-pass on the feedback loop, relative to BASE"),
         Param(b"SEND", 0, active=True, formatter=_PLAIN, doc="input send into the delay"),
         Param(b"X", 0, 128, active=True, formatter=_PLAIN,
-              doc="0 straight feedback; 1..63 cross-feed blend; 64 full ping-pong (stock ON); 65..127 input slides to a mono sum in the right ring, so repeats start on the left"),
+              doc="0 straight; 1..63 cross blend, 32 mono; 64 stock ping-pong; 65..127 input slides right"),
         Param(b"TAPE", 1, 2, active=True, formatter=_STEP, labels=("OFF", "ON"), doc="pitch glide on TIME change"),
         Param(b"DIR", 127, active=True, formatter=_PLAIN, doc="dry level"),
         Param(b"SYNC", 1, 2, active=True, formatter=_STEP, labels=("OFF", "ON"), doc="tempo sync"),
