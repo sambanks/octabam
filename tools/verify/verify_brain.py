@@ -933,10 +933,15 @@ def main():
         # The template's Part image has valid FX ids (0 = NONE), valid machines and scene selections, and a
         # byte pattern everywhere else. WHOLE KIT, then the live Part: every section's bytes equal the
         # template's (FX, LFO, SRC, AMP, MIDI TRACKS, SCENES, MACHINES), the bytes no section carries
-        # (the levels, the sample slots) still the project's own.
+        # (the levels, the sample slots) still the project's own. NEIGHBOR's page bytes are 0, as on any
+        # Part: stock never writes them, and VARISPEED's rp_migrate reads a nonzero pattern there as an
+        # older build's park beside BLACKPYRAMIDS_303's bytes and writes the voice's mark back over it.
         def whole_fn(b):
             for k in range(16):
                 b[k] = 0
+            for t in range(8):
+                for page in (0x02a, 0x1da):
+                    b[page + t * 30 + 18:page + t * 30 + 24] = bytes(6)
             for t, m in enumerate((0, 1, 2, 0, 4, 1, 0, 2)):
                 b[0x22 + t] = m
             b[0x10], b[0x11] = 2, 5
