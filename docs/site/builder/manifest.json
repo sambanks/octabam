@@ -1,56 +1,47 @@
 {
- "version": "v0.6.4",
- "commit": "03d2eacc6d2e06b24158c02ed04326838486b2d3",
- "dev": false,
- "build": "64",
- "date": "2026-12-12",
+ "version": "v0.4",
+ "commit": "1df10ccb76e9e3cd9ec2dc304f46cf0e4edb83eb",
+ "dev": true,
+ "build": "L0",
+ "date": "2026-12-01",
+ "alwaysOn": [
+  "PATTERN MUTE",
+  "FRAME GUARD",
+  "REMOTE",
+  "SCOPE",
+  "COPY PROJECT",
+  "DARK REV",
+  "CX OSC",
+  "SEQ",
+  "PERSISTENT BUFFERS",
+  "RND NAME",
+  "VOID",
+  "RESONATOR",
+  "SHATTER",
+  "SIDECHAIN_COMPRESSOR"
+ ],
+ "featureRows": [],
+ "features": {
+  "ilia-all": [
+   "RESONATOR",
+   "SHATTER",
+   "VOID"
+  ]
+ },
  "remixes": [
   {
-   "name": "octabam",
-   "title": "octabam",
-   "version": "OCTABAM64",
-   "imageName": "OCTABAM 64",
-   "patch": "patches/octabam.obp",
-   "patchBytes": 353210,
-   "sha256": "3482025584487b4459cd8d16943466d96adc6d893682e0debbd9b76b90522b0c"
-  },
-  {
-   "name": "octabam-verbs",
-   "title": "octabam-verbs",
-   "version": "OCTABAM64",
-   "imageName": "OCTABAM-VRB 64",
-   "patch": "patches/octabam-verbs.obp",
-   "patchBytes": 341219,
-   "sha256": "965890c0b922ac3b8fe8b4cf3af4557e7331e41ac36fb89e7e1a95465a512f27"
-  },
-  {
-   "name": "octabam-bus",
-   "title": "octabam-bus",
-   "version": "OCTABAM64",
-   "imageName": "OCTABAM-BUS 64",
-   "patch": "patches/octabam-bus.obp",
-   "patchBytes": 267474,
-   "sha256": "8f28c9d487da60c1d397870912089e6637456bf6700bb6574fb6f4097b01528e"
-  },
-  {
-   "name": "acidtrack",
-   "title": "acidtrack",
-   "version": "OCTABAM64",
-   "imageName": "ACIDTRACK 64",
-   "patch": "patches/acidtrack.obp",
-   "patchBytes": 219284,
-   "sha256": "c24fe890e9cf23938a5d53d1810346e96c6df7dba9c9af82bb06ec21ed4a29a7",
-   "community": true
-  },
-  {
-   "name": "cxosc-core",
-   "title": "cxosc-core",
-   "version": "OCTABAM64",
-   "imageName": "CXOSC-CORE 64",
-   "patch": "patches/cxosc-core.obp",
-   "patchBytes": 119818,
-   "sha256": "1fdf149e4c321fffe440a1abdc3f633bc07a3643f5992c7f0599da06a5ec9caa",
-   "community": true
+   "name": "ilia-all",
+   "title": "ilia-all",
+   "version": "OCTABAML0",
+   "imageName": "ILIA-ALL L0",
+   "patch": "patches/ilia-all.obp",
+   "patchBytes": 145514,
+   "sha256": "47ddfb7a455b77c25fdd21dcba473ccf5b92e376c01f1bc7490f8e76ad6f635f",
+   "features": [
+    "RESONATOR",
+    "SHATTER",
+    "VOID"
+   ]
   }
  ]
 }
