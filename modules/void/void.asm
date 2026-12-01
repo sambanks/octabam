@@ -557,20 +557,19 @@ vd_wid0:
 vd_bal:
 ; BAL: wet = (1−BAL)·dry + BAL·noise''  (per channel)
         move    x:(r7+$16),y1
-        move    x:(r7+$22),a
-        move    x:(r7+$20),b
-        sub     a,b
-        move    b,x0
-        mpy     x0,y1,a
-        move    x:(r7+$22),b
+        move    #>$7fffff,a
+        sub     y1,a
+        move    a,y0                    ; dry weight
+        move    x:(r7+$22),x0
+        mpy     y0,x0,a
+        move    x:(r7+$20),x0
+        mpy     x0,y1,b
         add     b,a
         move    a,x:(r0)
-        move    x:(r7+$23),a
-        move    x:(r7+$21),b
-        sub     a,b
-        move    b,x0
-        mpy     x0,y1,a
-        move    x:(r7+$23),b
+        move    x:(r7+$23),x0
+        mpy     y0,x0,a
+        move    x:(r7+$21),x0
+        mpy     x0,y1,b
         add     b,a
         move    a,x:(r0+n0)
         lua     (r0+$2),r0              ; the frame advance: one stereo frame, n0 stays 1

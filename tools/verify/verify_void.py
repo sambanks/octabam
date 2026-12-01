@@ -290,10 +290,10 @@ def _mem_records(path):
     return out
 
 
-def _seed_mem(cd_peak, ab_peak):
+def _seed_mem(cd_peak, ab_peak, ab_level=0.5):
     recs = _mem_records(pathlib.Path(MEM))
     cd = q23([0.25])[0] & 0xFFFFFF
-    ab = q23([0.5])[0] & 0xFFFFFF
+    ab = q23([ab_level])[0] & 0xFFFFFF
     recs.extend(((1, 0x37e80, [v for _ in range(16) for v in (cd, cd, ab, ab)]),
                  (1, 0x37f70, [cd_peak & 0xFFFFFF, ab_peak & 0xFFFFFF])))
     path = TMP / f"input_{cd_peak:x}_{ab_peak:x}.mem"
@@ -342,6 +342,22 @@ track, err = input_render(cold, carrier, SRC=1, BAL=127, COLR=127, HPF=0,
                           ATK=0, REL=0)
 check("TRCK follows own audio", track is not None and
       sum(abs(v) for v in track) > (1<<20), err)
+
+# A loud EXT source and opposite-polarity noise can differ by more than Q23.
+# BAL must scale each leg before adding; clipping their difference distorts BAL 1.
+loud = _seed_mem(q23([0.25])[0], q23([0.95])[0], ab_level=-0.95)
+mix_kw = dict(SRC=2, EXT=127, COLR=127, HPF=0, DRV=0, FDBK=0,
+              WID=0, ATK=0, REL=0)
+dry_l, _ = input_render(loud, [0]*n, BAL=0, **mix_kw)
+pure_l, _ = input_render(loud, [0]*n, BAL=127,
+                         **{**mix_kw, "EXT": 0})
+for bal in (1, 43, 127):
+    actual, _ = input_render(loud, [0]*n, BAL=bal, **mix_kw)
+    weight = 0x7fffff if bal == 127 else bal << 16
+    expected = [d + round((w-d)*weight/(1<<23)) for d, w in zip(dry_l, pure_l)]
+    error = max(abs(a-e) for a, e in zip(actual, expected))
+    check(f"AB EXT127 BAL{bal} wide crossfade", error < 16,
+          f"max|LSB|={error}")
 
 if FAILS:
     sys.exit(f"{len(FAILS)} void gate(s) failed: {FAILS}")
