@@ -22,7 +22,9 @@ CLIENTS = {
                   ('MIDI FOLLOW', 'bf_seq', ('start', 'resume'))),
     'midi': (('MIDI FOLLOW', 'bf_seq', ('note_accepted',)),),
     'edit': (('PLOCKS P2', 'plk_ed', ('held', 'copy_pre', 'held_press')),
-             (LOCKS_KEY, 'pg', ('held', 'scene_held', 'copy_pre', 'steps'))),
+             (LOCKS_KEY, 'pg', ('held', 'scene_held', 'copy_pre', 'steps')),
+             # a Part copied, pasted and undone takes its PHS and SMT along (modules/lfo-phase-smooth)
+             ('LFO PHASE SMOOTH', 'lp_ed', ('copy_pre',))),
 }
 
 
@@ -140,6 +142,8 @@ _EDIT_HOOKS = (
         Detour(0x4002b9da, bytes.fromhex('45f940020898'), 'eventsedit', 'ed_copy', 'pattern/track data movement, including clipboard and undo', kind='lea'),
         Detour(0x4003de14, bytes.fromhex('47f940020898'), 'eventsedit', 'ed_copy', 'pattern/track data movement, including clipboard and undo', kind='lea'),
         Detour(0x4003e036, bytes.fromhex('47f940020898'), 'eventsedit', 'ed_copy', 'pattern/track data movement, including clipboard and undo', kind='lea'),
+        # the Part paste core 0x40029a4c: the clipboard (PASTE) or the undo buffer (UNDO) over the Part, then over its copy in CS1
+        Detour(0x40029a7c, bytes.fromhex('45f940020898'), 'eventsedit', 'ed_copy', 'Part paste and undo', kind='lea'),
     )
 # edit.steps: a step's locks move or go, at the stock routines that move or
 # clear page-1 locks (docs/firmware/STEP_LOCKS.md section 4); d0 = op:

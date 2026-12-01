@@ -1301,30 +1301,197 @@ lp_part_reloaded:
 	jra page_draw
 	.size	lp_part_reloaded, .-lp_part_reloaded
 	.align	2
+	.globl	lp_copy
+	.type	lp_copy, @function
+lp_copy:
+	mvz.w #6322,%d0
+	lea (-24,%sp),%sp
+	movem.l #1052,(%sp)
+	move.l 28(%sp),%d1
+	move.l 32(%sp),%a0
+	cmp.l 36(%sp),%d0
+	jne .L216
+	cmp.l #1175224610,%d1
+	jeq .L218
+	cmp.l #1175224610,%a0
+	jeq .L218
+	cmp.l #1175187992,%d1
+	jeq .L232
+	cmp.l #1175187992,%a0
+	jeq .L232
+	sub.l %a1,%a1
+.L220:
+	move.l #-585088,%d0
+	sub.l 1187521622,%d0
+	mvz.w #6322,%d3
+	add.l %a0,%d0
+	move.l %d0,%d2
+	remu.l %d3,%d4:%d2
+	divu.l %d3,%d2
+	move.l %d2,16(%sp)
+	tst.l %d4
+	jne .L221
+.L249:
+	cmp.l #25287,%d0
+	jhi .L221
+	move.l #-585088,%d0
+	mvz.w #6322,%d3
+	sub.l 1187521622,%d0
+	add.l %d1,%d0
+	move.l %d0,%d2
+	remu.l %d3,%d1:%d2
+	divu.l %d3,%d2
+	tst.l %d1
+	jne .L224
+.L250:
+	cmp.l #25287,%d0
+	jhi .L224
+	move.l %d2,20(%sp)
+.L226:
+	tst.l %a1
+	jeq .L216
+	mov3q.l #4,%d4
+	cmp.l 16(%sp),%d4
+	sne %d1
+	cmp.l 20(%sp),%d4
+	seq %d0
+	neg.l %d1
+	mvz.b %d1,%d1
+	neg.l %d0
+	mvz.b %d0,%d0
+	cmp.l %d1,%d0
+	jne .L216
+	cmp.l 16(%sp),%d4
+	jeq .L233
+	move.l 16(%sp),%d1
+.L227:
+	move.b -2147483646,%d0
+	mov3q.l #3,%d2
+	moveq #15,%d3
+	and.l %d2,%d1
+	mvz.w #768,%d4
+	and.l %d3,%d0
+	mulu.w #96,%d1
+	muls.l %d4,%d0
+	move.l %d0,%a0
+	add.l %d1,%a0
+	add.l #lp_parts,%a0
+	mov3q.l #4,%d0
+	cmp.l 16(%sp),%d0
+	jeq .L234
+	clr.l %d0
+.L229:
+	lea (%a0,%d0.l),%a2
+	moveq #96,%d1
+	move.b (%a2),(%a1,%d0.l)
+	addq.l #1,%d0
+	cmp.l %d0,%d1
+	jne .L229
+.L230:
+	mov3q.l #4,%d2
+	cmp.l 20(%sp),%d2
+	jeq .L216
+	moveq #1,%d3
+	move.b %d3,lp_dirty
+	mvz.b -2147483646,%d0
+	move.l %d0,-(%sp)
+	jsr lp_cs1
+	movem.l 4(%sp),#1052
+	move.l 1187521622,%a0
+	add.l #635698,%a0
+	mov3q.l #1,(%a0)
+	mov3q.l #1,269452696
+	lea (28,%sp),%sp
+	jra page_draw
+.L216:
+	movem.l (%sp),#1052
+	lea (24,%sp),%sp
+	rts
+.L218:
+	move.l #-585088,%d0
+	sub.l 1187521622,%d0
+	mvz.w #6322,%d3
+	lea lp_clip,%a1
+	add.l %a0,%d0
+	move.l %d0,%d2
+	remu.l %d3,%d4:%d2
+	divu.l %d3,%d2
+	move.l %d2,16(%sp)
+	tst.l %d4
+	jeq .L249
+.L221:
+	move.l #-585088,%d0
+	sub.l 1187521622,%d0
+	mvz.w #6322,%d3
+	mov3q.l #4,16(%sp)
+	add.l %d1,%d0
+	move.l %d0,%d2
+	remu.l %d3,%d1:%d2
+	divu.l %d3,%d2
+	tst.l %d1
+	jeq .L250
+.L224:
+	mov3q.l #4,20(%sp)
+	jra .L226
+.L232:
+	lea lp_undo,%a1
+	jra .L220
+.L233:
+	move.l 20(%sp),%d1
+	jra .L227
+.L234:
+	clr.l %d0
+.L228:
+	lea (%a1,%d0.l),%a2
+	moveq #96,%d1
+	move.b (%a2),(%a0,%d0.l)
+	addq.l #1,%d0
+	cmp.l %d0,%d1
+	jeq .L230
+	lea (%a1,%d0.l),%a2
+	moveq #96,%d1
+	move.b (%a2),(%a0,%d0.l)
+	addq.l #1,%d0
+	cmp.l %d0,%d1
+	jne .L228
+	jra .L230
+	.size	lp_copy, .-lp_copy
+	.align	2
 	.globl	lp_answer
 	.type	lp_answer, @function
 lp_answer:
 	move.l 4(%sp),%d0
 	tst.l %d0
-	jeq .L216
+	jeq .L251
 	subq.l #2,%d0
 	tst.l %d0
-	jeq .L224
+	jeq .L259
 	clr.b %d1
 	moveq #1,%d0
 	move.b %d1,lp_nowrite
 	move.b %d0,lp_dirty
-.L216:
+.L251:
 	rts
-.L224:
+.L259:
 	moveq #1,%d0
 	clr.b %d1
 	move.b %d0,lp_backup
 	moveq #1,%d0
 	move.b %d1,lp_nowrite
 	move.b %d0,lp_dirty
-	jra .L216
+	jra .L251
 	.size	lp_answer, .-lp_answer
+	.globl	lp_undo
+	.section	.data,"aw"
+	.type	lp_undo, @object
+	.size	lp_undo, 96
+lp_undo:
+	.zero	96
+	.globl	lp_clip
+	.type	lp_clip, @object
+	.size	lp_clip, 96
+lp_clip:
+	.zero	96
 	.section	.rodata
 	.type	BAK, @object
 	.size	BAK, 14
@@ -1339,7 +1506,7 @@ STRD:
 WORK:
 	.string	"%s/lfophs.work"
 	.globl	lp_cs1_want
-	.section	.data,"aw"
+	.section	.data
 	.type	lp_cs1_want, @object
 	.size	lp_cs1_want, 1
 lp_cs1_want:
@@ -1597,7 +1764,7 @@ lp_mheld:
         .globl  lp_file_path, lp_file_open, lp_file_read, lp_file_write, lp_file_close
         .globl  lp_file_crc, lp_file_refuse, lp_st_answer, lp_st_partclear
         .globl  lp_st_loadmask_pre, lp_st_tocs1, lp_st_fromcs1, lp_irq_off, lp_irq_on
-        .globl  lp_st_partsaved, lp_st_partreloaded
+        .globl  lp_st_partsaved, lp_st_partreloaded, lp_ed_copy_pre
         .globl  lpm_page_shown, lpm_page_open, lpm_page_close, lpm_page_tick
 
 | PAGES takes one prefix a key: the LFO key in MIDI mode is `lpm`, the same
@@ -1707,6 +1874,16 @@ lp_st_fromcs1:                          | the bank the power-up took from CS1
         move.l  %d0,-(%sp)
         jsr     lp_cs1_restore
         addq.l  #4,%sp
+        rts
+
+| EVENTS' edit.copy_pre, before one of stock's clipboard and undo copies:
+| d0 the destination, d1 the source, d2 the length.
+lp_ed_copy_pre:
+        move.l  %d2,-(%sp)
+        move.l  %d1,-(%sp)
+        move.l  %d0,-(%sp)
+        jsr     lp_copy
+        lea     12(%sp),%sp
         rts
 
 | The interrupt mask around the instructions of lp_cs1 that decide: lp_irq_off

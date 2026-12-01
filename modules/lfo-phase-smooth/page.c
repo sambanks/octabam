@@ -25,6 +25,8 @@ enum {
                                  * its copy in CS1: the power-up brings the mark back with the bank */
     UNSAVED   = 0x95048u,       /* BANK_PTR + this, a byte: bit p set, Part p was edited since its PART SAVE */
     UNSAVED_CS1 = 0x100b145eu,  /* UNSAVED's copy in CS1 */
+    CLIP      = 0x460c8122u,    /* stock's clipboard: a Part copied (PART_STRIDE bytes) */
+    UNDO      = 0x460bf218u,    /* stock's undo buffer: a Part as it was before a paste or a clear */
     CS1       = 0x100fbab0u,    /* battery RAM, 784 bytes: the current bank's Parts and saved copies (lp_cs1) */
 };
 /* The window lies over the LFO page's six knobs and nothing else: the left
@@ -425,6 +427,36 @@ void lp_part_reloaded(unsigned part) {
     edited();
     page_draw();
 }
+/* ---- a Part copied, pasted and undone: EVENTS' edit.copy_pre ----
+ * Stock copies a Part of the current bank to its clipboard at COPY and to its
+ * undo buffer before a paste or a clear, and copies either back over a Part
+ * at PASTE and at UNDO. EVENTS calls here before each of those copies with
+ * stock's arguments, and the Part's 96 bytes go the same four ways. A copy
+ * of another length, or to or from anything else, is not a Part's. */
+DATA uint8_t lp_clip[PART_B] = {0}, lp_undo[PART_B] = {0};
+
+/* The Part of the current bank that stock holds at `a`; 4, none. */
+static unsigned part_at(uint32_t a) {
+    uint32_t off = a - (U32(BANK_PTR) + PART_OFF);
+    return off % PART_STRIDE || off / PART_STRIDE > 3 ? 4 : off / PART_STRIDE;
+}
+
+void lp_copy(uint32_t dst, uint32_t src, uint32_t len) {
+    if (len != PART_STRIDE) return;
+    uint8_t *kept = dst == CLIP || src == CLIP ? lp_clip : dst == UNDO || src == UNDO ? lp_undo : 0;
+    unsigned from = part_at(src), to = part_at(dst);
+    if (!kept || (from > 3) == (to > 3)) return;
+    uint8_t *v = part_of(U8(UI_BANK), from < 4 ? from : to);
+    for (unsigned i = 0; i < PART_B; i++) {
+        if (from < 4) kept[i] = v[i];
+        else v[i] = kept[i];
+    }
+    if (to < 4) {
+        edited();
+        page_draw();
+    }
+}
+
 /* STORE's prompt for a file it refused: 0 keep it, 1 replace it, 2 back it up first. */
 void lp_answer(unsigned answer) {
     if (!answer) return;

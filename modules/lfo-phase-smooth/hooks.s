@@ -6,7 +6,7 @@
         .globl  lp_file_path, lp_file_open, lp_file_read, lp_file_write, lp_file_close
         .globl  lp_file_crc, lp_file_refuse, lp_st_answer, lp_st_partclear
         .globl  lp_st_loadmask_pre, lp_st_tocs1, lp_st_fromcs1, lp_irq_off, lp_irq_on
-        .globl  lp_st_partsaved, lp_st_partreloaded
+        .globl  lp_st_partsaved, lp_st_partreloaded, lp_ed_copy_pre
         .globl  lpm_page_shown, lpm_page_open, lpm_page_close, lpm_page_tick
 
 | PAGES takes one prefix a key: the LFO key in MIDI mode is `lpm`, the same
@@ -116,6 +116,16 @@ lp_st_fromcs1:                          | the bank the power-up took from CS1
         move.l  %d0,-(%sp)
         jsr     lp_cs1_restore
         addq.l  #4,%sp
+        rts
+
+| EVENTS' edit.copy_pre, before one of stock's clipboard and undo copies:
+| d0 the destination, d1 the source, d2 the length.
+lp_ed_copy_pre:
+        move.l  %d2,-(%sp)
+        move.l  %d1,-(%sp)
+        move.l  %d0,-(%sp)
+        jsr     lp_copy
+        lea     12(%sp),%sp
         rts
 
 | The interrupt mask around the instructions of lp_cs1 that decide: lp_irq_off

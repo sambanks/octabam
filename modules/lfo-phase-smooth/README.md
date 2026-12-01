@@ -25,7 +25,8 @@ track's page.
 The values belong to the Part, as the LFO page's do: each Part of each bank
 has its own for every audio and MIDI track. PART SAVE keeps them with the
 rest of the Part, and RELOAD (FUNC + CUE, or the Part menu) brings them
-back. They are saved with the project in `lfophs.work`, and `lfophs.strd`
+back. A Part copied and pasted takes them along, and the paste's undo puts
+them back. They are saved with the project in `lfophs.work`, and `lfophs.strd`
 at SAVE PROJECT. A value turned and not yet saved is kept over a power cut,
 as stock keeps an unsaved edit.
 
@@ -78,11 +79,20 @@ the second copies them back. A turn marks its Part as edited since its
 save, as a stock edit does; FUNC + CUE reloads only a Part with that mark.
 Part Clear puts the Part and its saved copy at 0.
 
+**A Part copied.** Stock copies a Part to its clipboard at COPY and to its
+undo buffer before a paste or a clear, and copies either one back over a
+Part at PASTE and at UNDO. The unit is an [EVENTS](../events/README.md)
+client of `edit.copy_pre`, which is called before each of those copies with
+stock's destination, source and length. It keeps the Part's 96 bytes beside
+each of the two buffers and puts them in the Part the buffer is copied
+over. EVENTS holds one more site for this, in stock's Part paste
+(`0x40029a7c`).
+
 **Over a power cut.** Stock keeps the current bank in battery-backed memory
 (CS1) and writes a bank to the card when it is left. The values go the same
 way. The current bank's 768 bytes are copied to 784 bytes of CS1
 (`0x100fbab0`: `LPCS`, the bank, a sum, then the copy) at every turn, PART
-SAVE and RELOAD, and whenever stock copies a bank there. A turn also marks
+SAVE, RELOAD and paste, and whenever stock copies a bank there. A turn also marks
 the bank edited as a stock edit does, so a bank change writes `lfophs.work`
 with the bank left. At power-up the current bank is taken from CS1 and the
 others from the file; with no copy in CS1 the file gives all of them. The
@@ -90,7 +100,7 @@ others from the file; with no copy in CS1 the file gives all of them. The
 its own copy holds 262 locks fewer.
 
 `unit.s` is the engines' side, `page.c` the page and the file, `hooks.s`
-the page's input layer and STORE's calls; `generate.py` builds
+the page's input layer and STORE's and EVENTS' calls; `generate.py` builds
 `lfo_phase_smooth_unit.s` from the three.
 
 The unit takes 34,060 bytes of DRAM: 29,216 are the table, the copy the
@@ -101,7 +111,7 @@ file is written from, two paths and STORE's file context.
 - **No locks.** PHS and SMT take no step lock and no scene lock. While a
   scene is held, or a trig in GRID RECORDING, the page closes and the turn
   is the LFO page's own lock.
-- **Copies.** A Part copy and a bank copy leave PHS and SMT as they were.
+- **Bank copy.** A bank copy leaves PHS and SMT as they were.
 - **KITS.** A Kit does not carry PHS and SMT: they belong to the Part slot
   the Kit is played from.
 - **Without the module.** A project opened on an image without it plays

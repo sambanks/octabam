@@ -86,7 +86,12 @@ the unit's table, its window and the engines' tables are read at the end.
      PART SAVE made FUNC + CUE changes nothing. powerreload: psave's card
      and CS1 powered up, then FUNC + CUE: 32 again, from the saved copy
      CS1 brought back.
- 14. refused, kept: a card whose lfophs.work has a wrong CRC. STORE lists
+ 14. A Part copied. pcopy: PHS 1 of Part 1 turned to 32, then in the PART
+     window FUNC + REC on Part 1 (copy), RIGHT, FUNC + STOP on Part 2
+     (paste) and YES: Part 2 has PHS 1 at 32, in the table and in the
+     engine's. pundo: the same with FUNC + STOP pressed again before YES
+     (stock's undo): Part 2 is at 0 again.
+ 15. refused, kept: a card whose lfophs.work has a wrong CRC. STORE lists
      the file as client 12's, its prompt at the first encoder turn names
      LFO PHASE SMOOTH, every Part is at 0, and after SAVE PROJECT the
      file is as it was, with no lfophs.strd beside it.
@@ -98,8 +103,8 @@ here), and in run 3 the square each held value follows must swing.
 SKIPs without a project (OT_PROJECT / --project), without the port or the
 image, and for a remix without LFO PHASE SMOOTH. What it cannot see: the
 sound (verify_lfo_phase_smooth_audio), the bytes on MIDI OUT, a TRIG mode
-other than FREE, what the page's own pixels read, a Part or bank copy,
-RELOAD in the Part menu (the same stock routine as FUNC + CUE's), that
+other than FREE, what the page's own pixels read, a bank copy, the undo
+of a Part Clear, RELOAD in the Part menu (the same stock routine as FUNC + CUE's), that
 CS1 holds with the power off on a unit (stock's own bank relies on it).
 """
 import argparse
@@ -165,7 +170,7 @@ PLAYS, APPLIED = 0x8000182a, 0x80001828     # each track's bank then each track'
 MPLAYS = 0x8000666e                         # the same of the MIDI tracks
 T1_PAGES, T1_PAGES_B = 0x80000510, 48       # track 1's page parameters, the LFO page's among them
 LFO, AMP, MIDI, PART, RIGHT, YES, NO, T3, SCENE_A, REC, TRIG1 = 0x24, 0x23, 0x35, 0x1d, 0x21, 0x31, 0x32, 0x12, 0x19, 0x29, 0x00
-BANK, TRIG2, FUNC, DOWN, CUE = 0x2f, 0x01, 0x2d, 0x20, 0x2a
+BANK, TRIG2, FUNC, DOWN, CUE, STOP = 0x2f, 0x01, 0x2d, 0x20, 0x2a, 0x27
 FILE_B, PART_B = 12288, 96                  # the table: 16 banks; a Part is an audio and a MIDI engine's bytes
 SAVED_B = 4 * PART_B                        # a bank: its four Parts, then the copy PART SAVE made of each
 BANK_B = 2 * SAVED_B
@@ -235,6 +240,12 @@ def scripts():
     out["preload"] = out["psave"] + chord(t3 + 800, FUNC, CUE)
     out["nosaved"] = out["open"] + [(t, "enc 0 32")] + chord(t + 800, FUNC, CUE)
     out["powerreload"] = chord(2200, FUNC, CUE)
+    # the PART window: FUNC + REC copies the Part under the cursor, RIGHT is Part 2, FUNC + STOP pastes over it and,
+    # pressed again, undoes that; YES makes Part 2 the Part played
+    window, t2 = keys(PART, at=t + 800)
+    pasted = out["open"] + [(t, "enc 0 32")] + window + chord(t2, FUNC, REC) + pp.tap(t2 + 1200, RIGHT) + chord(t2 + 2000, FUNC, STOP)
+    out["pcopy"] = pasted + pp.tap(t2 + 3200, YES)
+    out["pundo"] = pasted + chord(t2 + 3200, FUNC, STOP) + pp.tap(t2 + 4400, YES)
     out["reboot"] = pp.tap(2200, NO)
     out["refused"] = [(2200, "enc 1 1"), (3000, "enc 6 0")]          # the first turn after the load: STORE's prompt
     out["kept"] = [(t - 1200 + at, x) for at, x in save] + pp.tap(t2, NO)
@@ -422,6 +433,14 @@ def page_checks(r, sym, bad):
           told("nosaved"))
     check("power cut after that PART SAVE and turn, with nothing on the card: the power-up has the Part and its saved copy from CS1, and "
           "FUNC + CUE puts PHS 1 back at 32", holds("powerreload", {0: 32, SAVED_B: 32}), told("powerreload"))
+
+    # a Part copied, pasted and undone
+    two = lambda name: r[name]["curpart"] == b"\1" and r[name]["plays"][8:] == bytes([1] * 8)   # noqa: E731  (Part 2 chosen and played)
+    check("a Part copied and pasted in the PART window (FUNC + REC on Part 1, FUNC + STOP on Part 2) takes PHS and SMT along: Part 2 has "
+          "Part 1's PHS 1 at 32, in the table and, Part 2 chosen, in the engine's", two("pcopy") and holds("pcopy", {0: 32, PART_B: 32}),
+          told("pcopy"))
+    check("FUNC + STOP pressed again undoes the paste: Part 2's PHS 1 is its own 0 again", two("pundo") and holds("pundo", {0: 32}),
+          told("pundo"))
 
     v = r["refused"]
     listed = [(v["pend"][2 * i], v["pend"][2 * i + 1]) for i in range(min(long(v["npend"]), 16))]

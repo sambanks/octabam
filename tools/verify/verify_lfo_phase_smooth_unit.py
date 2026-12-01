@@ -106,6 +106,16 @@ in a dictionary. The stock variables it reads are memory the gate sets.
      Part; with no saved copy (result 0) it is not; the registers stock
      saved come back from its frame, the others and the result are kept
      whatever the handler leaves, and the routine returns to its caller.
+ 15. A Part copied, pasted and undone (EVENTS' edit.copy_pre, called before
+     stock's own copy with its destination, source and length). A Part to
+     stock's clipboard, or to its undo buffer, keeps the Part's 96 bytes
+     beside that buffer and moves nothing else. The clipboard or the undo
+     buffer over a Part puts the kept bytes in the Part: its saved copy and
+     every other byte stay, the file is due, CS1 has the bank, the bank is
+     marked edited and the open page shows the values. Any other copy
+     changes nothing: another length, the Part's copy in CS1, an address
+     that is not the start of one of the bank's four Parts, a copy between
+     the two buffers or between two Parts.
 
 Controls: lp_value's run compared against the model for another SMT fails;
 the engines' tables compared with the Part beside the one played differ.
@@ -189,6 +199,8 @@ PLAY_BANK, MPLAY_BANK, APPLIED, LFO_VALUE, TEMPO24 = 0x8000182a, 0x8000666e, 0x8
 PAGE_SHOWN, SETUP, DIALOG, TRIGS_HELD, SCENE_HELD = 0x460d1684, 0x400bcd14, 0x460e5cd0, 0x460d174a, 0x460d169c
 CS1, CS1_B, CS1_MAGIC, EDITED = 0x100fbab0, 784, b"LPCS", 0x100f8598     # battery RAM: the current bank's copy; stock's copy of the bank's edited flag
 BANK_PTR, BANK_EDITED, BLOB = 0x46c82456, 0x9b332, 0x46c65000          # -> the current bank in RAM, its edited flag; the gate's bank
+PART_LEN, PARTS_AT, PARTS_CS1 = 0x18b2, 0x8ed80, 0x100a4ece    # stock's Part; a bank's four Parts in RAM, the current bank's in CS1
+CLIP, UNDO = 0x460c8122, 0x460bf218             # stock's clipboard and its undo buffer
 UNSAVED, UNSAVED_CS1 = 0x95048, 0x100b145e      # a bank's Parts edited since their PART SAVE, a bit a Part: in the bank, and stock's copy in CS1
 RAM = (0x100b1000, 0x80000000, 0x80001000, 0x80006000, 0x460d1000, 0x460e5000, 0x46c7c000, 0x400bc000,
        CS1 & ~0xfff, EDITED & ~0xfff, BANK_PTR & ~0xfff, (BLOB + BANK_EDITED) & ~0xfff, (BLOB + UNSAVED) & ~0xfff)
@@ -551,8 +563,8 @@ class Whole:
             self.calls.append((name, d0, d1))
         uc.reg_write(M.UC_M68K_REG_D0, out)
 
-    def run(self, symbol, *args, d0=0, d1=None):
-        """Call a routine of the unit, C arguments on the stack, d0 and d1 as given -> (d0, the registers it must keep that it changed)."""
+    def run(self, symbol, *args, d0=0, d1=None, d2=None):
+        """Call a routine of the unit, C arguments on the stack, d0, d1 and d2 as given -> (d0, the registers it must keep that it changed)."""
         uc = self.uc
         if symbol not in self.syms:
             check(f"the unit has {symbol}", False)
@@ -566,6 +578,8 @@ class Whole:
         uc.reg_write(M.UC_M68K_REG_D0, d0)
         if d1 is not None:
             uc.reg_write(M.UC_M68K_REG_D1, d1)
+        if d2 is not None:
+            uc.reg_write(M.UC_M68K_REG_D2, d2)
         uc.reg_write(M.UC_M68K_REG_A7, sp)
         self.calls, self.writes = [], []
         uc.emu_start(self.syms[symbol], 0, count=2_000_000)
@@ -1042,6 +1056,91 @@ def battery(w):
           new and back and holds(bank, bytes(FILE_B)), f"new {new}, reloaded {back}")
 
 
+def copied(w):
+    """A Part copied, pasted and undone: EVENTS' edit.copy_pre (d0 destination, d1 source, d2 length), before stock's own copy."""
+    if not check("the unit follows a Part's copies: lp_ed_copy_pre, lp_clip, lp_undo",
+                 all(n in w.syms for n in ("lp_ed_copy_pre", "lp_clip", "lp_undo"))):
+        return
+    rng = random.Random(41)
+    parts = bytes(rng.randrange(128) for _ in range(FILE_B))
+    one, two = (bytes(rng.randrange(128) for _ in range(PART_B)) for _ in range(2))
+    bank, track = 6, 2
+    part = lambda p: BLOB + PARTS_AT + p * PART_LEN                                             # noqa: E731  (stock's Part p of the bank)
+    at = lambda p: bank * BANK_B + p * PART_B                                                   # noqa: E731  (the unit's)
+
+    def reset(clip=one, undo=two):
+        w.set_table(parts)
+        w.uc.mem_write(CS1 & ~0xfff, b"\xa5" * 0x1000)
+        for n, v in (("lp_dirty", 0), ("lp_nowrite", 0), ("lp_backup", 0), ("lp_needfile", 0), ("lp_cs1_busy", 0), ("lp_cs1_again", 0)):
+            w.put(w.syms[n], v)
+        w.put(CUR_BANK, bank), w.put(EDITED, 0, 4), w.put(BLOB + BANK_EDITED, 0, 4)
+        w.uc.mem_write(w.syms["lp_clip"], clip), w.uc.mem_write(w.syms["lp_undo"], undo)
+
+    def state():
+        """The table, the two kept Parts, the file due, the bank marked edited (RAM, CS1), the writes to CS1."""
+        return (w.table(), bytes(w.uc.mem_read(w.syms["lp_clip"], PART_B)), bytes(w.uc.mem_read(w.syms["lp_undo"], PART_B)),
+                w.var("lp_dirty"), w.get(BLOB + BANK_EDITED, 4), w.get(EDITED, 4), len(w.writes))
+
+    def notify(dst, src, length=PART_LEN):
+        w.run("lp_ed_copy_pre", d0=dst, d1=src, d2=length)
+        return state()
+
+    still = (parts, one, two, 0, 0, 0, 0)
+    reset()
+    got = notify(CLIP, part(2))
+    check("COPY (a Part to stock's clipboard): the Part's 96 bytes are kept beside it, and nothing else moves or is due",
+          got == (parts, parts[at(2):at(2) + PART_B], two, 0, 0, 0, 0), f"kept {got[1][:6].hex()}, want {parts[at(2):at(2) + 6].hex()}; {got[3:]}")
+    reset()
+    got = notify(UNDO, part(1))
+    check("a Part to stock's undo buffer (before a paste or a clear): its 96 bytes are kept for the undo, and nothing else moves",
+          got == (parts, one, parts[at(1):at(1) + PART_B], 0, 0, 0, 0), f"kept {got[2][:6].hex()}, want {parts[at(1):at(1) + 6].hex()}; {got[3:]}")
+
+    wrong = []
+    for name, src, held, p in (("PASTE", CLIP, one, 3), ("UNDO", UNDO, two, 0)):
+        reset()
+        w.put(CUR_TRACK, track), w.put(CUR_PART, p), w.put(TRIGS_HELD, 0, 2), w.put(SCENE_HELD, 0, 4)
+        w.put(PAGE_SHOWN, 1, 4), w.put(MIDI_MODE, 0, 4), w.put(DIALOG, 0, 4), w.put(SETUP_RECORD + 8, 0, 4)
+        w.run("lp_page_close")
+        w.run("lp_page_open")
+        got = notify(part(p), src)
+        drawn = w.drawn()
+        w.run("lp_page_close")
+        want = parts[:at(p)] + held + parts[at(p) + PART_B:]
+        cs1 = w.copy()
+        shown = [str(held[3 * track + k]) for k in range(3)] + [str(v) if v else "OFF" for v in held[3 * track + ref.LFOS:][:3]]
+        if (got[:6] != (want, one, two, 1, 1, 1) or cs1[:4] != CS1_MAGIC or cs1[16:] != want[bank * BANK_B:(bank + 1) * BANK_B]
+                or not all(v in drawn for v in shown)):
+            wrong.append(f"{name}: table {'right' if got[0] == want else 'wrong'}, due and marks {got[3:6]}, CS1 "
+                         f"{'right' if cs1[16:] == want[bank * BANK_B:(bank + 1) * BANK_B] else 'wrong'}, drawn {drawn}")
+    check("PASTE and UNDO (the clipboard, the undo buffer over a Part): the 96 bytes kept from that buffer replace the Part's, its saved "
+          "copy and every other byte stay; the file is due, CS1 has the bank, the bank is marked edited and the page shows the values",
+          not wrong, "; ".join(wrong))
+
+    wrong = []
+    for name, dst, src, length in (("a track's length to the clipboard", CLIP, part(2), 0x91a), ("a track's length over a Part", part(2), CLIP, 0x91a),
+                                   ("the Part's copy in CS1", PARTS_CS1 + 2 * PART_LEN, CLIP, PART_LEN),
+                                   ("into the middle of a Part", part(2) + 2, CLIP, PART_LEN), ("from the middle of a Part", CLIP, part(2) + 2, PART_LEN),
+                                   ("past the fourth Part", part(4), UNDO, PART_LEN), ("from past the fourth Part", UNDO, part(4), PART_LEN),
+                                   ("under the first Part", part(0) - PART_LEN, CLIP, PART_LEN), ("the clipboard to the undo buffer", UNDO, CLIP, PART_LEN),
+                                   ("the undo buffer to the clipboard", CLIP, UNDO, PART_LEN), ("a Part over a Part", part(1), part(2), PART_LEN)):
+        reset()
+        got = notify(dst, src, length)
+        if got != still:
+            wrong.append(f"{name}: table {'kept' if got[0] == parts else 'moved'}, clipboard {'kept' if got[1] == one else 'moved'}, "
+                         f"undo {'kept' if got[2] == two else 'moved'}, {got[3:]}")
+    check("any other copy changes nothing: another length, the Part's copy in CS1, an address that is not a Part's start or is outside the "
+          "bank's four, and a copy between the two buffers or between two Parts", not wrong, "; ".join(wrong))
+
+    reset()
+    notify(CLIP, part(2))
+    notify(UNDO, part(0))
+    pasted = notify(part(0), CLIP)[0]
+    undone = notify(part(0), UNDO)[0]
+    check("a Part copied, pasted over another and undone: the other Part has the first's values, then its own again",
+          pasted == parts[:at(0)] + parts[at(2):at(2) + PART_B] + parts[at(0) + PART_B:] and undone == parts,
+          f"pasted {'right' if pasted != parts else 'nothing'}, undone {'right' if undone == parts else 'wrong'}")
+
+
 def store_event():
     """STORE's partreloaded: store.s assembled with the tables of a remix of STORE and this module, its wrapper entered as the
     detour at the tail of stock's Part Reload (0x4004abc0) enters it, the client's handler played here."""
@@ -1125,6 +1224,7 @@ def main():
     page(whole)
     file(whole)
     battery(whole)
+    copied(whole)
     store_event()
     print(f"verify_lfo_phase_smooth_unit: {len(GATE.fails)} failed of {GATE.checks} checks")
     return GATE.exit_code()

@@ -41,10 +41,12 @@ glide on an audio track and on a MIDI track.
   after a power cut.
 - PART SAVE keeps PHS and SMT with the rest of the Part, and RELOAD PART
   (FUNC + CUE) brings them back. Part Clear sets them to 0 and OFF.
+- A Part you copy and paste takes its PHS and SMT along, and undoing the
+  paste puts the old ones back.
 - A MIDI track's LFO moves 96 times a quarter note, so it cannot glide for
   less than one of those moves. At 120 BPM, SMT up to 31 does nothing on a
   MIDI track; at 60 BPM up to 39.
 - They take no parameter locks. While you hold a scene, or a trig in GRID
   RECORDING, the page closes and the LFO page's knobs take the lock.
-- Copying a Part or a bank does not carry PHS and SMT. With KITS, a Kit
-  does not carry them either: they stay with the Part.
+- Copying a bank does not carry PHS and SMT. With KITS, a Kit does not
+  carry them either: they stay with the Part.

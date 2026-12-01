@@ -10,7 +10,9 @@ has the ground.
 
 The page is a PAGES client (LFO again on the LFO page, in audio and in MIDI
 mode); the values are a STORE client's file, lfophs.work, and the current
-bank's are in battery RAM as stock's bank is. page.c has all three.
+bank's are in battery RAM as stock's bank is; a Part copied, pasted or
+undone takes them along as an EVENTS client (edit.copy_pre). page.c has
+all four.
 """
 
 import runpy
@@ -47,7 +49,7 @@ MODULE = Module(
         Detour(0x40003FA6, bytes.fromhex("e080" "4c001800"), "lfo_phase_smooth", "lp_mvalue",
                "MIDI LFO engine, the value DEP scales: a held value that follows the LFO's, as long as on an audio track", kind="jmp"),
     ),
-    requires=("STORE", "PAGES"),
+    requires=("STORE", "PAGES", "EVENTS"),
     # page.c's CS1: 16 bytes of header, the current bank's four Parts and their saved copies, from the top of PLOCKS P2's range
     claims=Claims(sram=((0x100FBAB0, 0x310, "LFO PHASE SMOOTH: the current bank's PHS and SMT"),)),
     gates=(Gate("tools/verify/verify_lfo_phase_smooth_unit.py", remix_arg=False, venv=True),
