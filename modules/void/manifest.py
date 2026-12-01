@@ -119,8 +119,8 @@ MODULE = Module(
               doc="blend track audio with selected AB/CD input before BAL; 0 track, 127 external"),
         _BLANK,
     ),
-    claims=Claims(dsp_ranges=(DspRange("x", 0x37f70, 2, "physical input AB/CD levels for VOID"),
-                                     DspRange("x", 0x37e80, 64, "physical input CDAB stereo block for VOID"))),
+    claims=Claims(dsp_ranges=(DspRange("x", 0x37f70, 3, "physical input AB/CD levels and bank for VOID"),
+                                     DspRange("x", 0x37e80, 128, "physical input CDAB stereo blocks for VOID"))),
     dsp=DspSection(
         asm="modules/void/void.asm",
         hooks=(DspHook({"A": 0x2d5}, (0x60f000, 0x000206), "vdi_tap",

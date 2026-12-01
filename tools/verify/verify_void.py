@@ -290,13 +290,13 @@ def _mem_records(path):
     return out
 
 
-def _seed_mem(cd_peak, ab_peak, ab_level=0.5):
+def _seed_mem(cd_peak, ab_peak, ab_level=0.5, bank=0):
     recs = _mem_records(pathlib.Path(MEM))
     cd = q23([0.25])[0] & 0xFFFFFF
     ab = q23([ab_level])[0] & 0xFFFFFF
-    recs.extend(((1, 0x37e80, [v for _ in range(16) for v in (cd, cd, ab, ab)]),
-                 (1, 0x37f70, [cd_peak & 0xFFFFFF, ab_peak & 0xFFFFFF])))
-    path = TMP / f"input_{cd_peak:x}_{ab_peak:x}.mem"
+    recs.extend(((1, 0x37e80 + 64 * bank, [v for _ in range(16) for v in (cd, cd, ab, ab)]),
+                 (1, 0x37f70, [cd_peak & 0xFFFFFF, ab_peak & 0xFFFFFF, bank])))
+    path = TMP / f"input_{cd_peak:x}_{ab_peak:x}_{ab_level}_{bank}.mem"
     path.write_bytes(b"".join(struct.pack("<BII", sp, addr, len(words))
                               + struct.pack(f"<{len(words)}I", *words)
                               for sp, addr, words in recs)
@@ -337,6 +337,11 @@ for src_no, label, expected in ((2, "AB", 0.5), (3, "CD", 0.25)):
     energy_cold = sum(abs(v) for v in wet_cold) if wet_cold else 0
     check(f"{label} level opens noise", wet_hot is not None and wet_cold is not None
           and energy_hot > energy_cold + (1<<20), f"hot={energy_hot} cold={energy_cold} {err3} {err4}")
+
+second = _seed_mem(q23([0.25])[0], q23([0.5])[0], ab_level=0.5, bank=1)
+banked, err = input_render(second, [0]*n, SRC=2, EXT=127, BAL=0)
+check("AB reads published second bank", banked is not None and
+      max(abs(v - q23([0.5])[0]) for v in banked[FRAMES:]) < (1<<15), err)
 
 track, err = input_render(cold, carrier, SRC=1, BAL=127, COLR=127, HPF=0,
                           ATK=0, REL=0)
