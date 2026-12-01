@@ -296,7 +296,7 @@ def capture_void(p, r, assignments):
     records = json.loads(RECORDS.read_text()) if RECORDS.exists() else {}
     if "void" in records:
         records["void"].setdefault("setup", {})["caption"] = (
-            "VOID SETUP: MODE, ATK, WID, SRC (LFO, TRCK, AB, CD), and EXT.")
+            "VOID SETUP: SHPE, ATK, WID, SRC (LFO, TRCK, AB, CD), and EXT.")
         records["void"].setdefault("main", {})["caption"] = (
             "VOID page 1: BAL, RATE or REL, COLR, HPF, DRV, and FDBK.")
         RECORDS.write_text(json.dumps(records, indent=2) + "\n")
@@ -606,7 +606,7 @@ def main():
             print('Booting '+label,flush=True)
             with MenuPort((work/'image.bin').resolve(),(work/'card.img').resolve(),'MANUAL','SCREENS',True,log_path=work/'port.log') as p:
                 p.settle()
-                if fn==capture_fx: fn(p,label,assignments)
+                if fn in (capture_fx, capture_void): fn(p,label,assignments)
                 else: fn(p,label)
 
 
