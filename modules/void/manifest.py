@@ -77,7 +77,7 @@ MODULE = Module(
         Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", image="OCTATRACK_OCTABAM87.bin",
                  date="2026-12-01",
                  note="Ilia confirmed BUILD 87 with SRC=LFO/TRCK/AB/CD, EXT, and MODE label on MKII; all works"),
-        Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", image="OCTATRACK_OCTABAM12.bin",
+        Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", image="OCTATRACK_OCTABAM14.bin",
                  date="2026-12-01", commit="1ffa36dd",
                  note="Tip isolate-EXT + BAL0 noise bypass with octabam CORE; Ilia: fixed and tested on MKII"),
     ),
