@@ -103,8 +103,9 @@ its own copy holds 262 locks fewer.
 the page's input layer and STORE's and EVENTS' calls; `generate.py` builds
 `lfo_phase_smooth_unit.s` from the three.
 
-The unit takes 34,060 bytes of DRAM: 29,216 are the table, the copy the
-file is written from, two paths and STORE's file context.
+The unit takes 34,764 bytes of DRAM: 29,408 are the table, the copy the
+file is written from, the two Parts kept for a paste and its undo, two
+paths and STORE's file context.
 
 ## Limits
 
