@@ -50,6 +50,10 @@ On 30 Nov 2026, Ilia ran `VOID 87.RMX` (remix `void`, commit `df97c340`) on an
 MKII via REMIX SWITCH: LFO and TRCK SRC, ATK/REL/MODE labels, KEYBUS KEY
 lanes, and OTFX mute on a VOID track all behaved as intended.
 
+On 1 Dec 2026, `VOID 90.RMX` (commit `65e23638`, FX2 id `0x0f`, **COMB FILTER**
+still on the menu) on MKII: same checks plus COMB and VOID both selectable; all
+good.
+
 ## Storage and stock firmware
 
 The page descriptor is cloned from **DARK REV** (`donor_desc=0x400d58b8`).
