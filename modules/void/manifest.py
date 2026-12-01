@@ -74,6 +74,12 @@ MODULE = Module(
         Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", image="OCTATRACK_OCTABAM85.bin",
                  date="2026-12-01",
                  note="VOID from PR 1324 tip 311edb97 plus AB/CD, EXT, and no KEYBUS; Ilia reported all works"),
+        Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", image="OCTATRACK_OCTABAM87.bin",
+                 date="2026-12-01",
+                 note="Ilia confirmed BUILD 87 with SRC=LFO/TRCK/AB/CD, EXT, and MODE label on MKII; all works"),
+        Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", image="OCTATRACK_OCTABAM12.bin",
+                 date="2026-12-01", commit="1ffa36dd",
+                 note="Tip isolate-EXT + BAL0 noise bypass with octabam CORE; Ilia: fixed and tested on MKII"),
     ),
     doc="Noise texture: blends track or AB/CD input with noise shaped by an LFO or input level, with drive, feedback and stereo width.",
     menu=MenuEntry(
