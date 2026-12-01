@@ -933,10 +933,15 @@ def main():
         # The template's Part image has valid FX ids (0 = NONE), valid machines and scene selections, and a
         # byte pattern everywhere else. WHOLE KIT, then the live Part: every section's bytes equal the
         # template's (FX, LFO, SRC, AMP, MIDI TRACKS, SCENES, MACHINES), the bytes no section carries
-        # (the levels, the sample slots) still the project's own.
+        # (the levels, the sample slots) still the project's own. NEIGHBOR's page bytes are 0, as on any
+        # Part: stock never writes them, and VARISPEED's rp_migrate reads a nonzero pattern there as an
+        # older build's park beside BLACKPYRAMIDS_303's bytes and writes the voice's mark back over it.
         def whole_fn(b):
             for k in range(16):
                 b[k] = 0
+            for t in range(8):
+                for page in (0x02a, 0x1da):
+                    b[page + t * 30 + 18:page + t * 30 + 24] = bytes(6)
             for t, m in enumerate((0, 1, 2, 0, 4, 1, 0, 2)):
                 b[0x22 + t] = m
             b[0x10], b[0x11] = 2, 5
@@ -946,15 +951,12 @@ def main():
         files, _, (live0,) = ui_run("tpl_part_whole0", [(0x32, 400)], dumps=((part_at + 0x8ed80, 6322),))
         files, _, (live1,) = ui_run(
             "tpl_part_whole", [(0x32, 400)] + to_pane + [(0x20, 400), (0x31, 3000), (0x31, 800), (0x31, 800), (0x31, 4000)],
-            roots=((wseed, "BRAIN/card.work"),), dumps=((part_at + 0x8ed80, 6322),),
-            extra=("--watch-mem", f"{part_at + 0x8ed80 + 0x3c:#x},1"))
-        print("WATCH", [l for l in _.splitlines() if "watch" in l.lower() or "write" in l.lower()][:60])
+            roots=((wseed, "BRAIN/card.work"),), dumps=((part_at + 0x8ed80, 6322),))
         def span(b, off, n): return b[off:off + n]
         secs = {"FX ids": (0x00, 16), "FX pages 1": (0x126, 12), "LFO": (0x11a, 6), "LFO designer": (0x1702, 304),
                 "SRC T1 page 1": (0x02a, 30), "SRC T1 page 2": (0x1da, 30), "AMP T1 page 1": (0x120, 6), "AMP T1 page 2": (0x2f8, 6), "MIDI T1 page 1": (0x3e2, 32), "scenes T1 lock": (0x662, 32),
                 "scene A, B": (0x10, 2), "machines": (0x22, 8)}
         bad = [n for n, (o, c) in secs.items() if span(live1, o, c) != span(wblob, o, c)]
-        print("DIAG", {n: [(hex(o + i), wblob[o + i], live0[o + i], live1[o + i]) for i in range(c) if live1[o + i] != wblob[o + i]] for n, (o, c) in secs.items()}, live0[0x22:0x2a].hex())
         kept = [n for n, (o, c) in {"levels": (0x12, 16), "sample slots": (0x2ca, 40)}.items()
                 if span(live1, o, c) != span(live0, o, c)]
         check(f"templates: PART template APPLY TO..., WHOLE KIT: every section equals the template's "
