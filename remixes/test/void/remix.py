@@ -38,6 +38,8 @@ REMIX = Remix(
     name="void",
     doc="octabam CORE + VOID beside stock FX; PLATE+SPRING harvested for VOID DSP.",
     modules=CORE + ("LOFI AMF FIX", "VOID", *stock.effects(*_HARVEST)),
+    # VOID stays FX2-only here: listing it on FX1 too prices 8×void and
+    # blows the 3120-cycle worst-core budget (void:cycles).
     fx1=(
         "FILTER",
         "EQUALIZER",
@@ -47,7 +49,6 @@ REMIX = Remix(
         "CHORUS",
         "SPATIALIZER",
         "COMB FILTER",
-        "VOID",
         "COMPRESSOR",
         "LO-FI",
     ),
