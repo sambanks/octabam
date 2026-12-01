@@ -946,7 +946,9 @@ def main():
         files, _, (live0,) = ui_run("tpl_part_whole0", [(0x32, 400)], dumps=((part_at + 0x8ed80, 6322),))
         files, _, (live1,) = ui_run(
             "tpl_part_whole", [(0x32, 400)] + to_pane + [(0x20, 400), (0x31, 3000), (0x31, 800), (0x31, 800), (0x31, 4000)],
-            roots=((wseed, "BRAIN/card.work"),), dumps=((part_at + 0x8ed80, 6322),))
+            roots=((wseed, "BRAIN/card.work"),), dumps=((part_at + 0x8ed80, 6322),),
+            extra=("--watch-mem", f"{part_at + 0x8ed80 + 0x3c:#x},1"))
+        print("WATCH", [l for l in _.splitlines() if "watch" in l.lower() or "write" in l.lower()][:60])
         def span(b, off, n): return b[off:off + n]
         secs = {"FX ids": (0x00, 16), "FX pages 1": (0x126, 12), "LFO": (0x11a, 6), "LFO designer": (0x1702, 304),
                 "SRC T1 page 1": (0x02a, 30), "SRC T1 page 2": (0x1da, 30), "AMP T1 page 1": (0x120, 6), "AMP T1 page 2": (0x2f8, 6), "MIDI T1 page 1": (0x3e2, 32), "scenes T1 lock": (0x662, 32),
