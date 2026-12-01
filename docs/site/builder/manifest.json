@@ -1,8 +1,8 @@
 {
  "version": "v0.4",
- "commit": "1df10ccb76e9e3cd9ec2dc304f46cf0e4edb83eb",
+ "commit": "cb441b4f0d9d4832a6879092ed25c248b54cebc7",
  "dev": true,
- "build": "L0",
+ "build": "L2",
  "date": "2026-12-01",
  "alwaysOn": [
   "PATTERN MUTE",
@@ -32,11 +32,11 @@
   {
    "name": "ilia-all",
    "title": "ilia-all",
-   "version": "OCTABAML0",
-   "imageName": "ILIA-ALL L0",
+   "version": "OCTABAML2",
+   "imageName": "ILIA-ALL L2",
    "patch": "patches/ilia-all.obp",
-   "patchBytes": 145514,
-   "sha256": "47ddfb7a455b77c25fdd21dcba473ccf5b92e376c01f1bc7490f8e76ad6f635f",
+   "patchBytes": 146202,
+   "sha256": "e8eea92ec95b17f48dbce3b5561f7172ae2afc6828a218d44cf2cefe30818eed",
    "features": [
     "RESONATOR",
     "SHATTER",
