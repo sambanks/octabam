@@ -219,18 +219,19 @@ vdi_drypair:
         lua     (r5+$2),r5
         move    r5,x:(r7+$2d)
         move    x:(r7+$2f),y1
-        move    x:(r7+$22),b
-        move    x:(r7+$30),a
-        sub     b,a
-        move    a,x0
-        mpy     x0,y1,a
+        move    #>$7fffff,a
+        sub     y1,a
+        move    a,y0                    ; track weight
+        move    x:(r7+$22),x0
+        mpy     y0,x0,a
+        move    x:(r7+$30),x0
+        mpy     x0,y1,b
         add     b,a
         move    a,x:(r7+$22)
-        move    x:(r7+$23),b
-        move    x:(r7+$31),a
-        sub     b,a
-        move    a,x0
-        mpy     x0,y1,a
+        move    x:(r7+$23),x0
+        mpy     y0,x0,a
+        move    x:(r7+$31),x0
+        mpy     x0,y1,b
         add     b,a
         move    a,x:(r7+$23)
 vdi_drydone:

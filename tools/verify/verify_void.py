@@ -359,6 +359,25 @@ for bal in (1, 43, 127):
     check(f"AB EXT127 BAL{bal} wide crossfade", error < 16,
           f"max|LSB|={error}")
 
+# EXT has the same wide-difference hazard, audible even when BAL is zero.
+opposite = q23([0.95] * n)
+pair = q23([-0.95])[0]
+for ext in (1, 43, 127):
+    actual, _ = input_render(loud, opposite, BAL=0,
+                             **{**mix_kw, "EXT": ext})
+    weight = 0x7fffff if ext == 127 else ext << 16
+    expected = opposite[0] + round((pair - opposite[0]) * weight / (1<<23))
+    error = max(abs(a - expected) for a in actual)
+    check(f"AB BAL0 EXT{ext} wide crossfade", error < 16,
+          f"max|LSB|={error}")
+for bal in (1, 43, 127):
+    actual, _ = input_render(loud, opposite, BAL=bal, **mix_kw)
+    weight = 0x7fffff if bal == 127 else bal << 16
+    expected = [pair + round((w-pair)*weight/(1<<23)) for w in pure_l]
+    error = max(abs(a-e) for a, e in zip(actual, expected))
+    check(f"AB EXT127 BAL{bal} combined crossfade", error < 16,
+          f"max|LSB|={error}")
+
 if FAILS:
     sys.exit(f"{len(FAILS)} void gate(s) failed: {FAILS}")
 print("verify_void: all gates passed")
