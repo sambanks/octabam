@@ -952,6 +952,7 @@ def main():
                 "SRC T1 page 1": (0x02a, 30), "SRC T1 page 2": (0x1da, 30), "AMP T1 page 1": (0x120, 6), "AMP T1 page 2": (0x2f8, 6), "MIDI T1 page 1": (0x3e2, 32), "scenes T1 lock": (0x662, 32),
                 "scene A, B": (0x10, 2), "machines": (0x22, 8)}
         bad = [n for n, (o, c) in secs.items() if span(live1, o, c) != span(wblob, o, c)]
+        print("DIAG", {n: [(hex(o + i), wblob[o + i], live0[o + i], live1[o + i]) for i in range(c) if live1[o + i] != wblob[o + i]] for n, (o, c) in secs.items()}, live0[0x22:0x2a].hex())
         kept = [n for n, (o, c) in {"levels": (0x12, 16), "sample slots": (0x2ca, 40)}.items()
                 if span(live1, o, c) != span(live0, o, c)]
         check(f"templates: PART template APPLY TO..., WHOLE KIT: every section equals the template's "
