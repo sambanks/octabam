@@ -1,9 +1,9 @@
 # `void` — VOID
 
-Replaces **COMB FILTER** (FX2 id `0x13`, `replaces="COMB FILTER"`). In any remix
-that carries VOID, COMB is off the FX chooser; a Part saved with stock COMB
-opens without that effect (re-pick VOID or stamp defaults). Code sits in
-harvested **PLATE REV** and **SPRING REV** words.
+Uses FX2 id **0x1f** (its own row; **COMB FILTER** may stay on the menu when the
+remix lists it). Code sits in harvested **PLATE REV** and **SPRING REV** words.
+Parts saved with VOID on images that coupled VOID to COMB id `0x13` need VOID
+re-selected or stamp defaults after an upgrade.
 
 Grit: this track’s input blended with white noise (shape with COLR/HPF; WID
 for stereo), amplitude-modulated by an audio-rate LFO or (SETUP **SRC=TRCK**)
@@ -53,8 +53,9 @@ lanes, and OTFX mute on a VOID track all behaved as intended.
 ## Storage and stock firmware
 
 The page descriptor is cloned from **DARK REV** (`donor_desc=0x400d58b8`).
-VOID keeps COMB's id (`0x13`) but not COMB's knob layout — page bytes from a
-COMB Part will not match VOID's names.
+VOID uses FX2 id **0x1f**, not COMB's `0x13`. The page descriptor is still
+cloned from **DARK REV**; Part bytes saved under the old VOID/COMB coupling
+need VOID re-selected after upgrade.
 
 If the same page bytes are loaded under DARK REV, they read as DARK's knobs:
 

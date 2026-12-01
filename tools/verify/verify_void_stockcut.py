@@ -56,11 +56,13 @@ def case(label, mute, fx1=0, fx2=0, d5=0, solo=0, want=0):
     assert [u.reg_read(r) for r in regs] == [0x12340000 + i for i in range(5)], label + " regs"
     print("PASS", label)
 
-case("OTFX T5 muted, FX1 VOID", 0x10, fx1=0x13, want=0x1000)
-case("OTFX T5 muted, FX2 VOID", 0x10, fx2=0x13, want=0x1000)
+_VOID_ID = 0x1f
+
+case("OTFX T5 muted, FX1 VOID", 0x10, fx1=_VOID_ID, want=0x1000)
+case("OTFX T5 muted, FX2 VOID", 0x10, fx2=_VOID_ID, want=0x1000)
 case("OTFX T5 muted, no VOID", 0x10)
-case("OTFX T5 open, FX1 VOID", 0, fx1=0x13)
-case("OTFX T1 muted, T5 VOID", 1, fx1=0x13)
-case("OT already cuts T5", 0x10, fx1=0x13, d5=0x1000, want=0x1000)
-case("cue and solo preserved", 0x10, fx1=0x13, d5=0x50000, solo=1, want=0x51000)
+case("OTFX T5 open, FX1 VOID", 0, fx1=_VOID_ID)
+case("OTFX T1 muted, T5 VOID", 1, fx1=_VOID_ID)
+case("OT already cuts T5", 0x10, fx1=_VOID_ID, d5=0x1000, want=0x1000)
+case("cue and solo preserved", 0x10, fx1=_VOID_ID, d5=0x50000, solo=1, want=0x51000)
 print("verify_void_stockcut: PASS")

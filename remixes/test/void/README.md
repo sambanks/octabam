@@ -1,4 +1,4 @@
 # remix `void`
 
-Carries VOID and KEYBUS beside the stock FX set minus PLATE REV and SPRING REV
-(VOID's DSP host).
+Carries VOID and KEYBUS beside stock FX (PLATE+SPRING harvested for VOID DSP;
+COMB FILTER on the menu).
