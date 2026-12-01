@@ -106,9 +106,10 @@ def bank_worst(rows, mods, fx1=(), stock_fx1_keys=()):
     # inheriting the stock row when the remix leaves stock's FX1 list
     # alone: SPECTRUM on FILTER's id is on FX1 whether or not
     # anyone typed it, so it is priced x4 like anything else there.
-    # FX1 pricing via a stock replacement only when the module can run on FX1:
-    # an fx1_only claim, or an allocator-sized FX1 buffer — not an FX2 insert
-    # that merely inherits a chooser id (VOID on COMB FILTER, and the like).
+    # FX1 cycle charge only when the module can run on FX1: fx1_only, or an
+    # allocator-sized FX1 buffer. An FX2 insert on the FX1 chooser (VOID, and
+    # the like) stays listed for the panel but is not priced ×4 on FX1 — same
+    # rule as auto-inherit via MenuEntry.replaces (22750c83).
     def _fx1_capable(m):
         c = m.get("claims")
         if not c:
@@ -118,10 +119,9 @@ def bank_worst(rows, mods, fx1=(), stock_fx1_keys=()):
         bw = c.get("buffer_words")
         return c.get("stock_instance_buffer") and bw is not None and bw <= 3072
 
-    fx1_mods = [m for m in mods if m["stem"] in cyc
+    fx1_mods = [m for m in mods if m["stem"] in cyc and _fx1_capable(m)
                 and (m["key"] in fx1
-                     or (not fx1 and m.get("replaces") in stock_fx1_keys
-                         and _fx1_capable(m)))]
+                     or (not fx1 and m.get("replaces") in stock_fx1_keys))]
     if fx1_mods:
         picks += [max(fx1_mods, key=lambda m: cyc[m["stem"]])["stem"]] \
             * FX1_SLOTS
