@@ -1318,18 +1318,9 @@ inactive_op:
         addql   #4,%sp
         lea     T_PCOPY,%a0
         bra.w   5f
-1:      cmpl    PUNDO_OP,%d3            | the same op on the same pattern: undo
-        bne.s   2f
-        cmpl    PUNDO_T,%d2
-        bne.s   2f
-        movel   %d2,%sp@-
-        pea     UNDOBUF
-        jsr     0x4002b9b0
-        addql   #8,%sp
-        clrl    PUNDO_OP
-        lea     T_UNDONE,%a0
-        bra.s   5f
-2:      cmpil   #1,%d3
+| A paste or clear repeated on the same pattern does it again: no undo of its
+| own (stock's undo buffer may hold another pattern's snapshot by then).
+1:      cmpil   #1,%d3
         bne.s   3f
         movel   0x460d0ffa,%d0          | paste: a pattern on the clipboard
         cmpil   #14,%d0
@@ -1338,8 +1329,6 @@ inactive_op:
         pea     0x11
         jsr     0x40026ef0
         addql   #8,%sp
-        movel   %d3,PUNDO_OP
-        movel   %d2,PUNDO_T
         cmpil   #1,%d3
         bne.s   10f
         movel   %d2,%sp@-
@@ -3849,8 +3838,6 @@ AUNDO_BANK: .long  0
 LASTPASTE: .long   -1              | bank*16 + pattern of the last pattern paste
 FRIGHT_BUSY: .long 0
 PTGT:      .long   -1              | PTN+FUNC+TRIG's target pattern
-PUNDO_OP:  .long   0
-PUNDO_T:   .long   -1
 SAVEK:     .long   0
 V3MGEN:    .long   0
 V3MHAVE:   .long   0
