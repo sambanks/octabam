@@ -314,12 +314,8 @@ vd_have_in:
         move    a,x0
         mpy     y0,x0,a
         add     b,a
-        move    a,x:(r7+$04)
         move    a,x:(r7+$25)
 vd_nz_open:
-        move    x:(r7+$18),a
-        tst     a
-        beq     vd_nz_drv               ; closed → LP already wrote $04
         move    x:(r7+$25),x0
         move    x0,x:(r7+$04)
 vd_nz_drv:
@@ -496,12 +492,8 @@ vd_am_apply:
         move    a,x0
         mpy     y0,x0,a
         add     b,a
-        move    a,x:(r7+$05)
         move    a,x:(r7+$25)
 vd_side_open:
-        move    x:(r7+$18),a
-        tst     a
-        beq     vd_side_drv
         move    x:(r7+$25),x0
         move    x0,x:(r7+$05)
 vd_side_drv:
