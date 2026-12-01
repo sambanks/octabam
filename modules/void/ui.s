@@ -1,31 +1,14 @@
 | VOID panel icons. The feedback bitmap and widget calling convention are
-| the same as SHATTER; the KEY switch is the sidechain nine-position switch.
+| the same as SHATTER.
         .text
-        .global void_wid_hpf, void_wid_fdbk, fmt_key, void_key_widget
+        .global wid_hpf, wid_fdbk
         .set STOCK_WIDGET, 0x400479b4
         .set BLIT, 0x400128a8
-        .set SPRINTF, 0x40013a08
 
-fmt_key:
-        movel   %sp@(8),%d0
-        cmpil   #9,%d0
-        blo     fmt_key_ok
-        moveq   #0,%d0
-fmt_key_ok:
-        lea     fmt_key_tab(%pc),%a0
-        movew   %a0@(0,%d0:l:2),%d1
-        andil   #0xffff,%d1
-        addal   %d1,%a0
-        movel   %a0,%sp@(8)
-        jmp     SPRINTF
-
-void_key_widget:
-        jmp     sw9_widget
-
-void_wid_hpf:
+wid_hpf:
         moveq   #0,%d0
         bra     wid
-void_wid_fdbk:
+wid_fdbk:
         moveq   #1,%d0
         bra     wid
 
@@ -195,22 +178,6 @@ hline1:
 hline_out:
         rts
 
-fmt_key_tab:
-        .word   fmt_key_self-fmt_key_tab, fmt_key_t1-fmt_key_tab
-        .word   fmt_key_t2-fmt_key_tab, fmt_key_t3-fmt_key_tab
-        .word   fmt_key_t4-fmt_key_tab, fmt_key_t5-fmt_key_tab
-        .word   fmt_key_t6-fmt_key_tab, fmt_key_t7-fmt_key_tab
-        .word   fmt_key_t8-fmt_key_tab
-fmt_key_self: .asciz "SELF"
-fmt_key_t1: .asciz "T1"
-fmt_key_t2: .asciz "T2"
-fmt_key_t3: .asciz "T3"
-fmt_key_t4: .asciz "T4"
-fmt_key_t5: .asciz "T5"
-fmt_key_t6: .asciz "T6"
-fmt_key_t7: .asciz "T7"
-fmt_key_t8: .asciz "T8"
-        .align 2
 bmp:
         .long   17, 13, 1, data, mask
 mask:
@@ -231,9 +198,3 @@ img_loop:
         .long   0x00100000, 0x00100000, 0x00100000, 0x00100000
         .long   0x04100000, 0x07f00000, 0x00000000, 0x00000000
         .long   0x00000000
-
-| Reuse the sidechain's stock-style switch without exporting its names.
-        .set UIS_LOCAL, 1
-        .set UIS_NO_SW3, 1
-        .set UIS_NO_CLIP, 1
-        .include "modules/sidechain-compressor/upstream/tools/ui_switch.s"

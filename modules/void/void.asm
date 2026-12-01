@@ -116,7 +116,7 @@ proc:
         move    x:(r6+$5),a
         and     #>$7f0000,a
         move    a,x:(r7+$12)            ; FDBK
-; MODE = $c knob (SETUP); AM depth always full ($11 = 1.0)
+; SHPE = $c knob (SETUP); AM depth always full ($11 = 1.0)
         move    x:(r6+$c),a
         and     #>$7f0000,a
         asr     #$10,a,a
@@ -124,7 +124,7 @@ proc:
         cmp     x0,a
         move    #0,y0
         tgt     y0,a
-        move    a,x:(r7+$17)            ; MODE
+        move    a,x:(r7+$17)            ; SHPE
 ; SETUP companion knob: ATK at $c.
         move    x:(r6+$c),a
         and     #>$007f00,a
@@ -188,19 +188,12 @@ vd_hst_set:
         move    #>$000003,x0
         cmp     x0,a
         bne     vdi_noptr
-        move    #>$37e80,b
+        move    #>$37e80,a
         bra     vdi_ptrset
 vdi_pairptr:
-        move    #>$37e82,b
+        move    #>$37e82,a
 vdi_ptrset:
-        move    x:>$37f72,a
-        and     #>$000001,a
-        tst     a
-        beq     vdi_ptrfirst
-        move    #>$000040,a
-        add     a,b
-vdi_ptrfirst:
-        move    b,x:(r7+$2d)
+        move    a,x:(r7+$2d)
 vdi_noptr:
         move    #$1,n0
 
@@ -225,42 +218,22 @@ vdi_drypair:
         move    a,x:(r7+$31)
         lua     (r5+$2),r5
         move    r5,x:(r7+$2d)
-        move    x:(r7+$2f),a
-        move    #>$7fffff,x0
-        cmp     x0,a
-        bne     vdi_blend
-        move    x:(r7+$30),a
-        move    a,x:(r7+$22)
-        move    x:(r7+$31),a
-        move    a,x:(r7+$23)
-        bra     vdi_drydone
-vdi_blend:
         move    x:(r7+$2f),y1
-        move    #>$7fffff,a
-        sub     y1,a
-        move    a,y0                    ; track weight
-        move    x:(r7+$22),x0
-        mpy     y0,x0,a
-        move    x:(r7+$30),x0
-        mpy     x0,y1,b
+        move    x:(r7+$22),b
+        move    x:(r7+$30),a
+        sub     b,a
+        move    a,x0
+        mpy     x0,y1,a
         add     b,a
         move    a,x:(r7+$22)
-        move    x:(r7+$23),x0
-        mpy     y0,x0,a
-        move    x:(r7+$31),x0
-        mpy     x0,y1,b
+        move    x:(r7+$23),b
+        move    x:(r7+$31),a
+        sub     b,a
+        move    a,x0
+        mpy     x0,y1,a
         add     b,a
         move    a,x:(r7+$23)
 vdi_drydone:
-        move    x:(r7+$16),a
-        tst     a
-        bne     vd_noise
-        move    x:(r7+$22),a
-        move    a,x:(r0)
-        move    x:(r7+$23),a
-        move    a,x:(r0+n0)
-        bra     vd_sample_next
-vd_noise:
 ; Input AM: smooth track or physical input peak
         move    x:(r7+$1b),a
         tst     a
@@ -341,8 +314,12 @@ vd_have_in:
         move    a,x0
         mpy     y0,x0,a
         add     b,a
+        move    a,x:(r7+$04)
         move    a,x:(r7+$25)
 vd_nz_open:
+        move    x:(r7+$18),a
+        tst     a
+        beq     vd_nz_drv               ; closed → LP already wrote $04
         move    x:(r7+$25),x0
         move    x0,x:(r7+$04)
 vd_nz_drv:
@@ -519,8 +496,12 @@ vd_am_apply:
         move    a,x0
         mpy     y0,x0,a
         add     b,a
+        move    a,x:(r7+$05)
         move    a,x:(r7+$25)
 vd_side_open:
+        move    x:(r7+$18),a
+        tst     a
+        beq     vd_side_drv
         move    x:(r7+$25),x0
         move    x0,x:(r7+$05)
 vd_side_drv:
@@ -584,22 +565,22 @@ vd_wid0:
 vd_bal:
 ; BAL: wet = (1−BAL)·dry + BAL·noise''  (per channel)
         move    x:(r7+$16),y1
-        move    #>$7fffff,a
-        sub     y1,a
-        move    a,y0                    ; dry weight
-        move    x:(r7+$22),x0
-        mpy     y0,x0,a
-        move    x:(r7+$20),x0
-        mpy     x0,y1,b
+        move    x:(r7+$22),a
+        move    x:(r7+$20),b
+        sub     a,b
+        move    b,x0
+        mpy     x0,y1,a
+        move    x:(r7+$22),b
         add     b,a
         move    a,x:(r0)
-        move    x:(r7+$23),x0
-        mpy     y0,x0,a
-        move    x:(r7+$21),x0
-        mpy     x0,y1,b
+        move    x:(r7+$23),a
+        move    x:(r7+$21),b
+        sub     a,b
+        move    b,x0
+        mpy     x0,y1,a
+        move    x:(r7+$23),b
         add     b,a
         move    a,x:(r0+n0)
-vd_sample_next:
         lua     (r0+$2),r0              ; the frame advance: one stereo frame, n0 stays 1
 vd_end:
         rts
@@ -622,15 +603,7 @@ vdi_ring:
         add     x0,b
 vdi_valid:
         move    b,r2
-        move    x:>$37f72,a
-        and     #>$000001,a
-        tst     a
-        beq     vdi_write_second
         move    #>$37e80,r1
-        bra     vdi_write_ready
-vdi_write_second:
-        move    #>$37ec0,r1
-vdi_write_ready:
         clr     b                       ; CD peak
         move    #0,y0                   ; AB peak
         do      #<$10,>vdi_done
@@ -658,15 +631,5 @@ vdi_write_ready:
 vdi_done:
         move    b,x:>$37f70
         move    y0,x:>$37f71
-        move    x:>$37f72,a
-        and     #>$000001,a
-        tst     a
-        beq     vdi_publish_second
-        clr     a
-        bra     vdi_published
-vdi_publish_second:
-        move    #>$000001,a
-vdi_published:
-        move    a,x:>$37f72
         move    x:>$206,r0              ; displaced stock instruction
         rts

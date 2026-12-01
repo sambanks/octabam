@@ -6,14 +6,13 @@ reserved for a longer FEED delay / MODE=VOID later.
 """
 import math as _m
 
-from remix.schema import (BusRole, Category, Detour, DspSection, Formatter, Gate, Harness, ModeView, NameSelect,
+from remix.schema import (BusRole, Category, Claims, Detour, DspHook, DspRange, DspSection, Formatter, Gate, Harness, ModeView, NameSelect,
                           Kind, Linked, MenuEntry, Module, Param, Evidence, Level, YBase)
 
 _FS = 44100.0
 _P = Formatter.PLAIN
 _S = Formatter.STEPPED
 _BLANK = Param(b"", 0)
-_KEY_LABELS = ("SELF", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8")
 _UI = "void_ui"
 _ICON = lambda symbol: dict(formatter_word=0, widget_word=(_UI, symbol), word_12a=0)
 
@@ -47,7 +46,7 @@ COLOR = tuple(_onepole(30.0 * (16000.0 / 30.0) ** (k / 127.0)) for k in range(12
 ATTACK = tuple(0x7fffff if k == 0 else _q(1.0 - _m.exp(-1.0 / (_FS * .0001 * 1000.0 ** (k / 127.0)))) for k in range(129))
 RELEASE = tuple(0x7fffff if k == 0 else _q(1.0 - _m.exp(-1.0 / (_FS * .001 * 1000.0 ** (k / 127.0)))) for k in range(129))
 
-FX2_ID = 0x1f
+FX2_ID = 0x0f
 
 
 def id_inc(modules, remix):
@@ -63,13 +62,23 @@ MODULE = Module(
     category=Category.TRACK,
     author="ilia-murzinov",
     author_url="https://github.com/ilia-murzinov",
-    evidence=(Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", date="2026-11-20",
-        note="SRC=TRCK KEY=T1 drives VOID noise; ATK/REL/MODE; MKII tip 2026-11-20; verify_void; "
-             "cx-vres K8 hardware pass pending Nov 2026"),),
-    doc="Noise texture: blends the track with noise shaped by an LFO or another track's level, with drive, feedback and stereo width.",
-    requires=("KEYBUS",),
+    evidence=(
+        Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", date="2026-11-20",
+                 note="SRC=TRCK KEY=T1 drives VOID noise; MKII tip 2026-11-20; verify_void"),
+        Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", image="VOID 87.RMX",
+                 date="2026-11-30", commit="df97c340",
+                 note="remix void on MKII: LFO and TRCK SRC, ATK/REL/MODE labels, KEYBUS, OTFX mute cut; all good"),
+        Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", image="VOID 90.RMX",
+                 date="2026-12-01", commit="65e23638",
+                 note="VOID id 0x0f, COMB on menu: LFO/TRCK, KEYBUS, OTFX mute; Ilia all good"),
+        Evidence(Level.UNIT, unit="MKII", who="ilia-murzinov", image="OCTATRACK_OCTABAM85.bin",
+                 date="2026-12-01",
+                 note="VOID from PR 1324 tip 311edb97 plus AB/CD, EXT, and no KEYBUS; Ilia reported all works"),
+    ),
+    doc="Noise texture: blends track or AB/CD input with noise shaped by an LFO or input level, with drive, feedback and stereo width.",
     menu=MenuEntry(
-        # 0x1f: free stock slot (LOFI2 pattern). Own row; COMB FILTER may stay on the menu.
+        # 0x0f: non-stock pool slot (SPECTRUM is the only other claimant). Not 0x1f
+        # (LOFI2). COMB FILTER may stay on the menu.
         fx2_id=FX2_ID,
         donor_desc=0x400d58b8,  # DARK REV page layout (12 knobs)
         abbr=b"VOID",
@@ -84,35 +93,38 @@ MODULE = Module(
               doc="LFO rate; release time when SRC is TRCK (0 follows each sample)"),
         Param(b"COLR", 64, 128, active=True, formatter=_P,
               doc="low-pass on the noise, after the HPF; 127 is open; the dry is untouched"),
-        Param(b"HPF", 0, 128, active=True, **_ICON("void_wid_hpf"),
+        Param(b"HPF", 0, 128, active=True, **_ICON("wid_hpf"),
               doc="high-pass on the noise, before COLR; 0 bypasses; the dry is untouched"),
         Param(b"DRV", 0, 128, active=True, formatter=_P,
               doc="soft-clip on the noise only (before BAL); 0 bypasses"),
-        Param(b"FDBK", 0, 128, active=True, **_ICON("void_wid_fdbk"),
+        Param(b"FDBK", 0, 128, active=True, **_ICON("wid_fdbk"),
               doc="one-sample AC feedback on the noise only; 0 is off"),
         # ---- page 2 --------------------------------------------------------
-        # Top: SHPE · WID ; bottom: SRC KEY · . (AM depth is always full)
-        # SHPE=$c; WID=$d + SRC companion; KEY=$e.
+        # Top: SHPE · WID ; bottom: SRC EXT · . (AM depth is always full)
+        # SHPE=$c; WID=$d + SRC companion; EXT=$e.
         Param(b"SHPE", 0, 3, active=True, formatter=_S,
               labels=("1", "2", "3"),
               doc="LFO wave shape or track-envelope curve"),
         Param(b"ATK", 0, 128, active=True, formatter=_P,
-              doc="attack time on the KEYBUS envelope when SRC is TRCK; 0 is instant"),
+              doc="attack time on the input envelope when SRC is TRCK, AB or CD; 0 is instant"),
         Param(b"WID", 0, 128, active=True, formatter=_P,
               doc="noise stereo width; 0 is mono; the side shares HPF, COLR and DRV"),
-        Param(b"SRC", 0, 2, active=True, formatter=_S,
-              labels=("LFO", "TRCK"),
-              doc="AM source: the LFO or a track KEYBUS envelope (KEY when SRC is TRCK)"),
-        Param(b"KEY", 0, 9, active=True, labels=_KEY_LABELS,
-              formatter_word=(_UI, "fmt_key"), widget_word=(_UI, "void_key_widget"), word_12a=0,
-              doc="KEYBUS track when SRC is TRCK; SELF follows this track's dry level"),
+        Param(b"SRC", 0, 4, active=True, formatter=_S,
+              labels=("LFO", "TRCK", "AB", "CD"),
+              doc="AM source: LFO, this track (TRCK), or external AB/CD level"),
+        Param(b"EXT", 0, 128, active=True, formatter=_P,
+              doc="blend track audio with selected AB/CD input before BAL; 0 track, 127 external"),
         _BLANK,
     ),
+    claims=Claims(dsp_ranges=(DspRange("x", 0x37f70, 2, "physical input AB/CD levels for VOID"),
+                                     DspRange("x", 0x37e80, 64, "physical input CDAB stereo block for VOID"))),
     dsp=DspSection(
         asm="modules/void/void.asm",
+        hooks=(DspHook({"A": 0x2d5}, (0x60f000, 0x000206), "vdi_tap",
+                       "core A input ring: publish AB/CD block peaks for VOID"),),
         ptable=RATE + HPF + COLOR + ATTACK + RELEASE,
-        # SHATTER keeps 18 on cx; 19 when TRANSIENT/STUTTR are absent.
-        priority=19,
+        # After RESONATOR (17), before LOAD METER (21) on personal cx stacks.
+        priority=18,
         bus_role=BusRole.NONE,
         ybase=YBase.NEVER,
     ),
