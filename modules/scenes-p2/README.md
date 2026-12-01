@@ -12,7 +12,8 @@ one DRAM unit, twelve detours, nothing on the DSP.
 - A knob PRESS with a scene held toggles the page-1 lock of that knob
   (stock, `0x40053a68`); page 2 has FUNC+turn to
   remove a lock instead.
-- A scene holds eight page-2 locks across its tracks (128 a Part). The
+- A scene holds eight page-2 locks across its tracks (128 a Part); a turn
+  that would add a ninth shows `8 PAGE-2 LOCKS` and is dropped. The
   pool before 10 Oct 2026 held 47 a Part across all scenes.
 - Page-2 scene locks saved by an image before 10 Oct 2026 are in the old
   pool at Part `+0x17a2` and are not read.
@@ -96,7 +97,7 @@ module keeps its locks instead, as cells the frame pass reads itself.
   working window and its SRAM twin (`0x100a4ece + part*0x18b2`); the stock
   scene editor's dirty marks; the slot's redraw flag. With FUNC held the
   turn removes the lock. A scene with eight locks drops a turn that would
-  add a ninth. No scene held: on to the stock body with the entry
+  add a ninth and shows `8 PAGE-2 LOCKS`. No scene held: on to the stock body with the entry
   state untouched.
 - **Scene copy / paste / clear / undo.** Stock moves the cells. The scene
   write (`0x40025b40(src, part, scene)`: paste, undo) and the clear writer

@@ -47,6 +47,7 @@
         .set    P2P2_OFF,   0x8f084         | part: FX2 page 2
         .set    CELL0,      0x8f400         | part: scene 0's cell 0 (0x8f3e2 + 30)
         .set    NCELL,      8               | cells a scene, 0x20 apart
+        .set    NOTIFY,     0x4005a2b8      | NOTIFY(text, duration): the stock toast
         .set    WEIGHTS,    0x80003c60      | long per track: hi = -xf*258
         .set    SCENE_A_OFF, 0x80000006     | nonzero: scene A disabled
         .set    SCENE_B_OFF, 0x80000007
@@ -419,7 +420,7 @@ ec2:    movel   %a5,%d1
         bne.s   estore
         bsr.w   cempty                 | -> a5 = a free cell or 0
         movel   %a5,%d1
-        beq.w   edone                  | eight locks in the scene: the turn is dropped
+        beq.w   efull                  | eight locks in the scene: the turn is dropped
         moveb   %d0,%a5@(1)            | the value, then the cell's key: the
         movel   %a6,%d1                | frame ISR reads the key first
         moveb   %d1,%a5@
@@ -441,10 +442,18 @@ ecommit:
         moveq   #1,%d0
         movel   %d0,EDIT_B
         bsr.w   setup_refresh          | the SETUP window draws only on its own
+        bra.s   edone
+efull:  pea     0x30                   | eight locks: say so (stock's toast, as a machine's
+        pea     p2s_fullmsg            | limit does), then the turn is dropped as before
+        jsr     NOTIFY
+        addql   #8,%sp
 edone:  moveq   #0,%d0
         movem.l %sp@,%d2-%d7/%a2-%a6
         lea     %sp@(44),%sp
         rts
+p2s_fullmsg:
+        .asciz  "8 PAGE-2 LOCKS"
+        .even
 
 | scene_knob_hook: 0x40053498(encoder, ticks), stock's scene-lock knob
 | handler. A scene key's press installs it as every encoder's handler

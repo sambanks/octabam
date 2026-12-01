@@ -259,7 +259,8 @@ def main():
                     pokes += ";" + ";".join(pk)
             steps += ["--step", f"-:poke:{pokes}", "--step", f"-:call:{FX2_EDITOR:#x},{value_slot},2",
                       "--step", f"-:dump:{dumps_for(seed)[1]}"]
-        return OUT / "editor.txt", steps
+        # the stock toast (NOTIFY): only the full seed's call says the scene is full
+        return OUT / "editor.txt", steps + ["--watch-pc", "0x4005a2b8"]
 
     # ---- stock scene copy then paste: scene 0 -> scene 3 of part 0 ----------
     def paste():
@@ -361,6 +362,10 @@ def main():
             check(f"editor (seed full): eight locks held, the turn dropped ({got})", got == want)
             check(f"editor (seed full): the Part byte ({knob}) and the lane ({lane[value_slot]}) did not take the turn",
                   knob == lane[value_slot])
+            hits = [l for l in editor_text.splitlines() if l.startswith("watch-pc") and "hit(s)" in l]
+            n = int(hits[0].split(":")[1].split()[0]) if hits else 0
+            check(f"editor (seed full): the toast says so, 8 PAGE-2 LOCKS (NOTIFY called {n}x over the {len(SEEDS)} "
+                  f"calls; the other seeds take the turn)", n == 1)
             continue
         check(f"editor (seed {seed}): the SRAM twin's scene 0 cells match bank {bank}'s part 0", sram == got)
         if seed == "func":
