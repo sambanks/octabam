@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 500" role="img" aria-labelledby="title desc">
-  <title id="title">VOID signal flow</title>
-  <desc id="desc">The selected source opens the noise gate. EXT blends track audio with AB or CD for the clean signal. BAL mixes clean signal and gated noise.</desc>
-  <rect width="960" height="500" fill="#fff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" role="img" aria-labelledby="title desc">
+  <title id="title">VOID input and noise paths</title>
+  <desc id="desc">SRC selects the track, AB or CD input level to shape the noise envelope. That envelope modulates the noise at AM. Separately, EXT blends track audio with AB or CD as the clean signal. BAL mixes clean signal and modulated noise.</desc>
+  <rect width="1120" height="560" fill="#fff"/>
   <style>
     .box { fill:#fff; stroke:#111; stroke-width:2; }
     .dark { fill:#111; stroke:#111; stroke-width:2; }
@@ -9,59 +9,68 @@
     .small { font: 14px ui-monospace, Menlo, Consolas, monospace; fill:#333; }
     .inverse { font: 16px ui-monospace, Menlo, Consolas, monospace; fill:#fff; }
     .flow { fill:none; stroke:#111; stroke-width:2.5; marker-end:url(#arrow); }
-    .control { fill:none; stroke:#555; stroke-width:2; stroke-dasharray:7 6; marker-end:url(#controlArrow); }
+    .mod { fill:none; stroke:#555; stroke-width:2.5; stroke-dasharray:7 6; marker-end:url(#modArrow); }
   </style>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#111"/></marker>
-    <marker id="controlArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#555"/></marker>
+    <marker id="modArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#555"/></marker>
   </defs>
+  <text class="label" x="520" y="34" text-anchor="middle">VOID signal flow</text>
 
-  <text class="label" x="480" y="34" text-anchor="middle">VOID signal flow</text>
-
-  <text class="small" x="36" y="77">CLEAN SIGNAL</text>
+  <text class="small" x="36" y="76">LEVEL SOURCE FOR NOISE MODULATION</text>
   <rect class="box" x="36" y="94" width="190" height="62" rx="4"/>
-  <text class="label" x="131" y="120" text-anchor="middle">Track audio</text>
-  <text class="small" x="131" y="142" text-anchor="middle">always available</text>
+  <text class="label" x="131" y="120" text-anchor="middle">Track signal</text>
+  <text class="small" x="131" y="142" text-anchor="middle">SRC = TRCK</text>
+  <rect class="box" x="36" y="174" width="190" height="62" rx="4"/>
+  <text class="label" x="131" y="200" text-anchor="middle">Physical inputs</text>
+  <text class="small" x="131" y="222" text-anchor="middle">SRC = AB or CD</text>
 
-  <rect class="box" x="36" y="180" width="190" height="62" rx="4"/>
-  <text class="label" x="131" y="206" text-anchor="middle">Physical inputs</text>
-  <text class="small" x="131" y="228" text-anchor="middle">AB or CD</text>
+  <rect class="dark" x="316" y="130" width="190" height="72" rx="4"/>
+  <text class="inverse" x="411" y="159" text-anchor="middle">SRC selects level</text>
+  <text class="inverse" x="411" y="183" text-anchor="middle">TRCK / AB / CD</text>
+  <path class="flow" d="M226 125H270V151H316"/>
+  <path class="flow" d="M226 205H270V181H316"/>
 
-  <rect class="dark" x="286" y="131" width="190" height="76" rx="4"/>
-  <text class="inverse" x="381" y="161" text-anchor="middle">EXT</text>
-  <text class="inverse" x="381" y="185" text-anchor="middle">track ↔ AB/CD</text>
-  <path class="flow" d="M226 125H260V153H286"/>
-  <path class="flow" d="M226 211H260V185H286"/>
+  <rect class="box" x="596" y="135" width="190" height="62" rx="4"/>
+  <text class="label" x="691" y="162" text-anchor="middle">ATK / REL / MODE</text>
+  <text class="small" x="691" y="184" text-anchor="middle">shape level envelope</text>
+  <path class="flow" d="M506 166H596"/>
 
-  <rect class="box" x="536" y="138" width="150" height="62" rx="4"/>
-  <text class="label" x="611" y="165" text-anchor="middle">Clean signal</text>
-  <text class="small" x="611" y="187" text-anchor="middle">EXT blend</text>
-  <path class="flow" d="M476 169H536"/>
+  <rect class="dark" x="846" y="135" width="150" height="62" rx="4"/>
+  <text class="inverse" x="921" y="162" text-anchor="middle">AM depth</text>
+  <text class="inverse" x="921" y="184" text-anchor="middle">noise level</text>
+  <path class="mod" d="M786 166H846"/>
+  <text class="small" x="816" y="125" text-anchor="middle">controls level</text>
 
-  <text class="small" x="36" y="292">NOISE SIGNAL</text>
-  <rect class="box" x="36" y="310" width="120" height="62" rx="4"/>
-  <text class="label" x="96" y="347" text-anchor="middle">Noise</text>
-  <rect class="box" x="206" y="310" width="250" height="62" rx="4"/>
-  <text class="label" x="331" y="337" text-anchor="middle">HPF · COLR · DRV</text>
-  <text class="small" x="331" y="359" text-anchor="middle">FDBK in noise path</text>
-  <path class="flow" d="M156 341H206"/>
+  <text class="small" x="36" y="294">NOISE SIGNAL</text>
+  <rect class="box" x="36" y="312" width="120" height="62" rx="4"/>
+  <text class="label" x="96" y="349" text-anchor="middle">Noise</text>
+  <rect class="box" x="206" y="312" width="250" height="62" rx="4"/>
+  <text class="label" x="331" y="339" text-anchor="middle">HPF · COLR · DRV</text>
+  <text class="small" x="331" y="361" text-anchor="middle">FDBK in noise path</text>
+  <path class="flow" d="M156 343H206"/>
+  <path class="flow" d="M456 343H921V197"/>
 
-  <rect class="box" x="536" y="310" width="150" height="62" rx="4"/>
-  <text class="label" x="611" y="337" text-anchor="middle">AM gate</text>
-  <text class="small" x="611" y="359" text-anchor="middle">opens noise</text>
-  <path class="flow" d="M456 341H536"/>
+  <text class="small" x="36" y="424">CLEAN SIGNAL</text>
+  <rect class="box" x="36" y="442" width="190" height="62" rx="4"/>
+  <text class="label" x="131" y="468" text-anchor="middle">Track audio</text>
+  <text class="small" x="131" y="490" text-anchor="middle">dry input</text>
+  <rect class="box" x="316" y="442" width="190" height="62" rx="4"/>
+  <text class="label" x="411" y="468" text-anchor="middle">AB or CD</text>
+  <text class="small" x="411" y="490" text-anchor="middle">external input</text>
+  <rect class="dark" x="596" y="442" width="190" height="62" rx="4"/>
+  <text class="inverse" x="691" y="468" text-anchor="middle">EXT blend</text>
+  <text class="inverse" x="691" y="490" text-anchor="middle">track ↔ AB/CD</text>
+  <path class="flow" d="M226 473H596"/>
+  <path class="flow" d="M506 473H596"/>
 
-  <rect class="box" x="286" y="386" width="400" height="86" rx="4"/>
-  <text class="label" x="486" y="411" text-anchor="middle">Gate level</text>
-  <text class="small" x="486" y="435" text-anchor="middle">SRC selects gate source</text>
-  <text class="small" x="486" y="456" text-anchor="middle">ATK / REL / MODE shape the envelope</text>
-  <path class="control" d="M486 386V378H611V372"/>
+  <rect class="dark" x="846" y="402" width="150" height="102" rx="4"/>
+  <text class="inverse" x="921" y="441" text-anchor="middle">BAL</text>
+  <text class="inverse" x="921" y="466" text-anchor="middle">clean / noise</text>
+  <path class="flow" d="M786 473H846"/>
+  <path class="flow" d="M921 197V385H921V402"/>
+  <path class="flow" d="M996 453H1050"/>
+  <text class="label" x="1058" y="459">OUT</text>
 
-  <rect class="dark" x="760" y="211" width="150" height="86" rx="4"/>
-  <text class="inverse" x="835" y="247" text-anchor="middle">BAL</text>
-  <text class="inverse" x="835" y="272" text-anchor="middle">clean / noise</text>
-  <path class="flow" d="M686 169H731V232H760"/>
-  <path class="flow" d="M686 341H731V276H760"/>
-  <path class="flow" d="M910 254H970"/>
-  <text class="label" x="974" y="260">OUT</text>
+  <text class="small" x="520" y="540" text-anchor="middle">SRC controls noise loudness. EXT chooses the clean audio mixed by BAL.</text>
 </svg>
