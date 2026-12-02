@@ -457,6 +457,18 @@ def _handler(v):
     return f"0x{v:08x}" if isinstance(v, int) else v
 
 
+_MACHINES_MANIFEST = Path(__file__).resolve().parents[1] / "machines" / "manifest.py"
+
+
+def all_machine_sigs(modules):
+    """Every machine signature a selection signs a track with: HOOKS' machines in row order, then
+    MACHINES' clients (modules/machines CLIENTS). bridge.s exports them as mc_all_count / mc_all_sigs."""
+    sigs = [MACHINE_SIGS[k] for k in machines(modules)]
+    if "MACHINES" in modules:
+        sigs += [c[2] for c in runpy.run_path(str(_MACHINES_MANIFEST))["present"](modules)]
+    return sigs
+
+
 def hooks_inc(modules, remix=None):
     """remix.inc for bridge.s: which bridges are on and their tables."""
     on = bridged(modules)
@@ -481,6 +493,11 @@ def hooks_inc(modules, remix=None):
             # to the boot itself; the others' last is called like the rest
             out += [f"    jmp {last}" if b == "boot" else f"    jsr {last}"]
         out += [".endm"]
+    # every machine signature in the remix, HOOKS' machines and MACHINES' clients (VARISPEED's VARI gate)
+    sigs = all_machine_sigs(modules)
+    out += [f".set HK_ALL_N, {len(sigs)}", ".macro hk_all_sigs"]
+    out += [f"    .long 0x{int.from_bytes(sig + bytes(1), 'big'):08x}" for sig in sigs]
+    out += [".endm"]
     # the machine list's row box: the head's type routine answers every machine's row
     out += [".macro hk_mc_type"]
     if "machine_rows" in on:

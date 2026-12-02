@@ -4,6 +4,17 @@
         .text
         .include "remix.inc"
 
+| every machine signature in the remix (Part' + 0x3c + 30 * track: two capital letters, version 1), one
+| long each: the three bytes, then 0. HOOKS' machines, then MACHINES' clients. VARISPEED reads them
+| (weak symbols) so VARI engages on a track signed by a machine the remix lacks, which plays as FLEX.
+        .balign 4
+        .global mc_all_count, mc_all_sigs
+mc_all_count:
+        .long   HK_ALL_N
+mc_all_sigs:
+        hk_all_sigs
+        .long   0
+
         .if     hk_scope_tuner
 | SCOPE and TUNER keep separate state and implementation. This bridge is
 | selected only when both are present. SCOPE owns these sites by itself.
