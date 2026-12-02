@@ -85,6 +85,7 @@ which is not what an MD or MnM Kit holds.
 | LOAD KIT | PART | FUNC+MIDI |
 | SAVE KIT | FUNC+PART | FUNC+MIDI, then FUNC+BANK |
 | quick save (the Kit under the cursor, its name kept) | FUNC+PART, then FUNC+YES | FUNC+MIDI, FUNC+BANK, then FUNC+YES |
+| SAVE ALL KITS (the current bank's four slots into their Kits) | FUNC+PART, row 0, YES (then FUNC+PART, YES: the list remembers it) | FUNC+MIDI, FUNC+BANK, row 0, YES |
 | reload the current Kit from the library (KIT RELOADED) | FUNC+CUE | FUNC+CUE |
 | the pasted pattern plays a copy of its Kit in the next empty Kit | FUNC+PASTE+PART (PART while STOP is held after the paste) | FUNC+PASTE+MIDI |
 | save the Kit, copy it and the pattern to the next empty ones, play the copy | PTN+FUNC+RIGHT | PTN+FUNC+RIGHT |
@@ -104,11 +105,17 @@ which is not what an MD or MnM Kit holds.
   list is KITS' when the stock list's callbacks pointer (`0x460e5e28`) is
   KITS' table; the editor when its done callback (`0x460e761a`) is
   KITS'.
-- **SAVE KIT** lists the 255 Kits, the cursor on the current Part's
-  (the first empty Kit when the slot holds none).
-  YES opens the name editor (seven characters, `NEW KIT` for an empty
-  Kit); the current Part is saved into the Kit and the current pattern
-  plays it.
+- **SAVE KIT** lists SAVE ALL KITS, then the 255 Kits, the cursor on
+  the current Part's (the first empty Kit when the slot holds none).
+  YES on a Kit opens the name editor (seven characters, `NEW KIT` for an
+  empty Kit); the current Part is saved into the Kit and the current
+  pattern plays it.
+- **SAVE ALL KITS** (row 0; YES or FUNC+YES) runs the stock Part Save on
+  each of the current bank's four slots, as stock's SAVE ALL: each slot's
+  Kit gets its working Part, a slot with no Kit a plain Part Save. The edit
+  pool is not saved. `ALL KITS SAVED`. As stock's Part edit menu keeps
+  SAVE ALL, the next SAVE KIT opens on row 0 (`SALAST`) until a single Kit
+  is saved from the list.
 - The stock list has no title, so the two lists look alike: each shows
   its name (`LOAD KIT`, `SAVE KIT`) as a message when it opens. FUNC+YES
   is the quick save in SAVE KIT only; in LOAD KIT it shows `LOAD KIT: NO
@@ -127,8 +134,9 @@ which is not what an MD or MnM Kit holds.
   applies at once: the Kit is loaded, or the Part cleared as the stock
   Part Clear does.
 - With a KITS list open, a pattern change moves its cursor to that
-  pattern's Kit (LOAD KIT: below UNDO KIT; SAVE KIT: the first empty Kit
-  when the pattern has none).
+  pattern's Kit, below UNDO KIT or SAVE ALL KITS (SAVE KIT: the first
+  empty Kit when the pattern has none). Copy, paste and clear on row 0 do
+  nothing.
 - The status line's Part field shows the current pattern's Kit as `NNN
   name` (Octakit's form; measured on the port's LCD: `009 ONE`), `NNN ---`
   when that Kit is cleared, and `NNN ---` with the slot's own number (bank

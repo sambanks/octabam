@@ -67,6 +67,12 @@ level, so a project made by tools/hw/ot_fresh.py serves (sambanks/octabam#1125).
   save      FUNC+PART, DOWN DOWN, YES, YES (the name editor): the Kit
             two rows down is the current Part, named.
   quick     FUNC+PART, DOWN, FUNC+YES: saved at once.
+  saveall   an edit in each of the four slots; FUNC+PART, UP to row 0,
+            YES (SAVE ALL KITS): each slot's Kit is its working Part, the
+            edit included; SALAST set.
+  saveallq  the same with FUNC+YES on row 0.
+  saveallre saveall, then FUNC+PART again: SAVE KIT opens on row 0, SAVE
+            ALL KITS (stock's Part menu keeps SAVE ALL the same way).
   lfyes     PART, DOWN, FUNC+YES (dumped with YES held): stock's ARM ALL
             does not run (the arm words as in lfyes0, the list with no
             FUNC+YES), nothing is saved, LOAD KIT stays open.
@@ -118,7 +124,8 @@ level, so a project made by tools/hw/ot_fresh.py serves (sambanks/octabam#1125).
             callbacks pointer poked to stock's Part menu table (mkiforeign;
             the recorder setup's own key map never reaches the hook).
   k256save  bank 3's four slots with no Kit (RESID 0xff): SAVE KIT opens
-            on the first empty Kit (record 255 is "no Kit", never a row).
+            on the first empty Kit, one row below SAVE ALL KITS (record 255
+            is "no Kit", never a row).
   k256load  the same, LOAD KIT: the cursor on UNDO KIT.
   drawn     stopped, LOAD KIT two rows up: the screen is the same as after
             a further FUNC tap (drawn by the load itself, as stock FUNC+CUE).
@@ -571,6 +578,20 @@ def main():
     menud = f";{MENU:#x},36="
     s = Script(); s.tap("no"); s.hold("func", "part", gap=800); s.tap("down", 200)
     s.down("func", 100); s.tap("yes", 200); s.up("func", 1500); add("quick", s)
+    # SAVE ALL KITS (row 0 of SAVE KIT): an edit no Kit holds in every slot of the bank
+    alledits = [(b3 + WORK + s_ * PARTSZ + EDIT_OFF, EDIT_VAL + s_) for s_ in range(4)]
+    salastd = f";{sym['SALAST']:#x},4="
+
+    def to_row0(s):
+        s.hold("func", "part", gap=800)
+        for _ in range(40):
+            s.tap("up", 60)
+    s = Script(); s.tap("no"); to_row0(s); s.tap("yes", 1500)
+    add("saveall", s, alledits, more_dumps=salastd + str(OUT / "saveall_salast.bin"))
+    s = Script(); s.tap("no"); to_row0(s); s.down("func", 100); s.tap("yes", 200); s.up("func", 1500)
+    add("saveallq", s, alledits, more_dumps=salastd + str(OUT / "saveallq_salast.bin"))
+    s = Script(); s.tap("no"); to_row0(s); s.tap("yes", 1500); s.hold("func", "part", gap=800)
+    add("saveallre", s, alledits, more_dumps=menud + str(OUT / "saveallre_menu.bin"))
     # FUNC+YES with LOAD KIT open: stock's ARM ALL must not run, nothing is saved, the list stays
     # (dumped with YES still down: stock's press sets both arm words, its release clears the first;
     # lfyes0 is the same list with no FUNC+YES)
@@ -1079,6 +1100,22 @@ def main():
         check(f"{tag}: Kit {k + 1} = the current Part, assigned, named {name}",
               kit(im, k) == slot(b, s_) and im[O_ASSIGN + BANK * 16] == k and name)
 
+    for tag in ("saveall", "saveallq"):
+        if not exists(tag):
+            continue
+        clean(tag)
+        im, b = img(tag), b3_(tag)
+        res = [im[O_RESID + BANK * 4 + s_] for s_ in range(4)]
+        ok = [k != 0xff and kit(im, k) == slot(b, s_) and slot(b, s_)[EDIT_OFF] == EDIT_VAL + s_
+              for s_, k in enumerate(res)]
+        sal = struct.unpack(">I", (OUT / f"{tag}_salast.bin").read_bytes())[0]
+        check(f"{tag}: SAVE ALL KITS: each slot's Kit ({[k + 1 for k in res]}) is its Part with its edit "
+              f"({ok}); SALAST {sal}", all(ok) and sal == 1)
+    if exists("saveallre"):
+        clean("saveallre")
+        m = struct.unpack(">9I", (OUT / "saveallre_menu.bin").read_bytes())
+        check(f"saveallre: after SAVE ALL KITS, SAVE KIT opens on row 0 again (row {m[6]})", m[6] == 0)
+
     if exists("lfyes"):
         clean("lfyes")
         im = img("lfyes"); b0 = img("base") if exists("base") else None
@@ -1120,8 +1157,8 @@ def main():
     if exists("k256save"):
         clean("k256save")
         im = img("k256save"); cur = struct.unpack(">9I", (OUT / "k256save_menu.bin").read_bytes())[6]
-        check(f"k256save: no Kit in the slot: SAVE KIT opens on Kit {cur + 1}, the first empty one "
-              f"({first_empty(im) + 1})", cur == first_empty(im))
+        check(f"k256save: no Kit in the slot: SAVE KIT opens on Kit {cur}, the first empty one "
+              f"({first_empty(im) + 1}), below SAVE ALL KITS", cur == first_empty(im) + 1)
     if exists("k256load"):
         clean("k256load")
         cur = struct.unpack(">9I", (OUT / "k256load_menu.bin").read_bytes())[6]

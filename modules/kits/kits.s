@@ -118,7 +118,7 @@
         .set    IMG1_LEN,   O_LIB+NKITS*REC1
         .set    MAGIC,      0x4b495453      | 'KITS'
         .set    FLAGS,      KIMG+16         | header word: unused, zero in a new library
-        .set    LROWS,      NUSE+1         | LOAD KIT: UNDO KIT, the Kits
+        .set    LROWS,      NUSE+1         | UNDO KIT (LOAD) or SAVE ALL KITS (SAVE), the Kits
         .set    CLIPBUF,    0x460c8122      | stock's clipboard
         .set    UNDOBUF,    0x460bf218      | stock's undo buffer
         .set    M_ROW,      0x460e5e40      | long: the open list's cursor
@@ -510,9 +510,12 @@ kits_funcyes:
         bra.w   toast
 3:      clrl    MOWN
         movel   0x460e5e40,%d0          | the list's cursor
+        subql   #1,%d0                  | row 0 SAVE ALL KITS
         movel   %d0,SAVEK
         jsr     M_CLOSE
         movel   SAVEK,%d0
+        bmi.w   save_all
+        clrl    SALAST
         cmpil   #NUSE,%d0
         bcc.s   2f
         suba.l  %a0,%a0
@@ -529,7 +532,7 @@ kits_funcyes:
 | ============================================================ Phase 2 ======
 
 | list_kit -> d0: the Kit under the open KITS list's cursor; -1 no KITS
-| list is open; -2 a KITS list is open on a row that is no Kit.
+| list is open; -2 a KITS list is open on a row that is no Kit (row 0).
 list_kit:
         moveq   #-1,%d0
         tstl    READY
@@ -539,10 +542,8 @@ list_kit:
         movel   MOWN,%d1
         beq.s   9f
         movel   M_ROW,%d0
-        subql   #1,%d1
-        bne.s   1f
-        subql   #1,%d0                  | LOAD KIT: row 0 is UNDO KIT
-1:      cmpil   #NUSE,%d0
+        subql   #1,%d0                  | row 0: UNDO KIT or SAVE ALL KITS
+        cmpil   #NUSE,%d0
         bcs.s   9f
         moveq   #-2,%d0
 9:      rts
@@ -769,8 +770,8 @@ redraw:
         rts
 
 | menu_follow: d0 = bank, d1 = the pattern just requested. With a KITS list
-| open, its cursor goes to that pattern's Kit (LOAD KIT: one row down for
-| UNDO KIT; SAVE KIT with no Kit: the first empty one). Keeps d2-d7/a2-a6.
+| open, its cursor goes to that pattern's Kit, one row down for UNDO KIT
+| or SAVE ALL KITS (SAVE KIT with no Kit: the first empty one). Keeps d2-d7/a2-a6.
 menu_follow:
         tstl    READY
         beq.w   9f
@@ -799,18 +800,15 @@ menu_follow:
 2:      movel   %d2,%d0
         bsr.w   is_valid
         tstl    %d0
-        beq.s   5f
+        beq.s   1f
         addql   #1,%d2
         cmpil   #NUSE,%d2
         bne.s   2b
         moveq   #0,%d2
-        bra.s   5f
-4:      moveq   #0,%d2
-        bra.s   5f
-1:      cmpil   #1,%d3                  | LOAD KIT: row 0 is UNDO KIT
-        bne.s   5f
-        addql   #1,%d2
-5:      movel   %d2,MSEL
+        bra.s   1f
+4:      moveq   #-1,%d2                 | LOAD KIT -> row 0, UNDO KIT
+1:      addql   #1,%d2                  | row 0: UNDO KIT or SAVE ALL KITS
+        movel   %d2,MSEL
         movel   %d2,%sp@-
         pea     M_STATE
         jsr     M_SETSEL
@@ -2446,8 +2444,10 @@ load_menu:
         lea     %sp@(44),%sp
 m_out:  rts
 
-| save_menu: the 255 Kits; the cursor on the current Part's Kit, else the
-| first empty one.
+| save_menu: SAVE ALL KITS, then the 255 Kits; the cursor on SAVE ALL KITS
+| when it was the last save from this list (stock's Part edit menu keeps
+| SAVE ALL the same way), else on the current Part's Kit, else the first
+| empty one.
 save_menu:
         tstl    T_OBJ
         bne.s   m_out
@@ -2460,9 +2460,12 @@ save_menu:
         bsr.w   labels
         lea     save_yes,%a0
         bsr.w   callbacks
+        moveq   #0,%d0
+        tstl    SALAST
+        bne.s   3f
         bsr.w   cur_kit
         cmpil   #NUSE,%d0
-        bcs.s   3f
+        bcs.s   6f
         moveq   #0,%d2                  | the first empty Kit
 2:      movel   %d2,%d0
         bsr.w   is_valid
@@ -2473,12 +2476,13 @@ save_menu:
         bne.s   2b
         moveq   #0,%d2
 4:      movel   %d2,%d0
+6:      addql   #1,%d0                  | below SAVE ALL KITS
 3:      movel   %d0,MSEL
         pea     CBTAB
         pea     LBTAB
         pea     MSEL
         movel   %d0,%sp@-
-        pea     NUSE
+        pea     LROWS
         jsr     M_OPEN
         lea     %sp@(20),%sp
         moveq   #2,%d0
@@ -2537,10 +2541,13 @@ load_yes:
         addql   #8,%sp
         rts
 
-| the SAVE KIT row's YES: FUNC held saves now under the Kit's name (quick
-| save), else the name editor first.
+| the SAVE KIT row's YES: row 0 SAVE ALL KITS; on a Kit, FUNC held saves
+| now under the Kit's name (quick save), else the name editor first.
 save_yes:
         movel   MSEL,%d0
+        beq.w   save_all
+        clrl    SALAST
+        subql   #1,%d0
         cmpil   #NUSE,%d0
         bcc.s   9f
         movel   %d0,SAVEK
@@ -2586,6 +2593,32 @@ save_yes:
         lea     %sp@(20),%sp
         rts
 
+| save_all: SAVE ALL KITS. The stock Part Save on each of the current
+| bank's four slots, as stock's SAVE ALL: the Part Save's tail
+| (kits_st_partsaved) fills the Kit each slot holds; a slot with no Kit gets
+| the plain Part Save. Remembered: the next SAVE KIT opens on this row.
+save_all:
+        lea     %sp@(-4),%sp
+        movel   %d2,%sp@
+        moveq   #1,%d0
+        movel   %d0,SALAST
+        moveq   #0,%d2
+1:      movel   %d2,%sp@-
+        jsr     P_SAVE
+        addql   #4,%sp
+        addql   #1,%d2
+        moveq   #4,%d0
+        cmpl    %d2,%d0
+        bne.s   1b
+        bsr.w   cs1_save
+        pea     0x30
+        pea     T_ALLSAVED
+        jsr     NOTIFY
+        addql   #8,%sp
+        movel   %sp@,%d2
+        lea     %sp@(4),%sp
+        rts
+
 | the name editor's done (confirmed)
 save_named:
         tstl    %sp@(4)
@@ -2599,7 +2632,8 @@ save_named:
         addql   #8,%sp
 1:      rts
 
-| labels: d0 = 1 for the LOAD list (row 0 UNDO KIT). Rows "NNN name",
+| labels: d0 = 1 for the LOAD list (row 0 UNDO KIT), 0 for the SAVE list
+| (row 0 SAVE ALL KITS). Then the Kits: rows "NNN name",
 | "*" after a Kit no pattern plays, "NNN ---" for an empty Kit.
 labels:
         lea     %sp@(-28),%sp
@@ -2625,11 +2659,12 @@ labels:
         bpl.s   2b
         lea     LBTAB,%a3
         lea     LBUF,%a4
+        lea     T_SAVEALL,%a0           | row 0: SAVE ALL KITS, or UNDO KIT
         tstl    %d5
         beq.s   4f
         lea     T_UNDO,%a0
-        movel   %a0,%a3@+
-4:      moveq   #0,%d2
+4:      movel   %a0,%a3@+
+        moveq   #0,%d2
 5:      movel   %a4,%a3@+
         movel   %d2,%d0
         bsr.w   is_valid
@@ -3777,6 +3812,8 @@ T_UNDO:    .asciz  "UNDO KIT"
 T_LOADED:  .asciz  "KIT LOADED"
 T_KRELOAD: .asciz  "KIT RELOADED"
 T_SAVED:   .asciz  "KIT SAVED"
+T_SAVEALL: .asciz  "SAVE ALL KITS"
+T_ALLSAVED: .asciz "ALL KITS SAVED"
 T_LOADKIT: .asciz  "LOAD KIT"
 T_SAVEKIT: .asciz  "SAVE KIT"
 T_FYLOAD:  .asciz  "LOAD KIT: NO SAVE"
@@ -3822,6 +3859,7 @@ LM_MODE:   .long   0
 JUSTLOADED: .long  0               | a LOAD PROJECT's banks are what RESID says
 LI_SAVEDONLY: .long 0
 MSEL:      .long   0
+SALAST:    .long   0               | 1: SAVE ALL KITS was the last save from SAVE KIT
 MOWN:      .long   0               | 1 LOAD KIT, 2 SAVE KIT list opened last
 SWALLOW:   .long   0
 KCLIP:     .long   -1              | the Kit FUNC+REC copied in a list (its index)
