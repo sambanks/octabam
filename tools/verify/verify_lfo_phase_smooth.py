@@ -50,7 +50,10 @@ the unit's table, its window and the engines' tables are read at the end.
      screen the panel is sent (its serial stream, decoded) the page differs
      from stock's LFO page inside the six knobs' cells only. scene, trig:
      a scene held, or a trig held in GRID RECORDING, closes it too, and a
-     turn made meanwhile is stock's lock on stock's page, no PHS.
+     turn made meanwhile is stock's lock on stock's page, no PHS. In a
+     remix with LFO PHASE SMOOTH LOCKS the page stays open instead, and
+     the turn is no PHS of the Part's (verify_lfo_phase_smooth_locks
+     reads the lock it makes).
   8. midiopen, midicycle, midiback, miditurn: the same page in MIDI mode,
      over the MIDI LFO page's knobs; audio mode closes it; its encoders
      turn the MIDI track's values, and the MIDI engine's tables follow.
@@ -337,7 +340,7 @@ def panel(image, card, bad_card, sym, pointer):
     return out
 
 
-def page_checks(r, sym, bad):
+def page_checks(r, sym, bad, locks):
     done = [n for n, v in r.items() if v["rc"] == 0 and all(k in v for k in (("page", "setup") if n.startswith("stock") else ("parts", "win", "phase", "smooth", "mphase", "msmooth", "t1")))]
     if not check(f"all {len(r)} panel runs ended and wrote their reads", len(done) == len(r), f"missing: {sorted(set(r) - set(done))}"):
         return
@@ -398,6 +401,10 @@ def page_checks(r, sym, bad):
           holds("miditurn", {KIND_B: 32, KIND_B + ref.LFOS + 1: 40, KIND_B + ref.LFOS + 2: 20})
           and list(r["miditurn"]["msmooth"][:3]) == [0, 40 - ref.midi_shift(2880), 0] and long(r["miditurn"]["tempo"]) == 2880, told("miditurn"))
     for name, what in (("scene", "a scene"), ("trig", "a trig, in GRID RECORDING,")):
+        if locks:                                       # the page takes the lock: verify_lfo_phase_smooth_locks reads it
+            check(f"{what} held leaves it open, with LFO PHASE SMOOTH LOCKS, and the turn made meanwhile is no PHS of the Part's",
+                  long(r[name]["win"]) != 0 and r[name]["parts"] == bytes(FILE_B), told(name))
+            continue
         check(f"{what} held closes it, and the turn made meanwhile is no PHS: stock's lock, on stock's page",
               long(r[name]["win"]) == 0 and long(r[name]["page"]) == 1 and holds(name, {}), told(name))
     want = {0: 32, 1: 127, 2: 127, ref.LFOS: 0, ref.LFOS + 1: 40, ref.LFOS + 2: 100}
@@ -728,7 +735,8 @@ def main():
         table = bytes([77]) + bytes(FILE_B - 1)
         bad = b"LFPS" + struct.pack(">3I", 1, FILE_B, zlib.crc32(table) ^ 1) + table
         pointer = struct.unpack_from(">I", STOCK.read_bytes(), SETUP - IMAGE_BASE)[0]
-        page_checks(panel(image, card, stage(project, {"lfophs.work": bad}), sym, pointer), sym, bad)
+        page_checks(panel(image, card, stage(project, {"lfophs.work": bad}), sym, pointer), sym, bad,
+                    "LFO PHASE SMOOTH LOCKS" in registry.remix(a.remix).modules)
     else:
         GATE.skip("verify_lfo_phase_smooth: the page and the file", f"needs the stock OS for its LFO key ({STOCK.relative_to(ROOT)}, make os && make recon)")
 
