@@ -126,13 +126,17 @@ REMIX = Remix(
              "FILTER", "LO-FI"),       # FX2 chooser entries, in row order
     fallback="SEND",                   # or "NONE"
     # fx1=("FILTER", "EQUALIZER", "SPECTRUM"),   # FX1 chooser; omit to keep stock's 10 effects
+    # fx2=("SEND", "LO-FI", "FILTER"),           # FX2 row order; omit to follow `modules`
+    # name_tag=False,                            # effect names without the build number
 )
 ```
 
 Field reference:
 
-- `modules`: The FX2 menu in row order, plus any non-menu modules (ColdFire
-  mods, bridges, TEMPO SYNC), which can appear anywhere in the tuple. Use each
+- `modules`: The FX2 menu in row order (unless `fx2` sets it), plus any
+  non-menu modules (ColdFire mods, bridges, TEMPO SYNC), which can appear
+  anywhere in the tuple. The order also decides where the build places each
+  module's code. Use each
   module's `key` (run `make modules` to list them) or a stock effect name:
   `FILTER`, `EQUALIZER`, `DJ EQ`, `PHASER`, `FLANGER`, `CHORUS`, `SPATIALIZER`,
   `COMB FILTER`, `COMPRESSOR`, `LO-FI`, `DELAY`, `PLATE REV`, `SPRING REV`,
@@ -148,6 +152,15 @@ Field reference:
   Only buffer-free inserts (or compatible allocator readers) are allowed here.
   Adding FX1 rows costs no DSP words, but adds four potential instances per core
   to the cycle budget.
+- `fx2`: The FX2 menu in row order, when it differs from the order of
+  `modules`. List every FX2 row exactly once; a hidden module has no row. Only
+  the rows move: no code moves in memory. If omitted, the FX2 menu follows
+  `modules`. To put each effect on the same row in both menus, list the effects
+  FX1 also has first, in FX1's order.
+- `name_tag`: Whether effect names that ask for it carry the build number, as
+  in `Spectrum79`. The default is `True`. Set it to `False` for names as the
+  modules spell them. A build run with `NAMETAG=1` puts the number back on any
+  remix.
 - `family`: Controls which section of the remix index lists this remix (defaults
   to Reference). `evidence` is optional and not displayed.
 - Up to 7 FX2 rows fit in place; 8 to 32 rows automatically move to an extended
