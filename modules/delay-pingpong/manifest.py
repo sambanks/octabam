@@ -26,8 +26,11 @@ MODULE = Module(
     key="DELAY PINGPONG",
     kind=Kind.HYBRID,
     category=Category.TRACK, author="arkaneshiro", author_url="https://github.com/arkaneshiro",
-    evidence=(Evidence(Level.EMULATOR, who="arkaneshiro", ref="tools/verify/verify_delay_pingpong.py",
-                       note="not heard on a unit"),),
+    evidence=(Evidence(Level.EMULATOR, who="arkaneshiro", ref="tools/verify/verify_delay_pingpong.py"),
+              Evidence(Level.UNIT, unit="MKII", who="arkaneshiro", image="OCTABAM1", commit="32c13411", date="2026-12-01",
+                       note="(author's report): X 0 and 64 as stock OFF and ON, the 1-63 blend, the 65-127 slide, "
+                            "dry unchanged, X saved and reloaded, a stock project's X ON opening at 1, eight tracks "
+                            "on DELAY with the sequencer running"),),
     doc="Stock DELAY with X as a knob: 0 = no ping-pong, 64 = stock ping-pong, between = cross-feed, above = input slides to the right.",
     menu=MenuEntry(
         fx2_id=0x08,

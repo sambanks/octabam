@@ -104,7 +104,7 @@ def main():
         for key, ceil in CEILING.items():
             if key in extra:
                 check(f'cost {key}: +{extra[key]} instructions a frame over stock, ceiling +{ceil}', extra[key] <= ceil)
-    print(f'\n{FAILS} failure(s)' if FAILS else '\nOK: DELAY PINGPONG gates passed; hardware listening still required')
+    print(f'\n{FAILS} failure(s)' if FAILS else '\nOK: DELAY PINGPONG gates passed')
     return int(bool(FAILS))
 
 if __name__ == '__main__':
