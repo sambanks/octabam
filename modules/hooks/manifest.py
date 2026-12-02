@@ -107,7 +107,7 @@ import os
 import runpy
 from pathlib import Path
 
-from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Override, Poke, Evidence, Level, SymbolRef
+from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Override, Poke, Evidence, Level, SymbolRef, machine_signature_error
 
 H = bytes.fromhex
 _HERE = os.path.relpath(os.path.dirname(os.path.realpath(__file__)))
@@ -233,6 +233,9 @@ MC_LIMIT = 2
 # What each machine signs a FLEX track with: Part' + 0x3c + 30 * track, three bytes
 # (OCTA303 'T' 'B' 1; ANALOG BD 'A' 'B' 1; CX OSC 'C' 'X' 1, page.s SIG_OFF 0x8edbc = PART_OFF + 0x3c).
 MACHINE_SIGS = {"OCTA303": b"TB\x01", "CX OSC": b"CX\x01", "WAVE CF": b"WV\x01"}
+for _k, _sig in MACHINE_SIGS.items():
+    if machine_signature_error(_sig):
+        raise ValueError(f"HOOKS MACHINE_SIGS {_k!r}: {machine_signature_error(_sig)}")
 # Each machine's routine for each chained hook. A routine is entered as at its
 # hook's site; None: the machine has no such hook. `publish` (its PLAYBACK
 # record into PB_TABLE[its row], called from the head's tick) and `title` (its
@@ -454,6 +457,18 @@ def _handler(v):
     return f"0x{v:08x}" if isinstance(v, int) else v
 
 
+_MACHINES_MANIFEST = Path(__file__).resolve().parents[1] / "machines" / "manifest.py"
+
+
+def all_machine_sigs(modules):
+    """Every machine signature a selection signs a track with: HOOKS' machines in row order, then
+    MACHINES' clients (modules/machines CLIENTS). bridge.s exports them as mc_all_count / mc_all_sigs."""
+    sigs = [MACHINE_SIGS[k] for k in machines(modules)]
+    if "MACHINES" in modules:
+        sigs += [c[2] for c in runpy.run_path(str(_MACHINES_MANIFEST))["present"](modules)]
+    return sigs
+
+
 def hooks_inc(modules, remix=None):
     """remix.inc for bridge.s: which bridges are on and their tables."""
     on = bridged(modules)
@@ -478,6 +493,11 @@ def hooks_inc(modules, remix=None):
             # to the boot itself; the others' last is called like the rest
             out += [f"    jmp {last}" if b == "boot" else f"    jsr {last}"]
         out += [".endm"]
+    # every machine signature in the remix, HOOKS' machines and MACHINES' clients (VARISPEED's VARI gate)
+    sigs = all_machine_sigs(modules)
+    out += [f".set HK_ALL_N, {len(sigs)}", ".macro hk_all_sigs"]
+    out += [f"    .long 0x{int.from_bytes(sig + bytes(1), 'big'):08x}" for sig in sigs]
+    out += [".endm"]
     # the machine list's row box: the head's type routine answers every machine's row
     out += [".macro hk_mc_type"]
     if "machine_rows" in on:

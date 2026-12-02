@@ -1102,7 +1102,7 @@ def main():
              "void": ("PLATE REV", "SPRING REV"),  # VOID table+code need both regions (594+1063 words)
              # void-reson: VOID's two reverbs plus the donor scatter RESONATOR needs (priority 17)
              "void-reson": ("SPATIALIZER", "PHASER", "FLANGER", "CHORUS",
-                            "PLATE REV", "SPRING REV", "DJ EQ", "COMB FILTER"),
+                            "PLATE REV", "SPRING REV", "DJ EQ"),
              "lofi2": ("PLATE REV", "SPRING REV"),   # LOFI2's 1,372 words with its table; PLATE alone is 594
              "bbd": ("PLATE REV", "SPRING REV"),   # BBD's 1,112 words from PLATE's start, clear of the SPRING words DARK calls
              "distorx": ("SPATIALIZER", "CHORUS", "PLATE REV", "SPRING REV"),   # DISTORX on SPATIALIZER's id; its 1,586 words in one run; DARK REV stays

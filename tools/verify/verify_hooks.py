@@ -546,6 +546,12 @@ def machines(on=("OCTA303", "WAVE CF")):
     with tempfile.TemporaryDirectory(prefix="octabam-hooks-mc-") as td:
         segs, sym = _link_units(Path(td), keys, units)
     u = _uc(segs)
+    # mc_all_count / mc_all_sigs: every machine's signature, the three bytes then 0, then a 0 long (VARISPEED)
+    want = DECL["all_machine_sigs"](keys)
+    n = int.from_bytes(u.mem_read(sym["mc_all_count"], 4), "big")
+    got = [bytes(u.mem_read(sym["mc_all_sigs"] + 4 * i, 4)) for i in range(n + 1)]
+    check(n == len(want) and got == [w + bytes(1) for w in want] + [bytes(4)],
+          f"mc_all_sigs of {'+'.join(on)}: {n} = {[g[:2].decode() for g in got[:n]]}")
     u.mem_map(0x80000000, 0x100000)
     # CX OSC's machine change (ml_reset) reads stock's page descriptors: the user's image
     # under the linked code when it is here, else those commits are not run
