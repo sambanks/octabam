@@ -708,10 +708,10 @@ Entries from here to the end of the file were recorded in other documents first;
 - **Not established:** the mechanism (CX OSC chains its machine row with OCTA303 on DRAM, `HOOKS machine_rows`); whether
   CX OSC alone stalls (`Q2` had both); why the host's audio capture, the continuous clock and a changed program are
   all needed. Cost was not shown to be the cause.
-- **Status:** CX OSC is back in `octabam` after #1276 (mono renderer cost roughly halved under MOD/CAR morph and PWM;
-  PLACE=DRAM beside OCTA303). The 1 Nov recipe has not been re-run on a tip that carries that renderer. Close this
-  entry only after `dsp-watch` / the table above is clean on the shipping image; until then treat the combination
-  (host USB audio + continuous clock + program change before START) as unproven.
+- **Status:** CX OSC is back in `octabam`, `octabam-verbs` and `octabam-bus` after #1276 (mono renderer cost roughly
+  halved under MOD/CAR morph and PWM; PLACE=DRAM beside OCTA303). The 1 Nov recipe has not been re-run on a tip that
+  carries that renderer. Close this entry only after `dsp-watch` / the table above is clean on a shipping image; until
+  then treat the combination (host USB audio + continuous clock + program change before START) as unproven.
 
 ## Interface locked while the audio keeps playing; four or more OCTA-303 machines
 
