@@ -1,4 +1,4 @@
-# Octabam v0.6.1
+# Octabam v0.6.2
 
 ![BRAIN in the main menu, added by Octabam](img/brain/pane.png)
 
