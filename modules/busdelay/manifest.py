@@ -62,7 +62,7 @@ MODULE = Module(
         fx2_id=0x06,
         donor_desc=0x400d5726,        # SPRING REV
         abbr=b"BDLY",
-        fullname=b"BusDelay",
+        fullname=b"BUSDELAY",
         build_tag=False,              # the tag is added by the XBUS/DEV arms
     ),
     params=(
