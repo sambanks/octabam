@@ -48,7 +48,8 @@ CLIENTS = {
                   ('MIDI FOLLOW', 'bf_seq', ('start', 'resume'))),
     'midi': (('MIDI FOLLOW', 'bf_seq', ('note_accepted',)),),
     'edit': (('PLOCKS P2', 'plk_ed', ('held', 'copy_pre')),
-             (LOCKS_KEY, 'pg', ('held', 'scene_held', 'copy_pre', 'steps'))),
+             (LOCKS_KEY, 'pg', ('held', 'scene_held', 'copy_pre', 'steps')),
+             ('LFO PHASE SMOOTH', 'lp_ed', ('copy_pre',))),
 }
 ```
 
@@ -70,7 +71,7 @@ Missing callback implementations fail linking.
 | `edit.held_press` | First owner: `<prefix>_press_claim(d0=key 0x38..0x3d for knobs A..F, d1=1 press or 0 release)` returns zero to pass or nonzero to select `<prefix>_press_handle` with the original native entry frame. Stock's trig-held knob push `0x4005040c` toggles the page-1 lock of knob + page·6; unclaimed pushes replay its prologue and continue at `0x40050414` |
 | `edit.scene_held` | First owner: `<prefix>_scene_claim(d0=encoder, d1=delta)` returns zero to pass or nonzero to select `<prefix>_scene_handle` with the original native entry frame; SCENES P2 detours SCENE A's entry privately, so the two cannot share a remix until it registers here |
 | `edit.steps` | Notify all: d0 = op, d1-d5 its arguments; 0 TRIG_CLEAR (step, the UI's bank, pattern and track), 1 LOCKS_CLEAR (pattern, track, page, mask), 2 TRACK_CLEAR (pattern, track, flags), 3 TRIG_COPY (clip, pattern, track, page, mask), 4 TRIG_PASTE (clip, pattern, track, source record, destination step); before the stock routine goes on. PLOCKS P2 detours the same five sites privately, so the two cannot share a remix until it registers here |
-| `edit.copy_pre` | Notify all: d0 = destination, d1 = source, d2 = length; before exactly one native copy with its original arguments |
+| `edit.copy_pre` | Notify all: d0 = destination, d1 = source, d2 = length; before exactly one native copy with its original arguments. The sites are stock's pattern, track and Part copies to and from the clipboard and the undo buffer; a Part's paste and undo (`0x40029a7c`) call twice, for the Part and for its copy in CS1 |
 
 Notification symbols are `<prefix>_<event>` (for example `eu_seq_start` or
 `observer_note_accepted`). Family names describe contracts; there is no runtime

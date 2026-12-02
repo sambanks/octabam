@@ -8,12 +8,14 @@ PAGES only asks it whether its page is shown, and opens, closes and ticks it.
 PAGES enters a remix only with a client in it. A client's page can also take
 step and scene locks (*Locks* below).
 
-Two keys are declared: **SRC on a MIDI track** (MIDI NOTE), with CHORDS
-FACTORY as its client, and **SRC on an audio track**, with DRUMMER (KIT BALANCE,
+Four keys are declared: **SRC on a MIDI track** (MIDI NOTE), with CHORDS
+FACTORY as its client; **SRC on an audio track**, with DRUMMER (KIT BALANCE,
 on a DRUMMER track only; its page_open does nothing on another track, which
-is stock's answer to that press). The mechanism is the same for every page
-key (AMP, LFO, FX1, FX2 ...); each new key is declared when a client needs it
-and a gate has measured what stock does with it there.
+is stock's answer to that press); and **LFO on an audio track** and **LFO on
+a MIDI track**, both with LFO PHASE SMOOTH (PHS and SMT). The mechanism is
+the same for every page key (AMP, FX1, FX2 ...); each new key is declared
+when a client needs it and a gate has measured what stock does with it
+there.
 
 ## Clients
 
@@ -32,6 +34,9 @@ Registration is build-time: `remix.inc` carries the cycle per key as direct
 calls (`pg_cycle_<mode>_<key>`) and the ticks (`pg_ticks`), no table. Every
 registration is validated (unique keys and prefixes, declared page keys),
 present in the remix or not.
+A prefix registers on one key. A client whose page is the same in audio and
+in MIDI mode registers a second prefix for the second mode and exports its
+four symbols under both.
 
 ## Locks
 
