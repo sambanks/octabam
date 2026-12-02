@@ -75,6 +75,7 @@
         .set    P_SET,      0x4004a8a4      | (part): current pattern's Part, applied
         .set    PART_INIT,  0x40005638      | (part): the default Part (Part Clear's, 0x4004a9fe)
         .set    PUSHED,     0x4003171c      | (key) -> nonzero while held
+        .set    KLVLPUSH,   0x3e            | LEVEL's push switch
         .set    KFUNC,      0x2d
         .set    NOTIFY,     0x4005a2b8      | (str, ticks)
         .set    M_OPEN,     0x4006d94c      | (count, sel, &sel, labels, callbacks)
@@ -445,21 +446,38 @@ kits_mkisave:
 
 | 0x40061e00 (jsr CTL_DISP, control, delta): an encoder turn. With a KITS
 | list open, LEVEL (control 6) moves its cursor a row per detent
-| (Octakit's LEVEL scroll); else the stock dispatch.
+| (Octakit's LEVEL scroll), seven with FUNC held or LEVEL pushed (stock's
+| sample slot list turns 7 rows a detent with its encoder pushed,
+| 0x4003ab1c); else the stock dispatch.
 kits_level:
         moveq   #6,%d0
         cmpl    %sp@(4),%d0
-        bne.s   9f
+        bne.w   9f
         tstl    READY
-        beq.s   9f
+        beq.w   9f
         tstl    M_OBJ
-        beq.s   9f
+        beq.w   9f
         movel   M_CBS,%d0
         cmpil   #CBTAB,%d0
-        bne.s   9f
+        bne.w   9f
         movel   %d2,%sp@-
         movel   %sp@(12),%d2            | the delta, signed detents
         beq.s   8f
+        pea     KFUNC                   | FUNC held, or LEVEL pushed (the sample
+        jsr     PUSHED                  | slot list's push-and-turn): 7 rows a
+        addql   #4,%sp                  | detent
+        tstl    %d0
+        bne.s   4f
+        pea     KLVLPUSH
+        jsr     PUSHED
+        addql   #4,%sp
+        tstl    %d0
+        beq.s   5f
+4:      movel   %d2,%d0
+        lsll    #3,%d0
+        subl    %d2,%d0
+        movel   %d0,%d2
+5:      tstl    %d2
         bpl.s   2f
         negl    %d2
 1:      pea     M_STATE
@@ -2596,10 +2614,12 @@ save_yes:
 | save_all: SAVE ALL KITS. The stock Part Save on each of the current
 | bank's four slots, as stock's SAVE ALL: the Part Save's tail
 | (kits_st_partsaved) fills the Kit each slot holds; a slot with no Kit gets
-| the plain Part Save. Remembered: the next SAVE KIT opens on this row.
+| the plain Part Save. Then every edit pool entry into its Kit (beyond
+| stock: nothing unsaved is left to lose at the next project load).
+| Remembered: the next SAVE KIT opens on this row.
 save_all:
-        lea     %sp@(-4),%sp
-        movel   %d2,%sp@
+        lea     %sp@(-12),%sp
+        movem.l %d2-%d3/%a3,%sp@
         moveq   #1,%d0
         movel   %d0,SALAST
         moveq   #0,%d2
@@ -2610,13 +2630,45 @@ save_all:
         moveq   #4,%d0
         cmpl    %d2,%d0
         bne.s   1b
+        moveq   #0,%d2                  | the edit pool
+2:      lea     EDK,%a0
+        moveq   #0,%d3
+        moveb   %a0@(0,%d2:l),%d3
+        tstl    %d3
+        beq.s   3f
+        subql   #1,%d3                  | d3 = the entry's Kit
+        movel   %d3,%d0
+        moveq   #-1,%d1                 | saved from no slot
+        bsr.w   others_mark
+        movel   #REC,%d0
+        mulu.l  %d2,%d0
+        lea     EDREC,%a0
+        addal   %d0,%a0
+        moveal  %a0,%a3
+        movel   %d3,%d0
+        bsr.w   kit_at                  | a0 = the Kit's record
+        pea     REC-R_PAY               | the Part (and with MSCKIT its locks)
+        pea     %a3@(R_PAY)
+        pea     %a0@(R_PAY)
+        jsr     MEMCPY
+        lea     %sp@(12),%sp
+        movel   %d3,%d0
+        bsr.w   set_valid               | drops the entry
+        movel   %d3,%d0
+        bsr.w   others_refresh
+        moveq   #1,%d0
+        movel   %d0,KDIRTY
+3:      addql   #1,%d2
+        moveq   #NEDIT,%d0
+        cmpl    %d2,%d0
+        bne.s   2b
         bsr.w   cs1_save
         pea     0x30
         pea     T_ALLSAVED
         jsr     NOTIFY
         addql   #8,%sp
-        movel   %sp@,%d2
-        lea     %sp@(4),%sp
+        movem.l %sp@,%d2-%d3/%a3
+        lea     %sp@(12),%sp
         rts
 
 | the name editor's done (confirmed)

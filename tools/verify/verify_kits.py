@@ -71,6 +71,8 @@ level, so a project made by tools/hw/ot_fresh.py serves (sambanks/octabam#1125).
             YES (SAVE ALL KITS): each slot's Kit is its working Part, the
             edit included; SALAST set.
   saveallq  the same with FUNC+YES on row 0.
+  savepool  editfull, then SAVE ALL KITS: Kit 10's edit, in the pool,
+            is in the library's Kit 10 and the pool is empty.
   saveallre saveall, then FUNC+PART again: SAVE KIT opens on row 0, SAVE
             ALL KITS (stock's Part menu keeps SAVE ALL the same way).
   lfyes     PART, DOWN, FUNC+YES (dumped with YES held): stock's ARM ALL
@@ -131,6 +133,9 @@ level, so a project made by tools/hw/ot_fresh.py serves (sambanks/octabam#1125).
             a further FUNC tap (drawn by the load itself, as stock FUNC+CUE).
   lvl       LOAD KIT open, LEVEL +3 then -1: the cursor two rows below
             where it opened (lvl0: LOAD KIT open alone).
+  fpage     LOAD KIT open, FUNC+DOWN: a page (4 rows) down (stock's list).
+  flvl      LOAD KIT open, FUNC held, LEVEL +3: 21 rows down (7 a detent).
+  plvl      the same with LEVEL pushed (the sample slot list's push-and-turn).
   lvlstock  LEVEL +3 on the main screen: the current track's level +3 (stock).
   ptnmask   playing, PATTERN held, TRIG 2 tapped, then TRIG 3: a switch
             each, so the held-TRIG mask (0x460d1ab6) is 0 with PATTERN still
@@ -506,6 +511,14 @@ def main():
     edits = [(b3 + WORK + s_ * PARTSZ + EDIT_OFF, EDIT_VAL + s_) for s_ in (1, 2, 3)]
     s = Script(); s.tap("no"); s.tap("play", 2000); s.hold("ptn", 1); s.until(CUR_PTN, "01", "eq")
     add("editfull", s, [(pa(1), 0), (pb(1), 0)] + edits, fast=True)
+    # ... then SAVE ALL KITS: slot 2's edit, in the pool under Kit 10, goes into Kit 10
+    s = Script(); s.tap("no"); s.tap("play", 2000); s.hold("ptn", 1); s.until(CUR_PTN, "01", "eq")
+    s.hold("func", "part", gap=800)
+    for _ in range(40):
+        s.tap("up", 60)
+    s.tap("yes", 1500)
+    add("savepool", s, [(pa(1), 0), (pb(1), 0)] + edits, fast=True,
+        more_dumps=f";{sym['EDK']:#x},64=" + str(OUT / "savepool_edk.bin"))
     # ... then PTN+TRIG 4 (Kit 10, Part byte on slot 2): the edit slot 2 held
     # comes back with Kit 10, unsaved; Kit 10 in the library as it was.
     s = Script(); s.tap("no"); s.tap("play", 2000); s.hold("ptn", 1); s.until(CUR_PTN, "01", "eq")
@@ -613,6 +626,13 @@ def main():
     add("lvl0", s, more_dumps=menud + str(OUT / "lvl0_menu.bin"))
     s = Script(); s.tap("no"); s.tap("part", 800); s.send("enc 6 3", 300); s.send("enc 6 -1", 600)
     add("lvl", s, more_dumps=menud + str(OUT / "lvl_menu.bin"))
+    s = Script(); s.tap("no"); s.tap("part", 800); s.down("func", 100); s.tap("down", 300); s.up("func", 600)
+    add("fpage", s, more_dumps=menud + str(OUT / "fpage_menu.bin"))
+    s = Script(); s.tap("no"); s.tap("part", 800); s.down("func", 100); s.send("enc 6 3", 300); s.up("func", 600)
+    add("flvl", s, more_dumps=menud + str(OUT / "flvl_menu.bin"))
+    s = Script(); s.tap("no"); s.tap("part", 800); s.send("key 0x3e down", 100); s.send("enc 6 3", 300)
+    s.send("key 0x3e up", 600)
+    add("plvl", s, more_dumps=menud + str(OUT / "plvl_menu.bin"))
     s = Script(); s.tap("no"); s.send("enc 6 3", 600)
     add("lvlstock", s, more_dumps=f";0x80000c50,16={OUT / 'lvlstock_lev.bin'}")
     s = Script(); s.tap("no", 600)
@@ -1111,6 +1131,13 @@ def main():
         sal = struct.unpack(">I", (OUT / f"{tag}_salast.bin").read_bytes())[0]
         check(f"{tag}: SAVE ALL KITS: each slot's Kit ({[k + 1 for k in res]}) is its Part with its edit "
               f"({ok}); SALAST {sal}", all(ok) and sal == 1)
+    if exists("savepool"):
+        clean("savepool")
+        im = img("savepool"); k = kit(im, BANK * 4 + 1)
+        edk = (OUT / "savepool_edk.bin").read_bytes()
+        check(f"savepool: SAVE ALL KITS put the pooled edit into Kit 10 ({k[EDIT_OFF]:#x}, {EDIT_VAL + 1:#x} set); "
+              f"the pool is empty ({sum(1 for x in edk if x)} entries)",
+              k[EDIT_OFF] == EDIT_VAL + 1 and not any(edk))
     if exists("saveallre"):
         clean("saveallre")
         m = struct.unpack(">9I", (OUT / "saveallre_menu.bin").read_bytes())
@@ -1140,6 +1167,17 @@ def main():
         c0 = struct.unpack(">9I", (OUT / "lvl0_menu.bin").read_bytes())[6]
         c1 = struct.unpack(">9I", (OUT / "lvl_menu.bin").read_bytes())[6]
         check(f"lvl: LEVEL scrolls LOAD KIT: +3 then -1 moved the cursor {c0} -> {c1}", c1 == c0 + 2)
+    if exists("fpage") and exists("lvl0"):
+        clean("fpage")
+        c0 = struct.unpack(">9I", (OUT / "lvl0_menu.bin").read_bytes())[6]
+        c1 = struct.unpack(">9I", (OUT / "fpage_menu.bin").read_bytes())[6]
+        check(f"fpage: FUNC+DOWN pages LOAD KIT: {c0} -> {c1}", c1 == c0 + 4)
+    for tag, how in (("flvl", "FUNC held"), ("plvl", "LEVEL pushed")):
+        if exists(tag) and exists("lvl0"):
+            clean(tag)
+            c0 = struct.unpack(">9I", (OUT / "lvl0_menu.bin").read_bytes())[6]
+            c1 = struct.unpack(">9I", (OUT / f"{tag}_menu.bin").read_bytes())[6]
+            check(f"{tag}: LEVEL +3 with {how} moves LOAD KIT 7 rows a detent: {c0} -> {c1}", c1 == c0 + 21)
     if exists("lvlstock") and exists("lvlbase"):
         clean("lvlstock")
         a_, b_ = (OUT / "lvlbase_lev.bin").read_bytes(), (OUT / "lvlstock_lev.bin").read_bytes()

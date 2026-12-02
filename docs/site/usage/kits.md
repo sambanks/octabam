@@ -36,7 +36,9 @@ Kit.
   pattern.
 - **SAVE ALL KITS** saves each of the current bank's four Parts into the Kit
   it holds, with its name, and shows `ALL KITS SAVED`. A Part that holds no
-  Kit gets a plain Part save, as with stock SAVE ALL. Like stock's Part menu,
+  Kit gets a plain Part save, as with stock SAVE ALL. It also saves the
+  unsaved edits KITS set aside for Kits whose Part slot another Kit took.
+  Those are otherwise lost at the next project load. Like stock's Part menu,
   the list remembers this choice. The next FUNC+PART opens on `SAVE ALL KITS`,
   so FUNC+PART, YES saves a checkpoint. After a save to a single Kit, the list
   opens on the current Part's Kit again (or on the first empty Kit if none is
@@ -44,8 +46,9 @@ Kit.
 - Each list displays its title (`LOAD KIT` or `SAVE KIT`) when opened.
   FUNC+YES performs a quick save in SAVE KIT; in LOAD KIT it saves nothing and
   shows `LOAD KIT: NO SAVE`.
-- In either list, turning LEVEL moves the cursor one row per detent, while UP
-  and DOWN work as in stock OS.
+- In either list, turning LEVEL moves the cursor one row per detent, and
+  seven rows per detent with FUNC held or with LEVEL pushed. UP and DOWN move
+  one row, and FUNC+UP or FUNC+DOWN a page of four.
 - In either list, FUNC+REC copies the Kit under the cursor, FUNC+STOP pastes
   onto it, and FUNC+PLAY clears it. Repeating the paste or clear on the same
   Kit undoes the operation. Copying takes a snapshot of the Part including any

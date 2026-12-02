@@ -112,8 +112,10 @@ which is not what an MD or MnM Kit holds.
   pattern plays it.
 - **SAVE ALL KITS** (row 0; YES or FUNC+YES) runs the stock Part Save on
   each of the current bank's four slots, as stock's SAVE ALL: each slot's
-  Kit gets its working Part, a slot with no Kit a plain Part Save. The edit
-  pool is not saved. `ALL KITS SAVED`. As stock's Part edit menu keeps
+  Kit gets its working Part, a slot with no Kit a plain Part Save. Then
+  every edit pool entry goes into its Kit (the Part, with MIDI SCENES its
+  lock table), and other slots holding the Kit unedited get it, as a SAVE
+  KIT does. `ALL KITS SAVED`. As stock's Part edit menu keeps
   SAVE ALL, the next SAVE KIT opens on row 0 (`SALAST`) until a single Kit
   is saved from the list.
 - The stock list has no title, so the two lists look alike: each shows
@@ -122,8 +124,11 @@ which is not what an MD or MnM Kit holds.
   SAVE` and nothing else (until 1 Nov 2026 it fell through to stock's
   FUNC+YES, which arms every track and shows `ARM ALL`: a field report).
 - In either list, LEVEL moves the cursor a row per detent (Octakit's
-  LEVEL scroll; the encoder dispatch call `0x40061e00`), UP and DOWN as
-  stock.
+  LEVEL scroll; the encoder dispatch call `0x40061e00`), seven with FUNC
+  held or LEVEL pushed (key `0x3e`; stock's sample slot list turns 7 a
+  detent with its encoder pushed, `0x4003ab1c`). UP and DOWN as stock; the
+  stock list's FUNC sub-map pages them (FUNC+UP `0x4006d8e0`, FUNC+DOWN
+  `0x4006d8cc`, four rows).
 - In either list, FUNC+REC copies the Kit under the cursor, FUNC+STOP
   pastes onto it, FUNC+PLAY clears it; the same paste or clear again on
   the same Kit undoes it. A copy is a snapshot of the Part: for the
@@ -172,7 +177,7 @@ which is not what an MD or MnM Kit holds.
   (64 entries in RAM; with MIDI SCENES the lock table too), and the Kit
   is staged there. When the pooled Kit is staged again, the pool's Part
   becomes the slot's working Part, unsaved; the library Kit changes only
-  on SAVE KIT (Octakit's spill, `runtime/manager.S`). The pool is cleared
+  on SAVE KIT or SAVE ALL KITS (Octakit's spill, `runtime/manager.S`). The pool is cleared
   at a project load and dropped for a Kit that is written, cleared or
   loaded with LOAD KIT; it is not written to the card. Until 13 Oct 2026
   a bank whose slots all held edits played the resident Part instead
