@@ -74,7 +74,14 @@ REMIX = Remix(
     # The VERB rows hold the stock reverbs' ids with no chooser row: VERB PARTS turns a Part that names one into
     # VERBERATION in the matching mode, and an id that reached the engine some other way still runs its code.
     hidden=("VERB PLATE", "VERB ROOM", "VERB HALL"),
-    fx1=("SPECTRUM", "CHARACTER", "MODULATION") + RESIDENT + STOCK_FX1,   # the chooser order on FX1; the stations also run live on FX2 (SLOTS pin below)
+    # The choosers: stock's FX1 effects first, then the stations (they also run live on FX2: SLOTS pin below)
+    # and RESIDENT, whose RESONATOR is FX1 only and so is FX1's last row. FX2 lists FX1's other rows first, in
+    # FX1's order, so every effect has the same row on both; the FX2-only effects follow, stock ones first.
+    # `modules` keeps the placement order, so no code moves.
+    fx1=STOCK_FX1 + ("SPECTRUM", "CHARACTER", "MODULATION") + RESIDENT,
+    fx2=STOCK_FX1 + ("SPECTRUM", "CHARACTER", "MODULATION", "VIBRATO", "TRANSIENT",
+                     "DELAY", "VERBERATION", "SHATTER"),
+    name_tag=False,   # names as the manifests spell them; NAMETAG=1 puts the build number back
     # DLCOPY follows the five demand entries (x:$33da3 + 8 k, k = 0..4).
     window=(("DLCOPY", 0x33DCB), ("KEYBUS", 0x33E55), ("LOAD METER", 0x37DA3), ("LOAD METER:B", 0x37E50),
             ("SPECTRUM", 0x33820), ("CHARACTER", 0x37820), ("MODULATION", 0x3B820),
