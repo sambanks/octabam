@@ -18,7 +18,7 @@ blends, so MIX 0 is an exact passthrough and MIX 127 the wet outright.
 | 1 | 1 | DPTH ⌐ | 0–127, default 21 | 480 · k/128 samples either side of DLY, clamped inside the line (≤ DLY − 8, ≤ 1015 − DLY) | the sweep; in PHSR the LFO's reach into the LDR's law (0..1); `---` in COMB |
 | 1 | 2 | DLY | 0–127, default 18 | 8 + 992 · k/128 samples (0.2..23 ms), capped 1000 | the centre; MANL in FLNG; the pitch in COMB (a 33-word table, 1000..8 samples exponential = 44 Hz..5.5 kHz); STGS in PHSR (2/4/6/8 by quarters) |
 | 1 | 3 | FDBK | bipolar, default 64 | (k − 64)/64 | feedback from the swept tap into the line; the phaser's regen (clamped ±0.95); COMB's decay time (size) and polarity (sign) |
-| 1 | 4 | LOFI | 0–127, default 0 | hold 1 + 64·(k/128)² samples (1 at 0, 17 at 64, 64 at 127 = 690 Hz); bits 24 below 64, then 16 12 10 9 8 7 6 5 by eighths of the travel | at the LINE WRITE in JUNO/DIM/FLNG (the taps read through the stairs) and COMB (the ring recirculates it); on the wet in PHSR. One hold counter for both channels. 0 is bit-exact |
+| 1 | 4 | LOFI | 0–127, default 0 | hold 1 + 64·(k/128)² samples (1 at 0, 17 at 64, 64 at 127 = 690 Hz); bits 24 below 64, then 16 12 10 9 8 7 6 5 by eighths of the travel | at the LINE WRITE in JUNO/DIM/FLNG (the taps read through the stairs); on the wet in COMB (after the line write: in the ring a held stair overshoots through the Hermite read and the loop self-oscillated) and PHSR. One hold counter for both channels. 0 is bit-exact |
 | 1 | 5 | MIX | 0–127, default 0 | k/128, 127 = 1.0 | |
 | 2 | 6 | MODE | JUNO / DIM / FLNG / COMB / PHSR | | |
 | 2 | 7 | TONE | 0–127, default 80 | one-pole 0.25 + 0.75 · k/128, 127 = 1.0 (exact bypass); 0 = 2 kHz | the BBD proxy in AND out of every line (the Juno's ~10 kHz filters at 80); COMB's FIR brightness, drawn BRIT; `---` in PHSR |
@@ -26,7 +26,7 @@ blends, so MIX 0 is an exact passthrough and MIX 127 the wet outright.
 
 Each mode's ModeView re-defaults the knobs to its source's numbers (the
 Juno's I, the Dimension's mode 1, Dattorro's flanger, ChowPhaser's, Rings
-at a mid pitch). MIX 127 and TONE 127 are pinned to 1.0 so the
+at a mid pitch), and LOFI to 0 in every mode. MIX 127 and TONE 127 are pinned to 1.0 so the
 through-zero null and the flanger's blend are exact (the knob word alone
 is 127/128).
 
@@ -48,6 +48,11 @@ WDTH. `stamp-defaults` before play.
   Airwindows' 3-point read (weights 1−f, 1, f, × 0.5, minus 1/50 of the
   second difference) preceded by an "air" pre-emphasis (3 mul, 8 add a
   channel) that puts back the highs the averaging takes.
+- LOFI's mask floors toward minus infinity, so at LOFI 100 and above a
+  decaying tail settles on one quantum below zero instead of zero: a small
+  DC offset on the wet (about −39 dBFS at LOFI 127 in COMB). PHSR does the
+  same, and so do the line modes with FDBK near either end, where the line
+  recirculates it. A truncation toward zero would remove it.
 
 ## Modes
 
@@ -68,13 +73,33 @@ pan); PHSR came back 14 Sep. PHSR is the last MODE position so that
 dropping it would move no other mode's stored byte; Sam kept it 16 Sep 2026
 ("pretty good").
 
+## Stop kill
+
+STOP, STOP (stop and rewind) cuts MODULATION's tail as it cuts the stock
+reverbs'. The ColdFire's frame pass over the tracks' DSP records
+(`0x40004bd4`) tests each track's bit in the kill mask (`0x8000184b`: all
+eight from stop-and-rewind, one cleared when its track triggers again).
+`kill.s` detours that test at `0x40004d04`: for a track in the mask whose
+FX1 id (record +54) or FX2 id (+56) is MODULATION's, it sets MODE's knob
+field (+36 on FX1, +48 on FX2: `x:(r6+$c)` bits 16-23) to 127, a value MODE
+never has, then goes on to `0x40004d0c`. The record is rewritten every frame
+before the pass, so the mark holds exactly while the mask bit does.
+
+While MODE reads 127 the DSP is dry and clears both lines, 256 words a block
+(`$44` counts the 8 blocks of a clear; a new clear starts when one ends). A
+clear running when the mark lifts finishes, dry, before the loops run again,
+and the MODE change into and out of 127 clears the walk, so the next hit
+rings as it does from silence. BBD and VERBERATION detour `0x40004d0c`, the
+instruction after this span, so MODULATION shares a remix with either.
+
 ## Structure
 
 Three sample loops, one chosen per block (the pricer takes the worst): LINE
 (JUNO, DIM and FLNG share it — the three differ only in five per-block
 mix weights `bl bd ff kc kb`, and in which of the fixed taps (FLNG) and the
 highpass and lift (DIM) the sample runs), PHSR, COMB. LOFI's hold + mask is
-inline at its three sites per channel (L advances the shared counter and
+inline at its three sites per channel (in COMB after the line write, on the
+wet; L advances the shared counter and
 latches on its compare, R latches on the counter reading 0; the mask keeps
 bit 23 so the extension byte stays consistent and the store does not
 saturate), as is the MIX. LINE's swept delays come from `mo_knot` once per
