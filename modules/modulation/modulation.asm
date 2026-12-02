@@ -34,10 +34,11 @@
 ;   $42        the LOFI hold length; $45 its mask; $46 the TONE knob word
 ;   $43        1 once the run values started at their targets (0 at init and
 ;              on a MODE change; mo_rset)
+;   $44        the stop kill's clear: the blocks left of it (0 none; 8 a start)
 ;   $48..$60   the block's constant stream on r4/r1: LINE 25 words, PHSR 19,
 ;              COMB 17 (each loop's header lists the order); each ends in
 ;              MIX's run value and step, then the mode's other steps
-;   free       $07, $0c, $19, $1f, $44, $47, $61..$83
+;   free       $07, $0c, $19, $1f, $47, $61..$83
 ; init zeroes $11..$46 and, on FX1, the lines.
 ; ---------------------------------------------------------------------------
 
@@ -218,6 +219,40 @@ mo_msame:
         move    x:(r7+$0d),a            ; the FX2 flag from init
         tst     a
         bne     mo_dry
+; ---- the stop kill (kill.s) ------------------------------------------------
+; STOP, STOP sets MODE's knob field (slot 6, x:(r6+$c) bits 16-23) to 127,
+; which the panel never sends (MODE has five values), so the select word in
+; $40 reads $7f0000. While it holds the output is dry and the lines are
+; cleared, 256 words a block: $44 counts the blocks left of a clear (8 for the
+; 2,048 words), and a new clear starts when one ends. A clear running when the
+; mark lifts finishes, dry, before the loops run again. The walk is cleared by
+; the MODE change into and out of 127 (above).
+        move    x:(r7+$40),a
+        move    #>$7f0000,x0
+        cmp     x0,a
+        bne     mokrun
+        move    x:(r7+$44),a
+        tst     a
+        bne     mokrun
+        move    #>$8,a
+        move    a,x:(r7+$44)
+mokrun:
+        move    x:(r7+$44),a
+        tst     a
+        beq     mokdone
+        sub     #$1,a                    ; (6-bit immediate)
+        move    a,x:(r7+$44)
+        asl     #$8,a,a                 ; the block's 256 words (a2 = 0: 0..7)
+        move    x:(r7+$0e),x0           ; the lines' base
+        add     x0,a
+        move    a1,r5                   ; m5 is linear (proc's head)
+        clr     a
+        do      #256,>mokclr
+        move    a,y:(r5)+
+mokclr:
+        nop
+        bra     mo_dry
+mokdone:
 ; MIX RAMPS (26 Sep 2026): the loops mix at a run value stepped once per
 ; sample 1/1024 of the way to MIX (mo_rset), kept in each stream after its
 ; last word and in $22 between blocks, so the dry path waits for the run to
@@ -1078,9 +1113,14 @@ norep_md_01:
         move    x0,x:(r3)+              ; x2 <- x1
         move    a,x0                    ; the FIR's output (limited)
         move    x:(r1)+,y1              ; gain
+        move    (r5)+n5                 ; line L at the write phase (in mpy's gap)
         mpy     x0,y1,a
+; The ring is written clean: LOFI is on the wet in COMB, as in PHSR. A held
+; stair recirculated through the Hermite read overshoots, and the loop's gain
+; passed 1 (full-scale self-oscillation from LOFI 16, modulation_ref.py).
+        move    a,x1                    ; the sample written (limited)
+        move    x1,y:(r5)               ; write line L
 ; ---- mo_lofl, inline (23 Sep 2026; three sites each, FREE allows it) ----
-        move    a,y1
         move    n1,a
         move    x:(r1)+,x0              ; the hold length
         add     #$1,a                    ; (6-bit immediate)
@@ -1088,15 +1128,12 @@ norep_md_01:
         tge     x0,a
         move    a1,n1
         move    x:(r3),a
-        tge     y1,a
+        tge     x1,a
         move    a,x:(r3)+
         move    x:(r1)+,x0              ; the mask
         and     x0,a
-        move    (r5)+n5                 ; line L at the write phase (in and's gap)
-        move    a,x1                    ; wet L = the sample written
-        move    x1,y:(r5)               ; write line L
-        move    x1,x0                   ; the -12 dB output trim, after the line
-        move    x:(r1)+,y1              ; write so the ring is untouched: 0.251
+        move    a,x0                    ; wet L, held and masked
+        move    x:(r1)+,y1              ; the -12 dB output trim: 0.251
         mpy     x0,y1,a
         move    a,x:(r3)+               ; wet L, trimmed
 ; ===== channel R =====
@@ -1125,21 +1162,20 @@ norep_md_01:
         move    x0,x:(r3)+              ; x2 <- x1
         move    a,x0                    ; the FIR's output (limited)
         move    x:(r4+$4),y1            ; gain (L's run value)
+        move    (r5)+n5                 ; line R at the write phase (in mpy's gap)
         mpy     x0,y1,a
+        move    a,x1                    ; the sample written (limited), clean as L's
+        move    x1,y:(r5)               ; write line R
 ; ---- mo_lofr, inline (23 Sep 2026; three sites each, FREE allows it) ----
-        move    a,y1
         move    n1,a
         tst     a
         move    x:(r3),a
-        teq     y1,a
+        teq     x1,a
         move    a,x:(r3)+
         move    x:(r1)+,x0
         and     x0,a
-        move    (r5)+n5                 ; line R at the write phase (in and's gap)
-        move    a,x1                    ; wet R = the sample written
-        move    x1,y:(r5)               ; write line R
-        move    x1,x0                   ; the -12 dB output trim, after the line
-        move    x:(r1)+,y1              ; write so the ring is untouched: 0.251
+        move    a,x0                    ; wet R, held and masked
+        move    x:(r1)+,y1              ; the -12 dB output trim: 0.251
         mpy     x0,y1,a
         move    #$5,n3                  ; wet L is five back from the cursor
 ; ---- momixs, inline (23 Sep 2026; three sites each, FREE allows it) ----
@@ -1477,9 +1513,9 @@ mo_tab:
 ; latch is the walk word at r3 (advanced). The stream gives the hold length
 ; then the mask (L), the mask (R). The mask keeps bit 23, so a2 stays
 ; consistent through the and and the store does not saturate. Applied at the
-; LINE WRITE in the line modes and COMB (the line is clocked coarse and the
-; taps read through the stairs; COMB's ring recirculates it) and on the wet
-; in PHSR, which has no line. Uses x0 y1; x1 is kept.
+; LINE WRITE in the line modes (the line is clocked coarse and the taps read
+; through the stairs) and on the wet in PHSR, which has no line, and in COMB,
+; whose ring stays clean. Uses x0 y1 (COMB's: x0 x1); x1 is kept.
 ;
 ; MIX (momixs, inline at its three sites): the wet in a (R) and n3 words
 ; behind the walk cursor (L) against the dry still in the frame, written
