@@ -80,6 +80,7 @@
         .set    S_STARTF,40                     | a START this frame (wc_start): wcf_amp's start
         .set    S_RUN,44                        | the transport word as wc_amp last saw it
         .set    TRANSPORT,0x800065b8            | 1 = the sequencer is running
+        .set    KILLMASK,0x8000184b             | stock's kill mask: stop-and-rewind (0x400a10fc) sets all eight, a trig clears its own
         .set    S_ENG,48
         .set    ST_SHIFT,9
         .set    ST_SIZE,512
@@ -645,6 +646,14 @@ wc_amp:
         jsr     wcf_kill
         lea     4(%sp),%sp
 .Lamp_run:
+        moveq   #0,%d0                  | STOP STOP: stock's kill mask, the bit stock's kill pass tests for its own voices.
+        move.b  KILLMASK,%d0            | It ends a note the transport edge cannot (one played while stopped); a trig of
+        btst    %d2,%d0                 | the track clears the bit before its START reaches here
+        beq     .Lamp_live
+        pea     S_ENG(%a3)
+        jsr     wcf_kill
+        lea     4(%sp),%sp
+.Lamp_live:
         EMAC_ON
         move.l  S_STARTF(%a3),%d0       | wcf_amp(e, atk, hold, rel, start)
         move.l  %d0,-(%sp)
