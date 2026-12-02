@@ -1512,6 +1512,20 @@ def main():
         os.environ.pop("NAMETAG", None)
         if _saved_nametag is not None:
             os.environ["NAMETAG"] = _saved_nametag
+    # The remixer keeps one order, so a loaded fx2 is folded into it: the
+    # places that hold fx2's keys take them in fx2's sequence.
+    for _order, _fx2, _want in ((["CF1", "A", "B", "CF2", "C"], ("C", "A", "B"),
+                                 ["CF1", "C", "A", "CF2", "B"]),
+                                (["CF1", "A"], (), ["CF1", "A"])):
+        try:
+            _got = state.fold_fx2(list(_order), _fx2)
+        except Exception as e:
+            _got = f"{type(e).__name__}: {e}"
+        if _got == _want:
+            print(f"  [PASS] fold_fx2({_order}, {_fx2}) = {_want}")
+        else:
+            bad += 1
+            print(f"  [FAIL] fold_fx2({_order}, {_fx2}) = {_got!r}, wanted {_want}")
     # A detour writes pad_to (or six) bytes; `expect` must cover them all.
     for _kw, _n in (({}, 4), ({"pad_to": 10}, 8)):
         try:
