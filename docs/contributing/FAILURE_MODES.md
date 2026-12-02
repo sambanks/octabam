@@ -736,9 +736,9 @@ Entries from here to the end of the file were recorded in other documents first;
   DSP's frame count.
 - **Common to every image:** about 340 ms of silence and a ColdFire spike to
   440-500 µs (136 % of the 362.8 µs frame) at every applied switch.
-- **Fix so far:** STEM REC, MIDI SCALES and RND NAME are out of the released
-  remixes, and SCOPE is only in Octabam; the demand loader's copy loop, repeat
-  and pump were reworked.
+- **Fix so far:** STEM REC and MIDI SCALES are out of the released remixes;
+  SCOPE is in Octabam; RND NAME is back in Octabam (soak on that composition
+  still open). The demand loader's copy loop, repeat and pump were reworked.
 - **Open:** whether the load, the USB MIDI receive path or a hook drops the
   program change; why a change landing during play is needed.
 
