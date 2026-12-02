@@ -1181,8 +1181,8 @@ def main():
         check(f"mkiptn: FUNC+BANK opens PATTERN SETTINGS ({m['pset']:#x}), no list", m["pset"] and not m["obj"])
     if exists("mkilist"):
         clean("mkilist"); m = menu("mkilist")
-        check(f"mkilist: FUNC+MIDI, FUNC+BANK: SAVE KIT open ({m['count']} rows), PATTERN SETTINGS closed",
-              m["obj"] and m["cbs"] == cb and m["mown"] == 2 and m["count"] == 255 and not m["pset"])
+        check(f"mkilist: FUNC+MIDI, FUNC+BANK: SAVE KIT open (SAVE ALL KITS and the Kits, {m['count']} rows), PATTERN SETTINGS closed",
+              m["obj"] and m["cbs"] == cb and m["mown"] == 2 and m["count"] == 256 and not m["pset"])
     if exists("mkiclose"):
         clean("mkiclose"); m = menu("mkiclose")
         check("mkiclose: FUNC+BANK again closes SAVE KIT", not m["obj"] and not m["pset"])
