@@ -42,7 +42,7 @@ it.
 | field | meaning |
 |---|---|
 | prefix | the symbol prefix: the client's symbols are `<prefix>_mc_<name>` |
-| signature | two ASCII bytes and a version byte, written at Part + `0x3c` + 30 × track (NEIGHBOR's PLAYBACK column, unused by FLEX) |
+| signature | two capital letters, the first not `P`, then version 1, written at Part + `0x3c` + 30 × track (NEIGHBOR's PLAYBACK column, unused by FLEX). VARISPEED keeps off a FLEX track whose three bytes have this shape; BLACKPYRAMIDS_303 leaves `P` there |
 | name | the name on the list and in SRC SETUP |
 | base | the stock machine the track stays underneath: `FLEX` |
 | slot | the client plays its base's sample slot: RIGHT on its row in SRC SETUP opens the base's slot list |
@@ -60,8 +60,8 @@ given in `CLIENTS` order, from 5, to the clients present in the remix.
 With no client present, MACHINES pokes nothing and stock's five rows stand.
 
 `manifest.py` refuses an entry the tables cannot serve: a signature or a
-prefix another client has, a signature that is not two printable ASCII bytes
-and a version byte, a name over nine characters or holding a quote or a
+prefix another client has, a signature of any other shape (HOOKS refuses one
+in `MACHINE_SIGS` too; `schema.machine_signature_error`), a name over nine characters or holding a quote or a
 backslash, a base other than FLEX, or hooks without `page`.
 
 ## What MACHINES does

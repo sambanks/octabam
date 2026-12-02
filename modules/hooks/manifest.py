@@ -107,7 +107,7 @@ import os
 import runpy
 from pathlib import Path
 
-from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Override, Poke, Evidence, Level, SymbolRef
+from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Override, Poke, Evidence, Level, SymbolRef, machine_signature_error
 
 H = bytes.fromhex
 _HERE = os.path.relpath(os.path.dirname(os.path.realpath(__file__)))
@@ -233,6 +233,9 @@ MC_LIMIT = 2
 # What each machine signs a FLEX track with: Part' + 0x3c + 30 * track, three bytes
 # (OCTA303 'T' 'B' 1; ANALOG BD 'A' 'B' 1; CX OSC 'C' 'X' 1, page.s SIG_OFF 0x8edbc = PART_OFF + 0x3c).
 MACHINE_SIGS = {"OCTA303": b"TB\x01", "CX OSC": b"CX\x01", "WAVE CF": b"WV\x01"}
+for _k, _sig in MACHINE_SIGS.items():
+    if machine_signature_error(_sig):
+        raise ValueError(f"HOOKS MACHINE_SIGS {_k!r}: {machine_signature_error(_sig)}")
 # Each machine's routine for each chained hook. A routine is entered as at its
 # hook's site; None: the machine has no such hook. `publish` (its PLAYBACK
 # record into PB_TABLE[its row], called from the head's tick) and `title` (its

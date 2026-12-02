@@ -186,6 +186,15 @@ FREE_FX2_IDS_64 = tuple(i for i in range(0x04, 0x40) if i not in STOCK_FX2_IDS)
 STEPPED_ONLY = (6, 7, 8, 9, 10, 11)
 
 
+def machine_signature_error(sig):
+    """Why `sig` cannot sign a machine's FLEX track (Part' + 0x3c + 30 * track), or "" when it can.
+    Two capital letters, the first not 'P', then version 1: the shape VARISPEED's rp_bpt reads as a
+    machine's track. A track BLACKPYRAMIDS_303 left holds its mark 'P' (0x50) and parked knobs there."""
+    if len(sig) != 3 or not all(0x41 <= b <= 0x5A for b in sig[:2]) or sig[0] == 0x50 or sig[2] != 1:
+        return f"signature {sig!r} -- two capital letters, the first not 'P', then version 1 (VARISPEED's rp_bpt)"
+    return ""
+
+
 class YBase(Enum):
     """When a module's `$30000` literal is rewritten to the payload's own base.
 
