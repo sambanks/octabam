@@ -1,13 +1,13 @@
 | VOID: let stock cut the post-FX level of a muted track carrying VOID.
 | MUTE MODES clears D5's mute bits to let ordinary FX tails ring. VOID can
-| generate new noise while its KEY track plays, so restore only its host bit.
+| generate new noise while its input source is active, so restore its host bit.
 | The current per-track DSP records identify the playing FX, unlike the UI's
 | selected machine list. This is the same record layout mm_softmute uses.
 
+        .include "remix.inc"                   | VOID_ID
         .equ    MUTE_STATE, 0x80000008
         .equ    SOLO_FLAG,  0x80000037
         .equ    RECORDS,    0x80000110
-        .equ    VOID_ID,    0x13
 
         .text
         .balign 2

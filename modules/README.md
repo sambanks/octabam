@@ -48,7 +48,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**VERB ROOM**](verberation-room/README.md) | [Sam Banks](https://github.com/sambanks) | VERBERATION on SPRING REV's id, in ROOM mode, with no chooser row in octabam-verbs (Remix.hidden): VERB PARTS reads its defaults to move a Part saved with SPRING REV onto VERBERATION. |
 | [**VIBRATO**](vibrato/README.md) | [Bryan T](https://github.com/bryantysinger) | Pitch vibrato on FX1, or FX1 and FX2 (SLOTS) -- sine, triangle, square trill or random; depth in cents. |
 | [**VOCODER**](vocoder/README.md) | [Ignorato](https://github.com/Ignorato) | Ten-band vocoder after the Roland VP-330: the track's voice, a built-in carrier at NOTE or input B. FX2 of tracks 2, 4, 6 and 8 only. |
-| [**VOID**](void/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | Noise texture: blends the track with noise shaped by an LFO or another track's level, with drive, feedback and stereo width. |
+| [**VOID**](void/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | Noise texture: blends track or AB/CD input with noise shaped by an LFO or input level, with drive, feedback and stereo width. |
 
 ## Machines and the sequencer
 
