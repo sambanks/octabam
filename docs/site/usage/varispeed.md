@@ -20,9 +20,6 @@ VARI plays the same way.
 If the sample or project tempo is outside 30–300 BPM, the track plays as if
 TSTR were OFF.
 
-A VARI note held over a Part switch keeps its speed until the track's
-next trig.
-
 ## QUAN
 
 On a VARI track, the PTCH knob becomes QUAN, setting the ratio `p/q`: 1/2, 2/3,
@@ -32,9 +29,7 @@ pointing up, and 2/1 pointing right.
 
 ![The SRC page of a VARI track: PTCH is QUAN, here 3/2.](../../img/varispeed/quan.png)
 
-Entering VARI, QUAN starts at 1/1, unless the track had another QUAN when it
-last left VARI: then that one comes back. Each Part keeps its own, and a saved
-project keeps it. Switching away from VARI restores PTCH to its previous value.
+Switching away from VARI restores PTCH to its previous value.
 
 ## Notes
 
