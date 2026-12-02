@@ -1,5 +1,5 @@
 | STORE -- the stock sites where a project's side files are written, read,
-| copied and cleared, and where a Part is saved or cleared, owned once.
+| copied and cleared, and where a Part is saved, cleared or reloaded, owned once.
 |
 | Each wrapper below replays the instructions its detour displaced and calls
 | the clients' handlers (the tables in remix.inc, from manifest.store_inc)
@@ -19,6 +19,8 @@
 |                        stock's CS1 copy
 |   partsaved            d0 = the part (0..3), the current bank
 |   partclear            d0 = the part
+|   partreloaded         d0 = the part, after a reload (none without a
+|                        saved copy to reload)
 |
 | The wrappers keep one return slot each; none re-enters.
 
@@ -47,6 +49,7 @@
         .globl  store_bankw_mid, store_pstore, store_preload, store_fcopy
         .globl  store_d5_ef9a, store_d5_f02e, store_d5_f2a6, store_d5_f33a
         .globl  store_tocs1, store_fromcs1, store_partsaved, store_partclear
+        .globl  store_partreloaded
         .globl  store_path, store_fopen, store_fread, store_fwrite, store_fclose, store_crc32
 
 | fire: a0 = a table, d0-d2 = the arguments. Calls each handler with them.
@@ -297,6 +300,22 @@ store_partclear:
         lea     %sp@(-16),%sp           | displaced
         moveml  %d2-%d3/%a2-%a3,%sp@
         jmp     0x4004a9d8
+
+| 0x4004abc0: the stock Part Reload's tail, d4 = the part. d0 = 1 after a
+| reload; 0 for a Part with no saved copy, where nothing moved: no event.
+store_partreloaded:
+        tstl    %d0
+        beq.s   1f
+        SAVE
+        movel   %d4,%d0
+        moveq   #0,%d1
+        moveq   #0,%d2
+        lea     ev_partreloaded,%a0
+        bsr.w   fire
+        REST
+1:      moveml  %sp@,%d2-%d5/%a2-%a3    | displaced
+        lea     %sp@(32),%sp
+        rts
 
 
 | ============================================================= refusals ====
@@ -714,11 +733,12 @@ store_info_ef: .asciz "SEQ NOT LOADED"
 store_info_rbp: .asciz "RECORDER BUFFERS NOT LOADED"
 store_info_pg: .asciz "PAGES LOCKS NOT LOADED"
 store_info_pm: .asciz "PATTERN MUTES NOT LOADED"
+store_info_lp: .asciz "LFO PHASE SMOOTH NOT LOADED"
 store_info_bad: .asciz "UNREADABLE OR INCOMPATIBLE"
 store_info_next: .asciz "NO: KEEP FILE  YES: OPTIONS"
         .align  4
 | one per client id (store/manifest.py CLIENT_IDS); until 17 Nov 2026 id 10 (PAGES' locks) read past the table
-store_info_text: .long store_info_plk, store_info_kits, store_info_scn, store_info_rbp, store_info_mrp, store_info_fl, store_info_sc, store_info_ch, store_info_dr, store_info_ef, store_info_pg, store_info_pm
+store_info_text: .long store_info_plk, store_info_kits, store_info_scn, store_info_rbp, store_info_mrp, store_info_fl, store_info_sc, store_info_ch, store_info_dr, store_info_ef, store_info_pg, store_info_pm, store_info_lp
 store_info_lines: .long store_info_plk, store_info_bad, store_info_next
         .align  4
 CRCREADY: .long 0

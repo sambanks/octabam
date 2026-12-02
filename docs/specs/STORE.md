@@ -21,6 +21,7 @@ provenance are in the [STORE module](../../modules/store/README.md). Which of ST
 | fromcs1 | `0x40025808` (power-up bank from CS1) | d0 = bank; after stock's call |
 | partsaved | `0x4004a9c4` (Part Save tail) | d0 = part |
 | partclear | `0x4004a9d0` (Part Clear entry) | d0 = part |
+| partreloaded | `0x4004abc0` (Part Reload tail) | d0 = part; only after a reload (a Part with no saved copy reloads nothing) |
 | ctl (not an event) | `0x40061e00` (the encoder dispatch call) | opens the refusal prompt, scrolls it; else KITS' list scroll or stock's dispatch |
 
 A handler may clobber every register. Handlers of one event run in the order
@@ -36,7 +37,7 @@ link cannot find stops the build. A client declares `requires=("STORE",)`.
 A client's key may be a tuple of module keys, present when all of them are; a
 tuple nested in it is present when any one of its keys is. PAGES' locks
 (`pglocks.work`, client 10) take PAGES' `LOCKS_KEY`: PAGES, EVENTS, STORE and
-one of the clients in its `LOCKS` (DRUMMER's KIT BALANCE today), the condition
+one of the clients in its `LOCKS` (DRUMMER's KIT BALANCE, or LFO PHASE SMOOTH LOCKS for LFO PHASE SMOOTH's page), the condition
 PAGES links its locks unit on. The clients table writes such a key `A + B + C`,
 a nested tuple of one key as that key.
 
@@ -52,10 +53,11 @@ a nested tuple of one key as that key.
 | CHORDS FACTORY (`ch`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post |
 | DRUMMER (`dr`) | loadall_pre, loadall_post, loadmask_pre, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post |
 | SEQ (`ef`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post |
-| PAGES + EVENTS + STORE + DRUMMER (`pg`) | loadall_pre/post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post |
+| PAGES + EVENTS + STORE + (DRUMMER or LFO PHASE SMOOTH LOCKS) (`pg`) | loadall_pre/post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post |
 | VARISPEED (`vs`) | partsaved, partclear |
 | REMOTE (`rmt`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_post, preload_post |
 | PATTERN MUTE (`pm`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, tocs1, fromcs1 |
+| LFO PHASE SMOOTH (`lp`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, bankcopy, tocs1, fromcs1, partsaved, partclear, partreloaded |
 
 ## File calls
 
@@ -92,7 +94,7 @@ LEVEL scrolls the list; YES answers; NO closes it without an answer, leaving the
 entries listed and asking no more until the next load. No answer touches the
 card: the callbacks run in the UI task and the save in the engine task (a file
 copy called through the port's `--call` never returned). Client ids: 0 PLOCKS P2
-(argument = the bank), 1 KITS, 2 MIDI SCENES, 3 PERSISTENT BUFFERS, 4 MORPH, 5 FREE LOOP, 6 SCALES, 7 CHORDS FACTORY, 8 DRUMMER, 9 SEQ, 10 PAGES' locks, 11 PATTERN MUTE. PLOCKS P2 used
+(argument = the bank), 1 KITS, 2 MIDI SCENES, 3 PERSISTENT BUFFERS, 4 MORPH, 5 FREE LOOP, 6 SCALES, 7 CHORDS FACTORY, 8 DRUMMER, 9 SEQ, 10 PAGES' locks, 11 PATTERN MUTE, 12 LFO PHASE SMOOTH. PLOCKS P2 used
 to read a refused `p2lkNN.work` as empty and overwrite it at the next bank write.
 
 ## Native Part access

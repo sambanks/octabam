@@ -8,12 +8,14 @@ PAGES only asks it whether its page is shown, and opens, closes and ticks it.
 PAGES enters a remix only with a client in it. A client's page can also take
 step and scene locks (*Locks* below).
 
-Two keys are declared: **SRC on a MIDI track** (MIDI NOTE), with CHORDS
-FACTORY as its client, and **SRC on an audio track**, with DRUMMER (KIT BALANCE,
+Four keys are declared: **SRC on a MIDI track** (MIDI NOTE), with CHORDS
+FACTORY as its client; **SRC on an audio track**, with DRUMMER (KIT BALANCE,
 on a DRUMMER track only; its page_open does nothing on another track, which
-is stock's answer to that press). The mechanism is the same for every page
-key (AMP, LFO, FX1, FX2 ...); each new key is declared when a client needs it
-and a gate has measured what stock does with it there.
+is stock's answer to that press); and **LFO on an audio track** and **LFO on
+a MIDI track**, both with LFO PHASE SMOOTH (PHS and SMT). The mechanism is
+the same for every page key (AMP, FX1, FX2 ...); each new key is declared
+when a client needs it and a gate has measured what stock does with it
+there.
 
 ## Clients
 
@@ -32,11 +34,16 @@ Registration is build-time: `remix.inc` carries the cycle per key as direct
 calls (`pg_cycle_<mode>_<key>`) and the ticks (`pg_ticks`), no table. Every
 registration is validated (unique keys and prefixes, declared page keys),
 present in the remix or not.
+A prefix registers on one key. A client whose page is the same in audio and
+in MIDI mode registers a second prefix for the second mode and exports its
+four symbols under both.
 
 ## Locks
 
 A client can declare pages whose parameters take **step locks** and **scene
-locks**, as a stock page's do. Today: DRUMMER's KIT BALANCE (page 1).
+locks**, as a stock page's do. Today: DRUMMER's KIT BALANCE (page 1), and
+LFO PHASE SMOOTH's page on the audio tracks (page 2) in a remix with
+[LFO PHASE SMOOTH LOCKS](../lfo-phase-smooth-locks/README.md).
 
 On the panel, with the page in front:
 
@@ -91,6 +98,13 @@ trig)` when its step is decided, `pg_lk_value(page, track, slot, base)` for
 the value to play (`base` the Part's), `pg_lk_shown` / `pg_lk_where` for
 its drawing (`locks.c`). A client that must work without the locks calls
 them through thunks of its own (DRUMMER's `dr_pl_*`, `HAVE_PAGELOCKS`).
+`pg_lk_value` plays the scene locks of the Part the track plays; a track
+with no bank and Part of its own yet plays the engine's.
+
+A client whose locks are a module of their own names it in `LOCKS_WITH`:
+its page takes locks only with that module in the remix, and the client
+alone links no locks unit (LFO PHASE SMOOTH, which can then share a remix
+with PLOCKS P2 and SCENES P2).
 
 The locks unit (`locks.c` + `locks.s`, built by `generate.py` into
 `locks_unit.s`) enters a remix with PAGES, EVENTS, STORE and a client that

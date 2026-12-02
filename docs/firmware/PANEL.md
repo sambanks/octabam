@@ -95,7 +95,8 @@ dimmed.
 
 Run on a MKI by octalab; each entry point re-read here as a function
 prologue with the reference count shown. `0x4005829c(115, 64, 0, 0, 1,
-closed)` the window; `0x400125ac(surface, 0, 1)` its planes cleared as the
+closed)` the window (w, h, dx, dy: centred, then dx columns right and dy
+rows up; `dx` 25 and `dy` 4 put a 60 × 57 window on a page's six knobs); `0x400125ac(surface, 0, 1)` its planes cleared as the
 SETUP windows do; `0x400570b8(object, title, "")` the frame and title band
 (5 refs); `0x40011b94(surface, x, y0, y1, 1)` a solid vertical line;
 `0x40011a58(surface, x0, y, x1)` a dotted horizontal line, one pixel in

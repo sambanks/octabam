@@ -1,10 +1,10 @@
 """STORE -- the stock sites where a project's side files are written, read,
-copied and cleared, and where a Part is saved or cleared, owned once.
+copied and cleared, and where a Part is saved, cleared or reloaded, owned once.
 
 KITS (kits.work), PLOCKS P2 (p2lkNN.work), MIDI SCENES' storage and PERSISTENT BUFFERS (BUFFERS/RECn.wav) each need the same stock events: a load of
 every bank, a masked bank load, a new project, the bank writer, the project
 store and reload, the bank file copy, the bank to and from CS1, and the Part
-Save and Part Clear. The ledger allows one detour on a site, so STORE holds
+Save, Clear and Reload. The ledger allows one detour on a site, so STORE holds
 the detours and calls each client's handler at the event
 (modules/store/store.s). A client names its handlers in CLIENTS below; a
 client that is not in the remix is left out of the tables.
@@ -22,7 +22,7 @@ H = bytes.fromhex
 EVENTS = (
     "loadall_pre", "loadall_post", "loadmask_pre", "loadmask_post", "newproj",
     "bankw_pre", "bankw_post", "pstore_pre", "pstore_post", "preload_post",
-    "bankcopy", "tocs1", "fromcs1", "partsaved", "partclear",
+    "bankcopy", "tocs1", "fromcs1", "partsaved", "partclear", "partreloaded",
 )
 
 # (module key, symbol prefix, events handled). Table order is run order. A key may
@@ -73,6 +73,10 @@ CLIENTS = (
     # pmute.work and the current bank's copy in CS1 (modules/pattern-mute, sambanks/octabam#1143)
     ("PATTERN MUTE", "pm", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post", "pstore_pre",
                             "pstore_post", "preload_post", "tocs1", "fromcs1")),
+    # lfophs.work: every Part's PHS and SMT, and their saved copies (modules/lfo-phase-smooth)
+    ("LFO PHASE SMOOTH", "lp", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post",
+                              "pstore_pre", "pstore_post", "preload_post", "bankcopy", "tocs1", "fromcs1",
+                              "partsaved", "partclear", "partreloaded")),
 )
 
 
@@ -80,19 +84,20 @@ CLIENTS = (
 # clients that keep a side file (VARISPEED keeps none and has no entry).
 CLIENT_IDS = {"PLOCKS P2": 0, "KITS": 1, "MIDI SCENES": 2, "PERSISTENT BUFFERS": 3, "MORPH": 4,
               "FREE LOOP": 5, "SCALES": 6, "CHORDS FACTORY": 7, "DRUMMER": 8, "SEQ": 9, PAGES_LOCKS: 10,
-              "PATTERN MUTE": 11}
+              "PATTERN MUTE": 11, "LFO PHASE SMOOTH": 12}
 
 
 def store_inc(modules, remix):
     out = ["ev_ctl:", "        .long   kits_level" if "KITS" in modules else "        .long   0",
            "cp_cbs:", "        .long   name_fp" if "COPY PROJECT" in modules else "        .long   0",
-           "name_tab:", "        .long   nm_plk, nm_kits, nm_scn, nm_pbf, nm_mrp, nm_fl, nm_sc, nm_ch, nm_dr, nm_ef, nm_pg, nm_pm",
+           "name_tab:", "        .long   nm_plk, nm_kits, nm_scn, nm_pbf, nm_mrp, nm_fl, nm_sc, nm_ch, nm_dr, nm_ef, nm_pg, nm_pm, nm_lp",
            'nm_plk: .asciz "P2LK%02d.WORK"', 'nm_kits: .asciz "KITS.WORK"',
            'nm_scn: .asciz "SCENES.WORK"', 'nm_pbf: .asciz "BUFFERS/REC%d.WAV"',
            'nm_mrp: .asciz "MORPH.WORK"', 'nm_fl: .asciz "FREELOOP.WORK"',
            'nm_sc: .asciz "SCALES.WORK"', 'nm_ch: .asciz "CHORDS.WORK"',
            'nm_dr: .asciz "DRUMMER.WORK"', 'nm_ef: .asciz "EUCLID.WORK"', 'nm_pg: .asciz "PGLOCKS.WORK"',
            'nm_pm: .asciz "PMUTE.WORK"',
+           'nm_lp: .asciz "LFOPHS.WORK"',
            ".balign 2", "ans_tab:"]
     for key, _prefix, _events in sorted((c for c in CLIENTS if c[0] in CLIENT_IDS),
                                         key=lambda c: CLIENT_IDS[c[0]]):
@@ -156,6 +161,8 @@ MODULE = Module(
                "the Part Save's tail", pad_to=10),
         Detour(0x4004A9D0, H("4feffff048d70c0c"), "store", "store_partclear",
                "the Part Clear's entry", pad_to=8),
+        Detour(0x4004ABC0, H("4cd70c3c4fef00204e75"), "store", "store_partreloaded",
+               "the Part Reload's tail", pad_to=10),
         Detour(0x40061E00, H("4eb940031944"), "store", "store_ctl",
                "the encoder dispatch call: a refused file's prompt opens at an encoder turn, "
                "LEVEL scrolls it; else KITS' list scroll or stock's dispatch", kind="jsr"),

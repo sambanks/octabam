@@ -14,12 +14,12 @@
 pg_opener:
         moveq   #1,%d1
         cmp.l   8(%sp),%d1
-        bne.s   1f
+        bne.w   1f                      | word branches: four keys' cycles lie between
         movea.l 0x400bcd14,%a0
         tst.l   8(%a0)                  | a setup window open
-        bne.s   1f
+        bne.w   1f
         tst.l   0x46c7dd26              | FUNC held
-        bne.s   1f
+        bne.w   1f
         .if     pg_midi_src
         moveq   #pg_midi_src_code,%d1
         cmp.l   4(%sp),%d1
@@ -37,6 +37,24 @@ pg_opener:
         bne.s   3f
         pg_cycle_audio_src              | returns to 0x40055720
 3:
+        .endif
+        .if     pg_audio_lfo
+        moveq   #pg_audio_lfo_code,%d1
+        cmp.l   4(%sp),%d1
+        bne.s   4f
+        tst.l   0x80000012              | audio mode
+        bne.s   4f
+        pg_cycle_audio_lfo              | returns to 0x40055720
+4:
+        .endif
+        .if     pg_midi_lfo
+        moveq   #pg_midi_lfo_code,%d1
+        cmp.l   4(%sp),%d1
+        bne.s   5f
+        tst.l   0x80000012              | MIDI mode
+        beq.s   5f
+        pg_cycle_midi_lfo               | returns to 0x40055720
+5:
         .endif
 1:      move.l  4(%sp),%d0
         moveq   #3,%d1
