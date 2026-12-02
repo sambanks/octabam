@@ -54,6 +54,9 @@ prevents selecting both at once and shows a warning message.
   MIDI output so external controllers stay in sync.
 - [MIDI scenes](reference/manual/parts/midi-scenes.md): scene locks for the
   eight MIDI tracks.
+- [Apply scene](reference/manual/parts/apply-scene.md): SCENE + YES makes a scene, or the
+  crossfader's blend, the Part's own and removes those locks from the scenes (FUNC + CUE reloads
+  the Part); with trigs held in grid recording, step locks; A + B + a trig saves the blend as a scene.
 - [MIDI loopback](reference/manual/midi-usb/midi-loopback.md): route MIDI tracks
   to the Octatrack's audio tracks, external gear, or both without an external
   MIDI cable.
