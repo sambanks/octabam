@@ -28,12 +28,15 @@ VERB_PARTS = ("VERB PARTS",)
 # CF METER IDLE and WAVE LOAD (CF METER's FX2 id is MODULATION's),
 # DIRECT JUMP and PERSISTENT BUFFERS (DIRECT_JUMP_KYOTI and BUFFER
 # SAVER do their jobs), and the bus and diagnostic modules (TEMPO SYNC, TEMPO BUS, RIG HOSTS, BOOT TRACE).
-# STEM REC, SCOPE, MIDI SCALES and RND NAME are not here either: images with them left program changes
+# STEM REC, SCOPE and MIDI SCALES are not here either: images with them left program changes
 # unapplied in a loader soak (2 to 5 of 32 transitions; none in the images without them) on Sam's MKII, 1 Nov 2026.
+# RND NAME returns here with octabam (pools 128x128); re-soak on this composition is still open
+# (docs/contributing/FAILURE_MODES.md).
 # FX2 LOCK is not here: it makes the FX2 chooser's YES close without selecting, and this remix has no engine to lock to a track.
 # Added 7 Nov 2026 (each builds beside the rest; not yet soaked here): SCALES, as in octabam; CHORDS FACTORY with PAGES, the page
 # key it cycles; SCREEN, SLOW LFO, BAR LED and REC CS1 SKIP.
-COLDFIRE = ("SCALES", "OCTA303", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT", "SEQ",
+COLDFIRE = ("SCALES", "OCTA303", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
+            "RND NAME", "SEQ",
             "TRACK PATTERNS", "VARISPEED",
             "CHORDS FACTORY", "PAGES", "SCREEN", "SLOW LFO", "BAR LED", "REC CS1 SKIP",
             "MIDI LOOPBACK", "MIDI LOOPBACK SCENES")
