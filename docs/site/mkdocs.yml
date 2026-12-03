@@ -67,6 +67,7 @@ nav:
           - Scale Quantizer: reference/manual/sequencer/quantizer.md
           - SEQ: reference/manual/sequencer/seq.md
           - Slow LFO: reference/manual/sequencer/slow-lfo.md
+          - Stem Recording: reference/manual/sequencer/stems.md
           - Track Patterns: reference/manual/sequencer/trackpatterns.md
           - Varispeed: reference/manual/sequencer/varispeed.md
       - Parts, Kits and scenes:

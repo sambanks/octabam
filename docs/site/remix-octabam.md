@@ -62,6 +62,8 @@ prevents selecting both at once and shows a warning message.
 - [SCOPE](reference/manual/utilities/scope.md) (**[DOWN]** + **[TEMPO]**) and
   [TUNER](reference/manual/utilities/tuner.md) (**[UP]** + **[TEMPO]**):
   full-screen oscilloscope and note tuner.
+- [STEMS](reference/manual/sequencer/stems.md) (**[UP]** + **[REC]**): record
+  each track, MAIN, CUE and the inputs to the CF card as separate WAV files.
 - [OCTA-303](reference/manual/machines/octa303.md): a TB-303 synth machine.
 - [WAVE](reference/manual/machines/wavecf.md): a 4-voice wavetable synth machine
   with chords. A Part can hold up to two OCTA-303 or WAVE machines in total.
