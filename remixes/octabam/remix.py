@@ -1,4 +1,4 @@
-"""octabam -- the core ColdFire modules, SCOPE and TUNER, every other ColdFire module that fits, all 14 stock effects, and MODULATION, SPECTRUM, CHARACTER and SHATTER loaded on demand, with COMPRESSOR's side-chain (SIDECHAIN_COMPRESSOR) loaded the same way. TRANSIENT and DISTORX are not in this remix."""
+"""octabam -- the core ColdFire modules, SCOPE and TUNER, every other ColdFire module that fits (including RND NAME), all 14 stock effects, and MODULATION, SPECTRUM, CHARACTER and SHATTER loaded on demand, with COMPRESSOR's side-chain (SIDECHAIN_COMPRESSOR) loaded the same way. TRANSIENT and DISTORX are not in this remix."""
 from remix.schema import Pin, Evidence, Level, Remix
 
 CORE = ("BRAIN", "STORE", "KITS", "MIDI SCENES", "SCENES P2", "PLOCKS P2",
@@ -22,15 +22,19 @@ OURS = ("MODULATION", "SPECTRUM", "CHARACTER", "SHATTER")
 # CF METER IDLE and WAVE LOAD (CF METER's FX2 id is MODULATION's),
 # DIRECT JUMP and PERSISTENT BUFFERS (DIRECT_JUMP_KYOTI and BUFFER
 # SAVER do their jobs), and the bus and diagnostic modules (TEMPO SYNC, TEMPO BUS, RIG HOSTS, BOOT TRACE).
-# STEM REC, MIDI SCALES and RND NAME are omitted: images with them left program changes
+# MIDI SCALES is omitted: images with it left program changes
 # unapplied in a loader soak (2 to 5 of 32 transitions; none in the images without them) on Sam's MKII, 1 Nov 2026.
+# RND NAME returns here (pools grown to 128x128); re-soak on this composition is still open
+# (docs/contributing/FAILURE_MODES.md).
+# STEM REC was left out with MIDI SCALES and is back from 2 Dec 2026: its author reports it stable on his MKII after his ColdFire changes.
 # FX2 LOCK is not here: it makes the FX2 chooser's YES close without selecting, and this remix has no engine to lock to a track.
 # Added 7 Nov 2026 (each builds beside the rest; not yet soaked here): CHORDS FACTORY with PAGES, the page
 # key it cycles; SCREEN, SLOW LFO, BAR LED and REC CS1 SKIP.
-COLDFIRE = ("SCALES", "OCTA303", "WAVE CF", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT", "SEQ",
+COLDFIRE = ("SCALES", "OCTA303", "WAVE CF", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
+            "RND NAME", "SEQ",
             "TRACK PATTERNS", "VARISPEED",
             "CHORDS FACTORY", "PAGES", "SCREEN", "SLOW LFO", "BAR LED", "REC CS1 SKIP",
-            "MIDI LOOPBACK", "MIDI LOOPBACK SCENES")
+            "MIDI LOOPBACK", "MIDI LOOPBACK SCENES", "STEM REC")
 STOCK_FX1 = ("FILTER", "EQUALIZER", "DJ EQ", "PHASER", "FLANGER", "CHORUS", "SPATIALIZER",
              "COMB FILTER", "SIDECHAIN_COMPRESSOR", "LO-FI")
 

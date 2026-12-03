@@ -1,7 +1,7 @@
 # `rnd-name` — RND NAME
 
 Hold **FUNC** and press **CUE** in supported name editors to fill a random
-name from two 64-word pools (4096 joins).
+name from two 128-word pools (16384 joins).
 
 ## Behaviour
 
@@ -20,7 +20,7 @@ FUNC+REC / PLAY / STOP (PASTE / CLEAR / COPY NAME) stay.
 
 Date is from the DS1390 (same fields as sample timestamps). Fill length
 follows the editor’s `ED_MAX`. Entropy: LCG seeded from tempo, clock, and
-RTC h:m:s; pool index from bits 16..21 (low 6 collapsed under BPM×24).
+RTC h:m:s; pool index from bits 16..22 (low 7 collapsed under BPM×24).
 
 **Gating:** date vs words-only is decided only from the name-editor
 done-callback in `CB_SLOT` (`0x460e761a`), never the window title. The
