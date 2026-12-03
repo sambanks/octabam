@@ -40,7 +40,7 @@
   <path class="arr" d="M80 60 L80 170 L108 170"/>
   <rect class="fill" x="110" y="146" width="160" height="48" rx="2"/>
   <text class="t-inv" x="190" y="166" text-anchor="middle">X SLIDE</text>
-  <text class="t-sm-inv" x="190" y="183" text-anchor="middle">65-127: input to R</text>
+  <text class="t-sm-inv" x="190" y="183" text-anchor="middle">2–63: input to R</text>
   <line class="arr" x1="270" y1="170" x2="298" y2="170"/>
   <rect class="box" x="300" y="150" width="70" height="40" rx="2"/>
   <text class="t" x="335" y="174" text-anchor="middle">SEND</text>
@@ -63,9 +63,10 @@
   <rect class="box" x="680" y="258" width="120" height="44" rx="2"/>
   <text class="t" x="740" y="285" text-anchor="middle">BASE/WDTH</text>
   <line class="arr" x1="680" y1="280" x2="612" y2="280"/>
-  <rect class="fill" x="470" y="256" width="140" height="48" rx="2"/>
-  <text class="t-inv" x="540" y="276" text-anchor="middle">X CROSS</text>
-  <text class="t-sm-inv" x="540" y="293" text-anchor="middle">1-127: L/R swap</text>
+  <rect class="fill" x="470" y="250" width="140" height="62" rx="2"/>
+  <text class="t-inv" x="540" y="269" text-anchor="middle">X CROSS</text>
+  <text class="t-sm-inv" x="540" y="285" text-anchor="middle">1 to 63: swap</text>
+  <text class="t-sm-inv" x="540" y="300" text-anchor="middle">−1 to −64: blend</text>
   <line class="wire" x1="470" y1="280" x2="430" y2="280"/>
   <circle cx="430" cy="280" r="4" fill="#111"/>
   <text class="t-sm" x="418" y="300" text-anchor="end">wet</text>

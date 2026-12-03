@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 318" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 318" role="img">
   <title>Where a mono source's repeats land</title>
-  <rect width="740" height="318" fill="#fff"/>
+  <rect width="880" height="318" fill="#fff"/>
 
   <style>
     .t { font: 13px ui-monospace, Menlo, Consolas, monospace; fill:#111; }
@@ -12,47 +12,54 @@
   <g transform="translate(0 18)">
 
   <!-- one column per X value; each cell runs from hard left (x-42) to hard right (x+42); read down a column for the bounce -->
-  <text class="t" x="175" y="28" text-anchor="middle">X 0</text>
-  <text class="t-sm" x="175" y="44" text-anchor="middle">stock OFF</text>
+  <text class="t" x="175" y="28" text-anchor="middle">X −64</text>
   <text class="t-sm" x="133" y="64" text-anchor="middle">L</text><text class="t-sm" x="217" y="64" text-anchor="middle">R</text>
-  <text class="t" x="300" y="28" text-anchor="middle">X 32</text>
+  <text class="t" x="300" y="28" text-anchor="middle">X −32</text>
+  <text class="t-sm" x="300" y="44" text-anchor="middle">mono</text>
   <text class="t-sm" x="258" y="64" text-anchor="middle">L</text><text class="t-sm" x="342" y="64" text-anchor="middle">R</text>
-  <text class="t" x="425" y="28" text-anchor="middle">X 64</text>
-  <text class="t-sm" x="425" y="44" text-anchor="middle">stock ON</text>
+  <text class="t" x="425" y="28" text-anchor="middle">X 0</text>
+  <text class="t-sm" x="425" y="44" text-anchor="middle">stock OFF</text>
   <text class="t-sm" x="383" y="64" text-anchor="middle">L</text><text class="t-sm" x="467" y="64" text-anchor="middle">R</text>
-  <text class="t" x="550" y="28" text-anchor="middle">X 96</text>
+  <text class="t" x="550" y="28" text-anchor="middle">X 1</text>
+  <text class="t-sm" x="550" y="44" text-anchor="middle">stock ON</text>
   <text class="t-sm" x="508" y="64" text-anchor="middle">L</text><text class="t-sm" x="592" y="64" text-anchor="middle">R</text>
-  <text class="t" x="675" y="28" text-anchor="middle">X 127</text>
+  <text class="t" x="675" y="28" text-anchor="middle">X 32</text>
   <text class="t-sm" x="633" y="64" text-anchor="middle">L</text><text class="t-sm" x="717" y="64" text-anchor="middle">R</text>
+  <text class="t" x="800" y="28" text-anchor="middle">X 63</text>
+  <text class="t-sm" x="758" y="64" text-anchor="middle">L</text><text class="t-sm" x="842" y="64" text-anchor="middle">R</text>
 
   <text class="t" x="20" y="94">repeat 1</text>
   <line class="lane" x1="130" y1="90" x2="220" y2="90"/><circle cx="175" cy="90" r="7" fill="#111" opacity="1.0"/>
   <line class="lane" x1="255" y1="90" x2="345" y2="90"/><circle cx="300" cy="90" r="7" fill="#111" opacity="1.0"/>
   <line class="lane" x1="380" y1="90" x2="470" y2="90"/><circle cx="425" cy="90" r="7" fill="#111" opacity="1.0"/>
-  <line class="lane" x1="505" y1="90" x2="595" y2="90"/><circle cx="535" cy="90" r="7" fill="#111" opacity="1.0"/>
-  <line class="lane" x1="630" y1="90" x2="720" y2="90"/><circle cx="633" cy="90" r="7" fill="#111" opacity="1.0"/>
+  <line class="lane" x1="505" y1="90" x2="595" y2="90"/><circle cx="550" cy="90" r="7" fill="#111" opacity="1.0"/>
+  <line class="lane" x1="630" y1="90" x2="720" y2="90"/><circle cx="661" cy="90" r="7" fill="#111" opacity="1.0"/>
+  <line class="lane" x1="755" y1="90" x2="845" y2="90"/><circle cx="758" cy="90" r="7" fill="#111" opacity="1.0"/>
 
   <text class="t" x="20" y="144">repeat 2</text>
   <line class="lane" x1="130" y1="140" x2="220" y2="140"/><circle cx="175" cy="140" r="7" fill="#111" opacity="0.82"/>
   <line class="lane" x1="255" y1="140" x2="345" y2="140"/><circle cx="300" cy="140" r="7" fill="#111" opacity="0.82"/>
   <line class="lane" x1="380" y1="140" x2="470" y2="140"/><circle cx="425" cy="140" r="7" fill="#111" opacity="0.82"/>
-  <line class="lane" x1="505" y1="140" x2="595" y2="140"/><circle cx="565" cy="140" r="7" fill="#111" opacity="0.82"/>
-  <line class="lane" x1="630" y1="140" x2="720" y2="140"/><circle cx="717" cy="140" r="7" fill="#111" opacity="0.82"/>
+  <line class="lane" x1="505" y1="140" x2="595" y2="140"/><circle cx="550" cy="140" r="7" fill="#111" opacity="0.82"/>
+  <line class="lane" x1="630" y1="140" x2="720" y2="140"/><circle cx="689" cy="140" r="7" fill="#111" opacity="0.82"/>
+  <line class="lane" x1="755" y1="140" x2="845" y2="140"/><circle cx="842" cy="140" r="7" fill="#111" opacity="0.82"/>
 
   <text class="t" x="20" y="194">repeat 3</text>
   <line class="lane" x1="130" y1="190" x2="220" y2="190"/><circle cx="175" cy="190" r="7" fill="#111" opacity="0.66"/>
   <line class="lane" x1="255" y1="190" x2="345" y2="190"/><circle cx="300" cy="190" r="7" fill="#111" opacity="0.66"/>
   <line class="lane" x1="380" y1="190" x2="470" y2="190"/><circle cx="425" cy="190" r="7" fill="#111" opacity="0.66"/>
-  <line class="lane" x1="505" y1="190" x2="595" y2="190"/><circle cx="535" cy="190" r="7" fill="#111" opacity="0.66"/>
-  <line class="lane" x1="630" y1="190" x2="720" y2="190"/><circle cx="633" cy="190" r="7" fill="#111" opacity="0.66"/>
+  <line class="lane" x1="505" y1="190" x2="595" y2="190"/><circle cx="550" cy="190" r="7" fill="#111" opacity="0.66"/>
+  <line class="lane" x1="630" y1="190" x2="720" y2="190"/><circle cx="661" cy="190" r="7" fill="#111" opacity="0.66"/>
+  <line class="lane" x1="755" y1="190" x2="845" y2="190"/><circle cx="758" cy="190" r="7" fill="#111" opacity="0.66"/>
 
   <text class="t" x="20" y="244">repeat 4</text>
   <line class="lane" x1="130" y1="240" x2="220" y2="240"/><circle cx="175" cy="240" r="7" fill="#111" opacity="0.52"/>
   <line class="lane" x1="255" y1="240" x2="345" y2="240"/><circle cx="300" cy="240" r="7" fill="#111" opacity="0.52"/>
   <line class="lane" x1="380" y1="240" x2="470" y2="240"/><circle cx="425" cy="240" r="7" fill="#111" opacity="0.52"/>
-  <line class="lane" x1="505" y1="240" x2="595" y2="240"/><circle cx="565" cy="240" r="7" fill="#111" opacity="0.52"/>
-  <line class="lane" x1="630" y1="240" x2="720" y2="240"/><circle cx="717" cy="240" r="7" fill="#111" opacity="0.52"/>
+  <line class="lane" x1="505" y1="240" x2="595" y2="240"/><circle cx="550" cy="240" r="7" fill="#111" opacity="0.52"/>
+  <line class="lane" x1="630" y1="240" x2="720" y2="240"/><circle cx="689" cy="240" r="7" fill="#111" opacity="0.52"/>
+  <line class="lane" x1="755" y1="240" x2="845" y2="240"/><circle cx="842" cy="240" r="7" fill="#111" opacity="0.52"/>
 
-  <text class="t-sm" x="370" y="284" text-anchor="middle">a dot's place in its cell is the repeat's pan</text>
+  <text class="t-sm" x="440" y="284" text-anchor="middle">a dot's place in its cell is the repeat's pan</text>
   </g>
 </svg>

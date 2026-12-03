@@ -383,11 +383,11 @@ def capture_octa303(p,r):
 
 
 def capture_delay_pingpong(p,r):
-    # T2's FX2 is DELAY PINGPONG with X at 96 (prepare): a value stock's OFF/ON switch cannot show.
+    # T2's FX2 is DELAY PINGPONG with X at -32 (stored 96, prepare): a value stock's OFF/ON switch cannot show.
     press(p,'t2')
     press(p,'pg_fx2')
     p.chord('func','pg_fx2')
-    shot(p,'delay-pingpong','setup','FX2 SETUP with DELAY PINGPONG, X at 96: X, TAPE, DIR, SYNC, LOCK, PASS.',r)
+    shot(p,'delay-pingpong','setup','FX2 SETUP with DELAY PINGPONG, X at −32: X, TAPE, DIR, SYNC, LOCK, PASS.',r)
     close(p)
 
 
@@ -529,7 +529,7 @@ def prepare(remix,project,assignments):
         m=registry.modules()[key]
         values=list(otp.module_defaults(m))
         if key=='DELAY PINGPONG':
-            values[6]=96    # X in the slide range
+            values[6]=96    # X stored 96, shown -32: the blend at mono
         otp.set_fx(fixture,slot,track,key,page=values[:6],page2=values[6:],guard=False)
     if assignments and not any(fixture.glob('bank*.work')):
         raise SystemExit(f'{fixture}: set_fx had no banks to write')

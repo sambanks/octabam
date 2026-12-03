@@ -1,8 +1,10 @@
 // DELAY PINGPONG: run the COMPLETE stock delay routine (0x400031a0, eight tracks,
 // synchronous eDMA model) on the patched image and on the stock image, and compare.
-//   X=0, X=64                                 : audio, ring and 68-byte state bit-identical to stock
-//   X=1..63                                   : audio = cross blend of stock X=0 audio (wet only)
-//   X>64                                      : dry identical to stock ON; ring = stock fed the slid input
+// X is the stored byte (modules/delay-pingpong/x_curve.py): 0 OFF, 1 ON, 2..63 the slide, 64..127 the blend
+// (shown -64..-1) on x_curve.py's curve.
+//   stored 0, 1                               : audio, ring and 68-byte state bit-identical to stock OFF, ON
+//   stored 64..127                            : audio = cross blend of stock OFF audio (wet only), b from the curve
+//   stored 2..63                              : dry identical to stock ON; ring = stock fed the slid input
 // --cost: instructions per frame (the whole routine, eight tracks), patched against stock, for each X range.
 // --mixed: eight tracks at eight X values at once, each bit-identical to a run with every track at its X.
 // --robust: X = 128..255, bytes past the knob's range: each finishes, none reaches full scale or 1.5x the
@@ -88,7 +90,7 @@ static void frame(ot::Machine& m, unsigned f, unsigned x, const P& p, unsigned s
             for (unsigned i = 0; i < 32; ++i)
                 m.write32(0x80003190 + audioSlot * 1024 + 4 * i, uint32_t((*g_in)[f * 32 + i]));
         if (slide) {                               // host model of the slid input: the stock routine is fed in'
-            int64_t cs = int64_t(slide) * 34087042;
+            int64_t cs = int64_t(slide) * 34636833;    // t = stored - 1, floor(2^31 / 62)
             for (unsigned i = 0; i < 32; i += 2) {
                 auto a = 0x80003190 + audioSlot * 1024 + t * 128 + 4 * i;
                 int32_t L = int32_t(m.read32(a)), R = int32_t(m.read32(a + 4));
@@ -136,14 +138,14 @@ static bool exact(const char* name, const std::vector<uint8_t>& pimg, const std:
     std::printf("  [PASS] %s: audio, rings and state records bit-identical to stock over %u frames x 8 tracks\n", name, FRAMES);
     return true;
 }
-// X > 64, SEND into the delay, no dry: the patched routine on the raw input must agree with the STOCK routine
-// (X = 1) fed the slid input, rings included, within rounding.
+// Stored 2..63, SEND into the delay, no dry: the patched routine on the raw input must agree with the STOCK
+// routine (X = 1, ON) fed the slid input, rings included, within rounding.
 static bool slide(const char* name, const std::vector<uint8_t>& pimg, const std::vector<uint8_t>& raw, uint32_t base,
                   const std::vector<uint8_t>& simg, unsigned v, const P& p) {
     Rig pat(pimg, &raw, base), stk(simg, nullptr, 0);
     long worst = 0, wring = 0; uint64_t energy = 0;
     for (unsigned f = 0; f < FRAMES; ++f) {
-        frame(pat.m, f, v, p); frame(stk.m, f, 1, p, v - 64);
+        frame(pat.m, f, v, p); frame(stk.m, f, 1, p, v - 1);
         for (unsigned t = 0; t < 8; ++t)
             for (unsigned i = 0; i < 32; ++i) {
                 int32_t a = int32_t(audio(pat.m, f, t, i)), b = int32_t(audio(stk.m, f, t, i));
@@ -160,12 +162,21 @@ static bool slide(const char* name, const std::vector<uint8_t>& pimg, const std:
     return true;
 }
 static int32_t frac(int32_t a, int32_t b) { return int32_t((int64_t(a) * b) >> 31); }
+// The blend curve, as x_curve.py defines it: b for shown -k, k = 1..64, as the table's Q31 entry.
+static double cdb(double x) { return 20 * std::log10(x / (64 - x)); }
+static int32_t curve_q31(unsigned k) {
+    const double slope = 0.542, width = 3.30, end = -cdb(1);
+    const double d = (end - slope * 31) / std::tanh(31 / width);
+    const double u = k <= 32 ? 32.0 - k : -(k - 32.0) * 31 / 32;
+    const double bal = slope * u + d * std::tanh(u / width);
+    return int32_t(std::llround(std::pow(10, -bal / 20) / (1 + std::pow(10, -bal / 20)) * 2147483648.0));
+}
 static bool blend(const char* name, const std::vector<uint8_t>& pimg, const std::vector<uint8_t>& raw, uint32_t base,
                   const std::vector<uint8_t>& simg, unsigned v) {
     // SEND only, no feedback, no dry: the ring is the same for every X, the output is the wet buffer.
     const P p{0, 0, 127, 127};
     Rig pat(pimg, &raw, base), stk(simg, nullptr, 0);
-    int32_t cb = int32_t(v << 25), ca = int32_t(0x80000000u - uint32_t(cb));
+    int32_t cb = curve_q31(128 - v), ca = int32_t(0x80000000u - uint32_t(cb));
     long worst = 0, moved = 0;
     for (unsigned f = 0; f < FRAMES; ++f) {
         frame(pat.m, f, v, p); frame(stk.m, f, 0, p);
@@ -183,7 +194,8 @@ static bool blend(const char* name, const std::vector<uint8_t>& pimg, const std:
         std::fprintf(stderr, "%s: worst error %ld LSB, largest change from uncrossed %ld%s\n", name, worst, moved,
                      moved ? "" : " (wet output silent or uncrossed)"); return false;
     }
-    std::printf("  [PASS] %s: wet output is the cross blend of stock X=0 within %ld LSB (changes up to %ld from uncrossed)\n", name, worst, moved);
+    std::printf("  [PASS] %s: wet output is the cross blend of stock OFF, b %.4f, within %ld LSB (changes up to %ld from uncrossed)\n",
+                name, cb / 2147483648.0, worst, moved);
     return true;
 }
 static void wav16(const std::string& path, const std::vector<int16_t>& d) {
@@ -206,7 +218,7 @@ static int audition(const std::vector<uint8_t>& pimg, const std::vector<uint8_t>
             }
         }
         g_in = &in;
-        for (unsigned x : {0u, 32u, 64u, 96u, 127u}) {
+        for (unsigned x : {0u, 1u, 32u, 63u, 64u, 96u, 127u}) {
             Rig pat(pimg, &raw, base);
             std::vector<int16_t> out;
             const P p{80, 100, 100, 127};
@@ -242,13 +254,13 @@ static int cost(const std::vector<uint8_t>& pimg, const std::vector<uint8_t>& ra
     struct C { const char* key; const char* name; unsigned id, px, sx; } cs[] = {
         {"none", "no DELAY on any track", 0, 0, 0},
         {"x0", "X=0 (stock OFF)", 8, 0, 0},
-        {"blend", "X=1 blend", 8, 1, 0},
-        {"blend", "X=32 blend", 8, 32, 0},
-        {"blend", "X=63 blend", 8, 63, 0},
-        {"x64", "X=64 (stock ON)", 8, 64, 1},
-        {"slide", "X=65 slide", 8, 65, 1},
-        {"slide", "X=96 slide", 8, 96, 1},
-        {"slide", "X=127 slide", 8, 127, 1},
+        {"blend", "shown -1 blend", 8, 127, 0},
+        {"blend", "shown -32 blend", 8, 96, 0},
+        {"blend", "shown -64 blend", 8, 64, 0},
+        {"on", "X=1 (stock ON)", 8, 1, 1},
+        {"slide", "X=2 slide", 8, 2, 1},
+        {"slide", "X=32 slide", 8, 32, 1},
+        {"slide", "X=63 slide", 8, 63, 1},
     };
     for (auto& c : cs) {
         g_id = c.id;
@@ -264,7 +276,7 @@ static int cost(const std::vector<uint8_t>& pimg, const std::vector<uint8_t>& ra
 // Mixed X: eight tracks at eight X values at once; each track must equal, bit for bit, the same track in a
 // run where every track has that X (tracks are independent).
 static bool mixed(const std::vector<uint8_t>& pimg, const std::vector<uint8_t>& raw, uint32_t base, const P& p) {
-    static const unsigned xs[8] = {0, 1, 32, 63, 64, 65, 96, 127};
+    static const unsigned xs[8] = {0, 1, 2, 32, 63, 64, 96, 127};   // stored: OFF, ON, slide x3, blend x3
     Rig mix(pimg, &raw, base);
     std::vector<Rig*> one;
     for (unsigned t = 0; t < 8; ++t) one.push_back(new Rig(pimg, &raw, base));
@@ -350,8 +362,8 @@ int main(int argc, char** argv) {
     for (const P* p : {&mix, &wetonly, &fbhi}) {
         char n[64];
         std::snprintf(n, sizeof n, "X=0 vs stock OFF (fb %u)", p->fb);       ok &= exact(n, pimg, raw, base, simg, 0, 0, *p);
-        std::snprintf(n, sizeof n, "X=64 vs stock ON (fb %u)", p->fb);       ok &= exact(n, pimg, raw, base, simg, 64, 1, *p);
-        if (!p->send) { std::snprintf(n, sizeof n, "X=127 dry vs stock ON (fb %u)", p->fb); ok &= exact(n, pimg, raw, base, simg, 127, 1, *p); }
+        std::snprintf(n, sizeof n, "X=1 vs stock ON (fb %u)", p->fb);        ok &= exact(n, pimg, raw, base, simg, 1, 1, *p);
+        if (!p->send) { std::snprintf(n, sizeof n, "X=63 dry vs stock ON (fb %u)", p->fb); ok &= exact(n, pimg, raw, base, simg, 63, 1, *p); }
     }
     g_id = 0;
     for (unsigned v : {0u, 32u, 100u}) {
@@ -360,13 +372,15 @@ int main(int argc, char** argv) {
     }
     g_id = 8;
     const P nosend{64, 100, 100, 0}, slid{0, 0, 127, 127}, slidfb{90, 0, 127, 100};
-    for (unsigned v : {65u, 96u, 127u}) {
+    for (unsigned v : {2u, 32u, 63u}) {
         char n[48];
         std::snprintf(n, sizeof n, "X=%u dry (SEND 0) vs stock ON", v);  ok &= exact(n, pimg, raw, base, simg, v, 1, nosend);
         std::snprintf(n, sizeof n, "X=%u slide", v);                      ok &= slide(n, pimg, raw, base, simg, v, slid);
         std::snprintf(n, sizeof n, "X=%u slide with feedback", v);        ok &= slide(n, pimg, raw, base, simg, v, slidfb);
     }
-    for (unsigned v : {1u, 2u, 16u, 32u, 48u, 63u}) { char n[32]; std::snprintf(n, sizeof n, "X=%u blend", v); ok &= blend(n, pimg, raw, base, simg, v); }
+    for (unsigned v : {127u, 126u, 102u, 101u, 100u, 97u, 96u, 95u, 92u, 91u, 90u, 65u, 64u}) {
+        char n[40]; std::snprintf(n, sizeof n, "shown %d (stored %u) blend", int(v) - 128, v); ok &= blend(n, pimg, raw, base, simg, v);
+    }
     std::puts(ok ? "\nOK" : "\nFAILED");
     return ok ? 0 : 1;
 }

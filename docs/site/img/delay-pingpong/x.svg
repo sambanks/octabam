@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 280" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 280" role="img">
   <title>What X sets: the cross and the slide</title>
-  <rect width="820" height="280" fill="#fff"/>
+  <rect width="880" height="280" fill="#fff"/>
 
   <style>
     .t { font: 13px ui-monospace, Menlo, Consolas, monospace; fill:#111; }
@@ -19,34 +19,35 @@
   <line class="slide" x1="12" y1="142" x2="38" y2="142" style="stroke-width:2.5;stroke-dasharray:6 4"/>
   <text class="t-lg" x="44" y="146">X SLIDE</text>
 
-  <!-- the graph, moved right to make room for the legend -->
   <g transform="translate(100 0)">
-    <!-- grid: X = 32, 64, 96, 127; half and full -->
-    <line class="grid" x1="216" y1="50" x2="216" y2="210"/>
-    <line class="grid" x1="362" y1="50" x2="362" y2="210"/>
-    <line class="grid" x1="508" y1="50" x2="508" y2="210"/>
-    <line class="grid" x1="650" y1="50" x2="650" y2="210"/>
-    <line class="grid" x1="70" y1="130" x2="650" y2="130"/>
-    <line class="grid" x1="70" y1="50" x2="650" y2="50"/>
-    <path class="axis" d="M70 46 L70 210 L654 210"/>
+    <!-- grid: X = -64, -32, 0, 32, 63; half and full -->
+    <line class="grid" x1="70.0" y1="50" x2="70.0" y2="210"/>
+    <line class="grid" x1="231.3" y1="50" x2="231.3" y2="210"/>
+    <line class="grid" x1="392.5" y1="50" x2="392.5" y2="210"/>
+    <line class="grid" x1="553.8" y1="50" x2="553.8" y2="210"/>
+    <line class="grid" x1="710.0" y1="50" x2="710.0" y2="210"/>
+    <line class="grid" x1="70" y1="130" x2="710" y2="130"/>
+    <line class="grid" x1="70" y1="50" x2="710" y2="50"/>
+    <path class="axis" d="M70 46 L70 210 L714 210"/>
 
     <text class="t-sm" x="62" y="54" text-anchor="end">full</text>
     <text class="t-sm" x="62" y="134" text-anchor="end">half</text>
     <text class="t-sm" x="62" y="214" text-anchor="end">none</text>
-    <text class="t" x="70" y="230" text-anchor="middle">0</text>
-    <text class="t" x="216" y="230" text-anchor="middle">32</text>
-    <text class="t" x="362" y="230" text-anchor="middle">64</text>
-    <text class="t" x="508" y="230" text-anchor="middle">96</text>
-    <text class="t" x="650" y="230" text-anchor="middle">127</text>
-    <text class="t-b" x="360" y="258" text-anchor="middle">X</text>
+    <text class="t" x="70.0" y="230" text-anchor="middle">−64</text>
+    <text class="t" x="231.3" y="230" text-anchor="middle">−32</text>
+    <text class="t" x="392.5" y="230" text-anchor="middle">0</text>
+    <text class="t" x="553.8" y="230" text-anchor="middle">32</text>
+    <text class="t" x="710.0" y="230" text-anchor="middle">63</text>
+    <text class="t-b" x="390" y="258" text-anchor="middle">X</text>
 
-    <!-- cross: 0 -> full at 64, then held; slide: none to 64, then up to full at 127 -->
-    <path class="cross" d="M70 210 L362 50 L650 50"/>
-    <path class="slide" d="M70 210 L362 210 L650 50"/>
+    <!-- the cross: x_curve.blend below 0, none at 0, full from 1; the slide: none to 1, then up to full at 63 -->
+    <path class="cross" d="M70.0 52.5 L75.0 52.7 L80.1 52.8 L85.1 53.0 L90.2 53.2 L95.2 53.4 L100.2 53.6 L105.3 53.8 L110.3 54.0 L115.4 54.3 L120.4 54.5 L125.4 54.8 L130.5 55.1 L135.5 55.4 L140.6 55.7 L145.6 56.1 L150.6 56.4 L155.7 56.8 L160.7 57.2 L165.7 57.6 L170.8 58.1 L175.8 58.6 L180.9 59.2 L185.9 59.8 L190.9 60.5 L196.0 61.5 L201.0 62.8 L206.1 64.7 L211.1 68.0 L216.1 73.8 L221.2 84.6 L226.2 103.4 L231.3 130.0 L236.3 157.3 L241.3 176.3 L246.4 186.9 L251.4 192.5 L256.5 195.6 L261.5 197.5 L266.5 198.8 L271.6 199.7 L276.6 200.4 L281.7 201.0 L286.7 201.6 L291.7 202.1 L296.8 202.5 L301.8 203.0 L306.9 203.4 L311.9 203.8 L316.9 204.1 L322.0 204.5 L327.0 204.8 L332.0 205.1 L337.1 205.4 L342.1 205.7 L347.2 205.9 L352.2 206.2 L357.2 206.4 L362.3 206.6 L367.3 206.8 L372.4 207.0 L377.4 207.2 L382.4 207.3 L387.5 207.5 L392.5 210.0 L397.6 50.0 L402.6 50.0 L407.6 50.0 L412.7 50.0 L417.7 50.0 L422.8 50.0 L427.8 50.0 L432.8 50.0 L437.9 50.0 L442.9 50.0 L448.0 50.0 L453.0 50.0 L458.0 50.0 L463.1 50.0 L468.1 50.0 L473.1 50.0 L478.2 50.0 L483.2 50.0 L488.3 50.0 L493.3 50.0 L498.3 50.0 L503.4 50.0 L508.4 50.0 L513.5 50.0 L518.5 50.0 L523.5 50.0 L528.6 50.0 L533.6 50.0 L538.7 50.0 L543.7 50.0 L548.7 50.0 L553.8 50.0 L558.8 50.0 L563.9 50.0 L568.9 50.0 L573.9 50.0 L579.0 50.0 L584.0 50.0 L589.1 50.0 L594.1 50.0 L599.1 50.0 L604.2 50.0 L609.2 50.0 L614.3 50.0 L619.3 50.0 L624.3 50.0 L629.4 50.0 L634.4 50.0 L639.4 50.0 L644.5 50.0 L649.5 50.0 L654.6 50.0 L659.6 50.0 L664.6 50.0 L669.7 50.0 L674.7 50.0 L679.8 50.0 L684.8 50.0 L689.8 50.0 L694.9 50.0 L699.9 50.0 L705.0 50.0 L710.0 50.0"/>
+    <path class="slide" d="M70.0 210.0 L75.0 210.0 L80.1 210.0 L85.1 210.0 L90.2 210.0 L95.2 210.0 L100.2 210.0 L105.3 210.0 L110.3 210.0 L115.4 210.0 L120.4 210.0 L125.4 210.0 L130.5 210.0 L135.5 210.0 L140.6 210.0 L145.6 210.0 L150.6 210.0 L155.7 210.0 L160.7 210.0 L165.7 210.0 L170.8 210.0 L175.8 210.0 L180.9 210.0 L185.9 210.0 L190.9 210.0 L196.0 210.0 L201.0 210.0 L206.1 210.0 L211.1 210.0 L216.1 210.0 L221.2 210.0 L226.2 210.0 L231.3 210.0 L236.3 210.0 L241.3 210.0 L246.4 210.0 L251.4 210.0 L256.5 210.0 L261.5 210.0 L266.5 210.0 L271.6 210.0 L276.6 210.0 L281.7 210.0 L286.7 210.0 L291.7 210.0 L296.8 210.0 L301.8 210.0 L306.9 210.0 L311.9 210.0 L316.9 210.0 L322.0 210.0 L327.0 210.0 L332.0 210.0 L337.1 210.0 L342.1 210.0 L347.2 210.0 L352.2 210.0 L357.2 210.0 L362.3 210.0 L367.3 210.0 L372.4 210.0 L377.4 210.0 L382.4 210.0 L387.5 210.0 L392.5 210.0 L397.6 210.0 L402.6 207.4 L407.6 204.8 L412.7 202.3 L417.7 199.7 L422.8 197.1 L427.8 194.5 L432.8 191.9 L437.9 189.4 L442.9 186.8 L448.0 184.2 L453.0 181.6 L458.0 179.0 L463.1 176.5 L468.1 173.9 L473.1 171.3 L478.2 168.7 L483.2 166.1 L488.3 163.5 L493.3 161.0 L498.3 158.4 L503.4 155.8 L508.4 153.2 L513.5 150.6 L518.5 148.1 L523.5 145.5 L528.6 142.9 L533.6 140.3 L538.7 137.7 L543.7 135.2 L548.7 132.6 L553.8 130.0 L558.8 127.4 L563.9 124.8 L568.9 122.3 L573.9 119.7 L579.0 117.1 L584.0 114.5 L589.1 111.9 L594.1 109.4 L599.1 106.8 L604.2 104.2 L609.2 101.6 L614.3 99.0 L619.3 96.5 L624.3 93.9 L629.4 91.3 L634.4 88.7 L639.4 86.1 L644.5 83.5 L649.5 81.0 L654.6 78.4 L659.6 75.8 L664.6 73.2 L669.7 70.6 L674.7 68.1 L679.8 65.5 L684.8 62.9 L689.8 60.3 L694.9 57.7 L699.9 55.2 L705.0 52.6 L710.0 50.0"/>
 
-    <text class="t-sm" x="70" y="34" text-anchor="middle">stock OFF</text>
-    <text class="t-sm" x="216" y="34" text-anchor="middle">repeats mono</text>
-    <text class="t-sm" x="362" y="34" text-anchor="middle">stock ON</text>
-    <text class="t-sm" x="650" y="34" text-anchor="middle">input all in R</text>
+    <text class="t-sm" x="70.0" y="34" text-anchor="middle">nearly swapped</text>
+    <text class="t-sm" x="231.3" y="34" text-anchor="middle">repeats mono</text>
+    <text class="t-sm" x="388.5" y="34" text-anchor="end">stock OFF 0</text>
+    <text class="t-sm" x="401.6" y="34" text-anchor="start">1 stock ON</text>
+    <text class="t-sm" x="710.0" y="34" text-anchor="middle">input all in R</text>
   </g>
 </svg>
