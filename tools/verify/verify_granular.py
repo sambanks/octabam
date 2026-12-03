@@ -484,7 +484,7 @@ def check_render(uc: Uc, symbols: dict[str, int]) -> None:
 def main() -> None:
     global pool_samples
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("remix", nargs="?", default=registry.fixture("GRANULAR"))
+    parser.add_argument("remix", nargs="?", default=os.environ.get("REMIX") or registry.fixture("GRANULAR"))
     args = parser.parse_args()
     if "GRANULAR" not in registry.remix(args.remix).modules:
         fail(f"{args.remix} carries no GRANULAR")
