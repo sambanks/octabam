@@ -18,7 +18,8 @@ from remix.schema import (Gate, Category, BusRole, Detour, DspSection, Evidence,
                           Harness, Keep, Kind, Level, Linked, MenuEntry, Module, Param, YBase)
 
 _PLAIN = Formatter.PLAIN
-_STEP = Formatter.STEPPED
+_TIME_A = 0x4003c718                # stock DELAY TIME's formatter: draws the value + 1 (1-128)
+_SWITCH = dict(formatter_word=0x4003c14c, widget_word=0x400477d4, word_12a=0)   # stock DELAY's OFF/ON switch
 H = bytes.fromhex
 
 MODULE = Module(
@@ -49,19 +50,23 @@ MODULE = Module(
         build_tag=False,
     ),
     params=(
-        Param(b"TIME", 47, active=True, formatter=_PLAIN, doc="delay length in 256th notes; 64 = one beat"),
-        Param(b"FB", 0, active=True, formatter=_PLAIN, doc="feedback"),
-        Param(b"VOL", 127, active=True, formatter=_PLAIN, doc="delay output volume"),
-        Param(b"BASE", 0, active=True, formatter=_PLAIN, doc="high-pass on the feedback loop"),
-        Param(b"WDTH", 127, active=True, formatter=_PLAIN, doc="low-pass on the feedback loop, relative to BASE"),
-        Param(b"SEND", 0, active=True, formatter=_PLAIN, doc="input send into the delay"),
+        # Every slot but X keeps stock DELAY's own descriptor words. TIME's formatter draws 1-128 and the
+        # four switches keep stock's switch formatter and widget; both are declared so verify_menu checks
+        # them as written (a 128-value knob with a formatter, a 2-value select with stock's widget).
+        # X becomes a 0..127 knob, so it is PLAIN.
+        Param(b"TIME", 47, active=True, formatter_word=_TIME_A, widget_word=0, doc="delay length in 256th notes; 64 = one beat"),
+        Param(b"FB", 0, active=True, doc="feedback"),
+        Param(b"VOL", 127, active=True, doc="delay output volume"),
+        Param(b"BASE", 0, active=True, doc="high-pass on the feedback loop"),
+        Param(b"WDTH", 127, active=True, doc="low-pass on the feedback loop, relative to BASE"),
+        Param(b"SEND", 0, active=True, doc="input send into the delay"),
         Param(b"X", 0, 128, active=True, formatter=_PLAIN,
               doc="0 straight; 1..63 cross blend, 32 mono; 64 stock ping-pong; 65..127 input slides right"),
-        Param(b"TAPE", 1, 2, active=True, formatter=_STEP, labels=("OFF", "ON"), doc="pitch glide on TIME change"),
-        Param(b"DIR", 127, active=True, formatter=_PLAIN, doc="dry level"),
-        Param(b"SYNC", 1, 2, active=True, formatter=_STEP, labels=("OFF", "ON"), doc="tempo sync"),
-        Param(b"LOCK", 0, 2, active=True, formatter=_STEP, labels=("OFF", "ON"), doc="repeater"),
-        Param(b"PASS", 0, 2, active=True, formatter=_STEP, labels=("OFF", "ON"), doc="dry through in LOCK"),
+        Param(b"TAPE", 1, active=True, **_SWITCH, doc="pitch glide on TIME change"),
+        Param(b"DIR", 127, active=True, doc="dry level"),
+        Param(b"SYNC", 1, active=True, **_SWITCH, doc="tempo sync"),
+        Param(b"LOCK", 0, active=True, **_SWITCH, doc="repeater"),
+        Param(b"PASS", 0, active=True, **_SWITCH, doc="dry through in LOCK"),
     ),
     dsp=DspSection(
         asm="modules/delay-pingpong/passthrough.asm",

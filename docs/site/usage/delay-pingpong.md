@@ -27,7 +27,7 @@ Select a track and open FX2 SETUP with [FUNC] + [FX2]. Choose **DELAY** from the
 
 | Page | Knob | Range | Default | What it does |
 |---|---|---|---|---|
-| 1 | TIME | 0–127 | 47 | delay length; with SYNC on, in 256th notes (64 is one beat) |
+| 1 | TIME | 1–128 | 48 | delay length; with SYNC on, in 256th notes (64 is one beat) |
 | 1 | FB | 0–127 | 0 | feedback |
 | 1 | VOL | 0–127 | 127 | level of the repeats |
 | 1 | BASE | 0–127 | 0 | high-pass on the feedback loop |

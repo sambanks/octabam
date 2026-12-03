@@ -1129,7 +1129,7 @@
       "caption": "FX2 SETUP with DELAY PINGPONG, X at 96: X, TAPE, DIR, SYNC, LOCK, PASS.",
       "remix": "delay-pingpong",
       "source": "emulator panel UART",
-      "firmware_sha256": "717c5162f823207cd6b02c3538c1e3a4b052f0a6f82787921b2197bd093b58cf"
+      "firmware_sha256": "cb4148dc0ec6532b6fabdb60fef7a794d548079ad135ae7cbfe73b2bc59616e1"
     }
   }
 }
