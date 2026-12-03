@@ -1,12 +1,12 @@
-This module fills a name editor with a random name built from two 64-word
-pools (4,096 combinations) when you hold **`[FUNC]`** and press **`[CUE]`**.
+This module fills a name editor with a random name built from two 128-word
+pools (16,384 combinations) when you hold **`[FUNC]`** and press **`[CUE]`**.
 
 ## Access
 
 In any supported name editor, hold **`[FUNC]`** and press **`[CUE]`**. The
 stock **`[FUNC]` + `[RECORD]`**, **`[PLAY]`**, and **`[STOP]`** shortcuts
-(PASTE, CLEAR, COPY NAME) still work as usual. This module is not included in
-the standard remixes; build the `rnd-name` remix to use it.
+(PASTE, CLEAR, COPY NAME) still work as usual. It ships in the standard
+`octabam` remix.
 
 ## Operation
 
