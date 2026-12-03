@@ -11,6 +11,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`batch-bugfixes`](batch-bugfixes/README.md) | stock effects with BATCH_BUGFIXES: the MIDI Plays-Free trig, empty-pattern LED and Part-change carryover fixes. |
 | [`bbd`](bbd/README.md) | BBD beside the stock effects (all but SPRING REV and PLATE REV, whose words it takes). |
 | [`blackpyramids-303`](blackpyramids-303/README.md) | BLACKPYRAMIDS_303 (BLKPYRAMD, a TB-303 voice as a track machine) with the stock effects, SPRING REV given up. |
+| [`bp-varispeed`](bp-varispeed/README.md) | BLACKPYRAMIDS_303 beside VARISPEED: a VARI track through BLKPYRAMD and back keeps its VARI. |
 | [`browse-path-guard`](browse-path-guard/README.md) | stock effects with BROWSE PATH GUARD: the sample browser stops at its 260-byte path buffers. |
 | [`buffer-saver`](buffer-saver/README.md) | stock effects with SAVE PROJECT offering to save the recorder buffers' unsaved takes, each assigned to itself. |
 | [`bus`](bus/README.md) | The plain two-server image: BusVerb + BusDelay + send bus + tempo sync. |
@@ -123,6 +124,8 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`trackpatterns-core`](trackpatterns-core/README.md) | TRACK PATTERNS on the core modules (KITS, DIRECT_JUMP_KYOTI and the other core modules). |
 | [`transient`](transient/README.md) | TRANSIENT beside the stock effects (all but PLATE REV, whose words it takes). |
 | [`trig-mute`](trig-mute/README.md) | stock effects with TRIG MUTE: mute a single trig without deleting it. |
+| [`tuned-comb`](tuned-comb/README.md) | TUNED COMB on FX1 beside the stock effects (all but PLATE REV and SPRING REV). |
+| [`tuned-comb-fx2`](tuned-comb-fx2/README.md) | TUNED COMB live on FX1 and FX2 beside the stock effects (all but PLATE REV and SPRING REV). |
 | [`usb-io-main-ab`](usb-io-main-ab/README.md) | stock - SPATIALIZER + USB (MAIN out, AB in). |
 | [`usb-io-main-abcd`](usb-io-main-abcd/README.md) | stock - SPATIALIZER + USB (MAIN out, ABCD in). |
 | [`usb-io-main-cd`](usb-io-main-cd/README.md) | stock - SPATIALIZER + USB (MAIN out, CD in). |
@@ -155,7 +158,8 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`vibrato-fx2`](vibrato-fx2/README.md) | VIBRATO live on FX1 and FX2 beside the stock effects (all but PLATE REV). |
 | [`vocoder`](vocoder/README.md) | VOCODER beside the stock effects (all but PLATE REV, whose words it takes, and DJ EQ, so its table sits in X). |
 | [`vocoder-usb`](vocoder-usb/README.md) | The vocoder remix plus USB MIDI and USB audio out, TRACKS MAIN CUE (20 channels over USB: the tracks, MAIN, CUE). |
-| [`void`](void/README.md) | VOID replaces COMB FILTER; PLATE REV words host its DSP. |
+| [`void`](void/README.md) | octabam CORE + VOID beside stock FX; PLATE+SPRING harvested for VOID DSP. |
+| [`void-reson`](void-reson/README.md) | VOID + RESONATOR; PHASER and friends harvested for placement. |
 | [`wavecf`](wavecf/README.md) | the WAVE machine (a 4-voice wavetable voice on the ColdFire) with the stock effects. |
 | [`wavecf-octa303`](wavecf-octa303/README.md) | WAVE and OCTA303 in one image: HOOKS gives the track's machine list seven rows, OCTA-303 on row 5 and WAVE on row 6; a Part holds two machines of either kind. |
 | [`waveload`](waveload/README.md) | CF METER + WAVE LOAD on stock: T8's FX2 BURN = K 4-voice wave engines per frame interrupt, read over USB. |

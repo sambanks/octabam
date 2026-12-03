@@ -934,6 +934,21 @@ receives the stock `0x8c` frame command and B does not.
 **Fix and gate:** DLPUMP sends to core B on ping-0 frames only (`verify_dlload`). Whether the unit
 loses the same frames is open.
 
+<a name="trap-void-mute-publisher"></a>
+
+### A published mute marker can coexist with audible DSP noise
+
+On E3, a repeated USB capture found the T5 mute bit and the ColdFire publisher's
+`0x55aa` marker steady while T5 VOID emitted bursts under OTFX with KEY=T1.
+With FX1 set to NONE, T5's readback was zero. Single snapshots missed the
+bursts; the full port passed the same case. The marker in ColdFire RAM did not
+prove the DSP consumed it. Later publisher variants stalled or still leaked;
+EG also faulted with `VEC:0E` at `0x40ac31ea`, cause unconfirmed. For a generator
+that must stop on track mute, use the stock post-FX mixer cut and measure MAIN
+through open, muted and reopened phases. **Gates:** `verify_void_stockcut.py`
+checks the actual ColdFire detour; `verify_void_stockcut_playback.py` checks
+the OTFX fixture's MAIN. Hardware confirmation for the new cut is pending.
+
 <a name="trap-stock-x-scratch"></a>
 
 ### Payload B's frame routine writes `x:$3f7f..$3fbf` every frame, and the guard's base cells were there
@@ -1658,6 +1673,23 @@ mismatch`: `eor.l <mem>,Dn` (eor takes Dn as the source), `st <mem>` (Scc
 takes Dn) and `move.b #imm,<abs.l>`. Rule: count registers, then multiply by
 four, once, in a comment next to the frame.
 
+<a name="trap-dram-bss"></a>
+
+### A DRAM unit's `.bss` is not zeroed on the unit; the port boots zeroed RAM
+
+**A DRAM UNIT'S `.BSS` IS NOT ZEROED ON THE UNIT.** The platform loads a
+unit's image and leaves its `.bss` as the boot left it (the depack stage sits
+inside it, `tools/remix/platform_build.py`). The port and `dsp_host` boot
+zeroed RAM, so no port gate sees a flag that is only right when it starts at
+zero. BRAIN's first-snapshot flag in `.bss` halted the unit on every
+power-on ([FAILURE_MODES.md](FAILURE_MODES.md#a-halt-on-every-power-on-exception-vec04-addr400d7790)),
+and an open-window handle in `.bss` made a display hook close a window that
+did not exist. Rule: state read before the unit first writes it goes in
+`.data` (`__attribute__((section(".data")))` in C), or is zeroed by the
+unit itself. `tools/build/c_unit.py` refuses a C unit with `.bss` or
+common symbols; `verify_brain` and `modules/chords/verify.py` check their
+symbols' sections.
+
 <a name="trap-unused-bytes"></a>
 
 ### An unused-looking project byte can be rewritten on save
@@ -2030,3 +2062,23 @@ implicit ones: initialize those globals with `= {0}` or `= 0` so the
 compiler places their zeros in serialized `.data`. The linked GRANULAR
 gate checks the zeroed payload ranges before running, and
 `verify_dram_boot` checks their owners, extents and boot delivery.
+
+<a id="trap-timer-callback"></a>
+
+### Cancelling a stock soft timer from its own callback drops every other pending timer
+
+**STOCK'S `UNTIMER` (`0x40031abc`) CALLED FROM INSIDE A TIMER CALLBACK SETS THE
+TIMER LIST'S HEAD TO ZERO.** MORPH's long-press timer cancelled itself from its
+callback whenever a track key was released before the long press. In AED the
+track marker moved to the new track while the title and sample stayed on the
+old one, and the panel stopped redrawing while encoders still changed
+parameters; leaving AED and opening it again cleared it. It happened on about
+half of the track changes. The tick dispatcher (`0x4003197a`) calls the
+head timer's callback, then reads that node's next pointer (`+12`) and stores
+it as the head (`0x460d1e08`). `UNTIMER` of the head node clears that pointer
+(`clrl %a1@(12)`), so the dispatcher stores 0: every other timer in the list is
+never fired or re-armed. Fix: inside a callback, clear only the slot's callback
+field (`0x460d5a28 + 16*slot + 8`); the dispatcher then unlinks the slot and does
+not re-arm it. Call `UNTIMER` from key handlers and other non-callback code only.
+**Gate:** `tools/morph/test_morph.py` (`no_untimer_in_callback`).
+

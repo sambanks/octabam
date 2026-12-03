@@ -22,21 +22,9 @@
  * built-in kit; the machine row, its pages, the KIT window and drummer.work
  * come in 4b-4d. State lives in hooks.s (explicitly zeroed DRAM, no .bss). */
 #include "drummer.h"
-
-#ifdef DR_HOST
-volatile uint8_t *dr_host_addr(uint32_t address);
-#define ADDR(a) dr_host_addr((uint32_t)(a))
-#else
-#define ADDR(a) ((volatile uint8_t *)(uintptr_t)(a))
-#endif
-#define U8(a)  (*(volatile uint8_t *)ADDR(a))
-#define U16(a) (*(volatile uint16_t *)ADDR(a))
-#define U32(a) (*(volatile uint32_t *)ADDR(a))
+#include "ot_stock.h"
 
 enum {
-    STEPCTR  = 0x800064d0u,  /* audio step counters, a byte per track */
-    SEQ_TRANSPORT = 0x800065b8u, /* 0 stopped, 1 playing (TRACK PATTERNS, EUCLID) */
-    TEMPO24  = 0x80001814u,  /* long: BPM x 24 (RECORDER.md) */
     RESTART  = 0x8000668du,  /* bit t: the track's first step since the transport start */
     KIND     = 0x46c7a810u,  /* + 4t: 29 a sample trig, 1 a trigless one (the builder's) */
     MTIME    = 0x46c7a830u,  /* + 4t: micro-timing, unit 110250 * scale */
@@ -52,7 +40,7 @@ enum {
 };
 #define LIVE_START 0x20u        /* start flags: 0xe0 a live start (0x40005030), 0xc0 the sequencer's (port) */
 #define TRACKS 8
-__attribute__((section(".data"))) uint8_t dr_live_strt[TRACKS];   /* a live start's STRT lock holds the lane */
+DATA uint8_t dr_live_strt[TRACKS];   /* a live start's STRT lock holds the lane */
 #define RING 4
 #define VOL_SLOT 15
 #define SCALE_UNIT 2646000u     /* LENGTH / scale, count 1 */
@@ -87,7 +75,6 @@ extern uint32_t dr_stats[8];             /* builds, hits, injected, forced, star
 /* ---- the machine: signature, pages, validator (machine.s calls these) ---- */
 
 enum {
-    BANK_PTR = 0x46c82456u, PART_IDX = 0x100b14cfu, PART_OFF = 0x8ed80u, PART_STRIDE = 0x18b2u,
     SIG = 60u,                    /* NEIGHBOR's PLAYBACK column: Part + 0x2a + 18 + 30t */
     MIX_AT = 0x2au,               /* KIT BALANCE: STATIC's PLAYBACK column, Part + 0x2a + 30t (unused on FLEX) */
     MIX_MARK = 63u,               /* NEIGHBOR's 4th byte, after "DR",1: MIX_MAGIC once KIT BALANCE is seeded */
@@ -97,7 +84,6 @@ enum {
     FILLS_MAGIC = 'F',
     DESC_SRC = 0x400d3176u,       /* the FLEX PLAYBACK descriptor's block (ANALOG BD's donor) */
     DESC_SIZE = 0x1cau,
-    PB_TABLE = 0x400d5f38u, CUR_TRACK = 0x100b14ccu, FLEX_DEFAULTS = 0x400d320cu,
 };
 extern uint8_t  dr_desc[DESC_SIZE];
 extern uint32_t dr_desc_ok;
@@ -111,7 +97,7 @@ static unsigned bank_ok(void)
 
 static const volatile uint8_t *part_base(void)
 {
-    return (const volatile uint8_t *)ADDR(U32(BANK_PTR) + PART_OFF + (U8(PART_IDX) & 3u) * PART_STRIDE);
+    return (const volatile uint8_t *)ADDR(U32(BANK_PTR) + PART_OFF + (U8(UI_PART) & 3u) * PART_STRIDE);
 }
 
 static unsigned signed_track(const volatile uint8_t *part, unsigned t)
@@ -247,7 +233,7 @@ void dr_mc_tick(void)
 
 /* KIT BALANCE sits in STATIC's PLAYBACK bytes: the stock validator sees
  * stock's FLEX defaults there meanwhile, then they are put back. */
-__attribute__((section(".data"))) uint8_t dr_mixs[TRACKS][7];
+DATA uint8_t dr_mixs[TRACKS][7];
 void dr_mc_keep(uint8_t *part, unsigned t, int restore)
 {
     const volatile uint8_t *stock = (const volatile uint8_t *)ADDR(FLEX_DEFAULTS);
@@ -294,18 +280,18 @@ enum { NXB_NONE, NXB_BEAT, NXB_2BEAT, NXB_BAR, NXB_STUT, NXB_MAX = NXB_STUT };
 enum { NX_AT = 0x1e6u,             /* B-F: THRU's SETUP column, Part + 0x1da + 12 + 30t (no THRU setup knob; FILLS is NEIGHBOR's, + 18) */
        NX_MARK = 65u, NX_MAGIC = 'N',   /* NEIGHBOR's PLAYBACK 6th byte, after 'F' */
        BRK_CUTS = 76u, BRK_STUTTER = 112u };
-__attribute__((section(".data"))) uint8_t  dr_nx_when[TRACKS];   /* A, armed (RAM) */
-__attribute__((section(".data"))) uint32_t dr_nx_at[TRACKS];     /* dr_pos of the step it fires on */
-__attribute__((section(".data"))) uint8_t  dr_stopped[TRACKS];   /* 0 playing, else B's value that stopped it */
-__attribute__((section(".data"))) uint8_t  dr_nx_flash[TRACKS];  /* UI ticks the page shows "done" */
-__attribute__((section(".data"))) uint32_t dr_vbar[TRACKS];      /* the step decided last: its bar, */
-__attribute__((section(".data"))) uint8_t  dr_vstep[TRACKS], dr_vlen[TRACKS];   /* step in it, bar length */
-__attribute__((section(".data"))) uint8_t  dr_nx_fz[TRACKS];     /* this bar ends in the order's fill (heard while stopped) */
-__attribute__((section(".data"))) uint8_t  dr_nx_let[TRACKS];    /* the order's 1 plays though it stops (its crash) */
-__attribute__((section(".data"))) uint8_t  dr_nx_land[TRACKS];   /* on the order's 1: 0 the engine's landing, 1 a crash, 2 none */
-__attribute__((section(".data"))) uint8_t  dr_sty_ovr[TRACKS];   /* E's style + 1 in force, 0 none */
-__attribute__((section(".data"))) uint8_t  dr_sty_knob[TRACKS];  /* the STYL knob when it came (0xff: read at the next step) */
-__attribute__((section(".data"))) uint8_t  dr_brk_left[TRACKS], dr_brk_val[TRACKS];   /* F: steps to go, its BRK */
+DATA uint8_t  dr_nx_when[TRACKS];   /* A, armed (RAM) */
+DATA uint32_t dr_nx_at[TRACKS];     /* dr_pos of the step it fires on */
+DATA uint8_t  dr_stopped[TRACKS];   /* 0 playing, else B's value that stopped it */
+DATA uint8_t  dr_nx_flash[TRACKS];  /* UI ticks the page shows "done" */
+DATA uint32_t dr_vbar[TRACKS];      /* the step decided last: its bar, */
+DATA uint8_t  dr_vstep[TRACKS], dr_vlen[TRACKS];   /* step in it, bar length */
+DATA uint8_t  dr_nx_fz[TRACKS];     /* this bar ends in the order's fill (heard while stopped) */
+DATA uint8_t  dr_nx_let[TRACKS];    /* the order's 1 plays though it stops (its crash) */
+DATA uint8_t  dr_nx_land[TRACKS];   /* on the order's 1: 0 the engine's landing, 1 a crash, 2 none */
+DATA uint8_t  dr_sty_ovr[TRACKS];   /* E's style + 1 in force, 0 none */
+DATA uint8_t  dr_sty_knob[TRACKS];  /* the STYL knob when it came (0xff: read at the next step) */
+DATA uint8_t  dr_brk_left[TRACKS], dr_brk_val[TRACKS];   /* F: steps to go, its BRK */
 
 /* B-F's value (0 for an unmarked Part); WHEN's from RAM. */
 unsigned dr_nx_get(unsigned t, unsigned i)
@@ -729,7 +715,7 @@ static void on_build(unsigned t, unsigned idx, int lock_slot, unsigned bank, uns
 void dr_on_step(unsigned t, int lock_slot, unsigned bank, unsigned ptn, unsigned step)
 {
     dr_dbg[0]++;
-    on_build(t, U8(STEPCTR + t), lock_slot, bank, ptn, step);
+    on_build(t, U8(STEP_COUNT + t), lock_slot, bank, ptn, step);
 }
 
 void dr_on_rebuild(unsigned t, unsigned idx, unsigned bank, unsigned ptn, unsigned step)
@@ -861,9 +847,7 @@ void dr_after_start(unsigned t)
 
 _Static_assert(sizeof(DrKit) == 268, "hooks.s reserves 268 bytes a DrKit");
 _Static_assert(sizeof(DrState) == 32, "hooks.s reserves 32 bytes a DrState");
-#ifndef DR_HOST
 _Static_assert(sizeof(DrLoop) == 258, "hooks.s reserves 258 bytes a DrLoop");
 _Static_assert(sizeof(DrLoopBar) == 612, "hooks.s reserves 612 bytes for DrLoopBar");
-#endif
 _Static_assert(sizeof(DrPend) == 8, "hooks.s reserves 8 bytes a ring entry");
 _Static_assert(sizeof(DrHit) == 8, "hooks.s reserves 8 bytes a DrHit");

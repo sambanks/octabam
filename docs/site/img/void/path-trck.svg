@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-labelledby="title desc">
+<title id="title">VOID: input level controls noise loudness</title>
+<desc id="desc">The inputs split into a level path and a clean audio path. SRC selects a level source, and ATK, REL and MODE shape its envelope. That envelope controls the noise amplitude at AM. Noise flows through its shaping stages, AM and BAL to the output. EXT blends track and physical input audio before BAL.</desc>
+<rect width="1200" height="560" fill="white"/>
+<style>
+text { font-family:Arial,Helvetica,sans-serif; fill:#171717; }
+.title {font-size:25px;font-weight:700}
+.label {font-size:21px;font-weight:700}
+.note {font-size:17px}
+.box {fill:white;stroke:#171717;stroke-width:2}
+.audio {fill:none;stroke:#171717;stroke-width:3;marker-end:url(#arrow)}
+.control {fill:none;stroke:#555;stroke-width:3;stroke-dasharray:8 6;marker-end:url(#controlArrow)}
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#171717"/></marker>
+<marker id="controlArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#555"/></marker>
+</defs>
+<text class="title" x="40" y="42">Input level controls noise loudness</text>
+
+<rect class="box" x="40" y="95" width="200" height="105" rx="5"/>
+<text class="label" x="140" y="130" text-anchor="middle">Inputs</text>
+<text class="note" x="140" y="159" text-anchor="middle">Track audio</text>
+<text class="note" x="140" y="183" text-anchor="middle">Physical AB / CD</text>
+
+<path class="control" d="M240 145H325"/>
+<text class="note" x="282" y="126" text-anchor="middle">level</text>
+<rect class="box" x="325" y="110" width="160" height="70" rx="5"/>
+<text class="label" x="405" y="140" text-anchor="middle">SRC</text>
+<text class="note" x="405" y="165" text-anchor="middle">TRCK / AB / CD</text>
+<path class="control" d="M485 145H550"/>
+<rect class="box" x="550" y="110" width="235" height="70" rx="5"/>
+<text class="label" x="667" y="140" text-anchor="middle">Envelope</text>
+<text class="note" x="667" y="165" text-anchor="middle">ATK · REL · MODE</text>
+<path class="control" d="M785 145H845V285"/>
+<text class="note" x="861" y="225">controls</text>
+<text class="note" x="861" y="249">noise level</text>
+
+<rect class="box" x="325" y="285" width="135" height="80" rx="5"/>
+<text class="label" x="392" y="332" text-anchor="middle">Noise</text>
+<path class="audio" d="M460 325H510"/>
+<rect class="box" x="510" y="285" width="245" height="80" rx="5"/>
+<text class="label" x="632" y="319" text-anchor="middle">Noise shaping</text>
+<text class="note" x="632" y="347" text-anchor="middle">HPF · COLR · DRV · FDBK</text>
+<path class="audio" d="M755 325H795"/>
+<rect class="box" x="795" y="285" width="100" height="80" rx="5"/>
+<text class="label" x="845" y="319" text-anchor="middle">AM</text>
+<text class="note" x="845" y="347" text-anchor="middle">× level</text>
+<path class="audio" d="M895 325H990"/>
+<text class="note" x="942" y="305" text-anchor="middle">noise</text>
+
+<path class="audio" d="M140 200V445H550"/>
+<text class="note" x="158" y="414">clean audio</text>
+<rect class="box" x="550" y="405" width="235" height="80" rx="5"/>
+<text class="label" x="667" y="437" text-anchor="middle">EXT</text>
+<text class="note" x="667" y="466" text-anchor="middle">blend track with AB / CD</text>
+<path class="audio" d="M785 445H990"/>
+<text class="note" x="885" y="425" text-anchor="middle">clean</text>
+
+<rect class="box" x="990" y="285" width="120" height="200" rx="5"/>
+<text class="label" x="1050" y="373" text-anchor="middle">BAL</text>
+<text class="note" x="1050" y="402" text-anchor="middle">clean / noise</text>
+<path class="audio" d="M1110 385H1150"/>
+<text class="note" x="1157" y="391">OUT</text>
+<text class="note" x="40" y="535">Solid lines: audio. Dashed lines: level control. SRC=LFO uses the internal LFO in place of the input envelope.</text>
+</svg>

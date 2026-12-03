@@ -8,7 +8,7 @@ in CLIENTS order), signs a track that chooses it, and answers every stock site
 that shows or stores a track's machine. A client claims none of those sites.
 """
 
-from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Poke, Evidence, Level
+from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Poke, Evidence, Level, machine_signature_error
 
 H = bytes.fromhex
 
@@ -41,8 +41,8 @@ def check_clients(clients):
         if base != FLEX:
             raise ValueError(f"{where}: base {base} -- the validator masks a client's knobs with FLEX's "
                              f"defaults (machines.c mc_validate), so FLEX is the only base for now")
-        if len(sig) != 3 or not all(0x20 < b < 0x7F for b in sig[:2]) or sig[2] == 0:
-            raise ValueError(f"{where}: signature {sig!r} -- two printable ASCII bytes and a version byte, not 0")
+        if machine_signature_error(sig):
+            raise ValueError(f"{where}: {machine_signature_error(sig)}")
         if sig in seen_sig:
             raise ValueError(f"{where}: signature {sig!r} is {seen_sig[sig]!r}'s -- the second row would be unreachable")
         if prefix in seen_prefix or not prefix.isidentifier():
@@ -177,5 +177,6 @@ MODULE = Module(
         ("BLACKPYRAMIDS_303", "both own the machine list's sites; the port is not a MACHINES client"),
         ("SYNTH MACHINE", "both own SRC SETUP's sites; the port is not a MACHINES client"),
     ),
-    gates=(Gate("modules/machines/verify.py", remix_arg=False, venv=True),),
+    gates=(Gate("modules/machines/verify.py", remix_arg=False, venv=True),
+           Gate("tools/verify/verify_c_units.py", remix_arg=False)),
 )

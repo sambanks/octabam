@@ -1,4 +1,4 @@
 # remix `void`
 
-Carries VOID and KEYBUS beside the stock FX set minus PLATE REV (VOID's DSP
-host).
+octabam CORE + VOID beside stock FX (PLATE+SPRING harvested for VOID DSP;
+COMB FILTER and VOID on the FX1 menu).

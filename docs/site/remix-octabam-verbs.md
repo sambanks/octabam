@@ -1,4 +1,4 @@
-# Octabam Verbs v0.6
+# Octabam Verbs v0.6.3
 
 Octabam Verbs is based on [Octabam](remix-octabam.md), replacing the three stock
 reverbs with VERBERATION and using the reclaimed DSP space for three additional
@@ -11,8 +11,8 @@ from the standard Octabam remix.
 PLATE REV, SPRING REV, and DARK REV are removed from both effect menus and
 replaced on FX2 by [VERBERATION](reference/manual/effects/verberation.md), a
 single reverb covering rooms through large halls with a desk-style gate. Use
-MODE on page 2 to choose ROOM, PLATE, HALL, or 80S, alongside LCUT, MOD, RATE,
-SIZE, and PRE.
+TYPE on page 2 to choose ROOM, PLATE, HALL, or 80S, alongside SIZE, PRE, MOD,
+RATE, and GAIN.
 
 Existing Parts saved with a stock reverb automatically map to VERBERATION in
 the matching mode (PLATE REV becomes PLATE, SPRING REV becomes ROOM, and DARK

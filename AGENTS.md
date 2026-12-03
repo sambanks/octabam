@@ -197,6 +197,7 @@ moment it costs real work, and add its line here.
 - [A gate that models a setting must boot that setting](docs/contributing/TRAPS.md#trap-post-cs1) — `--cs1-in` the block; an empty run reports which watch was empty, never crashes.
 - [The bench socket drops a large reply on EAGAIN](docs/contributing/TRAPS.md#trap-bench-socket) — poll POLLOUT in the write loop; a short line in the port log is display-only.
 - [Payload B's frame routine writes `x:$3f7f..$3fbf` every frame](docs/contributing/TRAPS.md#trap-stock-x-scratch) — the guard's base cells were there; read what the stock writes before putting state in X, and read the cells back on a unit.
+- [A published mute marker can coexist with audible DSP noise](docs/contributing/TRAPS.md#trap-void-mute-publisher) — E3's CF marker looked right while VOID leaked; measure MAIN and use the stock post-FX cut for VOID.
 - [A frame hook that holds core B at its frame head can stop the core](docs/contributing/TRAPS.md#trap-frame-head) — DLCOPY's copy between core B's two handshakes with core A; long work on core B goes at the frame's end (`P:$342`); read a stalled DSP with `tools/hw/dlprobe.patch` and `dl_probe.py`.
 
 **ColdFire / DRAM side**
@@ -251,6 +252,7 @@ moment it costs real work, and add its line here.
 
 - [Resident relinks can republish imported staging addresses](docs/contributing/TRAPS.md#trap-resident-import-exports) — publish only owned exports; `midi-follow-events` exercises descriptor relocation with MIDI Part State.
 - [A ColdFire save frame sized for the wrong register count overwrites the return address](docs/contributing/TRAPS.md#trap-cf-frame) — `lea -4N(%sp)` + `movem.l regs,(%sp)`; no pre-decrement `movem`, no `eor <mem>,Dn`, no `st <mem>`, no `move.b #imm,abs.l`.
+- [A DRAM unit's `.bss` is not zeroed on the unit; the port boots zeroed RAM](docs/contributing/TRAPS.md#trap-dram-bss) — state read before the unit writes it goes in `.data`; `c_unit.py` refuses `.bss` in a C unit.
 - [An unused-looking project byte can be rewritten on save](docs/contributing/TRAPS.md#trap-unused-bytes) — mark, load, save, diff before using one.
 - [A file opened through the stock layer keeps unwritten bytes in the buffer you gave it](docs/contributing/TRAPS.md#trap-file-buffer) — PLOCKS P2's empty files lost their header to a fill of that buffer; write from anything else while the file is open.
 - [A dormant stock buffer can sit inside a live one](docs/contributing/TRAPS.md#trap-dormant-buffer) — USB MIDI's encoder buffers are inside DISK MODE's read buffer; list stock's references near a dormant routine's buffers before using it.
@@ -270,6 +272,8 @@ moment it costs real work, and add its line here.
 - [A machine's own code compared the list's cursor with row 5](docs/contributing/TRAPS.md#trap-machine-row-constant) — a MACHINES client reads `<prefix>_mc_row`, never 5, even against stock's cursor `0x460e738e`.
 
 - [PLAYBACK slot A depends on the machine](docs/contributing/TRAPS.md#trap-pitch-destination): THRU has INAB where FLEX has PTCH; resolve the parameter before offering pitch controls.
+
+- [Cancelling a stock soft timer from its own callback drops every other pending timer](docs/contributing/TRAPS.md#trap-timer-callback) — `UNTIMER` clears the node's next pointer the tick dispatcher reads afterwards, so the list head becomes 0; in a callback clear the slot's callback field (`+8`) only. `no_untimer_in_callback` gates MORPH.
 
 ## How docs are written here
 

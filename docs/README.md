@@ -33,6 +33,7 @@ Individual modules, remixes, and tools also have their own READMEs at
 | [contributing/CYCLE_SCAN.md](contributing/CYCLE_SCAN.md) | Breakdown of where each effect spends its DSP cycles |
 | [contributing/DSP_AUDIT.md](contributing/DSP_AUDIT.md) | Techniques for smaller, faster DSP code and per-module audit notes |
 | [contributing/COLDFIRE_FORMS.md](contributing/COLDFIRE_FORMS.md) | ColdFire instruction forms allowed in modules |
+| [contributing/CF_SCAN.md](contributing/CF_SCAN.md) | Where the ColdFire's time goes, what a routine costs, and whether a change left the output alone |
 | [contributing/TOOLING.md](contributing/TOOLING.md) | Overview of build and verification tools by stage |
 | [contributing/SCREENSHOTS.md](contributing/SCREENSHOTS.md) | How to capture screenshots for the manual |
 | [../tools/site/README.md](../tools/site/README.md) | How the manual site and web builder are generated |

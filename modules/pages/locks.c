@@ -39,25 +39,11 @@
  * load; emptied by a new project (DRUMMER's and FREE LOOP's form). A file that
  * is not that is never written over: STORE lists it and asks.
  */
-#include <stdint.h>
-
-#define ADDR(a) ((volatile uint8_t *)(uintptr_t)(a))
-#define U8(a)  (*(volatile uint8_t *)ADDR(a))
-#define U16(a) (*(volatile uint16_t *)ADDR(a))
-#define U32(a) (*(volatile uint32_t *)ADDR(a))
-#define DATA __attribute__((section(".data")))
+#include "ot_stock.h"
 
 enum {
-    HELD        = 0x460d174au,   /* word: the held trig keys, bit i = trig i + 1 */
-    STEPPAGE    = 0x460d174cu,   /* long: the step page's first step */
     SCENE_HELD  = 0x460d169cu,   /* long: 0 none, 1 scene A, else B */
-    FUNC_HELD   = 0x46c7dd26u,   /* long: FUNCTION held */
-    DBPTR       = 0x46c82456u,   /* long: the edited bank's window */
-    BLOB        = 0x400e21e0u,   /* bank 0's window */
-    BANK_STRIDE = 0x9b340u,
-    PART_STRIDE = 0x18b2u,
     SEL_OFF     = 0x8ed90u,      /* Part: scene A, B at +1 */
-    UI_PART     = 0x100b14cfu,
     UI_PTN      = 0x100b14d0u,
     TRK_BANK    = 0x8000182au,   /* + t: the track's playing bank, 0xff none */
     TRK_PART    = 0x80001832u,   /* + t: its Part */
@@ -65,7 +51,6 @@ enum {
     SCENE_A_OFF = 0x80000006u,   /* nonzero: scene A disabled */
     SCENE_B_OFF = 0x80000007u,
     EDITED      = 0x460d173au,   /* stock's knob commit: a held trig was edited */
-    UI_TRACK    = 0x100b14ccu,
     PTN_STRIDE  = 0x8ed8u,       /* a bank's pattern (STEP_LOCKS.md section 1) */
     TRK_STRIDE  = 0x91au,        /* a pattern's audio track */
     TRIGS       = 0x00u,         /* track + 0..7: the trigs, step s = byte 7 - s/8, bit s%8 (measured) */
@@ -259,14 +244,14 @@ static void lk_del(uint32_t key)
 
 static unsigned lk_ui_bank(void)
 {
-    uint32_t b = U32(DBPTR);
-    return b >= BLOB ? (b - BLOB) / BANK_STRIDE : 0;
+    uint32_t b = U32(BANK_PTR);
+    return b >= BANK_BLOB ? (b - BANK_BLOB) / BANK_STRIDE : 0;
 }
 
 static unsigned lk_ui_scene(void)
 {
     unsigned held = U32(SCENE_HELD);
-    uint32_t sel = U32(DBPTR) + SEL_OFF + (U8(UI_PART) & 3u) * PART_STRIDE;
+    uint32_t sel = U32(BANK_PTR) + SEL_OFF + (U8(UI_PART) & 3u) * PART_STRIDE;
     return U8(sel + (held == 1 ? 0u : 1u)) & 15u;
 }
 
@@ -274,7 +259,7 @@ static unsigned lk_ui_scene(void)
  * a step's locks need one, as stock's (the user places it; PAGES never does). */
 static unsigned lk_has_trig(unsigned bank, unsigned ptn, unsigned track, unsigned step)
 {
-    uint32_t t = BLOB + bank * BANK_STRIDE + ptn * PTN_STRIDE + track * TRK_STRIDE + 7u - (step >> 3);
+    uint32_t t = BANK_BLOB + bank * BANK_STRIDE + ptn * PTN_STRIDE + track * TRK_STRIDE + 7u - (step >> 3);
     return ((U8(t + TRIGS) | U8(t + TRIGLESS)) >> (step & 7u)) & 1u;
 }
 
@@ -312,14 +297,14 @@ static void lk_turn(uint32_t key, unsigned page, unsigned track, unsigned slot, 
 unsigned pg_lk_claim(unsigned encoder, int delta)
 {
     (void)delta;
-    return encoder <= 5u && U16(HELD) != 0 && (pg_lk_cb_ctx() != 0 || pg_lk_cb_any() != 0);
+    return encoder <= 5u && U16(TRIG_HELD) != 0 && (pg_lk_cb_ctx() != 0 || pg_lk_cb_any() != 0);
 }
 
 /* The native frame: (encoder, ticks), returns to stock's caller. */
 void pg_handle(unsigned encoder, int delta)
 {
-    unsigned ctx = pg_lk_cb_ctx(), page = (ctx >> 8) & 7u, track = ctx & 7u, held = U16(HELD), i;
-    unsigned bank = lk_ui_bank(), ptn = U8(UI_PTN) & 15u, first = U32(STEPPAGE);
+    unsigned ctx = pg_lk_cb_ctx(), page = (ctx >> 8) & 7u, track = ctx & 7u, held = U16(TRIG_HELD), i;
+    unsigned bank = lk_ui_bank(), ptn = U8(UI_PTN) & 15u, first = U32(STEP_PAGE);
     lk_ready();
     if (encoder > 5u)
         return;
@@ -408,7 +393,7 @@ unsigned pg_lk_value(unsigned page, unsigned track, unsigned slot, unsigned base
     if (bank > 15u)
         return v;
     part = U8(TRK_PART + track) & 3u;
-    win = BLOB + bank * BANK_STRIDE + part * PART_STRIDE + SEL_OFF;
+    win = BANK_BLOB + bank * BANK_STRIDE + part * PART_STRIDE + SEL_OFF;
     sa = U8(win) & 15u;
     sb = U8(win + 1u) & 15u;
     off = (U8(SCENE_A_OFF) ? 1u : 0u) | (U8(SCENE_B_OFF) ? 2u : 0u);
@@ -442,7 +427,7 @@ unsigned pg_lk_value(unsigned page, unsigned track, unsigned slot, unsigned base
  * set when there is one (its value in bits 0..7), bit 9 set for a scene. */
 unsigned pg_lk_shown(unsigned page, unsigned track, unsigned slot)
 {
-    unsigned held = U16(HELD), i, v;
+    unsigned held = U16(TRIG_HELD), i, v;
     lk_ready();
     if (U32(SCENE_HELD)) {
         v = lk_get(lk_key_of(1, lk_ui_bank(), U8(UI_PART) & 3u, track, lk_ui_scene(), page, slot));
@@ -452,27 +437,27 @@ unsigned pg_lk_shown(unsigned page, unsigned track, unsigned slot)
         return NONE;
     for (i = 0; i < 16u && !(held & (1u << i)); i++)
         ;
-    v = lk_get(lk_key_of(0, lk_ui_bank(), U8(UI_PTN) & 15u, track, U32(STEPPAGE) + i, page, slot));
+    v = lk_get(lk_key_of(0, lk_ui_bank(), U8(UI_PTN) & 15u, track, U32(STEP_PAGE) + i, page, slot));
     return v == NONE ? 0u : 0x100u | v;
 }
 
 /* The held step's number (1..64) or scene (1..16) for the page's title, 0 none. */
 unsigned pg_lk_where(void)
 {
-    unsigned held = U16(HELD), i;
+    unsigned held = U16(TRIG_HELD), i;
     if (U32(SCENE_HELD))
         return 0x100u | (lk_ui_scene() + 1u);
     if (!held)
         return 0;
     for (i = 0; i < 16u && !(held & (1u << i)); i++)
         ;
-    return U32(STEPPAGE) + i + 1u;
+    return U32(STEP_PAGE) + i + 1u;
 }
 
 /* ---- PGLOCKS.WORK through STORE (locks.s: the file calls) --------------
  * {MAGIC 'PGLK', VERSION, count, CRC-32 of the entries} then the pool's
  * `count` entries, sorted. */
-enum { PG_MAGIC = 0x50474c4bu, PG_VERSION = 1u, F_COPY = 0x40016388u };
+enum { PG_MAGIC = 0x50474c4bu, PG_VERSION = 1u };
 extern char pg_lk_path[260], pg_lk_path2[260];
 int32_t  pg_file_path(const char *format, char *out);
 int32_t  pg_file_open(const char *path, const char *mode);
@@ -624,9 +609,9 @@ static uint32_t *lk_where(uint32_t a, unsigned locks, uint32_t **n, unsigned *ca
         *base = lk_key_of(0, 0, 0, (a - UNDO) / TRK_STRIDE, 0, 0, 0);
         return pg_lk_undo;
     }
-    if (a < BLOB || a >= BLOB + 16u * BANK_STRIDE)
+    if (a < BANK_BLOB || a >= BANK_BLOB + 16u * BANK_STRIDE)
         return 0;
-    off = a - BLOB;
+    off = a - BANK_BLOB;
     b = off / BANK_STRIDE;
     off -= b * BANK_STRIDE;
     if (off >= 16u * PTN_STRIDE)

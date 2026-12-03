@@ -291,6 +291,17 @@ def capture_fx(p,r,assignments):
         shot(p,m.name,'main',f'{key}: main parameter page.',r)
 
 
+def capture_void(p, r, assignments):
+    capture_fx(p, r, assignments)
+    records = json.loads(RECORDS.read_text()) if RECORDS.exists() else {}
+    if "void" in records:
+        records["void"].setdefault("setup", {})["caption"] = (
+            "VOID SETUP: MODE, ATK, WID, SRC (LFO, TRCK, AB, CD), and EXT.")
+        records["void"].setdefault("main", {})["caption"] = (
+            "VOID page 1: BAL, RATE or REL, COLR, HPF, DRV, and FDBK.")
+        RECORDS.write_text(json.dumps(records, indent=2) + "\n")
+
+
 def capture_bus(p,r):
     capture_fx(p,r,[(2,'fx2','SEND')])
     # The servers draw DEL and REV on their host track's FX2 page; the rest is in the TEMPO window,
@@ -547,7 +558,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','morph','free-loop','vibrato','resonator','drummer'])
+    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','morph','free-loop','vibrato','resonator','void','drummer'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -581,6 +592,8 @@ def main():
         elif group=='devilish':jobs=[('devilish',capture_fx,[(2,'fx2','DEVILISH')])]
         elif group=='vibrato':jobs=[('vibrato',capture_fx,[(2,'fx1','VIBRATO')])]
         elif group=='resonator':jobs=[('resonator',capture_fx,[(2,'fx1','RESONATOR')])]
+        elif group=='void':
+            jobs=[('test/void',capture_void,[(2,'fx2','VOID')])]
         elif group=='probes':jobs=[('cfmeter',capture_fx,[(8,'fx2','CF METER')])]
         elif group=='utilities':jobs=[('buffer-saver',capture_buffer_saver,[])]
         elif group=='varispeed':jobs=[('varispeed',capture_varispeed,[])]
@@ -593,7 +606,7 @@ def main():
             print('Booting '+label,flush=True)
             with MenuPort((work/'image.bin').resolve(),(work/'card.img').resolve(),'MANUAL','SCREENS',True,log_path=work/'port.log') as p:
                 p.settle()
-                if fn==capture_fx: fn(p,label,assignments)
+                if fn in (capture_fx, capture_void): fn(p,label,assignments)
                 else: fn(p,label)
 
 

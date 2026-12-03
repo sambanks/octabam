@@ -13,7 +13,7 @@
  * lists it and asks). No file: no kit on any track (each starts with the
  * built-in one until 4e's AUTO). */
 
-enum { DR_MAGIC = 0x44524d4bu, DR_VERSION = 5u, F_COPY = 0x40016388u };
+enum { DR_MAGIC = 0x44524d4bu, DR_VERSION = 5u };
 
 typedef struct {
     uint8_t zone[DR_SLICES], role[DR_SLICES];
@@ -279,7 +279,7 @@ void dr_answer(unsigned answer)
  * project's files (and drummer.work's calls run: one file context, one task).
  * The path: the slot's PATH (FLEX settings + 0, relative to the project,
  * "../AUDIO/X.wav" measured) with its extension swapped for drk. */
-enum { Q_SEND = 0x40000c3cu, ENGINE_Q = 0x460d17ceu, DR_JOB = 0x42u,
+enum { ENGINE_Q = 0x460d17ceu, DR_JOB = 0x42u,
        DRK_MAGIC = 0x44524b54u /* 'DRKT' */, DRK_VERSION = 1u };
 DATA uint32_t dr_job_msg[4];                     /* type byte first, as stock's records */
 DATA uint8_t dr_job_kind, dr_job_slot;
@@ -290,7 +290,7 @@ void dr_drk_post(unsigned kind, unsigned slot)
     dr_job_kind = (uint8_t)kind;
     dr_job_slot = (uint8_t)slot;
     ((uint8_t *)dr_job_msg)[0] = DR_JOB;
-    FN(Q_SEND, void *, void *)((void *)(uintptr_t)ENGINE_Q, dr_job_msg);
+    FN(QUEUE_POST, void *, void *)((void *)(uintptr_t)ENGINE_Q, dr_job_msg);
 }
 
 /* "%s/" + the slot's path, extension drk, into dr_path (store_path puts the

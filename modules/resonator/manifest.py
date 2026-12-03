@@ -88,7 +88,7 @@ MODULE = Module(
         asm="modules/resonator/resonator.asm",
         subst={pl: peak_limiter_source("rspk", 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, knob=0xe, min_ceiling=0.10, smooth_bypass=True) for pl in ("A", "B")},
         ptable=F_TAB + DAMP_TAB + SCAL_TAB,
-        priority=31,
+        priority=17,  # before VOID (18); TRANSIENT moved to 19 on octabam-verbs
         bus_role=BusRole.NONE,
         ybase=YBase.NEVER,
         r7_latch_slot=None,

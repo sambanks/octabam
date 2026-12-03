@@ -31,6 +31,8 @@ The brackets above the knobs group CUT with RES and DEC with ACC to show which p
 - Each trig plays a note using the current knob settings for that step. Use parameter locks on PTCH for melodies and on ACC for accents.
 - Slide trigs glide smoothly to the target note without retriggering the envelope. Placing trigless locks or trigless trigs immediately after a note ties it across steps.
 - Consecutive accented steps stack into the characteristic rising 303 accent sweep.
+- A note tied to the end of a pattern keeps holding through ties at the start of the next pattern.
+- At a pattern or Part change the voice carries on, as a stock machine's sound does, until the track's own first trig in the new pattern: the last step plays and rings over the change. A BLKPYRAMD on another track of the same core in the new Part takes the voice at its own first trig. Each note plays with the GATE of its own Part.
 - You can play notes live while holding the track key, the chromatic trig keys (spanning four octaves of absolute notes, with [PAGE] as the 17th key), or incoming MIDI notes. Press TRIG + YES to preview a step.
 - SLOTS and SLICES modes do not apply to this machine, so their LEDs remain off.
 
@@ -38,5 +40,8 @@ The brackets above the knobs group CUT with RES and DEC with ACC to show which p
 
 - Underneath, a BLKPYRAMD track is stored as a FLEX track. Stock OS opens the project with the track set to FLEX, and switching the track back to another machine restores its FLEX values.
 - Like other machines, BLKPYRAMD retains its parameter values when you switch a track to another machine and back. Even while another machine is active on the track, highlighting BLKPYRAMD in [FUNC] + [SRC] lets you view and edit its saved SETUP parameters.
+- You can run one BLKPYRAMD per DSP core. The machine list, TRACK PASTE and an SRC page paste refuse a second one on a core with ONE 303 PER CORE!, and nothing changes. A project saved with two on a core keeps the lower-numbered one; the other goes back to FLEX.
+- Copying a BLKPYRAMD's SRC page copies the machine: pasted onto another track, it makes that track a BLKPYRAMD with the same knobs. A FLEX or STATIC page pasted onto a BLKPYRAMD makes it that machine with the pasted values; choosing BLKPYRAMD again brings its knobs back.
+- With VARISPEED in the remix, a VARI track switched to BLKPYRAMD and back comes back on VARI with its PTCH and QUAN.
 - Because the synth engine uses SPRING REV's DSP memory slot, SPRING REV is unavailable in remixes that include BLKPYRAMD. Any Part that still references SPRING REV shows its parameter page but passes audio through dry.
 - When paired with SCALE QUANTIZER, a BLKPYRAMD track retains its four chromatic octaves and keyboard layout while other tracks follow the quantizer. That pairing has not yet been tested on hardware.

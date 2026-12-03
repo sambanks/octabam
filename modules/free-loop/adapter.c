@@ -3,37 +3,25 @@
  * the firmware's own state; every address is cited here or in
  * INVESTIGATION.md. The state lives in hooks.s (loader-owned DRAM). */
 #include "freeloop.h"
-
-#define U8(a)  (*(volatile uint8_t *)(uintptr_t)(a))
-#define U16(a) (*(volatile uint16_t *)(uintptr_t)(a))
-#define U32(a) (*(volatile uint32_t *)(uintptr_t)(a))
-#define FN(addr, ...) ((uint32_t (*)(__VA_ARGS__))(uintptr_t)(addr))
+#include "ot_stock.h"
 
 /* --- the sequencer and the project (INVESTIGATION.md, modules/trackpatterns) --- */
 enum {
-    TRANSPORT    = 0x800065b8u, /* long: 1 playing                                   */
     SEQ_BANK     = 0x800065bdu, /* the playing bank and pattern                      */
     SEQ_PATTERN  = 0x800065beu,
-    UI_BANK      = 0x80000002u, /* the bank and pattern the UI shows                 */
-    UI_PATTERN   = 0x80000004u,
-    UI_TRACK     = 0x80000000u, /* the current audio track                           */
+    UI_PATTERN   = 0x80000004u, /* the pattern the UI shows (its bank: UI_BANK)       */
+    AUDIO_TRACK  = 0x80000000u, /* the current audio track                           */
     CLOCK_RX     = 0x80000028u, /* bit 0: CLOCK RECEIVE (MIDI.md)                    */
     TRANSPORT_RX = 0x80000029u, /* TRANSPORT RECEIVE                                 */
     CHAN_MAP     = 0x46c7febeu, /* [channel]: bits 0-7 audio tracks, 8 the auto channel */
     TRACK_CHAN   = 0x8000003fu, /* + t: the track's MIDI channel, -1 off             */
     MUTES        = 0x80000008u, /* long: bit 8 + t the track muted (MIDI.md, CC 49)   */
     MUTES_CS1    = 0x100b14d4u, /* its CS1 mirror (0x4000ed60, the MIXER's 0x4003d3d8) */
-    STEP_COUNT   = 0x800064d0u, /* + t: the track's step counter; the step handler runs one step
-                                   ahead (port: a step's handler 5,514 samples before its trig at 120) */
-    BANK_BLOB    = 0x400e21e0u, /* bank 0 in RAM                                     */
-    BANK_STRIDE  = 0x9b340u,
     PAT_STRIDE   = 0x8ed8u,
     PAT_LENGTH   = 0x8e53u,     /* pattern length, scale, scale mode (0 NORMAL)      */
     PAT_SCALE    = 0x8e54u,
     PAT_PART     = 0x8e57u,     /* the pattern's Part, 0..3                          */
     PART_SLOTS   = 0x8ed80u + 0x2cau, /* + part * 0x18b2 + 5 t; Flex at +1, 0x80+r = recorder buffer r */
-    PART_STRIDE  = 0x18b2u,
-    PART_DB      = 0x46c82456u, /* long: the current bank's Part DB                  */
     PART_NOW     = 0x80000003u, /* the current Part                                  */
     REC_SETUP    = 0x8f382u,    /* DB + part * 6322 + 12 t: INAB INCD RLEN TRIG SRC3 */
     REC_POS      = 0x46c802c8u, /* [track]: the recorder's write position, samples   */
@@ -50,7 +38,6 @@ enum {
                                    plays (0x4000d492 -> 0x4000f450); a Part apply rewrites it from the Part */
     LANE_STRIDE  = 72u,
     PART_MACHINE = 0x8eda2u,    /* DB + part * 6322 + t: the machine, 1 FLEX */
-    PART_CS1     = 0x100a4eceu, /* the current bank's working Parts in CS1 (PARTS.md 1) */
     PART_FLEX    = 0x2cbu,      /* + part * 0x18b2 + 5 t: the Flex slot byte */
     VOICE_STRIDE = 0xa8u,
 };
@@ -62,33 +49,19 @@ enum {
     MIDI_START = 0x4000a274u,   /* (slot): stock's MIDI Start, TRANSPORT RECEIVE on */
     MIDI_STOP  = 0x4000a1e0u,
     CLEAR_SLOT = 0x4002557cu,   /* (id): "RECORDING CLEARED!", ids 128-135 */
-    NOTIFY     = 0x4005a2b8u,   /* (text, ticks): the stock toast */
     CC_SEND    = 0x40033e3cu,   /* (track, cc, value): AUDIO CC OUT's enqueue (REC_TRIG_MUTE's) */
     RELEASE    = 0x40008f84u,   /* (track): note-off, its AMP RELEASE (0x8000184a bit t; OTFX-T's call) */
     POST       = 0x400053d8u,   /* (kind, 0, 0, 0, 0, 0): the event CC 49 posts after a mute (0x4000f26a) */
     CLEARED    = 0x400b373eu,   /* "RECORDING CLEARED!" */
-    F_COPY     = 0x40016388u,   /* (dst, src, 0) -> < 0 error */
 };
 
 /* --- the window (modules/tuner, modules/tempo-bus) --- */
 enum {
-    WCREATE  = 0x4005829cu,     /* (w, h, 0, 0, class, closed) -> handle */
     WFRAME   = 0x40056f4cu,     /* (handle) */
-    WDESTROY = 0x40055db4u,     /* (&handle): handle = 0, the screen redrawn */
-    LPUSH    = 0x40031494u,     /* (layer) */
-    LPOP     = 0x4003146cu,
-    CLEAR    = 0x40035624u,     /* (surface) */
-    FONT     = 0x400ba876u,
-    TEXT     = 0x40012bd8u,     /* (font, surface, x, y, limit, text); y = the bottom row */
-    TWIDTH   = 0x40012f30u,     /* (font, limit, text) -> pixels */
-    RULE     = 0x40011910u,     /* (surface, x, y, x2, 1) */
-    INVERT   = 0x40012254u,     /* (surface, x1, y1, x2, y2, -1) */
-    SCRDIRTY = 0x46c7c72cu,
     HELD     = 0x460fab40u,     /* the held track keys, bit t (modules/morph) */
     TIMER    = 0xfc07c00cu,     /* DTIM3's count: 132 MHz, free-running (modules/trackpatterns) */
     BOLD     = 0x400ba83au,     /* the bold 5x8 font (window titles, TEMPO): +8 widths[256], +12 u16
                                    offsets[256], +16 columns, a byte each, bit 0 the top row */
-    TEMPO24  = 0x80001814u,     /* long: the project tempo, 24 x BPM */
     POP_W    = 128,
     POP_H    = 64,
     POP_LINGER = 30,            /* UI ticks the popup stays once nothing records (0.5 s) */
@@ -151,7 +124,7 @@ _Static_assert(sizeof(FlState) <= 176, "hooks.s reserves 176 bytes for fl_st");
 _Static_assert(sizeof(FlAction) == 16, "hooks.s reserves 16 bytes for fl_toast_act");
 #endif
 
-static unsigned playing(void) { return U32(TRANSPORT) == 1; }
+static unsigned playing(void) { return U32(SEQ_TRANSPORT) == 1; }
 
 /* The pattern record the UI shows (stopped) or the sequencer plays. */
 static uint32_t pattern_record(unsigned *id) {
@@ -186,7 +159,7 @@ static void transport(unsigned start) {
  * the track's recorder setup has sources for (AB 0x1000, CD 0x2000, SRC3
  * 0x4000; INVESTIGATION.md 1). */
 static uint32_t take_word(unsigned t) {
-    uint32_t setup = U32(PART_DB) + REC_SETUP + U8(PART_NOW) * 6322u + 12u * t;
+    uint32_t setup = U32(BANK_PTR) + REC_SETUP + U8(PART_NOW) * 6322u + 12u * t;
     uint32_t keys = (U8(setup + 0) ? 0x1000u : 0) | (U8(setup + 1) ? 0x2000u : 0) | (U8(setup + 4) ? 0x4000u : 0);
     return ((keys ? keys : 0x1000u) + 0x8000u) | 0x10u;
 }
@@ -413,7 +386,7 @@ static FlAction act_toast(unsigned t, unsigned toast) {
 void fl_pedal(unsigned channel, unsigned cc, unsigned value) {
     uint32_t map = U32(CHAN_MAP + 4 * (channel & 15));
     unsigned tracks = map & 0xff;
-    if (map & 0x100) tracks |= 1u << (U8(UI_TRACK) & 7);
+    if (map & 0x100) tracks |= 1u << (U8(AUDIO_TRACK) & 7);
     for (unsigned t = 0; t < FL_TRACKS; ++t) {
         if (!(tracks & (1u << t))) continue;
         if (cc == 90) {
@@ -515,7 +488,7 @@ static void draw(void) {
         fl_row_value(&fl_cfg, fl_win_t, row, id, fl_text);
         wtext(surface, WIN_W - 8 - width(fl_text), y, fl_text);
         if (row == fl_win_row)
-            FN(INVERT, uint32_t, int, int, int, int, int)(surface, 4, y - 1, WIN_W - 6, y + 5, -1);
+            FN(FILL, uint32_t, int, int, int, int, int)(surface, 4, y - 1, WIN_W - 6, y + 5, -1);
     }
     U32(SCRDIRTY) = 1;
 }
@@ -544,7 +517,7 @@ void fl_win_close(void) {
 
 static void fill(uint32_t s, int x1, int y1, int x2, int y2, int mode) {   /* y from the top; 1 set, 0 clear */
     int h = (int)U32(s + 4);
-    FN(INVERT, uint32_t, int, int, int, int, int)(s, x1, h - 1 - y2, x2, h - 1 - y1, mode);
+    FN(FILL, uint32_t, int, int, int, int, int)(s, x1, h - 1 - y2, x2, h - 1 - y1, mode);
 }
 
 static unsigned glyph_w(unsigned c) { return U8(U32(BOLD + 8) + c); }
@@ -825,7 +798,7 @@ static void clear_buffer(unsigned r) {
  * the current bank's four Parts (RAM and CS1, so a pattern change or the
  * transport's Part apply keeps it) and, on a FLEX track, the live lane. */
 static void follow(unsigned t, unsigned r) {
-    uint32_t db = U32(PART_DB);
+    uint32_t db = U32(BANK_PTR);
     unsigned part = U8(PART_NOW) & 3;
     uint8_t slot = (uint8_t)(0x80 + r);
     if (U8(db + PART_SLOTS + part * PART_STRIDE + 5 * t + 1) == slot && U8(LANE_SLOT + LANE_STRIDE * t) == slot)
@@ -842,7 +815,7 @@ static void follow(unsigned t, unsigned r) {
  * hooks.s lends (a pass into R5 with T5's RLEN MAX never posted its end,
  * port), so an UNDO buffer's track records as its loop's track. */
 static void lend_setup(unsigned t, unsigned r) {
-    uint32_t db = U32(PART_DB);
+    uint32_t db = U32(BANK_PTR);
     for (unsigned p = 0; p < 4; ++p) {
         uint32_t from = db + REC_SETUP + p * PART_STRIDE + 12u * t, to = db + REC_SETUP + p * PART_STRIDE + 12u * r;
         uint32_t cs1 = PART_CS1 + (REC_SETUP - 0x8ed80u) + p * PART_STRIDE;

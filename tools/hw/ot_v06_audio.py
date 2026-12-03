@@ -139,7 +139,7 @@ def win(x, t, i, a_ms, b_ms):
 
 
 def cmd_verb(a):
-    """#1234 on octabam-verbs (project V06_VRB; T6 plays the impulses): the stop kill, AMNT's fixed dry, PRE at SIZE 127."""
+    """#1234 on octabam-verbs (project V06_VRB; T6 plays the impulses): the stop kill, MIX's fixed dry, PRE at SIZE 127."""
     rig = Rig()
     try:
         rig.play(1, 3.0, tail=0.5)                      # the first START after a load is silent
@@ -149,15 +149,15 @@ def cmd_verb(a):
             ts = n / FS
             print(f"  STOP x{stops} gap {gap:.2f} s: T6 rms {level(x, 6, ts + 0.3, ts + 1.0):7.1f} (0.3-1.0 s)  "
                   f"{level(x, 6, ts + 1.0, ts + 2.0):7.1f} (1-2 s)  {level(x, 6, ts + 2.0, ts + 3.0):7.1f} (2-3 s)", flush=True)
-        print("-- AMNT: the dry hit (peak within 1 ms) and the wet (rms 30-250 ms after it) on T6")
+        print("-- MIX (FX2 knob F, CC 45): the dry hit (peak within 1 ms) and the wet (rms 30-250 ms after it) on T6")
         base = None
         for v in (0, 32, 64, 96, 127):
-            x, n = rig.play(1, 4.0, events=[(0.05, lambda v=v: rig.clock.cc(6, 40, v))], tail=0.2)
+            x, n = rig.play(1, 4.0, events=[(0.05, lambda v=v: rig.clock.cc(6, 45, v))], tail=0.2)
             i = impulse(x, 6, 1.0)
             dry = db(np.abs(x[i - 44:i + 44, 10:12]).max())
             wet = win(x, 6, i, 30, 250)
             base = dry if base is None else base
-            print(f"  AMNT {v:3d}: dry peak {dry:7.1f} dBFS ({dry - base:+5.1f} against AMNT 0)  wet rms {wet:7.1f} dBFS", flush=True)
+            print(f"  MIX {v:3d}: dry peak {dry:7.1f} dBFS ({dry - base:+5.1f} against MIX 0)  wet rms {wet:7.1f} dBFS", flush=True)
         print("-- PRE at SIZE 127: energy after the dry hit, relative to its peak (program 1: PRE 0; program 2: PRE 127)")
         for prog in (1, 2):
             x, n = rig.play(prog, 4.0, tail=0.2)

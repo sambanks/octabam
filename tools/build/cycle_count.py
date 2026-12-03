@@ -106,7 +106,20 @@ def bank_worst(rows, mods, fx1=(), stock_fx1_keys=()):
     # inheriting the stock row when the remix leaves stock's FX1 list
     # alone: SPECTRUM on FILTER's id is on FX1 whether or not
     # anyone typed it, so it is priced x4 like anything else there.
-    fx1_mods = [m for m in mods if m["stem"] in cyc
+    # FX1 cycle charge only when the module can run on FX1: fx1_only, or an
+    # allocator-sized FX1 buffer. An FX2 insert on the FX1 chooser (VOID, and
+    # the like) stays listed for the panel but is not priced ×4 on FX1 — same
+    # rule as auto-inherit via MenuEntry.replaces (22750c83).
+    def _fx1_capable(m):
+        c = m.get("claims")
+        if not c:
+            return False
+        if c.get("fx1_only"):
+            return True
+        bw = c.get("buffer_words")
+        return c.get("stock_instance_buffer") and bw is not None and bw <= 3072
+
+    fx1_mods = [m for m in mods if m["stem"] in cyc and _fx1_capable(m)
                 and (m["key"] in fx1
                      or (not fx1 and m.get("replaces") in stock_fx1_keys))]
     if fx1_mods:
@@ -344,8 +357,9 @@ def _measure_loop(name, src, lines, i):
             bsr_lines[j] = (lbl, k0, k1)
     # ---- forward skips, opted into per module -----------------------------
     # A module may declare `; CYCLES_FORWARD_BRANCHES` in its header. Then a
-    # CONDITIONAL branch whose target label sits LATER in the same loop body
-    # is allowed, because such a branch can only SKIP code: the word span
+    # CONDITIONAL branch, or an unconditional `bra`, whose target label sits
+    # LATER in the same loop body is allowed, because such a branch can only
+    # SKIP code: the word span
     # already counts what it skips, so the figure stays a ceiling for that
     # path rather than becoming wrong. BusDelay (the REVERSE skips),
     # Character (its sample loop) and Euclid declare it.
@@ -356,12 +370,15 @@ def _measure_loop(name, src, lines, i):
     # went round. That is the shape this tool exists to refuse.
     fwd_ok = set()
     if "; CYCLES_FORWARD_BRANCHES" in src:
-        COND = re.compile(r"^\s*b(?:cc|cs|eq|ne|ge|lt|gt|le|mi|pl)\s+(\w+)", re.I)
+        FWD_BR = re.compile(
+            r"^\s*(?:b(?:cc|cs|eq|ne|ge|lt|gt|le|mi|pl)\s+(\w+)|bra\s+(\w+))",
+            re.I,
+        )
         for j in range(i + 1, end_line):
-            m = COND.match(lines[j])
+            m = FWD_BR.match(lines[j])
             if not m:
                 continue
-            tgt = m.group(1)
+            tgt = m.group(1) or m.group(2)
             at = next((k for k, l in enumerate(lines)
                        if l.strip().startswith(tgt + ":")), None)
             if at is not None and j < at <= end_line:
@@ -538,6 +555,10 @@ def main():
     mods = [dict(stem=pathlib.Path(m.dsp.asm).stem, key=m.key,
                  server=(m.dsp.bus_role is BusRole.SERVER),
                  fx1_only=(m.claims is not None and m.claims.fx1_only),
+                 claims=(None if m.claims is None else dict(
+                     fx1_only=m.claims.fx1_only,
+                     stock_instance_buffer=m.claims.stock_instance_buffer,
+                     buffer_words=m.claims.buffer_words)),
                  max_per_core=m.dsp.max_per_core,
                  replaces=(m.menu.replaces if m.menu is not None else None))
             for m in registry.selected(remix) if m.dsp is not None and m.menu is not None

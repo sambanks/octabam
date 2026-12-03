@@ -262,14 +262,14 @@
       "caption": "VERBERATION: main parameter page.",
       "remix": "verberation",
       "source": "emulator panel UART",
-      "firmware_sha256": "d99117895e3b68a30826c0912a735afc667430ea3ba6f4bcc280e7051b1ab94d"
+      "firmware_sha256": "be3b762f13e5f5cf9bc30e8be5f08964259134036f94672851cc7b82fa4dac63"
     },
     "setup": {
       "image": "verberation/setup.png",
       "caption": "VERBERATION: effect selection and setup parameters.",
       "remix": "verberation",
       "source": "emulator panel UART",
-      "firmware_sha256": "d99117895e3b68a30826c0912a735afc667430ea3ba6f4bcc280e7051b1ab94d"
+      "firmware_sha256": "be3b762f13e5f5cf9bc30e8be5f08964259134036f94672851cc7b82fa4dac63"
     }
   },
   "delay": {
@@ -889,17 +889,17 @@
   "void": {
     "setup": {
       "image": "void/setup.png",
-      "caption": "VOID: effect selection and setup parameters.",
-      "remix": "void",
+      "caption": "VOID SETUP: MODE, ATK, WID, SRC (LFO, TRCK, AB, CD), and EXT.",
+      "remix": "test/void",
       "source": "emulator panel UART",
-      "firmware_sha256": "0057aee76367bd82548e35cc3b804a4f8a5a98d8f9f6272a3fe42a88081ffd0d"
+      "firmware_sha256": "43099611d89149b3b6716fda9388c2933607cd8e1402e543439ce0bdacaad926"
     },
     "main": {
       "image": "void/main.png",
-      "caption": "VOID: main parameter page.",
-      "remix": "void",
+      "caption": "VOID page 1: BAL, RATE or REL, COLR, HPF, DRV, and FDBK.",
+      "remix": "test/void",
       "source": "emulator panel UART",
-      "firmware_sha256": "0057aee76367bd82548e35cc3b804a4f8a5a98d8f9f6272a3fe42a88081ffd0d"
+      "firmware_sha256": "43099611d89149b3b6716fda9388c2933607cd8e1402e543439ce0bdacaad926"
     }
   },
   "stuttr": {

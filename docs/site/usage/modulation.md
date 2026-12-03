@@ -10,7 +10,7 @@ alongside the stock effects.
 ## Operation
 
 - MODE on page 2 selects the effect: JUNO, DIM, FLNG, COMB, or PHSR.
-  Switching modes resets the knobs to that mode's defaults.
+  Switching modes resets the knobs to that mode's defaults, LOFI to 0.
 - RATE sets the LFO speed (0.08–10 Hz), and DPTH sets the sweep depth around
   DLY.
 - DLY sets the centre delay time (0.2–23 ms). In FLNG it becomes MANL
@@ -20,11 +20,14 @@ alongside the stock effects.
   it sets decay and polarity.
 - LOFI degrades the signal using sample-and-hold (1–64 samples, down to
   690 Hz) and bit reduction below 24 bits for values above 64. It sits on the
-  delay line in JUNO, DIM, FLNG, and COMB, and on the wet output in PHSR.
+  delay line in JUNO, DIM, and FLNG, and on the wet output in COMB and PHSR.
 - TONE is a lowpass filter on the delay line (modeling a BBD); in COMB it
   controls brightness and is labeled BRIT.
 - WDTH sets the right channel's LFO phase lag: 0 is mono, 64 is quadrature,
   and 127 is antiphase.
+- Pressing STOP twice (stop and rewind) silences the effect and clears its
+  delay lines, as on the stock reverbs, so a long COMB or flanger ring does
+  not carry on. The track's next trig brings it back.
 - DSP load: with MODULATION active on all eight tracks, the effects processor
   runs at about 26 % at default settings and up to 85 % at its most demanding
   settings (an empty project reads about 24 %). Exceeding 100 % stalls the
