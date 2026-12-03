@@ -1191,8 +1191,9 @@ def main():
             if bus:      # GRAIN's view lists FDBK, SCTR, GLEN; DEL (slot 0) is the slot it does not list
                 card_vals, slot_of, mode_label, skipped = {"FDBK": 77, "SCTR": 33, "GLEN": 2, "DEL": 5}, \
                     {"FDBK": 2, "SCTR": 7, "GLEN": 9, "DEL": 0}, "GRAIN", 0
-            else:        # MODULATION mode 1 lists every page-1 knob, LOFI included (#1328 resets it).
-                # skip_slot coverage stays on the bus GRAIN/DEL case above.
+            else:
+                # MODULATION every ModeView lists LOFI (slot 4) so a MODE change
+                # never carries the last mode's LOFI; the card's LOFI is applied.
                 card_vals, slot_of, mode_label, skipped = {"RATE": 77, "DLY": 33, "FDBK": 100, "LOFI": 5}, \
                     {"RATE": 0, "DLY": 2, "FDBK": 3, "LOFI": 4}, 1, None
             mwork = OUT / "mode_card.work"

@@ -28,6 +28,17 @@ class CeilingTests(unittest.TestCase):
     def test_declared_above_four_slots_is_four(self):
         self.assertEqual(cycle_count.bank_worst(ROWS, [mod(max_per_core=4)])[0], 4000)
 
+    def test_listed_on_fx1_is_priced_there(self):
+        # No FX1 buffer claim: listed by name, it still runs on FX1.
+        worst, picks = cycle_count.bank_worst(ROWS, [mod(claims=None)], fx1=("INS",))
+        self.assertEqual((worst, picks), (8000, [("ins", 8)]))
+
+    def test_inherited_fx1_row_needs_fx1_capable(self):
+        m = mod(claims=None, replaces="COMB FILTER")
+        self.assertEqual(cycle_count.bank_worst(ROWS, [m], stock_fx1_keys={"COMB FILTER"})[0], 4000)
+        m = mod(claims=dict(stock_instance_buffer=True, buffer_words=3072), replaces="COMB FILTER")
+        self.assertEqual(cycle_count.bank_worst(ROWS, [m], stock_fx1_keys={"COMB FILTER"})[0], 8000)
+
     def test_schema_range(self):
         for bad in (0, 5, -1):
             with self.assertRaises(ValueError):
