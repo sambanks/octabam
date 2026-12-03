@@ -1206,6 +1206,11 @@ the module's row and in the WORST ONE CORE line; `--json` carries it as
 select the effect on every track of a core. The remix README states the
 ceiling and what a further instance costs.
 
+A module the remix lists on FX1 (`Remix.fx1`) is also priced at four FX1
+copies on top of its FX2 copies. Over the usable budget, `cycle_count.py`
+fails the project's own remixes and only warns for a test or community
+remix, so an expensive module can still merge.
+
 #### What is different about FX1
 
 For an eligible module: the slot size and the state block.
