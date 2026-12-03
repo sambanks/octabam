@@ -95,6 +95,7 @@ nav:
           - Buffer Saver: reference/manual/utilities/buffer-saver.md
           - Copy Project: reference/manual/utilities/copy-project.md
           - Mode Defaults: reference/manual/utilities/mode-defaults.md
+          - Random Naming: reference/manual/utilities/rnd-name.md
           - Remix Switch: reference/manual/utilities/remix-switch.md
           - SCOPE: reference/manual/utilities/scope.md
           - TUNER: reference/manual/utilities/tuner.md

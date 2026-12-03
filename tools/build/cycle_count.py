@@ -106,10 +106,12 @@ def bank_worst(rows, mods, fx1=(), stock_fx1_keys=()):
     # inheriting the stock row when the remix leaves stock's FX1 list
     # alone: SPECTRUM on FILTER's id is on FX1 whether or not
     # anyone typed it, so it is priced x4 like anything else there.
-    # FX1 cycle charge only when the module can run on FX1: fx1_only, or an
-    # allocator-sized FX1 buffer. An FX2 insert on the FX1 chooser (VOID, and
-    # the like) stays listed for the panel but is not priced ×4 on FX1 — same
-    # rule as auto-inherit via MenuEntry.replaces (22750c83).
+    # A module the remix LISTS on FX1 is priced there whatever it claims: the
+    # dispatch tables are shared by both menus (TRAPS.md, trap-fx2-id), so it
+    # runs wherever it is chosen. Only the inherited row is narrowed: an FX2
+    # insert on a stock id (VOID on COMB FILTER, and the like) is priced on FX1
+    # only when the module can run there -- an fx1_only claim, or an
+    # allocator-sized FX1 buffer.
     def _fx1_capable(m):
         c = m.get("claims")
         if not c:
@@ -119,9 +121,10 @@ def bank_worst(rows, mods, fx1=(), stock_fx1_keys=()):
         bw = c.get("buffer_words")
         return c.get("stock_instance_buffer") and bw is not None and bw <= 3072
 
-    fx1_mods = [m for m in mods if m["stem"] in cyc and _fx1_capable(m)
+    fx1_mods = [m for m in mods if m["stem"] in cyc
                 and (m["key"] in fx1
-                     or (not fx1 and m.get("replaces") in stock_fx1_keys))]
+                     or (not fx1 and m.get("replaces") in stock_fx1_keys
+                         and _fx1_capable(m)))]
     if fx1_mods:
         picks += [max(fx1_mods, key=lambda m: cyc[m["stem"]])["stem"]] \
             * FX1_SLOTS
@@ -552,6 +555,8 @@ def main():
     import os
     from remix.schema import BusRole
     remix = registry.remix(os.environ.get("REMIX"))
+    global ADVISORY
+    ADVISORY = registry.is_test(remix.name) or registry.is_community(remix.name)
     mods = [dict(stem=pathlib.Path(m.dsp.asm).stem, key=m.key,
                  server=(m.dsp.bus_role is BusRole.SERVER),
                  fx1_only=(m.claims is not None and m.claims.fx1_only),
@@ -702,9 +707,18 @@ def main():
 
 
 OVER = False        # set by main(): worst core above USABLE
+# A test or community remix is its author's selection: over the budget is
+# reported, not refused, so an expensive module can still merge (an image
+# that runs every copy of it at once may drop out; the author knows that).
+# The project's own remixes keep the hard limit.
+ADVISORY = False    # set by main()
 
 if __name__ == "__main__":
     main()
     # --json exits 0: its callers (acceptance.budget_result) judge the figures.
     if OVER and "--json" not in sys.argv[1:]:
-        sys.exit(f"cycle_count: worst core is over the {USABLE}-cycle usable budget")
+        if ADVISORY:
+            print(f"cycle_count: WARNING: worst core is over the {USABLE}-cycle usable "
+                  f"budget; not refused for a test or community remix")
+        else:
+            sys.exit(f"cycle_count: worst core is over the {USABLE}-cycle usable budget")

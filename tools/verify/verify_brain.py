@@ -1191,9 +1191,11 @@ def main():
             if bus:      # GRAIN's view lists FDBK, SCTR, GLEN; DEL (slot 0) is the slot it does not list
                 card_vals, slot_of, mode_label, skipped = {"FDBK": 77, "SCTR": 33, "GLEN": 2, "DEL": 5}, \
                     {"FDBK": 2, "SCTR": 7, "GLEN": 9, "DEL": 0}, "GRAIN", 0
-            else:        # MODULATION's mode 1 lists RATE, DLY, FDBK; LOFI (slot 4) is the slot it does not list
+            else:
+                # MODULATION every ModeView lists LOFI (slot 4) so a MODE change
+                # never carries the last mode's LOFI; the card's LOFI is applied.
                 card_vals, slot_of, mode_label, skipped = {"RATE": 77, "DLY": 33, "FDBK": 100, "LOFI": 5}, \
-                    {"RATE": 0, "DLY": 2, "FDBK": 3, "LOFI": 4}, 1, 4
+                    {"RATE": 0, "DLY": 2, "FDBK": 3, "LOFI": 4}, 1, None
             mwork = OUT / "mode_card.work"
             mwork.write_bytes(ot_brain.set_default(None, t1, card_vals, mode=mode_label))
             card = OUT / "mode.img"
@@ -1224,9 +1226,13 @@ def main():
                 want_v = next((card_vals[n] for n, s in slot_of.items() if s == slot and n in card_vals), val)
                 off = (0x18 + slot) if slot < 6 else (0x38 + slot - 6)
                 check(f"mode: slot {slot:2d} lane = {lane[off]:3d}  (view {val}, expected {want_v})", lane[off] == want_v)
-            check(f"mode: slot {skipped}, one the view does not list, skipped ({counts['skip_slot']}) and untouched "
-                  f"(lane {lane[0x18 + skipped]}, default {t1.params[skipped].default or 0})",
-                  counts["skip_slot"] == 1 and lane[0x18 + skipped] == (t1.params[skipped].default or 0))
+            if skipped is None:
+                check(f"mode: every card knob is in the view (skip_slot={counts['skip_slot']})",
+                      counts["skip_slot"] == 0)
+            else:
+                check(f"mode: slot {skipped}, one the view does not list, skipped ({counts['skip_slot']}) and untouched "
+                      f"(lane {lane[0x18 + skipped]}, default {t1.params[skipped].default or 0})",
+                      counts["skip_slot"] == 1 and lane[0x18 + skipped] == (t1.params[skipped].default or 0))
     print(f"verify_brain: {'ok' if not fails else 'FAILED'} ({fails} failure(s)) -- {OUT}")
     return 1 if fails else 0
 
