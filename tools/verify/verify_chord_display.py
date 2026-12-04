@@ -113,7 +113,15 @@ def machine():
     print('[ok] settings and grid playback trigger redraws; unchanged values do not',flush=True)
     u.mem_write(m.scratch,b'\x01')
     preserved={r:0x12340000+i for i,r in enumerate((UC_M68K_REG_D2,UC_M68K_REG_D3,UC_M68K_REG_D4,UC_M68K_REG_D5,UC_M68K_REG_D6,UC_M68K_REG_D7,UC_M68K_REG_A1,UC_M68K_REG_A2,UC_M68K_REG_A3,UC_M68K_REG_A4,UC_M68K_REG_A5,UC_M68K_REG_A6))}
-    m.call('mhc_display_tick',m.scratch,0x1357,stop=0x40056c82,regs=preserved)
+    # Enter the installed detour so a composed STEM REC must pass the actual
+    # message to Harmony and the queue argument is popped exactly once.
+    from unicorn import UC_HOOK_CODE
+    visits = []
+    tick = s['mhc_display_tick']
+    u.hook_add(UC_HOOK_CODE, lambda *args: visits.append(True), begin=tick, end=tick)
+    s['ui_receive_site'] = 0x40056c7c
+    m.call('ui_receive_site',m.scratch,0x1357,stop=0x40056c82,regs=preserved)
+    assert visits == [True]
     assert u.reg_read(UC_M68K_REG_D0)==1 and u.reg_read(UC_M68K_REG_D1)==0x1357
     assert u.reg_read(UC_M68K_REG_A0)==m.scratch and u.reg_read(UC_M68K_REG_A7)==m.stack+4
     assert all(u.reg_read(r)==v for r,v in preserved.items())

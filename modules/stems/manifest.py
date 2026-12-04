@@ -88,7 +88,10 @@ GTAB_OFF, GTAB_LEN = 0x400EA18A - 0x40000400, 258 * 3
 
 def gtab_inc(modules, remix):
     """remix.inc for stems.s: the label stems_gtab and the table's bytes."""
+    from remix import hooks_flags
+    shared = hooks_flags.on("ui_receive", "STEM REC", modules)
     return ("| remix.inc -- STEM REC's copy of core 0's gain table\n"
+            f"        .set STEMS_HARMONY_TICK, {int(shared)}\n"
             "        .global stems_gtab\n"
             "stems_gtab:\n"
             f"        .incbin \"{STOCK_SLICE}\", {GTAB_OFF:#x}, {GTAB_LEN}\n")

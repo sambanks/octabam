@@ -1058,7 +1058,9 @@ stems_draw_pair:
         .global stems_ui_tick
 stems_ui_tick:
         movea.l %d0,%a0             | stock: the message
+        .if !STEMS_HARMONY_TICK
         addq.l  #4,%sp              | stock: queue_receive's argument
+        .endif
         tst.l   stems_yes_n         | a first tap of YES waiting (stems_yes_key)
         beq.s   .Lut_win
         move.l  DTCN3,%d0
@@ -1078,8 +1080,15 @@ stems_ui_tick:
         movem.l (%sp),%d0-%d1/%a0-%a1
         lea     16(%sp),%sp
 .Lut_stock:
+        .if STEMS_HARMONY_TICK
+        | Pass the original receive result and stack to Harmony, whose
+        | detour replays the displaced instructions after polling.
+        move.l  %a0,%d0
+        jmp     mhc_display_tick
+        .else
         mvs.b   (%a0),%d0           | stock: the message's kind
         jmp     UI_RECV_BACK
+        .endif
 | Input layer: {0, keys, encoders, 0, 0, -1, -1}. Key record 26 B.
         .balign 4
 STEMS_LAYER:

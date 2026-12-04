@@ -26,6 +26,8 @@ tree let modules share a site. Choose by what the modules need:
   Pokes and table refs. `schema.DspOverride` is the DSP form, per payload (SC LOAD METER BRIDGE; [DEMAND_LOADER.md](../contributing/DEMAND_LOADER.md)).
   An `Override` is refused when the overridden module is not in the remix, so a bridge is a module of its own with `requires` on both.
 
+With STEM REC and MIDI HARMONY selected, HOOKS keeps STEM REC at the UI queue return (0x40056c7c). After its label refresh it passes the original message and stack to Harmony for chord display and retained-state polling. Harmony then resumes the stock handler.
+
 ## Machines
 
 The track's machine list, SRC SETUP, the Part validator, the playback resolver and the LFO PMTR names are shared by every machine module.
