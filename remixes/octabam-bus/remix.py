@@ -26,10 +26,14 @@ CORE = ("BRAIN", "STORE", "KITS", "MIDI SCENES", "SCENES P2", "PLOCKS P2", "EVEN
 # key it cycles; SCREEN, SLOW LFO, BAR LED and REC CS1 SKIP.
 # CX OSC with octabam after #1276 (PLACE=DRAM). The 1 Nov USB-audio stall recipe has not been re-run.
 # STEM REC from 2 Dec 2026, as in octabam: its author reports it stable on his MKII after his ColdFire changes.
+# Added for 0.7 (each builds beside the rest; not yet soaked here): LAZY CHOP with LAZY CHOP TEMPO, LOCK EDIT,
+# PAGE LOOP, SRC3 KEY, TRACK TRIG MODE, TRIG MUTE, XF CURVE and ZOOM KEEP.
 COLDFIRE = ("OCTA303", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
             "RND NAME", "SEQ",
             "TRACK PATTERNS", "SCALES", "VARISPEED",
             "CHORDS FACTORY", "PAGES", "SCREEN", "SLOW LFO", "BAR LED", "REC CS1 SKIP",
+            "LAZY CHOP", "LAZY CHOP TEMPO", "LOCK EDIT", "PAGE LOOP", "SRC3 KEY",
+            "TRACK TRIG MODE", "TRIG MUTE", "XF CURVE", "ZOOM KEEP",
             "STEM REC")
 
 REMIX = Remix(

@@ -37,10 +37,14 @@ VERB_PARTS = ("VERB PARTS",)
 # key it cycles; SCREEN, SLOW LFO, BAR LED and REC CS1 SKIP.
 # CX OSC back in with octabam after #1276. The 1 Nov USB-audio stall recipe has not been re-run (FAILURE_MODES.md).
 # PLACE=DRAM beside OCTA303.
+# Added for 0.7 (each builds beside the rest; not yet soaked here): LAZY CHOP with LAZY CHOP TEMPO, LOCK EDIT,
+# PAGE LOOP, SRC3 KEY, TRACK TRIG MODE, TRIG MUTE, XF CURVE and ZOOM KEEP.
 COLDFIRE = ("SCALES", "OCTA303", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
             "RND NAME", "SEQ",
             "TRACK PATTERNS", "VARISPEED",
             "CHORDS FACTORY", "PAGES", "SCREEN", "SLOW LFO", "BAR LED", "REC CS1 SKIP",
+            "LAZY CHOP", "LAZY CHOP TEMPO", "LOCK EDIT", "PAGE LOOP", "SRC3 KEY",
+            "TRACK TRIG MODE", "TRIG MUTE", "XF CURVE", "ZOOM KEEP",
             "MIDI LOOPBACK", "MIDI LOOPBACK SCENES", "STEM REC")
 STOCK_FX1 = ("FILTER", "EQUALIZER", "DJ EQ", "PHASER", "FLANGER", "CHORUS", "SPATIALIZER",
              "COMB FILTER", "SIDECHAIN_COMPRESSOR", "LO-FI")

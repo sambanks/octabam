@@ -79,6 +79,20 @@ prevents selecting both at once and shows a warning message.
   on beat 1).
 - [Screen](reference/manual/midi-usb/screen.md): capture screenshots over MIDI
   using Elektron's screenshot request.
+- [Page loop](reference/manual/sequencer/page-loop.md),
+  [trig mute](reference/manual/sequencer/trig-mute.md) and
+  [track trig mode](reference/manual/sequencer/track-trig-mode.md): loop one
+  page in GRID REC, mute single trigs, and keep CHROMATIC / SLOTS / SLICES per
+  track.
+- [XF curve](reference/manual/parts/xfcurve.md): the crossfader's curve, chosen
+  in BRAIN.
+- [Lazy chop](reference/manual/utilities/lazy-chop.md) with
+  [its tempo popup](reference/manual/utilities/chop-tempo.md),
+  [lock edit](reference/manual/utilities/lock-edit.md),
+  [zoom keep](reference/manual/utilities/zoom-keep.md) and
+  [SRC3 key](reference/manual/utilities/src3-key.md): slice by tapping trigs,
+  open a step's sample in the audio editor, keep the editor's zoom, and record
+  SRC3 from the editor.
 - Additional sequencer tools, recording helpers, utilities, and
   [fixes to stock behaviour](reference/manual/fixes.md). See the manual's
   [feature comparison table](reference/manual/index.md#which-remix-has-what) for

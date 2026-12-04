@@ -58,6 +58,7 @@ nav:
           - Bar LED: reference/manual/sequencer/bar-led.md
           - Direct Jump: reference/manual/sequencer/direct-jump-kyoti.md
           - Mute Modes: reference/manual/sequencer/mute-modes.md
+          - Page Loop: reference/manual/sequencer/page-loop.md
           - Pattern Mute: reference/manual/sequencer/pattern-mute.md
           - Quantize Live Rec Toggle: reference/manual/sequencer/quantize-live-rec-toggle.md
           - Rec Threshold: reference/manual/sequencer/rec-threshold.md
@@ -69,6 +70,8 @@ nav:
           - Slow LFO: reference/manual/sequencer/slow-lfo.md
           - Stem Recording: reference/manual/sequencer/stems.md
           - Track Patterns: reference/manual/sequencer/trackpatterns.md
+          - Track Trig Mode: reference/manual/sequencer/track-trig-mode.md
+          - Trig Mute: reference/manual/sequencer/trig-mute.md
           - Varispeed: reference/manual/sequencer/varispeed.md
       - Parts, Kits and scenes:
           - Kits: reference/manual/parts/kits.md
@@ -76,6 +79,7 @@ nav:
           - Morph: reference/manual/parts/morph.md
           - Page 2 Parameter Locks: reference/manual/parts/plocks-p2.md
           - Page 2 Scene Locks: reference/manual/parts/scenes-p2.md
+          - XF Curve: reference/manual/parts/xfcurve.md
       - MIDI and USB:
           - CC Feedback: reference/manual/midi-usb/cc-feedback.md
           - CC Map: reference/manual/midi-usb/cc-map.md
@@ -96,11 +100,16 @@ nav:
       - Utilities:
           - Buffer Saver: reference/manual/utilities/buffer-saver.md
           - Copy Project: reference/manual/utilities/copy-project.md
+          - Lazy Chop: reference/manual/utilities/lazy-chop.md
+          - Lazy Chop Tempo: reference/manual/utilities/chop-tempo.md
+          - Lock Edit: reference/manual/utilities/lock-edit.md
           - Mode Defaults: reference/manual/utilities/mode-defaults.md
           - Random Naming: reference/manual/utilities/rnd-name.md
           - Remix Switch: reference/manual/utilities/remix-switch.md
           - SCOPE: reference/manual/utilities/scope.md
+          - SRC3 Key: reference/manual/utilities/src3-key.md
           - TUNER: reference/manual/utilities/tuner.md
+          - Zoom Keep: reference/manual/utilities/zoom-keep.md
       - Fixes to stock behaviour: reference/manual/fixes.md
       - Behind the scenes: reference/manual/inside.md
       - Credits: reference/manual/credits.md
