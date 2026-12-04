@@ -23,10 +23,11 @@ docs/specs/SHARED_SITES.md says how HOOKS relates to STORE, EVENTS and Override.
     participant that repoints records inside stock's table would have its
     handlers dropped by MORPH's copy. Bridged: HOOKS's table is stock's six
     records with each participant's replacements, then each participant's
-    added keys, and the field points at it. MORPH is the only participant
-    since REC_TRIG_MUTE's pin 553d8d2: its mute moved to the base keymaps'
-    [REC] records, which it repoints itself. The bridge is on when a second
-    participant is added to TRACK_KEY.
+    added keys, and the field points at it. The participants are MORPH
+    (adds UP and DOWN) and CLYPS (replaces YES and NO: its temp save and
+    put-back); REC_TRIG_MUTE was one until its pin 553d8d2 moved its mute to
+    the base keymaps' [REC] records. The bridge is on when both are in a
+    remix.
   * status_icon -- the track status icon renderer's state-cache load
     0x4004bee2 (`lea 0x400c0cb8,%a0`), d3 the track, a4 the state about to be
     compared and drawn. REC THRESHOLD (blink_gate) ORs 0x10 into a4 on an
@@ -131,6 +132,10 @@ STOCK_KEYS = (
 # participant order; a code may be replaced or added by one participant only.
 TRACK_KEY = (
     ("MORPH", (), ((0x33, "morph_up", None), (0x20, "morph_down", None)), True),
+    # CLYPS: [TRACK]+[YES] temp-saves a track, [TRACK]+[NO] puts it back (each calls stock's ARM /
+    # DISARM REC TRK while the Recording Setup menu is open). Alone it writes the two records in stock's
+    # table (its SymbolRefs); beside MORPH this table carries them.
+    ("CLYPS", ((0x31, "cl_tsy", "cl_tsy"), (0x32, "cl_tsn", "cl_tsn")), (), False),
 )
 
 # ---- status_icon ---------------------------------------------------------

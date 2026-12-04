@@ -1050,6 +1050,7 @@ def main():
              "hooks-core": ("PHASER", "DARK REV"),   # LOAD METER's DSP half in PHASER's (as stock-meter-a), CF METER's readout in DARK's (as cfmeter)
              "hooks-free-loop": (),   # FREE LOOP + REC_TRIG_MUTE + REC THRESHOLD: ColdFire, no DSP words
              "hooks-reload": (),   # FREE LOOP + RELOAD_FROM_PROJECT: ColdFire, no DSP words
+             "hooks-clyps": (),   # CLYPS + MORPH (track_key): ColdFire, no DSP words
              "machines": ("SPRING REV",),   # DRUMMER + ANALOG BD on MACHINES: ANALOG BD's voices in SPRING's words
              "hooks-machines-all": (),   # OCTA303 + CX OSC + WAVE CF: ColdFire, no DSP words
              "hooks-machines-cx": (),   # OCTA303 + CX OSC: ColdFire, no DSP words
@@ -1057,9 +1058,10 @@ def main():
              "analog-bassdrum": ("SPRING REV",),
               "blackpyramids-303": ("SPRING REV",),   # its DSP voice in SPRING's words, as ANALOG BD's
              "bp-varispeed": ("SPRING REV",),   # blackpyramids-303 + VARISPEED (ColdFire only) + STORE
+             "clyps-bp": ("SPRING REV",),   # CLYPS beside BLACKPYRAMIDS_303: the voice in SPRING's words
              "sidechain-compressor": ("SPRING REV",), "kyoti-mute-sidechain": ("SPRING REV",),   # its DSP section in SPRING's words
              # Zac Kyoti's ColdFire modules on the stock effects, no DSP words
-             **{_k: () for _k in ("direct-jump-kyoti", "batch-bugfixes", "reload-from-project",
+             **{_k: () for _k in ("direct-jump-kyoti", "batch-bugfixes", "reload-from-project", "clyps",
                                   "quantize-live-rec-toggle", "erase-empty-trigless-locks",
                                   "mute-modes", "kyoti-mute-jump", "kyoti-fixes", "rec-trig-mute",
                                   "seq", "varispeed", "copy-project",
