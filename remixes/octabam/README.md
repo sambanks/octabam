@@ -68,6 +68,7 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 | | [ATA WRITE GUARD](../../modules/ata-write-guard/README.md) | keeps the first PIO card write and its bookkeeping atomic against the completion interrupt |
 | | [BROWSE PATH GUARD](../../modules/browse-path-guard/README.md) | the sample browser shows a file whose path is too long for the card as ERR, instead of locking up until a power cycle |
 | | [ARR ROW CAP](../../modules/arr-row-cap/README.md) | the arranger stops at 256 rows when a row is added at END OF ARR., instead of writing over the next arrangement |
+| | [USB RESET FIX](../../modules/usb-reset-fix/README.md) | a computer resetting the USB with a mass-storage reply unread (a Mac waking from sleep) no longer hangs the unit |
 | | [FRAME GUARD](../../modules/frame-guard/README.md) | a frame interrupt that enters late at START or a program change waits out the window in which the DSP's frame exchange stalls |
 | | [REC CS1 SKIP](../../modules/rec-cs1-skip/README.md) | the recorder's per-frame update without its redundant CS1 writes |
 

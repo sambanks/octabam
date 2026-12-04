@@ -147,6 +147,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`usb-out-tracks`](usb-out-tracks/README.md) | stock + USB (TRACKS) (16 ch: the tracks). |
 | [`usb-out-tracks-main-cue`](usb-out-tracks-main-cue/README.md) | stock + USB MIDI + USB AUDIO (20 ch: tracks, MAIN, CUE); PLATE REV harvested for USB's words. |
 | [`usb-out-tracks-post`](usb-out-tracks-post/README.md) | stock + USB (TRACKS POST) (16 ch: the tracks after their own MAIN gain). |
+| [`usb-reset-fix`](usb-reset-fix/README.md) | stock effects with USB RESET FIX: a bus reset clears every mass-storage transfer slot. |
 | [`v06-rig`](v06-rig/README.md) | CX OSC, VCA160 and KEYBUS beside the stock effects but PLATE REV, with REMOTE, USB and REMIX SWITCH for tools/hw/ot_v06.py. |
 | [`varispeed`](varispeed/README.md) | stock effects with VARISPEED: TSTR VARI, QUAN on PTCH. |
 | [`vca160`](vca160/README.md) | VCA160 on FX1 and FX2 with its own id, and KEYBUS for its KEY, beside the stock effects but PLATE REV, whose words it runs in. |
