@@ -26,6 +26,9 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`chop-tempo`](chop-tempo/README.md) | stock effects with LAZY CHOP and LAZY CHOP TEMPO (BPM popup after YES). |
 | [`chords`](chords/README.md) | CHORDS FACTORY with SCALES, on the 14 stock effects: the chord atelier on SRC, a chord step played as written, the FUNC keyboard in the scale's colours. |
 | [`chords-alone`](chords-alone/README.md) | CHORDS FACTORY without SCALES, on the 14 stock effects: the atelier alone on SRC, chords played as written (no scale). |
+| [`clyps`](clyps/README.md) | stock effects with CLYPS: load any pattern's sequence for one track while the pattern plays. |
+| [`clyps-bp`](clyps-bp/README.md) | CLYPS beside BLACKPYRAMIDS_303 with the stock effects, SPRING REV given up: one BLKPYRAMD per DSP core on CLYPS' loads too. |
+| [`clyps-machines`](clyps-machines/README.md) | CLYPS beside OCTA303, WAVE CF and CX OSC with the stock effects: a load with its sound that would take a Part past two machines (MAX 2 MACHINES) or past CX OSC's limit (CX OSC: 6 MAX) is refused whole. |
 | [`copy-project`](copy-project/README.md) | stock effects with COPY PROJECT: duplicate a project on the card without loading it. |
 | [`cxosc`](cxosc/README.md) | CX OSC (machine list, no marker): PLAYBACK PTCH RATO INDX FINE FOLD MIX; SETUP CAR MOD DEC SYMM FDBK PWM; stock FX. |
 | [`delay-pingpong`](delay-pingpong/README.md) | DELAY with X as a cross-feed knob, alone. |
@@ -49,6 +52,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`hooks-boot`](hooks-boot/README.md) | BOOT TRACE beside STORE and MIDI LOOPBACK: HOOKS runs both at the boot's post-loader call. |
 | [`hooks-chrom-303`](hooks-chrom-303/README.md) | OCTA303 (the OCTA-303 machine) beside SCALE QUANTIZER: HOOKS gives a 303 track's CHROMATIC keys to OCTA303 and every other track's to SCALE QUANTIZER. |
 | [`hooks-chrom-bp`](hooks-chrom-bp/README.md) | BLACKPYRAMIDS_303 beside SCALE QUANTIZER: HOOKS gives a BLACKPYRAMIDS track's CHROMATIC octave keys, key index and keyboard picture to it and every other track's to SCALE QUANTIZER; SPRING REV given up. |
+| [`hooks-clyps`](hooks-clyps/README.md) | CLYPS beside MORPH: HOOKS builds the [TRACK]-held key table (CLYPS' YES / NO, MORPH's UP / DOWN). |
 | [`hooks-core`](hooks-core/README.md) | CORE + MORPH, REC THRESHOLD, CF METER, CF METER IDLE and BOOT TRACE: HOOKS owns the sites they share with CORE. |
 | [`hooks-free-loop`](hooks-free-loop/README.md) | FREE LOOP beside REC_TRIG_MUTE and REC THRESHOLD: HOOKS chains the status icons (REC THRESHOLD, FREE LOOP) and the step handler's recorder-trig test (FREE LOOP, REC_TRIG_MUTE). |
 | [`hooks-machines-all`](hooks-machines-all/README.md) | OCTA303, WAVE CF and CX OSC in one image: HOOKS gives the track's machine list eight rows, OCTA-303 on row 5, WAVE on row 6 and CX OSC on row 7, and the list scrolls. |
