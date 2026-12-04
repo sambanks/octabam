@@ -299,7 +299,7 @@ What the firmware does with it:
 out/emu/ot_emu --image out/mainos_bus.bin --usb-host /tmp/ot-usb.sock &
 tools/harness/usb_host.py /tmp/ot-usb.sock msc        # reset, enumerate, INQUIRY, TEST UNIT READY
 tools/harness/usb_host.py /tmp/ot-usb.sock midi-send 903c64
-tools/harness/usb_host.py /tmp/ot-usb.sock audio 3 2.0 capture.pcm 4
+tools/harness/usb_host.py /tmp/ot-usb.sock audio 3 2.0 capture.pcm 2
 ```
 
 - **The socket protocol** is octemu's (`setup`/`in`/`out`/`reset`/`speed`;

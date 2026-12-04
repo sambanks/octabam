@@ -284,7 +284,7 @@ def main(argv):
         argv = [a for a in argv if a != "--fs"]
         enumerate_device(b, hs=hs)
         ep, seconds, path = int(argv[3]), float(argv[4]), argv[5]
-        b.ctrl_nodata(0x01, 0x0b, 1, int(argv[6]) if len(argv) > 6 else 4)   # SET_INTERFACE alt 1
+        b.ctrl_nodata(0x01, 0x0b, 1, int(argv[6]) if len(argv) > 6 else 2)   # SET_INTERFACE alt 1 (AS 2)
         audio(b, ep, seconds, path, 4000 if hs else 1000)
         c = counters(b)
         print("counters: " + " ".join(f"{k}={v}" for k, v in c.items() if k in ("underruns", "overruns", "bankdup", "reprimes", "produced", "consumed")))
