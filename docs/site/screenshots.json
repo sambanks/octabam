@@ -1122,5 +1122,14 @@
       "source": "emulator panel UART",
       "firmware_sha256": "f8f5a4d726a186ca3e6d77a72bd81223697bb8aca3c5052759be43789dcc2c7f"
     }
+  },
+  "delay-pingpong": {
+    "setup": {
+      "image": "delay-pingpong/setup.png",
+      "caption": "FX2 SETUP with DELAY PINGPONG, X at \u221232: X, TAPE, DIR, SYNC, LOCK, PASS.",
+      "remix": "delay-pingpong",
+      "source": "emulator panel UART",
+      "firmware_sha256": "2cfc2717e268e66912f8129e528f80e6ce98c7719f56ed0739c7f419ad132a08"
+    }
   }
 }
