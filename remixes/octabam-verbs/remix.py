@@ -23,8 +23,7 @@ VERB_PARTS = ("VERB PARTS",)
 # Every other ColdFire module that can share this image (the ledger; HOOKS joins the pairs that
 # share a stock site). Not here: ANALOG BD (its fixed pre-boot DSP scratch 0x40b00000 is under
 # this much DRAM code), SYNTH MACHINE (the cave 0x400d24d0 the stock DELAY reads, and OCTA303's
-# renderer and resolver), CX OSC (with a host reading the USB audio, a continuous MIDI clock and a program change
-# before START it stopped the DSP frame loop in every image that had it, 1 Nov 2026),
+# renderer and resolver; CX OSC takes that machine slot instead),
 # CF METER IDLE and WAVE LOAD (CF METER's FX2 id is MODULATION's),
 # DIRECT JUMP and PERSISTENT BUFFERS (DIRECT_JUMP_KYOTI and BUFFER
 # SAVER do their jobs), and the bus and diagnostic modules (TEMPO SYNC, TEMPO BUS, RIG HOSTS, BOOT TRACE).
@@ -36,7 +35,9 @@ VERB_PARTS = ("VERB PARTS",)
 # FX2 LOCK is not here: it makes the FX2 chooser's YES close without selecting, and this remix has no engine to lock to a track.
 # Added 7 Nov 2026 (each builds beside the rest; not yet soaked here): SCALES, as in octabam; CHORDS FACTORY with PAGES, the page
 # key it cycles; SCREEN, SLOW LFO, BAR LED and REC CS1 SKIP.
-COLDFIRE = ("SCALES", "OCTA303", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
+# CX OSC back in with octabam after #1276. The 1 Nov USB-audio stall recipe has not been re-run (FAILURE_MODES.md).
+# PLACE=DRAM beside OCTA303.
+COLDFIRE = ("SCALES", "OCTA303", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
             "RND NAME", "SEQ",
             "TRACK PATTERNS", "VARISPEED",
             "CHORDS FACTORY", "PAGES", "SCREEN", "SLOW LFO", "BAR LED", "REC CS1 SKIP",
@@ -94,6 +95,7 @@ REMIX = Remix(
               ("kyoti.mute-modes", "PLACE"): Pin("DRAM"),
               ("octabam.sidechain-compressor", "FORM"): Pin("SHARED"),
               ("octabam.sidechain-compressor", "PLACE"): Pin("DRAM"),
+              ("ilia.cxosc", "PLACE"): Pin("DRAM"),
               # no bus here, so the cycle envelope is not priced with the stations on FX1 only
               **{(f"octabam.{k.lower()}", "SLOTS"): Pin("FX1+FX2")
                  for k in ("SPECTRUM", "CHARACTER", "MODULATION", "VIBRATO")}},

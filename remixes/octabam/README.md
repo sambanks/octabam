@@ -71,14 +71,20 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 | | [FRAME GUARD](../../modules/frame-guard/README.md) | a frame interrupt that enters late at START or a program change waits out the window in which the DSP's frame exchange stalls |
 | | [REC CS1 SKIP](../../modules/rec-cs1-skip/README.md) | the recorder's per-frame update without its redundant CS1 writes |
 
-## Known fault
+## Known faults
 
 The DSP can stop when a program change puts DARK REV on several tracks while
 MODULATION is loaded (in use on a track, or in the 10 s after the last track
 stops using it), followed by PLAY. The sound stops; the panel and USB still
 answer; a power-cycle clears it. The cause is not known. Avoid DARK REV on
 many tracks in a song that uses MODULATION.
-[FAILURE_MODES.md](../../docs/contributing/FAILURE_MODES.md) has the entry.
+
+CX OSC is in this remix (PLACE=DRAM, beside OCTA303 via HOOKS). On 1 Nov 2026,
+images that carried an earlier CX OSC stalled the DSP when a host read USB
+audio with a continuous MIDI clock and a program change before START. The
+mono renderer cost was cut in #1276; that stall recipe has not been re-run on
+this tip. [FAILURE_MODES.md](../../docs/contributing/FAILURE_MODES.md) has
+both entries.
 
 ## How to flash
 

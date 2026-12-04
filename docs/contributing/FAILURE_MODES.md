@@ -675,7 +675,7 @@ Entries from here to the end of the file were recorded in other documents first;
   a stock fallback (`fb_init` unbound) as soon as a registry module was left
   out, so no image with one had reached a unit.
 
-## CX OSC in the image: the DSP frame loop stops when a host reads the USB audio, with a continuous clock and a program change before START
+## CX OSC in the image: the DSP frame loop stops when a host reads the USB audio, with a continuous clock and a program change before START 🟡 cause isolated, mechanism open; back in `octabam` after #1276, recipe not re-run
 
 - **Symptom:** `ot_matrix.py run` on `OCTABAMS1` (octabam at `5f8e779f` with MODULATION, SPECTRUM,
   CHARACTER, TRANSIENT, DISTORX and SIDECHAIN_COMPRESSOR demand-loaded, and the 14 extra ColdFire modules), `SFX_01`
@@ -707,8 +707,11 @@ Entries from here to the end of the file were recorded in other documents first;
   clean. TRANSIENT, DISTORX and SIDECHAIN_COMPRESSOR are not implicated.
 - **Not established:** the mechanism (CX OSC chains its machine row with OCTA303 on DRAM, `HOOKS machine_rows`); whether
   CX OSC alone stalls (`Q2` had both); why the host's audio capture, the continuous clock and a changed program are
-  all needed.
-- **Fix:** CX OSC is out of `octabam` ([the 0.1 scope](../../remixes/octabam/README.md)).
+  all needed. Cost was not shown to be the cause.
+- **Status:** CX OSC is back in `octabam`, `octabam-verbs` and `octabam-bus` after #1276 (mono renderer cost roughly
+  halved under MOD/CAR morph and PWM; PLACE=DRAM beside OCTA303). The 1 Nov recipe has not been re-run on a tip that
+  carries that renderer. Close this entry only after `dsp-watch` / the table above is clean on a shipping image; until
+  then treat the combination (host USB audio + continuous clock + program change before START) as unproven.
 
 ## Interface locked while the audio keeps playing; four or more OCTA-303 machines
 

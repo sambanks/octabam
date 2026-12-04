@@ -51,6 +51,7 @@ nav:
           - Send: reference/manual/bus/send.md
           - TEMPO Window: reference/manual/bus/tempo-bus.md
       - Machines:
+          - CX OSC: reference/manual/machines/cxosc.md
           - OCTA-303: reference/manual/machines/octa303.md
           - WAVE: reference/manual/machines/wavecf.md
       - Sequencer and recording:

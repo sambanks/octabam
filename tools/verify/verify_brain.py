@@ -1227,9 +1227,10 @@ def main():
                 want_v = next((card_vals[n] for n, s in slot_of.items() if s == slot and n in card_vals), val)
                 off = (0x18 + slot) if slot < 6 else (0x38 + slot - 6)
                 check(f"mode: slot {slot:2d} lane = {lane[off]:3d}  (view {val}, expected {want_v})", lane[off] == want_v)
+            off = (0x18 + skipped) if skipped < 6 else (0x38 + skipped - 6)
             check(f"mode: slot {skipped}, one the view does not list, skipped ({counts['skip_slot']}) and untouched "
-                  f"(lane {lane[0x18 + skipped]}, default {me.params[skipped].default or 0})",
-                  counts["skip_slot"] == 1 and lane[0x18 + skipped] == (me.params[skipped].default or 0))
+                  f"(lane {lane[off]}, default {me.params[skipped].default or 0})",
+                  counts["skip_slot"] == 1 and lane[off] == (me.params[skipped].default or 0))
     print(f"verify_brain: {'ok' if not fails else 'FAILED'} ({fails} failure(s)) -- {OUT}")
     return 1 if fails else 0
 
