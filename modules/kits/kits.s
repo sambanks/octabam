@@ -533,7 +533,6 @@ kits_funcyes:
         jsr     M_CLOSE
         movel   SAVEK,%d0
         bmi.w   save_all
-        clrl    SALAST
         cmpil   #NUSE,%d0
         bcc.s   2f
         suba.l  %a0,%a0
@@ -2462,10 +2461,8 @@ load_menu:
         lea     %sp@(44),%sp
 m_out:  rts
 
-| save_menu: SAVE ALL KITS, then the 255 Kits; the cursor on SAVE ALL KITS
-| when it was the last save from this list (stock's Part edit menu keeps
-| SAVE ALL the same way), else on the current Part's Kit, else the first
-| empty one.
+| save_menu: SAVE ALL KITS, then the 255 Kits; the cursor on SAVE ALL KITS,
+| the list's top row.
 save_menu:
         tstl    T_OBJ
         bne.s   m_out
@@ -2478,24 +2475,8 @@ save_menu:
         bsr.w   labels
         lea     save_yes,%a0
         bsr.w   callbacks
-        moveq   #0,%d0
-        tstl    SALAST
-        bne.s   3f
-        bsr.w   cur_kit
-        cmpil   #NUSE,%d0
-        bcs.s   6f
-        moveq   #0,%d2                  | the first empty Kit
-2:      movel   %d2,%d0
-        bsr.w   is_valid
-        tstl    %d0
-        beq.s   4f
-        addql   #1,%d2
-        cmpil   #NUSE,%d2
-        bne.s   2b
-        moveq   #0,%d2
-4:      movel   %d2,%d0
-6:      addql   #1,%d0                  | below SAVE ALL KITS
-3:      movel   %d0,MSEL
+        moveq   #0,%d0                  | row 0, SAVE ALL KITS
+        movel   %d0,MSEL
         pea     CBTAB
         pea     LBTAB
         pea     MSEL
@@ -2564,7 +2545,6 @@ load_yes:
 save_yes:
         movel   MSEL,%d0
         beq.w   save_all
-        clrl    SALAST
         subql   #1,%d0
         cmpil   #NUSE,%d0
         bcc.s   9f
@@ -2616,12 +2596,9 @@ save_yes:
 | (kits_st_partsaved) fills the Kit each slot holds; a slot with no Kit gets
 | the plain Part Save. Then every edit pool entry into its Kit (beyond
 | stock: nothing unsaved is left to lose at the next project load).
-| Remembered: the next SAVE KIT opens on this row.
 save_all:
         lea     %sp@(-12),%sp
         movem.l %d2-%d3/%a3,%sp@
-        moveq   #1,%d0
-        movel   %d0,SALAST
         moveq   #0,%d2
 1:      movel   %d2,%sp@-
         jsr     P_SAVE
@@ -3911,7 +3888,6 @@ LM_MODE:   .long   0
 JUSTLOADED: .long  0               | a LOAD PROJECT's banks are what RESID says
 LI_SAVEDONLY: .long 0
 MSEL:      .long   0
-SALAST:    .long   0               | 1: SAVE ALL KITS was the last save from SAVE KIT
 MOWN:      .long   0               | 1 LOAD KIT, 2 SAVE KIT list opened last
 SWALLOW:   .long   0
 KCLIP:     .long   -1              | the Kit FUNC+REC copied in a list (its index)

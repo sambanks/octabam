@@ -84,8 +84,8 @@ which is not what an MD or MnM Kit holds.
 |---|---|---|
 | LOAD KIT | PART | FUNC+MIDI |
 | SAVE KIT | FUNC+PART | FUNC+MIDI, then FUNC+BANK |
-| quick save (the Kit under the cursor, its name kept) | FUNC+PART, then FUNC+YES | FUNC+MIDI, FUNC+BANK, then FUNC+YES |
-| SAVE ALL KITS (the current bank's four slots into their Kits) | FUNC+PART, row 0, YES (then FUNC+PART, YES: the list remembers it) | FUNC+MIDI, FUNC+BANK, row 0, YES |
+| quick save (the Kit under the cursor, its name kept) | FUNC+PART, DOWN to the Kit, FUNC+YES | FUNC+MIDI, FUNC+BANK, DOWN to the Kit, FUNC+YES |
+| SAVE ALL KITS (the current bank's four slots into their Kits) | FUNC+PART, YES (the list opens on row 0) | FUNC+MIDI, FUNC+BANK, YES |
 | reload the current Kit from the library (KIT RELOADED) | FUNC+CUE | FUNC+CUE |
 | the pasted pattern plays a copy of its Kit in the next empty Kit | FUNC+PASTE+PART (PART while STOP is held after the paste) | FUNC+PASTE+MIDI |
 | save the Kit, copy it and the pattern to the next empty ones, play the copy | PTN+FUNC+RIGHT | PTN+FUNC+RIGHT |
@@ -106,7 +106,7 @@ which is not what an MD or MnM Kit holds.
   KITS' table; the editor when its done callback (`0x460e761a`) is
   KITS'.
 - **SAVE KIT** lists SAVE ALL KITS, then the 255 Kits, the cursor on
-  the current Part's (the first empty Kit when the slot holds none).
+  SAVE ALL KITS.
   YES on a Kit opens the name editor (seven characters, `NEW KIT` for an
   empty Kit); the current Part is saved into the Kit and the current
   pattern plays it.
@@ -115,9 +115,7 @@ which is not what an MD or MnM Kit holds.
   Kit gets its working Part, a slot with no Kit a plain Part Save. Then
   every edit pool entry goes into its Kit (the Part, with MIDI SCENES its
   lock table), and other slots holding the Kit unedited get it, as a SAVE
-  KIT does. `ALL KITS SAVED`. As stock's Part edit menu keeps
-  SAVE ALL, the next SAVE KIT opens on row 0 (`SALAST`) until a single Kit
-  is saved from the list.
+  KIT does. `ALL KITS SAVED`.
 - The stock list has no title, so the two lists look alike: each shows
   its name (`LOAD KIT`, `SAVE KIT`) as a message when it opens. FUNC+YES
   is the quick save in SAVE KIT only; in LOAD KIT it shows `LOAD KIT: NO
