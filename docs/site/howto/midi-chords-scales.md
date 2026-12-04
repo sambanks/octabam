@@ -1,8 +1,8 @@
 # Play chords and scales on a MIDI track
 
 This page sets up one MIDI track to play an external synth. It gives the
-track a scale, builds a chord progression, plays it from the trig keys,
-puts it in a pattern and runs it through the arpeggiator.
+track a scale, builds a chord progression, plays it from the trig keys and
+puts it in a pattern. The arpeggiator comes last, as an extra.
 
 You need a remix with [SCALES](../reference/manual/midi-usb/scales.md) and
 [CHORDS FACTORY](../reference/manual/midi-usb/chords.md). All three
@@ -21,7 +21,7 @@ Set the synth to receive on one MIDI channel and note the number.
 ## 2. Select a MIDI track
 
 Press **MIDI**. The track keys now select MIDI tracks 1 to 8, and the
-parameter keys open MIDI pages: SRC is NOTE, AMP is ARP. Press **MIDI**
+parameter keys open MIDI pages: SRC is NOTE. Press **MIDI**
 again to return to the audio tracks.
 
 Press **TRACK 1** to select MIDI track 1.
@@ -36,7 +36,8 @@ the synth plays.
 
 ## 4. Choose a scale
 
-Press **FUNC + AMP** to open ARP SETUP. Encoder **F** is KEY.
+Press **FUNC + AMP** to open ARP SETUP. The scale lives on this page, but it
+works with the arpeggiator off. Encoder **F** is KEY.
 
 1. Turn **F** to choose the tonic: OFF, then C to B.
 2. Press and release **F** to open the SCALES window. UP and DOWN move
@@ -46,8 +47,8 @@ Press **FUNC + AMP** to open ARP SETUP. Encoder **F** is KEY.
 The KEY field shows the tonic and the scale's short name, for example `D`
 and `DOR` for D Dorian.
 
-From here on, notes the sequencer and the arpeggiator play are moved to the
-nearest note of the scale. A step that holds a chord plays as written.
+From here on, notes the sequencer plays are moved to the nearest note of the
+scale. A step that holds a chord plays as written.
 
 ## 5. Choose a trig mode
 
@@ -112,17 +113,17 @@ Either way works:
 
 A step with a chord plays its notes as written, whatever the KEY.
 
-## 9. Arpeggiate the chords
-
-Press **AMP** to open the ARP page and turn **C** (MODE) away from OFF. In
-CHORDS mode, hold a trig key: the arpeggiator plays that chord's notes.
-The arpeggiator's notes follow the KEY.
-
-## 10. Save
+## 9. Save
 
 SAVE PROJECT keeps the chords (`chords.work`) and the scale (`scales.work`)
 in the project folder. A scale chosen and not saved is lost at power-off;
 the track then plays Major or Minor on its KEY's tonic.
+
+## 10. Arpeggiate the chords
+
+Press **AMP** to open the ARP page and turn **C** (MODE) away from OFF. In
+CHORDS mode, hold a trig key: the arpeggiator plays that chord's notes.
+The arpeggiator's notes follow the KEY.
 
 ## Nothing plays
 
