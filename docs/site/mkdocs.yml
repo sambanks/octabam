@@ -34,7 +34,7 @@ nav:
       - Safety and Recovery: safety.md
       - About: about.md
   - How-to:
-      - Chords and scales on a MIDI track: howto/midi-chords-scales.md
+      - Chords from a scale on a MIDI track: howto/midi-chords-scales.md
   - Octabam Manual:
       - Introduction: reference/manual/index.md
       - Effects:

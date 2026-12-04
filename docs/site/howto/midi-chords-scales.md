@@ -1,136 +1,148 @@
-# Play chords and scales on a MIDI track
+# Play chords from a scale on a MIDI track
 
-This page sets up one MIDI track to play an external synth. It gives the
-track a scale, builds a chord progression, plays it from the trig keys and
-puts it in a pattern. The arpeggiator comes last, as an extra.
+This page gives a MIDI track a scale and fills its chord slots with that
+scale's chords. Then it plays them, puts them in a pattern and, last, runs
+them through the arpeggiator.
+
+The example scale is **D Phrygian Dominant** (`D` `PHRD`): D, Eb, F#, G, A,
+Bb, C. It is the fifth mode of harmonic minor, the sound of flamenco and much
+Middle Eastern music. Stock's KEY has only Major and Minor and cannot play it.
 
 You need a remix with [SCALES](../reference/manual/midi-usb/scales.md) and
 [CHORDS FACTORY](../reference/manual/midi-usb/chords.md). All three
 published remixes have both.
 
-## 1. Connect the synth
+## 1. Choose the scale
 
-Use either connection:
+1. Press **MIDI**. The track keys now select MIDI tracks 1 to 8. Press
+   **TRACK 1**.
+2. Press **FUNC + AMP** to open ARP SETUP. The scale lives here, on encoder
+   **F** (KEY). It works with the arpeggiator off.
+3. **Turn F** to **D**. Turning F sets the tonic only (OFF, then C to B). The
+   scale stays as it was, Major at first.
+4. **Push F** in like a button and let go without turning it. The SCALES
+   window opens.
+5. Press **DOWN** to **HARMONIC MINOR** and press **RIGHT**.
+6. Press **DOWN** to **PHRYGIAN DOMINANT** and press **YES**. The window
+   closes.
 
-- **DIN:** the Octatrack's MIDI OUT to the synth's MIDI IN.
-- **USB:** USB MIDI sends what the DIN port sends. It is on by default
-  (BRAIN > SETTINGS > USB > MIDI).
+KEY now shows `D` `PHRD`. A scale's short name stands on its family's row in
+the window, and the scale in use has a ticked box.
 
-Set the synth to receive on one MIDI channel and note the number.
+The scale is per MIDI track and per Part.
 
-## 2. Select a MIDI track
+## 2. Send to the synth
 
-Press **MIDI**. The track keys now select MIDI tracks 1 to 8, and the
-parameter keys open MIDI pages: SRC is NOTE. Press **MIDI**
-again to return to the audio tracks.
+1. Connect the Octatrack's **MIDI OUT** to the synth's MIDI IN, or use USB.
+   USB MIDI sends what the DIN port sends and is on by default (BRAIN >
+   SETTINGS > USB > MIDI).
+2. Press **FUNC + SRC** to open NOTE SETUP. Turn **A** (CHAN) to the synth's
+   channel. On OFF the track sends nothing.
 
-Press **TRACK 1** to select MIDI track 1.
+## 3. Fill the chord slots from the scale
 
-## 3. Set the channel
+The CHORDS page holds 16 chord slots, one per trig key. **FUNC + F** sets a
+slot to the scale's chord on a degree of the scale (I to VII). The degree
+shows in F's cell (GAMME) while FUNC is held.
 
-Press **FUNC + SRC** to open NOTE SETUP. Turn encoder **A** (CHAN) to the
-synth's channel. On OFF the track sends nothing.
+1. Press **SRC** to open the NOTE page, then **SRC** again to open the CHORDS
+   page.
+2. Press **trig 1**. Hold **FUNC** and turn **F** one detent: GAMME shows
+   **I** and the slot is **D** (D major).
+3. Press **trig 2**. Hold **FUNC** and turn **F** two detents right: **II**,
+   **Eb**.
+4. Press **trig 3**. Hold **FUNC** and turn **F** four detents right: **IV**,
+   **Gm**.
+5. Press **trig 4**. Hold **FUNC** and turn **F** two detents left: **VII**,
+   **Cm**.
 
-Press a trig key with the trig mode set to CHROMATIC (step 5) to check that
-the synth plays.
+The first detent on a slot always gives I, in either direction. Each further
+detent moves one degree, and VII wraps round to I.
 
-## 4. Choose a scale
+Hold a trig key to hear its slot. Slots 2 to 4 are voiced from the slot
+before them with the fewest moving notes. Turn **F** without FUNC to try the
+other voicings, smoothest first.
 
-Press **FUNC + AMP** to open ARP SETUP. The scale lives on this page, but it
-works with the arpeggiator off. Encoder **F** is KEY.
+The seven chords of D Phrygian Dominant:
 
-1. Turn **F** to choose the tonic: OFF, then C to B.
-2. Press and release **F** to open the SCALES window. UP and DOWN move
-   through the families. RIGHT or YES opens a family. YES on a scale
-   chooses it and closes the window.
+| I | II | III | IV | V | VI | VII |
+| --- | --- | --- | --- | --- | --- | --- |
+| D | Eb | F#dim | Gm | Adim | Bbaug | Cm |
 
-The KEY field shows the tonic and the scale's short name, for example `D`
-and `DOR` for D Dorian.
+### Seventh chords
 
-From here on, notes the sequencer plays are moved to the nearest note of the
-scale. A step that holds a chord plays as written.
+FUNC + F gives four-note chords when the slot's TYPE has four notes. Turn
+**B** (TYPE) to **7** first, then FUNC + F. On D Phrygian Dominant degree VI
+has no seventh chord: turning right, F stops at V. Turn left from I to reach
+VII and VI.
 
-## 5. Choose a trig mode
+### Chords outside the scale
 
-The trig mode sets what the 16 trig keys do. Hold **FUNC** and press
-**DOWN** to open the trig-mode list. Keep FUNC held and press **DOWN** to
-move. Release FUNC to choose. A MIDI track has four trig modes:
+**A** (ROOT) and **B** (TYPE) set a chord's root note and kind directly, for
+example D and MIN7. They are not a scale. A chord set this way can hold notes
+outside the scale.
+
+## 4. Play the chords
+
+1. Press **SRC** to close the CHORDS page.
+2. Hold **FUNC** and press **DOWN** to open the trig-mode list. Keep FUNC
+   held, press **DOWN** until **CHORDS** is marked, and release FUNC.
+
+Each trig key now plays its slot. Keys that hold a chord light green; a held
+key lights yellow. The box on the main screen shows the last chord played.
+
+The trig-mode list has four modes on a MIDI track:
 
 | trig mode | the trig keys |
 | --- | --- |
 | TRACKS | select tracks, as on stock |
-| CHROMATIC | a keyboard from C; the scale's tonic lights yellow, its other notes red |
-| CHORDS | play the 16 chord slots of the bank |
+| CHROMATIC | a keyboard from C, the scale lit: tonic yellow, its other notes red |
+| CHORDS | play the 16 chord slots |
 | QUICK MUTE | mute tracks, as on stock |
 
 CHORDS stays chosen after a power cycle. Every other trig mode returns as
 TRACKS, as on stock.
 
-## 6. Build the chords
-
-Press **SRC** to open the NOTE page, then **SRC** again to open the CHORDS
-page. **SRC** a third time closes it.
-
-The page holds 16 chord slots, one per trig key. A bank has its own 16
-slots for each MIDI track.
-
-1. Press **trig 1** to select slot 1. Holding a trig key plays its chord.
-2. Turn **A** (ROOT) and **B** (TYPE) to make the chord, for example D and
-   MIN7.
-3. Turn **C** (INV), **D** (SPRD) and **E** (OCT) to change its inversion,
-   spread and octave.
-4. Press **trig 2** and set its ROOT and TYPE, for example G and 7. A chord
-   after a slot that holds one is voiced from it with the fewest moving
-   notes.
-5. Turn **F** (VOIX) to try the other voicings, smoothest first.
-
-With a scale chosen (step 4), **FUNC + F** sets the slot to the scale's
-chord on the next degree. Turn it to walk the slot through the scale's
-chords.
-
-To enter notes by hand, hold **FUNC**: the trig keys become a keyboard from
-C in the slot's octave. Each key adds or removes its note. The chord's notes
-light green.
-
-A chord has at most four notes.
-
-## 7. Play the chords
-
-Close the CHORDS page (**SRC**) and choose the **CHORDS** trig mode
-(step 5). Each trig key plays its slot. Keys that hold a chord light green;
-a held key lights yellow. The box on the main screen shows the last chord
-played.
-
-## 8. Put the chords in a pattern
-
-Either way works:
+## 5. Put the chords in a pattern
 
 - **Live:** hold **REC** and press **PLAY**, then play the trig keys in
   CHORDS mode. Each chord is recorded as one trig with its notes.
-- **GRID RECORDING:** press **REC**. Hold the trig keys of the steps to
-  fill, press **UP**, choose a chord with UP and DOWN (each one plays) and
-  press **YES**.
+- **GRID RECORDING:** press **REC**. Hold the trig keys of the steps to fill,
+  press **UP**, choose a chord with UP and DOWN (each one plays) and press
+  **YES**.
 
-A step with a chord plays its notes as written, whatever the KEY.
+The sequencer moves single notes to the nearest note of the scale. A step
+that holds a chord plays as written.
 
-## 9. Save
+## 6. Save
 
 SAVE PROJECT keeps the chords (`chords.work`) and the scale (`scales.work`)
-in the project folder. A scale chosen and not saved is lost at power-off;
-the track then plays Major or Minor on its KEY's tonic.
+in the project folder. A scale chosen and not saved is lost at power-off; the
+track then plays Major or Minor on its tonic.
 
-## 10. Arpeggiate the chords
+## 7. Arpeggiate the chords
 
 Press **AMP** to open the ARP page and turn **C** (MODE) away from OFF. In
-CHORDS mode, hold a trig key: the arpeggiator plays that chord's notes.
-The arpeggiator's notes follow the KEY.
+CHORDS mode, hold a trig key: the arpeggiator plays that chord's notes, in
+the scale.
 
-## Nothing plays
+## Which scales give chords
+
+| scales | FUNC + F |
+| --- | --- |
+| MAJOR (Ionian to Locrian) | seven triads, seven sevenths |
+| MELODIC MINOR, HARMONIC MINOR, HARMONIC MAJOR | seven triads; one degree has no seventh |
+| DOUBLE HARMONIC | some degrees have no chord |
+| BLUES | three sus and minor chords |
+| WHOLE TONE, AUGMENTED, the two DIMINISHED | all augmented or all diminished |
+| PENTATONIC, JAPANESE, CHROMATIC | none: build the chords with ROOT and TYPE |
+
+## Nothing happens
 
 | what you see | why |
 | --- | --- |
-| No sound from the synth | CHAN is OFF (step 3), the synth is on another channel, or the cable is in MIDI IN on the Octatrack. |
-| The trig keys select tracks | the trig mode is TRACKS (step 5). |
+| Turning F on ARP SETUP shows only Major scales | turning sets the tonic. Push F to choose the scale (step 1). |
+| GAMME shows `-` and FUNC + F does nothing | KEY is OFF (step 1), or the scale gives no chords (table above). |
+| No sound from the synth | CHAN is OFF (step 2), the synth is on another channel, or the cable is in MIDI IN. |
+| The trig keys select tracks | the trig mode is TRACKS (step 4). |
 | The trig keys place trigs | GRID RECORDING is on. Press REC to leave it. |
-| A slot's key stays dark in CHORDS mode | the slot holds no chord (step 6). |
-| A chord step ignores the scale | a chord step plays as written. |
