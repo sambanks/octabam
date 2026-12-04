@@ -26,9 +26,9 @@
 |                           stream's channels (usbaudio_in.s); needs an
 |                           output stream beside it (EP3 IN is its
 |                           implicit-feedback source)
-|   usb_midi      MIDI:    1 on, 0 off (the interface numbers the audio
-|                           shims compare against move with it: usb_ac_iface
-|                           / usb_as_iface / usb_in_iface, latched by cfgsel)
+|   usb_midi      MIDI:    1 on, 0 off (the MIDI function follows the audio
+|                           one; usb_ac_iface / usb_as_iface / usb_in_iface
+|                           are 1/2/3 either way, latched by cfgsel)
 |
 | The defaults (TRACKS PRE, MAIN, CUE, MIDI) are the released image's
 | TRACKS MAIN CUE stream. Every combination lives in every image: one
@@ -1519,8 +1519,8 @@ producer_usb:
 | SETTINGS) cannot survive a hand-edited card. Besides the bytes, cfgsel
 | latches the combination's geometry (usb_nch, usb_frame_bytes, the
 | high-speed cap and step) and the audio interface numbers the shims compare
-| against (with MIDI: AC 3 / AS 4 / IN 5; without: 1 / 2 / 3; no audio
-| function: all 0). Clobbers d0-d7/a0-a2.
+| against (AC 1 / AS 2 / IN 3 whatever MIDI is; no audio function: all 0).
+| Clobbers d0-d7/a0-a2.
     .global cfgsel
 | One setting from the CS1 block: its entry offset, or -1 when the value is
 | fixed in the image (pinned: no entry in the block), then the built-in value.
@@ -1702,13 +1702,10 @@ cfgsel:
     clrb    usb_in_iface
     tstb    usb_nch
     beqs    5f
-    mvzb    usb_midi,%d0
-    tstb    %d0
-    beqs    6f
-    moveq   #3,%d0                  | with MIDI: AC 3, AS 4, IN 5
-    bras    7f
-6:  moveq   #1,%d0                  | without: AC 1, AS 2, IN 3
-7:  moveb   %d0,usb_ac_iface
+    moveq   #1,%d0                  | AC 1, AS 2, IN 3: the audio function
+                                    | comes first whatever MIDI is (Linux
+                                    | reads only the first AudioControl)
+    moveb   %d0,usb_ac_iface
     addql   #1,%d0
     moveb   %d0,usb_as_iface
     tstb    usb_inputs
@@ -2331,7 +2328,7 @@ usb_midi:          .byte 0          | MIDI: 0/1
 usb_cfg_ready:     .byte 0          | 1 once the config set matches the block
 usb_nch:           .byte 0          | the stream's channels: 16 x TRACKS + 2 each of MAIN/CUE/MASTER
 usb_ac_iface:      .byte 0          | the audio function's interface numbers
-usb_as_iface:      .byte 0          | (3/4/5 with MIDI, 1/2/3 without, 0 with no audio)
+usb_as_iface:      .byte 0          | (1/2/3 with any audio, 0 with no audio)
 usb_in_iface:      .byte 0
     .balign 4
     .global usb_cfg_sel_fs, usb_cfg_sel_hs, usb_cfg_sel_os_fs, usb_cfg_sel_os_hs

@@ -43,7 +43,7 @@ from the first enumeration):
 | | AB | host channels 1/2 = inputs A/B; C/D stay on the jacks |
 | | CD | host channels 1/2 = inputs C/D; A/B stay on the jacks |
 | | ABCD | host channels 1–4 = inputs A–D |
-| MIDI (ON) | Binary | USB MIDI in/out; without it the audio interfaces renumber (AC 1 / AS 2 / IN 3) |
+| MIDI (ON) | Binary | USB MIDI in/out; its interfaces follow the audio function's (AC 1 / AS 2 / IN 3), which do not move with it |
 
 The pair rule: IN ≠ OFF requires TRACKS ≠ OFF or MAIN or CUE or MASTER
 (the build refuses the combination, brain.c usb_pair_ok; cfgsel forces IN
@@ -884,9 +884,14 @@ the 1 KB XLV table), in the platform reserve.
   otherwise started the stream that much further behind for good, since
   the servo holds whatever fill it finds.
   Full speed: the stereo sum, 44 or 45 frames per 1 ms packet.
-- **Descriptors.** Two functions under interface associations: the MIDI
-  function, then a UAC2 AudioControl with a fixed 44.1 kHz clock source
-  and an AudioStreaming interface 4 (alt 0 idle, alt 1 streaming). USB
+- **Descriptors.** Two functions under interface associations: a UAC2
+  AudioControl (interface 1) with a fixed 44.1 kHz clock source and an
+  AudioStreaming interface 2 (alt 0 idle, alt 1 streaming), the IN stream
+  at 3, then the MIDI function. The audio function comes first because
+  Linux's snd-usb-audio before 6.12 looks up terminals and the clock only
+  in the first AudioControl interface; with the MIDI function's
+  terminal-less AudioControl first it refused both streams ("bogus
+  bTerminalLink"). The audio numbers are the same with MIDI on or off. USB
   MIDI's descriptor unit generates this configuration when an output
   stream is on. The clock source's CUR/RANGE/validity requests are
   answered by a shim on the stock "unknown request" STALL tail, and a SET

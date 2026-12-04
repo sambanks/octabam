@@ -51,6 +51,45 @@ class Descriptors(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "bNumInterfaces"):
             descriptors.check_config(bytes(cfg))
 
+    def test_linux_finds_every_terminal_in_the_first_audiocontrol(self):
+        """snd-usb-audio before 6.12 resolves an AudioStreaming interface's
+        bTerminalLink, and the clock behind it, in the FIRST AudioControl
+        interface only ("bogus bTerminalLink" otherwise): every audio set's
+        first AC must hold the UAC2 clock and every linked terminal."""
+        length, tables, ptrs = descriptors._blob()
+        for blob in tables:
+            cfg = blob[:blob[2] | blob[3] << 8]
+            i, cur, first_ac, links = 9, None, None, []
+            while i < len(cfg):
+                n, t = cfg[i], cfg[i + 1]
+                if t == 4:
+                    cur = (cfg[i + 5], cfg[i + 6])
+                    if cur == (1, 1) and first_ac is None:
+                        first_ac = {"iface": cfg[i + 2], "ids": set()}
+                elif t == 0x24 and cur == (1, 1) and first_ac is not None \
+                        and first_ac.get("closed") is None and cfg[i + 2] in (2, 3, 0x0A):
+                    first_ac["ids"].add(cfg[i + 3])
+                elif t == 0x24 and cur == (1, 2) and cfg[i + 2] == 1:
+                    links.append(cfg[i + 3])
+                if t == 4 and first_ac is not None and cur != (1, 1):
+                    first_ac["closed"] = True
+                i += n
+            if not links:
+                continue
+            self.assertEqual(first_ac["iface"], 1)
+            for link in links:
+                self.assertIn(link, first_ac["ids"], f"terminal {link} not in the first AudioControl")
+            self.assertIn(descriptors.UAC2_CLOCK_ID, first_ac["ids"])
+
+    def test_midi_header_points_at_its_streaming_interface(self):
+        for in_ch in (0, 2, 4):
+            cfg = descriptors.audio_config(True, nch=2, chcfg=3, in_ch=in_ch, midi=True)
+            ifs = interfaces(cfg)
+            ms = [num for num, alt, n, eps in ifs if n == 2 and eps == [0x02, 0x82]]
+            self.assertEqual(len(ms), 1)
+            i = cfg.index(bytes([9, 0x24, 1, 0, 1, 9, 0, 1]))
+            self.assertEqual(cfg[i + 8], ms[0])
+
 
 if __name__ == "__main__":
     unittest.main()

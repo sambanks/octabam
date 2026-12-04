@@ -19,7 +19,7 @@ at the next boot.*
 | CUE | ON | OFF, ON | Sends the CUE mix (2 channels). |
 | MASTER | OFF | OFF, ON | Sends track 8's left and right (2 channels). |
 | IN | OFF | OFF, AB, CD, ABCD | Takes the computer's channels in as Octatrack inputs. AB: computer channels 1 and 2 are inputs A and B, and C and D stay on the jacks. CD: the same on C and D. ABCD: computer channels 1 to 4 are inputs A to D. |
-| MIDI | ON | OFF, ON | USB MIDI in and out. With MIDI OFF the computer sees storage and audio only, and the audio interface numbers change. |
+| MIDI | ON | OFF, ON | USB MIDI in and out. With MIDI OFF the computer sees storage and audio only. |
 
 The channels the computer receives are the ones switched on, in the order
 TRACKS, MAIN, CUE, MASTER. The counts are 0, 2, 4, 6, 16, 18, 20 or 22
