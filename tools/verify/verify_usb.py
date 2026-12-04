@@ -583,7 +583,7 @@ def main():
             rnch, rmax, rbint = geom(trk_i, m_i, c_i, s_i)
             rin = IN_LABELS[in_i]
             rin_ch = IN_CH[rin] if in_i else 0
-            racc = 3 if midi_i else 1
+            racc = 1                                    # audio first, whatever MIDI is (cfgsel)
             ras = racc + 1
             rii = ras + 1
             if rnch:
