@@ -62,7 +62,7 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 | | [CHORDS FACTORY](../../modules/chords/README.md), [PAGES](../../modules/pages/README.md) | chord progressions for a MIDI track, sixteen slots a bank, voice-led; PAGES is the page-key cycle its page joins |
 | | [SLOW LFO](../../modules/slow-lfo/README.md), [BAR LED](../../modules/bar-led/README.md) | LFO MULT 1/2X, 1/4X, 1/8X; the tempo LED green on the pattern's 1 |
 | | [SCREEN](../../modules/screen/README.md) | answers Elektron's screenshot SysEx request with the screen |
-| | [PAGE LOOP](../../modules/page-loop/README.md), [TRIG MUTE](../../modules/trig-mute/README.md), [TRACK TRIG MODE](../../modules/track-trig-mode/README.md) | GRID REC: PAGE + trig 1-4 loops a page; a step + FUNC mutes its trig; CHROMATIC / SLOTS / SLICES kept per track |
+| | [PAGE LOOP](../../modules/page-loop/README.md), [TRACK TRIG MODE](../../modules/track-trig-mode/README.md) | GRID REC: PAGE + trig 1-4 loops a page; CHROMATIC / SLOTS / SLICES kept per track |
 | | [XF CURVE](../../modules/xfcurve/README.md) | the crossfader's curve, chosen in BRAIN |
 | audio editor | [LAZY CHOP](../../modules/lazy-chop/README.md), [LAZY CHOP TEMPO](../../modules/chop-tempo/README.md) | slice a playing sample by tapping TRIG 1-16; then a popup with the tempo the chops point to |
 | | [LOCK EDIT](../../modules/lock-edit/README.md), [ZOOM KEEP](../../modules/zoom-keep/README.md), [SRC3 KEY](../../modules/src3-key/README.md) | **[TRIG]** + **[BANK]** opens the step's sample; zoom kept per page and across tracks; **[MIDI]** starts / stops a SRC3 recording |
