@@ -79,9 +79,8 @@ prevents selecting both at once and shows a warning message.
   on beat 1).
 - [Screen](reference/manual/midi-usb/screen.md): capture screenshots over MIDI
   using Elektron's screenshot request.
-- [Page loop](reference/manual/sequencer/page-loop.md) and
-  [track trig mode](reference/manual/sequencer/track-trig-mode.md): loop one
-  page in GRID REC, and keep CHROMATIC / SLOTS / SLICES per track.
+- [Track trig mode](reference/manual/sequencer/track-trig-mode.md): CHROMATIC /
+  SLOTS / SLICES kept per track.
 - [XF curve](reference/manual/parts/xfcurve.md): the crossfader's curve, chosen
   in BRAIN.
 - [Lazy chop](reference/manual/utilities/lazy-chop.md) with
