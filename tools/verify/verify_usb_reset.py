@@ -38,7 +38,8 @@ from remix import registry  # noqa: E402
 
 EMU = ROOT / "out/emu/ot_emu"
 IMAGE = ROOT / "out/mainos_bus.bin"
-DTD = 0x4EC95000                # slot i's dTD token: DTD + 32 * i (#1307)
+DTD = 0x4EC95000                # slot i's dTD: DTD + 32 * i; its token is the second word (TOKEN)
+TOKEN = 4                       # the senders read 0x4ec95000 + 4 * (8 * i + 1) (0x4001ced4..0x4001ceec)
 SLOTS = range(4, 16)
 ACTIVE = 0x80                   # the token's ACTIVE bit, tested by the senders (tstb / blts)
 TUR = bytes([0x00, 0, 0, 0, 0, 0])
@@ -57,7 +58,7 @@ class Host:
     def active(self):
         """The slots whose dTD token is ACTIVE."""
         raw = self.b.peek(DTD, 32 * 16)
-        return [i for i in SLOTS if raw[32 * i + 3] & ACTIVE]
+        return [i for i in SLOTS if raw[32 * i + TOKEN + 3] & ACTIVE]
 
     def send(self, name):
         cb, n = COMMANDS[name]
@@ -125,7 +126,7 @@ def main():
 
         tag, _ = h.send("TUR")
         new = h.settle_active([])
-        check(f"an unread CSW leaves exactly one slot ACTIVE at {DTD:#x} + 32 * i", len(new) == 1, f"ACTIVE {new}")
+        check(f"an unread CSW leaves exactly one slot ACTIVE at {DTD + TOKEN:#x} + 32 * i", len(new) == 1, f"ACTIVE {new}")
         if len(new) != 1:
             raise RuntimeError("the slot tokens are not where the gate reads them")
         h.csw(tag)

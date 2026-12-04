@@ -13,8 +13,9 @@ Found, measured and fixed by [xynta](https://github.com/xynta)
 ## How it works
 
 Every mass-storage Bulk-IN send (a status reply, INQUIRY or REQUEST SENSE
-data) takes the next of 12 transfer descriptors, slots 4..15 at
-`0x4ec95000 + 32 * i`. The ring index is `0x400b986e` (15 wraps to 4). The
+data) takes the next of 12 transfer descriptors (dTDs), slots 4..15 at
+`0x4ec95000 + 32 * i`; a dTD's token, with its ACTIVE bit, is its second
+word. The ring index is `0x400b986e` (15 wraps to 4). The
 senders (`0x4001cea4`, `0x4001cf4c`, `0x4001d030`) run in the USB interrupt
 (level 4) and wait for their slot's ACTIVE bit to clear, with no bound.
 
