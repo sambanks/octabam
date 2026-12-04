@@ -13,6 +13,10 @@ extra tracks load as FLEX. Each playing voice uses a large share of the CPU,
 and running more than two causes the front panel to stop responding while
 audio keeps playing.
 
+On an image without OCTA-303, an OCTA-303 track plays as FLEX. If that image
+has VARISPEED, a track with DRIV at 4 opens on VARI and its TUNE is reset
+([VARISPEED](varispeed.md#notes)).
+
 ## Access
 
 Double-tap [TRACK] to open the machine list, select **OCTA-303** (below
