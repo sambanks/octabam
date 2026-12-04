@@ -30,7 +30,7 @@ implicit-feedback source for EP3 OUT): the build refuses a resolved pair
 (brain.c), and cfgsel forces IN off on a bad block. TRACKS with MASTER is
 refused the same three ways (cfgsel clears MASTER). The defaults (TRACKS
 PRE, MAIN, CUE, MIDI) are the released image's TRACKS MAIN CUE. With MIDI
-off the audio interfaces renumber (AC 3/AS 4/IN 5 -> 1/2/3). Every combo
+off the MIDI function's interfaces go (audio stays AC 1/AS 2/IN 3). Every combo
 polls EP3 IN at bInterval 2 (250 us). README.md has the design
 and what was measured per combo, per direction, and on units.
 """
