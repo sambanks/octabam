@@ -24,6 +24,7 @@ enum {
     LED_ON    = 0x400131a0u,    /* (led) */
     MODE_AWAY = 0x400c0aecu,    /* long: the trig mode of the side not shown (audio / MIDI), -1 none (0x40055586) */
     DRAW_MODE = 0x4004581cu,    /* (): the trig mode's label and the trig LEDs drawn again */
+    GRID_REC  = 0x460d1736u,    /* long: nonzero in GRID RECORDING (lock-edit, trig-mute) */
     CS1_MODE  = 0x100f859cu,    /* 4 bytes of battery RAM (manifest claim): "CHRD" while MIDI's trig mode is CHORDS */
 };
 
@@ -497,9 +498,12 @@ static void mode_tick(void) {
     if (U32(CS1_MODE) != want) U32(CS1_MODE) = want;
 }
 
+static void box_tick(void);
+
 void ch_page_tick(void) {
     mode_tick();
     up_layer_tick();
+    box_tick();
     if (ch_on_left && !--ch_on_left && !ch_on_held) silence();
     /* A chord key still held when the keys leave CHORDS (another trig mode,
      * audio mode): its release goes elsewhere, so its notes end here. */
@@ -635,12 +639,65 @@ void ch_page_push(unsigned code, unsigned event) {
     if (!ch_win) ch_win_closed();
 }
 
+/* ---- a step's chord: NOTE, NOT2-4 as step locks ----
+ * A MIDI track's step locks (pattern + 0x48d0 + t * 0x8b0, + 0x30 + step *
+ * 32): NOTE at +0, NOT2-4 at +3..+5, each 64 + its interval above NOTE (64:
+ * no voice), 0xff when the step does not lock it. */
+
+static volatile uint8_t *step_locks(uint32_t base, unsigned t, unsigned step) {
+    return (volatile uint8_t *)(uintptr_t)(base + U8(UI_PATTERN) * 0x8ed8u + 0x48d0u + t * 0x8b0u + 0x30u
+                                           + step * 32u);
+}
+
+static unsigned chord_lock(const ChVoicing *v, unsigned k) {
+    unsigned x = k < v->n ? 64u + v->note[k] - v->note[0] : 64u;
+    return x > 127 ? 127 : x;
+}
+
+/* The slot whose chord the step holds + 1, 0 none. */
+static unsigned step_chord(unsigned t, unsigned step, const ChSlot *bank) {
+    volatile uint8_t *l = step_locks(U32(BANK_PTR), t, step);
+    for (unsigned i = 0; i < CH_SLOTS; i++) {
+        const ChVoicing *v = &bank[i].v;
+        if (!v->n || l[0] != v->note[0]) continue;
+        unsigned k = 1;
+        while (k < CH_VOICES && l[2 + k] == chord_lock(v, k)) k++;
+        if (k == CH_VOICES) return i + 1;
+    }
+    return 0;
+}
+
+/* The step's chord as notes, lowest first: NOTE and the NOT2-4 it locks
+ * off 64. Returns how many; under two (a note alone, no NOTE lock, no
+ * step), no chord. */
+static unsigned step_voicing(unsigned t, unsigned step, ChVoicing *v) {
+    volatile uint8_t *l = step_locks(U32(BANK_PTR), t, step);
+    v->n = 0;
+    if (l[0] > 127) return 0;
+    v->note[v->n++] = l[0];
+    for (unsigned k = 1; k < CH_VOICES; k++) {
+        unsigned x = l[2 + k], note = l[0] + x - 64u;
+        if (x == 64 || x > 127 || note > 127) continue;
+        unsigned i = v->n++;
+        while (i && v->note[i - 1] > note) {
+            v->note[i] = v->note[i - 1];
+            i--;
+        }
+        v->note[i] = (uint8_t)note;
+    }
+    if (v->n < 2) v->n = 0;
+    return v->n;
+}
+
 /* ---- CHORDS' box on the main screen (the trig mode's: SLOTS' in audio) ----
  * Its header, where SLOTS shows its page (1-16): the slots holding a chord,
  * n/16. Its picture, under it (x 61..117, y 7..24 from the bottom): the
- * chord the UI track played last -- its name and bass, under them its spread
- * (built), VOIX n (LEAD) or EDIT -- and the sixteen slots, a box each,
- * filled when it holds a chord, the one last played taller. */
+ * chord shown -- its name and bass, under them its spread (built), VOIX n
+ * (LEAD) or EDIT -- and the sixteen slots, a box each, filled when it holds
+ * a chord, the chord shown's taller. The chord shown: in GRID RECORDING with
+ * trig keys held, the first held step's (no chord on it: none, the slots
+ * alone; a chord no slot holds: its name and bass, no slot taller); else the
+ * chord the UI track played last. */
 
 static unsigned filled(const ChSlot *bank) {
     unsigned n = 0;
@@ -654,34 +711,66 @@ void ch_box_header(void) {
         FONT, SCREEN, 0x75, 0x1a, 2, 1, "00/16", "%d/16", filled(ch_bank[U8(UI_BANK) & 15]));
 }
 
+/* The step the box shows: in GRID RECORDING, the first trig key held's
+ * step; else -1 (the chord last played). */
+static int box_step(void) {
+    unsigned held = U8(TRIG_HELD) << 8 | U8(TRIG_HELD + 1), first = 0;
+    if (!U32(GRID_REC) || !held) return -1;
+    while (!(held >> first & 1)) first++;
+    return (int)(U32(STEP_PAGE) + first);
+}
+
 void ch_box_picture(void) {
     ready();
     const ChSlot *bank = ch_bank[U8(UI_BANK) & 15];
-    unsigned cur = ch_current[U8(UI_TRACK) & 7];
+    unsigned t = U8(UI_TRACK) & 7, cur = ch_current[t];
+    int at = box_step();
+    ChVoicing step = {0, {0}};
+    if (at >= 0) {
+        cur = at < 64 && step_voicing(t, (unsigned)at, &step) ? step_chord(t, (unsigned)at, bank) : 0;
+    } else if (cur && bank[cur - 1].v.n) {
+        step = bank[cur - 1].v;
+    } else {
+        cur = 0;
+    }
     fill(SCREEN, 61, 7, 117, 24, 0);                /* down to y 7: no sample bar in MIDI mode (ch_box_bar) */
     for (unsigned k = 0; k < CH_SLOTS; k++) {
         int x = 63 + 3 * (int)k;
-        if (cur == k + 1) fill(SCREEN, x, 7, x + 1, 11, 1);        /* the one last played: taller */
+        if (cur == k + 1) fill(SCREEN, x, 7, x + 1, 11, 1);        /* the chord shown: taller */
         else if (bank[k].v.n) fill(SCREEN, x, 8, x + 1, 10, 1);
         else fill(SCREEN, x, 8, x + 1, 8, 1);
     }
-    if (!cur || !bank[cur - 1].v.n) return;
-    const ChSlot *c = &bank[cur - 1];
+    if (!step.n) return;
     char line[24], name[CH_NAME];
-    ch_name(&c->v, name);
+    ch_name(&step, name);
     char *p = put_s(line, name);
     *p++ = ' ';
-    p = put_s(p, note_name(c->v.note[0]));          /* the bass */
+    p = put_s(p, note_name(step.note[0]));          /* the bass */
     *p = 0;
     text(FONT, SCREEN, 62, 19, line);
-    /* Under it, how the chord was made: a built one's spread, LEAD's answer
-     * (VOIX n, the page's n/m without the count: ch_lead is too slow for
-     * the box's refresh), or EDIT. */
+    if (!cur) return;
+    /* Under it, how the slot's chord was made: a built one's spread, LEAD's
+     * answer (VOIX n, the page's n/m without the count: ch_lead is too slow
+     * for the box's refresh), or EDIT. */
+    const ChSlot *c = &bank[cur - 1];
     if (c->mode == CH_MODE_BUILT) p = put_s(line, spread_cells[c->spread]);
     else if (c->mode == CH_MODE_LEAD) p = put_u(put_s(line, "VOIX "), c->lead + 1u);
     else p = put_s(line, "EDIT");
     *p = 0;
     text(FONT, SCREEN, 62, 13, line);
+}
+
+/* Each display tick: stock draws the box again on its own events, not when
+ * a step is held in GRID RECORDING; so when the step shown changes (held,
+ * another, let go), the box drawn again (DRAW_MODE: the trig mode's label,
+ * box and LEDs). */
+DATA int16_t ch_box_at = -1;
+
+static void box_tick(void) {
+    int at = U32(MIDI_MODE) && U32(TRIG_MODE) == 2 ? box_step() : -1;
+    if (at == ch_box_at) return;
+    ch_box_at = (int16_t)at;
+    FN(DRAW_MODE, void)();
 }
 
 /* With the page open and FUNC held the trig keys type notes (ch_key_down:
@@ -743,33 +832,10 @@ uint16_t ch_pk_held;
 uint32_t ch_pk_page;
 char ch_band[24];
 
-static volatile uint8_t *step_locks(uint32_t base, unsigned t, unsigned step) {
-    return (volatile uint8_t *)(uintptr_t)(base + U8(UI_PATTERN) * 0x8ed8u + 0x48d0u + t * 0x8b0u + 0x30u
-                                           + step * 32u);
-}
-
-static unsigned chord_lock(const ChVoicing *v, unsigned k) {
-    unsigned x = k < v->n ? 64u + v->note[k] - v->note[0] : 64u;
-    return x > 127 ? 127 : x;
-}
-
 static void lock_step(unsigned t, unsigned step, const ChVoicing *v) {
     volatile uint8_t *ram = step_locks(U32(BANK_PTR), t, step), *cs1 = step_locks(CS1_PATTERNS, t, step);
     ram[0] = cs1[0] = v->note[0];
     for (unsigned k = 1; k < CH_VOICES; k++) ram[2 + k] = cs1[2 + k] = (uint8_t)chord_lock(v, k);
-}
-
-/* The slot whose chord the step holds + 1, 0 none. */
-static unsigned step_chord(unsigned t, unsigned step, const ChSlot *bank) {
-    volatile uint8_t *l = step_locks(U32(BANK_PTR), t, step);
-    for (unsigned i = 0; i < CH_SLOTS; i++) {
-        const ChVoicing *v = &bank[i].v;
-        if (!v->n || l[0] != v->note[0]) continue;
-        unsigned k = 1;
-        while (k < CH_VOICES && l[2 + k] == chord_lock(v, k)) k++;
-        if (k == CH_VOICES) return i + 1;
-    }
-    return 0;
 }
 
 static void pk_scroll(void) {
