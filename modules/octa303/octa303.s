@@ -70,6 +70,8 @@
         .set    FMT_D,          0x400b465d      | its "%d"
         .set    BANK_PTR,       0x46c82456      | the bank blob pointer (quantizer.s qz_is_synth)
         .set    PART_IDX,       0x100b14cf      | the current part
+        .set    O3_SCALE_AT,    0x400d2ca8      | SCALE QUANTIZER's accessor (with SCALES, the Part scale): d0 := the mask, clobbers a0
+        .set    O3_NV_ROOT,     0x100b14ee      | SCALE QUANTIZER's ROOT (with SCALES, the Part scale's tonic)
         .set    MACH_OFF,       0x8eda2         | Part + 0x8eda2 + track: the machine (1 = FLEX)
         .set    STEPW,          0x800065b2      | v6.5: the sequencer's step word (u16; Euclacid's LIVE, poly.s po_clock)
         .set    TICKB,          0x800065b6      | its tick byte (0..5 a step at 1x)
@@ -2172,6 +2174,46 @@ o3_chrom:
         tst.l   %d0
         beq     .Lch_stock
         lea     64-12(%a2),%a2          | a 303: raw = 64 + (idx - 12) = 52 + idx (semitones)
+        mvz.w   O3_SCALE_AT,%d0         | the quantizer's scale accessor is there (a `jmp`; zeros without it)
+        cmpi.l  #0x4ef9,%d0
+        bne     .Lch_out
+        jsr     O3_SCALE_AT             | d0 = the scale's pitch classes from C, 0 OFF (clobbers a0)
+        tst.l   %d0
+        beq     .Lch_out
+        move.l  %d2,-(%sp)
+        move.l  %d3,-(%sp)
+        move.l  %d0,%d3                 | the mask
+        mvz.b   O3_NV_ROOT,%d0
+        adda.l  %d0,%a2                 | key 1 sounds ROOT, as on the quantizer's tracks
+        move.l  %a2,%d2
+        subi.l  #64,%d2                 | semitones from C3 (TUNE 0)
+        moveq   #0,%d1                  | the distance: the nearest degree, ties downward
+1:      move.l  %d2,%d0
+        sub.l   %d1,%d0
+        bsr     o3_inscale
+        bne     2f
+        move.l  %d2,%d0
+        add.l   %d1,%d0
+        bsr     o3_inscale
+        bne     6f
+        addq.l  #1,%d1
+        cmpi.l  #12,%d1
+        blt     1b
+2:      move.l  %d2,%d0                 | below (o3_inscale took d0)
+        sub.l   %d1,%d0
+        bra     3f
+6:      move.l  %d2,%d0                 | above
+        add.l   %d1,%d0
+3:      cmpi.l  #-24,%d0                | TUNE's C1..C5
+        bge     4f
+        addi.l  #12,%d0
+4:      cmpi.l  #24,%d0
+        ble     5f
+        subi.l  #12,%d0
+5:      addi.l  #64,%d0
+        move.l  %d0,%a2
+        move.l  (%sp)+,%d3
+        move.l  (%sp)+,%d2
         bra     .Lch_out
 .Lch_stock:
         .if     HK_CHROM_PITCH          | beside SCALE QUANTIZER / WAVE CF (modules/hooks, chrom_pitch):
@@ -2185,6 +2227,17 @@ o3_chrom:
         .endif
 .Lch_out:
         mvz.b   PART_IDX,%d0            | displaced: the part
+        rts
+
+| o3_inscale: d0 = semitones from C, d3 = a pitch-class mask -> Z clear when the note is in it.
+| Clobbers d0.
+o3_inscale:
+        addi.l  #120,%d0
+1:      cmpi.l  #12,%d0
+        blt     2f
+        subi.l  #12,%d0
+        bra     1b
+2:      btst    %d0,%d3
         rts
 
 | ---- o3_pword: d0 = PTCH frame word -> d0 = p (Q8 semitones).  Clobbers d1.

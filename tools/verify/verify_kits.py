@@ -1116,6 +1116,10 @@ def main():
         name = im[O_LIB + k * REC:O_LIB + k * REC + 8].split(b"\0")[0]
         check(f"{tag}: Kit {k + 1} = the current Part, assigned, named {name}",
               kit(im, k) == slot(b, s_) and im[O_ASSIGN + BANK * 16] == k and name)
+        if "SCALES" in remix.modules:       # reserved bytes +12..+15: 'S', the Part scale's ID and tonic, 0
+            sc = im[O_LIB + k * REC + 12:O_LIB + k * REC + 16]
+            check(f"{tag}: Kit {k + 1} carries the Part scale ({sc.hex()})",
+                  sc[0] == 0x53 and sc[1] <= 52 and sc[2] <= 11 and sc[3] == 0)
 
     for tag in ("saveall", "saveallq"):
         if not exists(tag):

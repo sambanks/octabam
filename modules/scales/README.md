@@ -1,7 +1,8 @@
 # SCALES
 
-One catalogue of scales that every module can use, a scale chooser of
-MAIN MENU's size, and the CHROMATIC trig keys lit with the scale.
+One catalogue of scales that every module can use, one scale per Part
+that every track follows, a scale chooser of MAIN MENU's size, and the
+CHROMATIC trig keys lit with the scale.
 
 - **The catalogue**: 52 scales in 9 families, each a 12-bit mask over the
   semitones above its tonic (IONIAN, written from the tonic up, is
@@ -14,23 +15,32 @@ MAIN MENU's size, and the CHROMATIC trig keys lit with the scale.
   scale, NO closes it. The scale in use is marked: its short name on its
   family's row, a ticked box on its own row. A module opens it with
   `sc_pick` and gets the ID.
-- **ARP SETUP's KEY** (a MIDI track, FUNC + AMP, encoder F): turned, the
-  tonic (OFF, C .. B), one a detent, the scale kept (no quick edit: a
-  turn with F pushed is one step too); pressed and released without a
-  turn, the chooser. The sequencer's and the arpeggiator's notes snap to
-  the scale (nearest note, ties downward); beside CHORDS FACTORY a chord
-  step (its NOT2-4 not all 64) plays as written, on any KEY, stock's Major /
-  Minor included (without it, a chord step snaps as any). The field shows the tonic and
-  the scale's short name (`C#` `PHRD`).
+- **The Part scale**: one scale and tonic per bank and Part (`sc_alib`).
+  FUNC + encoder F pushed and released, from any track and page, opens the
+  chooser on it (title `PART` and the tonic, a first row OFF, encoder F
+  turns the tonic). Every track follows it: the MIDI tracks that have no
+  scale of their own, [SCALE QUANTIZER](../quantizer/README.md)'s snaps
+  (its `SCALE_AT` accessor answers the Part scale; its SCALE / ROOT bytes are
+  kept equal to it), WAVE, CX OSC and OCTA-303's keys through `SCALE_AT`,
+  CHORDS FACTORY through `sc_track`. A Kit ([KITS](../kits/README.md))
+  carries it.
+- **ARP SETUP's KEY** (a MIDI track, FUNC + AMP, encoder F) gives the track
+  a scale of its own. It reads `PART` while the track follows. Turned: the
+  tonic (OFF, C .. B), one a detent, the scale kept (a following track
+  starts from the Part scale's); no quick edit: a turn with F pushed is one
+  step too. Pressed and released without a turn: the chooser, with a first
+  row FOLLOW PART. The sequencer's and the arpeggiator's notes snap to the
+  scale (nearest note, ties downward); beside CHORDS FACTORY a chord step
+  (its NOT2-4 not all 64) plays as written, on any KEY, stock's Major /
+  Minor included (without it, a chord step snaps as any). The field shows
+  the tonic and the scale's short name (`C#` `PHRD`).
 - **The CHROMATIC keys** light the track's scale in stock's colours: the
   tonic yellow, the scale's other notes red, the rest dark. On a MIDI
-  track key 1 is C, as stock's keyboard is; on an audio track with
-  [SCALE QUANTIZER](../quantizer/README.md) in the remix, its SCALE on its
-  ROOT, key 1 = ROOT, as its keyboard plays.
+  track key 1 is C, as stock's keyboard is; on an audio track the Part
+  scale, key 1 = the tonic, as SCALE QUANTIZER's keyboard plays.
 
-KEY OFF, SCALE OFF and an audio track without SCALE QUANTIZER keep stock's
-C major. `Kind.CF_PATCH`: one DRAM unit (`scales.s`, about 4.3 KB), four
-detours, a poke and a pointer.
+OFF keeps stock's C major. `Kind.CF_PATCH`: one DRAM unit (`scales.s`),
+four detours (five beside SCALE QUANTIZER), a poke and a pointer.
 
 | family | scales (ID, short name) |
 | --- | --- |
@@ -68,12 +78,17 @@ For other modules: register calls, d0-d1 / a0-a1 scratch, the rest kept.
 | `sc_short` | d0 ID | a0 = its 4-character name (NUL-padded), d0 = 0 for no such ID |
 | `sc_family` | d0 ID | d0 = its family 0..8, -1 for no such ID |
 | `sc_snap` | d0 note 0..127, d1 = ID << 4 \| tonic | d0 = the nearest note of the scale, ties downward; every other register kept |
-| `sc_track` | d0 MIDI track 0..7 | d0 = ID << 4 \| tonic of its KEY, -1 for KEY OFF |
-| `sc_audio` | d1 a STORE context (bank * 4 + Part, 0..63) | d0 = ID << 4 \| tonic of that Part's audio scale, -1 for OFF |
-| `sc_audio_mask` | d1 a STORE context | d0 = the audio scale's pitch classes on its tonic (bit k = pitch class k from C), 0 for OFF |
+| `sc_track` | d0 MIDI track 0..7 | d0 = ID << 4 \| tonic of its scale (the Part scale while it follows), -1 for OFF |
+| `sc_part` | d1 a STORE context (bank * 4 + Part, 0..63) | d0 = ID << 4 \| tonic of that Part's scale, -1 for OFF |
+| `sc_part_mask` | | d0 = the UI Part's scale's pitch classes on its tonic (bit k = pitch class k from C), 0 for OFF; every register but d0 / a0 kept (`SCALE_AT`'s contract) |
+| `sc_follows` | d0 MIDI track, d1 a STORE context | d0 = 1 when the track follows the Part scale; d1 kept |
+| `sc_audio` | d1 a STORE context | d0 = ID << 4 \| tonic of `sc_alib`'s entry, -1 for OFF |
+| `sc_audio_mask` | d1 a STORE context | d0 = that entry's pitch classes on its tonic, 0 for OFF |
 | `sc_audio_set` | d0 = ID << 4 \| tonic, or -1 for OFF; d1 a STORE context | d0 = 0 and `scales.work` due; -1 and nothing written for a context past 63 or an ID or tonic that is none |
+| `sc_kit_put` / `sc_kit_get` | a0 a KITS record, d1 a STORE context | the context's Part scale into the record's reserved bytes +12..+15 (`S`, ID, tonic, 0) / from them when they hold one; every register kept |
 | `sc_keyboard` | C call: track, first note, green mask (bit k = key k) | the sixteen trig LEDs as a keyboard from that note (key k sounds it + k), the CHROMATIC keys' colours for the track's scale, a masked key green (the caller's notes: CHORDS FACTORY's chord while FUNC types it); d0 = 1, or 0 and nothing drawn on KEY OFF; d2-d7 / a2-a6 kept |
 | `sc_pick` | d0 the ID shown first, a0 the routine to call | the chooser (UI task only); a0 is called with the chosen ID in d0, as a C routine |
+| `sc_pick_mode` | as `sc_pick`, d1 the mode: 0 plain, 1 the Part's (OFF row, encoder F the tonic), 2 a track's (FOLLOW PART row) | the extra row gives the routine ID 0 |
 
 A module that needs a scale asks here rather than carrying its own table,
 and one that lets the player choose a scale calls `sc_pick` rather than
@@ -112,42 +127,61 @@ Part the UI edits (`store_part_ui_context`); the KEY is read through
 STORE (`store_part_midi_key`). SCALES is registered as a STORE Part client
 with the MIDI setup window to read and no byte to write.
 
+**Follow or own** (`sc_own`, a word per bank and Part): bit t = MIDI track
+t has its own scale, bit 15 = the tracks' bits are set, bit 14 = the Part
+scale is set. A Part without bit 15 (a file older than version 3, or none)
+gives a track its own scale when its KEY is not OFF, which is what it played
+before; the first change to a track's state sets the eight bits from the
+KEYs. A Part without bit 14 answers SCALE QUANTIZER's SCALE and ROOT; the
+quantizer reads project.work's `#SEQUENCER_SCALE` / `#SEQUENCER_ROOT` after
+the banks. `sc_migrate` writes that answer into every such Part before a
+Part scale is written (a pick, a Kit, Part Clear) and at SAVE PROJECT, never
+at the bank writer, which stock runs in the background after a load and
+before the quantizer's read. A new project: every track following, no Part
+scale set. Part Clear: that Part's scale OFF, every track following.
+
 **scales.work** (a STORE client, `modules/store`): a 16-byte header
-(`SCLS`, version 2, length 640, the CRC-32 of what follows) then `sc_lib`
-(512 bytes) and `sc_alib` (128 bytes: bank * 4 + Part, then the audio
-scale's ID and tonic), beside the bank files. A version 1 file (`sc_lib`
-alone, written before the audio scales) still reads, with every audio scale
-OFF, and the next write makes it version 2; an older build refuses a
-version 2 file. Written by the bank writer and before the project
-store when an ID changed; `scales.strd` is its copy at the project store,
-copied back at a project reload. A load of every bank reads every bank, a
-masked load those banks; no file is no scale past the KEY's own. Part
-Clear empties that Part's IDs and its audio scale. A file that is not version 1 or 2 or fails its
-CRC is refused: STORE's prompt (client 6, SCALES NOT LOADED), never
-written over unless the answer says so.
+(`SCLS`, version 3, length 768, the CRC-32 of what follows) then `sc_lib`
+(512 bytes), `sc_alib` (128 bytes: bank * 4 + Part, then the Part scale's
+ID and tonic) and `sc_own` (128 bytes), beside the bank files. Versions 1
+(`sc_lib` alone) and 2 (no `sc_own`) still read, what they lack as 0, and
+the next write makes it version 3; an older build refuses a version 3 file.
+Written by the bank writer and before the project store when anything
+changed; `scales.strd` is its copy at the project store, copied back at a
+project reload. A load of every bank reads every bank, a masked load those
+banks. A file that is not version 1, 2 or 3 or fails its CRC is refused:
+STORE's prompt (client 6, SCALES NOT LOADED), never written over unless the
+answer says so.
 
 ## How
 
 | site | what |
 | --- | --- |
 | `0x400442e2` (12 bytes: `clrl %d5; clrl %d4; clrl %d6; lea 0x400135b0,%a3`) | the trig-LED pass's CHROMATIC branch: `kl_chromatic` |
-| `0x40056ab8` (6 bytes: `tstl 0x460d1e4c`) | the UI task's per-tick routine: `kl_tick` (the chooser's push, the LED refresh) |
+| `0x40056ab8` (6 bytes: `tstl 0x460d1e4c`) | the UI task's per-tick routine: `kl_tick` (the choosers' push, SCALE QUANTIZER's SCALE / ROOT, the load's migration, the LED refresh) |
 | `0x4007a3e2` (8 bytes: `moveq #5,%d1; cmpl %d0,%d1; bnew 0x4007a4cc`) | ARP SETUP's encoder handler: `sc_encoder`, encoder F |
 | `0x4009fb58` (6 bytes: `tstl %fp@(-64); bles 0x4009fb80`) | stock's output quantization: `sc_output` |
 | poke `0x400d4096` 25 -> 85 | ARP SETUP KEY's value count |
 | pointer `0x400d40c6` `0x4003b790` -> `sc_format` | ARP SETUP KEY's formatter |
+| `0x400d2ca8` (beside SCALE QUANTIZER: its `SCALE_AT`, whose stub unit the quantizer leaves out) | `jmp sc_part_mask` |
 
 The encoder and output sites and the poke are MIDI SCALES' own, which
 SCALES takes over (it reads MIDI SCALES' values and plays its modes).
 
-**The push.** Stock does nothing on encoder F's push in ARP SETUP (under
-the port, 30 Oct 2026: the KEY byte written by the turn, never by the
-push). `kl_tick` watches the push switch's key record (code `0x3d`,
-`0x46c7d8de + 0x10 + code * 0x18`, as CXOSC reads it) while ARP SETUP is
-open (`0x400cfebe` nonzero) in MIDI mode; a release with no F turn since
-the push (stock's quick edit turns with the knob pushed) and no list,
-dialog or text editor open (`0x460e5e30`, `0x460e5cd0`, `0x460e7612`)
-opens the chooser, from the UI task.
+**The push.** Stock does nothing on encoder F's push in ARP SETUP, and its
+FUNC key map has no encoder-push record. `kl_tick` watches the push
+switch's key record (code `0x3d`, `0x46c7d8de + 0x10 + code * 0x18`, as
+CXOSC reads it) and FUNC (`0x46c7dd26`) at the push. A release with no
+list, dialog or text editor open (`0x460e5e30`, `0x460e5cd0`, `0x460e7612`)
+opens the Part's chooser when FUNC was held, else, ARP SETUP open
+(`0x400cfebe` nonzero) in MIDI mode with no F turn since the push (stock's
+quick edit turns with the knob pushed), the track's; from the UI task.
+
+**SCALE QUANTIZER's bytes.** Each tick, once the UI Part's scale is set,
+`kl_tick` writes SCALE (`0x100b14ec`: the quantizer's number for the ID,
+MAJOR's for a scale it has not, 0 for OFF) and ROOT (`0x100b14ee`: the
+tonic), which its code reads as on / off and as key 1. Its project.work
+lines then carry the Part scale to an image without SCALES.
 
 **The chooser** is STEMS's window recipe (`docs/firmware/MAINMENU.md`
 section 5): `0x4005829c(118, 64, -1, 0, 5, sc_close)`, its own key layer
@@ -165,9 +199,10 @@ counts a step, one step a report, as MIDI SCALES does), and gives stock's
 store the change in d5. The mode is kept; from OFF it is `sc_lib`'s
 scale's (Major for none).
 
-**The output.** `sc_output` snaps the note at `(a2)` for track d7 when the
-scale is one stock does not play (MIDI SCALES' modes, `sc_lib`'s IDs);
-stock's Major / Minor and OFF go to stock's own path.
+**The output.** `sc_output` snaps the note at `(a2)` for track d7 to the
+Part scale when the track follows it (OFF: as written), and to its own
+scale when that is one stock does not play (MIDI SCALES' modes, `sc_lib`'s
+IDs); a track's own Major / Minor and OFF go to stock's own path.
 
 **The keys.** `kl_chromatic` asks `kl_source` for the current track's
 (`0x80000000`) scale and sets the 32 levels and bits as stock's loop does,
@@ -189,9 +224,8 @@ The keys ask one question; the answers are chosen at build time
 
 | side | in the remix | the source |
 | --- | --- | --- |
-| MIDI | always | `sc_track`: the KEY and `sc_lib`, key 1 = C |
-| audio | SCALE QUANTIZER | its own `SCALE_AT` (`0x400d2ca8`, the pinned `jmp qz_scale_mask`: the SCALE's pitch classes rotated by ROOT, 0 = OFF) and ROOT (`0x100b14ee`); its keyboard plays ROOT on key 1 (its README), so key1 = tonic = ROOT |
-| audio | otherwise | `sc_audio` on the Part the UI edits (`store_part_ui_context`): one scale and tonic per bank and Part, key 1 sounds the tonic; OFF: stock's keyboard. Set through `sc_audio_set`; the UI to set it is a later change |
+| MIDI | always | `sc_track`: the Part scale, or the KEY and `sc_lib`; key 1 = C |
+| audio | always | `sc_part` on the Part the UI edits (`store_part_ui_context`), key 1 sounds the tonic (SCALE QUANTIZER's keyboard plays ROOT on key 1); OFF: stock's keyboard |
 
 A module that knows a track's scale answers here instead of drawing LEDs
 of its own: one more `HAVE_<NAME>` in `_sources` and its branch in
@@ -204,9 +238,10 @@ of its own: one more `HAVE_<NAME>` in `_sources` and its branch in
   52, or one the KEY does not agree with, means the KEY's own mode.
 - **Stock's scales stay stock's.** KEY 1..24 with no ID goes to stock's
   output path, as without the module.
-- **The push is only a press.** A push with a turn is stock's quick edit;
-  nothing opens over the chooser, stock's list window, a dialog or a text
-  editor, or outside ARP SETUP on a MIDI track.
+- **The push is only a press.** In ARP SETUP a push with a turn is stock's
+  quick edit; nothing opens over the chooser, stock's list window, a dialog
+  or a text editor; without FUNC, nothing opens outside ARP SETUP on a MIDI
+  track.
 - **No native byte but the KEY.** The setup record's other bytes are
   stock's or other modules' (`+0x12` is MIDI HARMONY's); the gate checks
   every chooser run leaves `+0x12` as the project had it. On stock, a

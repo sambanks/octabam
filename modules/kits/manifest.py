@@ -16,8 +16,10 @@ H = bytes.fromhex
 
 def kits_inc(modules, remix):
     """MSCKIT: 1 with MIDI SCENES in the remix: a Kit record then carries the Part's
-    lock table and kits.work is version 2."""
-    return f"        .set    MSCKIT, {1 if 'MIDI SCENES' in modules else 0}\n"
+    lock table and kits.work is version 2. SCKIT: 1 with SCALES: a Kit record's
+    reserved bytes carry the Part scale (scales.s sc_kit_put / sc_kit_get)."""
+    return (f"        .set    MSCKIT, {1 if 'MIDI SCENES' in modules else 0}\n"
+            f"        .set    SCKIT, {1 if 'SCALES' in modules else 0}\n")
 
 
 MODULE = Module(
