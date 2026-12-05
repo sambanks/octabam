@@ -82,31 +82,36 @@ VII and VI.
 example D and MIN7. They are not a scale. A chord set this way can hold notes
 outside the scale.
 
-## 4. Play the chords
+## 4. Switch the trig keys to CHORDS mode
+
+The **trig mode** sets what the 16 trig keys do when you press them. A MIDI
+track has four:
+
+| trig mode | pressing a trig key |
+| --- | --- |
+| TRACKS | selects a track |
+| CHROMATIC | plays one note, as a keyboard from C; the scale is lit: tonic yellow, its other notes red |
+| CHORDS | plays that slot's chord from the CHORDS page |
+| QUICK MUTE | mutes a track |
+
+To switch to CHORDS mode:
 
 1. Press **SRC** to close the CHORDS page.
-2. Hold **FUNC** and press **DOWN** to open the trig-mode list. Keep FUNC
-   held, press **DOWN** until **CHORDS** is marked, and release FUNC.
+2. Hold **FUNC** and press **DOWN**. The trig-mode list opens.
+3. Keep **FUNC** held and press **DOWN** until **CHORDS** is marked.
+4. Release **FUNC**.
 
-Each trig key now plays its slot. Keys that hold a chord light green; a held
-key lights yellow. The box on the main screen shows the last chord played.
+Trig keys 1 to 4 now light green: those slots hold chords. Press **trig 1**
+to play slot 1's chord, D. A held key lights yellow. The box on the main
+screen shows the slot and the last chord played.
 
-The trig-mode list has four modes on a MIDI track:
-
-| trig mode | the trig keys |
-| --- | --- |
-| TRACKS | select tracks |
-| CHROMATIC | a keyboard from C, the scale lit: tonic yellow, its other notes red |
-| CHORDS | play the 16 chord slots |
-| QUICK MUTE | mute tracks |
-
-CHORDS stays chosen after a power cycle. Every other trig mode returns as
-TRACKS.
+CHORDS mode stays chosen after a power cycle. Every other trig mode returns
+as TRACKS.
 
 ## 5. Put the chords in a pattern
 
-- **Live:** hold **REC** and press **PLAY**, then play the trig keys in
-  CHORDS mode. Each chord is recorded as one trig with its notes.
+- **Live:** in CHORDS mode (step 4), hold **REC** and press **PLAY**, then
+  play the trig keys. Each chord is recorded as one trig with its notes.
 - **GRID RECORDING:** press **REC**. Hold the trig keys of the steps to fill,
   press **UP**, choose a chord with UP and DOWN (each one plays) and press
   **YES**.
@@ -125,15 +130,14 @@ track then plays Major or Minor on its tonic.
 The arpeggiator plays a held chord's notes one after another. It runs with
 the sequencer stopped or playing.
 
-1. Check the trig mode is **CHORDS** (step 4).
-2. Press **AMP** to open the ARP page.
-3. Turn **C** (MODE) to **UP**. The arpeggiator is now on.
-4. Hold **trig 1**. The arpeggiator plays D, F# and A in turn and repeats
+1. Press **AMP** to open the ARP page.
+2. Turn **C** (MODE) to **UP**. The arpeggiator is now on.
+3. In CHORDS mode (step 4), hold **trig 1** (slot 1, D). The arpeggiator plays D, F# and A in turn and repeats
    them while you hold the key. Let go to stop.
-5. Hold **trig 2**, then **trig 3**: each plays its own chord's notes.
-6. Turn **D** (SPD) to change the speed, **E** (RNGE) to spread the notes
+4. Hold **trig 2**, then **trig 3**: each plays its own chord's notes.
+5. Turn **D** (SPD) to change the speed, **E** (RNGE) to spread the notes
    over more octaves, and **F** (NLEN) to change each note's length.
-7. Turn **C** (MODE) back to **OFF** to play the chords as chords again.
+6. Turn **C** (MODE) back to **OFF** to play the chords as chords again.
 
 The other MODEs play the notes in other orders: down, up and down, in the
 order pressed, and at random. The arpeggiator's notes stay in the scale.
