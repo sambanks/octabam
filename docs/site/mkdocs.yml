@@ -33,6 +33,8 @@ nav:
       - Build and Install: web-builder.md
       - Safety and Recovery: safety.md
       - About: about.md
+  - How-to:
+      - Chords from a scale on a MIDI track: howto/midi-chords-scales.md
   - Octabam Manual:
       - Introduction: reference/manual/index.md
       - Effects:
