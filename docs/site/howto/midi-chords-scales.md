@@ -6,7 +6,7 @@ them through the arpeggiator.
 
 The example scale is **D Phrygian Dominant** (`D` `PHRD`): D, Eb, F#, G, A,
 Bb, C. It is the fifth mode of harmonic minor, the sound of flamenco and much
-Middle Eastern music. Stock's KEY has only Major and Minor and cannot play it.
+Middle Eastern music.
 
 You need a remix with [SCALES](../reference/manual/midi-usb/scales.md) and
 [CHORDS FACTORY](../reference/manual/midi-usb/chords.md). All three
@@ -95,13 +95,13 @@ The trig-mode list has four modes on a MIDI track:
 
 | trig mode | the trig keys |
 | --- | --- |
-| TRACKS | select tracks, as on stock |
+| TRACKS | select tracks |
 | CHROMATIC | a keyboard from C, the scale lit: tonic yellow, its other notes red |
 | CHORDS | play the 16 chord slots |
-| QUICK MUTE | mute tracks, as on stock |
+| QUICK MUTE | mute tracks |
 
 CHORDS stays chosen after a power cycle. Every other trig mode returns as
-TRACKS, as on stock.
+TRACKS.
 
 ## 5. Put the chords in a pattern
 
@@ -122,9 +122,21 @@ track then plays Major or Minor on its tonic.
 
 ## 7. Arpeggiate the chords
 
-Press **AMP** to open the ARP page and turn **C** (MODE) away from OFF. In
-CHORDS mode, hold a trig key: the arpeggiator plays that chord's notes, in
-the scale.
+The arpeggiator plays a held chord's notes one after another. It runs with
+the sequencer stopped or playing.
+
+1. Check the trig mode is **CHORDS** (step 4).
+2. Press **AMP** to open the ARP page.
+3. Turn **C** (MODE) to **UP**. The arpeggiator is now on.
+4. Hold **trig 1**. The arpeggiator plays D, F# and A in turn and repeats
+   them while you hold the key. Let go to stop.
+5. Hold **trig 2**, then **trig 3**: each plays its own chord's notes.
+6. Turn **D** (SPD) to change the speed, **E** (RNGE) to spread the notes
+   over more octaves, and **F** (NLEN) to change each note's length.
+7. Turn **C** (MODE) back to **OFF** to play the chords as chords again.
+
+The other MODEs play the notes in other orders: down, up and down, in the
+order pressed, and at random. The arpeggiator's notes stay in the scale.
 
 ## Which scales give chords
 
