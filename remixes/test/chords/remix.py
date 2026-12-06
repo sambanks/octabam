@@ -8,6 +8,6 @@ REMIX = Remix(
         note="verify_chords"),),
     doc="CHORDS FACTORY with SCALES, on the 14 stock effects: the chord atelier on SRC, a chord step "
         "played as written, the FUNC keyboard in the scale's colours.",
-    modules=("CHORDS FACTORY", "SCALES", "STORE", "PAGES", *stock.EFFECTS),
+    modules=("CHORDS FACTORY", "TRIG MODES", "SCALES", "STORE", "PAGES", *stock.EFFECTS),
     fallback="NONE",
 )

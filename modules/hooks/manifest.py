@@ -369,10 +369,13 @@ def _mc_overrides(modules):
     return out
 
 
+# STEM REC preserves the queue result for Harmony, which resumes stock.
+UI_RECEIVE = (("STEM REC", "stems_ui_tick"), ("MIDI HARMONY", "mhc_display_tick"))
+
 BRIDGES = {"track_key": TRACK_KEY, "status_icon": STATUS_ICON, "frame_tail": FRAME_TAIL,
            "frame_entry": FRAME_ENTRY, "boot": BOOT, "chrom_pitch": CHROM_PITCH,
            "chromatic": CHROMATIC, "machine_rows": MACHINE_ROWS,
-           "rec_gate": REC_GATE, "ui_tick": UI_TICK}
+           "rec_gate": REC_GATE, "ui_tick": UI_TICK, "ui_receive": UI_RECEIVE}
 # SCOPE and TUNER have independent implementations but share TEMPO, frame
 # tail, and UI loop sites. HOOKS owns those sites only when both are present.
 SCOPE_TUNER = ("SCOPE", "TUNER")
@@ -384,16 +387,16 @@ BRIDGES["scope_tuner"] = tuple((key, sym) for key, sym in (
 FLAGS = {"frame_tail": "HK_FRAME_TAIL", "frame_entry": "HK_FRAME_ENTRY", "boot": "HK_BOOT",
          "chrom_pitch": "HK_CHROM_PITCH", "machine_rows": "HK_MACHINE_ROWS"}
 # Bridges that need no code of HOOKS's own: a participant's flagged build does it.
-CODELESS = {"chrom_pitch", "rec_gate", "ui_tick"}
+CODELESS = {"chrom_pitch", "rec_gate", "ui_tick", "ui_receive"}
 
 
 _STORE_PARTS = runpy.run_path(str(Path(__file__).resolve().parents[1] / "store" / "parts.py"))
 
 
 def _present(participants, modules):
-    # STORE owns the boot site only when a registered native Part client is selected.
+    # Native Part and retained-storage clients share STORE's cold activation.
     return tuple(p for p in participants if p[0] in modules
-                 and (p[0] != "STORE" or _STORE_PARTS["layout"](modules)[0]))
+                 and (p[0] != "STORE" or _STORE_PARTS["enabled"](modules)))
 
 
 def bridged(modules) -> tuple[str, ...]:
@@ -570,6 +573,8 @@ def select(modules):
         overrides += [Override(PITCH_SITE, key) for key, _sym in _present(CHROM_PITCH, modules)[1:]]
     if "rec_gate" in on:
         overrides.append(Override(REC_GATE_SITE, "REC_TRIG_MUTE"))  # FREE LOOP's detour stays
+    if "ui_receive" in on:
+        overrides.append(Override(0x40056C7C, "MIDI HARMONY"))
     if "ui_tick" in on:
         overrides.append(Override(UI_TICK_SITE, "RELOAD_FROM_PROJECT"))  # FREE LOOP's detour stays
     if "chromatic" in on:
@@ -593,7 +598,8 @@ def select(modules):
 # The unbound declaration carries every bridge, so the matrix and the
 # remixer see HOOKS as the bridge that joins each pair (index.py, app.py);
 # ledger.check and registry.bound apply select() to any real selection.
-_ALL = select({p[0] for parts in BRIDGES.values() for p in parts} | set(_STORE_PARTS["PART_CLIENTS"]))
+_ALL = select({p[0] for parts in BRIDGES.values() for p in parts} | set(_STORE_PARTS["PART_CLIENTS"])
+              | set(_STORE_PARTS['_RETAINED']['RETAINED_CLIENTS']))
 
 MODULE = Module(
     name="hooks",
