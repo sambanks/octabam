@@ -126,7 +126,7 @@ REMIX = Remix(
              "FILTER", "LO-FI"),       # FX2 chooser entries, in row order
     fallback="SEND",                   # or "NONE"
     # fx1=("FILTER", "EQUALIZER", "SPECTRUM"),   # FX1 chooser; omit to keep stock's 10 effects
-    # fx2=("SEND", "LO-FI", "FILTER"),           # FX2 row order; omit to follow `modules`
+    # fx2=("REVERB SERVER", "DELAY SERVER", "SEND", "LO-FI", "FILTER"),   # FX2 row order; omit to follow `modules`
     # name_tag=False,                            # effect names without the build number
 )
 ```

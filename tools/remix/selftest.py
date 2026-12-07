@@ -1526,6 +1526,23 @@ def main():
         else:
             bad += 1
             print(f"  [FAIL] fold_fx2({_order}, {_fx2}) = {_got!r}, wanted {_want}")
+    # tools/hw/remix_variant.py: a module taken out of a remix leaves its fx2 too,
+    # or the variant is refused ("fx2=[...] are not in the remix").
+    import remix_variant
+    _vbase = schema.Remix(name="vbase", doc="_", modules=("SPECTRUM", "CHARACTER"),
+                          fallback=schema.NO_FALLBACK, fx2=("CHARACTER", "SPECTRUM"))
+    _vns = {"registry": SimpleNamespace(remix=lambda n: _vbase)}
+    try:
+        exec(remix_variant.TEMPLATE.format(doc="_", base="vbase", out=("SPECTRUM",), name="_v")
+             .replace("from remix import registry", ""), _vns)
+        _got = _vns["REMIX"].fx2
+    except Exception as e:
+        _got = f"{type(e).__name__}: {e}"
+    if _got == ("CHARACTER",):
+        print("  [PASS] remix_variant takes a module out of fx2 too")
+    else:
+        bad += 1
+        print(f"  [FAIL] remix_variant without SPECTRUM: fx2 = {_got!r}, wanted ('CHARACTER',)")
     # A detour writes pad_to (or six) bytes; `expect` must cover them all.
     for _kw, _n in (({}, 4), ({"pad_to": 10}, 8)):
         try:
