@@ -19,4 +19,5 @@ Jump from a step straight to its slice in the audio editor. In grid recording, h
 ## Notes
 
 - [BANK] on its own, and [TRIG] + [BANK] outside grid recording, work as usual.
+- While the audio editor is open in grid recording (whether opened with [TRIG] + [BANK], [TRACK] + [BANK] or [AED]), holding a trig suppresses the lock popup so the editor stays open; re-holding a step to audition it leaves its trig intact on release.
 - Without slices, STRT can only start the sample at 128 evenly spaced points, so a step may start a little after a hit. Slice the sample (with lazy-chop.md, say) to start exactly on the hits.
