@@ -93,6 +93,39 @@ All four measured coefficients, and the underlying linear values `T[64] =
 encodings, five strides) and directly in the DSP data blocks at `X:0x438`,
 `X:0x1cd9`, `X:0x4840`, `X:0x6c00`. Nothing. The coefficient is computed.
 
+## 5a. NEIGHBOR chains at the mixer
+
+Once a frame the frame builder `0x40004db8` (from the frame interrupt,
+`0x4000d0de`) writes one record per track into the mixer page core 0 mixes
+from (`[0x80003c10]`, one of four 0x80-byte pages at `0x80005460`;
+[STEM_REC.md](STEM_REC.md) section 18.1): four halfwords, cue send, MAIN,
+XLV and split.
+
+- **MAIN** is the smoothed LEVEL (`0x80000c60 + 4t`, from the LEVEL byte
+  `0x80000c50 + 2t`), zeroed by the track's mute bit and, while any track
+  is soloed, by not being soloed (`MUTE_STATE` `0x80000008`: bits 0-7
+  solo, 8-15 mute, 16-23 cue). The smoothing moves 1/16 of the way a
+  frame and settles at `0x003f` for LEVEL 0, not 0: about 51 dB under
+  LEVEL 127, where a mute is silence.
+- **Cue send** is the smoothed cue word (`0x80000c62 + 4t`) when the
+  track's cue bit is set, else 0. With the SOLO flag `0x80000037` set the
+  builder takes its other branch (`0x40004dd4`), where the cue word follows
+  the solo and mute rule as MAIN does, and the cue bit is not read.
+- **XLV** is the crossfader's scene level, `0x80000c80 + 2t`.
+- **Split** is `0x8000485a + 8t`.
+
+The builder's last loop (`0x40004e22`-`0x40004ed6`) reads the machine types
+of this half (`0x80000eb4 + [0x800000e0] × 8 + t`) for T2-T4 and T6-T8 and,
+for each NEIGHBOR (type 3), zeroes the MAIN halfword of the track to its
+left. Nothing else of that track's record changes: its cue send stays. So
+on stock a chain is heard only from its last track, under that track's own
+record, and the source's MAIN never reaches the mix.
+
+These gains are applied by core 0's mixdown, after both cores' effects. The
+read-back a NEIGHBOR takes as its input (`0x80003190`, section 9.2 of
+STEM_REC.md) is post-FX and before them, so moving or zeroing a record
+changes what is heard of a track, not what its NEIGHBOR receives.
+
 ## 6. Reference
 
 | thing | address |
