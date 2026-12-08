@@ -14,3 +14,8 @@ The slice starts held by the slot record give the gaps between chops. `choptempo
 - At most 64 slice starts are read; a take with fewer than two chops produces no reading.
 - The popup writes only the screen; the slice table, sample and project are untouched.
 - The module cannot be selected without LAZY CHOP (`requires=("LAZY CHOP",)`).
+
+## Proof
+
+- **Hardware (`UNIT`):** verified on 8thmyth's MKI (`METALFNGRZ 01`, 2026-12-04): tempo popup after LAZY CHOP's [YES] and slice-count popup, dismissed cleanly by the next key.
+- **Emulator (`EMULATOR`):** `tools/verify/verify_chop_tempo.py` checks 46 of 8thmyth's chops against `tools/hw/chop_tempo_int.py` and verifies the live popup lifecycle under the ColdFire port.
