@@ -84,7 +84,13 @@ REMIX = Remix(
     # so only DARK REV (0x3da2) reaches the code. SIDECHAIN_COMPRESSOR's one copy (the shared form: code, its two
     # tables, then its key window and counters as zero words, 1,711 words) has one home, the fourth block's top,
     # which only DARK REV on T4's FX2 reaches; its four hooks go to resident stubs.
-    fx1=("SPECTRUM", "CHARACTER", "MODULATION") + STOCK_FX1,   # the chooser order on FX1; the stations also run live on FX2 (SLOTS pin below)
+    # The choosers: stock's FX1 effects first, then the stations (they also run live on FX2: SLOTS pin below).
+    # FX2 lists FX1's rows first, in FX1's order, so every effect has the same row on both; the FX2-only
+    # effects follow, stock ones first. `modules` keeps the placement order, so no code moves.
+    fx1=STOCK_FX1 + ("SPECTRUM", "CHARACTER", "MODULATION"),
+    fx2=STOCK_FX1 + ("SPECTRUM", "CHARACTER", "MODULATION",
+                     "DELAY", "PLATE REV", "SPRING REV", "DARK REV", "SHATTER"),
+    name_tag=False,   # names as the manifests spell them; NAMETAG=1 puts the build number back
     # DLCOPY follows the five demand entries (x:$33da3 + 8 k, k = 0..4).
     window=(("DLCOPY", 0x33DCB), ("KEYBUS", 0x33E55), ("LOAD METER", 0x37DA3), ("LOAD METER:B", 0x37E50),
             ("SPECTRUM", 0x33820), ("CHARACTER", 0x37820), ("MODULATION", 0x3B820),
