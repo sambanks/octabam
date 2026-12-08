@@ -1139,7 +1139,11 @@ FRESH = "out/fresh"                # ci.yml: tools/hw/ot_fresh.py --out out/fres
 # and 2687 s on octabam-bus. check_shards.remix_jobs makes the job `<gate>:<section>` of each in place of the gate's one job (no `--section` runs them all, as
 # `make verify-remix` does). verify_scales: `mki` is the linked code and the MKI port runs, `mkii` the MKII port runs
 # and scales.work.
-SPLIT_GATE_SECTIONS = {"tools/verify/verify_scales.py": ("mki", "mkii")}
+SPLIT_GATE_SECTIONS = {"tools/verify/verify_scales.py": ("mki", "mkii"),
+                       # each section builds its own images and boots its own runs; whole, they set the wall time of
+                       # every run that reaches octabam (load-meter about 38 min, dlload about 30)
+                       "tools/verify/verify_load_meter.py": ("open", "wrap", "calibrate", "usb"),
+                       "tools/verify/verify_dlload.py": ("core", "guard", "runs")}
 
 # A unit that runs one gate on its own, with a generated project: `check-remix <remix> (<name>)`
 # is `check_shards --only-jobs <name>`; check_shards.remix_jobs adds the gate job from COMMAND, so the gate cache covers it
@@ -1182,8 +1186,13 @@ def project_gate_jobs(remix_name):
         return []
     out, left = [], PROJECT_GATE_SKIP.get(remix_name, {})
     for stage in ("isolated", "image"):
-        out += [(key, module_gates.job_name(g)) for key, g in module_gates.collect(selected, stage, once=False)
-                if g.project and module_gates.job_name(g) not in left]
+        for key, g in module_gates.collect(selected, stage, once=False):
+            name = module_gates.job_name(g)
+            if not g.project or name in left:
+                continue
+            # a gate split by SPLIT_GATE_SECTIONS is a job per section, each reading the project
+            sections = SPLIT_GATE_SECTIONS.get(str(g.script), ())
+            out += [(key, f"{name}:{s}") for s in sections] if sections else [(key, name)]
     return out
 
 

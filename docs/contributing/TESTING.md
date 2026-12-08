@@ -437,7 +437,11 @@ unit per gate job, `check-remix <remix> (<job>)`, which runs `check_shards --onl
 `check_shards.job_names` (the `verify-remix` recipe's scripts, `cycles`, every module gate, `set`, `usb`, and the jobs of
 `reach.SPLIT_EXTRA_UNITS`). A gate with sections is one job per section (`reach.SPLIT_GATE_SECTIONS`: `scales:mki` and
 `scales:mkii`, `verify_scales.py --section`, one model's port runs each; run 43734790095: `scales` alone was
-3630 s on octabam, 4430 s on octabam-verbs and 2687 s on octabam-bus, each unit's whole wall time). A name that is no gate job is
+3630 s on octabam, 4430 s on octabam-verbs and 2687 s on octabam-bus, each unit's whole wall time; `dlload:core`, `:guard`
+and `:runs`, `verify_dlload.py --section`; `image:load-meter:open`, `:wrap`, `:calibrate` and `:usb`,
+`verify_load_meter.py --section`, which an image-stage job passes through `module_gates.py --section`). Whole,
+`dlload` took about 30 minutes and `image:load-meter` about 38, and one of them set the wall time of every run that
+reached octabam. A section that needs a project (`Gate.project`) is a project unit itself. A name that is no gate job is
 refused, so the units always cover every gate job once. The shared half is `check-shared` (`SHARED_PART=rest`) and one
 unit per shared module gate, `check-shared (<gate>)` (`SHARED_PART=modules MODULE_GATES_ONLY=<script>`; two modules'
 `verify.py` are `<module dir>/verify`). Past `reach.MATRIX_LIMIT` (250; a GitHub matrix holds 256) a remix's gate jobs share units,

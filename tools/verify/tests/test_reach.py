@@ -685,6 +685,16 @@ class PlanJsonTests(unittest.TestCase):
         finally:
             reach.PROJECT_GATE_SKIP.clear(); reach.PROJECT_GATE_SKIP.update(saved)
 
+    def test_a_split_project_gate_is_a_project_unit_per_section(self):
+        """reach.SPLIT_GATE_SECTIONS on a project gate, isolated (dlload) or image-stage (load-meter): one unit per
+        section, each with the project, and none under the whole gate's name."""
+        units = dict(reach.remix_units("octabam", None))
+        for gate, script in (("dlload", "tools/verify/verify_dlload.py"),
+                             ("image:load-meter", "tools/verify/verify_load_meter.py")):
+            self.assertNotIn(gate, units)
+            for section in reach.SPLIT_GATE_SECTIONS[script]:
+                self.assertIs(units.get(f"{gate}:{section}"), True, f"{gate}:{section}")
+
     def test_a_remix_without_such_a_gate_stays_one_unit(self):
         items = [("check-remix", "python3 tools/verify/check_shards.py --jobs 3 not-a-remix", ["e"])]
         self.assertEqual([e["name"] for e in reach.entries(items, 3)], ["check-remix not-a-remix"])
