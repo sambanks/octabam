@@ -6,6 +6,9 @@ stored with the project and survive a power cycle.
 In PROJECT > CONTROL > SEQUENCER, this module adds three rows: SCALE (OFF,
 followed by 24 scales), ROOT (C through B), and GLIDE (OFF, or 1..127).
 
+When [SCALES](scales.md) is in the remix, the scale is the Part scale (FUNC +
+push encoder F) and its tonic is the root: SEQUENCER has the GLIDE row only.
+
 ## What the settings control
 
 - The PTCH knob, parameter locks, and CHROMATIC trig keys snap to the selected

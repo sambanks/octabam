@@ -67,5 +67,6 @@ with TUNE at C3, CUT/RES/ENV/DEC at 64, and ACC at 0.
   (TUNE, CUT, RES, ENV, DEC, ACC).
 - The chromatic keys play semitones, and AMP, FX1, FX2, LFOs, scenes, and
   p-locks work as on any track.
-- When SCALE QUANTIZER is also installed, an OCTA-303 track's chromatic keys
-  remain semitones while other tracks follow the selected scale.
+- When SCALE QUANTIZER is also installed and a scale is on, the chromatic keys
+  snap to the scale (the nearest note, rounding down on a tie) and key 1 plays
+  the root. With [SCALES](scales.md), the scale is the Part scale.

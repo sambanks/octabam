@@ -101,8 +101,8 @@
         .set    NKITS,      256             | records in kits.work
         .set    NUSE,       255             | Kits 1-255: index 255 (0xff) is "no Kit" in ASSIGN and RESID
         .set    NEDIT,      64              | the edit pool: edited Parts of Kits whose slot was taken
-        .include "remix.inc"            | MSCKIT (manifest.kits_inc)
-        .set    REC1,       6338            | name 8, flags 4, reserved 4, payload
+        .include "remix.inc"            | MSCKIT, SCKIT (manifest.kits_inc)
+        .set    REC1,       6338            | name 8, flags 4, reserved 4 (with SCKIT the Part scale), payload
         .set    R_MSC,      REC1            | with MIDI SCENES: the Part's lock table (4,096 B) follows
         .if     MSCKIT
         .set    REC,        REC1+4096
@@ -369,6 +369,11 @@ kits_st_partsaved:
         pea     %a3@(R_PAY)
         jsr     MEMCPY
         lea     %sp@(12),%sp
+        .if     SCKIT
+        moveal  %a3,%a0                 | the Part scale with it
+        movel   %d2,%d1
+        jsr     sc_kit_put
+        .endif
         .if     MSCKIT
         moveq   #0,%d0
         moveb   CUR_BANK,%d0
@@ -1909,6 +1914,13 @@ load_into:
         movel   %d0,%sp@-
         jsr     MEMCPY
         lea     %sp@(12),%sp
+        .if     SCKIT
+        moveal  %a3,%a0                 | the Kit's Part scale, when it has one
+        movel   %d6,%d1
+        lsll    #2,%d1
+        addl    %d7,%d1
+        jsr     sc_kit_get
+        .endif
         moveq   #1,%d0
         lsll    %d7,%d0
         notl    %d0
@@ -2181,6 +2193,13 @@ ed_spill:
         pea     %a3@(R_PAY)
         jsr     MEMCPY
         lea     %sp@(12),%sp
+        .if     SCKIT
+        moveal  %a3,%a0                 | the slot's Part scale with its edits
+        movel   %d4,%d1
+        lsll    #2,%d1
+        addl    %sp@,%d1
+        jsr     sc_kit_put
+        .endif
         .if     MSCKIT
         movel   %d4,%d0
         movel   %sp@,%d1
@@ -2218,6 +2237,13 @@ ed_restore:
         movel   %d0,%sp@-
         jsr     MEMCPY
         lea     %sp@(12),%sp
+        .if     SCKIT
+        moveal  %a3,%a0                 | the edits' Part scale
+        movel   %d4,%d1
+        lsll    #2,%d1
+        addl    %sp@,%d1
+        jsr     sc_kit_get
+        .endif
         movel   %sp@,%d1                | the unsaved bit
         moveq   #1,%d0
         lsll    %d1,%d0

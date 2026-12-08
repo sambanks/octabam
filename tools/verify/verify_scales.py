@@ -68,6 +68,13 @@ QZ_SCALES = ((0, 2, 4, 5, 7, 9, 11), (0, 2, 3, 5, 7, 9, 10), (0, 1, 3, 5, 7, 8, 
              (0, 2, 4, 6, 7, 9, 10))       # SCALE 1..24, upstream/quantizer/README.md's table
 
 
+def qz_id(sc):
+    """SCALE QUANTIZER's SCALE 0..24 -> the catalogue's ID (0 OFF)."""
+    if not sc:
+        return 0
+    return next(i for i, v in CATALOGUE.items() if v[4] == tuple(QZ_SCALES[sc - 1]))
+
+
 def modes(parent, names):
     """A parent scale's modes: mode k starts on its k-th degree."""
     return [(name, short, tuple(sorted((p - parent[k]) % 12 for p in parent)))
@@ -353,7 +360,9 @@ def machine_gate(remix):
                         u.mem_write(m.scratch + 0x100 - 64, flag.to_bytes(4, "big"))   # stock's -64(fp): a KEY to quantize
                         u.mem_write(STEP_REC + 32 * track + 547, bytes(nots))          # a5: the step's NOT2-4
                         chord = beside_chords and nots != CHORDLESS
-                        dest = (0x4009fb5e if flag else 0x4009fb80) if stock and not chord else 0x4009fb80
+                        # KEY 0 in a context saved before sc_own: the track follows the Part
+                        # scale (OFF here: no SCALE QUANTIZER scale), which leaves stock's out.
+                        dest = (0x4009fb5e if flag else 0x4009fb80) if stock and not chord and key else 0x4009fb80
                         m.call("sc_output", 0x12345678, 0xabcdef01, stop=dest,
                                regs={UC_M68K_REG_D7: track, UC_M68K_REG_A2: m.scratch,
                                      UC_M68K_REG_A6: m.scratch + 0x100, UC_M68K_REG_A5: STEP_REC + 32 * track})
@@ -451,6 +460,131 @@ def machine_gate(remix):
             if raw[:4] != b"\xa5" * 4 or raw[14:] != b"\xa5" * 4 or (raw[4:9], raw[9:14]) != want:
                 bad.append(f"formatter KEY {key} ID {ext}: {raw.hex()}")
     print(f"  [{'FAIL' if bad else 'ok'}] formatter: tonic and short name, bounded to 10 bytes")
+
+    # The Part scale (context 0 here). sc_own[ctx]: bit t a MIDI track's own scale, bit 15 the
+    # tracks decided, bit 14 the Part scale set; without bit 14 the Part scale is SCALE
+    # QUANTIZER's SCALE on its ROOT (OFF without it); without bit 15 a track with a KEY has its own.
+    n_bad = len(bad)
+    own, alib = m.sym["sc_own"], m.sym["sc_alib"]
+    quantizer = "SCALE QUANTIZER" in registry.remix(remix).modules
+
+    def put_own(ctx, word):
+        u.mem_write(own + 2 * ctx, word.to_bytes(2, "big"))
+
+    def get_own(ctx):
+        return int.from_bytes(u.mem_read(own + 2 * ctx, 2), "big")
+
+    def nv(sc, root):
+        u.mem_write(NV_SCALE, bytes((sc,)))
+        u.mem_write(NV_ROOT, bytes((root,)))
+
+    def rot(ident, tonic):
+        mk = mask(CATALOGUE[ident][4])
+        return ((mk << tonic) | (mk >> (12 - tonic))) & 0xfff
+
+    for sc, root in ((0, 0), (6, 9), (14, 2), (24, 11), (25, 0)):
+        nv(sc, root)
+        put_own(0, 0)
+        u.mem_write(alib, bytes((19, 4)))
+        want = (qz_id(sc) << 4 | root) if quantizer and 0 < sc <= 24 else off
+        if m.call("sc_part", d1=0) != want:
+            bad.append(f"sc_part, no Part scale yet, SCALE {sc} ROOT {root}: {m.call('sc_part', d1=0):#x}, want {want:#x}")
+        put_own(0, 0x4000)
+        if m.call("sc_part", d1=0) != (19 << 4 | 4):
+            bad.append(f"sc_part, the Part scale set: {m.call('sc_part', d1=0):#x}")
+    nv(0, 0)
+    for ident, tonic in ((0, 3), (1, 0), (19, 4), (43, 11), (52, 7)):
+        u.mem_write(alib, bytes((ident, tonic)))
+        put_own(0, 0x4000)
+        want = rot(ident, tonic) if ident else 0
+        for sc in (0, 3):
+            u.mem_write(NV_SCALE, bytes((sc,)))
+            for d1, a1 in ((0x11111111, 0x22222222),):
+                regs = {h.UC_M68K_REG_A1: a1}
+                got = m.call("sc_part_mask", d1=d1, regs=regs)
+                w = want if want or not (quantizer and sc) else 0xfff
+                if got != w or u.reg_read(h.UC_M68K_REG_D1) != d1 or u.reg_read(h.UC_M68K_REG_A1) != a1:
+                    bad.append(f"sc_part_mask ID {ident} on {tonic}, SCALE byte {sc}: {got:#05x}, want {w:#05x}, "
+                               f"or d1 / a1 not kept")
+    nv(0, 0)
+    for word, key, follows in ((0x0000, 0, 1), (0x0000, 6, 0), (0x8000, 6, 1), (0x8004, 0, 0),
+                               (0x8004, 6, 0), (0xc000, 0, 1), (0x80fb, 0, 1)):
+        put_own(0, word)
+        set_track(2, key, 0)
+        got = m.call("sc_follows", 2, 0)
+        if got != follows or u.reg_read(h.UC_M68K_REG_D1) != 0:
+            bad.append(f"sc_follows track 3, sc_own {word:#06x}, KEY {key}: {got}, want {follows}")
+    if m.call("sc_follows", 2, 0xffffffff) != 0:
+        bad.append("sc_follows without a context is not 0")
+    # A following track plays the Part scale: sc_track, the output's snap, the formatter's PART.
+    put_own(0, 0xc000)
+    u.mem_write(alib, bytes((19, 2)))
+    set_track(2, 6, 0)
+    if m.call("sc_track", 2) != (19 << 4 | 2):
+        bad.append(f"sc_track, following: {m.call('sc_track', 2):#x}")
+    for note in (0, 61, 66, 127):
+        for ident in (19, 0):
+            u.mem_write(alib, bytes((ident, 2)))
+            u.mem_write(m.scratch - 1, bytes((0xa5, note, 0xa5)))
+            u.mem_write(m.scratch + 0x100 - 64, (1).to_bytes(4, "big"))
+            u.mem_write(STEP_REC + 32 * 2 + 547, bytes((64, 64, 64)))
+            m.call("sc_output", 0x12345678, 0xabcdef01, stop=0x4009fb80,
+                   regs={UC_M68K_REG_D7: 2, UC_M68K_REG_A2: m.scratch,
+                         UC_M68K_REG_A6: m.scratch + 0x100, UC_M68K_REG_A5: STEP_REC + 32 * 2})
+            want = snap(note, 2, ident) if ident else note
+            if bytes(u.mem_read(m.scratch - 1, 3)) != bytes((0xa5, want, 0xa5)):
+                bad.append(f"output, following ID {ident} on D: note {note} -> "
+                           f"{u.mem_read(m.scratch, 1)[0]}, want {want}")
+    u.mem_write(0x100b14cc, b"\2")
+    u.mem_write(buf - 4, b"\xa5" * 18)
+    u.mem_write(m.stack + 4, buf.to_bytes(4, "big"))
+    m.call("sc_format")
+    if bytes(u.mem_read(buf, 10)) != b"PART\0" + b"\0" * 5:
+        bad.append(f"formatter, following: {bytes(u.mem_read(buf, 10))!r}")
+    # sc_own_set: a context without bit 15 takes each track's state from its KEY first.
+    for t in range(8):
+        set_track(t, 6 if t in (1, 4) else 0, 0)
+    put_own(0, 0x4000)
+    m.call("sc_own_set", 2, 0, regs={h.UC_M68K_REG_D2: 1})
+    if get_own(0) != 0xc000 | 0b10110:
+        bad.append(f"sc_own_set track 3 own, from KEYs: {get_own(0):#06x}, want {0xc000 | 0b10110:#06x}")
+    m.call("sc_own_set", 4, 0, regs={h.UC_M68K_REG_D2: 0})
+    if get_own(0) != 0xc000 | 0b00110:
+        bad.append(f"sc_own_set track 5 following: {get_own(0):#06x}")
+    # sc_part_set keeps the tonic with ID 0; sc_migrate fills the contexts without a Part scale.
+    m.call("sc_part_set", 0 << 4 | 7, 5)
+    if bytes(u.mem_read(alib + 10, 2)) != bytes((0, 7)) or not get_own(5) & 0x4000:
+        bad.append(f"sc_part_set OFF on G: {bytes(u.mem_read(alib + 10, 2)).hex()}, sc_own {get_own(5):#06x}")
+    for ctx in range(64):
+        put_own(ctx, 0x4000 if ctx == 9 else 0x8000 if ctx == 10 else 0)
+        u.mem_write(alib + 2 * ctx, bytes((52, 1)) if ctx == 9 else b"\0\0")
+    nv(14, 9)
+    m.call("sc_migrate")
+    for ctx in range(64):
+        want = bytes((52, 1)) if ctx == 9 else bytes((qz_id(14), 9)) if quantizer else bytes((0, 0))
+        if bytes(u.mem_read(alib + 2 * ctx, 2)) != want or not get_own(ctx) & 0x4000 \
+                or (get_own(ctx) & 0x8000) != (0x8000 if ctx == 10 else 0):
+            bad.append(f"sc_migrate ctx {ctx}: {bytes(u.mem_read(alib + 2 * ctx, 2)).hex()} {get_own(ctx):#06x}")
+            break
+    # sc_part_set on one context first fixes every other unset context on SCALE QUANTIZER's scale.
+    for ctx in range(64):
+        put_own(ctx, 0)
+        u.mem_write(alib + 2 * ctx, b"\0\0")
+    m.call("sc_part_set", 52 << 4 | 1, 3)
+    for ctx in range(64):
+        want = bytes((52, 1)) if ctx == 3 else bytes((qz_id(14), 9)) if quantizer else bytes((0, 0))
+        if bytes(u.mem_read(alib + 2 * ctx, 2)) != want or not get_own(ctx) & 0x4000:
+            bad.append(f"sc_part_set ctx 3, ctx {ctx}: {bytes(u.mem_read(alib + 2 * ctx, 2)).hex()} {get_own(ctx):#06x}")
+            break
+    nv(0, 0)
+    for ctx in range(64):
+        put_own(ctx, 0)
+        u.mem_write(alib + 2 * ctx, b"\0\0")
+    for t in range(8):
+        set_track(t, 0, 0)
+    print(f"  [{'FAIL' if len(bad) > n_bad else 'ok'}] Part scale: sc_part (set / SCALE QUANTIZER's), "
+          f"sc_part_mask (registers kept, the SCALE byte's lag), sc_follows, a following track's "
+          f"sc_track / output / PART, sc_own_set, sc_part_set (the others migrated first), sc_migrate")
     for line in bad[:12]:
         print(f"      {line}")
     return bool(bad)
@@ -579,21 +713,39 @@ def arp(s):
 class Chooser:
     """The chooser as sc_pick and its keys set it (scales.s), so that each press waits for its own effect in
     sc_win, sc_level, sc_fam and sc_sel, and a pick for the KEY and the ID it writes. `shown`: the ID the
-    window opens on (0: none)."""
+    window opens on (0: none, or the extra row). `extra`: the families page has a first row (FOLLOW PART in
+    a track's window, OFF in the Part's) that gives the client ID 0."""
 
-    def __init__(self, s, shown=0):
+    def __init__(self, s, shown=0, extra=1):
         self.s, self.shown, self.level, self.fam, self.sel = s, shown, 0, 0, 0
+        self.extra = extra
 
     def at(self, name, value):
         return SYM[name], long_hex(value), "eq"
 
     def rows(self):
-        return len(FAMILIES) if self.level == 0 else len(FAMILIES[self.fam][1])
+        return len(FAMILIES) + self.extra if self.level == 0 else len(FAMILIES[self.fam][1])
 
-    def open(self, gap=600):
-        """Encoder F pushed and released: the window, on the shown ID's family."""
-        self.level, self.sel = 0, CATALOGUE[self.shown][0] if self.shown in CATALOGUE else 0
-        self.s.tap(0x3d, gap, ((SYM["sc_win"], "00000000", "ne"), self.at("sc_level", 0), self.at("sc_sel", self.sel)))
+    def open(self, gap=600, func=False):
+        """Encoder F pushed and released (FUNC held: the Part's window): the window, on the shown ID's
+        family."""
+        self.level = 0
+        self.sel = CATALOGUE[self.shown][0] + self.extra if self.shown in CATALOGUE else 0
+        if func:
+            self.s.send("key 0x2d down")
+        self.s.tap(0x3d, 0 if func else gap)
+        if func:
+            self.s.send("key 0x2d up", 0)
+        self.s.until(SYM["sc_win"], "00000000", "ne", gap)
+        for name, v in (("sc_level", 0), ("sc_sel", self.sel), ("sc_mode", 1 if func else 2)):
+            self.s.until(*self.at(name, v)[:2], "eq", AFTER_CAP)
+
+    def up(self):
+        if self.sel == 0:
+            self.s.tap(0x33)
+            return
+        self.sel -= 1
+        self.s.tap(0x33, 300, (self.at("sc_sel", self.sel),))
 
     def down(self):
         if self.sel + 1 >= self.rows():
@@ -604,41 +756,52 @@ class Chooser:
 
     def enter(self, key=0x31, gap=600):
         """YES or RIGHT on a family: its scales, on the shown ID's row when it is one of them."""
-        self.fam, self.level = self.sel, 1
+        self.fam, self.level = self.sel - self.extra, 1
         shown = CATALOGUE.get(self.shown)
         self.sel = shown[1] if shown and shown[0] == self.fam else 0
         self.s.tap(key, gap, (self.at("sc_level", 1), self.at("sc_fam", self.fam), self.at("sc_sel", self.sel)))
 
     def left(self, gap=600):
-        self.level, self.sel = 0, self.fam
+        self.level, self.sel = 0, self.fam + self.extra
         self.s.tap(0x34, gap, (self.at("sc_level", 0), self.at("sc_sel", self.sel)))
 
-    def pick(self, gap=800):
-        """YES on a scale: the window closed, the KEY in the live copy, the Part and the CS1 mirror, the ID in sc_lib."""
+    def pick(self, gap=800, part=False):
+        """YES on a scale: the window closed; a track's KEY in the live copy, the Part and the CS1 mirror,
+        the ID in sc_lib; or the Part scale's ID in sc_alib."""
         ident = next(i for i, c in CATALOGUE.items() if c[:2] == (self.fam, self.sel))
-        key, ext = encode(0, ident), 0 if ident <= 7 else ident
-        self.s.tap(0x31, gap, ((SYM["sc_win"], "00000000", "eq"),
-                               *((a + KEY, f"{key:02x}", "eq") for a in (LIVE, PART_SETUP, CS1_SETUP)),
-                               (SYM["sc_lib"], f"{ext:02x}", "eq")))
+        if part:
+            self.s.tap(0x31, gap, ((SYM["sc_win"], "00000000", "eq"), (SYM["sc_alib"], f"{ident:02x}", "eq")))
+        else:
+            key, ext = encode(0, ident), 0 if ident <= 7 else ident
+            self.s.tap(0x31, gap, ((SYM["sc_win"], "00000000", "eq"),
+                                   *((a + KEY, f"{key:02x}", "eq") for a in (LIVE, PART_SETUP, CS1_SETUP)),
+                                   (SYM["sc_lib"], f"{ext:02x}", "eq")))
         self.shown = ident
         return ident
+
+    def give_extra(self, gap=800):
+        """YES on the extra row: the window closed."""
+        assert self.level == 0 and self.sel == 0 and self.extra
+        self.s.tap(0x31, gap, ((SYM["sc_win"], "00000000", "eq"),))
+        self.shown = 0
 
     def close(self, gap=800):
         """NO: the window closed, nothing written."""
         self.s.tap(0x32, gap, ((SYM["sc_win"], "00000000", "eq"),))
 
 
-def choose(s, ident, shown=0):
-    """F pushed, the family's row, YES, the scale's row, YES (the lists open on row 0 from OFF). -> the Chooser."""
+def choose(s, ident, shown=0, part=False):
+    """F pushed (with FUNC: the Part's window), the family's row, YES, the scale's row, YES (the lists open
+    on the extra row from OFF or a following track). -> the Chooser."""
     c = Chooser(s, shown)
-    c.open()
+    c.open(func=part)
     fam, row = CATALOGUE[ident][:2]
-    for _ in range(fam - c.sel):
+    for _ in range(fam + c.extra - c.sel):
         c.down()
     c.enter()
     for _ in range(row - c.sel):
         c.down()
-    assert c.pick() == ident
+    assert c.pick(part=part) == ident
     return c
 
 
@@ -682,9 +845,9 @@ def chooser_runs(out):
     s = Script()                          # RIGHT enters a family, LEFT goes back on it
     arp(s)
     c = Chooser(s)
-    c.open()
-    c.down()
-    c.down()
+    c.open()                              # on FOLLOW PART: the track follows the Part scale
+    for _ in range(3):
+        c.down()
     c.enter(0x21)                         # HARMONIC MINOR's scales
     c.down()
     c.left()                              # back on HARMONIC MINOR
@@ -708,6 +871,52 @@ def chooser_runs(out):
     s.tap(0x31, 800)
     s.write(out / "ctrl1.script")
     runs.append(("ctrl1", (encode(0, 47), 47), False))
+    # FOLLOW PART: a track given its own scale, then put back on the Part's (sc_own bit 0 clear again).
+    s = Script()
+    arp(s)
+    c = choose(s, 19)
+    c.open()
+    for _ in range(c.sel):
+        c.up()
+    c.give_extra()
+    s.write(out / "follow.script")
+    runs.append(("follow", (encode(0, 19), 19), False, {"own": "8000"}))   # no Part scale written: bit 14 clear
+    s = Script()                          # the track's own scale: bit 0
+    arp(s)
+    choose(s, 19)
+    s.write(out / "own.script")
+    runs.append(("own", (encode(0, 19), 19), False, {"own": "8001"}))
+    # The Part's window, FUNC + F pushed on an audio track: F turned twice (C -> D), then PHRYGIAN
+    # DOMINANT; SCALE QUANTIZER's SCALE / ROOT follow (14, D). A MIDI track's KEY stays OFF.
+    s = Script()
+    s.tap(0x32)
+    c = Chooser(s)
+    c.open(func=True)
+    for _ in range(2):
+        s.send("enc 5 4", 300)
+    s.until(SYM["sc_alib"] + 1, "02", "eq", 0)
+    fam, row = CATALOGUE[19][:2]
+    for _ in range(fam + 1):
+        c.down()
+    c.enter()
+    for _ in range(row):
+        c.down()
+    c.pick(part=True)
+    s.until(NV_SCALE, "0e", "eq", 300)
+    s.write(out / "part.script")
+    runs.append(("part", (0, 0), False, {"alib": "1302", "own": "4000", "nv": "0e0002"}))
+    # The Part's window from ARP SETUP on a MIDI track (FUNC held at the push), the scale picked, then
+    # OFF from the extra row: the tonic kept, SCALE OFF.
+    s = Script()
+    arp(s)
+    choose(s, 41, part=True)
+    c = Chooser(s, 41)
+    c.open(func=True)
+    for _ in range(c.sel):
+        c.up()
+    c.give_extra()
+    s.write(out / "part-off.script")
+    runs.append(("part-off", (0, 0), False, {"alib": "0000", "own": "4000", "nv": "00"}))
     return runs
 
 
@@ -745,14 +954,16 @@ def main():
                     str(empty), "SCSET", "SCPRJ", "--out", str(card)], cwd=ROOT,
                    stdout=subprocess.DEVNULL, check=True)
     nm = subprocess.check_output(["m68k-elf-nm", str(ROOT / "out/platform/runtime/runtime.elf")], text=True)
-    for name in ("sc_win", "sc_level", "sc_fam", "sc_sel", "kl_shown", "sc_lib", "sc_alib"):
+    for name in ("sc_win", "sc_level", "sc_fam", "sc_sel", "kl_shown", "sc_lib", "sc_alib", "sc_mode", "sc_own"):
         SYM[name] = int(re.search(rf"^([0-9a-f]+) [BbDd] {name}$", nm, re.M).group(1), 16)
     chromatic(True).write(out / "midi.script")
     chromatic(False).write(out / "audio.script")
     chromatic(True, (f"poke {LIVE + KEY:#x}=6;{PART_SETUP + KEY:#x}=6",)).write(out / "midi-later.script")  # C MAJ -> D MIN
-    chromatic(False, (f"poke {NV_ROOT:#x}=9",)).write(out / "audio-later.script")        # MINOR on C -> on A
+    alib0 = SYM["sc_alib"]
+    chromatic(False, (f"poke {alib0 + 1:#x}=9",)).write(out / "audio-later.script")      # the Part's MINOR on C -> on A
     modes = "0x80000012=00;0x80000013=00;0x80000014=00;0x80000015=00"
     lib, alib = SYM["sc_lib"], SYM["sc_alib"]
+    part_set = f"{SYM['sc_own']:#x}=64"       # sc_own[0] = 0x4000: context 0's Part scale is set (no migration)
 
     def lane(key, ext):
         """Track 1's KEY (the live copy and the native Part, which STORE reads) and its ID."""
@@ -762,21 +973,26 @@ def main():
     leds += [(f"midi-id{i}", "midi", (encode(i % 12, i), i), lane(encode(i % 12, i), i))
              for i in CATALOGUE if i > 7]
     if quantizer:
+        # the UI Part's scale (context 0) as each SCALE QUANTIZER scale on a ROOT: the keyboard
+        # is that scale, and SCALES keeps the quantizer's SCALE / ROOT equal to it
         audio = sorted({(sc, r) for sc in range(25) for r in (0, 9)} | {(6, r) for r in range(12)})
-        leds += [(f"audio-{sc}-{r}", "audio", (sc, r), f"{NV_SCALE:#x}={sc};{NV_ROOT:#x}={r}")
-                 for sc, r in audio]
+        leds += [(f"audio-{sc}-{r}", "audio", (sc, r),
+                  f"{alib:#x}={qz_id(sc)};{alib + 1:#x}={r};{part_set}") for sc, r in audio]
     else:
         leds.append(("audio", "audio", (0, 0), lane(6, 0)))   # no audio scale: stock
         # the UI Part's audio scale (bank 1 Part 1, context 0): the keyboard is the scale, key 1 its tonic
-        leds += [(f"audio-{ident}-{tonic}", "audio", (ident, tonic), f"{alib:#x}={ident};{alib + 1:#x}={tonic}")
+        leds += [(f"audio-{ident}-{tonic}", "audio", (ident, tonic),
+                  f"{alib:#x}={ident};{alib + 1:#x}={tonic};{part_set}")
                  for ident, tonic in ((1, 0), (6, 9), (19, 4), (36, 11), (41, 6), (52, 3))]
     leds.append(("refresh-midi", "midi-later", (6, 0), lane(1, 0)))
     if quantizer:
-        leds.append(("refresh-audio", "audio-later", (6, 9), f"{NV_SCALE:#x}={6};{NV_ROOT:#x}=0"))
-    chooser = chooser_runs(out)
+        leds.append(("refresh-audio", "audio-later", (6, 9), f"{alib:#x}={qz_id(6)};{alib + 1:#x}=0;{part_set}"))
+    chooser = [r if len(r) > 3 else (*r, {}) for r in chooser_runs(out)]
     window = SYM["sc_win"]
     dumps = (f"{LIVE:#x},{0x24}", f"{PART_SETUP:#x},{0x24}", f"{CS1_SETUP:#x},{0x24}",
-             f"{window:#x},4", "0x46c82456,4", "0x100b14cf,1", f"{lib:#x},1")
+             f"{window:#x},4", "0x46c82456,4", "0x100b14cf,1", f"{lib:#x},1",
+             f"{alib:#x},2", f"{SYM['sc_own']:#x},2", f"{NV_SCALE:#x},3")
+    extras = {"alib": 7, "own": 8, "nv": 9}     # a run's further wants: the dump starts with the hex
     for model in sections:
         cmd = [str(ROOT / "out/emu/ot_emu"), "--image", str(image), "--card", str(card),
                "--set", "SCSET", "--project", "SCPRJ", "--load-ms", "90000",
@@ -786,8 +1002,8 @@ def main():
         for tag, kind, _want, poke in leds:
             base = out / f"{model}-{tag}"
             cmd += ["--scenario", f"{base}.log --live-script {out / kind}.script --serial-out {base} "
-                    f"--poke {modes};{poke}"]
-        for tag, _want, _open in chooser:
+                    f"--poke {modes};{poke} --mem-dump {NV_SCALE:#x},3={base}.nv"]
+        for tag, _want, _open, _more in chooser:
             base = out / f"{model}-{tag}"
             mem = ";".join(f"{d}={base}.m{i}" for i, d in enumerate(dumps))
             cmd += ["--scenario", f"{base}.log --live-script {out / tag}.script --poke {modes} "
@@ -795,23 +1011,33 @@ def main():
         with (out / f"{model}.log").open("w") as f:
             subprocess.run(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, check=True)
         bad = []
-        for tag, kind, want, _poke in leds:
+        for tag, kind, spec, _poke in leds:
             base = out / f"{model}-{tag}"
-            want = (expected_midi(*want) if kind.startswith("midi")
-                    else expected_audio(*want) if quantizer else expected_audio_part(*want))
+            want = (expected_midi(*spec) if kind.startswith("midi")
+                    else expected_audio(*spec) if quantizer else expected_audio_part(*spec))
             got = shown(base.with_suffix(".a")) if base.with_suffix(".a").exists() else "(no stream)"
             ended = "ended on quit" in base.with_suffix(".log").read_text()
             if got != want or not ended:
                 bad.append(f"{tag}: want {want} got {got}{'' if ended else ' (the script did not end)'}")
+            if quantizer and kind.startswith("audio"):
+                sc, r = spec
+                nv = base.with_suffix(".nv").read_bytes() if base.with_suffix(".nv").exists() else b""
+                if nv[:1] != bytes((sc,)) or (sc and nv[2:3] != bytes((r,))):
+                    bad.append(f"{tag}: SCALE / ROOT {nv[:1].hex()} / {nv[2:3].hex()}, want {sc} / {r}")
         untouched = None                  # +0x12 as the project left it: HARMONY's byte, never SCALES'
-        for tag, (key, ext), is_open in chooser:
+        for tag, (key, ext), is_open, more in chooser:
             base = out / f"{model}-{tag}"
             log = base.with_suffix(".log").read_text()
             try:
-                live, part, cs1, lst, bank, p, slot = (pathlib.Path(f"{base}.m{i}").read_bytes() for i in range(7))
+                live, part, cs1, lst, bank, p, slot, *rest = (pathlib.Path(f"{base}.m{i}").read_bytes()
+                                                             for i in range(len(dumps)))
             except FileNotFoundError:
                 bad.append(f"{tag}: no memory dump")
                 continue
+            for name, want_hex in more.items():
+                got_hex = rest[extras[name] - 7].hex()
+                if not got_hex.startswith(want_hex):
+                    bad.append(f"{tag}: {name} {got_hex}, want {want_hex}")
             if bank != (0x400e21e0).to_bytes(4, "big") or p != b"\0":
                 bad.append(f"{tag}: not bank 1 / Part 1 ({bank.hex()} {p.hex()})")
             for where, rec in (("live", live), ("Part", part), ("CS1", cs1)):
@@ -865,16 +1091,24 @@ def persist(out, image, card, lib, alib):
     s = Script()
     s.tap(0x32, 400)
     s.write(d / "idle.script")
+    s = Script()
+    s.tap(0x32, 400)
+    for key, gap in zip((0x1c, 0x21, 0x20, 0x31, 0x31), SAVE_GAPS):
+        s.tap(key, gap)
+    s.write(d / "idlesave.script")
     modes = "0x80000012=00;0x80000013=00;0x80000014=00;0x80000015=00"
 
     audio = (36, 7)                       # bank 1 Part 1's audio scale, written with the pick
+
+    own = SYM["sc_own"]
 
     def boot(tag, card_, script, card_out, extra="", watch=""):
         cmd = [ROOT / "out/emu/ot_emu", "--image", image, "--card", card_, "--set", "SCSET",
                "--project", "SCPRJ", "--load-ms", "90000", "--mkii", "--live-script", script,
                "--poke", modes + extra, *(["--watch-mem", watch] if watch else []), "--mem-dump",
                f"{lib:#x},{0x200}={d / (tag + '.lib')};{LIVE:#x},{0x24}={d / (tag + '.live')};"
-               f"{alib:#x},{128}={d / (tag + '.alib')}"]
+               f"{alib:#x},{128}={d / (tag + '.alib')};{own:#x},{128}={d / (tag + '.own')};"
+               f"{NV_SCALE:#x},3={d / (tag + '.nv')}"]
         if card_out:
             cmd += ["--card-out", d / f"{tag}.img"]
         with open(d / f"{tag}.txt", "w") as f:
@@ -882,17 +1116,23 @@ def persist(out, image, card, lib, alib):
 
     bad = []
     with ThreadPoolExecutor(2) as ex:
-        poke = f";{alib:#x}={audio[0]};{alib + 1:#x}={audio[1]}"
+        # every Part scale set (as after a pick through sc_part_set), context 0's the audio scale
+        poke = f";{alib:#x}={audio[0]};{alib + 1:#x}={audio[1]};" + ";".join(f"{own + 2 * k:#x}=64" for k in range(64))
         rc = list(ex.map(lambda j: boot(*j), (("saved", card, d / "saved.script", True, poke),
                                               ("unsaved", card, d / "unsaved.script", True, poke))))
     if rc != [0, 0]:
         bad.append(f"the save and the unsaved run exited {rc}")
     files = emu_card.extract_image((d / "saved.img").read_bytes())
+    # sc_own after the pick: bank 1 Part 1 with its tracks decided and track 1's own scale, every
+    # context's Part scale set (poked)
+    owned = bytes.fromhex("c001") + bytes.fromhex("4000") * 63
+
     def holds_ident(f):
-        return (len(f) == 16 + 640 and f[:12] == b"SCLS\0\0\0\2\0\0\2\x80"
+        return (len(f) == 16 + 768 and f[:12] == b"SCLS\0\0\0\3\0\0\3\0"
                 and struct.unpack(">I", f[12:16])[0] == zlib.crc32(f[16:])
                 and f[16] == ident and not any(f[17:16 + 512])
-                and f[16 + 512:16 + 514] == bytes(audio) and not any(f[16 + 514:]))
+                and f[16 + 512:16 + 514] == bytes(audio) and not any(f[16 + 514:16 + 640])
+                and f[16 + 640:] == owned)
 
     def card_file(fs, ext):
         return next((v for k, v in fs.items() if k.lower().endswith(f"/scprj/scales.{ext}")), None)
@@ -917,6 +1157,12 @@ def persist(out, image, card, lib, alib):
         bad.append(f"reboot: exited {rc}, sc_lib {lib_b[0]}, KEY {live[KEY]} (want {ident}, {encode(0, ident)})")
     if (d / "reboot.alib").read_bytes()[:2] != bytes(audio) or any((d / "reboot.alib").read_bytes()[2:]):
         bad.append(f"reboot: sc_alib {(d / 'reboot.alib').read_bytes()[:4].hex()}, want {bytes(audio).hex()} then zeros")
+    if (d / "reboot.own").read_bytes() != owned:
+        bad.append(f"reboot: sc_own {(d / 'reboot.own').read_bytes()[:6].hex()}..., want {owned[:6].hex()}...")
+    if (d / "reboot.nv").read_bytes()[:1] != bytes((next(q for q in range(1, 25) if qz_id(q) == audio[0]),)) \
+            or (d / "reboot.nv").read_bytes()[2:3] != bytes((audio[1],)):
+        bad.append(f"reboot: SCALE QUANTIZER's SCALE / ROOT {(d / 'reboot.nv').read_bytes().hex()}, "
+                   f"want the Part scale's")
     # a version 1 file: what a card written before the audio scales holds
     v1 = out / "v1-project"
     v1.mkdir()
@@ -935,9 +1181,38 @@ def persist(out, image, card, lib, alib):
     if rc or v1_lib[0] != 47 or v1_lib[40] != 5 or any(v1_alib) or not wrote:
         bad.append(f"version 1 file: exited {rc}, sc_lib[0] {v1_lib[0]} (47), sc_lib[40] {v1_lib[40]} (5), "
                    f"sc_alib {v1_alib[:4].hex()} (zeros), {len(wrote)} load writes to sc_alib (want some)")
-    print(f"  [{'FAIL' if bad else 'PASS'}] verify_scales: scales.work, MKII (SAVE PROJECT writes .work and "
-          f".strd with the ID and the audio scale; the saved card boots them back; a version 1 file reads with "
-          f"the audio scales OFF; no save, no .strd)")
+    if any((d / "v1.own").read_bytes()):
+        bad.append(f"version 1 file: sc_own {(d / 'v1.own').read_bytes()[:4].hex()}..., want zeros "
+                   f"(the Part scales SCALE QUANTIZER's until one is written, the tracks from their KEYs)")
+    # A project saved before the Part scale: no scales.work, SCALE QUANTIZER's SCALE / ROOT in project.work.
+    # The load keeps SCALE / ROOT and leaves every Part scale unset (each answers them); SAVE PROJECT writes
+    # that scale (PHRYGIAN DOMINANT, the quantizer's 14, on D) into every Part.
+    pre = out / "pre-project"
+    pre.mkdir()
+    for k, v in files.items():
+        name = k.rsplit("/", 1)[-1]
+        if "/scprj/" in k.lower() and not name.lower().startswith("scales."):
+            (pre / name).write_bytes(v)
+    work = (pre / "project.work").read_text(errors="replace")
+    work, n1 = re.subn(r"#SEQUENCER_SCALE=\d+", "#SEQUENCER_SCALE=14", work)
+    work, n2 = re.subn(r"#SEQUENCER_ROOT=\d+", "#SEQUENCER_ROOT=2", work)
+    (pre / "project.work").write_text(work)
+    card_pre = out / "card-pre.img"
+    subprocess.run([str(ROOT / ".venv/bin/python3"), "tools/emu/ot_emu/stage_card.py", str(pre), "SCSET", "SCPRJ",
+                    "--out", str(card_pre), "--tree", str(out / "pre-tree")], cwd=ROOT,
+                   stdout=subprocess.DEVNULL, check=True)
+    rc = boot("pre", card_pre, d / "idlesave.script", True)
+    pre_nv = (d / "pre.nv").read_bytes()
+    pw = card_file(emu_card.extract_image((d / "pre.img").read_bytes()), "work") or b""
+    if rc or (n1, n2) != (1, 1) or len(pw) != 16 + 768 or pw[16 + 512:16 + 640] != bytes((19, 2)) * 64 \
+            or pw[16 + 640:] != bytes.fromhex("4000") * 64 or pre_nv[:1] != b"\x0e" or pre_nv[2:3] != b"\x02":
+        bad.append(f"SCALE 14 ROOT 2 in project.work, no scales.work, saved: exited {rc}, lines {n1} {n2}, "
+                   f"scales.work {len(pw)} B, sc_alib {pw[16 + 512:16 + 516].hex()}... (1302 each), "
+                   f"sc_own {pw[16 + 640:16 + 644].hex()}... (4000 each), SCALE / ROOT {pre_nv.hex()}")
+    print(f"  [{'FAIL' if bad else 'PASS'}] verify_scales: scales.work, MKII (SAVE PROJECT writes version 3 "
+          f".work and .strd with the ID, the Part scale and sc_own; the saved card boots them back, SCALE / ROOT "
+          f"following; a version 1 file reads with the Part scales on SCALE QUANTIZER's; a project with only SCALE "
+          f"QUANTIZER's SCALE / ROOT keeps them and saves them as every Part's scale; no save, no .strd)")
     for line in bad:
         print(f"      {line}")
     return bool(bad)

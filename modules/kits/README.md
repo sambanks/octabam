@@ -263,9 +263,11 @@ which is not what an MD or MnM Kit holds.
 
 ## Calls another module can take
 
-KITS has no callout today. A module that follows Kit changes (BRAIN's
-per-Kit knob names, for one) would take these routines in `kits.s` 📖
-(read 7 Oct 2026):
+With SCALES in the remix (`SCKIT`), a Kit record's reserved bytes +12..+15
+carry the Part scale: `sc_kit_put` after the Part is copied into a Kit
+(`kits_st_partsaved`, `ed_spill`), `sc_kit_get` after a Kit is copied into a
+slot (`load_into`, `ed_restore`). A module that follows Kit changes (BRAIN's
+per-Kit knob names, for one) would take these routines in `kits.s`:
 
 | event | routine | covers |
 |---|---|---|

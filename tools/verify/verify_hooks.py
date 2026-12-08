@@ -415,6 +415,21 @@ def _uc(segs):
     return u
 
 
+def _o3_snap(raw, mask):
+    """An OCTA-303 key's TUNE raw (64 = C3) on a scale's pitch-class mask: the nearest degree, ties
+    downward, folded into C1..C5 (raw 40..88)."""
+    st = raw - 64
+    for d in range(12):
+        if mask >> ((st - d) % 12) & 1:
+            st -= d
+            break
+        if mask >> ((st + d) % 12) & 1:
+            st += d
+            break
+    st = st + 12 if st < -24 else st - 12 if st > 24 else st
+    return st + 64
+
+
 def chromatic():
     """chrom_pitch and chromatic, under Unicorn: on a track a participant owns,
     the bridged path equals that participant alone; on any other track it
@@ -475,14 +490,21 @@ def chromatic():
                 got = run(ub, sym["o3_chrom"], DONE, d2=2, a2=idx, stack=(DONE,))
                 if kind in ("tb303", "sig-tb"):
                     want = run(ua, sym1["o3_chrom"], DONE, d2=2, a2=idx, stack=(DONE,))
+                    if scale and kind == "sig-tb":   # the key snapped to MAJOR on ROOT C, ties downward
+                        want = want[:3] + (_o3_snap(want[3], 0xab5),) + want[4:]
                 else:
                     track(ub, 2, kind)
                     ub.mem_write(sym["qz_scale"], bytes([scale]))
                     want = run(ub, sym["qz_chrom"], DONE, d2=2, a2=idx, stack=(DONE,))
                 n += 1
-                bad += got[3] != want[3] or got[1] != want[1] or got[4] != want[4]
+                if got[3] != want[3] or got[1] != want[1] or got[4] != want[4]:
+                    bad += 1
+                    if bad <= 3:
+                        print(f"      {kind} scale {scale} index {idx}: a2 {got[3]} d0 {got[1]:#x} sp {got[4]}, "
+                              f"want {want[3]} {want[1]:#x} {want[4]}")
     check(bad == 0, f"chrom_pitch: {n} cases -- a 303 track (its sample or its signature) as OCTA303 alone, "
-                    f"every other track (static, sample, synth; scale off and on) as SCALE QUANTIZER's qz_chrom")
+                    f"its key snapped to the scale when one is on; every other track (static, sample, synth; "
+                    f"scale off and on) as SCALE QUANTIZER's qz_chrom")
     track(ub, 2, "sample")
     ub.mem_write(sym["qz_scale"], b"\x00")
     check(run(ub, sym["o3_chrom"], DONE, d2=2, a2=7, stack=(DONE,))[3] == 5 * 7 + 4,
