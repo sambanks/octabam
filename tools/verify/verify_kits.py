@@ -64,15 +64,22 @@ level, so a project made by tools/hw/ot_fresh.py serves (sambanks/octabam#1125).
   load      PART, UP UP, YES (MKII): the current pattern plays the Kit
             two rows up, its slot holds it, UNDO KIT then brings the old
             one back.
-  save      FUNC+PART, DOWN DOWN, YES, YES (the name editor): the Kit
-            two rows down is the current Part, named.
-  quick     FUNC+PART, DOWN, FUNC+YES: saved at once.
+  saveopen  FUNC+PART: SAVE KIT opens on row 0, SAVE ALL KITS.
+  save      FUNC+PART, DOWN DOWN, YES, YES (the name editor): Kit 2,
+            two rows below SAVE ALL KITS, is the current Part, named.
+  quick     FUNC+PART, DOWN, FUNC+YES: Kit 1 saved at once.
+  saveall   an edit in each of the four slots; FUNC+PART, UP to row 0,
+            YES (SAVE ALL KITS): each slot's Kit is its working Part, the
+            edit included.
+  saveallq  the same with FUNC+YES on row 0.
+  savepool  editfull, then SAVE ALL KITS: Kit 10's edit, in the pool,
+            is in the library's Kit 10 and the pool is empty.
   lfyes     PART, DOWN, FUNC+YES (dumped with YES held): stock's ARM ALL
             does not run (the arm words as in lfyes0, the list with no
             FUNC+YES), nothing is saved, LOAD KIT stays open.
   newproj   PROJECT > CHANGE > <CREATE EMPTY PROJECT> on the panel; on
-            patterns 2 and 3 knob A turned and SAVE KIT (two and three rows
-            down); playing, PTN 2, PTN 3: each pattern's slot holds its Kit,
+            patterns 2 and 3 knob A turned and SAVE KIT into Kits 3 and 6
+            (three and six rows below SAVE ALL KITS); playing, PTN 2, PTN 3: each pattern's slot holds its Kit,
             the engine plays pattern 3's.
   newsave   the same project, SAVE PROJECT: every bank file the size of the
             gate project's, with its checksum; a cold boot of that card
@@ -111,19 +118,22 @@ level, so a project made by tools/hw/ot_fresh.py serves (sambanks/octabam#1125).
             main screen PATTERN SETTINGS (mkiptn); after FUNC+MIDI (LOAD
             KIT) SAVE KIT in its place (mkilist), closed by FUNC+BANK
             again (mkiclose); after LOAD KIT closed by NO, PATTERN SETTINGS
-            (mkino); FUNC+MIDI, FUNC+BANK, DOWN DOWN, YES, YES saves the
-            Kit two rows down, named (mkisave); over the Kit name editor it
+            (mkino); FUNC+MIDI, FUNC+BANK, DOWN DOWN, YES, YES saves
+            Kit 2, named (mkisave); over the Kit name editor it
             cancels, nothing saved (mkiedit); a list not KITS' leaves FUNC+BANK
             to stock: LOAD KIT open with the list's
             callbacks pointer poked to stock's Part menu table (mkiforeign;
             the recorder setup's own key map never reaches the hook).
   k256save  bank 3's four slots with no Kit (RESID 0xff): SAVE KIT opens
-            on the first empty Kit (record 255 is "no Kit", never a row).
+            on SAVE ALL KITS (record 255 is "no Kit", never a row).
   k256load  the same, LOAD KIT: the cursor on UNDO KIT.
   drawn     stopped, LOAD KIT two rows up: the screen is the same as after
             a further FUNC tap (drawn by the load itself, as stock FUNC+CUE).
   lvl       LOAD KIT open, LEVEL +3 then -1: the cursor two rows below
             where it opened (lvl0: LOAD KIT open alone).
+  fpage     LOAD KIT open, FUNC+DOWN: a page (4 rows) down (stock's list).
+  flvl      LOAD KIT open, FUNC held, LEVEL +3: 21 rows down (7 a detent).
+  plvl      the same with LEVEL pushed (the sample slot list's push-and-turn).
   lvlstock  LEVEL +3 on the main screen: the current track's level +3 (stock).
   ptnmask   playing, PATTERN held, TRIG 2 tapped, then TRIG 3: a switch
             each, so the held-TRIG mask (0x460d1ab6) is 0 with PATTERN still
@@ -499,6 +509,14 @@ def main():
     edits = [(b3 + WORK + s_ * PARTSZ + EDIT_OFF, EDIT_VAL + s_) for s_ in (1, 2, 3)]
     s = Script(); s.tap("no"); s.tap("play", 2000); s.hold("ptn", 1); s.until(CUR_PTN, "01", "eq")
     add("editfull", s, [(pa(1), 0), (pb(1), 0)] + edits, fast=True)
+    # ... then SAVE ALL KITS: slot 2's edit, in the pool under Kit 10, goes into Kit 10
+    s = Script(); s.tap("no"); s.tap("play", 2000); s.hold("ptn", 1); s.until(CUR_PTN, "01", "eq")
+    s.hold("func", "part", gap=800)
+    for _ in range(40):
+        s.tap("up", 60)
+    s.tap("yes", 1500)
+    add("savepool", s, [(pa(1), 0), (pb(1), 0)] + edits, fast=True,
+        more_dumps=f";{sym['EDK']:#x},64=" + str(OUT / "savepool_edk.bin"))
     # ... then PTN+TRIG 4 (Kit 10, Part byte on slot 2): the edit slot 2 held
     # comes back with Kit 10, unsaved; Kit 10 in the library as it was.
     s = Script(); s.tap("no"); s.tap("play", 2000); s.hold("ptn", 1); s.until(CUR_PTN, "01", "eq")
@@ -569,8 +587,21 @@ def main():
     s.tap("yes", 1200); s.tap("yes", 1500); add("save", s)
     lcdd = f";{LCD:#x},1024="
     menud = f";{MENU:#x},36="
+    s = Script(); s.tap("no"); s.hold("func", "part", gap=800)
+    add("saveopen", s, more_dumps=menud + str(OUT / "saveopen_menu.bin"))
     s = Script(); s.tap("no"); s.hold("func", "part", gap=800); s.tap("down", 200)
     s.down("func", 100); s.tap("yes", 200); s.up("func", 1500); add("quick", s)
+    # SAVE ALL KITS (row 0 of SAVE KIT): an edit no Kit holds in every slot of the bank
+    alledits = [(b3 + WORK + s_ * PARTSZ + EDIT_OFF, EDIT_VAL + s_) for s_ in range(4)]
+
+    def to_row0(s):
+        s.hold("func", "part", gap=800)
+        for _ in range(40):
+            s.tap("up", 60)
+    s = Script(); s.tap("no"); to_row0(s); s.tap("yes", 1500)
+    add("saveall", s, alledits)
+    s = Script(); s.tap("no"); to_row0(s); s.down("func", 100); s.tap("yes", 200); s.up("func", 1500)
+    add("saveallq", s, alledits)
     # FUNC+YES with LOAD KIT open: stock's ARM ALL must not run, nothing is saved, the list stays
     # (dumped with YES still down: stock's press sets both arm words, its release clears the first;
     # lfyes0 is the same list with no FUNC+YES)
@@ -592,6 +623,13 @@ def main():
     add("lvl0", s, more_dumps=menud + str(OUT / "lvl0_menu.bin"))
     s = Script(); s.tap("no"); s.tap("part", 800); s.send("enc 6 3", 300); s.send("enc 6 -1", 600)
     add("lvl", s, more_dumps=menud + str(OUT / "lvl_menu.bin"))
+    s = Script(); s.tap("no"); s.tap("part", 800); s.down("func", 100); s.tap("down", 300); s.up("func", 600)
+    add("fpage", s, more_dumps=menud + str(OUT / "fpage_menu.bin"))
+    s = Script(); s.tap("no"); s.tap("part", 800); s.down("func", 100); s.send("enc 6 3", 300); s.up("func", 600)
+    add("flvl", s, more_dumps=menud + str(OUT / "flvl_menu.bin"))
+    s = Script(); s.tap("no"); s.tap("part", 800); s.send("key 0x3e down", 100); s.send("enc 6 3", 300)
+    s.send("key 0x3e up", 600)
+    add("plvl", s, more_dumps=menud + str(OUT / "plvl_menu.bin"))
     s = Script(); s.tap("no"); s.send("enc 6 3", 600)
     add("lvlstock", s, more_dumps=f";0x80000c50,16={OUT / 'lvlstock_lev.bin'}")
     s = Script(); s.tap("no", 600)
@@ -676,12 +714,12 @@ def main():
 
     # ---- a project made on the panel ------------------------------------------
     # PROJECT > CHANGE > <CREATE EMPTY PROJECT>, its name confirmed (the keys
-    # verify_brain's pset_new uses); pattern 2: knob A +NEWKNOB[0], SAVE KIT two
-    # rows down; pattern 3: knob A +NEWKNOB[1], SAVE KIT three rows down.
+    # verify_brain's pset_new uses); pattern 2: knob A +NEWKNOB[0], SAVE KIT into
+    # Kit 3; pattern 3: knob A +NEWKNOB[1], SAVE KIT into Kit 6 (row 0 is SAVE ALL KITS).
     def newproj(s):
         s.tap("no"); s.tap(0x1c, 1000); s.tap("yes", 1000); s.tap("yes", 1000); s.tap("up", 600)
         s.tap("yes", 1400); s.tap("yes", 13000)
-        for p_, rows, d in ((1, 2, NEWKNOB[0]), (2, 3, NEWKNOB[1])):
+        for p_, rows, d in ((1, 3, NEWKNOB[0]), (2, 6, NEWKNOB[1])):
             s.hold("ptn", p_, gap=1500); s.send(f"enc 0 {d}", 600)
             s.hold("func", "part", gap=800)
             for _ in range(rows):
@@ -721,7 +759,7 @@ def main():
     mki("mkiclose", "midi", "bank", "bank")
     mki("mkino", "midi", "no", "bank")
     mki("mkisave", "midi", "bank", "down", "down", "yes", "yes")
-    mki("mkiedit", "midi", "bank", "yes", "bank")
+    mki("mkiedit", "midi", "bank", "down", "yes", "bank")
     mki("mkiforeign", "midi", (MENU, 0x400b9b04), "bank", (MENU, sym["CBTAB"]))
     # ---- the boots that need nothing from the main run, started beside it ------
     s1 = OUT / "power.script"
@@ -1074,10 +1112,32 @@ def main():
         clean(tag)
         im, b = img(tag), b3_(tag)
         s_ = cur_slot(b)
-        k = BANK * 4 + s_ + rows
+        k = rows - 1                       # row 0 is SAVE ALL KITS
         name = im[O_LIB + k * REC:O_LIB + k * REC + 8].split(b"\0")[0]
         check(f"{tag}: Kit {k + 1} = the current Part, assigned, named {name}",
               kit(im, k) == slot(b, s_) and im[O_ASSIGN + BANK * 16] == k and name)
+
+    for tag in ("saveall", "saveallq"):
+        if not exists(tag):
+            continue
+        clean(tag)
+        im, b = img(tag), b3_(tag)
+        res = [im[O_RESID + BANK * 4 + s_] for s_ in range(4)]
+        ok = [k != 0xff and kit(im, k) == slot(b, s_) and slot(b, s_)[EDIT_OFF] == EDIT_VAL + s_
+              for s_, k in enumerate(res)]
+        check(f"{tag}: SAVE ALL KITS: each slot's Kit ({[k + 1 for k in res]}) is its Part with its edit "
+              f"({ok})", all(ok))
+    if exists("savepool"):
+        clean("savepool")
+        im = img("savepool"); k = kit(im, BANK * 4 + 1)
+        edk = (OUT / "savepool_edk.bin").read_bytes()
+        check(f"savepool: SAVE ALL KITS put the pooled edit into Kit 10 ({k[EDIT_OFF]:#x}, {EDIT_VAL + 1:#x} set); "
+              f"the pool is empty ({sum(1 for x in edk if x)} entries)",
+              k[EDIT_OFF] == EDIT_VAL + 1 and not any(edk))
+    if exists("saveopen"):
+        clean("saveopen")
+        m = struct.unpack(">9I", (OUT / "saveopen_menu.bin").read_bytes())
+        check(f"saveopen: SAVE KIT opens on row 0, SAVE ALL KITS (row {m[6]})", m[6] == 0)
 
     if exists("lfyes"):
         clean("lfyes")
@@ -1103,6 +1163,17 @@ def main():
         c0 = struct.unpack(">9I", (OUT / "lvl0_menu.bin").read_bytes())[6]
         c1 = struct.unpack(">9I", (OUT / "lvl_menu.bin").read_bytes())[6]
         check(f"lvl: LEVEL scrolls LOAD KIT: +3 then -1 moved the cursor {c0} -> {c1}", c1 == c0 + 2)
+    if exists("fpage") and exists("lvl0"):
+        clean("fpage")
+        c0 = struct.unpack(">9I", (OUT / "lvl0_menu.bin").read_bytes())[6]
+        c1 = struct.unpack(">9I", (OUT / "fpage_menu.bin").read_bytes())[6]
+        check(f"fpage: FUNC+DOWN pages LOAD KIT: {c0} -> {c1}", c1 == c0 + 4)
+    for tag, how in (("flvl", "FUNC held"), ("plvl", "LEVEL pushed")):
+        if exists(tag) and exists("lvl0"):
+            clean(tag)
+            c0 = struct.unpack(">9I", (OUT / "lvl0_menu.bin").read_bytes())[6]
+            c1 = struct.unpack(">9I", (OUT / f"{tag}_menu.bin").read_bytes())[6]
+            check(f"{tag}: LEVEL +3 with {how} moves LOAD KIT 7 rows a detent: {c0} -> {c1}", c1 == c0 + 21)
     if exists("lvlstock") and exists("lvlbase"):
         clean("lvlstock")
         a_, b_ = (OUT / "lvlbase_lev.bin").read_bytes(), (OUT / "lvlstock_lev.bin").read_bytes()
@@ -1120,8 +1191,7 @@ def main():
     if exists("k256save"):
         clean("k256save")
         im = img("k256save"); cur = struct.unpack(">9I", (OUT / "k256save_menu.bin").read_bytes())[6]
-        check(f"k256save: no Kit in the slot: SAVE KIT opens on Kit {cur + 1}, the first empty one "
-              f"({first_empty(im) + 1})", cur == first_empty(im))
+        check(f"k256save: no Kit in the slot: SAVE KIT opens on SAVE ALL KITS (row {cur})", cur == 0)
     if exists("k256load"):
         clean("k256load")
         cur = struct.unpack(">9I", (OUT / "k256load_menu.bin").read_bytes())[6]
@@ -1144,8 +1214,8 @@ def main():
         check(f"mkiptn: FUNC+BANK opens PATTERN SETTINGS ({m['pset']:#x}), no list", m["pset"] and not m["obj"])
     if exists("mkilist"):
         clean("mkilist"); m = menu("mkilist")
-        check(f"mkilist: FUNC+MIDI, FUNC+BANK: SAVE KIT open ({m['count']} rows), PATTERN SETTINGS closed",
-              m["obj"] and m["cbs"] == cb and m["mown"] == 2 and m["count"] == 255 and not m["pset"])
+        check(f"mkilist: FUNC+MIDI, FUNC+BANK: SAVE KIT open (SAVE ALL KITS and the Kits, {m['count']} rows), PATTERN SETTINGS closed",
+              m["obj"] and m["cbs"] == cb and m["mown"] == 2 and m["count"] == 256 and not m["pset"])
     if exists("mkiclose"):
         clean("mkiclose"); m = menu("mkiclose")
         check("mkiclose: FUNC+BANK again closes SAVE KIT", not m["obj"] and not m["pset"])
@@ -1156,7 +1226,7 @@ def main():
         clean("mkisave")
         im, b = img("mkisave"), b3_("mkisave")
         s_ = cur_slot(b)
-        k = BANK * 4 + s_ + 2
+        k = 1                              # row 2: row 0 is SAVE ALL KITS
         name = im[O_LIB + k * REC:O_LIB + k * REC + 8].split(b"\0")[0]
         check(f"mkisave: Kit {k + 1} = the current Part, assigned, named {name}",
               kit(im, k) == slot(b, s_) and im[O_ASSIGN + BANK * 16] == k and name)
@@ -1214,12 +1284,12 @@ def main():
     if exists("lclear") and exists("base"):
         clean("lclear")
         im = img("lclear")
-        k = BANK * 4 + cur_slot(b3_("lclear")) + 3
+        k = 2                              # row 3: row 0 is SAVE ALL KITS
         check(f"lclear: Kit {k + 1} is empty", not valid(im, k))
     if exists("lclundo") and exists("base"):
         clean("lclundo")
         im, b0 = img("lclundo"), img("base")
-        k = BANK * 4 + cur_slot(b3_("lclundo")) + 3
+        k = 2
         check(f"lclundo: the second clear brought Kit {k + 1} back", valid(im, k) and kit(im, k) == kit(b0, k))
     if exists("ptncopy"):
         clean("ptncopy")

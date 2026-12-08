@@ -109,23 +109,51 @@ STOP_SCRIPT = [f"1500 key {PLAY:#x} down", f"1540 key {PLAY:#x} up", f"5000 key 
                f"8000 key {PLAY:#x} down", f"8040 key {PLAY:#x} up", "12000 quit"]
 
 
-def stop_check(src):
-    """STOP ends a WAVE track's voices (the DSP is held at HOLD INF / REL INF, so only the engine can) and PLAY restarts it.
-    Windows of the loudest channel, from the first sound: sounding before STOP, silent 1-2 s after it, sounding after PLAY."""
-    path = run("stop", (52, 0, 2, 0, 0, 0), src, amp=(0, 127, 127), script=STOP_SCRIPT)
+def windows(path):
+    """rms(a0, a1): the loudest channel's level a0..a1 s after its first sound."""
     with wave.open(str(path)) as w:
         sr, ch, n = w.getframerate(), w.getnchannels(), w.getnframes()
         a = np.frombuffer(w.readframes(n), dtype=np.uint8).reshape(-1, ch, 3).astype(np.int32)
     v = a[:, :, 0] | (a[:, :, 1] << 8) | (a[:, :, 2] << 16)
     v = np.where(v & 0x800000, v - (1 << 24), v) / float(1 << 23)
     x = v[:, int(np.argmax(np.sqrt((v ** 2).mean(axis=0))))]
-    t0 = int(np.nonzero(np.abs(x) > 1e-4)[0][0])         # the first sound: 1.5 s of script time after the PLAY key, less the attack
+    t0 = int(np.nonzero(np.abs(x) > 1e-4)[0][0])
     def rms(a0, a1):
         seg = x[t0 + int(a0 * sr):t0 + int(a1 * sr)]
         return float(np.sqrt(np.mean(seg ** 2))) if len(seg) else 0.0
+    return rms
+
+
+def stop_check(src):
+    """STOP ends a WAVE track's voices (the DSP is held at HOLD INF / REL INF, so only the engine can) and PLAY restarts it.
+    Windows of the loudest channel, from the first sound: sounding before STOP, silent 1-2 s after it, sounding after PLAY."""
+    rms = windows(run("stop", (52, 0, 2, 0, 0, 0), src, amp=(0, 127, 127), script=STOP_SCRIPT))
     before, after_stop, after_play = rms(1.0, 3.0), rms(4.5, 5.5), rms(8.0, 9.0)
     ok = before > 1e-2 and after_stop < 1e-4 and after_play > 1e-2
     print(("PASS " if ok else "FAIL ") + f"stop: rms {before:.4f} playing, {after_stop:.5f} 1-2 s after STOP, {after_play:.4f} after PLAY again")
+    return 0 if ok else 1
+
+
+# A note played from trig 1 while the sequencer is stopped (FUNC + DOWN three times: a trig mode that plays the track,
+# HOLD INF / REL INF): the transport never changes, so only STOP STOP can end it, through stock's kill mask 0x8000184b
+# (stop-and-rewind sets all eight bits, a trig clears its own). A MIDI note on T1's channel plays nothing under the port.
+FUNC, DOWN, TRIG1 = 0x2D, 0x20, 0x00
+STOPSTOP_SCRIPT = ([f"1000 key {FUNC:#x} down"] + [f"{t} key {DOWN:#x} {e}" for t0 in (1200, 1500, 1800)
+                                                   for t, e in ((t0, "down"), (t0 + 60, "up"))]
+                   + [f"2300 key {FUNC:#x} up", f"2800 key {TRIG1:#x} down", f"2900 key {TRIG1:#x} up",
+                      f"4800 key {STOP:#x} down", f"4840 key {STOP:#x} up", f"4950 key {STOP:#x} down", f"4990 key {STOP:#x} up",
+                      f"7300 key {TRIG1:#x} down", f"7400 key {TRIG1:#x} up", "10300 quit"])
+
+
+def stopstop_check(src):
+    """STOP STOP ends a WAVE note played while stopped, and the next note sounds. From the first note: sounding 0.5-1.5 s,
+    silent 3-4 s (1 s after STOP STOP), sounding again 5.5-6.5 s (1 s after the second note)."""
+    path = run("stopstop", (52, 0, 2, 0, 0, 0), src, amp=(0, 127, 127), mask=0, script=STOPSTOP_SCRIPT)
+    rms = windows(path)
+    before, after_stop, again = rms(0.5, 1.5), rms(3.0, 4.0), rms(5.5, 6.5)
+    ok = before > 1e-2 and after_stop < 1e-4 and again > 1e-2
+    print(("PASS " if ok else "FAIL ") + f"stopstop: rms {before:.4f} sounding, {after_stop:.5f} 1 s after STOP STOP, "
+          f"{again:.4f} after the next note")
     return 0 if ok else 1
 
 
@@ -185,6 +213,8 @@ def main():
             fails += not ok3
     if not only or "stop" in only:
         fails += stop_check(src)
+    if not only or "stopstop" in only:
+        fails += stopstop_check(src)
     return 1 if fails else 0
 
 

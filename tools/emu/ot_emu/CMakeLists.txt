@@ -189,3 +189,6 @@ target_compile_definitions(ot_tapeecho_cpu_test PRIVATE TE_HOST=1)
 # -fwrapv makes the oracle wrap the way the target does.
 target_compile_options(ot_tapeecho_cpu_test PRIVATE -fwrapv)
 target_link_libraries(ot_tapeecho_cpu_test PRIVATE ot_machine)
+
+add_executable(ot_delay_pingpong_test ../../harness/delay_pingpong_probe.cpp)
+target_link_libraries(ot_delay_pingpong_test PRIVATE ot_machine)

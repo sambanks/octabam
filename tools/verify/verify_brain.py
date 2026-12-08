@@ -795,8 +795,13 @@ def main():
                                 "--tree", str(OUT / "tree_menu_usb"), "--out", str(uc)], cwd=ROOT, capture_output=True, text=True)
             if r.returncode:
                 sys.exit(f"verify_brain: stage_card failed:\n{r.stdout[-800:]}{r.stderr[-800:]}")
+            # The cursor opens on APPLY DEFAULTS and skips group headers; the other rows follow
+            # brain.live_table, BRAIN's own settings excepted (brain.c build_set). TRACKS is the
+            # USB group's last row, so other modules' settings sorted before USB move it down.
+            set_rows = [(r.module, s.name) for r, s, _ in brain.live_table(remix, mods) if r.module != "BRAIN"]
+            to_tracks = set_rows.index(("USB", "TRACKS")) + 1
             keys = ([("no", 400), ("proj", 1200)] + [("down", 400)] * 4 + [("right", 800)] + [("down", 400)] * 2 + [("yes", 800)]
-                    + [("down", 300)] * 6 + [("yes", 500)] * 2           # TRACKS: PRE, POST, OFF
+                    + [("down", 300)] * to_tracks + [("yes", 500)] * 2   # TRACKS: PRE, POST, OFF
                     + [("up", 300)] * 3 + [("yes", 500)]                 # MAIN off
                     + [("up", 300)] * 2 + [("yes", 500)]                 # CUE off
                     + [("down", 300), ("yes", 1500)])                    # IN: refused
@@ -1182,20 +1187,22 @@ def main():
     if in_group("screens"):
 
         # ---- mode: MODE DEFAULTS' view takes the card's values ------------------
-        if "MODE DEFAULTS" in remix.modules and t1.mode_views:
+        # The effect needs a view that leaves out a named slot. DELAY SERVER's GRAIN does; MODULATION's views list
+        # every named slot but MODE (each sets LOFI to 0), so the other remixes use SPECTRUM, whose views are sparse.
+        me = t1 if bus else mods.get("SPECTRUM")
+        if "MODE DEFAULTS" in remix.modules and me is not None and me.mode_views:
             mcopy = OUT / "project_mode"
             shutil.rmtree(mcopy, ignore_errors=True)
             shutil.copytree(copy, mcopy)
-            ot_project.set_fx(mcopy, "fx2", 1, t1.key, page=[p.default or 0 for p in t1.params[:6]],
-                              page2=[p.default or 0 for p in t1.params[6:12]], guard=False)
+            ot_project.set_fx(mcopy, "fx2", 1, me.key, page=[p.default or 0 for p in me.params[:6]],
+                              page2=[p.default or 0 for p in me.params[6:12]], guard=False)
             if bus:      # GRAIN's view lists FDBK, SCTR, GLEN; DEL (slot 0) is the slot it does not list
                 card_vals, slot_of, mode_label, skipped = {"FDBK": 77, "SCTR": 33, "GLEN": 2, "DEL": 5}, \
                     {"FDBK": 2, "SCTR": 7, "GLEN": 9, "DEL": 0}, "GRAIN", 0
-            else:        # MODULATION's mode 1 lists RATE, DLY, FDBK; LOFI (slot 4) is the slot it does not list
-                card_vals, slot_of, mode_label, skipped = {"RATE": 77, "DLY": 33, "FDBK": 100, "LOFI": 5}, \
-                    {"RATE": 0, "DLY": 2, "FDBK": 3, "LOFI": 4}, 1, 4
+            else:        # the call steps MODE from LADR to SEM; SEM lists SHPE (slot 7); FREQ (slot 0) is a slot it does not list
+                card_vals, slot_of, mode_label, skipped = {"SHPE": 77, "FREQ": 5}, {"SHPE": 7, "FREQ": 0}, "SEM", 0
             mwork = OUT / "mode_card.work"
-            mwork.write_bytes(ot_brain.set_default(None, t1, card_vals, mode=mode_label))
+            mwork.write_bytes(ot_brain.set_default(None, me, card_vals, mode=mode_label))
             card = OUT / "mode.img"
             r = subprocess.run([str(PY), str(ROOT / "tools/emu/ot_emu/stage_card.py"), str(mcopy), a.set_name, a.name,
                                 "--tree", str(OUT / "tree_mode"), "--out", str(card),
@@ -1207,7 +1214,7 @@ def main():
                    "--mount", "--load-ms", "90000",
                    "--step", f"-:dump:{counts_at:#x},{4 * len(COUNTERS)}={cdump}",
                    "--step", "-:poke:0x80000000=0;0x100b14cc=0",
-                   "--step", f"-:call:{FX2_EDITOR:#x},{t1.mode_slot - 6},2",
+                   "--step", f"-:call:{FX2_EDITOR:#x},{me.mode_slot - 6},2",
                    "--step", f"-:dump:{LANES:#x},576={lanes_dump}"]
             with open(log, "w") as fh:
                 fh.write(" ".join(map(str, cmd)) + "\n"); fh.flush()
@@ -1217,16 +1224,18 @@ def main():
             counts = dict(zip(COUNTERS, struct.unpack(f">{len(COUNTERS)}I", cdump.read_bytes())))
             print(f"  mode: counters {counts}")
             lane = lanes_dump.read_bytes()[:72]
-            got_mode = lane[0x38 + t1.mode_slot - 6]
-            view = next(v for v in t1.mode_views if v.mode == 1)
-            check(f"mode: T1 {t1.key} MODE -> {got_mode} (view mode 1)", got_mode == 1)
+            want_mode = brain._mode_value(me, mode_label)
+            got_mode = lane[0x38 + me.mode_slot - 6]
+            view = next(v for v in me.mode_views if v.mode == want_mode)
+            check(f"mode: T1 {me.key} MODE -> {got_mode} (view mode {want_mode})", got_mode == want_mode)
             for slot, val in sorted(view.defaults.items()):
                 want_v = next((card_vals[n] for n, s in slot_of.items() if s == slot and n in card_vals), val)
                 off = (0x18 + slot) if slot < 6 else (0x38 + slot - 6)
                 check(f"mode: slot {slot:2d} lane = {lane[off]:3d}  (view {val}, expected {want_v})", lane[off] == want_v)
+            off = (0x18 + skipped) if skipped < 6 else (0x38 + skipped - 6)
             check(f"mode: slot {skipped}, one the view does not list, skipped ({counts['skip_slot']}) and untouched "
-                  f"(lane {lane[0x18 + skipped]}, default {t1.params[skipped].default or 0})",
-                  counts["skip_slot"] == 1 and lane[0x18 + skipped] == (t1.params[skipped].default or 0))
+                  f"(lane {lane[off]}, default {me.params[skipped].default or 0})",
+                  counts["skip_slot"] == 1 and lane[off] == (me.params[skipped].default or 0))
     print(f"verify_brain: {'ok' if not fails else 'FAILED'} ({fails} failure(s)) -- {OUT}")
     return 1 if fails else 0
 

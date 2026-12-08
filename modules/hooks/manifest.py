@@ -23,10 +23,11 @@ docs/specs/SHARED_SITES.md says how HOOKS relates to STORE, EVENTS and Override.
     participant that repoints records inside stock's table would have its
     handlers dropped by MORPH's copy. Bridged: HOOKS's table is stock's six
     records with each participant's replacements, then each participant's
-    added keys, and the field points at it. MORPH is the only participant
-    since REC_TRIG_MUTE's pin 553d8d2: its mute moved to the base keymaps'
-    [REC] records, which it repoints itself. The bridge is on when a second
-    participant is added to TRACK_KEY.
+    added keys, and the field points at it. The participants are MORPH
+    (adds UP and DOWN) and CLYPS (replaces YES and NO: its temp save and
+    put-back); REC_TRIG_MUTE was one until its pin 553d8d2 moved its mute to
+    the base keymaps' [REC] records. The bridge is on when both are in a
+    remix.
   * status_icon -- the track status icon renderer's state-cache load
     0x4004bee2 (`lea 0x400c0cb8,%a0`), d3 the track, a4 the state about to be
     compared and drawn. REC THRESHOLD (blink_gate) ORs 0x10 into a4 on an
@@ -107,7 +108,7 @@ import os
 import runpy
 from pathlib import Path
 
-from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Override, Poke, Evidence, Level, SymbolRef
+from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Override, Poke, Evidence, Level, SymbolRef, machine_signature_error
 
 H = bytes.fromhex
 _HERE = os.path.relpath(os.path.dirname(os.path.realpath(__file__)))
@@ -131,6 +132,10 @@ STOCK_KEYS = (
 # participant order; a code may be replaced or added by one participant only.
 TRACK_KEY = (
     ("MORPH", (), ((0x33, "morph_up", None), (0x20, "morph_down", None)), True),
+    # CLYPS: [TRACK]+[YES] temp-saves a track, [TRACK]+[NO] puts it back (each calls stock's ARM /
+    # DISARM REC TRK while the Recording Setup menu is open). Alone it writes the two records in stock's
+    # table (its SymbolRefs); beside MORPH this table carries them.
+    ("CLYPS", ((0x31, "cl_tsy", "cl_tsy"), (0x32, "cl_tsn", "cl_tsn")), (), False),
 )
 
 # ---- status_icon ---------------------------------------------------------
@@ -233,6 +238,9 @@ MC_LIMIT = 2
 # What each machine signs a FLEX track with: Part' + 0x3c + 30 * track, three bytes
 # (OCTA303 'T' 'B' 1; ANALOG BD 'A' 'B' 1; CX OSC 'C' 'X' 1, page.s SIG_OFF 0x8edbc = PART_OFF + 0x3c).
 MACHINE_SIGS = {"OCTA303": b"TB\x01", "CX OSC": b"CX\x01", "WAVE CF": b"WV\x01"}
+for _k, _sig in MACHINE_SIGS.items():
+    if machine_signature_error(_sig):
+        raise ValueError(f"HOOKS MACHINE_SIGS {_k!r}: {machine_signature_error(_sig)}")
 # Each machine's routine for each chained hook. A routine is entered as at its
 # hook's site; None: the machine has no such hook. `publish` (its PLAYBACK
 # record into PB_TABLE[its row], called from the head's tick) and `title` (its
@@ -454,6 +462,18 @@ def _handler(v):
     return f"0x{v:08x}" if isinstance(v, int) else v
 
 
+_MACHINES_MANIFEST = Path(__file__).resolve().parents[1] / "machines" / "manifest.py"
+
+
+def all_machine_sigs(modules):
+    """Every machine signature a selection signs a track with: HOOKS' machines in row order, then
+    MACHINES' clients (modules/machines CLIENTS). bridge.s exports them as mc_all_count / mc_all_sigs."""
+    sigs = [MACHINE_SIGS[k] for k in machines(modules)]
+    if "MACHINES" in modules:
+        sigs += [c[2] for c in runpy.run_path(str(_MACHINES_MANIFEST))["present"](modules)]
+    return sigs
+
+
 def hooks_inc(modules, remix=None):
     """remix.inc for bridge.s: which bridges are on and their tables."""
     on = bridged(modules)
@@ -478,6 +498,11 @@ def hooks_inc(modules, remix=None):
             # to the boot itself; the others' last is called like the rest
             out += [f"    jmp {last}" if b == "boot" else f"    jsr {last}"]
         out += [".endm"]
+    # every machine signature in the remix, HOOKS' machines and MACHINES' clients (VARISPEED's VARI gate)
+    sigs = all_machine_sigs(modules)
+    out += [f".set HK_ALL_N, {len(sigs)}", ".macro hk_all_sigs"]
+    out += [f"    .long 0x{int.from_bytes(sig + bytes(1), 'big'):08x}" for sig in sigs]
+    out += [".endm"]
     # the machine list's row box: the head's type routine answers every machine's row
     out += [".macro hk_mc_type"]
     if "machine_rows" in on:

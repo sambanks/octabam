@@ -188,10 +188,13 @@ ORDER = [k for k in REMIX.modules
 # A HIDDEN module (schema.Remix.hidden) is placed, dispatched and cloned but
 # takes no chooser row: it reaches a track through the project's stored id,
 # never through the panel. ORDER is what the chooser lists; CARRIED is what
-# gets a clone, code and a dispatch entry.
+# gets a clone, code and a dispatch entry. CARRIED keeps the order of
+# `modules`, which decides placement; ORDER is the panel's, Remix.fx2 when
+# the remix sets one (registry.fx2_order), so reordering the chooser moves
+# no code.
 CARRIED = ORDER
 HIDDEN = [k for k in CARRIED if k in REMIX.hidden]
-ORDER = [k for k in CARRIED if k not in HIDDEN]
+ORDER = remix_registry.fx2_order(REMIX, remix_modules())
 # THE FIRMWARE'S OWN NONE AS THE FALLBACK, for a remix with no bus (see
 # schema.NO_FALLBACK, which is also what refuses it beside a bus
 # participant). Unimplemented ids -- and id 0, a fresh part's -- then resolve
@@ -206,6 +209,11 @@ BUILD_TAG = os.environ.get("BUILD", "79").encode()
 if not (BUILD_TAG.isalnum() and BUILD_TAG.isascii() and 1 <= len(BUILD_TAG) <= 2):
     sys.exit(f"BUILD={BUILD_TAG.decode()!r}: the tag is appended to a 13-byte "
              f"name field, so it is one or two letters or digits (A0 = image 100)")
+# The tag on the names that ask for it (MenuEntry.build_tag): this remix's
+# Remix.name_tag, or any build run with NAMETAG=1 (registry.name_tag). The
+# diagnostic names below keep BUILD_TAG itself: they say which debug image
+# is running.
+NAME_TAG = BUILD_TAG if remix_registry.name_tag(REMIX) else b""
 
 # ---- the module tables, derived from modules/*/manifest.py ------------------
 # One statement per fact, living in the module that owns it. These dicts keep
@@ -230,7 +238,7 @@ STOCK_ROWS = [m.key for m in _SEL if m.is_stock]
 DESC_DONORS = {m.key: m.menu.donor_desc for m in _CLONED}
 NEW_IDS = {m.key: m.menu.fx2_id for m in _SEL}
 ABBR = {m.key: m.menu.abbr for m in _CLONED}
-FULLNAME = {m.key: m.menu.fullname + (BUILD_TAG if m.menu.build_tag else b"")
+FULLNAME = {m.key: m.menu.fullname + (NAME_TAG if m.menu.build_tag else b"")
             for m in _CLONED}
 # A name of None means "leave the donor's", which is a different thing from
 # b"" (blank the slot). Both are in use: SEND blanks ten of FILTER's names.
@@ -402,8 +410,10 @@ if os.environ.get("TPROBE") == "1":
 # this build's BusVerb is NOT the shipping one and BusDelay is a bare stub.
 if os.environ.get("XBUS") == "1":
     if os.environ.get("SPEC") == "1" or os.environ.get("DEV") == "1":
-        FULLNAME["REVERB SERVER"] = b"BusVerb" + BUILD_TAG
-        FULLNAME["DELAY SERVER"] = b"BusDelay" + BUILD_TAG
+        # The shipping layout: the manifests' names, and the build tag on
+        # both servers whenever names carry it (NAME_TAG).
+        FULLNAME["REVERB SERVER"] = _MODS["REVERB SERVER"].menu.fullname + NAME_TAG
+        FULLNAME["DELAY SERVER"] = _MODS["DELAY SERVER"].menu.fullname + NAME_TAG
     elif not _REVERB_IS_PROBE:
         # ⚠️ `elif not _REVERB_IS_PROBE`, not `else`. This block runs AFTER the
         # probe naming above, so a plain `else` renamed a PROBE build's reverb

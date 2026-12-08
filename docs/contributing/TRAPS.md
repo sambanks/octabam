@@ -1644,6 +1644,23 @@ start` line, and the gate cues every WAV at script 6 s and stages a complete
 project from `tools/hw/ot_fresh.py`. Rule: a gate that compares two events
 puts both on the script's clock; boot and load time move with every module.
 
+<a name="trap-task-tag"></a>
+
+### A gate told the sequencer from a key preview by the port's task tag
+
+**THE TAG IS THE TASK THE WRITE INTERRUPTED.** `verify_trig_mute`'s `play` check
+counted track 1's sample-trig writes (`0x46c7a810` <- `0x1d`) tagged `main` or
+`engine`, to leave out the step keys' previews, which run in `sys`. Every write
+comes from the same pc, `0x4009d42a`; the port tags it with the task the frame
+work interrupted. In `octabam` with TRIG MUTE, one sequencer trig of the muted
+run read `in sys` and was not counted: 1 against the 2 required, so the gate
+failed on `octabam` and `octabam-verbs` while the module worked. The 4 s window held only
+two loops of step 1 at best, so the bare test remix passed at the threshold.
+Fix: count every write from the first `main` or `engine` one on (the play
+scenarios press no key after PLAY) over a 6 s window. Rule: a port task tag
+says what was interrupted, not who wrote; tell writers apart by the script's
+clock or by pc.
+
 <a name="trap-cf-frame"></a>
 
 ### A ColdFire save frame sized for the wrong register count overwrites the return address

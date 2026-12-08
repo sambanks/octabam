@@ -237,8 +237,9 @@ state things you might assume:
   is implemented: set `active=True`. The inverse holds too: a slot can draw
   a knob and publish nothing (`docs/firmware/PARAM_PAGES.md`).
 - **Both name fields are NUL-terminated.** `abbr` is 5 bytes = 4
-  characters; `fullname` is 13 bytes = 12, and the build tag is appended
-  after your string. A 5-character abbr drew correctly and threw a line-F
+  characters; `fullname` is 13 bytes = 12, and with `build_tag` the build
+  tag is appended after your string (unless the remix sets
+  `name_tag=False`). A 5-character abbr drew correctly and threw a line-F
   exception (faulting PC `0x48454C4C` = "HELL") the moment a parameter was
   LFO-modulated. The schema rejects both over-lengths and `build_bus.py`
   re-checks the string it writes, tag included.
@@ -1205,6 +1206,11 @@ the module's row and in the WORST ONE CORE line; `--json` carries it as
 `declared_max_per_core`. The unit does not enforce it: a user can still
 select the effect on every track of a core. The remix README states the
 ceiling and what a further instance costs.
+
+A module the remix lists on FX1 (`Remix.fx1`) is also priced at four FX1
+copies on top of its FX2 copies. Over the usable budget, `cycle_count.py`
+fails the project's own remixes and only warns for a test or community
+remix, so an expensive module can still merge.
 
 #### What is different about FX1
 

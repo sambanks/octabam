@@ -14,6 +14,10 @@ converts the extra tracks to FLEX. Each playing machine takes a significant
 share of processor time, and running more than two causes the front panel to
 stop responding even while audio continues to play.
 
+On an image without WAVE, a WAVE track plays as FLEX. If that image has
+VARISPEED, a track with COMP at 4 opens on VARI and its TUNE is reset
+([VARISPEED](varispeed.md#notes)).
+
 ## Access
 
 Double-tap a [TRACK] key to open the machine list, select **WAVE** (listed
@@ -23,7 +27,9 @@ it shows the sample list first and you can press [LEFT] to reach the machine
 list. A new WAVE track starts with TUNE C3, FRAM 0, CHRD MAJ, VOIC 3, SPRD 0,
 and GLID 0, and its AMP page initialized to ATK 0, HOLD 40, and REL 56 (unlike
 stock tracks, whose default AMP settings hold indefinitely). Pressing [STOP]
-ends every WAVE note immediately regardless of the AMP settings.
+while the sequencer plays ends every WAVE note immediately regardless of the AMP
+settings. A note played from a key with the sequencer stopped keeps to its AMP
+settings; [STOP] [STOP] ends it.
 
 ## Controls
 

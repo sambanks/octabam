@@ -79,7 +79,7 @@ INSIDE_ORDER = ("DLPUMP", "DLCOPY", "LOAD METER", "MEMORY", "STORE", "PAGES", "E
 # Where a module's page goes, by registry key. A module not named here goes by its
 # category (BY_CATEGORY), so a new module is never left out of the manual.
 PLACE = {
-    "OCTA303": "machines", "WAVE CF": "machines",
+    "OCTA303": "machines", "WAVE CF": "machines", "CX OSC": "machines",
     "DELAY SERVER": "bus", "REVERB SERVER": "bus", "SEND": "bus", "TEMPO BUS": "bus",
     "DIRECT_JUMP_KYOTI": "sequencer", "RELOAD_FROM_PROJECT": "sequencer", "RLEN PLEN": "sequencer",
     "REC_TRIG_MUTE": "sequencer", "REC THRESHOLD": "sequencer", "PATTERN MUTE": "sequencer",
@@ -109,7 +109,7 @@ FOLD = {
     "VERB PARTS": "VERBERATION", "MIDI LOOPBACK SCENES": "MIDI LOOPBACK",
 }
 # A page title in the manual where the Feature Directory's label tells two modules apart.
-MANUAL_LABEL = {"direct-jump-kyoti": "Direct Jump"}
+MANUAL_LABEL = {"direct-jump-kyoti": "Direct Jump", "src3-key": "SRC3 Key", "xfcurve": "XF Curve"}
 
 # Sections of a usage fragment that record its development, not its use: kept on the
 # module's own page in the Feature Directory, left out of the manual.

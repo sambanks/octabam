@@ -22,7 +22,8 @@ to install the toolchain and unpack your copy of OS 1.40C.
 Copy an existing `remix.py` (such as `remixes/octabam/remix.py`) into a new
 directory at `remixes/community/<name>/`. Name it after yourself or its purpose
 rather than `octabam-*`. Edit `name`, `modules` (which sets the FX2 chooser in
-row order), and optionally `fx1`. Run `make modules` to list all module keys and
+row order), and optionally `fx1` (the FX1 chooser) and `fx2` (an FX2 row order
+other than that of `modules`). Run `make modules` to list all module keys and
 the compatibility matrix. See the
 [composing guide](https://github.com/sambanks/octabam/blob/main/docs/guide/COMPOSING.md)
 for all available fields and DSP word costs.
@@ -63,7 +64,7 @@ for details on the `BUILD` tag, and follow
 
 ## Next steps
 
-- Ready-made remixes: [Octabam v0.6.1](remix-octabam.md),
+- Ready-made remixes: [Octabam v0.6.3](remix-octabam.md),
   [Octabam Verbs](remix-octabam-verbs.md), and
   [Octabam Bus](remix-octabam-bus.md).
 - Browse [Community Remixes](reference/community.md) shared by other users, or

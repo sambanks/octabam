@@ -8,7 +8,7 @@ at the `QUAN` the track had when it last left VARI. A VARI note held over a Part
 speed until its own next trig. Nothing is emulated: the DSP is stock and SPRING REV stays.
 
 Built from [Zac-Kyoti/octatrack-kyoti-fw](https://github.com/Zac-Kyoti/octatrack-kyoti-fw)
-(submodule `upstream/`, pinned to `e525f92`). `Kind.CF_PATCH`:
+(submodule `upstream/`, pinned to `3cec1cf`). `Kind.CF_PATCH`:
 - the linked unit `vari_cf` (`varispeed.s`; DRAM or a ROM cave by the `PLACE` setting,
   default DRAM). It is VARISPEED_EMUS's source with its switch at 0, read from
   `../varispeed-emus/` in the same checkout, so the two modules assemble one source, with
@@ -26,5 +26,9 @@ Built from [Zac-Kyoti/octatrack-kyoti-fw](https://github.com/Zac-Kyoti/octatrack
   and FLEX's PTCH while on VARI) and THRU's and NEIGHBOR's slot bytes (the `QUAN` each machine
   remembers off VARI). Stock never edits or shows them. An older build kept its PTCH in
   NEIGHBOR's `---` bytes; it is moved in the first time the track is seen.
+- a machine's signature (NEIGHBOR page 1 bytes 0–2) is never written over. VARI keeps off a
+  track signed by a machine the remix carries, read from HOOKS' `mc_all_sigs` through a weak
+  symbol; a track signed by a machine the remix lacks plays as FLEX and can take VARI. With no
+  table, any signature-shaped bytes keep VARI off.
 
 `upstream/octabam-modules/varispeed/README.md` is the full description.

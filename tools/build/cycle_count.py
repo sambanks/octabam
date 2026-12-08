@@ -106,9 +106,12 @@ def bank_worst(rows, mods, fx1=(), stock_fx1_keys=()):
     # inheriting the stock row when the remix leaves stock's FX1 list
     # alone: SPECTRUM on FILTER's id is on FX1 whether or not
     # anyone typed it, so it is priced x4 like anything else there.
-    # FX1 pricing via a stock replacement only when the module can run on FX1:
-    # an fx1_only claim, or an allocator-sized FX1 buffer — not an FX2 insert
-    # that merely inherits a chooser id (VOID on COMB FILTER, and the like).
+    # A module the remix LISTS on FX1 is priced there whatever it claims: the
+    # dispatch tables are shared by both menus (TRAPS.md, trap-fx2-id), so it
+    # runs wherever it is chosen. Only the inherited row is narrowed: an FX2
+    # insert on a stock id (VOID on COMB FILTER, and the like) is priced on FX1
+    # only when the module can run there -- an fx1_only claim, or an
+    # allocator-sized FX1 buffer.
     def _fx1_capable(m):
         c = m.get("claims")
         if not c:
@@ -552,6 +555,8 @@ def main():
     import os
     from remix.schema import BusRole
     remix = registry.remix(os.environ.get("REMIX"))
+    global ADVISORY
+    ADVISORY = registry.is_test(remix.name) or registry.is_community(remix.name)
     mods = [dict(stem=pathlib.Path(m.dsp.asm).stem, key=m.key,
                  server=(m.dsp.bus_role is BusRole.SERVER),
                  fx1_only=(m.claims is not None and m.claims.fx1_only),
@@ -702,9 +707,18 @@ def main():
 
 
 OVER = False        # set by main(): worst core above USABLE
+# A test or community remix is its author's selection: over the budget is
+# reported, not refused, so an expensive module can still merge (an image
+# that runs every copy of it at once may drop out; the author knows that).
+# The project's own remixes keep the hard limit.
+ADVISORY = False    # set by main()
 
 if __name__ == "__main__":
     main()
     # --json exits 0: its callers (acceptance.budget_result) judge the figures.
     if OVER and "--json" not in sys.argv[1:]:
-        sys.exit(f"cycle_count: worst core is over the {USABLE}-cycle usable budget")
+        if ADVISORY:
+            print(f"cycle_count: WARNING: worst core is over the {USABLE}-cycle usable "
+                  f"budget; not refused for a test or community remix")
+        else:
+            sys.exit(f"cycle_count: worst core is over the {USABLE}-cycle usable budget")

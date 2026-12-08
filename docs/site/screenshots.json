@@ -163,49 +163,49 @@
   "spectrum": {
     "main": {
       "image": "spectrum/main.png",
-      "caption": "Spectrum: main parameter page.",
-      "remix": "octabam-inserts",
+      "caption": "SPECTRUM: main parameter page.",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "ef2f2ccb670c7f2f09f48d2e07e46a394d791f1458f3eaa5e6d8807d51903482"
+      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     },
     "setup": {
       "image": "spectrum/setup.png",
-      "caption": "Spectrum: effect selection and setup parameters.",
-      "remix": "octabam-inserts",
+      "caption": "SPECTRUM: effect selection and setup parameters.",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "ef2f2ccb670c7f2f09f48d2e07e46a394d791f1458f3eaa5e6d8807d51903482"
+      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     }
   },
   "character": {
     "main": {
       "image": "character/main.png",
-      "caption": "Character: main parameter page.",
-      "remix": "octabam-inserts",
+      "caption": "CHARACTER: main parameter page.",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "ef2f2ccb670c7f2f09f48d2e07e46a394d791f1458f3eaa5e6d8807d51903482"
+      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     },
     "setup": {
       "image": "character/setup.png",
-      "caption": "Character: effect selection and setup parameters.",
-      "remix": "octabam-inserts",
+      "caption": "CHARACTER: effect selection and setup parameters.",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "ef2f2ccb670c7f2f09f48d2e07e46a394d791f1458f3eaa5e6d8807d51903482"
+      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     }
   },
   "modulation": {
     "main": {
       "image": "modulation/main.png",
-      "caption": "Modulation: main parameter page.",
-      "remix": "octabam-inserts",
+      "caption": "MODULATION: main parameter page.",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "ef2f2ccb670c7f2f09f48d2e07e46a394d791f1458f3eaa5e6d8807d51903482"
+      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     },
     "setup": {
       "image": "modulation/setup.png",
-      "caption": "Modulation: effect selection and setup parameters.",
-      "remix": "octabam-inserts",
+      "caption": "MODULATION: effect selection and setup parameters.",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "ef2f2ccb670c7f2f09f48d2e07e46a394d791f1458f3eaa5e6d8807d51903482"
+      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     }
   },
   "transient": {
@@ -262,14 +262,14 @@
       "caption": "VERBERATION: main parameter page.",
       "remix": "verberation",
       "source": "emulator panel UART",
-      "firmware_sha256": "be3b762f13e5f5cf9bc30e8be5f08964259134036f94672851cc7b82fa4dac63"
+      "firmware_sha256": "da08324f4a01702bedc085994dab20e8a334e45bc2908ae732b0037acae2e65a"
     },
     "setup": {
       "image": "verberation/setup.png",
       "caption": "VERBERATION: effect selection and setup parameters.",
       "remix": "verberation",
       "source": "emulator panel UART",
-      "firmware_sha256": "be3b762f13e5f5cf9bc30e8be5f08964259134036f94672851cc7b82fa4dac63"
+      "firmware_sha256": "da08324f4a01702bedc085994dab20e8a334e45bc2908ae732b0037acae2e65a"
     }
   },
   "delay": {
@@ -282,10 +282,10 @@
     },
     "setup": {
       "image": "delay/setup.png",
-      "caption": "Delay: effect selection and setup parameters.",
-      "remix": "octabam-inserts",
+      "caption": "DELAY: effect selection and setup parameters.",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "ef2f2ccb670c7f2f09f48d2e07e46a394d791f1458f3eaa5e6d8807d51903482"
+      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     }
   },
   "busdelay": {
@@ -308,7 +308,7 @@
       "caption": "DELAY SERVER on track 1: the FX2 page (DEL and REV).",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
+      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
     }
   },
   "send": {
@@ -317,14 +317,14 @@
       "caption": "SEND: main parameter page.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
+      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
     },
     "setup": {
       "image": "send/setup.png",
       "caption": "SEND: effect selection and setup parameters.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
+      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
     }
   },
   "busverb": {
@@ -347,7 +347,7 @@
       "caption": "REVERB SERVER on track 5: the FX2 page (DEL and REV).",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
+      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
     }
   },
   "fx2-lock": {
@@ -356,7 +356,7 @@
       "caption": "Locked FX2 selection on the delay host.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
+      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
     }
   },
   "tempo-bus": {
@@ -390,7 +390,7 @@
       "caption": "BRAIN performance: sample and recorder memory.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
+      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
     }
   },
   "usb": {
@@ -889,17 +889,17 @@
   "void": {
     "setup": {
       "image": "void/setup.png",
-      "caption": "VOID SETUP: MODE, ATK, WID, SRC (LFO or TRCK), and KEY.",
+      "caption": "VOID SETUP: MODE, ATK, WID, SRC (LFO, TRCK, AB, CD), and EXT.",
       "remix": "test/void",
       "source": "emulator panel UART",
-      "firmware_sha256": "8c716c2c595eaf5032ddbc55ab741a540933752298e109ba6267b737231b7f51"
+      "firmware_sha256": "43099611d89149b3b6716fda9388c2933607cd8e1402e543439ce0bdacaad926"
     },
     "main": {
       "image": "void/main.png",
       "caption": "VOID page 1: BAL, RATE or REL, COLR, HPF, DRV, and FDBK.",
       "remix": "test/void",
       "source": "emulator panel UART",
-      "firmware_sha256": "8c716c2c595eaf5032ddbc55ab741a540933752298e109ba6267b737231b7f51"
+      "firmware_sha256": "43099611d89149b3b6716fda9388c2933607cd8e1402e543439ce0bdacaad926"
     }
   },
   "stuttr": {
@@ -1121,6 +1121,52 @@
       "remix": "drummer",
       "source": "emulator panel UART",
       "firmware_sha256": "f8f5a4d726a186ca3e6d77a72bd81223697bb8aca3c5052759be43789dcc2c7f"
+    }
+  },
+  "delay-pingpong": {
+    "setup": {
+      "image": "delay-pingpong/setup.png",
+      "caption": "FX2 SETUP with DELAY PINGPONG, X at \u221232: X, TAPE, DIR, SYNC, LOCK, PASS.",
+      "remix": "delay-pingpong",
+      "source": "emulator panel UART",
+      "firmware_sha256": "2cfc2717e268e66912f8129e528f80e6ce98c7719f56ed0739c7f419ad132a08"
+    }
+  },
+  "clyps": {
+    "view": {
+      "image": "clyps/view.png",
+      "caption": "CLYPS on T1, the bass track. The playing pattern (5) is highlighted and the arrows aim at slot 8. Each slot shows its sequence's name, here mostly bass parts by song section with two borrowed from other parts (4 and 9), or a summary where it has none: 15 and 16 have trigs on 5 steps, and 13 is empty (---).",
+      "remix": "test/clyps",
+      "source": "emulator panel UART",
+      "firmware_sha256": "50ebda2beddd7d6fc8908be3c48141ba637128ca44cfee656df7547df3c5e7b4"
+    },
+    "load": {
+      "image": "clyps/load.png",
+      "caption": "Slot 2 loaded onto T1 with its trig: the playing pattern's slot now plays BASS VERS (x: changed from its original), the box marks where it came from, and the arrows stay on slot 8.",
+      "remix": "test/clyps",
+      "source": "emulator panel UART",
+      "firmware_sha256": "50ebda2beddd7d6fc8908be3c48141ba637128ca44cfee656df7547df3c5e7b4"
+    },
+    "temp": {
+      "image": "clyps/temp.png",
+      "caption": "On pattern 7, TRACK + YES saved T1 while it played A15's sequence, which has no name. After another load, TRACK + NO held put that temp save back: the header reads T1 LOAD: TEMP TRK, the message T1 TEMP RELOADED, and the playing pattern's slot TEMP TRK.",
+      "remix": "test/clyps",
+      "source": "emulator panel UART",
+      "firmware_sha256": "50ebda2beddd7d6fc8908be3c48141ba637128ca44cfee656df7547df3c5e7b4"
+    },
+    "pattern": {
+      "image": "clyps/pattern.png",
+      "caption": "FUNC + PTN held: the header reads PTN LOAD: ORIGINAL. A trig puts that pattern back as originally loaded and changes to it, and YES puts the pattern you're on back in place.",
+      "remix": "test/clyps",
+      "source": "emulator panel UART",
+      "firmware_sha256": "50ebda2beddd7d6fc8908be3c48141ba637128ca44cfee656df7547df3c5e7b4"
+    },
+    "multi": {
+      "image": "clyps/multi.png",
+      "caption": "A Multi of T1 to T4, on T4 (the guitar track): T4's tab is filled and T1 to T3 are outlined, the header reads MULTI LOAD, and T4's arrows aim at slot 10.",
+      "remix": "test/clyps",
+      "source": "emulator panel UART",
+      "firmware_sha256": "50ebda2beddd7d6fc8908be3c48141ba637128ca44cfee656df7547df3c5e7b4"
     }
   }
 }
