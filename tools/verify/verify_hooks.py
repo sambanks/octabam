@@ -91,7 +91,8 @@ def selection():
             continue
         check(has == want, f"remix {name}: HOOKS {'appended' if want else 'not appended'}")
     for sel in ((THR, FL, "STORE", "RLEN PLEN"), (RTM, FL, "STORE", "RLEN PLEN"), (RL, FL, "STORE", "RLEN PLEN"),
-                ("OCTA303", "WAVE CF")):   # FREE LOOP requires STORE and RLEN PLEN
+                ("OCTA303", "WAVE CF"),   # FREE LOOP requires STORE and RLEN PLEN
+                ("CLYPS", "DIRECT_JUMP_KYOTI", "BATCH_BUGFIXES", "STORE", "MORPH")):   # track_key
         bad = ledger.check(m(*sel))
         check(any(p.startswith("hooks:") for p in bad), f"{' + '.join(sel)} without HOOKS is refused")
         check(ledger.check(m(*sel, "HOOKS")) == [], f"{' + '.join(sel)} with HOOKS is clean")
@@ -116,16 +117,25 @@ def selection():
         except ValueError:
             check(True, f"refused: {why}")
     DECL["track_key_records"].__globals__["TRACK_KEY"] = tk
+    stock_keys = {c: (p_, r_) for c, p_, r_ in DECL["STOCK_KEYS"]}
+    recs = DECL["track_key_records"]({"CLYPS", "MORPH"})
+    want = [(c, *stock_keys[c]) for c, _p, _r in DECL["STOCK_KEYS"]]
+    want = [(c, "cl_tsy", "cl_tsy") if c == 0x31 else (c, "cl_tsn", "cl_tsn") if c == 0x32 else (c, p_, r_)
+            for c, p_, r_ in want] + [(0x33, "morph_up", 0), (0x20, "morph_down", 0)]
+    check(recs == want, "CLYPS + MORPH: stock's six records with YES / NO -> cl_tsy / cl_tsn, then MORPH's UP / DOWN")
 
 
 @contextlib.contextmanager
 def standin_track_key():
-    """track_key has one real participant (MORPH). The table is built and linked
-    with REC_TRIG_MUTE standing in as a second one: it replaces YES with rtm_dots
-    and NO with rtm_trel, routines its source defines."""
+    """track_key's participants are MORPH and CLYPS; this link carries MORPH and not
+    CLYPS (a DRAM unit of its own, with DIRECT_JUMP_KYOTI's symbols), so the table is
+    built and linked with REC_TRIG_MUTE standing in for CLYPS: it replaces YES with
+    rtm_dots and NO with rtm_trel, routines its source defines. The CLYPS table itself
+    is checked in its installed image (hooks-clyps)."""
     g = DECL["track_key_records"].__globals__
     real = g["TRACK_KEY"]
-    both = (("REC_TRIG_MUTE", ((0x31, "rtm_dots", "rtm_dots"), (0x32, "rtm_trel", "rtm_trel")), (), False),) + real
+    both = (("REC_TRIG_MUTE", ((0x31, "rtm_dots", "rtm_dots"), (0x32, "rtm_trel", "rtm_trel")), (), False),) + \
+        tuple(r for r in real if r[0] != "CLYPS")
     g["TRACK_KEY"] = DECL["BRIDGES"]["track_key"] = both
     try:
         yield
@@ -869,6 +879,16 @@ def installed(name):
         for k in on[1:]:
             pub = DECL["MACHINES"][k]["publish"]
             check(b"\x4e\xb9" + sym[pub].to_bytes(4, "big") in text, f"{head}'s tick publishes {k}'s record ({pub})")
+    if "track_key" in DECL["bridged"](set(sel)):
+        # the table the keys field points at, decoded from the linked runtime: each record's code,
+        # press and release at their real addresses, zero padding, stock's terminator
+        recs = DECL["track_key_records"](set(sel))
+        at = sym["hk_track_keys"] - base
+        res = lambda v: v if isinstance(v, int) else sym[v]   # noqa: E731
+        dec = [(rt[at + i * 0x1A], int.from_bytes(rt[at + i * 0x1A + 2:at + i * 0x1A + 6], "big"),
+                int.from_bytes(rt[at + i * 0x1A + 6:at + i * 0x1A + 10], "big")) for i in range(len(recs))]
+        check(dec == [(c, res(p_), res(r_)) for c, p_, r_ in recs] and rt[at + len(recs) * 0x1A] == 0xFF,
+              f"hk_track_keys: {len(recs)} records as track_key_records, stock's terminator after them")
     stubs = {"status_icon": ("hk_status_icon", 0), "frame_tail": ("hk_frame_tail", 0),
              "frame_entry": ("hk_frame_entry", 8), "boot": ("hk_boot", 0)}
     on = DECL["bridged"](set(sel))

@@ -109,7 +109,7 @@ FOLD = {
     "VERB PARTS": "VERBERATION", "MIDI LOOPBACK SCENES": "MIDI LOOPBACK",
 }
 # A page title in the manual where the Feature Directory's label tells two modules apart.
-MANUAL_LABEL = {"direct-jump-kyoti": "Direct Jump"}
+MANUAL_LABEL = {"direct-jump-kyoti": "Direct Jump", "src3-key": "SRC3 Key", "xfcurve": "XF Curve"}
 
 # Sections of a usage fragment that record its development, not its use: kept on the
 # module's own page in the Feature Directory, left out of the manual.

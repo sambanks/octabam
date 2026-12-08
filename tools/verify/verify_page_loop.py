@@ -28,6 +28,18 @@ forked; each scenario: grid on, the combo, grid off, PLAY, then quit.
   pattern  loop on, then the playing pattern changed (PATTERN + trig 2,
            stopped) before PLAY: the loop ends at the first step.
 
+With TRACK PATTERNS in the remix (TRACK n + PATTERN + trig k gives track n
+pattern k from its own loop end):
+  tp_other loop on, play, T2 given pattern 2, 10 s (past the wrap, where
+           T2's change lands): T2 plays pattern 2, T1 still loops page 2
+           (T1 = 16 + T3 % 16; T3 is then off page 2, so the two differ).
+  tp_self  loop on, play, T1 given pattern 2, 10 s: T1 plays pattern 2 and
+           still loops its page 2; T2 = T3. Pattern 2 is made 64 steps long
+           (PL_P2_LEN): a shorter one leaves the looped page past its end.
+With DIRECT_JUMP_KYOTI in the remix ([PTN] + [YES] turns it on):
+  dj       direct jump on, loop on, play, PATTERN + trig 2 while playing
+           (lands at the next step): the loop ends and T1 = T2.
+
 Uses OT_PROJECT / ~/.octabam_project when set, else an empty project.
 Cannot see: the hardware, trig conditions and micro timing on the looped
 page beyond what the play step drives, the LCD.
@@ -50,11 +62,12 @@ EMU = ROOT / "out/emu/ot_emu"
 OUT = pathlib.Path("out/pageloop-verify")
 BLOB = 0x400e21e0                     # bank 0, pattern 0, track 0
 PAT_LEN = 0x8e53
+PAT_STRIDE = 0x8ed8                   # pattern n in RAM is BLOB + n * PAT_STRIDE (the bank file's is 0x8eec)
 STEP = 0x800064d0                     # play step, 16 tracks (8 audio, 8 MIDI)
 PAGE = 0x460d1e04
 LANES = 0x80000810
-K = dict(no=0x32, rec=0x29, play=0x28, stop=0x27, page=0x1b, midi=0x35, pattern=0x2e,
-         t1=0x00, t2=0x01, t3=0x02, t4=0x03)
+K = dict(no=0x32, yes=0x31, rec=0x29, play=0x28, stop=0x27, page=0x1b, midi=0x35, pattern=0x2e,
+         t1=0x00, t2=0x01, t3=0x02, t4=0x03, track1=0x10, track2=0x11)
 
 
 class Script:
@@ -71,6 +84,10 @@ class Script:
         self.send(f"key {K[hold]:#x} down", 150); self.tap(k, 150)
         self.send(f"key {K[hold]:#x} up", 400)
 
+    def combo3(self, hold1, hold2, k):
+        self.send(f"key {K[hold1]:#x} down", 150); self.combo(hold2, k)
+        self.send(f"key {K[hold1]:#x} up", 400)
+
     def text(self):
         return "\n".join(self.lines + [f"{self.t} quit"]) + "\n"
 
@@ -80,8 +97,10 @@ def scenario(tag):
     s.tap("no", 400)
     if tag == "midi":
         s.tap("midi", 400)
+    if tag == "dj":
+        s.combo("pattern", "yes")
     s.tap("rec", 400)
-    if tag in ("loop", "exit", "late", "pattern", "long", "long_exit", "restart"):
+    if tag in ("loop", "exit", "late", "pattern", "long", "long_exit", "restart", "tp_other", "tp_self", "dj"):
         s.combo("page", "t2")
     if tag == "exit":
         s.combo("page", "t2")
@@ -99,6 +118,11 @@ def scenario(tag):
         s.tap("rec", 150); s.combo("page", "t2"); s.tap("rec", 500)
     if tag == "late":
         s.tap("rec", 150); s.combo("page", "t2"); s.tap("rec", 500)
+    if tag in ("tp_other", "tp_self"):
+        s.combo3("track2" if tag == "tp_other" else "track1", "pattern", "t2")
+        s.t += 10000
+    if tag == "dj":
+        s.combo("pattern", "t2"); s.t += 500
     return s
 
 
@@ -138,13 +162,21 @@ def main():
     # Not step 17: the first step after PLAY was built while stopped, before
     # the loop could map it (a known limit, README), so step 17 waits a pass.
     fixture = [(BLOB + 5, 0x02), (BLOB + 0x59 + 17 * 32 + 15, 33)]
+    P2_LEN = int(os.environ.get("PL_P2_LEN", "64"))   # pattern 2's length for the tp_ scenarios
     tags = ("loop", "none", "exit", "late", "short", "midi", "pattern", "long", "long_exit",
             "restart")
+    mods = registry.remix(remix).modules
+    if "TRACK PATTERNS" in mods:
+        tags += ("tp_other", "tp_self")
+    if "DIRECT_JUMP_KYOTI" in mods:
+        tags += ("dj",)
     cmd = [str(EMU), "--image", str(image), "--card", str(card),
            "--set", "PLSET", "--project", "PLPRJ", "--load-ms", "90000"]
     for tag in tags:
         sp = OUT / f"{tag}.script"; sp.write_text(scenario(tag).text())
         pokes = fixture + [(BLOB + PAT_LEN, 40 if tag == "short" else 64)]
+        if tag.startswith("tp_"):
+            pokes.append((BLOB + PAT_STRIDE + PAT_LEN, P2_LEN))
         poke = ";".join(f"{a:#x}={v:#04x}" for a, v in pokes)
         dump = (f"{STEP:#x},16={OUT / (tag + '_step.bin')};"
                 f"{sym['pl_trk']:#x},8={OUT / (tag + '_state.bin')};"
@@ -152,6 +184,11 @@ def main():
                 f"{BLOB:#x},8={OUT / (tag + '_mask.bin')};"
                 f"{LANES:#x},72={OUT / (tag + '_lane.bin')};"
                 f"{BLOB + PAT_LEN:#x},1={OUT / (tag + '_len.bin')}")
+        if tag.startswith("tp_"):
+            dump += (f";{sym['tp_state']:#x},16={OUT / (tag + '_tp.bin')}"
+                     f";{BLOB + PAT_STRIDE + PAT_LEN:#x},1={OUT / (tag + '_len2.bin')}")
+        if tag == "dj":
+            dump += f";{sym['DJ_MODE']:#x},4={OUT / (tag + '_dj.bin')}"
         cmd += ["--scenario", f"{OUT / (tag + '.log')} --live-script {sp} --poke {poke} --mem-dump {dump}"]
     with (OUT / "port.log").open("w") as f:
         r = subprocess.run(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT)
@@ -206,6 +243,22 @@ def main():
                   f"restart: STOP and PLAY again, still T1 = 16 + T2 % 16 ({info})")
         elif tag == "pattern":
             check(clean and trk == -1, f"pattern: a pattern change ends the loop ({info})")
+        elif tag.startswith("tp_"):
+            src = (OUT / f"{tag}_tp.bin").read_bytes()
+            c = step[2]
+            info += f" T3={c} tp.src={src[:8].hex()} len2={(OUT / f'{tag}_len2.bin').read_bytes()[0]}"
+            # T3 off page 2, or looped (16 + T3 % 16) and unlooped (T3) are the same number
+            looped = clean and (trk, page) == (0, 1) and c // 16 != 1 and a == 16 + c % 16
+            if tag == "tp_other":
+                check(looped and src[0] == 0 and src[1] == 2,
+                      f"tp_other: T2 on pattern 2, T1 still loops page 2 (T1 = 16 + T3 % 16) ({info})")
+            else:
+                check(looped and src[0] == 2 and b == c,
+                      f"tp_self: T1 on pattern 2 still loops page 2 (T1 = 16 + T3 % 16), T2 = T3 ({info})")
+        elif tag == "dj":
+            on = struct.unpack(">I", (OUT / "dj_dj.bin").read_bytes())[0]
+            check(clean and on == 1 and trk == -1 and a == b,
+                  f"dj: a direct jump while playing ends the loop, T1 = T2 (dj_mode={on}) ({info})")
     return int(bool(fails))
 
 

@@ -237,8 +237,9 @@ state things you might assume:
   is implemented: set `active=True`. The inverse holds too: a slot can draw
   a knob and publish nothing (`docs/firmware/PARAM_PAGES.md`).
 - **Both name fields are NUL-terminated.** `abbr` is 5 bytes = 4
-  characters; `fullname` is 13 bytes = 12, and the build tag is appended
-  after your string. A 5-character abbr drew correctly and threw a line-F
+  characters; `fullname` is 13 bytes = 12, and with `build_tag` the build
+  tag is appended after your string (unless the remix sets
+  `name_tag=False`). A 5-character abbr drew correctly and threw a line-F
   exception (faulting PC `0x48454C4C` = "HELL") the moment a parameter was
   LFO-modulated. The schema rejects both over-lengths and `build_bus.py`
   re-checks the string it writes, tag included.

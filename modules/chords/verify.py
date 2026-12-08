@@ -46,7 +46,7 @@ DATA_SYMS = ('ch_ready', 'ch_mode_back', 'ch_win', 'ch_pushed', 'ch_slot', 'ch_f
              'ch_on_ch', 'ch_on_held', 'ch_on_note', 'ch_on_left', 'ch_nowrite', 'ch_backup',
              'ch_held_n', 'ch_held_t', 'ch_held', 'ch_current',
              'ch_held_at', 'ch_ev', 'ch_ev_next', 'ch_pick', 'ch_up_pushed', 'ch_pk_win',
-             'ch_pk_pushed')
+             'ch_pk_pushed', 'ch_box_at')
 
 
 def data_syms():
