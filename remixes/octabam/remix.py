@@ -32,10 +32,16 @@ OURS = ("MODULATION", "SPECTRUM", "CHARACTER", "SHATTER")
 # CX OSC back in after #1276 (mono renderer cost roughly halved). The 1 Nov 2026 USB-audio + continuous
 # clock + program-change stall recipe has not been re-run on this tip (FAILURE_MODES.md); PLACE=DRAM
 # so the PLAYBACK page chains beside OCTA303 and leaves the stock DELAY Keep alone.
+# Added for 0.7 (each builds beside the rest; not yet soaked here): LAZY CHOP with LAZY CHOP TEMPO, LOCK EDIT,
+# SRC3 KEY, TRACK TRIG MODE, XF CURVE and ZOOM KEEP. TRIG MUTE is not here: its trig + FUNC takes the
+# trig-held FUNC + knob turn that removes a lock (PLOCKS P2's page 2 included). PAGE LOOP is not here: a
+# TRACK PATTERNS change to a shorter pattern leaves its looped page past the pattern's end (issue to its author).
 COLDFIRE = ("SCALES", "OCTA303", "WAVE CF", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
             "RND NAME", "SEQ",
             "TRACK PATTERNS", "VARISPEED",
             "CHORDS FACTORY", "PAGES", "SCREEN", "SLOW LFO", "BAR LED", "REC CS1 SKIP",
+            "LAZY CHOP", "LAZY CHOP TEMPO", "LOCK EDIT", "SRC3 KEY",
+            "TRACK TRIG MODE", "XF CURVE", "ZOOM KEEP",
             "MIDI LOOPBACK", "MIDI LOOPBACK SCENES", "STEM REC")
 STOCK_FX1 = ("FILTER", "EQUALIZER", "DJ EQ", "PHASER", "FLANGER", "CHORUS", "SPATIALIZER",
              "COMB FILTER", "SIDECHAIN_COMPRESSOR", "LO-FI")
