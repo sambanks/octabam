@@ -1,51 +1,134 @@
-This module is a clip launcher and reload suite, in the spirit of Ableton
-Live's Session view. Every pattern in a bank holds a sequence for each track;
-CLYPS treats each of those as a clip. While a pattern plays, you can load any
-other pattern's sequence onto one track, alone or with its sound, and the other
-tracks carry on. Whatever you load, you can put back.
+This module is a performance-focused clip and pattern launcher in the spirit of Ableton Live's Session view,
+coupled with a comprehensive save/recall/reload suite. Every pattern in a bank holds a sequence for each track, and CLYPS treats each of those sequences as a
+clip. While a pattern plays, you can load any other pattern's sequence onto one track, alone or with its sound, and
+the other tracks carry on. Whatever you load, you can always get back: to the originals, to what's saved on the
+card, to your own temp saves, or to before your last load.
+
+!!! tip "Read the manual"
+    CLYPS is a complex module: Reading the [CLYPS user manual](https://github.com/Zac-Kyoti/octatrack-kyoti-fw/blob/main/docs/clyps/MANUAL.md)
+    to understand its capabilities and conventions before you play is highly recommended. This page is a summary
+    of it.
+
+## The big ideas
+
+- **The active pattern and the active track.** The pattern you're on is the active pattern: you can improvise
+  freely without ever needing to leave it. The track picked with the TRACK keys is the active track, and CLYPS acts on it, or on
+  every member of a Multi. Every pattern of every bank is a library to load from: 256 sequences per track.
+- **Track loads and pattern loads.** A track load replaces one track's sequence in the active pattern. The
+  pattern, its Part link and the other tracks stay as they are. A pattern load replaces a whole pattern: every
+  track, and its Part.
+- **Three versions.** Every load takes one of three versions of its source:
+    - **CURRENT**: as it is right now, edits included;
+    - **ORIGINAL**: as it was when the project or bank was last loaded or saved;
+    - **PROJECT**: as saved on the card.
+
+    Right after a project load or a save, ORIGINAL and PROJECT are the same. Copy, paste, clear and CLYPS' own
+    loads never change the originals.
+- **Put back, or bring in.** Aimed at the pattern you're on, a load puts back an earlier version in place
+  (ORIGINAL or PROJECT), on the next step. Aimed anywhere else, it brings in something new: another slot's
+  sequence, or another pattern, which CLYPS then changes to.
+- **SEQ or FULL.** A track load changes only the sequence (SEQ), and the track keeps its sound. Add **[FUNC]**
+  for FULL: the sequence together with the sound it was made with (machine, sample, FX and settings from the
+  source pattern's Part).
+- **It's all editing.** A load changes the pattern in memory, like editing trigs by hand. Save the project to
+  keep it.
 
 ## Opening CLYPS
 
-- **[PTN] + [BANK]** (pressed together) opens CLYPS. **[NO]** closes it. With a
-  group (a Multi) showing, the first **[NO]** hides the group and CLYPS stays
-  open; the second closes it.
-- The screen and the trig keys show the active track's sequence in all 16
-  patterns of the bank. Pick another track with its **[TRACK]** key.
+- **[PTN] + [BANK]** (in either order) opens CLYPS on the bank that's playing. **[NO]** closes it.
+- The screen and the trig keys show the active track's sequence in each of the bank's 16 patterns: its **slots**.
+  A slot shows the sequence's name, or a summary such as `A15 12 TR` (trigs on 12 steps).
+- **[BANK]** + an arrow key pages through the banks. The **TRACK** keys change track, and **[MIDI]** switches
+  between the audio and MIDI tracks.
+- The **arrow keys** aim at a slot, and **[YES]** loads the slot they point at. Each track keeps its own aim.
 - CLYPS does not open while the arranger is on.
 
-![The CLYPS view: the active track's sequence in each of the bank's 16 patterns; the highlight is the playing pattern.](../../img/clyps/view.png)
+![CLYPS on T1, the bass track. The playing pattern (5) is highlighted, the arrows aim at slot 8, and each slot shows its sequence's name, or a summary where it has none (15 and 16).](../../img/clyps/view.png)
 
-## Loading
+## Track loads
 
-- **Trig**: load that pattern's sequence onto the active track.
-- **[FUNC] + trig**: load it with its sound, that is the machine, sample, FX and
-  settings from that pattern's Part.
-- **Your own pattern's trig**: put the track's original back, the sequence as
-  the bank was loaded.
-- **[FUNC] + [NO]**: cancel a load that is still waiting, or else undo the last
-  load. Press it again to redo.
+| Version | Press | You get |
+|---|---|---|
+| **CURRENT** | another slot's trig, or aim at it and press **[YES]** | that slot's sequence as it is now, from any bank |
+| **ORIGINAL** | the active pattern's trig, or aim at it and press **[YES]** | the track as originally loaded |
+| **PROJECT** | **[PTN]** + TRACK | the track as saved on the card |
 
-![Pattern 2's sequence loaded onto the active track: the playing pattern's slot shows A02, and the box marks where it came from.](../../img/clyps/load.png)
+Add **[FUNC]** to a trig or **[YES]** for FULL. For PROJECT, **[BANK]** + TRACK reloads the sound too. Keep
+[PTN] or [BANK] held and press more TRACK keys to reload several tracks.
 
-## Temp saves and the card
+The active pattern's slot then shows where the track's sequence came from, and a box marks that slot.
 
-These work inside and outside CLYPS.
+![Slot 2 loaded onto T1 with its trig: the playing pattern's slot now plays BASS VERS (x: changed from its original), the box marks where it came from, and the arrows stay on slot 8.](../../img/clyps/load.png)
 
-- **[TRACK] + [YES]**: temp-save the track.
-- **[TRACK] + [NO]**: put the temp save back. Until you have temp-saved the
-  track, it shows SAVE FIRST! and changes nothing.
-- Temp saves live only in memory. Loading, reloading or saving the project,
-  a new project, and saving or reloading the bank you're on clear them.
-- **[PTN] + [TRACK]**: reload the track's sequence from the project saved on the
-  card. **[BANK] + [TRACK]** reloads its sound too.
+## Pattern loads
+
+Hold a pattern modifier, then press a trig, or **[YES]** for the pattern you're on:
+
+| Hold | Version |
+|---|---|
+| **[PTN]** | CURRENT: the pattern as it is now |
+| **[FUNC]** + **[PTN]** | ORIGINAL: as originally loaded |
+| **[PTN]** + **[BANK]** | PROJECT: as saved on the card |
+
+- **The pattern you're on**: ORIGINAL and PROJECT put the whole pattern back in place: every track's sequence and
+  sound, the whole Part, and the pattern's length, scale, CHAIN AFTER and Part link. There is no pattern change.
+- **Another pattern**: CLYPS loads that pattern, then changes to it. ORIGINAL first puts it back as originally
+  loaded; PROJECT first reads it from the card. CURRENT is a plain pattern change.
+
+![FUNC + PTN held: the header reads PTN LOAD: ORIGINAL. A trig puts that pattern back as originally loaded and changes to it, and YES puts the pattern you're on back in place.](../../img/clyps/pattern.png)
 
 ## Timing
 
-- Direct Jump (Kyoti) comes with CLYPS. With it off, as at power-on, a new load
-  is cued and lands where a pattern change would.
-- Turn Direct Jump on with **[PTN] + [YES]** and loads take over on the track's
-  next step, in time, as fast as you can press trigs.
-- Putting something back always takes over on the next step.
+- Direct Jump Kyoti comes with CLYPS. Turn it on and off with **[PTN]** + **[YES]**, inside or outside CLYPS; it is
+  off at power-on.
+- **Off (cued)**: a load of something new waits for your CHAIN AFTER point, or else the end of the pattern, like a
+  stock pattern change.
+- **On (legato)**: a load lands on the track's next step, where it would have been had it played all along. You
+  can swap clips as fast as you can press trigs.
+- Putting something back on the pattern you're on always lands on the next step. With the sequencer stopped,
+  everything lands at once.
+- A FULL load's sound arrives with the new sequence's first trig that plays, so the old sequence never plays the
+  new sound.
+- To cancel a waiting load, press the slot the track plays now, or **[FUNC]** + **[NO]**.
+
+## Temp saves
+
+- **TRACK** + **[YES]** saves the track as it is now, sequence and sound. **TRACK** + **[NO]** puts it back, on
+  the next step. Until you have saved the track, it shows `SAVE FIRST!` and changes nothing.
+- Each track has one temp save. Hold several TRACK keys to save or put back several tracks.
+- Temp saves work inside and outside CLYPS. They take over stock's ARM / DISARM REC TRK shortcut, which still
+  works while the Recording Setup menu is open.
+- They live only in memory: loading, reloading or saving the project, a new project, and saving or reloading the
+  bank you're on clear them.
+
+![TRACK + YES saved T1 while it played BASS VERS. After another load, TRACK + NO put that temp save back: the playing pattern's slot shows BASS VERS again, and the box has gone.](../../img/clyps/temp.png)
+
+## Undo and redo
+
+- **[FUNC]** + **[NO]** takes back the last load. Press it again to redo the load, and so on. While a load is
+  waiting, it cancels it instead.
+- Every load counts: track loads, temp saves put back, Multi loads and pattern loads. Edits you make by hand after
+  a load are never taken back.
+- The history starts fresh when CLYPS opens, on any other pattern change, and after a stock paste or clear.
+
+## Multi
+
+A Multi loads several tracks with one press.
+
+- **Build it**: hold **[CUE]** and press TRACK keys to add or remove tracks, audio or MIDI. The active track
+  follows the last member you add.
+- **Fire**: **[YES]** loads every member's own aimed slot. A trig loads that slot on the active track and every
+  other member's own aimed slot. **[CUE]** + a trig loads that slot on every member.
+- Temp saves and card reloads on a member's TRACK key act on every member.
+- **Hide it** with a **[CUE]** tap or **[NO]**; tap **[CUE]** to show it again.
+
+![A Multi of T1 to T4, on T4 (the guitar track): T4's tab is filled and T1 to T3 are outlined, the header reads MULTI LOAD, and T4's arrows aim at slot 10.](../../img/clyps/multi.png)
+
+## Names
+
+**[FUNC]** + **[BANK]** names the slot the arrows point at, up to 9 characters, with stock's name editor. The name
+replaces the slot's summary, goes with the sequence when it's loaded, is saved with the project and follows stock's
+copy, paste and clear. Name the variations of each part in a bank, and the view reads like a clip list.
 
 ## Machine limits
 
@@ -94,5 +177,5 @@ the 85.5 MB.
 
 ## More
 
-Groups, peeking at a parameter page, names and the rest are in the
-[CLYPS user manual](https://github.com/Zac-Kyoti/octatrack-kyoti-fw/blob/main/docs/clyps/MANUAL.md).
+Aiming and flipping between clips, peeking at a parameter page, the grid's LED colours, every message and best
+practices are in the [CLYPS user manual](https://github.com/Zac-Kyoti/octatrack-kyoti-fw/blob/main/docs/clyps/MANUAL.md).

@@ -116,16 +116,47 @@ def capture_core(p,r):
     shot(p,'reload-from-project','status','Track 1 sequence reload from the saved project.',r)
 
 
+def clyps_names(fixture):
+    """Bank A's sequence names, as CLYPS saves them with the project: clyps01.work, "CLYP", version 1, 256 names
+    of 10 bytes (9 characters and a NUL) at pattern * 16 + track (MIDI tracks 8-15). T1-T8 are named by part and
+    song section in patterns 1-14; 15 and 16 keep their summaries."""
+    parts=('BASS','KEYS','HH','GUIT','KICK','SNAR','PERC','PADS')
+    sections=('INTR','VERS','PRE','CHOR','VRS2','PRE2','CHR2','BRIG','BRK','BILD','DROP','CHR3','OUTR','END')
+    names=bytearray(256*10)
+    for pat,sec in enumerate(sections):
+        for trk,part in enumerate(parts):
+            at=(pat*16+trk)*10
+            names[at:at+9]=f'{part} {sec}'.encode().ljust(9,b'\0')
+    data=b'CLYP'+(1).to_bytes(2,'big')+(256).to_bytes(2,'big')+bytes(names)
+    for ext in ('work','strd'):
+        (fixture/f'clyps01.{ext}').write_bytes(data)
+
+
 def capture_clyps(p,r):
     p.run(8000)                 # a project with samples is still loading when settle() answers SET DATE/TIME
     press(p,'no')               # ... so answer it again once the load is done
     p.run(500)
-    p.chord('pattern','bank')   # [PTN] + [BANK]: CLYPS opens on the active track
+    press(p,'t1')
+    p.chord('pattern','bank')   # [PTN] + [BANK]: CLYPS opens on the active track, its arrows on the playing pattern
     p.run(300)
-    shot(p,'clyps','view',"The CLYPS view: the active track's sequence in each of the bank's 16 patterns; the highlight is the playing pattern.",r)
+    press(p,'down',3)           # aim three slots below, at a slot with no box
+    shot(p,'clyps','view',"CLYPS on T1, the bass track. The playing pattern (5) is highlighted, the arrows aim at slot 8, and each slot shows its sequence's name, or a summary where it has none (15 and 16).",r)
     press(p,'trig2');p.run(300)  # stopped, a load lands at once
-    shot(p,'clyps','load',"Pattern 2's sequence loaded onto the active track: the playing pattern's slot shows A02, and the box marks where it came from.",r)
-    press(p,'no')
+    shot(p,'clyps','load',"Slot 2 loaded onto T1 with its trig: the playing pattern's slot now plays BASS VERS (x: changed from its original), the box marks where it came from, and the arrows stay on slot 8.",r)
+    p.key('t1',True);p.run(60);press(p,'yes');p.key('t1',False);p.run(2500)   # TRACK + [YES]: temp save
+    press(p,'trig12');p.run(300)                                               # another load ...
+    p.key('t1',True);p.run(60);press(p,'no');p.key('t1',False);p.run(2500)    # ... TRACK + [NO]: the temp save back
+    shot(p,'clyps','temp',"TRACK + YES saved T1 while it played BASS VERS. After another load, TRACK + NO put that temp save back: the playing pattern's slot shows BASS VERS again, and the box has gone.",r)
+    p.key('func',True);p.run(60);p.key('pattern',True);p.run(200)
+    shot(p,'clyps','pattern',"FUNC + PTN held: the header reads PTN LOAD: ORIGINAL. A trig puts that pattern back as originally loaded and changes to it, and YES puts the pattern you're on back in place.",r)
+    p.key('pattern',False);p.run(60);p.key('func',False);p.run(300)
+    p.key('cue',True);p.run(60)
+    for t in ('t1','t2','t3','t4'):
+        press(p,t)
+    p.key('cue',False);p.run(300)
+    press(p,'down',5)
+    shot(p,'clyps','multi',"A Multi of T1 to T4, on T4 (the guitar track): T4's tab is filled and T1 to T3 are outlined, the header reads MULTI LOAD, and T4's arrows aim at slot 10.",r)
+    press(p,'no');press(p,'no')
 
 
 def capture_plocks(p,r):
@@ -571,6 +602,8 @@ def prepare(remix,project,assignments):
                     data[base+0x2d3+otp.SLOT_KIND['flex']]=0
             otp._bank_write(fixture,int(bank.stem[4:]),mut,guard=False)
         audio=['--audio',str(marker)+':FMSYNTH.WAV']
+    if remix=='test/clyps':
+        clyps_names(fixture)
     # A saved bank is needed for the reload gesture demonstration.
     for bank in fixture.glob('bank*.work'):
         shutil.copy2(bank,bank.with_suffix('.strd'))

@@ -1135,17 +1135,38 @@
   "clyps": {
     "view": {
       "image": "clyps/view.png",
-      "caption": "The CLYPS view: the active track's sequence in each of the bank's 16 patterns; the highlight is the playing pattern.",
+      "caption": "CLYPS on T1, the bass track. The playing pattern (5) is highlighted, the arrows aim at slot 8, and each slot shows its sequence's name, or a summary where it has none (15 and 16).",
       "remix": "test/clyps",
       "source": "emulator panel UART",
-      "firmware_sha256": "3a6fe3954d747591da731186cac72165c176ae0f51fa90149dce216189fc05ba"
+      "firmware_sha256": "50ebda2beddd7d6fc8908be3c48141ba637128ca44cfee656df7547df3c5e7b4"
     },
     "load": {
       "image": "clyps/load.png",
-      "caption": "Pattern 2's sequence loaded onto the active track: the playing pattern's slot shows A02, and the box marks where it came from.",
+      "caption": "Slot 2 loaded onto T1 with its trig: the playing pattern's slot now plays BASS VERS (x: changed from its original), the box marks where it came from, and the arrows stay on slot 8.",
       "remix": "test/clyps",
       "source": "emulator panel UART",
-      "firmware_sha256": "3a6fe3954d747591da731186cac72165c176ae0f51fa90149dce216189fc05ba"
+      "firmware_sha256": "50ebda2beddd7d6fc8908be3c48141ba637128ca44cfee656df7547df3c5e7b4"
+    },
+    "temp": {
+      "image": "clyps/temp.png",
+      "caption": "TRACK + YES saved T1 while it played BASS VERS. After another load, TRACK + NO put that temp save back: the playing pattern's slot shows BASS VERS again, and the box has gone.",
+      "remix": "test/clyps",
+      "source": "emulator panel UART",
+      "firmware_sha256": "50ebda2beddd7d6fc8908be3c48141ba637128ca44cfee656df7547df3c5e7b4"
+    },
+    "pattern": {
+      "image": "clyps/pattern.png",
+      "caption": "FUNC + PTN held: the header reads PTN LOAD: ORIGINAL. A trig puts that pattern back as originally loaded and changes to it, and YES puts the pattern you're on back in place.",
+      "remix": "test/clyps",
+      "source": "emulator panel UART",
+      "firmware_sha256": "50ebda2beddd7d6fc8908be3c48141ba637128ca44cfee656df7547df3c5e7b4"
+    },
+    "multi": {
+      "image": "clyps/multi.png",
+      "caption": "A Multi of T1 to T4, on T4 (the guitar track): T4's tab is filled and T1 to T3 are outlined, the header reads MULTI LOAD, and T4's arrows aim at slot 10.",
+      "remix": "test/clyps",
+      "source": "emulator panel UART",
+      "firmware_sha256": "50ebda2beddd7d6fc8908be3c48141ba637128ca44cfee656df7547df3c5e7b4"
     }
   }
 }

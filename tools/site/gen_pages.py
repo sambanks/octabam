@@ -80,6 +80,7 @@ def _label(m) -> str:
         "busverb": "Bus reverb",
         "blackpyramids-303": "BlackPyramids 303",
         "character-txtr": "Character TXTR",
+        "clyps": "CLYPS",
         "devilish": "dEVILish",
         "dlcopy": "Effect loader (copier)",
         "dlpump": "Effect loader (sender)",
