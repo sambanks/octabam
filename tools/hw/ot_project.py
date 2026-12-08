@@ -35,7 +35,7 @@ PART_BASE, PART_STRIDE, NPARTS, NPARTS_ALL = 0x8eed6, 0x18bb, 4, 8
 FX1_OFF, FX2_OFF, NTRACKS = 0x009, 0x011, 8
 P1_OFF, P2_OFF, TRACK_STRIDE = 0x12f, 0x331, 24     # RETRACTED for page 2, see below
 P2_OFF, P2_STRIDE = 0x307, 30
-FX_NAMES = {0x06: "BusDelay", 0x07: "BusVerb", 0x09: "SEND", 0x00: "-"}
+FX_NAMES = {0x06: "BUSDELAY", 0x07: "BUSVERB", 0x09: "SEND", 0x00: "-"}
 SEND_ID = 0x09                    # FX2 id 0 (NONE) runs SEND's code (the image aliases it)
 
 def read_project(pdir):
