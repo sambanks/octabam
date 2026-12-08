@@ -43,7 +43,10 @@ play the bank's slots through stock's CHROMATIC note, one call per voice,
 so the arpeggiator and the KEY take the chord as keys held. LEDs: green
 for a slot that holds a chord, yellow while held. The trig mode box on the
 main screen shows `n/16`, the chord last played (name and bass, under them
-the spread of a built chord, `VOIX n` or `EDIT`) and the sixteen slots.
+the spread of a built chord, `VOIX n` or `EDIT`) and the sixteen slots. In
+GRID RECORDING, while a trig is held, it shows that step's chord instead:
+its slot's, or only its name and bass when no slot holds it; a step with no
+chord leaves the box empty.
 
 CHORDS stays chosen over a power cycle. Stock forgets the trig mode at
 power-up (it comes back in TRACKS); CHORDS keeps four bytes of battery RAM

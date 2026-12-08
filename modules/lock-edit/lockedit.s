@@ -303,18 +303,25 @@ le_view:
         .equ    PART_VALS,  0x2a            | a Part's machine values (file 0x33, RAM = file - 9)
         .equ    PART_SETUP, 0x1da           | a Part's machine SETUP (file 0x1e3)
 
-| grid TRIG hold (key, event): with the editor up (opened by [TRIG]+[BANK] on
-| a held trig) the hold's lock popup would shut it, so the hold is dropped.
-| Stock's hold (0x400587d4) clears 0x460d1a9e first: the bit for this trig is
-| what makes its RELEASE toggle the step's trig off. A re-hold to audition
-| after [TRIG]+[BANK] must do the same clear, or the audition's release deletes
-| the step. Measured under the port (17 Nov 2026): 0x460d1a9e = 4 on a re-hold
-| with no clear, step 3 lost on release; 0 and step kept with it. Poking the
-| bookkeeping flag 0x460d173a does not help; the release reads 0x460d1a9e.
+| grid TRIG hold (key, event): in grid recording with the editor up (whether
+| opened by [TRIG]+[BANK], [TRACK]+[BANK] or [AED]) the hold's lock popup
+| would shut it, so the hold is dropped. Stock's hold (0x400587d4) clears the
+| release-toggle flags first: a trig's bit in 0x460d1a9e is what makes its
+| RELEASE toggle the step's trig off. Clear only this held key's bit (leaving
+| any other held trig's bit intact), so a re-hold to audition does not delete
+| the step on release without wiping another trig held at the same time.
 le_trighold:
+        tst.l   (GRID_REC).l
+        beq     1f
         tst.l   (AED_WIN).l
         beq     1f
-        clr.w   (TRIG_RELEASE_FLAGS).l
+        move.l  4(%sp),%d1              | key 0..15
+        moveq   #1,%d0
+        lsl.l   %d1,%d0
+        not.l   %d0
+        move.w  (TRIG_RELEASE_FLAGS).l,%d1
+        and.l   %d1,%d0
+        move.w  %d0,(TRIG_RELEASE_FLAGS).l
         rts
 1:      jmp     (F_TRIGKEY).l
 

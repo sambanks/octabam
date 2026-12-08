@@ -37,10 +37,16 @@ VERB_PARTS = ("VERB PARTS",)
 # key it cycles; SCREEN, SLOW LFO, BAR LED and REC CS1 SKIP.
 # CX OSC back in with octabam after #1276. The 1 Nov USB-audio stall recipe has not been re-run (FAILURE_MODES.md).
 # PLACE=DRAM beside OCTA303.
+# Added for 0.7 (each builds beside the rest; not yet soaked here): LAZY CHOP with LAZY CHOP TEMPO, LOCK EDIT,
+# SRC3 KEY, TRACK TRIG MODE, XF CURVE and ZOOM KEEP. TRIG MUTE is not here: its trig + FUNC takes the
+# trig-held FUNC + knob turn that removes a lock (PLOCKS P2's page 2 included). PAGE LOOP is not here: a
+# TRACK PATTERNS change to a shorter pattern leaves its looped page past the pattern's end (issue to its author).
 COLDFIRE = ("SCALES", "OCTA303", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
             "RND NAME", "SEQ",
             "TRACK PATTERNS", "VARISPEED",
             "CHORDS FACTORY", "PAGES", "SCREEN", "SLOW LFO", "BAR LED", "REC CS1 SKIP",
+            "LAZY CHOP", "LAZY CHOP TEMPO", "LOCK EDIT", "SRC3 KEY",
+            "TRACK TRIG MODE", "XF CURVE", "ZOOM KEEP",
             "MIDI LOOPBACK", "MIDI LOOPBACK SCENES", "STEM REC")
 STOCK_FX1 = ("FILTER", "EQUALIZER", "DJ EQ", "PHASER", "FLANGER", "CHORUS", "SPATIALIZER",
              "COMB FILTER", "SIDECHAIN_COMPRESSOR", "LO-FI")
@@ -68,7 +74,14 @@ REMIX = Remix(
     # The VERB rows hold the stock reverbs' ids with no chooser row: VERB PARTS turns a Part that names one into
     # VERBERATION in the matching mode, and an id that reached the engine some other way still runs its code.
     hidden=("VERB PLATE", "VERB ROOM", "VERB HALL"),
-    fx1=("SPECTRUM", "CHARACTER", "MODULATION") + RESIDENT + STOCK_FX1,   # the chooser order on FX1; the stations also run live on FX2 (SLOTS pin below)
+    # The choosers: stock's FX1 effects first, then the stations (they also run live on FX2: SLOTS pin below)
+    # and RESIDENT, whose RESONATOR is FX1 only and so is FX1's last row. FX2 lists FX1's other rows first, in
+    # FX1's order, so every effect has the same row on both; the FX2-only effects follow, stock ones first.
+    # `modules` keeps the placement order, so no code moves.
+    fx1=STOCK_FX1 + ("SPECTRUM", "CHARACTER", "MODULATION") + RESIDENT,
+    fx2=STOCK_FX1 + ("SPECTRUM", "CHARACTER", "MODULATION", "VIBRATO", "TRANSIENT",
+                     "DELAY", "VERBERATION", "SHATTER"),
+    name_tag=False,   # names as the manifests spell them; NAMETAG=1 puts the build number back
     # DLCOPY follows the five demand entries (x:$33da3 + 8 k, k = 0..4).
     window=(("DLCOPY", 0x33DCB), ("KEYBUS", 0x33E55), ("LOAD METER", 0x37DA3), ("LOAD METER:B", 0x37E50),
             ("SPECTRUM", 0x33820), ("CHARACTER", 0x37820), ("MODULATION", 0x3B820),

@@ -25,6 +25,10 @@ SHATTER is available on FX2 alongside the stock effects. COMPRESSOR also gains
 a sidechain input: set KEY on page 2 to choose the trigger track
 ([side-chain compressor](reference/manual/effects/sidechain-compressor.md)).
 
+Both effect menus list the stock effects first, then SPECTRUM, CHARACTER, and
+MODULATION. FX2 then adds DELAY, the three stock reverbs, and SHATTER, so every
+effect has the same row in both menus.
+
 | Effect | Description |
 |---|---|
 | [SPECTRUM](reference/manual/effects/spectrum.md) | Multimode filter: Moog ladder, SEM, isolator, and formants |
@@ -79,6 +83,17 @@ prevents selecting both at once and shows a warning message.
   on beat 1).
 - [Screen](reference/manual/midi-usb/screen.md): capture screenshots over MIDI
   using Elektron's screenshot request.
+- [Track trig mode](reference/manual/sequencer/track-trig-mode.md): CHROMATIC /
+  SLOTS / SLICES kept per track.
+- [XF curve](reference/manual/parts/xfcurve.md): the crossfader's curve, chosen
+  in BRAIN.
+- [Lazy chop](reference/manual/utilities/lazy-chop.md) with
+  [its tempo popup](reference/manual/utilities/chop-tempo.md),
+  [lock edit](reference/manual/utilities/lock-edit.md),
+  [zoom keep](reference/manual/utilities/zoom-keep.md) and
+  [SRC3 key](reference/manual/utilities/src3-key.md): slice by tapping trigs,
+  open a step's sample in the audio editor, keep the editor's zoom, and record
+  SRC3 from the editor.
 - Additional sequencer tools, recording helpers, utilities, and
   [fixes to stock behaviour](reference/manual/fixes.md). See the manual's
   [feature comparison table](reference/manual/index.md#which-remix-has-what) for

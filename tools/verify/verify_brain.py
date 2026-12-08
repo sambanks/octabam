@@ -795,8 +795,13 @@ def main():
                                 "--tree", str(OUT / "tree_menu_usb"), "--out", str(uc)], cwd=ROOT, capture_output=True, text=True)
             if r.returncode:
                 sys.exit(f"verify_brain: stage_card failed:\n{r.stdout[-800:]}{r.stderr[-800:]}")
+            # The cursor opens on APPLY DEFAULTS and skips group headers; the other rows follow
+            # brain.live_table, BRAIN's own settings excepted (brain.c build_set). TRACKS is the
+            # USB group's last row, so other modules' settings sorted before USB move it down.
+            set_rows = [(r.module, s.name) for r, s, _ in brain.live_table(remix, mods) if r.module != "BRAIN"]
+            to_tracks = set_rows.index(("USB", "TRACKS")) + 1
             keys = ([("no", 400), ("proj", 1200)] + [("down", 400)] * 4 + [("right", 800)] + [("down", 400)] * 2 + [("yes", 800)]
-                    + [("down", 300)] * 6 + [("yes", 500)] * 2           # TRACKS: PRE, POST, OFF
+                    + [("down", 300)] * to_tracks + [("yes", 500)] * 2   # TRACKS: PRE, POST, OFF
                     + [("up", 300)] * 3 + [("yes", 500)]                 # MAIN off
                     + [("up", 300)] * 2 + [("yes", 500)]                 # CUE off
                     + [("down", 300), ("yes", 1500)])                    # IN: refused
