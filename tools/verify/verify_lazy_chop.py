@@ -1005,6 +1005,16 @@ def sc_lock(r):
     r.check(p.long(EDITOR_KIND) == 1 and p.long(EDITOR_SLOT) == 1, f"[TRIG 3]+[BANK]: the editor on FLEX slot 2 ({p.long(EDITOR_KIND)}/{p.long(EDITOR_SLOT)})")
     r.check(p.peek(0x460D174A, 2) == b"\0\0" and p.peek(t1 + 7, 1)[0] & 4, "the trig released and step 3 keeps its trig")
     r.check(p.long(0x460D175C) == p.long(0x460E5E4C) != 0, "the editor is the top window: no popup over it")
+    # 2-trig hold while editor is open: trig 3's hold clears only bit 2 of 0x460d1a9e, keeping trig 5's bit 4 intact
+    p.key("trig3", True); p.run(200)
+    p.key("trig5", True); p.run(200)
+    flags = int.from_bytes(p.peek(0x460D1A9E, 2), "big")
+    p.key("trig5", False); p.run(150)
+    step5_after = bool(p.peek(t1 + 7, 1)[0] & 16)
+    p.press("trig5", settle=150)              # restore step 5's trig for the unlocked check below
+    p.key("trig3", False); p.run(200)
+    r.check((flags & 4) == 0 and (flags & 16) != 0 and not step5_after and bool(p.peek(t1 + 7, 1)[0] & 4),
+            f"2-trig hold with editor open: trig 3 hold cleared only its bit (flags={flags:#x}), trig 5 still toggled on release, step 3 kept")
     if r.LC:                                  # LAZY CHOP on the locked slot
         p.press("pg_amp", settle=400); r.arm()
         r.check(p.long(r.sym("lc_rec")) == FLEX1 + 1096 and p.long(r.ST) == 1, "LAZY CHOP arms on FLEX slot 2")

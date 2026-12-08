@@ -31,6 +31,11 @@
         .set    PAT_LEN,   0x8e53       | pattern length, steps (NORMAL)
         .set    PAT_PER,   0x8e55       | nonzero = PER TRACK
         .set    TRK_LEN,   0x50         | audio TRAC: its length (PER TRACK)
+        .set    BANK_BLOB, 0x400e21e0   | bank 0 in RAM (playing bank base)
+        .set    BANK_STR,  0x9b340      | bytes per bank
+        .set    MIDI_TRKS, 0x48d0       | MIDI track records inside a pattern
+        .set    MIDI_STR,  0x8b0        | bytes per MIDI track record
+        .set    MIDI_LEN,  0x28         | MIDI track length (PER TRACK)
         .set    TOAST,     0x4005a2b8   | (string, duration): key handlers only
         .set    TRK_END,   0x400a536c   | stock's end-of-track call (track)
         .set    INC_A_GO,  0x400a3d7a
@@ -46,6 +51,7 @@
         .globl  pl_inc_a, pl_wrap_a, pl_inc_m, pl_wrap_m, pl_start_a, pl_start_m
         .globl  pl_key, PL_KEYS
         .globl  pl_trk, pl_page, pl_exit, pl_true
+        .weak   tp_state                | TRACK PATTERNS: src[16] at +0 (0=global, 1..16=pat+1)
 
 | ---- 0x400a3d72: audio step + 1. a1 = &step[d3], d3 = track 0..7 ---------
 | Displaced: moveb %a1@,%d0 ; addql #1,%d0 ; moveb %d0,%d1 ; moveb %d0,%a1@.
@@ -196,16 +202,56 @@ pl_map:
         rts
 
 | The playing pattern or bank is not the one the loop started on: leave.
+| With TRACK PATTERNS, if the looped track's own pattern changed: end the
+| loop when the new pattern has no steps on the looped page, else clamp
+| pl_span to the steps the new pattern has on that page (#1360).
+| Preserves d1, d2, a0, a1. Clobbers d0.
 pl_check:
         tstl    pl_trk
-        bmi.s   9f
+        bmi.w   9f
         moveq   #0,%d0
         moveb   PLAY_PTN,%d0
         cmpl    pl_ptn,%d0
-        bne.s   1f
+        bne.w   1f
         moveb   PLAY_BANK,%d0
         cmpl    pl_bank,%d0
-        beq.s   9f
+        bne.w   1f
+        movel   #tp_state,%d0
+        beq.w   9f
+        lea     -20(%sp),%sp
+        movem.l %d1-%d3/%a0-%a1,(%sp)
+        moveal  %d0,%a1
+        movel   pl_trk,%d2
+        moveq   #0,%d1
+        moveb   (%a1,%d2.l),%d1         | tp_state.src[pl_trk]: 0=global, 1..16=pat+1
+        cmpl    pl_tp,%d1
+        beq.s   8f
+        movel   %d1,pl_tp
+        subql   #1,%d1
+        bge.s   2f
+        moveq   #0,%d1
+        moveb   PLAY_PTN,%d1
+2:      moveq   #0,%d0
+        moveb   PLAY_BANK,%d0
+        movel   #BANK_STR,%d3
+        mulsl   %d3,%d0
+        lea     BANK_BLOB,%a0
+        addal   %d0,%a0                 | playing bank base
+        moveq   #0,%d0
+        moveb   PLAY_PTN,%d0            | playing pattern (owns PAT_PER)
+        bsr.w   pl_pat_len              | d0 = track's new length
+        subl    pl_base,%d0             | steps available on looped page
+        ble.s   7f                      | looped page lies past new pattern's end
+        moveq   #16,%d3
+        cmpl    %d3,%d0
+        ble.s   3f
+        movel   %d3,%d0
+3:      movel   %d0,pl_span
+8:      movem.l (%sp),%d1-%d3/%a0-%a1
+        lea     20(%sp),%sp
+        rts
+7:      movem.l (%sp),%d1-%d3/%a0-%a1
+        lea     20(%sp),%sp
 1:      movel   pl_trk,%d0
         movel   %d0,pl_exit
         moveq   #-1,%d0
@@ -242,7 +288,7 @@ pl_key:
         subl    %d1,%d0                 | steps on that page
         bgt.s   3f
         lea     T_NONE:l,%a0            | the pattern is shorter
-        bra.s   9f
+        bra.w   9f
 3:      moveq   #16,%d4
         cmpl    %d4,%d0
         ble.s   4f
@@ -266,6 +312,12 @@ pl_key:
         movel   %d0,pl_ptn
         moveb   PLAY_BANK,%d0
         movel   %d0,pl_bank
+        moveq   #0,%d0
+        movel   #tp_state,%d4
+        beq.s   7f
+        moveal  %d4,%a0
+        moveb   (%a0,%d2.l),%d0
+7:      movel   %d0,pl_tp
         movel   %d2,pl_trk              | last: the tick reads it
         lea     T_PAGE:l,%a0
         movel   %d3,%d0
@@ -279,25 +331,52 @@ pl_key:
         lea     12(%sp),%sp
         rts
 
-| d0 := the shown pattern's length in steps for track d2 (PER TRACK: an
-| audio track's own; a MIDI track uses the pattern's). Clobbers d1, a0.
+| d0 := the active pattern's length in steps for track d2 (respecting
+| TRACK PATTERNS' per-track override when linked). Clobbers d1, a0.
 pl_length:
+        lea     -8(%sp),%sp
+        movem.l %d3/%a1,(%sp)
         moveal  DBPTR,%a0
         moveq   #0,%d0
         moveb   UI_PTN,%d0
-        movel   #PTN_STR,%d1
-        mulsl   %d1,%d0
-        addal   %d0,%a0                 | pattern
-        movel   #PAT_PER,%d1
-        tstb    (%a0,%d1.l)
+        movel   %d0,%d1
+        movel   #tp_state,%d3
         beq.s   1f
-        moveq   #8,%d1
-        cmpl    %d1,%d2
-        bge.s   1f                      | MIDI: the pattern's length
+        moveal  %d3,%a1
+        moveq   #0,%d3
+        moveb   (%a1,%d2.l),%d3
+        beq.s   1f
+        subql   #1,%d3
+        movel   %d3,%d1
+1:      bsr.s   pl_pat_len
+        movem.l (%sp),%d3/%a1
+        lea     8(%sp),%sp
+        rts
+
+| d0 := length in steps of source pattern d1 for track d2 in bank a0,
+| using playing pattern d0's SCALE MODE (PAT_PER). Clobbers d1, d3, a0, a1.
+pl_pat_len:
+        movel   #PTN_STR,%d3
+        mulsl   %d3,%d0
+        lea     (%a0,%d0.l),%a1         | playing pattern (owns PAT_PER)
+        mulsl   %d3,%d1
+        addal   %d1,%a0                 | source pattern (owns length)
+        movel   #PAT_PER,%d3
+        tstb    (%a1,%d3.l)
+        beq.s   1f
+        moveq   #8,%d3
+        cmpl    %d3,%d2
+        bge.s   3f                      | MIDI PER TRACK
         movel   %d2,%d0
-        movel   #TRK_STR,%d1
-        mulsl   %d1,%d0
+        movel   #TRK_STR,%d3
+        mulsl   %d3,%d0
         addil   #TRK_LEN,%d0
+        bra.s   2f
+3:      movel   %d2,%d0
+        subql   #8,%d0
+        movel   #MIDI_STR,%d3
+        mulsl   %d3,%d0
+        addil   #MIDI_TRKS+MIDI_LEN,%d0
         bra.s   2f
 1:      movel   #PAT_LEN,%d0
 2:      moveq   #0,%d1
@@ -342,5 +421,6 @@ pl_span: .long  16
 pl_base: .long  0                       | page * 16
 pl_ptn:  .long  0
 pl_bank: .long  0
+pl_tp:   .long  0                       | TRACK PATTERNS src[pl_trk] at entry/last check
 T_PAGE:  .ascii "LOOP PAGE "
 T_DIGIT: .asciz "1"
