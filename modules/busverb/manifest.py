@@ -87,7 +87,7 @@ MODULE = Module(
         fx2_id=0x07,
         donor_desc=0x400d58b8,        # DARK REV
         abbr=b"BVRB",
-        fullname=b"BusVerb",
+        fullname=b"BUSVERB",
         build_tag=True,
     ),
     params=(

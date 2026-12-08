@@ -158,7 +158,7 @@ Field reference:
   `modules`. To put each effect on the same row in both menus, list the effects
   FX1 also has first, in FX1's order.
 - `name_tag`: Whether effect names that ask for it carry the build number, as
-  in `Spectrum79`. The default is `True`. Set it to `False` for names as the
+  in `SPECTRUM79`. The default is `True`. Set it to `False` for names as the
   modules spell them. A build run with `NAMETAG=1` puts the number back on any
   remix.
 - `family`: Controls which section of the remix index lists this remix (defaults
