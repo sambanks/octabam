@@ -39,6 +39,11 @@ demand just like in Octabam. All other features from
 WAVE machine. Unlike standard Octabam, this remix does not keep the three stock
 reverbs.
 
+Both effect menus list the stock effects first, then SPECTRUM, CHARACTER,
+MODULATION, VIBRATO, and TRANSIENT. FX1 ends with RESONATOR. FX2 ends with
+DELAY, VERBERATION, and SHATTER. An effect that is in both menus has the same
+row in each.
+
 ## Install
 
 1. **Back up your CF card.** KITS writes a `kits.work` file into every project

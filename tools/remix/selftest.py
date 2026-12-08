@@ -1546,6 +1546,21 @@ def main():
     else:
         bad += 1
         print(f"  [FAIL] remix_variant without SPECTRUM: fx2 = {_got!r}, wanted ('CHARACTER',)")
+    # A PUBLISHED REMIX NAMES ITS EFFECTS IN CAPITALS, as stock names its own:
+    # every module with a chooser row or a hidden id, since a hidden one can
+    # still name a track's page.
+    import runpy
+    for _rn in runpy.run_path(str(ROOT / "tools/site/release.py"))["REMIXES"]:
+        _rr = registry.remix(_rn)
+        _rb = registry.bound(_rr)
+        _low = [_rb[k].menu.fullname.decode("latin1") for k in _rr.modules
+                if _rb[k].menu is not None
+                and _rb[k].menu.fullname != _rb[k].menu.fullname.upper()]
+        if _low:
+            bad += 1
+            print(f"  [FAIL] {_rn}: effect names not in capitals: {', '.join(_low)}")
+        else:
+            print(f"  [PASS] {_rn}: every effect name is in capitals")
     # A detour writes pad_to (or six) bytes; `expect` must cover them all.
     for _kw, _n in (({}, 4), ({"pad_to": 10}, 8)):
         try:
