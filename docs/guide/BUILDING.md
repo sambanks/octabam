@@ -179,9 +179,10 @@ out/<REMIX> <BUILD>.RMX               REMIX SWITCH image to boot from the card w
 `BUILD` is a one- or two-character tag of your choice (digits 1–99, then a
 letter and a digit such as `A0` for 100, `A1`..`A9`, `B0` for 110, because
 `Modulation` plus three digits exceeds the 12-character name limit). It appears
-in the unit's OS version string (`OCTABAM1`) and as a suffix on octabam effect
-names so you can always tell which build is running. Increment `BUILD` each time
-you flash. You can also override the version string directly with
+in the unit's OS version string (`OCTABAM1`). A remix that keeps `name_tag` (the
+default) also adds it to the names of octabam's effects, so you can always tell
+which build is running. Add `NAMETAG=1` to a build to put it on the names of any
+remix. Increment `BUILD` each time you flash. You can also override the version string directly with
 `VERSION=<up to 10 chars>`.
 
 During the build, octabam prints every placed module, every wired hook, every
