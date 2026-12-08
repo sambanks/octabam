@@ -116,6 +116,18 @@ def capture_core(p,r):
     shot(p,'reload-from-project','status','Track 1 sequence reload from the saved project.',r)
 
 
+def capture_clyps(p,r):
+    p.run(8000)                 # a project with samples is still loading when settle() answers SET DATE/TIME
+    press(p,'no')               # ... so answer it again once the load is done
+    p.run(500)
+    p.chord('pattern','bank')   # [PTN] + [BANK]: CLYPS opens on the active track
+    p.run(300)
+    shot(p,'clyps','view',"The CLYPS view: the active track's sequence in each of the bank's 16 patterns; the highlight is the playing pattern.",r)
+    press(p,'trig2');p.run(300)  # stopped, a load lands at once
+    shot(p,'clyps','load',"Pattern 2's sequence loaded onto the active track: the playing pattern's slot shows A02, and the box marks where it came from.",r)
+    press(p,'no')
+
+
 def capture_plocks(p,r):
     """PLATE REV slot A: a held lock and the normal Part value on release."""
     press(p,'t1');p.press('pg_fx2',hold=180,settle=180)
@@ -569,7 +581,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer'])
+    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -598,6 +610,7 @@ def main():
         elif group=='verberation':jobs=[('verberation',capture_fx,[(2,'fx2','VERBERATION')])]
         elif group=='morph':jobs=[('morph',capture_morph,[])]
         elif group=='free-loop':jobs=[('free-loop',capture_free_loop,[])]
+        elif group=='clyps':jobs=[('test/clyps',capture_clyps,[])]
         elif group=='drummer':jobs=[('drummer',capture_drummer,[])]
         elif group=='machines':jobs=[('analog-bassdrum',capture_analog,[]),('octatrick',capture_synth,[]),('blackpyramids-303',capture_blackpyramids,[]),('octa303',capture_octa303,[]),('cxosc',capture_cxosc,[])]
         elif group=='devilish':jobs=[('devilish',capture_fx,[(2,'fx2','DEVILISH')])]

@@ -56,8 +56,7 @@ def main():
     FX2_IDS, ID2POS = idspace.fx2_ids(remix), idspace.id2pos(remix)   # a 64-id image moves them
     hidden = [k for k in remix.modules
               if mods[k].menu is not None and k in remix.hidden]
-    listed = [k for k in remix.modules
-              if mods[k].menu is not None and k not in remix.hidden]
+    listed = registry.fx2_order(remix, mods)        # the rows, in panel order (Remix.fx2)
     if not hidden:
         print(f"  [ -- ] {name} hides nothing -- nothing to check")
         return 0

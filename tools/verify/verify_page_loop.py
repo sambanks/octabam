@@ -30,8 +30,9 @@ forked; each scenario: grid on, the combo, grid off, PLAY, then quit.
 
 With TRACK PATTERNS in the remix (TRACK n + PATTERN + trig k gives track n
 pattern k from its own loop end):
-  tp_other   loop on, play, T2 given pattern 2, 10 s: T2 plays pattern 2,
-             T1 still loops page 2 (T1 = 16 + T3 % 16).
+  tp_other   loop on, play, T2 given pattern 2, 10 s (past the wrap, where
+             T2's change lands): T2 plays pattern 2, T1 still loops page 2
+             (T1 = 16 + T3 % 16; T3 is then off page 2, so the two differ).
   tp_self    loop on, play, T1 given 64-step pattern 2, 10 s: T1 plays
              pattern 2 and still loops its page 2; T2 = T3.
   tp_short   issue #1360: T1 loops page 2 of 64-step pattern 1, then T1 is
@@ -64,7 +65,7 @@ EMU = ROOT / "out/emu/ot_emu"
 OUT = pathlib.Path("out/pageloop-verify")
 BLOB = 0x400e21e0                     # bank 0, pattern 0, track 0
 PAT_LEN = 0x8e53
-PAT_STRIDE = 0x8ed8                   # pattern n in RAM is BLOB + n * PAT_STRIDE
+PAT_STRIDE = 0x8ed8                   # pattern n in RAM is BLOB + n * PAT_STRIDE (the bank file's is 0x8eec)
 STEP = 0x800064d0                     # play step, 16 tracks (8 audio, 8 MIDI)
 PAGE = 0x460d1e04
 LANES = 0x80000810
@@ -130,8 +131,7 @@ def scenario(tag):
         s.combo3("track1", "pattern", "t2")
         s.t += 10000
     if tag == "dj":
-        s.combo("pattern", "t2")
-        s.t += 500
+        s.combo("pattern", "t2"); s.t += 500
     return s
 
 
@@ -258,6 +258,7 @@ def main():
             c = step[2]
             len2 = (OUT / f"{tag}_len2.bin").read_bytes()[0]
             info += f" T3={c} tp.src={src[:8].hex()} len2={len2}"
+            # T3 off page 2, or looped (16 + T3 % 16) and unlooped (T3) are the same number
             if tag == "tp_other":
                 looped = clean and (trk, page) == (0, 1) and c // 16 != 1 and a == 16 + c % 16
                 check(looped and src[0] == 0 and src[1] == 2,
