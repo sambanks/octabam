@@ -215,9 +215,14 @@ def main(argv=None):
     ap.add_argument("--only-script", default="",
                     help="only the gates whose script is one of these comma-separated paths (check_shards runs the "
                          "image-stage gates one per job; CI gives a slow shared gate a runner of its own)")
+    ap.add_argument("--section", default="",
+                    help="passed to each gate as `--section <this>`, with --only-script (reach.SPLIT_GATE_SECTIONS: "
+                         "one job per section of a slow image-stage gate)")
     ap.add_argument("--skip-script", default="",
                     help="every gate but these comma-separated paths (the shared unit the slow gates were cut out of)")
     a = ap.parse_args(argv)
+    if a.section and not a.only_script:
+        ap.error("--section needs --only-script: it is one gate's argument")
     if a.list:
         return _run(a, dict(os.environ))
     try:
@@ -281,6 +286,8 @@ def _run(a, env):
     union_modules = modules if a.shared else None
     for key, g, remix_name in gates:
         cmd = command(g, remix_name)
+        if a.section:
+            cmd += ["--section", a.section]
         if a.shared and g.remix_arg:
             env["REMIX"] = remix_name
         if a.list:

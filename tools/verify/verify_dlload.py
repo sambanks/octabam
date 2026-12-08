@@ -31,6 +31,11 @@ Remix.window_demand (k):
   pick / pick-blocked  T2's chooser (FX1, else FX2; NONE, DOWN to its row, YES) picks effect 0; with the block's track on DARK REV
              the chooser leaves T2's FX1 as it was
 
+`--section core|guard|runs[,..]` runs those scenarios only (the CI units, reach.SPLIT_GATE_SECTIONS), each part
+from its own load: `core` is used, withdrawn, grace, unused and the toast text; `guard` the reverb guard's scenarios
+(or, with no guard, the stock reverb ids and the pick) with `used` for its no-toast check; `runs` the runs-* and
+two-* scenarios. None runs them all.
+
 Cannot see: the hardware's host-write timing, other projects' use of X:0x2840..0x3fff.
 """
 import argparse, json, os, pathlib, re, shutil, subprocess, sys, time
@@ -76,6 +81,7 @@ def main():
     ap.add_argument("--set-name", default="BRAINSET")
     ap.add_argument("--name", default="BRAINPRJ")
     ap.add_argument("--ms", type=int, default=7000)
+    ap.add_argument("--section", default="", help="comma-separated parts to run: core, guard, runs (default all)")
     a = ap.parse_args()
     project = a.project
     if not project and pathlib.Path("~/.octabam_project").expanduser().is_file():
@@ -188,6 +194,19 @@ def main():
     for tag, (tracks, core, _) in TWO.items():
         scenarios[tag] = (";".join(poke(FX1_LIVE, FX1_PART, t, rec["id"]) for t in tracks), [])
         watch[tag] = f"{core}:{rec['proc']:x}"
+    # --section: the scenarios of the parts asked for (the checks below read only theirs)
+    want = set(x for x in a.section.split(",") if x) or {"core", "guard", "runs"}
+    if want - {"core", "guard", "runs"}:
+        sys.exit(f"verify_dlload: no section {', '.join(sorted(want - {'core', 'guard', 'runs'}))} (have core, guard, runs)")
+    def part(tag):
+        if tag.startswith(("runs-", "two-")):
+            return {"runs"}
+        if tag == "used":
+            return {"core", "guard"}
+        if tag in ("withdrawn", "grace", "unused"):
+            return {"core"}
+        return {"guard"}
+    scenarios = {t: v for t, v in scenarios.items() if part(t) & want}
     # ONE LOAD, the scenarios forked from it (ot_emu --scenario). Until 16 Nov 2026 every scenario was a boot and a
     # load of its own: measured on octabam with a generated project, 4 CPUs, three at a time, a run took about 270 s
     # of which the 7 s script took about 65 (a 13.5 s script took 61 s more) -- the boot and the 18.75 s load were
@@ -269,6 +288,38 @@ def main():
         m = re.search(rf"core {core} {space}:0x0*{addr:x}:([^\n]*)", texts[tag])
         return [int(t, 16) for t in m.group(1).split()] if m else []
 
+    if "core" in want:
+        core_checks(texts, peek, recs, used)
+    def toasts(tag):
+        m = re.search(r"watch-pc[^\n]*?(\d+) hit", texts[tag])
+        return int(m.group(1)) if m else -1
+
+    if "guard" in want and GUARDED:
+        guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, chooser, slot, mod_id, OUT)
+    elif "guard" in want:
+        print("no guard (the stock reverbs are gone):")
+        for tag, what in (("dark-id-ok", "DARK REV's id on its block's FX2"), ("dark-id-both-ok", "DARK REV's id on every home's FX2"),
+                          ("verb-ok", "VERBERATION on its block's FX2")):
+            if tag not in texts:
+                continue
+            entry = peek(tag, 1, "X", 0x33DA3)
+            check(f"{recs[0]['key']} loads in its first home with {what}, and no toast is shown",
+                  entry[:1] == [0xB0A5ED] and entry[3] == rec["addr"] and toasts(tag) == 0,
+                  f"{[hex(w) for w in entry[:8]]}, toast calls {toasts(tag)}")
+        print("pick:")
+        ids = (OUT / "pick_ids.bin").read_bytes()
+        check(f"T2's {chooser.upper()} chooser picks {recs[0]['key']}", ids[slot + 1] == mod_id, f"{chooser} of T2 = 0x{ids[slot + 1]:02x}")
+        check("no toast when nothing collides", toasts("used") == 0 and toasts("pick") == 0,
+              f"toast calls: used {toasts('used')}, pick {toasts('pick')}")
+    if "runs" in want:
+        runs_checks(texts, recs, rec, TWO)
+    if "core" in want:
+        toast_text_checks(order)
+    print("PASS" if not FAILS else "FAIL")
+    return 1 if FAILS else 0
+
+
+def core_checks(texts, peek, recs, used):
     print("used:")
     for k, r in enumerate(used):
         n = len(r["words"])
@@ -299,27 +350,9 @@ def main():
     print("unused:")
     for k, r in enumerate(recs):
         check(f"{r['key']} was never bound", peek("unused", 1, "X", 0x33DA3 + 8 * k)[:1] == [0])
-    def toasts(tag):
-        m = re.search(r"watch-pc[^\n]*?(\d+) hit", texts[tag])
-        return int(m.group(1)) if m else -1
 
-    if GUARDED:
-        guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, chooser, slot, mod_id, OUT)
-    else:
-        print("no guard (the stock reverbs are gone):")
-        for tag, what in (("dark-id-ok", "DARK REV's id on its block's FX2"), ("dark-id-both-ok", "DARK REV's id on every home's FX2"),
-                          ("verb-ok", "VERBERATION on its block's FX2")):
-            if tag not in texts:
-                continue
-            entry = peek(tag, 1, "X", 0x33DA3)
-            check(f"{recs[0]['key']} loads in its first home with {what}, and no toast is shown",
-                  entry[:1] == [0xB0A5ED] and entry[3] == rec["addr"] and toasts(tag) == 0,
-                  f"{[hex(w) for w in entry[:8]]}, toast calls {toasts(tag)}")
-        print("pick:")
-        ids = (OUT / "pick_ids.bin").read_bytes()
-        check(f"T2's {chooser.upper()} chooser picks {recs[0]['key']}", ids[slot + 1] == mod_id, f"{chooser} of T2 = 0x{ids[slot + 1]:02x}")
-        check("no toast when nothing collides", toasts("used") == 0 and toasts("pick") == 0,
-              f"toast calls: used {toasts('used')}, pick {toasts('pick')}")
+
+def runs_checks(texts, recs, rec, TWO):
     print("runs:")
     for k, r in enumerate(recs):
         for tag, core in ((f"runs-b{k}", 1), (f"runs-a{k}", 0)):
@@ -334,6 +367,10 @@ def main():
         bases = sorted({int(f[16], 16) for f in rows if len(f) > 16})
         check(f"{rec['key']} on tracks {[t + 1 for t in tracks]}: core {core} runs {want} instance(s), each with its own r7",
               len(bases) == want, f"{len(rows)} arrivals, r7 = {[hex(b) for b in bases]}")
+
+
+def toast_text_checks(order):
+    from remix import registry
     print("toast text:")
     inc = max((ROOT / "out/platform/runtime").glob("*_dlpump.inc/remix.inc"), key=lambda f: f.stat().st_mtime)
     text = inc.read_text()
@@ -351,8 +388,6 @@ def main():
         check(f"{key}: its toasts name its block's track T{track}{' (soft: nothing is refused)' if soft else ''}",
               need == want_need and hold == want_hold, f"{need!r}, {hold!r}")
         check(f"{key}: its table row's soft flag is {int(soft)}", rows[k][7] == str(int(soft)), f"{rows[k][7]!r}")
-    print("PASS" if not FAILS else "FAIL")
-    return 1 if FAILS else 0
 
 
 def guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, chooser, slot, mod_id, OUT):

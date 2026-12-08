@@ -48,7 +48,8 @@ A PART OF ONE REMIX (27 Oct 2026). `--only-jobs a,b` / `--skip-jobs a,b`
 run a remix as gate jobs, cut to the named ones or without them (CI runs
 one unit per gate job, `--only-jobs <job>`: reach.entries). A gate of
 reach.SPLIT_GATE_SECTIONS is one job per `--section` (`scales:mki`,
-`scales:mkii`), in every split run. A name that is no gate
+`scales:mkii`, `dlload:core`, `image:load-meter:open`, ...; an image-stage
+gate's through `module_gates.py --section`), in every split run. A name that is no gate
 job is refused; under `--modules` a name is checked against the remix's
 whole job list, and one outside the reached modules is left out of the cut.
 
@@ -423,9 +424,14 @@ def remix_jobs(remix_name, shard):
         except OSError:
             boots_card = True       # unreadable: stage it, as the single job did
         stage = [[py, f"{V}/verify_set.py", remix_name, "--stage-only"]] if boots_card else []
-        jobs.append(job(module_gates.job_name(g),
-                        stage + [[PY, f"{V}/module_gates.py", remix_name, "--stage", "image", "--only-script", str(g.script)]],
-                        f"{V}/module_gates.py"))
+        run = [PY, f"{V}/module_gates.py", remix_name, "--stage", "image", "--only-script", str(g.script)]
+        # reach.SPLIT_GATE_SECTIONS, as for the isolated gates above: one job per `--section`
+        for section in SPLIT_GATE_SECTIONS.get(str(g.script), ()):
+            jobs.append(job(f"{module_gates.job_name(g)}:{section}", stage + [run + ["--section", section]],
+                            f"{V}/module_gates.py"))
+        if str(g.script) in SPLIT_GATE_SECTIONS:
+            continue
+        jobs.append(job(module_gates.job_name(g), stage + [run], f"{V}/module_gates.py"))
     jobs.append(job("usb", [[py, f"{V}/verify_usb.py"]], f"{V}/verify_usb.py"))
     # The recipe runs module_gates.py for every remix; one that has no gate of
     # its own (or none the scope reaches) has no job above that stands for it.
