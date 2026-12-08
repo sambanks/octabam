@@ -25,6 +25,10 @@ SHATTER is available on FX2 alongside the stock effects. COMPRESSOR also gains
 a sidechain input: set KEY on page 2 to choose the trigger track
 ([side-chain compressor](reference/manual/effects/sidechain-compressor.md)).
 
+Both effect menus list the stock effects first, then SPECTRUM, CHARACTER, and
+MODULATION. FX2 then adds DELAY, the three stock reverbs, and SHATTER, so every
+effect has the same row in both menus.
+
 | Effect | Description |
 |---|---|
 | [SPECTRUM](reference/manual/effects/spectrum.md) | Multimode filter: Moog ladder, SEM, isolator, and formants |
