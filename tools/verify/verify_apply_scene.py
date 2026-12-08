@@ -70,6 +70,14 @@ def fixture(image):
     if r.returncode:
         sys.exit(f"verify_apply_scene: ot_fresh failed:\n{(r.stdout + r.stderr)[-1500:]}")
     proj = next(p.parent for p in (work / "fresh").rglob("project.work"))
+    # The p2* cases assume T1 and T2 have FX1 FILTER and FX2 DELAY, a fresh Part in octabam; octabam-bus's has
+    # DELAY SERVER on T1's FX2 and SEND on T2's, another page 2 and other selects (CI run 46761623646, 1 Dec 2026).
+    # Put those effects and P2_0 on both tracks in every remix; page 1 is the project's own.
+    sys.path.insert(0, str(ROOT / "tools")); import toolpath  # noqa: E402,F401
+    from hw import ot_project as otp
+    for t in (1, 2):
+        otp.set_fx(proj, "fx1", t, "FILTER", page2=P2_0[:6], guard=False)
+        otp.set_fx(proj, "fx2", t, "DELAY", page2=P2_0[6:], guard=False)
     card = work / "card.img"
     r = subprocess.run([py, str(ROOT / "tools/emu/ot_emu/stage_card.py"), str(proj), "OCTABAM", "RIG",
                         "--tree", str(work / "tree"), "--out", str(card)], cwd=ROOT, capture_output=True, text=True)
@@ -96,11 +104,11 @@ LOCK_B = hold(SCENE_B) + [(0.4, "enc 0 30"), (0.3, "enc 2 -20")] + let(SCENE_B)
 QUIT = [(0.8, "quit")]
 
 # Page 2 (SCENES P2): cells poked into Part 1's scenes, (scene, cell) -> (key, value), key = track<<4 | fx1<<3 |
-# slot. A fresh Part: scene A = 0, B = 8; T1 and T2 FX1 FILTER (page 2: slots A-E selects, F 0..127), FX2 DELAY
+# slot. The fixture's Part: scene A = 0, B = 8; T1 and T2 FX1 FILTER (page 2: slots A-E selects, F 0..127), FX2 DELAY
 # (slot C 0..127, the rest selects); page 2 j = FX1 slot (0-5), FX2 slot + 6.
 CELLS = 0x680                          # Part + scene * 0x100 + cell * 0x20: a cell's key, its value at + 1
 P2 = 0x2FE                             # Part + track * 30 + j: page 2
-P2_0 = [0, 0, 1, 0, 3, 0, 0, 1, 127, 1, 0, 0]    # a fresh Part's page 2 (FILTER, DELAY)
+P2_0 = [0, 0, 1, 0, 3, 0, 0, 1, 127, 1, 0, 0]    # the fixture's page 2 (FILTER, DELAY; fixture() sets it)
 P2_CELLS = {(0, 0): (0x0D, 20),        # A: T1 FX1 F (j 5)
             (0, 1): (0x02, 30),        # A: T1 FX2 C (j 8)
             (0, 2): (0x0C, 1),         # A: T1 FX1 E (j 4), a select of 4
