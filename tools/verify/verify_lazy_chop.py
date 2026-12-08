@@ -420,6 +420,45 @@ def sc_slic(r):
     r.check(p.long(r.ST) == 0 and n == 10 and s[0][0] == s0(p) and mono(s) and s[-1][1] == p.long(FLEX1 + 304),
             f"YES: 10 slices, entry 0 moved out ({n})")
     p.press("stop", settle=300)
+    # SLIC on with STRT != 0 (slice 6) and LEN = 1 (2 slices): TRIG 1 -> TRIG 2..5 must keep playing,
+    # red-trig audition must play the chosen slice, resume + cut must keep playing, and YES must restore STRT & LEN.
+    p.press("no", settle=200); p.press("no", settle=200)
+    p.press("pg_playback", settle=300)
+    p.proc.command("knob 0x31 10", "ok"); p.run(200)
+    p.proc.command("knob 0x32 1", "ok"); p.run(200)
+    orig_strt, orig_len = p.peek(0x80000811, 1)[0], p.peek(0x80000812, 1)[0]
+    r.check(orig_strt == 10 and orig_len == 1, f"SLIC on setup: STRT={orig_strt} (slice 6), LEN={orig_len} (2 slices)")
+    r.editor(); r.arm()
+    r.tap("trig1", 200)
+    act1, sl1 = p.peek(VOICES, 1)[0], struct.unpack("b", p.peek(VOICES + 32, 1))[0]
+    r.check(act1 != 0 and sl1 == 0, f"STRT!=0 TRIG 1 plays entry 0 (act={act1}, voice->slice={sl1})")
+    r.tap("trig2", 200)
+    act2 = p.peek(VOICES, 1)[0]
+    r.check(act2 != 0 and p.long(r.NXT) == 2, f"STRT!=0 TRIG 2 keeps playing (act={act2}, nxt={p.long(r.NXT)})")
+    for k in (3, 4, 5):
+        r.tap(f"trig{k}", 200)
+    r.check(p.peek(VOICES, 1)[0] != 0 and p.long(r.NXT) == 5, f"STRT!=0 TRIG 3..5 keep playing (nxt={p.long(r.NXT)})")
+    _, s_mid = r.slices()
+    a2, b2 = s_mid[2][:2]
+    r.tap("trig2", 60)
+    aud_pos = p.long(VOICES + 68)
+    r.check(p.long(r.sym("lc_aud")) == 1 and a2 <= aud_pos < b2,
+            f"STRT!=0 red TRIG 2 auditions slice 2 ({a2}..{b2}: pos={aud_pos})")
+    r.tap("trig6", 120)                          # resume from slice 5
+    r.tap("trig6", 150)                          # cut slice 6
+    act6 = p.peek(VOICES, 1)[0]
+    r.tap("trig7", 150)                          # cut slice 7
+    r.check(act6 != 0 and p.peek(VOICES, 1)[0] != 0 and p.long(r.NXT) == 7,
+            f"STRT!=0 resume + cuts keep playing (act6={act6}, act7={p.peek(VOICES, 1)[0]}, nxt={p.long(r.NXT)})")
+    p.press("yes", settle=400)
+    n, s = r.slices()
+    cur_strt, cur_len = p.peek(0x80000811, 1)[0], p.peek(0x80000812, 1)[0]
+    base_strt = struct.unpack(">H", p.peek(0x80000A52, 2))[0]
+    base_len = struct.unpack(">H", p.peek(0x80000A54, 2))[0]
+    r.check(p.long(r.ST) == 0 and n == 7 and mono(s) and s[-1][1] == p.long(FLEX1 + 304),
+            f"STRT!=0 YES writes 7 slices ({n})")
+    r.check(cur_strt == orig_strt and base_strt == (orig_strt << 8) and cur_len == orig_len and base_len == (orig_len << 8),
+            f"YES restores live+base STRT/LEN ({cur_strt}/{base_strt:#x}, {cur_len}/{base_len:#x} vs {orig_strt}/{orig_len})")
 
 
 def wav_left_of(name):
