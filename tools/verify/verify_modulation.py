@@ -15,6 +15,11 @@ Gates:
   FLNG          -> through-zero: the wet nulls the dry at the crossing
   PHSR          -> unity magnitude (an allpass chain) at FDBK 64
   COMB          -> DLY tunes the ring: the peak sits at the table's period
+  COMB + LOFI   -> the ring decays as it does at LOFI 0 (LOFI is on the wet;
+                   in the ring it self-oscillated at full scale)
+  stop kill     -> MODE's field at 127 (kill.s) is the input exactly while it
+                   holds, and clears the lines and the walk: after it, a hit
+                   rings bit-identically to one from silence
   every knob    -> renders at both extremes without dsp_host dying
 
     python3 tools/remix/audition.py modulation out/dry/drums_110.wav
@@ -79,7 +84,7 @@ def mode_knobs(mode, **over):
     return d
 
 
-def _run(inter, n, slot="fx1", guard=False, stereo=True, **kw):
+def _run(inter, n, slot="fx1", guard=False, stereo=True, extra=(), **kw):
     src = TMP / "mo_in.raw"
     src.write_bytes(b"".join(struct.pack("<i", m) for m in inter))
     out = TMP / "mo_out.raw"
@@ -90,7 +95,7 @@ def _run(inter, n, slot="fx1", guard=False, stereo=True, **kw):
            *(["-guard"] if guard else []),
            "-frames", str(FRAMES), "-blocks", str(n // FRAMES),
            "-in", str(src), "-out", str(out),
-           "-params", ",".join(str(x) for x in params(**kw))]
+           "-params", ",".join(str(x) for x in params(**kw)), *extra]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit(f"dsp_host failed for {kw}:\n{r.stdout}\n{r.stderr}")
@@ -198,7 +203,8 @@ CASES = [
     ("JUNO", dict(LOFI=40, MIX=127), 5e-4, 1.0),                            # hold 7, 24 bits
     ("PHSR", dict(LOFI=90, MIX=127), 5e-4 + 2 ** -8, 1.0),                  # hold 32, 9 bits
     ("DIM", dict(LOFI=127, MIX=127), 5e-4 + 2 ** -4, 1.0),                  # hold 64, 5 bits
-    ("COMB", dict(LOFI=100, MIX=127), 3e-3 + 2 ** -7, 1 / 3),                # hold 40, 8 bits, through the ring
+    ("COMB", dict(LOFI=100, MIX=127), 3e-3 + 2 ** -7, 1 / 3),                # hold 40, 8 bits, on the wet
+    ("COMB", dict(LOFI=24, MIX=127), 3e-3, 1 / 3),                          # hold 3, 24 bits: ran away in the ring
 ]
 for mode, over, bar, scale in CASES:
     kn = mode_knobs(mode, **over)
@@ -277,6 +283,56 @@ for dly in (32, 64, 96):
     check(f"COMB: DLY {dly} rings at the table's period ({period:.1f} samples)",
           abs(best - period) <= 1.5 or abs(best - 2 * period) <= 2.0,
           f"autocorrelation peak at {best}")
+
+# ---- 8b. COMB + LOFI: the ring decays -------------------------------------------------------
+# LOFI held the sample WRITTEN to the ring until it moved to the wet: the Hermite read
+# overshoots a held stair, the loop's gain passed 1, and COMB's view with LOFI 16..48
+# self-oscillated at full scale (about -13 dBFS after the -12 dB trim) long after the input
+# stopped. With LOFI on the wet the ring is LOFI 0's: a burst, then silence, decays.
+NT = 30000
+hit = [0] * NT
+for i in range(200, 1200):
+    hit[i] = int(0.25 * FS * math.sin(2 * math.pi * 300 * i / SR) * math.exp(-(i - 200) / 300))
+for fdbk in (82, 30):                # +18 (the view's, about 1 s) and -34 (negative polarity, about 2 s)
+    tails = {}
+    for lofi in (0, 16, 24, 40):
+        L, R = render(hit, **mode_knobs("COMB", FDBK=fdbk, LOFI=lofi, MIX=127))
+        tails[lofi] = rms_db(L, start=NT - 6000)
+    check(f"COMB FDBK {fdbk}: with LOFI the ring decays as at LOFI 0 (no self-oscillation)",
+          all(t <= tails[0] + 3 for t in tails.values()) and tails[0] < -25,
+          "tails " + ", ".join(f"LOFI {k} {v:.1f}" for k, v in tails.items()) + " dB (runaway: about -13)")
+
+# ---- 8c. the stop kill ---------------------------------------------------------------------
+# kill.s writes MODE's field 127 while a track is in the stop kill's mask. While it holds the
+# output is the input exactly (noise is fed so that means something) and the lines clear, 256
+# words a block; after it, a hit rings exactly as it does from silence.
+kb, kn = 300, 40                     # the kill's first block, and its length in blocks (>= 8: the clear)
+kn_total = kb + kn + 200
+live = mode_knobs("COMB", FDBK=120, MIX=127)
+dead = dict(live, MODE=127)
+row = lambda kw: ",".join(str(x) for x in params(**kw))
+kf = TMP / "kill.txt"
+kf.write_text(f"0,{row(live)}\n{kb},{row(dead)}\n{kb + kn},{row(live)}\n")
+kin = [0] * (kn_total * FRAMES)
+for i in range(100, 1100):
+    kin[i] = int(0.25 * FS * math.sin(2 * math.pi * 300 * i / SR))
+for i in range(kb * FRAMES, (kb + kn) * FRAMES):
+    kin[i] = int(0.1 * FS * math.sin(2 * math.pi * 1234 * i / SR))
+k2 = (kb + kn + 20) * FRAMES
+kin[k2] = int(0.4 * FS)
+a0, a1 = kb * FRAMES, (kb + kn) * FRAMES
+quiet = [0] * a0 + kin[a0:]
+ext = ("-paramfile", str(kf))
+Lk, Rk = render(kin, extra=ext, **live)
+Lq_, Rq_ = render(quiet, extra=ext, **live)
+check("kill: the ring before the kill sounds (it is there to be cut)", rms_db(Lk[:a0], start=a0 - 1500) > -60,
+      f"{rms_db(Lk[:a0], start=a0 - 1500):.1f} dB")
+check("kill: the output is the input exactly while the kill holds",
+      Lk[a0:a1] == kin[a0:a1] and Rk[a0:a1] == kin[a0:a1])
+check("kill: after it, a hit rings exactly as it does from silence (the lines and the walk are clear)",
+      Lk[a1:] == Lq_[a1:] and Rk[a1:] == Rq_[a1:])
+check("kill: and the comb rings again after it", rms_db(Lk, start=k2 + 100) > -70,
+      f"{rms_db(Lk, start=k2 + 100):.1f} dB")
 
 # ---- 9. every knob at both extremes renders ------------------------------------------------
 ok = True

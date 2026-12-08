@@ -30,7 +30,7 @@ MODULE = Module(
         fx2_id=0x09,
         donor_desc=0x400d4772,        # FILTER
         abbr=b"SEND",
-        fullname=b"Send",
+        fullname=b"SEND",
         build_tag=False,
     ),
     params=(

@@ -15,7 +15,7 @@
 | — never on the window title.
 |
 | Fill length follows the editor's ED_MAX (kits = 7). Short editors get
-| one pool word; longer ones join two (64 x 64).
+| one pool word; longer ones join two (128 x 128).
 
         .include "remix.inc"            | HAVE_COPY_PROJECT: 1 when COPY PROJECT is in the remix
 
@@ -44,7 +44,7 @@
         .equ    RTC_RD,     0x4001c4d8
         .equ    BCD2BIN,    0x4001c31c
         .equ    SPRINTF,    0x40013a08
-        .equ    POOL_MASK,  63
+        .equ    POOL_MASK,  127
         .equ    DRAM_LO,    0x40a00000
         .equ    DRAM_HI,    0x4f000000
 
@@ -233,7 +233,7 @@ rnd_nth:
         move.l  %a1@,%a1
         rts
 
-| Pool index from bits 16..21. Low 6 of this LCG track the seed's low
+| Pool index from bits 16..22. Low 7 of this LCG track the seed's low
 | bits: tempo (BPM x 24) ^ K collapses to a handful of joins (FOGRET at
 | 120 BPM with the clock stopped).
 rnd_pool_idx:
@@ -312,6 +312,14 @@ rnd_a:
         .long   wa40,wa41,wa42,wa43,wa44,wa45,wa46,wa47
         .long   wa48,wa49,wa50,wa51,wa52,wa53,wa54,wa55
         .long   wa56,wa57,wa58,wa59,wa60,wa61,wa62,wa63
+        .long   wa64,wa65,wa66,wa67,wa68,wa69,wa70,wa71
+        .long   wa72,wa73,wa74,wa75,wa76,wa77,wa78,wa79
+        .long   wa80,wa81,wa82,wa83,wa84,wa85,wa86,wa87
+        .long   wa88,wa89,wa90,wa91,wa92,wa93,wa94,wa95
+        .long   wa96,wa97,wa98,wa99,wa100,wa101,wa102,wa103
+        .long   wa104,wa105,wa106,wa107,wa108,wa109,wa110,wa111
+        .long   wa112,wa113,wa114,wa115,wa116,wa117,wa118,wa119
+        .long   wa120,wa121,wa122,wa123,wa124,wa125,wa126,wa127
 rnd_b:
         .long   wb0,wb1,wb2,wb3,wb4,wb5,wb6,wb7
         .long   wb8,wb9,wb10,wb11,wb12,wb13,wb14,wb15
@@ -321,6 +329,14 @@ rnd_b:
         .long   wb40,wb41,wb42,wb43,wb44,wb45,wb46,wb47
         .long   wb48,wb49,wb50,wb51,wb52,wb53,wb54,wb55
         .long   wb56,wb57,wb58,wb59,wb60,wb61,wb62,wb63
+        .long   wb64,wb65,wb66,wb67,wb68,wb69,wb70,wb71
+        .long   wb72,wb73,wb74,wb75,wb76,wb77,wb78,wb79
+        .long   wb80,wb81,wb82,wb83,wb84,wb85,wb86,wb87
+        .long   wb88,wb89,wb90,wb91,wb92,wb93,wb94,wb95
+        .long   wb96,wb97,wb98,wb99,wb100,wb101,wb102,wb103
+        .long   wb104,wb105,wb106,wb107,wb108,wb109,wb110,wb111
+        .long   wb112,wb113,wb114,wb115,wb116,wb117,wb118,wb119
+        .long   wb120,wb121,wb122,wb123,wb124,wb125,wb126,wb127
 
 wa0: .asciz "FOG"
 wa1: .asciz "DUB"
@@ -386,6 +402,70 @@ wa60: .asciz "BLEED"
 wa61: .asciz "GHOST"
 wa62: .asciz "SHADOW"
 wa63: .asciz "TRACE"
+wa64: .asciz "SLAB"
+wa65: .asciz "BORE"
+wa66: .asciz "CRUSH"
+wa67: .asciz "FOLD"
+wa68: .asciz "CLIP"
+wa69: .asciz "GRIT"
+wa70: .asciz "HISS"
+wa71: .asciz "BUZZ"
+wa72: .asciz "DANK"
+wa73: .asciz "BLEAK"
+wa74: .asciz "STARK"
+wa75: .asciz "HARD"
+wa76: .asciz "BRUT"
+wa77: .asciz "CRISP"
+wa78: .asciz "LOOSE"
+wa79: .asciz "TIGHT"
+wa80: .asciz "WIDE"
+wa81: .asciz "FLAT"
+wa82: .asciz "PEAK"
+wa83: .asciz "EDGE"
+wa84: .asciz "BLANK"
+wa85: .asciz "NULL"
+wa86: .asciz "DEAD"
+wa87: .asciz "LIVE"
+wa88: .asciz "OPEN"
+wa89: .asciz "SHUT"
+wa90: .asciz "LEFT"
+wa91: .asciz "RIGHT"
+wa92: .asciz "MONO"
+wa93: .asciz "FULL"
+wa94: .asciz "HALF"
+wa95: .asciz "TINY"
+wa96: .asciz "MICRO"
+wa97: .asciz "OUTER"
+wa98: .asciz "INNER"
+wa99: .asciz "UPPER"
+wa100: .asciz "LOWER"
+wa101: .asciz "UNDER"
+wa102: .asciz "OVER"
+wa103: .asciz "AFTER"
+wa104: .asciz "EARLY"
+wa105: .asciz "NIGHT"
+wa106: .asciz "DAWN"
+wa107: .asciz "DUSK"
+wa108: .asciz "ZERO"
+wa109: .asciz "LAST"
+wa110: .asciz "NEXT"
+wa111: .asciz "OLD"
+wa112: .asciz "WORN"
+wa113: .asciz "FRESH"
+wa114: .asciz "STALE"
+wa115: .asciz "SOUR"
+wa116: .asciz "SALT"
+wa117: .asciz "OIL"
+wa118: .asciz "TAR"
+wa119: .asciz "COAL"
+wa120: .asciz "SAND"
+wa121: .asciz "MUD"
+wa122: .asciz "SLAG"
+wa123: .asciz "CHROME"
+wa124: .asciz "BRASS"
+wa125: .asciz "STEEL"
+wa126: .asciz "COPPER"
+wa127: .asciz "ZINC"
 
 wb0: .asciz "BED"
 wb1: .asciz "LOOP"
@@ -451,6 +531,70 @@ wb60: .asciz "NODE"
 wb61: .asciz "PORT"
 wb62: .asciz "LANE"
 wb63: .asciz "TRACK"
+wb64: .asciz "BEAT"
+wb65: .asciz "DRUM"
+wb66: .asciz "FILL"
+wb67: .asciz "ROLL"
+wb68: .asciz "BREAK"
+wb69: .asciz "BUILD"
+wb70: .asciz "SWELL"
+wb71: .asciz "FADE"
+wb72: .asciz "CUT"
+wb73: .asciz "MIX"
+wb74: .asciz "BLEND"
+wb75: .asciz "LAYER"
+wb76: .asciz "STACK"
+wb77: .asciz "CHORD"
+wb78: .asciz "KEY"
+wb79: .asciz "SCALE"
+wb80: .asciz "MODE"
+wb81: .asciz "TUNE"
+wb82: .asciz "PITCH"
+wb83: .asciz "NOTE"
+wb84: .asciz "VOICE"
+wb85: .asciz "CHOIR"
+wb86: .asciz "STRUM"
+wb87: .asciz "PICK"
+wb88: .asciz "PLUCK"
+wb89: .asciz "SCRAPE"
+wb90: .asciz "SLIDE"
+wb91: .asciz "BEND"
+wb92: .asciz "WARP"
+wb93: .asciz "SHIFT"
+wb94: .asciz "SKEW"
+wb95: .asciz "TILT"
+wb96: .asciz "SPIN"
+wb97: .asciz "FLIP"
+wb98: .asciz "MIRROR"
+wb99: .asciz "CLONE"
+wb100: .asciz "DELAY"
+wb101: .asciz "GRAIN"
+wb102: .asciz "CLOUD"
+wb103: .asciz "VAPOR"
+wb104: .asciz "FOAM"
+wb105: .asciz "SPRAY"
+wb106: .asciz "DRIP"
+wb107: .asciz "FLOW"
+wb108: .asciz "STREAM"
+wb109: .asciz "RIVER"
+wb110: .asciz "DOCK"
+wb111: .asciz "SHED"
+wb112: .asciz "MILL"
+wb113: .asciz "FORGE"
+wb114: .asciz "PRESS"
+wb115: .asciz "STAMP"
+wb116: .asciz "MOLD"
+wb117: .asciz "CAST"
+wb118: .asciz "FORM"
+wb119: .asciz "SHAPE"
+wb120: .asciz "BODY"
+wb121: .asciz "SHELL"
+wb122: .asciz "HULL"
+wb123: .asciz "FRAME"
+wb124: .asciz "SPINE"
+wb125: .asciz "NERVE"
+wb126: .asciz "PATH"
+wb127: .asciz "ROAD"
 
 | Name-editor FUNC-held key table: stock 0x400d0916 plus CUE -> rnd_chord.
 | Record is 0x1a bytes: code, press, release, +0xa, +0xe, +0x12, +0x16.

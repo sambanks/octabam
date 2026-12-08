@@ -73,6 +73,10 @@ CLIENTS = (
     # pmute.work and the current bank's copy in CS1 (modules/pattern-mute, sambanks/octabam#1143)
     ("PATTERN MUTE", "pm", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post", "pstore_pre",
                             "pstore_post", "preload_post", "tocs1", "fromcs1")),
+    # No side file of STORE's (clypsNN.work is its own, beside the bank files): the banks as loaded,
+    # Part save and the power-on restore retake its originals (modules/clyps). Last: it snapshots what
+    # the other clients' handlers leave.
+    ("CLYPS", "cl", ("loadmask_pre", "loadmask_post", "fromcs1", "partsaved")),
 )
 
 

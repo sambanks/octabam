@@ -35,6 +35,7 @@ REMIX = dataclasses.replace(
     _BASE, name={name!r}, doc={doc!r},
     modules=tuple(k for k in _BASE.modules if k not in _OUT),
     fx1=tuple(k for k in (_BASE.fx1 or ()) if k not in _OUT) or _BASE.fx1,
+    fx2=tuple(k for k in (_BASE.fx2 or ()) if k not in _OUT),
     hidden=tuple(k for k in (_BASE.hidden or ()) if k not in _OUT),
     locked=tuple(k for k in (_BASE.locked or ()) if k not in _OUT),
     settings={{k: v for k, v in _BASE.settings.items()

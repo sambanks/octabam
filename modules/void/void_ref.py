@@ -1,8 +1,8 @@
 """Float reference for VOID SCRAPE — same law as modules/void/void.asm.
 
-Order: white → HPF/COLR → FDBK+DRV → AM on noise → WID → BAL vs dry → out.
-wet = (1−BAL)·dry + BAL·noise''  with  noise'' = driven_noise·uni (AM depth always full).
-BAL=0 ⇒ exact dry always (AM/DRV/FDBK never touch dry).
+Order: track/input pair blend → BAL clean side; white → HPF/COLR → FDBK+DRV
+→ AM on noise → WID → BAL noise side → out.
+EXT=0 takes the track, EXT=127 takes AB or CD for the clean side.
 WID: 0 = mono (L=R=mid); >0 = second white → same HPF/COLR/DRV (no FDBK)
 → same AM; L=mid+(w/2)·side, R=mid−(w/2)·side (mono keeps mid/LFO).
 """
@@ -95,7 +95,7 @@ def _q23_i(x: float) -> int:
 
 
 def _dry_mono_frac(in_l: float, in_r: float) -> float:
-    """|mean(dry L,R)| in float — matches vd_kb_dry (Q23 add, asr #1, abs)."""
+    """|mean(dry L,R)| in float — matches vdi_self (Q23 add, asr #1, abs)."""
     mid = (_q23_i(in_l) + _q23_i(in_r)) >> 1
     if mid < 0:
         mid = -mid
@@ -139,11 +139,11 @@ def process_block(
     hpf: int = 0,
     wid: int = 0,
     src: int = 0,
-    key: int = 0,
-    keybus_l: list[float] | None = None,
-    keybus_r: list[float] | None = None,
-    host_keybus_l: list[float] | None = None,
-    host_keybus_r: list[float] | None = None,
+    ext: int = 0,
+    ab_l: list[float] | None = None,
+    ab_r: list[float] | None = None,
+    cd_l: list[float] | None = None,
+    cd_r: list[float] | None = None,
     state: VoidState | None = None,
 ) -> tuple[list[float], list[float]]:
     st = state or VoidState()
@@ -155,13 +155,18 @@ def process_block(
     w_wid = _kn_q23(wid)
     hc = hpf_coef(hpf)
     cc = color_coef(color)
-    use_trck = int(src) != 0
+    use_input_env = int(src) != 0
+    pair_l, pair_r = (ab_l, ab_r) if int(src) == 2 else ((cd_l, cd_r) if int(src) == 3 else (None, None))
+    ext_gain = _kn_q23(ext)
     attack_coef = env_coef(atk, .0001)
     release_coef = env_coef(rate, .001)
     out_l, out_r = [], []
     for i, (x_l, x_r) in enumerate(zip(left, right)):
         st.noise, n = _white_step(st.noise)
         in_l, in_r = x_l, x_r
+        if pair_l is not None and pair_r is not None and i < len(pair_l) and i < len(pair_r):
+            in_l += ext_gain * (pair_l[i] - in_l)
+            in_r += ext_gain * (pair_r[i] - in_r)
 
         if hc > 0.0:
             st.hp_l += hc * (n - st.hp_l)
@@ -176,14 +181,13 @@ def process_block(
         st.dc += _DC_K * (n - st.dc)
         st.fb = n
 
-        if use_trck:
-            if int(key) == 0:
-                # KEY SELF: dry envelope (vd_kb_dry), not the KEYBUS lane.
+        if use_input_env:
+            if int(src) == 1:
                 mono = _dry_mono_frac(in_l, in_r)
-            elif keybus_l is not None and i < len(keybus_l):
-                kb_l = keybus_l[i]
-                kb_r = keybus_r[i] if keybus_r is not None else kb_l
-                mono = 0.5 * (abs(kb_l) + abs(kb_r))
+            elif pair_l is not None and pair_r is not None:
+                # The DSP tap publishes one rectified mono peak per 16-frame block.
+                lo, hi = (i // 16) * 16, min(len(pair_l), (i // 16 + 1) * 16)
+                mono = max((abs((pair_l[j] + pair_r[j]) * 0.5) for j in range(lo, hi)), default=0.0)
             else:
                 mono = 0.0
             target = abs(mono)

@@ -1,4 +1,4 @@
-# Octabam Verbs v0.6.1
+# Octabam Verbs v0.6.3
 
 Octabam Verbs is based on [Octabam](remix-octabam.md), replacing the three stock
 reverbs with VERBERATION and using the reclaimed DSP space for three additional
@@ -38,6 +38,11 @@ demand just like in Octabam. All other features from
 [Octabam](remix-octabam.md#what-else-you-get) are included except SCOPE and the
 WAVE machine. Unlike standard Octabam, this remix does not keep the three stock
 reverbs.
+
+Both effect menus list the stock effects first, then SPECTRUM, CHARACTER,
+MODULATION, VIBRATO, and TRANSIENT. FX1 ends with RESONATOR. FX2 ends with
+DELAY, VERBERATION, and SHATTER. An effect that is in both menus has the same
+row in each.
 
 ## Install
 

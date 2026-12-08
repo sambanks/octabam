@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Check a 500 open / 500 muted / 500 reopened OTFX block dump.
 
-The card fixture must put VOID on T5 with SRC=TRCK, KEY=T1 and keep T1
-playing. This checks MAIN, since the stock mixer cut is after T5's DSP
-readback. A silent T1 makes the result invalid.
+The card fixture must put VOID on T5 with SRC=TRCK and keep T5's audio
+active. This checks MAIN, since the stock mixer cut is after T5's DSP
+readback. A silent T5 makes the result invalid.
 """
 
 import collections

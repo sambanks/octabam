@@ -57,27 +57,39 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 | | [CC MAP](../../modules/cc-map/README.md), [CC FEEDBACK](../../modules/cc-feedback/README.md) | CC onto page 2; knob changes out as CC |
 | | [DIRECT_JUMP_KYOTI](../../modules/direct-jump-kyoti/README.md), [RELOAD_FROM_PROJECT](../../modules/reload-from-project/README.md) | clock-locked direct jump; reload one track from the card |
 | | [SCALE QUANTIZER](../../modules/quantizer/README.md), [TUNER](../../modules/tuner/README.md), [SCOPE](../../modules/scope/README.md) | scale quantizing on PTCH; a tuner window (**[UP]** + **[TEMPO]**); full-screen track audio (**[DOWN]** + **[TEMPO]**) |
+| | [RND NAME](../../modules/rnd-name/README.md), [COPY PROJECT](../../modules/copy-project/README.md) | FUNC+CUE random project names; duplicate a project folder from the CHANGE list |
 | | [SCALES](../../modules/scales/README.md) | 52 scales for a MIDI track's ARP SETUP KEY, a scale chooser, the CHROMATIC trig keys lit with the scale (SCALE QUANTIZER's on audio tracks) |
 | | [CHORDS FACTORY](../../modules/chords/README.md), [PAGES](../../modules/pages/README.md) | chord progressions for a MIDI track, sixteen slots a bank, voice-led; PAGES is the page-key cycle its page joins |
 | | [SLOW LFO](../../modules/slow-lfo/README.md), [BAR LED](../../modules/bar-led/README.md) | LFO MULT 1/2X, 1/4X, 1/8X; the tempo LED green on the pattern's 1 |
 | | [SCREEN](../../modules/screen/README.md) | answers Elektron's screenshot SysEx request with the screen |
+| | [TRACK TRIG MODE](../../modules/track-trig-mode/README.md) | CHROMATIC / SLOTS / SLICES kept per track |
+| | [XF CURVE](../../modules/xfcurve/README.md) | the crossfader's curve, chosen in BRAIN |
+| audio editor | [LAZY CHOP](../../modules/lazy-chop/README.md), [LAZY CHOP TEMPO](../../modules/chop-tempo/README.md) | slice a playing sample by tapping TRIG 1-16; then a popup with the tempo the chops point to |
+| | [LOCK EDIT](../../modules/lock-edit/README.md), [ZOOM KEEP](../../modules/zoom-keep/README.md), [SRC3 KEY](../../modules/src3-key/README.md) | **[TRIG]** + **[BANK]** opens the step's sample; zoom kept per page and across tracks; **[MIDI]** starts / stops a SRC3 recording |
 | USB | [USB](../../modules/usb/README.md) | MIDI both ways; tracks, MAIN and CUE to a computer (TRACKS PRE, MAIN, CUE, MIDI on by default; settings in BRAIN) |
 | recorder and fixes | [RECORDER LOOP FIX](../../modules/recorder-loop-fix/README.md), [RLEN PLEN](../../modules/rlen-plen/README.md) | the loop click; RLEN value PLEN |
 | | [BATCH_BUGFIXES](../../modules/batch-bugfixes/README.md), [ERASE_EMPTY_TRIGLESS_LOCKS](../../modules/erase-empty-trigless-locks/README.md), [QUANTIZE_LIVE_REC_TOGGLE](../../modules/quantize-live-rec-toggle/README.md), [REC_TRIG_MUTE](../../modules/rec-trig-mute/README.md), [MUTE_MODES](../../modules/mute-modes/README.md) | Zac-Kyoti's fixes and mute modes (MUTE_MODES runs from DRAM) |
 | | [ATA WRITE GUARD](../../modules/ata-write-guard/README.md) | keeps the first PIO card write and its bookkeeping atomic against the completion interrupt |
 | | [BROWSE PATH GUARD](../../modules/browse-path-guard/README.md) | the sample browser shows a file whose path is too long for the card as ERR, instead of locking up until a power cycle |
 | | [ARR ROW CAP](../../modules/arr-row-cap/README.md) | the arranger stops at 256 rows when a row is added at END OF ARR., instead of writing over the next arrangement |
+| | [USB RESET FIX](../../modules/usb-reset-fix/README.md) | a computer resetting the USB with a mass-storage reply unread (a Mac waking from sleep) no longer hangs the unit |
 | | [FRAME GUARD](../../modules/frame-guard/README.md) | a frame interrupt that enters late at START or a program change waits out the window in which the DSP's frame exchange stalls |
 | | [REC CS1 SKIP](../../modules/rec-cs1-skip/README.md) | the recorder's per-frame update without its redundant CS1 writes |
 
-## Known fault
+## Known faults
 
 The DSP can stop when a program change puts DARK REV on several tracks while
 MODULATION is loaded (in use on a track, or in the 10 s after the last track
 stops using it), followed by PLAY. The sound stops; the panel and USB still
 answer; a power-cycle clears it. The cause is not known. Avoid DARK REV on
 many tracks in a song that uses MODULATION.
-[FAILURE_MODES.md](../../docs/contributing/FAILURE_MODES.md) has the entry.
+
+CX OSC is in this remix (PLACE=DRAM, beside OCTA303 via HOOKS). On 1 Nov 2026,
+images that carried an earlier CX OSC stalled the DSP when a host read USB
+audio with a continuous MIDI clock and a program change before START. The
+mono renderer cost was cut in #1276; that stall recipe has not been re-run on
+this tip. [FAILURE_MODES.md](../../docs/contributing/FAILURE_MODES.md) has
+both entries.
 
 ## How to flash
 

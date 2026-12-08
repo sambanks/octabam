@@ -229,7 +229,7 @@ def main():
     audio = nch > 0
     ain = in_v if in_v != "OFF" else None          # + AudioStreaming ii, EP3 OUT (implicit feedback)
     in_ch = IN_CH[ain] if ain else 0
-    ac = 3 if midi else 1                          # the audio AC/AS/IN interface numbers (cfgsel)
+    ac = 1                                         # the audio AC/AS/IN interface numbers (cfgsel): audio first
     as_ = ac + 1
     ii = as_ + 1
     if audio:
@@ -286,13 +286,13 @@ def main():
             pk = usb_host.midi_recv(b, 2.0)
             check("USB MIDI: midi_send reaches EP2 IN as one event packet", bytes([0x09]) + raw in pk, str([p.hex() for p in pk]))
         elif usb:
-            check("USB MIDI OFF: no MIDI interfaces" + ("; the audio interfaces renumber to 1/2/3" if audio else ""),
+            check("USB MIDI OFF: no MIDI interfaces",
                   cfg[4] == nif, f"bNumInterfaces {cfg[4]}")
         else:
             check("stock: one interface only", cfg[4] == 1, f"bNumInterfaces {cfg[4]}")
         if audio:
             check("USB AUDIO: the device descriptor is the interface-association composite", dev[4:7] == bytes([0xef, 2, 1]), dev[4:7].hex())
-            asn = as_                                   # the AS interface number (cfgsel): 4 with MIDI, 2 without
+            asn = as_                                   # the AS interface number (cfgsel): 2, audio first
             asl = [d for d in ifaces if d[5:7] == bytes([1, 2])]
             check("USB AUDIO: a UAC2 AudioStreaming interface " + str(asn) + " with alt 0 and alt 1" + (", and " + str(ii) + " (IN)" if ain else ""),
                   sorted((d[2], d[3]) for d in asl) == [(asn, 0), (asn, 1)] + ([(ii, 0), (ii, 1)] if ain else []),
@@ -333,7 +333,7 @@ def main():
             check("USB AUDIO: FORMAT_TYPE_I, 24-bit samples in 4-byte subslots",
                   cfg.count(fmt24) == (2 if ain else 1) and fmt16 not in cfg)
             # the clock source answers its sample rate; SET_INTERFACE alt 1 brings EP3 up
-            cur = b.ctrl_in(0xa1, 1, 0x0100, 0x1000 | 3, 4)
+            cur = b.ctrl_in(0xa1, 1, 0x0100, 0x1000 | ac, 4)
             check("USB AUDIO: CS_SAM_FREQ_CONTROL CUR = 44100", cur == (44100).to_bytes(4, "little"), cur.hex())
             # SET CUR of the (fixed, read-only) rate: some UAC2 hosts send it
             # with the rate they have just read and give the audio function up
@@ -342,7 +342,7 @@ def main():
             # Before the fix the stock handler STALLed only EP0 IN, so the
             # data stage was never accepted and the host timed out.
             def set_cur_freq(rate):
-                b.setup(0x21, 1, 0x0100, 0x1000 | 3, 4)
+                b.setup(0x21, 1, 0x0100, 0x1000 | ac, 4)
                 try:
                     b.ep_out(0, rate.to_bytes(4, "little"), timeout=10.0)   # a data-stage STALL raises
                 except TimeoutError:
@@ -359,7 +359,7 @@ def main():
                 except usb_host.Stall as e:
                     got = f"data-stage STALL ({e})"
                 check(f"USB AUDIO: SET CUR sample frequency {rate} -> {want}", got == want, got)
-                cur = b.ctrl_in(0xa1, 1, 0x0100, 0x1000 | 3, 4)
+                cur = b.ctrl_in(0xa1, 1, 0x0100, 0x1000 | ac, 4)
                 check(f"USB AUDIO: EP0 answers after SET CUR {rate} (CUR = 44100)",
                       cur == (44100).to_bytes(4, "little"), cur.hex())
             b.ctrl_nodata(0x01, 0x0b, 1, asn)
@@ -583,7 +583,7 @@ def main():
             rnch, rmax, rbint = geom(trk_i, m_i, c_i, s_i)
             rin = IN_LABELS[in_i]
             rin_ch = IN_CH[rin] if in_i else 0
-            racc = 3 if midi_i else 1
+            racc = 1                                    # audio first, whatever MIDI is (cfgsel)
             ras = racc + 1
             rii = ras + 1
             if rnch:

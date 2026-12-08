@@ -1,14 +1,12 @@
 """MUTE_MODES -- PERSONALIZE > MUTE MODE: OT (stock), OTFX, OTFX-T, DT-T -- what a muted or soloed-out audio track does.
 
 Source: `upstream/` is Zac Kyoti's repository (Zac-Kyoti/octatrack-kyoti-fw,
-submodule, pinned to `bb9bead`). The declaration is
-`upstream/octabam-modules/mute-modes/manifest.py`: two linked units (`patch_softmute.s`, `patch_mutemode.s`), placed in ROM caves or DRAM by the `PLACE` setting (`kyoti.mute-modes`, default CAVE), six detours, three grown PERSONALIZE tables, four pokes, each re-linked and
+submodule, pinned to `d72b49c`). The declaration is
+`upstream/octabam-modules/mute-modes/manifest.py`: two linked units (`patch_softmute.s`, `patch_mutemode.s`), placed in ROM caves or DRAM by the `PLACE` setting (`kyoti.mute-modes`, default CAVE), seven detours, three grown PERSONALIZE tables, four pokes, each re-linked and
 compared with the author's own bytes (`reference`) every build. Its source
 paths are derived from its own directory, so it is executed here from the
 source on disk, as the registry does for every manifest, and this file only
 re-exports its MODULE. Nothing inside `upstream/` is edited here.
-
-On hardware: the author's MKI (standalone image, the KYOTI V1.7 combined image, and this octabam form beside SIDECHAIN_COMPRESSOR as OCTABAM39, 3 Nov 2026).
 """
 
 import dataclasses
@@ -42,6 +40,11 @@ def _adapted_variant(values):
 MODULE = dataclasses.replace(
     MODULE, linked=tuple(_adapt_unit(_u) for _u in MODULE.linked), variant=_adapted_variant,
     category=Category.MACHINES, author="Zac Kyoti", author_url="https://github.com/Zac-Kyoti",
-    evidence=(Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OCTABAM39", date="2026-11-03",
-        note="(standalone image, the KYOTI V1.7 combined image, and this octabam form beside SIDECHAIN_COMPRESSOR "
-             "as OCTABAM39, 3 Nov 2026)"),))
+    evidence=(Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="MM025 BC3", date="2026-12-02",
+        commit="d72b49c",
+        note="the author's KYOTI V1.8BC image with this mm_softmute source (SC_KEY): every mode, NEIGHBOR chains "
+             "(a COMPRESSOR keyed from the chain on T4 or T7), THRU, a DT-T tail holding its pitch, a trig right after an "
+             "unmute with its own locks; this octabam form not flashed"),
+        Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OCTABAM39", date="2026-11-03",
+        note="this octabam form beside SIDECHAIN_COMPRESSOR, the source before NEIGHBOR chains, THRU / PICKUP "
+             "and the lock gate"),))

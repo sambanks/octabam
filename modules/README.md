@@ -22,6 +22,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**BBD**](bbd/README.md) | [JamCones](https://github.com/JamCones) | Clocked BBD delay: compander, clock/3 filters, bucket noise, freeze, governor; FX2. |
 | [**CHARACTER**](character/README.md) | [Sam Banks](https://github.com/sambanks) | Channel strip: fold, saturation, tilt, compressor and width. |
 | [**CHARACTER TXTR**](character-txtr/README.md) | [Sam Banks](https://github.com/sambanks) | Character plus TXTR (Airwindows Pockey2): fold, texture, saturation, tilt, compressor, width. |
+| [**DELAY PINGPONG**](delay-pingpong/README.md) | [arkaneshiro](https://github.com/arkaneshiro) | Stock DELAY with X as a signed knob: 0 and 1 stock OFF and ON, 2..63 the input slides right, -1..-64 a cross blend. |
 | [**DEVILISH**](devilish/README.md) | [MaMarko](https://github.com/braikomarko-hub) | The Devil Fish mods (Robin Whittle) for an OCTA303 track: twelve knobs read by the 303 voice; the DSP passes the audio through. |
 | [**DISTORX**](distorx/README.md) | [MaMarko](https://github.com/braikomarko-hub) | SD-1 + RAT + Turbo RAT in one insert: MODE picks the pedal (OFF first), a 3 ms fade between them. |
 | [**DLPROBE**](dlprobe/README.md) | [Sam Banks](https://github.com/sambanks) | Measurement instrument: the demand loader's per-effect counters, in the track's audio. |
@@ -48,7 +49,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**VERB ROOM**](verberation-room/README.md) | [Sam Banks](https://github.com/sambanks) | VERBERATION on SPRING REV's id, in ROOM mode, with no chooser row in octabam-verbs (Remix.hidden): VERB PARTS reads its defaults to move a Part saved with SPRING REV onto VERBERATION. |
 | [**VIBRATO**](vibrato/README.md) | [Bryan T](https://github.com/bryantysinger) | Pitch vibrato on FX1, or FX1 and FX2 (SLOTS) -- sine, triangle, square trill or random; depth in cents. |
 | [**VOCODER**](vocoder/README.md) | [Ignorato](https://github.com/Ignorato) | Ten-band vocoder after the Roland VP-330: the track's voice, a built-in carrier at NOTE or input B. FX2 of tracks 2, 4, 6 and 8 only. |
-| [**VOID**](void/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | Noise texture: blends the track with noise shaped by an LFO or another track's level, with drive, feedback and stereo width. |
+| [**VOID**](void/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | Noise texture: blends track or AB/CD input with noise shaped by an LFO or input level, with drive, feedback and stereo width. |
 
 ## Machines and the sequencer
 
@@ -57,6 +58,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**ANALOG BD**](analog-bassdrum/README.md) | [repeat98](https://github.com/repeat98) | Analog BD track machine: switchable 808/909 circuit-informed synthesis. |
 | [**BAR LED**](bar-led/README.md) | [nathangroth](https://github.com/nathangroth) | The tempo LED flashes green on the pattern's 1 while playing; the other beats stay red. |
 | [**BLACKPYRAMIDS_303**](blackpyramids-303/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | BLKPYRAMD: a TB-303 voice (adapted from Open303, recalibrated on the TB-303 circuit) as a track machine, one per DSP core, played by the sequencer, the chromatic keys and MIDI. |
+| [**CLYPS**](clyps/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | A clip launcher: load any pattern's sequence for one track (with its sound or alone) while the pattern plays, and put back originals, temp saves, the card's copy or the last load. [PTN]+[BANK] opens it; DIRECT JUMP KYOTI comes with it. |
 | [**CX OSC**](cxosc/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | Buchla-style complex oscillator as a machine: FM, a wavefolder, waveform morphs and feedback. |
 | [**DIRECT JUMP**](direct-jump/README.md) | [timhastie](https://github.com/timhastie) | CHAIN AFTER: DIRECT (its unused value 1) -- a pattern change lands at the next step, the step count continuing (A4/Rytm direct jump). |
 | [**DIRECT_JUMP_KYOTI**](direct-jump-kyoti/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | Clock-locked DIRECT JUMP ([PTN]+[YES]): a cued pattern lands on the next step exactly where it would be had it played since PLAY or the last pattern change. |
@@ -128,6 +130,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**LOFI AMF FIX**](lofi-amf-fix/README.md) | [Bryan T](https://github.com/bryantysinger) | Fixes stock LO-FI's AMF knob. Ported from bryantysinger/octa-bt-pt. |
 | [**REC CS1 SKIP**](rec-cs1-skip/README.md) | [Bryan T](https://github.com/bryantysinger) | The recorder's per-frame control-record update without its redundant CS1 writes: less ColdFire time per recording track. |
 | [**RECORDER LOOP FIX**](recorder-loop-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Fixes the recorder's loop click: a re-bound sample keeps its place, a take is exactly the arm spacing, and sound-on-sound no longer plays a zero at the seam. |
+| [**USB RESET FIX**](usb-reset-fix/README.md) | [xynta](https://github.com/xynta) | Fixes stock's USB bus reset leaving the last mass-storage transfer slot active, which hung the unit when a computer reset it with a reply unread (a Mac waking from sleep). |
 
 ## Settings
 

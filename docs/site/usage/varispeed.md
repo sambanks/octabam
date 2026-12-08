@@ -40,3 +40,10 @@ project keeps it. Switching away from VARI restores PTCH to its previous value.
 
 - Applies to STATIC and FLEX tracks only; PICKUP keeps its own TSTR behavior.
 - TSNS remains TSNS on a VARI track.
+- A track set to a machine (WAVE, OCTA-303, CX OSC, DRUMMER, ANALOG BD) is
+  left alone while the image has that machine.
+- On an image without that machine, the track plays as FLEX, and its
+  settings are read as FLEX settings. WAVE's COMP and OCTA-303's DRIV are
+  stored where FLEX keeps TSTR, so at 4 the track opens on VARI and its TUNE
+  is set to 64. If the project is saved there, TUNE stays at 64 when it is
+  opened again on an image with the machine.

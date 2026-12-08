@@ -84,7 +84,8 @@ which is not what an MD or MnM Kit holds.
 |---|---|---|
 | LOAD KIT | PART | FUNC+MIDI |
 | SAVE KIT | FUNC+PART | FUNC+MIDI, then FUNC+BANK |
-| quick save (the Kit under the cursor, its name kept) | FUNC+PART, then FUNC+YES | FUNC+MIDI, FUNC+BANK, then FUNC+YES |
+| quick save (the Kit under the cursor, its name kept) | FUNC+PART, DOWN to the Kit, FUNC+YES | FUNC+MIDI, FUNC+BANK, DOWN to the Kit, FUNC+YES |
+| SAVE ALL KITS (the current bank's four slots into their Kits) | FUNC+PART, YES (the list opens on row 0) | FUNC+MIDI, FUNC+BANK, YES |
 | reload the current Kit from the library (KIT RELOADED) | FUNC+CUE | FUNC+CUE |
 | the pasted pattern plays a copy of its Kit in the next empty Kit | FUNC+PASTE+PART (PART while STOP is held after the paste) | FUNC+PASTE+MIDI |
 | save the Kit, copy it and the pattern to the next empty ones, play the copy | PTN+FUNC+RIGHT | PTN+FUNC+RIGHT |
@@ -104,19 +105,28 @@ which is not what an MD or MnM Kit holds.
   list is KITS' when the stock list's callbacks pointer (`0x460e5e28`) is
   KITS' table; the editor when its done callback (`0x460e761a`) is
   KITS'.
-- **SAVE KIT** lists the 255 Kits, the cursor on the current Part's
-  (the first empty Kit when the slot holds none).
-  YES opens the name editor (seven characters, `NEW KIT` for an empty
-  Kit); the current Part is saved into the Kit and the current pattern
-  plays it.
+- **SAVE KIT** lists SAVE ALL KITS, then the 255 Kits, the cursor on
+  SAVE ALL KITS.
+  YES on a Kit opens the name editor (seven characters, `NEW KIT` for an
+  empty Kit); the current Part is saved into the Kit and the current
+  pattern plays it.
+- **SAVE ALL KITS** (row 0; YES or FUNC+YES) runs the stock Part Save on
+  each of the current bank's four slots, as stock's SAVE ALL: each slot's
+  Kit gets its working Part, a slot with no Kit a plain Part Save. Then
+  every edit pool entry goes into its Kit (the Part, with MIDI SCENES its
+  lock table), and other slots holding the Kit unedited get it, as a SAVE
+  KIT does. `ALL KITS SAVED`.
 - The stock list has no title, so the two lists look alike: each shows
   its name (`LOAD KIT`, `SAVE KIT`) as a message when it opens. FUNC+YES
   is the quick save in SAVE KIT only; in LOAD KIT it shows `LOAD KIT: NO
   SAVE` and nothing else (until 1 Nov 2026 it fell through to stock's
   FUNC+YES, which arms every track and shows `ARM ALL`: a field report).
 - In either list, LEVEL moves the cursor a row per detent (Octakit's
-  LEVEL scroll; the encoder dispatch call `0x40061e00`), UP and DOWN as
-  stock.
+  LEVEL scroll; the encoder dispatch call `0x40061e00`), seven with FUNC
+  held or LEVEL pushed (key `0x3e`; stock's sample slot list turns 7 a
+  detent with its encoder pushed, `0x4003ab1c`). UP and DOWN as stock; the
+  stock list's FUNC sub-map pages them (FUNC+UP `0x4006d8e0`, FUNC+DOWN
+  `0x4006d8cc`, four rows).
 - In either list, FUNC+REC copies the Kit under the cursor, FUNC+STOP
   pastes onto it, FUNC+PLAY clears it; the same paste or clear again on
   the same Kit undoes it. A copy is a snapshot of the Part: for the
@@ -127,8 +137,9 @@ which is not what an MD or MnM Kit holds.
   applies at once: the Kit is loaded, or the Part cleared as the stock
   Part Clear does.
 - With a KITS list open, a pattern change moves its cursor to that
-  pattern's Kit (LOAD KIT: below UNDO KIT; SAVE KIT: the first empty Kit
-  when the pattern has none).
+  pattern's Kit, below UNDO KIT or SAVE ALL KITS (SAVE KIT: the first
+  empty Kit when the pattern has none). Copy, paste and clear on row 0 do
+  nothing.
 - The status line's Part field shows the current pattern's Kit as `NNN
   name` (Octakit's form; measured on the port's LCD: `009 ONE`), `NNN ---`
   when that Kit is cleared, and `NNN ---` with the slot's own number (bank
@@ -164,7 +175,7 @@ which is not what an MD or MnM Kit holds.
   (64 entries in RAM; with MIDI SCENES the lock table too), and the Kit
   is staged there. When the pooled Kit is staged again, the pool's Part
   becomes the slot's working Part, unsaved; the library Kit changes only
-  on SAVE KIT (Octakit's spill, `runtime/manager.S`). The pool is cleared
+  on SAVE KIT or SAVE ALL KITS (Octakit's spill, `runtime/manager.S`). The pool is cleared
   at a project load and dropped for a Kit that is written, cleared or
   loaded with LOAD KIT; it is not written to the card. Until 13 Oct 2026
   a bank whose slots all held edits played the resident Part instead
