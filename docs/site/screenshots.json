@@ -1131,5 +1131,21 @@
       "source": "emulator panel UART",
       "firmware_sha256": "2cfc2717e268e66912f8129e528f80e6ce98c7719f56ed0739c7f419ad132a08"
     }
+  },
+  "clyps": {
+    "view": {
+      "image": "clyps/view.png",
+      "caption": "The CLYPS view: the active track's sequence in each of the bank's 16 patterns; the highlight is the playing pattern.",
+      "remix": "test/clyps",
+      "source": "emulator panel UART",
+      "firmware_sha256": "3a6fe3954d747591da731186cac72165c176ae0f51fa90149dce216189fc05ba"
+    },
+    "load": {
+      "image": "clyps/load.png",
+      "caption": "Pattern 2's sequence loaded onto the active track: the playing pattern's slot shows A02, and the box marks where it came from.",
+      "remix": "test/clyps",
+      "source": "emulator panel UART",
+      "firmware_sha256": "3a6fe3954d747591da731186cac72165c176ae0f51fa90149dce216189fc05ba"
+    }
   }
 }

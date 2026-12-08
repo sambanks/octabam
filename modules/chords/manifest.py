@@ -71,7 +71,7 @@ MODULE = Module(
         Detour(0x40035F92, H("2039460d16f8"), "ch", "ch_box_head",
                "the trig mode box's header for mode 2: the slots holding a chord, n/16, in MIDI mode"),
         Detour(0x40044B74, H("4878000a4878003d"), "ch", "ch_box_pic",
-               "the trig mode box's picture for mode 2: the chord last played and the sixteen slots, in MIDI mode",
+               "the trig mode box's picture for mode 2: the chord last played (GRID RECORDING: the held step's) and the sixteen slots, in MIDI mode",
                pad_to=8),
         Detour(0x40044006, H("2039460d16f0"), "ch", "ch_kbd_pass",
                "the trig LED pass's trig mode test: the keyboard while CHORDS' page types notes (FUNC held)"),
