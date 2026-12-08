@@ -1050,6 +1050,7 @@ def main():
              "hooks-core": ("PHASER", "DARK REV"),   # LOAD METER's DSP half in PHASER's (as stock-meter-a), CF METER's readout in DARK's (as cfmeter)
              "hooks-free-loop": (),   # FREE LOOP + REC_TRIG_MUTE + REC THRESHOLD: ColdFire, no DSP words
              "hooks-reload": (),   # FREE LOOP + RELOAD_FROM_PROJECT: ColdFire, no DSP words
+             "hooks-clyps": (),   # CLYPS + MORPH (track_key): ColdFire, no DSP words
              "machines": ("SPRING REV",),   # DRUMMER + ANALOG BD on MACHINES: ANALOG BD's voices in SPRING's words
              "hooks-machines-all": (),   # OCTA303 + CX OSC + WAVE CF: ColdFire, no DSP words
              "hooks-machines-cx": (),   # OCTA303 + CX OSC: ColdFire, no DSP words
@@ -1057,9 +1058,11 @@ def main():
              "analog-bassdrum": ("SPRING REV",),
               "blackpyramids-303": ("SPRING REV",),   # its DSP voice in SPRING's words, as ANALOG BD's
              "bp-varispeed": ("SPRING REV",),   # blackpyramids-303 + VARISPEED (ColdFire only) + STORE
+             "clyps-bp": ("SPRING REV",),   # CLYPS beside BLACKPYRAMIDS_303: the voice in SPRING's words
+             "clyps-machines": (),   # CLYPS + OCTA303 + WAVE CF + CX OSC: ColdFire, no DSP words
              "sidechain-compressor": ("SPRING REV",), "kyoti-mute-sidechain": ("SPRING REV",),   # its DSP section in SPRING's words
              # Zac Kyoti's ColdFire modules on the stock effects, no DSP words
-             **{_k: () for _k in ("direct-jump-kyoti", "batch-bugfixes", "reload-from-project",
+             **{_k: () for _k in ("direct-jump-kyoti", "batch-bugfixes", "reload-from-project", "clyps",
                                   "quantize-live-rec-toggle", "erase-empty-trigless-locks",
                                   "mute-modes", "kyoti-mute-jump", "kyoti-fixes", "rec-trig-mute",
                                   "seq", "varispeed", "copy-project",
@@ -1443,6 +1446,106 @@ def main():
     except ValueError as e:
         bad += 1
         print(f"  [FAIL] Remix(hidden=...) refused a key in modules: {e}")
+
+    # ---- FX2 rows (Remix.fx2) and the build number on names -------------
+    # The schema refuses a duplicate, a key outside `modules` and a hidden
+    # key; registry.fx2_order refuses a list that leaves out a row or names
+    # a module with none. The build half -- the list, the cursor rows and
+    # the exact names -- is tools/verify/verify_menu.py.
+    for _why, _kw in (("a duplicate key", dict(fx2=("SPECTRUM", "SPECTRUM"))),
+                      ("a key outside modules", dict(fx2=("ABSENT",))),
+                      ("a hidden key", dict(hidden=("SPECTRUM",), fx2=("SPECTRUM",)))):
+        try:
+            schema.Remix(name="_x", doc="_", modules=("SPECTRUM",),
+                         fallback=schema.NO_FALLBACK, **_kw)
+            bad += 1
+            print(f"  [FAIL] Remix(fx2=...) accepted {_why}")
+        except ValueError:
+            print(f"  [PASS] Remix(fx2=...) refuses {_why}")
+        except Exception as e:
+            bad += 1
+            print(f"  [FAIL] Remix(fx2=...) with {_why}: {type(e).__name__}: {e}")
+    _row, _none = SimpleNamespace(menu=True), SimpleNamespace(menu=None)
+    _fx2_mods = {"A": _row, "CF": _none, "B": _row}
+
+    def _fx2_remix(fx2, hidden=()):
+        return SimpleNamespace(name="fixture", modules=["A", "CF", "B"], hidden=hidden, fx2=fx2)
+    for _r, _want in ((_fx2_remix(()), ["A", "B"]),
+                      (_fx2_remix((), hidden=("B",)), ["A"]),
+                      (_fx2_remix(("B", "A")), ["B", "A"])):
+        try:
+            _got = registry.fx2_order(_r, _fx2_mods)
+        except (Exception, SystemExit) as e:
+            _got = f"{type(e).__name__}: {e}"
+        if _got == _want:
+            print(f"  [PASS] fx2_order(fx2={_r.fx2}, hidden={_r.hidden}) = {_want}")
+        else:
+            bad += 1
+            print(f"  [FAIL] fx2_order(fx2={_r.fx2}, hidden={_r.hidden}) = {_got!r}, wanted {_want}")
+    for _fx2, _named in ((("A",), "B"), (("A", "CF", "B"), "CF")):
+        try:
+            registry.fx2_order(_fx2_remix(_fx2), _fx2_mods)
+            bad += 1
+            print(f"  [FAIL] fx2_order accepted fx2={_fx2}")
+        except SystemExit as e:
+            if _named in str(e):
+                print(f"  [PASS] fx2_order refuses fx2={_fx2}, naming {_named}")
+            else:
+                bad += 1
+                print(f"  [FAIL] fx2_order refused fx2={_fx2} without naming {_named}: {e}")
+        except Exception as e:
+            bad += 1
+            print(f"  [FAIL] fx2_order(fx2={_fx2}): {type(e).__name__}: {e}")
+    _saved_nametag = os.environ.pop("NAMETAG", None)
+    try:
+        for _flag, _env, _want in ((True, None, True), (False, None, False), (False, "1", True)):
+            os.environ.pop("NAMETAG", None)
+            if _env is not None:
+                os.environ["NAMETAG"] = _env
+            try:
+                _got = registry.name_tag(SimpleNamespace(name_tag=_flag))
+            except Exception as e:
+                _got = f"{type(e).__name__}: {e}"
+            if _got is _want:
+                print(f"  [PASS] name_tag(name_tag={_flag}, NAMETAG={_env}) is {_want}")
+            else:
+                bad += 1
+                print(f"  [FAIL] name_tag(name_tag={_flag}, NAMETAG={_env}) = {_got!r}, wanted {_want}")
+    finally:
+        os.environ.pop("NAMETAG", None)
+        if _saved_nametag is not None:
+            os.environ["NAMETAG"] = _saved_nametag
+    # The remixer keeps one order, so a loaded fx2 is folded into it: the
+    # places that hold fx2's keys take them in fx2's sequence.
+    for _order, _fx2, _want in ((["CF1", "A", "B", "CF2", "C"], ("C", "A", "B"),
+                                 ["CF1", "C", "A", "CF2", "B"]),
+                                (["CF1", "A"], (), ["CF1", "A"])):
+        try:
+            _got = state.fold_fx2(list(_order), _fx2)
+        except Exception as e:
+            _got = f"{type(e).__name__}: {e}"
+        if _got == _want:
+            print(f"  [PASS] fold_fx2({_order}, {_fx2}) = {_want}")
+        else:
+            bad += 1
+            print(f"  [FAIL] fold_fx2({_order}, {_fx2}) = {_got!r}, wanted {_want}")
+    # tools/hw/remix_variant.py: a module taken out of a remix leaves its fx2 too,
+    # or the variant is refused ("fx2=[...] are not in the remix").
+    import remix_variant
+    _vbase = schema.Remix(name="vbase", doc="_", modules=("SPECTRUM", "CHARACTER"),
+                          fallback=schema.NO_FALLBACK, fx2=("CHARACTER", "SPECTRUM"))
+    _vns = {"registry": SimpleNamespace(remix=lambda n: _vbase)}
+    try:
+        exec(remix_variant.TEMPLATE.format(doc="_", base="vbase", out=("SPECTRUM",), name="_v")
+             .replace("from remix import registry", ""), _vns)
+        _got = _vns["REMIX"].fx2
+    except Exception as e:
+        _got = f"{type(e).__name__}: {e}"
+    if _got == ("CHARACTER",):
+        print("  [PASS] remix_variant takes a module out of fx2 too")
+    else:
+        bad += 1
+        print(f"  [FAIL] remix_variant without SPECTRUM: fx2 = {_got!r}, wanted ('CHARACTER',)")
     # A detour writes pad_to (or six) bytes; `expect` must cover them all.
     for _kw, _n in (({}, 4), ({"pad_to": 10}, 8)):
         try:
