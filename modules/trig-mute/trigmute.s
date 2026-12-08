@@ -44,7 +44,9 @@
         .set    SET_LED,   0x40013784   | (id, ticks): invert the LED for ticks
         .set    FUNC_DN,   0x4004e954   | stock FUNC press
         .set    FUNC_UP,   0x400568e4   | stock FUNC release
+        .set    FUNC_HELD, 0x46c7c730   | stock FUNC-held flag (set by FUNC_DN)
         .set    TRIG_POP,  0x460d1014   | the trig popup (LEFT / RIGHT with a step held)
+        .set    WINDOW,    0x460d175c   | open popup / SETUP window (0 = none)
         .set    EVAL,      0x400a5164
         .set    GATE_JOIN, 0x4009d354
         .set    LBL_JOIN,  0x4002ce82
@@ -53,7 +55,8 @@
         .set    MUTED,     65           | condition + MUTED = muted
 
         .text
-        .globl  tmu_gate, tmu_lbl, tmu_rd, tmu_wr, tmu_led, tmu_func, TMU_KEYS
+        .globl  tmu_gate, tmu_lbl, tmu_rd, tmu_wr, tmu_led, tmu_func
+        .globl  tmu_enc_lvl, tmu_enc_knob, TMU_KEYS
 
 | ---- 0x4009d34e: the step's condition test ---------------------------------
 | Args on the stack: track, step, condition (bits 6-0), first.
@@ -189,30 +192,55 @@ tmu_sample:
         tstl    %d0
         rts
 
+| ---- encoder turns & pushes while a trig is held: cancel pending mute -------
+| A held-trig + FUNC + knob turn/push removes a parameter lock (page 1 stock or
+| PLOCKS P2 page 2). Clearing tmu_pend here ensures FUNC release does not mute.
+tmu_enc_lvl:
+        clrl    tmu_pend
+        jmp     0x400434d8
+
+tmu_enc_knob:
+        clrl    tmu_pend
+        jmp     0x400508e4
+
+tmu_enc_push:
+        clrl    tmu_pend
+        jmp     0x4005040c
+
 | ---- FUNC in the trig-held layer: 4(sp) = key, 8(sp) = edge -----------------
+| Press arms tmu_pend and runs stock FUNC_DN so FUNC_HELD is set and SETUP /
+| TRIG_POP windows stay open for [TRIG] + [FUNC] + knob turn lock removal.
+| Release toggles mute only if tmu_pend is still set (no knob turned/pushed).
 tmu_func:
         moveq   #1,%d0
         cmpl    %sp@(8),%d0
-        beq.s   1f
-        tstl    %sp@(8)
-        bne.s   0f                      | hold: nothing
-        tstl    tmu_ate                 | release: ours if the press was
-        beq.w   9f
-        clrl    tmu_ate
-0:      rts
-1:        tstl    GRID
+        bne.s   0f
+        tstl    GRID                    | press: arm if audio grid rec + trigs held
         beq.w   8f
         tstl    MIDI_MODE
         bne.w   8f
+        tstw    HELD
+        beq.w   8f
+        movel   %d0,tmu_pend
+        bra.w   8f                      | run stock FUNC_DN (keeps windows open)
+0:      tstl    %sp@(8)
+        beq.s   1f
+        rts                             | hold (edge=2): nothing
+1:      tstl    tmu_pend                | release: ours only if armed & no knob turn
+        beq.w   9f
+        clrl    tmu_pend
+        tstl    GRID
+        beq.w   9f
+        tstl    MIDI_MODE
+        bne.w   9f
         moveq   #0,%d0
         movew   HELD,%d0
         tstl    %d0
-        beq.w   8f
+        beq.w   9f
+        clrl    FUNC_HELD               | clear stock FUNC-held flag cleanly
         lea     %sp@(-28),%sp
         moveml  %d2-%d6/%a2-%a3,%sp@
-        moveq   #1,%d1
-        movel   %d1,tmu_ate             | its release is ours too: stock's
-        movel   %d0,%d6                 | would close the trig popup
+        movel   %d0,%d6                 | held trig bitmask
         bsr     tmu_trac
         moveal  %a0,%a2                 | track record
         moveal  #MIRROR,%a3
@@ -287,8 +315,10 @@ tmu_func:
         movel   %d0,-(%sp)
         jsr     REFRESH
         addql   #4,%sp
-7:      tstl    TRIG_POP                | the trig popup open: no toast (it
-        bne.s   3f                      | would close the popup)
+7:      tstl    TRIG_POP                | the trig popup or SETUP window open:
+        bne.s   3f                      | no toast (it would close the popup)
+        tstl    WINDOW
+        bne.s   3f
         pea     0x30
         movel   tmu_msg,-(%sp)
         jsr     TOAST
@@ -306,7 +336,7 @@ tmu_func:
 TMU_KEYS:
         .irp    k, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d
         .byte   \k, 0
-        .long   0x4005040c, 0x4005040c, 0, 0, 0
+        .long   tmu_enc_push, tmu_enc_push, 0, 0, 0
         .word   0, 0
         .endr
         .irp    k, 0x34, 0x21
@@ -354,4 +384,4 @@ T_NONE: .asciz  "NO TRIG TO MUTE"
 tmu_em:    .long 0                      | the edited trig is muted
 tmu_msg:   .long 0
 tmu_dirty: .long 0
-tmu_ate:   .long 0                      | FUNC's press was a mute: so is its release
+tmu_pend:  .long 0                      | FUNC press armed mute; cleared on any knob turn/push
