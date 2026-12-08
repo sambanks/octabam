@@ -1135,7 +1135,7 @@
   "clyps": {
     "view": {
       "image": "clyps/view.png",
-      "caption": "CLYPS on T1, the bass track. The playing pattern (5) is highlighted, the arrows aim at slot 8, and each slot shows its sequence's name, or a summary where it has none (15 and 16).",
+      "caption": "CLYPS on T1, the bass track. The playing pattern (5) is highlighted and the arrows aim at slot 8. Each slot shows its sequence's name, here mostly bass parts by song section with two borrowed from other parts (4 and 9), or a summary where it has none: 15 and 16 have trigs on 5 steps, and 13 is empty (---).",
       "remix": "test/clyps",
       "source": "emulator panel UART",
       "firmware_sha256": "50ebda2beddd7d6fc8908be3c48141ba637128ca44cfee656df7547df3c5e7b4"
@@ -1149,7 +1149,7 @@
     },
     "temp": {
       "image": "clyps/temp.png",
-      "caption": "TRACK + YES saved T1 while it played BASS VERS. After another load, TRACK + NO put that temp save back: the playing pattern's slot shows BASS VERS again, and the box has gone.",
+      "caption": "On pattern 7, TRACK + YES saved T1 while it played A15's sequence, which has no name. After another load, TRACK + NO held put that temp save back: the header reads T1 LOAD: TEMP TRK, the message T1 TEMP RELOADED, and the playing pattern's slot TEMP TRK.",
       "remix": "test/clyps",
       "source": "emulator panel UART",
       "firmware_sha256": "50ebda2beddd7d6fc8908be3c48141ba637128ca44cfee656df7547df3c5e7b4"

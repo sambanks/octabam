@@ -37,13 +37,13 @@ card, to your own temp saves, or to before your last load.
 
 - **[PTN] + [BANK]** (in either order) opens CLYPS on the bank that's playing. **[NO]** closes it.
 - The screen and the trig keys show the active track's sequence in each of the bank's 16 patterns: its **slots**.
-  A slot shows the sequence's name, or a summary such as `A15 12 TR` (trigs on 12 steps).
+  A slot shows the sequence's name, or a summary such as `A15 05 TR` (trigs on 5 steps) or `---` (empty).
 - **[BANK]** + an arrow key pages through the banks. The **TRACK** keys change track, and **[MIDI]** switches
   between the audio and MIDI tracks.
 - The **arrow keys** aim at a slot, and **[YES]** loads the slot they point at. Each track keeps its own aim.
 - CLYPS does not open while the arranger is on.
 
-![CLYPS on T1, the bass track. The playing pattern (5) is highlighted, the arrows aim at slot 8, and each slot shows its sequence's name, or a summary where it has none (15 and 16).](../../img/clyps/view.png)
+![CLYPS on T1, the bass track. The playing pattern (5) is highlighted and the arrows aim at slot 8. Each slot shows its sequence's name, here mostly bass parts by song section with two borrowed from other parts (4 and 9), or a summary where it has none: 15 and 16 have trigs on 5 steps, and 13 is empty (---).](../../img/clyps/view.png)
 
 ## Track loads
 
@@ -95,13 +95,15 @@ Hold a pattern modifier, then press a trig, or **[YES]** for the pattern you're 
 
 - **TRACK** + **[YES]** saves the track as it is now, sequence and sound. **TRACK** + **[NO]** puts it back, on
   the next step. Until you have saved the track, it shows `SAVE FIRST!` and changes nothing.
+- The header then says what happened, beside a message: `T1 SAVE: TEMP TRK` or `T1 LOAD: TEMP TRK`. A temp
+  save put back keeps its name, if it has one. If not, the slot of the pattern you're on reads `TEMP TRK`.
 - Each track has one temp save. Hold several TRACK keys to save or put back several tracks.
 - Temp saves work inside and outside CLYPS. They take over stock's ARM / DISARM REC TRK shortcut, which still
   works while the Recording Setup menu is open.
 - They live only in memory: loading, reloading or saving the project, a new project, and saving or reloading the
   bank you're on clear them.
 
-![TRACK + YES saved T1 while it played BASS VERS. After another load, TRACK + NO put that temp save back: the playing pattern's slot shows BASS VERS again, and the box has gone.](../../img/clyps/temp.png)
+![On pattern 7, TRACK + YES saved T1 while it played A15's sequence, which has no name. After another load, TRACK + NO held put that temp save back: the header reads T1 LOAD: TEMP TRK, the message T1 TEMP RELOADED, and the playing pattern's slot TEMP TRK.](../../img/clyps/temp.png)
 
 ## Undo and redo
 

@@ -118,18 +118,28 @@ def capture_core(p,r):
 
 def clyps_names(fixture):
     """Bank A's sequence names, as CLYPS saves them with the project: clyps01.work, "CLYP", version 1, 256 names
-    of 10 bytes (9 characters and a NUL) at pattern * 16 + track (MIDI tracks 8-15). T1-T8 are named by part and
-    song section in patterns 1-14; 15 and 16 keep their summaries."""
+    of 10 bytes (9 characters and a NUL) at pattern * 16 + track (MIDI tracks 8-15). Each track's slots read like
+    a clip list: its part with a song section, two slots borrowed from another part (4 and 9). Slots 13, 15 and 16
+    stay unnamed and show their summaries; T1's pattern 13 is emptied so its slot shows ---."""
     parts=('BASS','KEYS','HH','GUIT','KICK','SNAR','PERC','PADS')
-    sections=('INTR','VERS','PRE','CHOR','VRS2','PRE2','CHR2','BRIG','BRK','BILD','DROP','CHR3','OUTR','END')
+    sections={0:'INTR',1:'VERS',2:'PRE',3:'CHOR',4:'VRS2',5:'PRE2',6:'CHR2',7:'BRIG',8:'BRK',9:'BILD',10:'DROP',
+              11:'CHR3',13:'OUTR'}
+    borrowed={3:1,8:3}          # pattern: how many tracks along the borrowed part is
     names=bytearray(256*10)
-    for pat,sec in enumerate(sections):
-        for trk,part in enumerate(parts):
+    for pat,sec in sections.items():
+        for trk in range(8):
+            part=parts[(trk+borrowed.get(pat,0))%8]
             at=(pat*16+trk)*10
             names[at:at+9]=f'{part} {sec}'.encode().ljust(9,b'\0')
     data=b'CLYP'+(1).to_bytes(2,'big')+(256).to_bytes(2,'big')+bytes(names)
     for ext in ('work','strd'):
         (fixture/f'clyps01.{ext}').write_bytes(data)
+
+    def empty(data):
+        at=otp.trac_off(12,0)
+        data[at:at+otp.NMASKS*8]=bytes(otp.NMASKS*8)          # trigs, trigless trigs, recorder trigs
+        data[at+0x59:at+0x59+64*32]=b'\xff'*(64*32)           # locks: 64 steps x 32, 0xff = none
+    otp._bank_write(fixture,1,empty,guard=False)
 
 
 def capture_clyps(p,r):
@@ -140,13 +150,20 @@ def capture_clyps(p,r):
     p.chord('pattern','bank')   # [PTN] + [BANK]: CLYPS opens on the active track, its arrows on the playing pattern
     p.run(300)
     press(p,'down',3)           # aim three slots below, at a slot with no box
-    shot(p,'clyps','view',"CLYPS on T1, the bass track. The playing pattern (5) is highlighted, the arrows aim at slot 8, and each slot shows its sequence's name, or a summary where it has none (15 and 16).",r)
+    shot(p,'clyps','view',"CLYPS on T1, the bass track. The playing pattern (5) is highlighted and the arrows aim at slot 8. Each slot shows its sequence's name, here mostly bass parts by song section with two borrowed from other parts (4 and 9), or a summary where it has none: 15 and 16 have trigs on 5 steps, and 13 is empty (---).",r)
     press(p,'trig2');p.run(300)  # stopped, a load lands at once
     shot(p,'clyps','load',"Slot 2 loaded onto T1 with its trig: the playing pattern's slot now plays BASS VERS (x: changed from its original), the box marks where it came from, and the arrows stay on slot 8.",r)
-    p.key('t1',True);p.run(60);press(p,'yes');p.key('t1',False);p.run(2500)   # TRACK + [YES]: temp save
+    # Temp saves on pattern 7: the reload's toast covers rows 2-5, and row 7 stays in sight beside it.
+    p.key('pattern',True);p.run(60);press(p,'trig7');p.key('pattern',False);p.run(300)   # [PTN] + trig: to pattern 7
+    press(p,'trig15');p.run(300)                                               # A15, a sequence with no name
+    p.key('t1',True);p.run(60);press(p,'yes');p.key('t1',False);p.run(500)    # TRACK + [YES]: temp save
     press(p,'trig12');p.run(300)                                               # another load ...
-    p.key('t1',True);p.run(60);press(p,'no');p.key('t1',False);p.run(2500)    # ... TRACK + [NO]: the temp save back
-    shot(p,'clyps','temp',"TRACK + YES saved T1 while it played BASS VERS. After another load, TRACK + NO put that temp save back: the playing pattern's slot shows BASS VERS again, and the box has gone.",r)
+    p.key('t1',True);p.run(60);press(p,'no');p.run(200)                       # ... TRACK + [NO]: the temp save back
+    shot(p,'clyps','temp',"On pattern 7, TRACK + YES saved T1 while it played A15's sequence, which has no name. After another load, TRACK + NO held put that temp save back: the header reads T1 LOAD: TEMP TRK, the message T1 TEMP RELOADED, and the playing pattern's slot TEMP TRK.",r)
+    p.key('t1',False);p.run(500)
+    p.key('func',True);p.run(60);p.key('pattern',True);p.run(60);press(p,'yes')   # [FUNC] + [PTN] + [YES]: pattern 7
+    p.key('pattern',False);p.run(60);p.key('func',False);p.run(2500)              # ... back as originally loaded
+    p.key('pattern',True);p.run(60);press(p,'trig5');p.key('pattern',False);p.run(300)   # back to pattern 5
     p.key('func',True);p.run(60);p.key('pattern',True);p.run(200)
     shot(p,'clyps','pattern',"FUNC + PTN held: the header reads PTN LOAD: ORIGINAL. A trig puts that pattern back as originally loaded and changes to it, and YES puts the pattern you're on back in place.",r)
     p.key('pattern',False);p.run(60);p.key('func',False);p.run(300)
