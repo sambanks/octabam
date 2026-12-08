@@ -163,49 +163,49 @@
   "spectrum": {
     "main": {
       "image": "spectrum/main.png",
-      "caption": "Spectrum: main parameter page.",
-      "remix": "octabam-inserts",
+      "caption": "SPECTRUM: main parameter page.",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "ef2f2ccb670c7f2f09f48d2e07e46a394d791f1458f3eaa5e6d8807d51903482"
+      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     },
     "setup": {
       "image": "spectrum/setup.png",
-      "caption": "Spectrum: effect selection and setup parameters.",
-      "remix": "octabam-inserts",
+      "caption": "SPECTRUM: effect selection and setup parameters.",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "ef2f2ccb670c7f2f09f48d2e07e46a394d791f1458f3eaa5e6d8807d51903482"
+      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     }
   },
   "character": {
     "main": {
       "image": "character/main.png",
-      "caption": "Character: main parameter page.",
-      "remix": "octabam-inserts",
+      "caption": "CHARACTER: main parameter page.",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "ef2f2ccb670c7f2f09f48d2e07e46a394d791f1458f3eaa5e6d8807d51903482"
+      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     },
     "setup": {
       "image": "character/setup.png",
-      "caption": "Character: effect selection and setup parameters.",
-      "remix": "octabam-inserts",
+      "caption": "CHARACTER: effect selection and setup parameters.",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "ef2f2ccb670c7f2f09f48d2e07e46a394d791f1458f3eaa5e6d8807d51903482"
+      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     }
   },
   "modulation": {
     "main": {
       "image": "modulation/main.png",
-      "caption": "Modulation: main parameter page.",
-      "remix": "octabam-inserts",
+      "caption": "MODULATION: main parameter page.",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "ef2f2ccb670c7f2f09f48d2e07e46a394d791f1458f3eaa5e6d8807d51903482"
+      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     },
     "setup": {
       "image": "modulation/setup.png",
-      "caption": "Modulation: effect selection and setup parameters.",
-      "remix": "octabam-inserts",
+      "caption": "MODULATION: effect selection and setup parameters.",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "ef2f2ccb670c7f2f09f48d2e07e46a394d791f1458f3eaa5e6d8807d51903482"
+      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     }
   },
   "transient": {
@@ -262,14 +262,14 @@
       "caption": "VERBERATION: main parameter page.",
       "remix": "verberation",
       "source": "emulator panel UART",
-      "firmware_sha256": "be3b762f13e5f5cf9bc30e8be5f08964259134036f94672851cc7b82fa4dac63"
+      "firmware_sha256": "da08324f4a01702bedc085994dab20e8a334e45bc2908ae732b0037acae2e65a"
     },
     "setup": {
       "image": "verberation/setup.png",
       "caption": "VERBERATION: effect selection and setup parameters.",
       "remix": "verberation",
       "source": "emulator panel UART",
-      "firmware_sha256": "be3b762f13e5f5cf9bc30e8be5f08964259134036f94672851cc7b82fa4dac63"
+      "firmware_sha256": "da08324f4a01702bedc085994dab20e8a334e45bc2908ae732b0037acae2e65a"
     }
   },
   "delay": {
@@ -282,10 +282,10 @@
     },
     "setup": {
       "image": "delay/setup.png",
-      "caption": "Delay: effect selection and setup parameters.",
-      "remix": "octabam-inserts",
+      "caption": "DELAY: effect selection and setup parameters.",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "ef2f2ccb670c7f2f09f48d2e07e46a394d791f1458f3eaa5e6d8807d51903482"
+      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     }
   },
   "busdelay": {
@@ -308,7 +308,7 @@
       "caption": "DELAY SERVER on track 1: the FX2 page (DEL and REV).",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
+      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
     }
   },
   "send": {
@@ -317,14 +317,14 @@
       "caption": "SEND: main parameter page.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
+      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
     },
     "setup": {
       "image": "send/setup.png",
       "caption": "SEND: effect selection and setup parameters.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
+      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
     }
   },
   "busverb": {
@@ -347,7 +347,7 @@
       "caption": "REVERB SERVER on track 5: the FX2 page (DEL and REV).",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
+      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
     }
   },
   "fx2-lock": {
@@ -356,7 +356,7 @@
       "caption": "Locked FX2 selection on the delay host.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
+      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
     }
   },
   "tempo-bus": {
@@ -390,7 +390,7 @@
       "caption": "BRAIN performance: sample and recorder memory.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
+      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
     }
   },
   "usb": {
