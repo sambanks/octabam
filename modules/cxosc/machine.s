@@ -66,9 +66,10 @@
         .global fm_page_store, fm_track_undo, fm_track_paste, fm_part_undo, fm_part_paste, fm_preview | 2.15: the paste guards
         .include "remix.inc"             | 2.11: HAVE_SYDRUM and the shared equates (engine_abi.inc; manifest.py)
 
+        .global fm_type                  | HOOKS machine_ui asks it, even alone
         .if     HK_MACHINE_ROWS          | beside other machines (modules/hooks, machine_rows): our
         .set    FM_ROW, MC_ROW           | place in the list, after theirs; their hooks are the head's,
-        .global fm_main_commit_hk, fm_publish, fm_name, fm_type | which chain into ours for any row not theirs
+        .global fm_main_commit_hk, fm_publish, fm_name | which chain into ours for any row not theirs
         .else
         .set    FM_ROW, 5                | the sixth row, the first after the stock five: CX OSC
         .endif

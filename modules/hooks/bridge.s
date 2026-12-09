@@ -411,3 +411,77 @@ hk_pg_part_undo:
         hk_admit_table
         .long   0
         .endif
+
+        .if     hk_machine_ui
+| the machine tracks' own screens (modules/hooks machine_ui). A machine track
+| is stored as FLEX, so stock drew its tab letter F and a [TRACK] double-tap
+| opened the FLEX slot list. d0, d1, a0, a1 are scratch at both sites.
+        .set    MU_BANK, 0x46c82456      | the bank blob's pointer
+        .set    MU_PART, 0x80000003      | the playing Part (a byte)
+        .set    MU_PART_OFF, 0x8ed80     | a Part' in the blob: + part * 6322
+        .set    MU_SIG, 0x3c             | Part' + 30 * track: the signature's place
+        .set    MU_F_MASK, 0x400c51ae    | stock F's mask: three columns, every row
+        .global hk_mu_glyph, hk_mu_glyph_own, hk_mu_level
+
+| 0x4004012c, the side column's letter for track d4, a4 its stored type:
+| displaced `pea 1(a2); move.l d3,-(sp); pea 0x400bf10a; move.l
+| -24(fp,a4*4),-(sp)`; a FLEX track signed by a machine pushes its glyph.
+hk_mu_glyph:
+        pea     1(%a2)                   | displaced
+        move.l  %d3,-(%sp)               | displaced
+        pea     (0x400bf10a).l           | displaced
+        moveq   #1,%d0
+        cmp.l   %a4,%d0
+        bne.s   2f                       | not FLEX: stock's letter
+        movea.l (MU_BANK).l,%a0
+        mvz.b   (MU_PART).l,%d0
+        muls.w  #6322,%d0
+        adda.l  %d0,%a0
+        adda.l  #MU_PART_OFF+MU_SIG,%a0
+        move.l  %d4,%d0
+        muls.w  #30,%d0
+        adda.l  %d0,%a0                  | the track's signature
+        moveq   #0,%d1
+        move.b  (%a0)+,%d1
+        lsl.l   #8,%d1
+        move.b  (%a0)+,%d1
+        lsl.l   #8,%d1
+        move.b  (%a0),%d1
+        lsl.l   #8,%d1                   | the signature's three bytes, then 0
+        lea     .hk_mu_tab(%pc),%a0
+1:      move.l  (%a0)+,%d0
+        beq.s   2f                       | no machine's: stock's letter
+        cmp.l   %d1,%d0
+        beq.s   3f
+        lea     36(%a0),%a0              | the next entry
+        bra.s   1b
+2:      move.l  (-24,%fp,%a4.l*4),-(%sp) | displaced: stock's glyph
+        jmp     (0x4004013c).l
+3:
+hk_mu_glyph_own:                         | (a label for the gates: a machine's own letter drawn)
+        move.l  %a0,-(%sp)               | the machine's glyph
+        jmp     (0x4004013c).l
+
+| 0x400788c4, the machine window's focus, a0 the UI track's type byte:
+| displaced `mvs.b (a0),d0; moveq #1,d2; cmp.l d0,d2`, with d0 the track's
+| row (5+) when a machine signed it, so its double-tap opens the machine list.
+hk_mu_level:
+        mvs.b   (%a0),%d0
+        hk_mc_type
+        moveq   #1,%d2
+        cmp.l   %d0,%d2
+        jmp     (0x400788ca).l
+
+| An entry: the signature (three bytes, then 0), then a stock glyph record
+| {3 columns, 4 rows, 1, the ink, stock F's mask, 3} and its three ink columns.
+        .macro  HKGLYPH sig, c0, c1, c2
+        .long   \sig
+        .long   3, 4, 1, .Lmu_ink\@, MU_F_MASK, 3
+.Lmu_ink\@:
+        .long   \c0, \c1, \c2
+        .endm
+        .balign 4
+.hk_mu_tab:
+        hk_mu_glyphs
+        .long   0
+        .endif

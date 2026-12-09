@@ -54,7 +54,7 @@ def run(name, card, image, script, steps=(), extra=()):
     d = OUT / name
     d.mkdir(parents=True, exist_ok=True)
     spans = (f"{PART:#x},6322={d}/part.bin;{SHADOW:#x},6322={d}/shadow.bin;0x46c82456,4={d}/bank.bin;"
-             f"{LANE:#x},600={d}/lane.bin;{PB_TABLE5:#x},4={d}/page.bin")
+             f"{LANE:#x},600={d}/lane.bin;{PB_TABLE5:#x},4={d}/page.bin;0x460e738e,16={d}/nav.bin")
     cmd = [os.environ.get("WCF_EMU", str(ROOT / "out/emu/ot_emu")), "--image", str(image), "--card", str(card),
            "--set", "OCTABAM", "--project", "RIG", "--load-ms", "20000", "--dsp", "--mem-dump", spans,
            "--lcd", str(d / "lcd.bin"), *extra]
@@ -144,6 +144,30 @@ def main():
     assert ret, ("srcpage: the page resolver was never reached", log[-800:])
     assert rec in ret, ("srcpage: the resolver never returned WAVE's record", hex(rec), sorted({hex(x) for x in ret})[:6])
     print(f"PASS srcpage: pressing SRC on the WAVE track, the page resolver returns WAVE's record ({ret.count(rec)} of {len(ret)} calls)")
+
+    # 1c. HOOKS machine_ui: the side column draws WAVE's own letter for T1, and a [TRACK] double-tap
+    #     opens the machine list on WAVE's row (stock's focus opened the FLEX slot list: type 1)
+    if "hk_mu_glyph_own" in sym:
+        tap = [(0.6, "key 0x10 down"), (0.06, "key 0x10 up"), (0.15, "key 0x10 down"), (0.06, "key 0x10 up")]
+        rd, log, d = run("doubletap", card, image, SELECT + key(0x32) + tap + [(0.8, "poke 0x100b14cf=0")],
+                         extra=("--watch-pc", f"{sym['hk_mu_glyph_own']:#x}"))
+        assert "ended on quit" in log, "doubletap: the script did not finish"
+        hits = [l for l in log.splitlines() if l.startswith("watch-pc") and "hit(s)" in l]
+        n = int(hits[0].split(":")[1].split()[0]) if hits else 0
+        assert n > 0, "doubletap: the side column never drew a machine's own letter"
+        navb = rd("nav.bin")              # the machine window's cursor (0x460e738e): row, ..., column
+        assert int.from_bytes(navb[:4], "big") == o3_row and int.from_bytes(navb[12:16], "big") == 0, \
+            ("doubletap: the machine list did not open on WAVE's row", navb.hex())
+        print(f"PASS doubletap: WAVE's letter drawn ({n}x); [TRACK] twice opens the machine list on row {o3_row}")
+        # the control: T1's signature cleared before the taps, a FLEX track; stock's focus, not WAVE's row
+        clear = ";".join(f"{b + 0x3C + i:#x}=0" for b in (PART, SHADOW) for i in range(3))
+        rd, log, d = run("doubletap-control", card, image, SELECT + key(0x32) + [(0.5, f"poke {clear}")] + tap
+                         + [(0.8, "poke 0x100b14cf=0")])
+        assert "ended on quit" in log, "doubletap-control: the script did not finish"
+        navb = rd("nav.bin")
+        assert not (int.from_bytes(navb[:4], "big") == o3_row and int.from_bytes(navb[12:16], "big") == 0), \
+            ("doubletap-control: a FLEX track's double-tap reached WAVE's row: the check above proves nothing", navb.hex())
+        print(f"PASS doubletap-control: a FLEX track's double-tap keeps stock's focus ({navb.hex()})")
 
     # 2. select, then another machine
     rd, log, _ = run("unsign", card, image, SELECT + key(0x32) + FUNC_SRC +
