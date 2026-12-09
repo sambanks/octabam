@@ -42,6 +42,7 @@ nav:
           - Modulation: reference/manual/effects/modulation.md
           - Resonator: reference/manual/effects/resonator.md
           - Shatter: reference/manual/effects/shatter.md
+          - Side-chain Mute Key: reference/manual/effects/sc-mute-key.md
           - Sidechain Compressor: reference/manual/effects/sidechain-compressor.md
           - Spectrum: reference/manual/effects/spectrum.md
           - Transient: reference/manual/effects/transient.md

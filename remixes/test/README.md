@@ -100,6 +100,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`rig`](rig/README.md) | octabam-bus's delay and reverb bus and FX1 stations, without USB, Octakit or the scene modules: the fixture of the CC MAP, Character and one-aux gates. |
 | [`rnd-name`](rnd-name/README.md) | smoke: RND NAME alone |
 | [`rs64`](rs64/README.md) | remix-switch with id_space=64 and BBD on FX2 id 0x25 in the shared window: the gate for REMIX SWITCH's DSP upload in a grown image. |
+| [`sc-mute-key`](sc-mute-key/README.md) | SIDECHAIN_COMPRESSOR with SC MUTE KEY: BRAIN > SETTINGS > MUTE STOPS makes a muted KEY track stop keying. |
 | [`scales`](scales/README.md) | SCALES alone, on the 14 stock effects: ARP SETUP's KEY, the chooser, the snapped notes and the CHROMATIC keys. |
 | [`scales-quantizer`](scales-quantizer/README.md) | SCALES beside SCALE QUANTIZER: the audio tracks' CHROMATIC keys light SCALE on ROOT. |
 | [`scenes-midisc`](scenes-midisc/README.md) | MIDI SCENES + KITS + page-2 scene locks (SCENES P2) + page-2 parameter locks (PLOCKS P2), stock effects. |

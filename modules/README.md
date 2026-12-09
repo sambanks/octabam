@@ -34,6 +34,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**MODULATION**](modulation/README.md) | [Sam Banks](https://github.com/sambanks) | Modulation pedal: Juno chorus, Dimension, flanger, phaser and comb. |
 | [**PEXT PROBE**](pextprobe/README.md) | [Sam Banks](https://github.com/sambanks) | Measurement instrument: tests P memory above P:0x2000 and code in the shared window, and reports it in the track's audio. |
 | [**RESONATOR**](resonator/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | Four pitched resonant band-pass filters in the style of the Torso S-4's RING, with decay and a limiter. FX1 only. |
+| [**SC MUTE KEY**](sc-mute-key/README.md) | [Sam Banks](https://github.com/sambanks) | With its BRAIN setting on, a muted (or soloed-out) KEY track stops keying SIDECHAIN_COMPRESSOR. |
 | [**SHATTER**](shatter/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | Crush insert: fold, clip, crush, chaotic FDBK, stereo peak limiter after MIX. |
 | [**SIDECHAIN_COMPRESSOR**](sidechain-compressor/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | Stock COMPRESSOR with a side-chain KEY from any of T1-T8, key gain, a base-width key filter (KBAS high-pass in Hz, KWID low-pass in octaves above it) and a key listen switch on page 2. |
 | [**SPECTRUM**](spectrum/README.md) | [Sam Banks](https://github.com/sambanks) | Filter: Moog ladder, SEM state-variable, isolator (Airwindows Capacitor2) and formant bank, with an envelope and an LFO on the cutoff, and stereo width. |

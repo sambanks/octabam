@@ -58,8 +58,9 @@ side-chain. This module is not included in Octabam Bus.
 - A COMPRESSOR saved on stock firmware loads with MON `OFF`, KEY `OFF`, KGN
   centred, and both key filters `OFF`. One saved with an earlier version of
   this module loads with MON `OFF`.
-- With [mute modes](mute-modes.md), a muted key track continues feeding the
-  side-chain detector, matching stock mute behavior.
+- A muted key track continues feeding the side-chain detector, matching stock
+  mute behavior. With [SC MUTE KEY](sc-mute-key.md)'s setting on, muting the key
+  track stops it ducking.
 
 ## Parameters
 

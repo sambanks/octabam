@@ -123,7 +123,7 @@ records are left out of payload A's upload and written to `out/dsp/demand_record
 ## SIDECHAIN_COMPRESSOR: a hooked, soft demand effect; port and `dsp_host` only)
 
 Source: Zac-Kyoti/octatrack-kyoti-fw#4 (opt-in `FORM = SHARED`: one core-independent copy). octabam carries it in COMPRESSOR's row as a
-demand effect with one home at `P:0x3f820` (1,711 words: 620 code, 65 table, 1,026 key window and counters as zeros), PLACE = DRAM.
+demand effect with one home at `P:0x3f820` (1,727 words: 620 code, 81 table, 1,026 key window and counters as zeros), PLACE = DRAM.
 
 It has no dispatch entry of its own: `MenuEntry.stock_dsp` makes the row COMPRESSOR's, COMPRESSOR's stock init and proc stay, and four
 `DspHook`s reach SC's code. So the block is loaded like any demand effect, and something resident has to sit in front of each hook.
@@ -315,7 +315,7 @@ Each says what it removes and what it costs.
   reload, paste, program change.
 - **No idle pass when nothing changed.** The pass costs about 1,000 instructions every ping-0 frame with five effects
   (estimated), about 1 % of a frame. It can be skipped while the 16 live ids equal the last pass's and no counter runs.
-- **Smaller blocks.** A block's send and copy cost grows with its words. SIDECHAIN_COMPRESSOR's block is 1,711 words, and
+- **Smaller blocks.** A block's send and copy cost grows with its words. SIDECHAIN_COMPRESSOR's block is 1,727 words, and
   1,026 of them are its key window and counters as zero words. A fill in the message instead of those words would cut its
   send by 60 %, and the copier would write the zeros in a one-instruction loop instead of decoding them (estimated). Each
   effect's code, tables and zero data are not yet measured.
@@ -350,7 +350,7 @@ Each says what it removes and what it costs.
   Either the copier zeroes the `$400` words (one more frame of core B work, at a copy-frame peak already measured at 99.8 %) or the code keeps a per-core
   "warm" count reset when it first runs after a load. 
 - SIDECHAIN_COMPRESSOR: load cost. The bodies run from the window, about +47 cycles a sample a core on an MKI (Zac, `KYOTI_BP303_SCOPE.md` 3a), plus
-  the stubs on every track every block. Not measured on octabam. The copy-frame cost of a 1,711-word block is not measured.
+  the stubs on every track every block. Not measured on octabam. The copy-frame cost of a 1,727-word block is not measured.
 - Demand pressure: five demand effects over four blocks; SC and MODULATION want the same two. Which loses in a full project is the pump's
   first-home rule; not measured.
 - Cross-core timing of the SC key window is a hardware question (the emulator runs one core).

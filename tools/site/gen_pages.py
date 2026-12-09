@@ -100,6 +100,7 @@ def _label(m) -> str:
         "cxosc": "CX OSC",
         "sc-keybus-bridge": "Side-chain and Keybus bridge",
         "sc-loadmeter-bridge": "Side-chain and Load Meter bridge",
+        "sc-mute-key": "Side-chain mute key",
         "scope": "SCOPE",
         "tuner": "TUNER",
         "stems": "Stem recording",
