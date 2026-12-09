@@ -62,6 +62,7 @@
         .global ml_rows, fm_row
         .global ml_reset, ml_kindof, ml_became | 2.12: the machine change's init (poly.s: the marker route)
         .global ml_guard, ml_limits      | 2.15: the selection guard and its limits (machine_limits.inc)
+        .global fm_admit                 | HOOKS' paste guard (modules/hooks)
         .global fm_page_store, fm_track_undo, fm_track_paste, fm_part_undo, fm_part_paste, fm_preview | 2.15: the paste guards
         .include "remix.inc"             | 2.11: HAVE_SYDRUM and the shared equates (engine_abi.inc; manifest.py)
 
@@ -663,7 +664,7 @@ fm_sc_refuse:
 | choice is allowed, else the message that refuses it; tst.l done. A stock row, or the row
 | of the machine the track has already, is allowed; a row's machine is refused when the
 | Part's other seven audio tracks hold (by their signatures, ml_sigkind):
-|   CX OSC: ML_FM_MAX CX OSC tracks already ("CX OSC: N MAX"), or more than
+|   CX OSC: ML_FM_MAX CX OSC tracks already ("MACHINE LIMIT"), or more than
 |             ML_SY_WITH_FM SY DRUM tracks ("FM+SY DRUM: LIMIT");
 |   SY DRUM:  ML_SY_MAX SY DRUM tracks already ("SY DRUM: 2 MAX"), or an CX OSC
 |             track and ML_SY_WITH_FM SY DRUM tracks ("FM+SY DRUM: LIMIT").
@@ -695,6 +696,7 @@ ml_guard_p:
         bsr     ml_sigkind
         cmp.l   %d5,%d0
         beq     ml_gd_ok                 | the track's own machine again: always
+ml_gd_count:
         moveq   #0,%d3                   | CX OSC tracks among the other seven
         moveq   #0,%d4                   | SY DRUM tracks among them
         moveq   #0,%d1
@@ -749,6 +751,46 @@ ml_gd_msg:
 ml_gd_out:
         movem.l (%sp),%d1-%d5/%a0-%a1
         lea     28(%sp),%sp
+        tst.l   %d0
+        rts
+| ml_guard_x: ml_guard_p without "the track's own machine again": the other seven tracks
+| alone decide (a Part paste checks each signed track of the Part pasted).
+ml_guard_x:
+        lea     -28(%sp),%sp
+        movem.l %d1-%d5/%a0-%a1,(%sp)
+        movea.l %a0,%a1                  | a1 = the Part
+        move.l  %d1,%d0
+        subq.l  #FM_ROW,%d0
+        cmpi.l  #ML_COUNT,%d0
+        bcc     ml_gd_ok                 | (unsigned) a stock row: always
+        lea     ml_rows(%pc),%a0
+        movea.l (%a0,%d0.l*4),%a0
+        mvz.b   RD_KIND(%a0),%d5         | the machine placed
+        movea.l %a1,%a0                  | a0 = the Part
+        bra     ml_gd_count
+| fm_admit: a0 = Part' (a Part + PART_OFF), d0 = a track, a1 = a signature's place (3 bytes)
+| -> d0 = 0 when it is not a row's signature, or when the Part's other seven tracks leave
+| room for that row's machine (ml_guard_x); else the message that refuses it; tst.l done.
+| Preserves every other register. HOOKS' paste guard asks this of every machine before a
+| paste or an undo puts a signed FLEX track into a Part, in place of the guards below.
+fm_admit:
+        lea     -12(%sp),%sp
+        movem.l %d1-%d2/%a0,(%sp)
+        move.l  %d0,%d2                  | the track
+        movea.l %a1,%a0
+        bsr     ml_sigrow
+        bmi     fm_ad_none               | no row's signature
+        move.l  %d0,%d1
+        addq.l  #FM_ROW,%d1              | its row
+        movea.l 8(%sp),%a0
+        suba.l  #PART_OFF,%a0            | the Part
+        bsr     ml_guard_x
+        bra     fm_ad_out
+fm_ad_none:
+        moveq   #0,%d0
+fm_ad_out:
+        movem.l (%sp),%d1-%d2/%a0
+        lea     12(%sp),%sp
         tst.l   %d0
         rts
 | ml_sigkind: a0 = a Part, d0 = a track -> d0 = the machine its signature names: the row's
@@ -1526,10 +1568,8 @@ fm_stock_validate:
 | drawn at all (the stock routine draws nothing for a line wider than its box).
 ml_limits:
         .byte   ML_FM_MAX, ML_SY_MAX, ML_SY_WITH_FM, 0
-ml_msg_fm:
-        .ascii  "CX OSC: "
-        .byte   '0' + ML_FM_MAX
-        .asciz  " MAX"
+ml_msg_fm:                               | every machine's limit says this (modules/hooks)
+        .asciz  "MACHINE LIMIT"
 ml_msg_sy:
         .ascii  "SY DRUM: "
         .byte   '0' + ML_SY_MAX

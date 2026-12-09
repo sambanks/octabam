@@ -24,8 +24,9 @@ Markers as in `CHIP.md`: ✅ measured, 🟡 inferred.
 
 ## Limit: two machines in a Part
 
-A Part holds at most **two** OCTA-303 tracks. Choosing OCTA-303 for a third shows `MAX 2 OCTA-303` and the
-track becomes plain FLEX. A Part loaded with more has its first two signed tracks (by track number) kept and
+A Part holds at most **two** OCTA-303 tracks. Choosing OCTA-303 for a third shows `MACHINE LIMIT` and the
+track becomes plain FLEX. A paste or an undo that would bring a third (a whole track, a Part, a FLEX SRC page
+onto a signed track) is refused with the same message by HOOKS' paste guard, which asks `o3_admit`. A Part loaded with more has its first two signed tracks (by track number) kept and
 the rest unsigned by the Part validator, so they are FLEX in the Part and on the screen (a file saved
 afterwards no longer has those signatures); the render path counts the same way. Measured on one MKII (2 Nov 2026, meter only, fresh start): nothing playing
 25.3 % of the ColdFire frame interrupt, 2 machines playing 65.5 %, 4 machines 83.2 %; the model fitted to those

@@ -138,8 +138,10 @@ The machine modules limit how many of their tracks a Part can hold, and CLYPS ke
 
 - **BLACKPYRAMIDS_303**: one BLKPYRAMD on T1-4 and one on T5-8. Over the limit, the screen says ONE 303 PER CORE!.
 - **OCTA303** and **WAVE CF**: two machines in a Part. Beside each other or CX OSC, every kind counts
-  together. Over the limit, the screen says MAX 2 MACHINES (MAX 2 OCTA-303 when OCTA303 is the only machine).
-- **CX OSC**: six CX OSC tracks in a Part. Over the limit, the screen says CX OSC: 6 MAX.
+  together. Over the limit, CLYPS says MAX 2 MACHINES (MAX 2 OCTA-303 when OCTA303 is the only machine).
+- **CX OSC**: six CX OSC tracks in a Part. Over the limit, CLYPS says CX OSC: 6 MAX.
+
+Choosing or pasting a machine past these limits outside CLYPS says MACHINE LIMIT.
 
 Each limit applies to anything that brings a sound with it: a load with its sound, a temp save put
 back and a reload from the card. A load that would break a limit is refused whole: nothing loads, not
