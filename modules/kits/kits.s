@@ -77,6 +77,7 @@
         .set    P_RELOAD,   0x4004aab4      | (part): saved -> working, applied
         .set    P_SET,      0x4004a8a4      | (part): current pattern's Part, applied
         .set    PART_INIT,  0x40005638      | (part): the default Part (Part Clear's, 0x4004a9fe)
+        .set    P_VALID,    0x40002318      | (part): stock's Part validator, every page byte into its count
         .set    PUSHED,     0x4003171c      | (key) -> nonzero while held
         .set    KLVLPUSH,   0x3e            | LEVEL's push switch
         .set    KFUNC,      0x2d
@@ -1896,6 +1897,7 @@ load_into:
         movel   %d5,%d0
         bsr.w   kit_at
         moveal  %a0,%a3                 | a3 = the record
+        bsr.w   rec_clamp               | the Kit as a project load would leave it, in the library too
         movel   %d6,%d0
         bsr.w   bank_at
         moveal  %a0,%a2                 | a2 = the bank
@@ -2239,6 +2241,7 @@ ed_restore:
         moveq   #1,%d0
         movel   %d0,EDDIRTY
         moveal  %a0,%a3                 | a3 = the entry's record
+        bsr.w   rec_clamp
         movel   %d4,%d0
         bsr.w   bank_at
         moveal  %a0,%a2                 | a2 = the bank
@@ -3343,7 +3346,8 @@ pl_d:   tstl    %d0
         beq.s   5f
         moveq   #1,%d0
         movel   %d0,KDIRTY
-5:      clrl    ACLIP_SET
+5:      bsr.w   lib_clamp
+        clrl    ACLIP_SET
         clrl    AUNDO_SET
         moveq   #-1,%d0
         movel   %d0,LASTPASTE
@@ -3371,6 +3375,40 @@ pl_d:   tstl    %d0
         moveq   #1,%d2
         bra.w   kits_stage
 6:      rts
+
+| lib_clamp: every Kit through stock's Part validator, as the project load
+| puts every bank's Parts. A Kit saved under other descriptors (an older
+| image, another remix) can hold a page byte outside its count; the load
+| clamps the bank's copy of it and not the library's, so the slot it is
+| resident in no longer equals it (slot_equal: not free), and staging it
+| at a pattern change would take the byte to the engine unclamped.
+lib_clamp:
+        movel   %d2,%sp@-
+        moveq   #0,%d2
+1:      movel   %d2,%d0
+        bsr.w   is_valid
+        tstl    %d0
+        beq.s   2f
+        movel   %d2,%d0
+        bsr.w   kit_at
+        bsr.s   rec_clamp
+2:      addql   #1,%d2
+        cmpil   #NUSE,%d2
+        bcs.s   1b
+        movel   %sp@+,%d2
+        rts
+
+| rec_clamp: a0 = a Kit record (library or edit pool): its Part through
+| stock's Part validator, in place. Keeps every register but the CCR.
+rec_clamp:
+        lea     %sp@(-16),%sp
+        movem.l %d0-%d1/%a0-%a1,%sp@
+        pea     %a0@(R_PAY)
+        jsr     P_VALID
+        addql   #4,%sp
+        movem.l %sp@,%d0-%d1/%a0-%a1
+        lea     %sp@(16),%sp
+        rts
 
 | forget_bank: d0 = bank: its slots' Kits unknown.
 forget_bank:

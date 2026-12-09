@@ -169,6 +169,13 @@ which is not what an MD or MnM Kit holds.
   with no scene lock: until 12 Oct 2026 a NEW PROJECT's patterns all
   shared slot 1, and a playing switch to another Kit found no free slot
   and played the Kit already there.
+- **Kits are clamped as Parts are.** Stock's Part validator (`0x40002318`)
+  pulls every page byte of a loaded Part inside its parameter's range, but
+  it never sees the library. KITS runs every Kit through it after the
+  project load, and each Kit or pool entry again just before it is copied
+  into a slot. A Kit saved under other parameter ranges (an older image,
+  another remix) therefore reaches the engine with its bytes clamped, and
+  its resident slot still equals it, so the slot stays free.
 - **The edit pool.** With no free slot, a slot nothing names whose Kit
   is known (the pattern's own first, else the one used longest ago) has
   its working Part, edits included, copied into a pool under that Kit

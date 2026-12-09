@@ -26,6 +26,11 @@ level, so a project made by tools/hw/ot_fresh.py serves (sambanks/octabam#1125).
   free      pattern 2 -> Kit 0, PTN+TRIG 2 while playing: the pattern's
             own slot (free) holds Kit 0, the engine plays it after the
             switch.
+  clamp     free, with Kit 1's library record holding 0xff in track 1's
+            FX1 page-1 slot 0 (a byte outside every count, as a Kit saved
+            under older descriptors can hold): the staged slot holds it
+            clamped by stock's Part validator, and the library's Kit 1 is
+            clamped the same, so the slot still equals its Kit.
   repoint   ... with pattern 2's Part byte on the playing slot: another
             slot takes Kit 0 and the Part byte names it.
   stopped   the same while stopped: applied at once.
@@ -208,6 +213,7 @@ TEMPO24 = 0x80001814, 0x80000020          # BPM x 24 and its shadow (long); the 
 FAST = [(a + i, v) for a in TEMPO24 for i, v in enumerate((0, 0, 5760 >> 8, 5760 & 255))]   # 240 BPM
 LOCK_IDX = 0x015                          # a lock-table index: scene A, track 1, flat 21
 EMAGIC, EVERSION, EHDR, NEDIT = 0x4b544544, 1, 16, 64   # kitsedit.work: the edit pool's file
+CLAMP_OFF = 0x126                         # a Part's track-1 FX1 page-1 slot 0 (docs/firmware/PARAM_PAGES.md)
 EDIT_OFF, EDIT_VAL = 0x10, 0x30           # a Part byte (track 1's level) set to EDIT_VAL + slot: an edit no Kit holds
 FIXTURE_OFF, FIXTURE_LEVEL = 0x12, 0x55   # a byte of Part 1 in the staged copy (stage): track 1's level, not a default
 NEWKNOB = (5, 11)                        # knob A turns on patterns 2 and 3 of the panel-made project
@@ -495,6 +501,8 @@ def main():
 
     s = Script(); s.tap("no"); add("base", s, extra=["--card-out", OUT / "base.img"])
     s = Script(); playing_switch(s, 1); add("free", s, [(pa(1), 0), (pb(1), 1)], fast=True)   # pattern 2 on its own slot
+    s = Script(); playing_switch(s, 1)
+    add("clamp", s, [(pa(1), 0), (pb(1), 1), (KI + O_LIB + 16 + CLAMP_OFF, 0xff)], fast=True)
     s = Script(); playing_switch(s, 1); add("repoint", s, [(pa(1), 0), (pb(1), 0)], fast=True)
     s = Script(); s.tap("no"); s.hold("ptn", 1); s.wait(1500); add("stopped", s, [(pa(1), 0), (pb(1), 0)])
     (OUT / "progchg.midi").write_text("200 c0 21\n")
@@ -1015,7 +1023,7 @@ def main():
         trk = (OUT / f"{tag}_trk.bin").read_bytes()
         return s, slot(b, s) == kit(im, k), trk
 
-    for tag in ("free", "repoint", "stopped", "progchg", "trackbtn1", "extplay"):
+    for tag in ("free", "clamp", "repoint", "stopped", "progchg", "trackbtn1", "extplay"):
         if not exists(tag):
             continue
         s = clean(tag)
@@ -1027,6 +1035,10 @@ def main():
               ok and eng[0] == BANK and eng[1] == sl and engine <= {sl})
         if tag == "free":
             check("free: the pattern's own slot (2), nothing repointed", sl == 1 and s["REPOINT"] == 0)
+        if tag == "clamp":
+            got, lib = slot(b3_(tag), sl)[CLAMP_OFF], kit(img(tag), 0)[CLAMP_OFF]
+            check(f"clamp: the planted 0xff reached the slot clamped ({got:#x}), the library's Kit 1 the same ({lib:#x})",
+                  got <= 0x7f and got == lib)
         if tag in ("repoint", "stopped", "progchg", "trackbtn1", "extplay"):
             check(f"{tag}: the Part byte repointed off the playing slot ({sl + 1})", sl != 0 or tag == "stopped")
 
