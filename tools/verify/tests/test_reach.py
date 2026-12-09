@@ -777,6 +777,27 @@ class PlanJsonTests(unittest.TestCase):
         self.assertEqual([e["name"] for e in d["matrix"]][-1], "selftest")
         self.assertEqual(len(d["gates"]), 9)
 
+    def test_the_matrix_starts_the_longest_recorded_units_first(self):
+        """reach.longest_first: unrecorded units first (they may be the slow ones), then by recorded seconds, a
+        chunked unit as the sum of its jobs; ties and the unrecorded keep plan order. No record leaves the order."""
+        units = [{"name": "a", "remix": "x", "jobs": ["a"]},
+                 {"name": "b", "remix": "x", "jobs": ["b", "c"]},
+                 {"name": "s", "remix": "x", "shared": {"script": "tools/verify/verify_s.py"}},
+                 {"name": "new", "remix": "x", "jobs": ["new"]},
+                 {"name": "selftest", "remix": None}]
+        times = {("x", "a"): 300.0, ("x", "b"): 200.0, ("x", "c"): 250.0, ("", "tools/verify/verify_s.py"): 900.0}
+        self.assertEqual([u["name"] for u in reach.longest_first(units, times)], ["new", "selftest", "s", "b", "a"])
+        self.assertEqual([u["name"] for u in reach.longest_first(units, {})], ["a", "b", "s", "new", "selftest"])
+
+    def test_recorded_seconds_reads_the_median_pass_of_each_job(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(reach, "ROOT", pathlib.Path(d)), \
+                mock.patch("gate_cache.store_dir", return_value=pathlib.Path(d)):
+            for i, (remix, job, secs) in enumerate((("x", "a", 10), ("x", "a", 30), ("x", "a", 20), (None, "t.py", 5))):
+                (pathlib.Path(d) / f"{i}.json").write_text(json.dumps({"remix": remix, "job": job, "seconds": secs}))
+            (pathlib.Path(d) / "bad.json").write_text("{")
+            self.assertEqual(reach.recorded_seconds(pathlib.Path(d)), {("x", "a"): 20.0, ("", "t.py"): 5.0})
+
     def test_only_keeps_one_unit_and_refuses_an_unknown_one(self):
         import contextlib
         import io
