@@ -110,6 +110,12 @@ docs/specs/SHARED_SITES.md says how HOOKS relates to STORE, EVENTS and Override.
     would put into the Part, and refuses the store with the machine's
     message when one says no. CX OSC's own five guards are overridden; CX
     OSC alone keeps them.
+  * machine_ui -- the side columns' tab letter (0x4004012c) and the machine
+    window's focus on a [TRACK] double-tap (0x400788c4), for OCTA303, WAVE CF
+    and CX OSC, on with any one of them: a machine track is stored as FLEX,
+    so stock drew F and opened the FLEX slot list. The letter is the
+    machine's own (O, W, C: MACHINE_GLYPHS), found by the track's signature;
+    the double-tap asks the head's type routine, so it opens the machine list.
 """
 
 import os
@@ -350,6 +356,23 @@ PG_SITES = (                                # (site, stock bytes, HOOKS's routin
 )
 
 
+# ---- machine_ui -------------------------------------------------------------
+# A machine track is stored as FLEX, so two stock screens treat it as one: the
+# side columns' tab letter (a glyph per stored type: F) and the machine
+# window's focus on a [TRACK] double-tap (type < 2: the FLEX slot list).
+# HOOKS takes both sites whenever OCTA303, WAVE CF or CX OSC is present, even
+# one alone: the letter is the machine's own (by the track's signature), and
+# the double-tap opens the machine list (the head's type routine, hk_mc_type).
+MACHINE_UI = tuple((k, MACHINES[k]["TYPE"]) for k, _t in MACHINE_ROWS)
+# Each machine's tab letter: three columns of four pixels, a nibble each,
+# bit 31 the bottom row and bit 28 the top (stock's F is f,5,1 and M f,2,f).
+MACHINE_GLYPHS = {"OCTA303": (0xF, 0x9, 0xF),    # O
+                  "WAVE CF": (0xF, 0xC, 0xF),    # W
+                  "CX OSC": (0xF, 0x9, 0x9)}     # C
+MU_GLYPH = (0x4004012C, H("486a00012f034879400bf10a2f36cce8"))   # pea 1(a2); move.l d3,-(sp); pea; the glyph
+MU_LEVEL = (0x400788C4, H("71907401b480"))                        # mvs.b (a0),d0; moveq #1,d2; cmp.l d0,d2
+
+
 def machines(modules):
     """The machines on the list for a selection, in row order."""
     return tuple(k for k, _t in _present(MACHINE_ROWS, modules))
@@ -410,7 +433,8 @@ def _mc_overrides(modules):
 BRIDGES = {"track_key": TRACK_KEY, "status_icon": STATUS_ICON, "frame_tail": FRAME_TAIL,
            "frame_entry": FRAME_ENTRY, "boot": BOOT, "chrom_pitch": CHROM_PITCH,
            "chromatic": CHROMATIC, "machine_rows": MACHINE_ROWS,
-           "rec_gate": REC_GATE, "ui_tick": UI_TICK, "paste_guard": PASTE_GUARD}
+           "rec_gate": REC_GATE, "ui_tick": UI_TICK, "paste_guard": PASTE_GUARD,
+           "machine_ui": MACHINE_UI}
 # SCOPE and TUNER have independent implementations but share TEMPO, frame
 # tail, and UI loop sites. HOOKS owns those sites only when both are present.
 SCOPE_TUNER = ("SCOPE", "TUNER")
@@ -436,11 +460,14 @@ def _present(participants, modules):
 
 def bridged(modules) -> tuple[str, ...]:
     """The bridges a selection of module keys needs: those with two or more
-    participants in it (paste_guard: OCTA303 or WAVE CF, even alone)."""
+    participants in it (paste_guard: OCTA303 or WAVE CF, even alone; machine_ui:
+    any one machine)."""
     return tuple(b for b, parts in BRIDGES.items()
                  if (b == "scope_tuner" and set(SCOPE_TUNER) <= set(modules))
                  or (b == "paste_guard" and any(k in modules for k in PASTE_GUARD_ON))
-                 or (b not in ("scope_tuner", "paste_guard") and len(_present(parts, modules)) >= 2))
+                 or (b == "machine_ui" and len(_present(parts, modules)) >= 1)
+                 or (b not in ("scope_tuner", "paste_guard", "machine_ui")
+                     and len(_present(parts, modules)) >= 2))
 
 
 def flags_inc(key, modules) -> str:
@@ -542,10 +569,18 @@ def hooks_inc(modules, remix=None):
     if "paste_guard" in on:
         out += [f"    .long {sym}" for _key, sym in _present(PASTE_GUARD, modules)]
     out += [".endm"]
-    # the machine list's row box: the head's type routine answers every machine's row
+    # the head's type routine answers every machine's row (machine_rows' box, machine_ui's double-tap)
     out += [".macro hk_mc_type"]
-    if "machine_rows" in on:
+    if "machine_rows" in on or "machine_ui" in on:
         out += [f"    jsr {MACHINES[machines(modules)[0]]['TYPE']}"]
+    out += [".endm"]
+    # machine_ui's tab letters: each present machine's signature (three bytes, then 0), its glyph's columns
+    out += [".macro hk_mu_glyphs"]
+    if "machine_ui" in on:
+        for k in machines(modules):
+            c = MACHINE_GLYPHS[k]
+            out += [f"    HKGLYPH 0x{int.from_bytes(MACHINE_SIGS[k] + bytes(1), 'big'):08x}, "
+                    f"0x{c[0]:x}0000000, 0x{c[1]:x}0000000, 0x{c[2]:x}0000000"]
     out += [".endm"]
     return "\n".join(out) + "\n"
 
@@ -636,6 +671,11 @@ def select(modules):
                                   kind="jmp", pad_to=10))
         if "CX OSC" in modules:
             overrides += [Override(site, "CX OSC") for site, _s, _y in PG_SITES]
+    if "machine_ui" in on:
+        detours += [Detour(*MU_GLYPH, "hooks", "hk_mu_glyph",
+                           "the tab letter: a machine track its machine's, not FLEX's F", kind="jmp", pad_to=16),
+                    Detour(*MU_LEVEL, "hooks", "hk_mu_level",
+                           "[TRACK] double-tap: a machine track opens the machine list", kind="jmp", pad_to=6)]
     coded = [b for b in on if b not in CODELESS]
     return {"linked": (_unit(modules),) if coded else (), "detours": tuple(detours),
             "symbol_refs": tuple(refs), "overrides": tuple(overrides), "pokes": tuple(pokes)}

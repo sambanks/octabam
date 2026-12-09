@@ -2311,9 +2311,10 @@ o3_setup:
 | lane +0x20).  The stock validator sees FLEX's defaults in a signed track's twelve bytes (o3_validate).
 | Part' = BANK + PART_OFF + part * PART_SIZE (the machine bytes at +0x22, ANALOG BD's form).
 | ============================================================================
+        .global o3_type                 | HOOKS machine_ui asks it, even alone
         .if     HK_MACHINE_ROWS
         .set    O3_ROW,         MC_ROW          | beside other machines: our place in the chain (modules/hooks)
-        .global o3_type, o3_title, o3_publish
+        .global o3_title, o3_publish
         .else
         .set    O3_ROW,         5               | the machine's row and UI type
         .endif

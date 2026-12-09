@@ -4,7 +4,8 @@ Platform module: the one owner of a stock site that two selected modules both
 claim. Nobody selects it; the registry appends it to a remix whenever one of
 its bridges has two participants in it, as it appends MEMORY. A remix with one
 participant, or none, gets nothing from HOOKS (except paste_guard, which OCTA303
-or WAVE CF needs alone: no other guard keeps their limit on a paste): that module's own claim stands
+or WAVE CF needs alone: no other guard keeps their limit on a paste; and machine_ui,
+the tab letter and double-tap of any one of OCTA303, WAVE CF and CX OSC): that module's own claim stands
 and its bytes do not move, so a module proven alone on a unit stays exactly what
 was proven. A submodule participant's source is not edited; an in-tree
 participant builds a bridged form under a flag and is byte-identical alone.

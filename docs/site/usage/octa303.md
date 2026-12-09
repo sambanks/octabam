@@ -24,7 +24,10 @@ Double-tap [TRACK] to open the machine list, select **OCTA-303** (below
 PICKUP, or below ANALOG BD when [Analog BD](analog-bassdrum.md) is also
 installed, with the list scrolling to it), and press [YES]. [FUNC] + [SRC]
 opens the same list; on a track with a sample it opens the sample list first,
-and pressing [LEFT] switches to the machine list. A new OCTA-303 track starts
+and pressing [LEFT] switches to the machine list. Double-tapping [TRACK] on an
+OCTA-303 track opens the machine list on OCTA-303, not the FLEX slot list, and
+the side columns mark the track **O** where a FLEX track shows F. A new
+OCTA-303 track starts
 with TUNE at C3, CUT/RES/ENV/DEC at 64, and ACC at 0.
 
 ![SRC SETUP with OCTA-303: WAVE, GATE, FINE, SLID, DRIV, ACCV.](../../img/octa303/setup.png)
