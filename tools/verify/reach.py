@@ -1419,6 +1419,87 @@ def longest_first(units, times):
     return [units[i] for i in order]
 
 
+# Packing small units (pack_small): a unit is a runner with about 1.5 minutes of setup and an image build before its
+# gate starts, so a gate of a few seconds' work cost a runner for minutes (one wide run: 35 of 68 units had under 3
+# minutes of gate work, 142 runner-minutes for 36 of it), and every runner counts against the account's 40 at once.
+PACK_SMALL_S = 240          # a unit whose recorded gate time is under this is packed
+PACK_TARGET_S = 600         # a pack's recorded gate time stays under this
+PACK_MAX = 8                # and holds at most this many units
+_PACK_JOBS = re.compile(r"--only-jobs (\S+) ")
+_PACK_SHARED = re.compile(r" MODULE_GATES_ONLY=(\S+)$")
+
+
+def _pack_group(unit):
+    """What units must share to be one pack: the same command but for the job list, and the same project flag (a
+    project unit downloads the generated project; an `image:` job given one has failed). None: never packed."""
+    if len(unit["items"]) != 1:
+        return None
+    command = unit["items"][0][1]
+    if "jobs" in unit and _PACK_JOBS.search(command):
+        return ("jobs", unit["remix"], unit["project"], _PACK_JOBS.sub("--only-jobs {} ", command))
+    if "shared" in unit and _PACK_SHARED.search(command):
+        return ("shared", unit["remix"], unit["project"], _PACK_SHARED.sub(" MODULE_GATES_ONLY={}", command))
+    return None
+
+
+def merge_units(members):
+    """One unit that runs `members` (units of one _pack_group) together: one check_shards line with every job (its
+    shards run them side by side), or one module_gates run with every script. `pack` names the members, which is how
+    a unit's own job finds it again (main's --only with --pack)."""
+    group = _pack_group(members[0])
+    if group is None or any(_pack_group(m) != group for m in members):
+        raise ValueError("merge_units: the units do not share a command")
+    kind = members[0]["items"][0][0]
+    paths = sorted({p for m in members for p in m["items"][0][2]})
+    if group[0] == "jobs":
+        names = [j for m in members for j in m["jobs"]]
+        command = group[3].replace("{}", ",".join(names))
+        label = members[0]["jobs"][0]
+    else:
+        names = [m["shared"]["script"] for m in members]
+        command = group[3].replace("{}", ",".join(names))
+        label = members[0]["name"][members[0]["name"].index("(") + 1:-1]
+    prefix = members[0]["name"][:members[0]["name"].index(" (")] if " (" in members[0]["name"] else members[0]["name"]
+    out = {"name": f"{prefix} (pack: {label} +{len(members) - 1})", "items": [(kind, command, paths)],
+           "remix": members[0]["remix"], "project": members[0]["project"], "pack": [m["name"] for m in members]}
+    if group[0] == "jobs":
+        out.update(jobs=names, modules=members[0].get("modules"))
+    return out
+
+
+def pack_small(units, times):
+    """`units` with the small ones (a recorded time under PACK_SMALL_S) packed, first fit by size, into units of up to
+    PACK_MAX whose recorded times sum to under PACK_TARGET_S. A unit with no record is never packed (it may be slow);
+    a pack of one stays the unit it was."""
+    est = {u["name"]: unit_seconds(u, times) for u in units}
+    groups = {}
+    for u in units:
+        g = _pack_group(u)
+        if g is not None and est[u["name"]] is not None and est[u["name"]] < PACK_SMALL_S:
+            groups.setdefault(g, []).append(u)
+    packed = {}
+    for members in groups.values():
+        bins = []
+        for u in sorted(members, key=lambda u: -est[u["name"]]):
+            b = next((b for b in bins if len(b) < PACK_MAX and sum(est[x["name"]] for x in b) + est[u["name"]] < PACK_TARGET_S), None)
+            if b is None:
+                bins.append([u])
+            else:
+                b.append(u)
+        for b in bins:
+            if len(b) > 1:
+                m = merge_units(b)
+                for u in b:
+                    packed[u["name"]] = m
+    out, seen = [], set()
+    for u in units:
+        m = packed.get(u["name"], u)
+        if m["name"] not in seen:
+            seen.add(m["name"])
+            out.append(m)
+    return out
+
+
 def plan_json(base, merge_base, quick, jobs, remixes, items, lookup=False, log=None):
     """The plan as data, for a caller that fans the gates out (a CI matrix): `gates`, one entry per command in run
     order with the paths that put it there, and `matrix`, the units entries() makes of them, each `{"name",
@@ -1428,15 +1509,16 @@ def plan_json(base, merge_base, quick, jobs, remixes, items, lookup=False, log=N
     units = entries(items, jobs)
     hits = cached_units(units, log or sys.stderr) if lookup else {}
     live = [e for e in units if e["name"] not in hits]
-    if lookup:              # the plan CI runs: the matrix in start order, the slowest units first
-        live = longest_first(live, recorded_seconds())
+    if lookup:              # the plan CI runs: small units packed, then the slowest first
+        times = recorded_seconds()
+        live = longest_first(pack_small(live, times), times)
     return {"base": base, "merge_base": merge_base, "tier": "quick" if quick else "full", "jobs": jobs,
             "remixes": remixes,
             "gates": [{"kind": k, "command": c, "paths": list(ps)} for k, c, ps in items],
             "projects": sorted({e["remix"] for e in units if e["project"]}),
             "cached": {n: [k[:12] for k in ks] for n, ks in hits.items()},
             "matrix": [{"name": e["name"], "commands": [c for _, c, _ in e["items"]], "remix": e["remix"],
-                        "project": e["project"]} for e in live]}
+                        "project": e["project"], "pack": ";".join(e.get("pack", ()))} for e in live]}
 
 
 def git(*args):
@@ -1476,6 +1558,9 @@ def main(argv=None):
     ap.add_argument("--only", metavar="NAME",
                     help="plan as usual, then keep only the unit NAME of the matrix in --json (entries()); "
                          "with --run, run just that unit")
+    ap.add_argument("--pack", default=os.environ.get("REACH_PACK", ""), metavar="NAMES",
+                    help="with --only: the unit is a pack of these ';'-separated units (the matrix's `pack`, which "
+                         "pack_small made from recorded times this plan does not read); default $REACH_PACK")
     ap.add_argument("--lookup", action="store_true",
                     help="with --json: build each remix's image here and leave out of `matrix` the units whose every gate "
                          "job has a pass recorded (tools/verify/gate_cache.py); they are listed in `cached`")
@@ -1526,6 +1611,14 @@ def main(argv=None):
         items = sharded(items, a.jobs)
     if a.only is not None:
         by_name = {e["name"]: e for e in entries(items, a.jobs)}
+        members = [n for n in a.pack.split(";") if n]
+        if a.only not in by_name and members:
+            missing = [n for n in members if n not in by_name]
+            if missing:
+                sys.exit(f"reach: --pack: no such unit {', '.join(map(repr, missing))} in this plan")
+            by_name[a.only] = merge_units([by_name[n] for n in members])
+            if by_name[a.only]["name"] != a.only:
+                sys.exit(f"reach: --pack makes {by_name[a.only]['name']!r}, not {a.only!r}")
         if a.only not in by_name:
             sys.exit(f"reach: --only {a.only!r}: no such unit; this plan has " + (", ".join(map(repr, by_name)) or "none"))
         items = by_name[a.only]["items"]
