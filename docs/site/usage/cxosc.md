@@ -1,6 +1,6 @@
 CX OSC is a **Buchla-style complex oscillator** implemented as an Octatrack track machine. It provides two FM operators, a post-FM sine wavefolder, modulator feedback, and continuous **sine → saw → square** waveform morphs on each operator (**SRC SETUP** **PWM** controls sine lean, saw phase-skew, or square duty cycle without changing the **CAR**/**MOD** icons). Timbre is shaped primarily through wavefolding and FM index.
 
-You can run up to **six** CX OSC tracks per Part when every track's **MOD** morph is set to **0**. When the waveform morphs, **PWM**, **FDBK**, **INDX**, **DEC**, and **FOLD** are all active, limit playback to **four** CX OSC tracks; the Part still lets you assign six, but extra tracks will overload the audio processor.
+You can run up to **six** CX OSC tracks per Part when every track's **MOD** morph is set to **0**. When the waveform morphs, **PWM**, **FDBK**, **INDX**, **DEC**, and **FOLD** are all active, limit playback to **four** CX OSC tracks; the Part still lets you assign six, but extra tracks will overload the audio processor. A seventh, chosen or pasted, is refused with `MACHINE LIMIT`.
 
 CX OSC is built on a local fork of Tim Hastie's FM SYNTH engine. Remixes that include CX OSC omit SYNTH MACHINE because both share the same slot.
 

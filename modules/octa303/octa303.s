@@ -2473,6 +2473,35 @@ o3_nsigned:
         lea     16(%sp),%sp
         rts
 
+| ---- o3_admit: a0 = Part', d0 = a track, a1 = a signature's place (3 bytes) -> d0 = 0 when
+|      the signature is not OCTA303's, or when the Part's other tracks hold fewer than O3_MAX machines;
+|      else the message that refuses it (tst.l done).  Saves all else.  HOOKS' paste guard asks this
+|      of every machine before a paste or an undo puts a signed FLEX track into a Part (modules/hooks).
+        .global o3_admit
+o3_admit:
+        move.l  %d1,-(%sp)
+        mvz.b   (%a1),%d1
+        cmp.l   #0x54,%d1
+        bne     .Lad_no
+        mvz.b   1(%a1),%d1
+        cmp.l   #0x42,%d1
+        bne     .Lad_no
+        mvz.b   2(%a1),%d1
+        cmp.l   #1,%d1
+        bne     .Lad_no
+        bsr     o3_nsigned
+        moveq   #O3_MAX,%d1
+        cmp.l   %d1,%d0
+        bcs     .Lad_no                 | (unsigned) room for one more
+        move.l  #o3_maxmsg,%d0
+        bra     .Lad_x
+.Lad_no:
+        moveq   #0,%d0
+.Lad_x:
+        move.l  (%sp)+,%d1
+        tst.l   %d0
+        rts
+
 | ---- o3_sigcur_lim: d0 = track -> d0 = 1 when it is a signed track among the first O3_MAX of the current Part
 |      (a project loaded with more has the rest play as plain FLEX).  Clobbers d1, a0.
 o3_sigcur_lim:
@@ -7267,12 +7296,8 @@ o3_f_plus:
 o3_notes:                               | v7.0: o3_fmt_tune's names, two bytes each
         .ascii  "C C#D D#E F F#G G#A A#B "
         .align  4
-o3_maxmsg:
-        .if     HK_MACHINE_ROWS
-        .asciz  "MAX 2 MACHINES"         | one limit for every kind of machine (modules/hooks MC_LIMIT)
-        .else
-        .asciz  "MAX 2 OCTA-303"
-        .endif
+o3_maxmsg:                              | every machine's limit says this (modules/hooks MC_LIMIT)
+        .asciz  "MACHINE LIMIT"
         .align  4
 o3_obuf:                                | v7.1: o3_octave's toast
         .space  16

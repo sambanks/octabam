@@ -384,7 +384,7 @@ def main():
     limit = uc.mem_read(symbols["ml_limits"], 1)[0]
     limit_msg = bytes(uc.mem_read(symbols["ml_msg_fm"], 13)).split(b"\0", 1)[0]
     check("CX OSC selection limit is six",
-          limit == 6 and limit_msg == b"CX OSC: 6 MAX",
+          limit == 6 and limit_msg == b"MACHINE LIMIT",
           f"limit={limit}, message={limit_msg!r}")
 
     # The first source call already used the rewritten START nibble. The

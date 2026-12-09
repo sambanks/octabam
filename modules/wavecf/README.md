@@ -16,7 +16,8 @@ Markers as in `CHIP.md`: ✅ measured, 🟡 inferred.
 ## Limit: two machines in a Part
 
 One limit covers every machine: a Part holds at most **two** machines of any kind (OCTA-303 and WAVE together).
-Choosing a third shows `MAX 2 MACHINES` and the track becomes plain FLEX. A Part loaded with more has its first
+Choosing a third shows `MACHINE LIMIT` and the track becomes plain FLEX; a paste or an undo that
+would bring a third is refused with it by HOOKS' paste guard (`wc_admit`). A Part loaded with more has its first
 two signed tracks kept and the rest unsigned by the Part validator. The count is HOOKS's (`MC_LIMIT`,
 `mc_sig_table`: every present machine's three signature bytes). ANALOG BD and CX OSC are counted by it, but their
 own choose-a-machine code is a submodule's and does not enforce it.
