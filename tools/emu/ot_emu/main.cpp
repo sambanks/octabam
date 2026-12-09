@@ -1134,8 +1134,9 @@ namespace
 	}
 }
 
-// "FRAME:ADDR:ARG,..." (FRAME omitted for --call-before-play). ARG defaults to 0.
-struct Call { uint64_t frame = 0; uint32_t addr = 0, arg = 0; };
+// "FRAME:ADDR:ARG[:ARG...],..." (FRAME omitted for --call-before-play). ARG defaults to 0; the routine is called
+// with every ARG, as C arguments.
+struct Call { uint64_t frame = 0; uint32_t addr = 0, arg = 0; std::vector<uint32_t> args{0}; };
 static std::vector<Call> parseCalls(const std::string& _s, const bool _withFrame)
 {
 	std::vector<Call> out;
@@ -1158,7 +1159,13 @@ static std::vector<Call> parseCalls(const std::string& _s, const bool _withFrame
 		size_t n = 0;
 		if(_withFrame) c.frame = std::strtoull(f[n++].c_str(), nullptr, 0);
 		c.addr = static_cast<uint32_t>(std::strtoul(f[n++].c_str(), nullptr, 0));
-		if(n < f.size()) c.arg = static_cast<uint32_t>(std::strtoul(f[n].c_str(), nullptr, 0));
+		if(n < f.size())
+		{
+			c.args.clear();
+			for(; n < f.size(); ++n)
+				c.args.push_back(static_cast<uint32_t>(std::strtoul(f[n].c_str(), nullptr, 0)));
+			c.arg = c.args[0];
+		}
 		out.push_back(c);
 	}
 	return out;
@@ -1377,7 +1384,7 @@ int main(int _argc, char** _argv)
 	std::string cardOut;		// the card image as the firmware left it, to FILE at the very end (the load's WRITEs: emu_card.extract_image reads it back)
 	std::string pokeBeforePlay;	// --poke-before-play: "addr=byte;..." written after the --call-before-play calls and before the transport start, so a take's first frame sees it
 	std::string callBeforePlay;	// --call-before-play ADDR[:ARG][,...]: each called AS MAIN from main's spin, after --pre-roll, before the transport start (STEM REC arms a take here)
-	std::string atFrames;		// --at FRAME:ADDR[:ARG][,...]: each called AS MAIN that many frames after the transport start (several, where --call-at makes one)
+	std::string atFrames;		// --at FRAME:ADDR[:ARG[:ARG...]][,...]: each called AS MAIN that many frames after the transport start (several, where --call-at makes one)
 	long long cardFailAfter = -1;	// --card-fail-after N: once N sectors are written, every WRITE SECTORS ends in ERR + ABRT, no DRQ
 	bool mainLevelGiven = false;	// 12 Sep 2026: --interactive defaults it to 64 (the panel wants sound); `--main-level off` keeps the -1. The batch default stays -1.
 	bool interactive = false;	// 11 Sep 2026: after the boot (and load), serve the line protocol on stdin/stdout (serveInteractive above)
@@ -2800,7 +2807,7 @@ int main(int _argc, char** _argv)
 					// PC is already there.
 					rtos.runToMainSpin(1000.0);
 					uint32_t d0 = 0;
-					const bool ok = rtos.callAsMain(c.addr, {c.arg}, d0, 200000000);
+					const bool ok = rtos.callAsMain(c.addr, c.args, d0, 200000000);
 					std::printf("call       : %#x(%#x) before play -> %s, d0 %#x\n", c.addr, c.arg,
 						ok ? "returned" : rtos.why().c_str(), d0);
 				}
@@ -2828,7 +2835,7 @@ int main(int _argc, char** _argv)
 				// Timed actions while the sequencer runs -- a panel edit
 				// (--call-at) or MIDI IN bytes (--midi): the frame engine
 				// keeps going underneath them, as on the unit.
-				struct Action { uint64_t frame; bool call; std::vector<uint8_t> bytes; int step = -1; uint32_t addr = 0, arg = 0; bool at = false; };
+				struct Action { uint64_t frame; bool call; std::vector<uint8_t> bytes; int step = -1; uint32_t addr = 0, arg = 0; bool at = false; std::vector<uint32_t> args{}; };
 				std::vector<Action> actions;
 				if(!callSpec.empty() && callAt >= 0)
 					actions.push_back({static_cast<uint64_t>(callAt), true, {}});
@@ -2839,7 +2846,7 @@ int main(int _argc, char** _argv)
 					if(!ev.pre)
 						actions.push_back({ev.frame, false, ev.bytes});
 				for(const auto& c : parseCalls(atFrames, true))
-					actions.push_back({c.frame, false, {}, -1, c.addr, c.arg, true});
+					actions.push_back({c.frame, false, {}, -1, c.addr, c.arg, true, c.args});
 				std::stable_sort(actions.begin(), actions.end(), [](const Action& x, const Action& y) { return x.frame < y.frame; });
 				// MIDI OUT (UART0) and the panel wire (UART A) with the frame each byte was first seen at
 				// (frames since the transport start), checked at every event of the run: FILE.frames
@@ -2868,8 +2875,11 @@ int main(int _argc, char** _argv)
 					{
 						const bool spun = rtos.runToMainSpin(1000.0) == ot::Rtos::Stop::Gate;
 						uint32_t d0 = 0;
-						const bool ok = spun && rtos.callAsMain(act.addr, {act.arg}, d0, 200000000);
-						std::printf("call       : %#x(%#x) at frame %llu -> %s, d0 %#x\n", act.addr, act.arg,
+						const bool ok = spun && rtos.callAsMain(act.addr, act.args, d0, 200000000);
+						std::string more;		// a second and later argument, after the first (one argument prints as before)
+						for(size_t k = 1; k < act.args.size(); ++k)
+							more += ", " + std::to_string(static_cast<int32_t>(act.args[k]));
+						std::printf("call       : %#x(%#x%s) at frame %llu -> %s, d0 %#x\n", act.addr, act.arg, more.c_str(),
 							static_cast<unsigned long long>(rtos.frameCount() - frame0),
 							ok ? "returned" : rtos.why().c_str(), d0);
 					}

@@ -27,6 +27,8 @@ PART_CLIENTS = {
     'SCALES': (((MIDI_BASE, MIDI_SIZE),), ()),
     # Reads the edited Part's CHAN of the UI track (the atelier's preview); writes nothing.
     'CHORDS FACTORY': (((MIDI_BASE, MIDI_SIZE),), ()),
+    # Reads each audio track's machine byte and signature (Part + 0x22 + t, Part + 0x3c + 30 * t); writes nothing.
+    'MACHINE NOTES': (((0x22, 8), (0x3c, 30 * 7 + 3)), ()),
 }
 # Optional companions extend replacement handling without owning native hooks.
 # snapshot_pre gets d0=bank address before publication; replace_pre gets
