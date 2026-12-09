@@ -147,7 +147,8 @@ jobs:
           import json, os
           d = json.load(open(os.environ["RUNNER_TEMP"] + "/plan.json"))
           m = d["matrix"]
-          print("matrix=" + json.dumps([{"name": e["name"], "remix": e["remix"], "project": e["project"]} for e in m]))
+          print("matrix=" + json.dumps([{"name": e["name"], "remix": e["remix"], "project": e["project"], "pack": e["pack"]}
+                                        for e in m]))
           print(f"count={len(m)}")
           print("projects=" + " ".join(sorted({e["remix"] for e in m if e["project"]})))
           PY
@@ -296,10 +297,12 @@ jobs:
           tar -xf "$RUNNER_TEMP/fresh/fresh.tar" -C out
           echo "OT_PROJECT=$PWD/out/fresh/$REMIX/NOPROJ" >> "$GITHUB_ENV"
 
-      # the unit's name goes through the environment: it can carry a remix name
+      # the unit's name goes through the environment: it can carry a remix name. A packed unit (reach.pack_small) also
+      # carries its members, which reach --only reads from REACH_PACK
       - name: 🧪 Run Gates
         env:
           UNIT: ${{ matrix.name }}
+          REACH_PACK: ${{ matrix.pack }}
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             base="origin/${{ github.base_ref }}"

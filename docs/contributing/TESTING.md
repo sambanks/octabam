@@ -451,6 +451,15 @@ The plan job lists the matrix longest first (`reach.longest_first`), by the seco
 unit's jobs, with an unrecorded unit first: GitHub starts a matrix's jobs about in list order, and a wide plan is past
 the account's 40 concurrent runners, so a slow unit at the end of the list started late and set the run's wall time.
 
+Before that it packs the small units (`reach.pack_small`): units whose recorded gate time is under `PACK_SMALL_S` (4
+minutes) share a unit, up to `PACK_TARGET_S` (10 minutes) of recorded time and `PACK_MAX` (8) units, when they differ only
+in their job list and have the same project flag. A pack is `check-remix <remix> (pack: <first> +<n>)`, one
+`check_shards --only-jobs a,b,...` line whose shards run the jobs side by side, or `check-shared (pack: <first> +<n>)`,
+one `MODULE_GATES_ONLY=a,b,...`. Each unit costs a runner about 1.5 minutes of setup and an image build before its gate
+starts, so a unit of a few seconds' gate work cost minutes and a place among the 40. A unit's own job plans again
+without the store, so the matrix carries a pack's members (`pack`, `REACH_PACK`) and `reach --only` rebuilds the pack
+from them. An unrecorded unit is never packed.
+
 The plan job builds each reached remix's image and leaves out of the matrix every unit whose gate jobs all have a pass recorded
 for the same image and inputs (`reach.py --json --lookup`; the key is `gate_cache.key`, the one the unit computes). The
 omitted units are in the plan's `cached` and on its summary page. A `once` shared gate has no key (`module_gates` caches only
