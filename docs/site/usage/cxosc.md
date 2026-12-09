@@ -41,6 +41,8 @@ CX OSC appears as the sixth row in the machine list (under PICKUP). You can sele
 
 If the track already has a sample assigned, **`[FUNC]` + `[SRC]`** may open the sample list first; press **`[LEFT]`** to reach the machine list.
 
+On a CX OSC track, a double-tap of **`[TRACK]`** opens the machine list on CX OSC, not the FLEX slot list, and the side columns mark the track **C** where a FLEX track shows F.
+
 ### Pages
 
 - **PLAYBACK:** **PTCH**, **RATO**, **INDX**, **FINE**, **FOLD**, **MIX**.

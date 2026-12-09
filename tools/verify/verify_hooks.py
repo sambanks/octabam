@@ -75,11 +75,13 @@ def selection():
     check(bridged({RTM, THR, FL}) == ("status_icon", "rec_gate"), "all three: status_icon and rec_gate")
     check(bridged({RL, FL}) == ("ui_tick",), "RELOAD_FROM_PROJECT + FREE LOOP: ui_tick only")
     check(bridged({RL}) == () and bridged({RL, RTM, THR}) == (), "RELOAD_FROM_PROJECT without FREE LOOP: no bridge")
-    check(bridged({"OCTA303", "WAVE CF"}) == ("chrom_pitch", "machine_rows", "paste_guard"),
-          "OCTA303 + WAVE CF: chrom_pitch, machine_rows and paste_guard")
-    check(bridged({"OCTA303"}) == ("paste_guard",) and bridged({"WAVE CF"}) == ("paste_guard",),
-          "OCTA303 or WAVE CF alone: paste_guard (no other guard keeps their limit on a paste)")
-    check(bridged({"CX OSC"}) == (), "CX OSC alone keeps its own paste guards")
+    check(bridged({"OCTA303", "WAVE CF"}) == ("chrom_pitch", "machine_rows", "paste_guard", "machine_ui"),
+          "OCTA303 + WAVE CF: chrom_pitch, machine_rows, paste_guard and machine_ui")
+    check(bridged({"OCTA303"}) == ("paste_guard", "machine_ui")
+          and bridged({"WAVE CF"}) == ("paste_guard", "machine_ui"),
+          "OCTA303 or WAVE CF alone: paste_guard (no other guard keeps their limit on a paste) and machine_ui")
+    check(bridged({"CX OSC"}) == ("machine_ui",),
+          "CX OSC alone keeps its own paste guards; machine_ui (its tab letter, its double-tap)")
     check(bridged({"ANALOG BD", "DRUMMER"}) == (), "ANALOG BD + DRUMMER: no bridge (MACHINES holds their rows)")
     check(bridged({"SCOPE"}) == (), "SCOPE alone keeps its own site handlers")
     check(bridged({"SCOPE", "TUNER"}) == ("scope_tuner",), "SCOPE + TUNER share TEMPO, frame and UI through HOOKS")
@@ -689,6 +691,86 @@ def machines(on=("OCTA303", "WAVE CF")):
                    f"and its shadow, from every starting machine{f' ({bad})' if bad else ''}")
 
 
+def machine_ui(on):
+    """machine_ui, under Unicorn: the side column's tab letter and the [TRACK]
+    double-tap's focus, for the machines `on` (row order), linked as the
+    platform links them. A signed track pushes its machine's glyph and gives
+    its row; STATIC, FLEX and a MASTER-less FLEX keep stock's."""
+    from unicorn import m68k_const as mc
+    keys = set(on) | {"HOOKS"}
+    units = [(k, u) for k in on for u in _machine_units(k)]
+    units += [("HOOKS", hu) for hu in DECL["select"](keys)["linked"]]
+    with tempfile.TemporaryDirectory(prefix="octabam-hooks-mu-") as td:
+        segs, sym = _link_units(Path(td), keys, units)
+    u = _uc(segs)
+    u.mem_map(0x80000000, 0x100000)
+    BANK, PARTX = 0x42000000, 0x42000000 + 0x8ED80
+    STACK, FP, A2, D3 = 0x47008000, 0x47009000, 0x30, 0x4444
+    regs = [getattr(mc, f"UC_M68K_REG_D{i}") for i in range(8)] + [getattr(mc, f"UC_M68K_REG_A{i}") for i in range(7)]
+    rd = lambda a: int.from_bytes(u.mem_read(a, 4), "big")                      # noqa: E731
+    stock = [0x50000000 + i for i in range(6)]                                  # the drawer's glyph table at fp-24
+    u.mem_write(FP - 24, b"".join(v.to_bytes(4, "big") for v in stock))
+    u.mem_write(0x46C82456, BANK.to_bytes(4, "big"))
+    sigs = {"static": bytes(3), "flex": bytes(3), "other": b"ZZ\x01", **{k: SIGS[k] for k in SIGS}}
+
+    def track(t, kind):
+        u.mem_write(PARTX, bytes(0x18B2))
+        u.mem_write(0x80000003, b"\x00")
+        u.mem_write(0x100B14CF, b"\x00")
+        u.mem_write(PARTX + 0x22 + t, b"\x00" if kind == "static" else b"\x01")
+        u.mem_write(PARTX + 0x3C + 30 * t, sigs[kind])
+
+    def run(entry, stop, r):
+        for x in regs:
+            u.reg_write(x, 0)
+        for i, v in r.items():
+            u.reg_write(regs[i], v)
+        u.reg_write(mc.UC_M68K_REG_SR, 0x2000)
+        u.reg_write(mc.UC_M68K_REG_A6, FP)
+        u.reg_write(mc.UC_M68K_REG_A7, STACK)
+        u.emu_start(entry, stop, count=100000)
+        return u.reg_read(mc.UC_M68K_REG_PC), u.reg_read(mc.UC_M68K_REG_A7)
+
+    name = " + ".join(on)
+    kinds = ("static", "flex", "other", *SIGS)
+    bad = []
+    for t in (0, 3, 7):
+        for kind in kinds:
+            track(t, kind)
+            typ = 0 if kind == "static" else 1
+            pc, sp = run(sym["hk_mu_glyph"], 0x4004013C, {3: D3, 4: t, 10: A2, 12: typ})
+            args = [rd(sp + 4 * i) for i in range(4)]
+            if kind in on:
+                rec = args[0]
+                ink = [rd(rd(rec + 12) + 4 * i) for i in range(3)]
+                c = DECL["MACHINE_GLYPHS"][kind]
+                ok = ([rd(rec + 4 * i) for i in (0, 1, 2, 4, 5)] == [3, 4, 1, 0x400C51AE, 3]
+                      and ink == [x << 28 for x in c])
+            else:
+                ok = args[0] == stock[typ]
+            if pc != 0x4004013C or sp != STACK - 16 or args[1:] != [0x400BF10A, D3, A2 + 1] or not ok:
+                bad.append((t, kind, hex(pc), [hex(a) for a in args]))
+    check(not bad, f"[{name}] hk_mu_glyph: each machine's track its own letter, every other track stock's, "
+                   f"stock's three arguments below it{f' ({bad})' if bad else ''}")
+
+    rows = {k: 5 + i for i, k in enumerate(on)}
+    # stock's own test follows at 0x400788ca: a stand-in `blt.s` past `moveq #1,d3` (d3 = 0: the machine list)
+    u.mem_write(0x400788CA, bytes.fromhex("6d02" "7601" "4e71"))
+    bad = []
+    for kind in kinds:
+        track(2, kind)
+        typ = 0 if kind == "static" else 1
+        u.mem_write(PARTX + 0x22 + 2, bytes([typ]))
+        pc, _sp = run(sym["hk_mu_level"], 0x400788CE, {8: PARTX + 0x22 + 2})
+        d0, d2 = u.reg_read(regs[0]), u.reg_read(regs[2])
+        want = rows.get(kind, typ)
+        lt = u.reg_read(regs[3]) == 0
+        if pc != 0x400788CE or d0 != want or d2 != 1 or lt != (want > 1):
+            bad.append((kind, hex(pc), d0, d2, lt))
+    check(not bad, f"[{name}] hk_mu_level: a machine's track its row (the machine list), STATIC and FLEX "
+                   f"stock's{f' ({bad})' if bad else ''}")
+
+
 def free_loop():
     """rec_gate (codeless), under Unicorn: FREE LOOP built with HK_REC_GATE
     (its select) and REC_TRIG_MUTE, linked as the platform links them. The
@@ -946,6 +1028,9 @@ def main():
     # ANALOG BD and DRUMMER are MACHINES clients (modules/machines/verify.py)
     for on in (("OCTA303", "CX OSC"), ("OCTA303", "WAVE CF"), ("OCTA303", "WAVE CF", "CX OSC")):
         machines(on)
+    print("verify_hooks: machine tab letters and double-tap under Unicorn")
+    for on in (("OCTA303",), ("WAVE CF",), ("CX OSC",), ("OCTA303", "WAVE CF", "CX OSC")):
+        machine_ui(on)
     print("verify_hooks: FREE LOOP beside REC_TRIG_MUTE under Unicorn")
     free_loop()
     print("verify_hooks: FREE LOOP beside RELOAD_FROM_PROJECT under Unicorn")

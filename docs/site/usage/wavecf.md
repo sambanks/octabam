@@ -26,7 +26,9 @@ Double-tap a [TRACK] key to open the machine list, select **WAVE** (listed
 below OCTA-303 when both are installed; scroll down to reach it), and press
 [YES]. [FUNC] + [SRC] opens the same menu; on a track with an assigned sample,
 it shows the sample list first and you can press [LEFT] to reach the machine
-list. A new WAVE track starts with TUNE C3, FRAM 0, CHRD MAJ, VOIC 3, SPRD 0,
+list. Double-tapping [TRACK] on a WAVE track opens the machine list on WAVE,
+not the FLEX slot list, and the side columns mark the track **W** where a FLEX
+track shows F. A new WAVE track starts with TUNE C3, FRAM 0, CHRD MAJ, VOIC 3, SPRD 0,
 and GLID 0, and its AMP page initialized to ATK 0, HOLD 40, and REL 56 (unlike
 stock tracks, whose default AMP settings hold indefinitely). Pressing [STOP]
 while the sequencer plays ends every WAVE note immediately regardless of the AMP

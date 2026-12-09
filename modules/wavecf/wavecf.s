@@ -688,9 +688,10 @@ wc_pword:
 .Lpw2:
         rts
 
+        .global wc_type                 | HOOKS machine_ui asks it, even alone
         .if     HK_MACHINE_ROWS
         .set    WC_ROW,         MC_ROW          | beside other machines: our place in the chain (modules/hooks)
-        .global wc_type, wc_title, wc_publish
+        .global wc_title, wc_publish
         .else
         .set    WC_ROW,         5               | the machine's row and UI type
         .endif
