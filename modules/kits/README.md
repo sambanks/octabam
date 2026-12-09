@@ -175,11 +175,13 @@ which is not what an MD or MnM Kit holds.
   (64 entries in RAM; with MIDI SCENES the lock table too), and the Kit
   is staged there. When the pooled Kit is staged again, the pool's Part
   becomes the slot's working Part, unsaved; the library Kit changes only
-  on SAVE KIT or SAVE ALL KITS (Octakit's spill, `runtime/manager.S`). The pool is cleared
-  at a project load and dropped for a Kit that is written, cleared or
-  loaded with LOAD KIT; it is not written to the card. Until 13 Oct 2026
-  a bank whose slots all held edits played the resident Part instead
-  (`verify_kits` editfull, editback).
+  on SAVE KIT or SAVE ALL KITS (Octakit's spill, `runtime/manager.S`). The pool is
+  dropped for a Kit that is written, cleared or loaded with LOAD KIT. It
+  is kept on the card in `kitsedit.work` (below), so its edits survive a
+  project load, a power cycle and SAVE PROJECT / RELOAD as the slots'
+  unsaved edits do. Until 13 Oct 2026 a bank whose slots all held edits
+  played the resident Part instead (`verify_kits` editfull, editback,
+  poolsave, poolboot, poolpower).
 - **Unassigned patterns keep their Kit.** A pattern with no Kit plays
   whatever its slot holds; before a Kit is copied over a slot, every such
   pattern naming the slot is assigned the Kit the slot held (`verify_kits`
@@ -211,6 +213,18 @@ which is not what an MD or MnM Kit holds.
   (`0x4008ee74`) and back by the project reload (`0x4008f180`). A
   `kits.work` that fails its CRC is never overwritten; the project then
   plays its Parts as stock.
+- **The edit pool's file.** `kitsedit.work` and `kitsedit.strd` beside
+  them: 16 bytes of header (`KTED`, version 1, the record size, CRC-32 of
+  the rest), the pool's 64 entry bytes (Kit + 1, 0 free), then the record
+  of each entry in use, in entry order (6,338 B, 10,434 B with MIDI
+  SCENES). Written after the bank writer when the pool changed, and by the
+  project store whether or not it did, then copied to `.strd`. Read after
+  a `kits.work` that was accepted, at the project load and the power-up;
+  the project reload copies `kitsedit.strd` back and reads it (none: the
+  pool empty, written). A missing file leaves the pool empty; a file whose
+  header, record size or CRC does not hold leaves it empty and counts
+  CNT_BADFILE, so a project moved between a remix with MIDI SCENES and one
+  without loses only the pooled edits.
 - **First load of a project.** With no `kits.work`: Em's `kits3a.work`
   and `kits3b.work`, when present, are imported (per Kit the newest
   record whose CRC-32 holds, ASSIGN from the newest manifest); each slot
