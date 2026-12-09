@@ -85,7 +85,7 @@ def records(slots):
 def case(label, slots, mute=0, solo=0, on=1, ping=0, want=()):
     """`want`: the (track, 1 or 2) slots whose KGN must gain bit 7; every other byte unchanged."""
     if flag is None and on != (1 if brain_const else 0):
-        print(f"SKIP {label} (the setting is a constant {brain_const} in this image)")
+        print(f"[SKIP] {label} (the setting is a constant {brain_const} in this image)")
         return
     if flag is not None:
         u.mem_write(flag, on.to_bytes(4, "big"))
