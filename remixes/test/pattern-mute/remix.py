@@ -8,4 +8,5 @@ REMIX = Remix(
     doc="smoke: PATTERN MUTE alone, with STORE (pmute.work)",
     modules=("PATTERN MUTE", "STORE"),
     fallback="NONE",
+    settings={("octabam.pattern-mute", "ENABLED"): 1},   # no BRAIN here: built in, on
 )

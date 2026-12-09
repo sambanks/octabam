@@ -15,7 +15,8 @@ bytes (so project.work keeps the GLOBAL layer), the UI-side pattern commit
 (0x40062142), and FUNC's press record in the MKI and MKII key tables.
 """
 
-from remix.schema import Category, Claims, Detour, Gate, Kind, Linked, Module, Evidence, Level, SymbolRef
+from remix.schema import (Apply, Binary, Category, Claims, Detour, Gate, Kind, Linked, Module, Evidence, Level, Scope,
+                          Setting, Store, SymbolRef)
 
 # (site, register of the stock store) of `move.l %dN,0x100b14d4` / `...d8`.
 # 0x4000fe6c / 0x4000fe82 clamp the mirror at power-up and are not hooked.
@@ -32,6 +33,20 @@ _MIRROR_M = (
     (0x4000f256, 0), (0x4003d340, 0), (0x4004545c, 0), (0x4007d208, 0), (0x4007d670, 0),
     (0x4007d6ec, 2),
 )
+
+
+STORE_ID = "octabam.pattern-mute"
+
+
+def pm_inc(modules, remix):
+    """remix.inc: get_on reads the ENABLED setting (BRAIN's value table, or the remix's value as a constant)."""
+    import sys, pathlib
+    from remix import schema
+    sys.path.insert(0, str(pathlib.Path(schema.__file__).resolve().parents[1]))
+    from remix import brain
+    mods = modules if isinstance(modules, dict) else {}
+    get = brain.read_macro(remix, mods, STORE_ID, "ENABLED", "get_on").rstrip("\n")
+    return "| remix.inc -- PATTERN MUTE (modules/pattern-mute/manifest.py)\n" + get + "\n"
 
 
 def _mirror(sites, tail, symbol, what):
@@ -51,8 +66,13 @@ MODULE = Module(
     evidence=(Evidence(Level.EMULATOR, ref="verify_pattern_mute",
         note="verify_pattern_mute under the port on octabam, 30 Oct 2026; not flashed"),),
     doc="Double-press FUNC: mute edits go to a PATTERN layer kept per pattern, "
-        "beside the GLOBAL layer (Digitakt II PATTERN MUTE / GLOBAL MUTE).",
-    linked=(Linked("pm", "modules/pattern-mute/pm.s", dram=True, include=lambda modules, remix: ""),),
+        "beside the GLOBAL layer (Digitakt II PATTERN MUTE / GLOBAL MUTE). Off until "
+        "BRAIN > SETTINGS > PATTERN MUTE > ENABLED is on.",
+    linked=(Linked("pm", "modules/pattern-mute/pm.s", dram=True, include=pm_inc),),
+    store=Store(STORE_ID),
+    settings=(Setting(1, "ENABLED", Binary(), default=0, scope=Scope.CARD, apply=Apply.LIVE,
+                      doc="on: double FUNC switches GLOBAL / PATTERN mutes and the PATTERN layer applies; "
+                          "off: stock's one mute state (PATTERN-layer mutes are kept, not applied)"),),
     detours=(
         _mirror(_MIRROR_A, "d4", "pm_mirror_a", "audio mute")
         + _mirror(_MIRROR_M, "d8", "pm_mirror_m", "MIDI mute")

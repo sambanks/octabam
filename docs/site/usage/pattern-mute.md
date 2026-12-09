@@ -1,6 +1,16 @@
 PATTERN MUTE lets you mute tracks per pattern as well as globally, similar to
 the Digitakt II.
 
+## Turning it on
+
+PATTERN MUTE is off until you turn on BRAIN > SETTINGS > PATTERN MUTE >
+ENABLED. The setting is kept on the card, for every project. While it is off,
+mutes work as on the stock OS: one mute state per project, and a double press
+of FUNC does nothing.
+
+Turning it off keeps your PATTERN-layer mutes in the project but stops
+applying them; turn it on again and they come back.
+
 ## Access
 
 Double-press FUNC to switch which mute layer your edits change. A toast reads
