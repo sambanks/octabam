@@ -53,6 +53,11 @@ The checks are:
   paste   the stock scene copy `0x400274cc(0, 0)` and paste
           `0x40027578(0, 3)` on part 0 with cells in scene 0: scene 3's
           cells equal scene 0's.
+  display the SETUP window's pixels: SCENE A held and a page-2 knob turned,
+          the lock drawn highlighted; at the key's release the Part's
+          dials, and at its next hold event the lock again. FX2 SETUP with
+          the effect above; with RIG HOSTS, FX1 SETUP with an FX1 effect of
+          the remix (BusDelay's SETUP window draws no page-2 dial).
 
 SKIPs without a project, without the port, or for a remix without SCENES
 P2.
@@ -409,13 +414,41 @@ def main():
           len(mine_b) == 1 and sum(c != EMPTY for c in got_b) == 1)
     check(f"panel: the Part's slot 3 byte ({part[3]}) is the knob's ({knob3}): scene B's turn went to the lock",
           bool(mine_b) and part[3] == knob3)
-    display(image, card, a.set_name, a.name, value_slot, value_name, check)
+    # The display case needs page-2 dials in the SETUP window. With RIG HOSTS, T1's FX2 is BusDelay, whose SETUP
+    # window draws none (its page 2 is the TEMPO window's): the case turned a knob that drew nothing. It runs on
+    # T1's FX1 instead, with an FX1 effect of the remix that draws a page-2 value, on a card of its own.
+    disp_card, disp_page, disp_slot, disp_name = card, "fx2", value_slot, value_name
+    if "RIG HOSTS" in remix.modules:
+        for key in ("MODULATION", "SPECTRUM", "CHARACTER"):
+            m = bound.get(key)
+            if key not in remix.modules or m is None:
+                continue
+            named = [(i - 6, p.name.decode()) for i, p in enumerate(m.params) if i > 6 and p.name]
+            if not named:
+                continue
+            disp_slot, disp_name = named[0]
+            dcopy = OUT / "display-project"
+            if dcopy.exists():
+                shutil.rmtree(dcopy)
+            shutil.copytree(copy, dcopy)
+            defaults = otp.module_defaults(m, {disp_name: 64})
+            otp.set_fx(dcopy, "fx1", 1, key, page=defaults[:6], page2=defaults[6:], guard=False)
+            disp_card, disp_page = OUT / "display-fx1.img", "fx1"
+            r = subprocess.run([str(PY), str(ROOT / "tools/emu/ot_emu/stage_card.py"), str(dcopy), a.set_name, a.name,
+                                "--tree", str(OUT / "display-tree"), "--out", str(disp_card)],
+                               cwd=ROOT, capture_output=True, text=True)
+            if r.returncode:
+                sys.exit(f"verify_scenes_p2: stage_card (display) failed:\n{r.stdout[-1000:]}{r.stderr[-1000:]}")
+            break
+        else:
+            sys.exit(f"verify_scenes_p2: {a.remix} has RIG HOSTS and no FX1 effect with a page-2 value for the display case")
+    display(image, disp_card, a.set_name, a.name, disp_slot, disp_name, check, disp_page)
     print(f"verify_scenes_p2: {'FAIL' if fails else 'ok'} ({fails} failure(s))")
     return 1 if fails else 0
 
 
-def display(image, card, set_name, project, slot, name, check):
-    """The FX2 SETUP window while a scene key is held, from the panel's own pixels (no RAM writes, no draw
+def display(image, card, set_name, project, slot, name, check, page="fx2"):
+    """The FX2 (or FX1) SETUP window while a scene key is held, from the panel's own pixels (no RAM writes, no draw
     calls): a page-2 lock is drawn at once and highlighted, as a page-1 scene lock is, and the window shows
     the Part again at the key's release and the lock again at its hold event. Until 25 Nov 2026 the window
     kept the Part's look until it next drew itself (the key's release), and never highlighted a lock."""
@@ -441,10 +474,12 @@ def display(image, card, set_name, project, slot, name, check):
                   extra=("--load-ms", "90000")) as p:
         p.settle()
         p.press("t1", settle=300)
-        p.press("pg_fx2", hold=180, settle=180)
-        p.press("pg_fx2", hold=30, settle=30)
-        p.press("pg_fx2", hold=180, settle=400)
-        check("display: the FX2 SETUP window is open", p.long(0x460d1684) == 4 and p.long(0x460d175c) != 0)
+        key, kind = f"pg_{page}", 4 if page == "fx2" else 3   # 0x460d1684: 3 FX1 page, 4 FX2 page
+        p.press(key, hold=180, settle=180)
+        p.press(key, hold=30, settle=30)
+        p.press(key, hold=180, settle=400)
+        check(f"display: the {page.upper()} SETUP window is open",
+              p.long(0x460d1684) == kind and p.long(0x460d175c) != 0)
         p.run(2500)                                # the last turn's animation over
         part = crop(p)
         p.key("scene_a", True)

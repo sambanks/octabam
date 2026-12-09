@@ -73,8 +73,6 @@ prevents selecting both at once and shows a warning message.
   with chords. A Part can hold up to two OCTA-303 or WAVE machines in total.
 - [SEQ](reference/manual/sequencer/seq.md) (**[TRACK]** + **[PAGE]**):
   Euclidean rhythm, parameter-lock, and melody generator.
-- [Pattern mute](reference/manual/sequencer/pattern-mute.md): double-press FUNC
-  to toggle between global mutes and per-pattern mutes.
 - [Scales](reference/manual/midi-usb/scales.md) and
   [Chords factory](reference/manual/midi-usb/chords.md): 52 scales for MIDI
   tracks and the scale quantizer, plus chord progressions for MIDI tracks.
