@@ -90,6 +90,13 @@ level, so a project made by tools/hw/ot_fresh.py serves (sambanks/octabam#1125).
             with the change; a second boot of that card reads it; a power
             cycle (`--cs1-in`, `--no-post`) of the same card too, and of a
             card whose change was never saved (RESID and ASSIGN from CS1).
+  poolsave  editback's start (Kit 10's edit in the pool, pattern 4 on Kit
+            10), STOP, SAVE PROJECT: kitsedit.work and kitsedit.strd on
+            the card hold the pool (its header, its CRC-32, Kit 10's edit).
+            A second boot of that card (poolboot, a project load) and a
+            power cycle of it (poolpower, `--cs1-in`, `--no-post`): PTN+TRIG
+            4 brings Kit 10 back with the edit, unsaved, as editback does
+            without the load between (sambanks/octabam#1366).
   lcopy     LOAD KIT open on the current Kit: FUNC+REC, UP, FUNC+STOP:
             the Kit above is a copy; FUNC+STOP again: it is back.
   lclear    SAVE KIT open, DOWN x3, FUNC+PLAY: that Kit is empty; again:
@@ -200,6 +207,7 @@ CUR_PTN = 0x80000004                      # the current pattern: changes when a 
 TEMPO24 = 0x80001814, 0x80000020          # BPM x 24 and its shadow (long); the setter's clamp is 720..7200
 FAST = [(a + i, v) for a in TEMPO24 for i, v in enumerate((0, 0, 5760 >> 8, 5760 & 255))]   # 240 BPM
 LOCK_IDX = 0x015                          # a lock-table index: scene A, track 1, flat 21
+EMAGIC, EVERSION, EHDR, NEDIT = 0x4b544544, 1, 16, 64   # kitsedit.work: the edit pool's file
 EDIT_OFF, EDIT_VAL = 0x10, 0x30           # a Part byte (track 1's level) set to EDIT_VAL + slot: an edit no Kit holds
 FIXTURE_OFF, FIXTURE_LEVEL = 0x12, 0x55   # a byte of Part 1 in the staged copy (stage): track 1's level, not a default
 NEWKNOB = (5, 11)                        # knob A turns on patterns 2 and 3 of the panel-made project
@@ -236,7 +244,7 @@ def fork_jobs():
 # 31, extplay 31, trackbtn 25, progchg 24, free 24, trackbtn1 24, repoint
 # 23, extnoclk 21; the rest 11 s or less, in their own order after.
 QUICK_SKIP = ("unattended", "presses", "strand")      # 125 s, 89 s and 106-188 s of a 400-470 s gate (12 Oct 2026)
-LONGEST = ("swback", "unattended", "chain", "presses", "saveproj", "a5", "extplay", "trackbtn",
+LONGEST = ("swback", "unattended", "chain", "presses", "saveproj", "poolsave", "a5", "extplay", "trackbtn",
            "progchg", "free", "trackbtn1", "repoint", "extnoclk")
 
 
@@ -708,6 +716,14 @@ def main():
     s.until(KS + 4, "00000000", "eq", 60000); s.wait(SAVE_MARGIN)       # kits.work written (KDIRTY clear), then the rest of the save
     add("saveproj", s, extra=["--card-out", OUT / "saved.img"],
         more_dumps=f";{CS1:#x},{CS1_LEN:#x}={OUT / 'cs1_saved.bin'}")
+    # The edit pool over a save: editback's start leaves Kit 10's edit in the pool; STOP, SAVE PROJECT.
+    s = Script(); s.tap("no"); s.tap("play", 2000); s.hold("ptn", 1); s.until(CUR_PTN, "01", "eq")
+    s.tap("stop", 1000)
+    s.tap(0x1c, 1000); s.tap("right", 700); s.tap("down", 500); s.tap("yes", 1100); s.tap("yes", 400)  # PROJ: SAVE PROJECT
+    s.until(KS + 4, "00000000", "eq", 60000); s.wait(SAVE_MARGIN)
+    poolpk = [(pa(3), BANK * 4 + 1), (pb(3), 1)]
+    add("poolsave", s, [(pa(1), 0), (pb(1), 0)] + poolpk + edits, fast=True,
+        extra=["--card-out", OUT / "poolsaved.img"], more_dumps=f";{CS1:#x},{CS1_LEN:#x}={OUT / 'cs1_poolsaved.bin'}")
     s = Script(); loadkit(s); s.wait(2000)
     add("unsaved", s, extra=["--card-out", OUT / "unsaved.img"],
         more_dumps=f";{CS1:#x},{CS1_LEN:#x}={OUT / 'cs1_unsaved.bin'}")
@@ -887,6 +903,20 @@ def main():
 
     defer("reboot", ("saveproj",), lambda: boot("reboot", OUT / "saved.img"))
     defer("power", ("saveproj",), lambda: boot("power", OUT / "saved.img", OUT / "cs1_saved.bin"))
+    def poolboot(tag, cs1=False):        # the saved card loaded again (or powered up), then PTN+TRIG 4 (Kit 10)
+        sp = OUT / f"{tag}.script"
+        sc = Script(); sc.tap("no"); sc.tap("play", 2000); sc.hold("ptn", 3); sc.until(CUR_PTN, "03", "eq")
+        sp.write_text(sc.text())
+        cmd = [EMU, "--image", image, "--card", OUT / "poolsaved.img", "--set", "OCTABAM", "--project", "KITS",
+               "--load-ms", "90000", "--poke", ";".join(f"{x:#x}={v:#x}" for x, v in poolpk + FAST),
+               "--live-script", sp, "--mem-dump", dumps(tag) + f";{sym['EDK']:#x},{NEDIT}={OUT / f'{tag}_edk.bin'}"]
+        if cs1:
+            cmd += ["--cs1-in", OUT / "cs1_poolsaved.bin", "--no-post"]
+        run(cmd, OUT / f"{tag}.txt")
+        return tag
+
+    defer("poolboot", ("poolsave",), lambda: poolboot("poolboot"))
+    defer("poolpower", ("poolsave",), lambda: poolboot("poolpower", True))
     defer("powerun", ("unsaved",), lambda: boot("powerun", OUT / "unsaved.img", OUT / "cs1_unsaved.bin"))
     defer("newboot", ("newsave",), newboot_run)
     if (not only or "v1up" in only) and "MIDI SCENES" in remix.modules:
@@ -1357,6 +1387,44 @@ def main():
                   f"{im[O_RESID + BANK * 4:O_RESID + BANK * 4 + 4].hex()})",
                   im[O_ASSIGN:O_RESID + 64] == w[O_ASSIGN:O_RESID + 64] or
                   (im[O_ASSIGN:O_VALID] == w[O_ASSIGN:O_VALID] and im[O_RESID:O_RESID + 64] == w[O_RESID:O_RESID + 64]))
+
+    # ---- the edit pool over a save, a second boot, a power cycle (#1366) --------
+    if exists("poolsave"):
+        clean("poolsave")
+        files = emu_card.extract_image((OUT / "poolsaved.img").read_bytes())
+        for ext in ("work", "strd"):
+            d = next((v for k, v in files.items() if k.lower().endswith(f"/kits/kitsedit.{ext}")), b"")
+            why = "missing"
+            if len(d) >= EHDR + NEDIT:
+                magic, ver, rec, crc = struct.unpack(">4I", d[:EHDR])
+                edk = d[EHDR:EHDR + NEDIT]
+                used = [i for i, x in enumerate(edk) if x]
+                at = next((EHDR + NEDIT + n * REC for n, i in enumerate(used) if edk[i] == BANK * 4 + 2), None)
+                why = (f"{magic:#x} v{ver} REC {rec}, entries {[edk[i] for i in used]}, CRC "
+                       f"{'holds' if crc == zlib.crc32(d[EHDR:]) else 'fails'}, Kit 10's edit "
+                       f"{d[at + 16 + EDIT_OFF]:#x}" if at is not None and len(d) > at + 16 + EDIT_OFF else "absent")
+                ok = ((magic, ver, rec) == (EMAGIC, EVERSION, REC) and len(d) == EHDR + NEDIT + len(used) * REC
+                      and crc == zlib.crc32(d[EHDR:]) and at is not None and d[at + 16 + EDIT_OFF] == EDIT_VAL + 1)
+            else:
+                ok = False
+            check(f"poolsave: kitsedit.{ext} ({len(d)} B) holds the pool with Kit 10's edit ({why})", ok)
+        for n in ("poolboot", "poolpower"):
+            joined(n)
+        for tag in ("poolboot", "poolpower"):
+            if not exists(tag):
+                continue
+            clean(tag)
+            b, im = b3_(tag), img(tag)
+            sl = b[3 * PSTRIDE + PBYTE]
+            got, k = slot(b, sl), kit(im, BANK * 4 + 1)
+            same = got[:EDIT_OFF] + got[EDIT_OFF + 1:] == k[:EDIT_OFF] + k[EDIT_OFF + 1:]
+            unsaved = bool(b[0x95048] >> sl & 1)
+            edk = (OUT / f"{tag}_edk.bin").read_bytes()
+            check(f"{tag}: after the load pattern 4's slot {sl + 1} is Kit 10 with its pooled edit ({same}, "
+                  f"{got[EDIT_OFF]:#x}), unsaved ({unsaved}); the library's Kit 10 unedited ({k[EDIT_OFF]:#x}); "
+                  f"Kit 10 left the pool ({BANK * 4 + 2 not in edk})",
+                  same and got[EDIT_OFF] == EDIT_VAL + 1 and unsaved and k[EDIT_OFF] != EDIT_VAL + 1
+                  and BANK * 4 + 2 not in edk)
 
     # ---- the panel-made project: Kits on patterns 2 and 3; saved, cold boot --------
     def b1_(tag):

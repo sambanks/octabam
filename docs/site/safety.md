@@ -63,8 +63,8 @@ No. Octabam is not made, endorsed, supported by, or affiliated with Elektron.
 
 **Does flashing touch my card or projects?**
 No. Installing an OS update does not modify your CF card. Note that once
-installed, Kits write a `kits.work` file into each project they load (which
-stock OS ignores), and BRAIN stores its settings and templates on the card.
+installed, Kits write `kits.work` and `kitsedit.work` files into each project
+they load (which stock OS ignores), and BRAIN stores its settings and templates on the card.
 
 **MKI or MKII?**
 Both models use the same OS 1.40C file and can run Octabam images.
