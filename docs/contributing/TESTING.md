@@ -437,8 +437,8 @@ unit per gate job, `check-remix <remix> (<job>)`, which runs `check_shards --onl
 `check_shards.job_names` (the `verify-remix` recipe's scripts, `cycles`, every module gate, `set`, `usb`, and the jobs of
 `reach.SPLIT_EXTRA_UNITS`). A gate with sections is one job per section (`reach.SPLIT_GATE_SECTIONS`: `scales:mki` and
 `scales:mkii`, `verify_scales.py --section`, one model's port runs each; run 43734790095: `scales` alone was
-3630 s on octabam, 4430 s on octabam-verbs and 2687 s on octabam-bus, each unit's whole wall time; `dlload:core`, `:guard`
-and `:runs`, `verify_dlload.py --section`; `image:load-meter:open`, `:wrap`, `:calibrate` and `:usb`,
+3630 s on octabam, 4430 s on octabam-verbs and 2687 s on octabam-bus, each unit's whole wall time; `dlload:core`, `:guard`,
+`:pick` and `:runs`, `verify_dlload.py --section`; `image:load-meter:open`, `:wrap`, `:calibrate` and `:usb`,
 `verify_load_meter.py --section`, which an image-stage job passes through `module_gates.py --section`). Whole,
 `dlload` took about 30 minutes and `image:load-meter` about 38, and one of them set the wall time of every run that
 reached octabam. A section that needs a project (`Gate.project`) is a project unit itself. A name that is no gate job is
@@ -446,6 +446,19 @@ refused, so the units always cover every gate job once. The shared half is `chec
 unit per shared module gate, `check-shared (<gate>)` (`SHARED_PART=modules MODULE_GATES_ONLY=<script>`; two modules'
 `verify.py` are `<module dir>/verify`). Past `reach.MATRIX_LIMIT` (250; a GitHub matrix holds 256) a remix's gate jobs share units,
 as few to a unit as fits: `check-remix <remix> (<job> +<n>)`.
+
+The plan job lists the matrix longest first (`reach.longest_first`), by the seconds the gate store recorded for each
+unit's jobs, with an unrecorded unit first: GitHub starts a matrix's jobs about in list order, and a wide plan is past
+the account's 40 concurrent runners, so a slow unit at the end of the list started late and set the run's wall time.
+
+Before that it packs the small units (`reach.pack_small`): units whose recorded gate time is under `PACK_SMALL_S` (4
+minutes) share a unit, up to `PACK_TARGET_S` (10 minutes) of recorded time and `PACK_MAX` (8) units, when they differ only
+in their job list and have the same project flag. A pack is `check-remix <remix> (pack: <first> +<n>)`, one
+`check_shards --only-jobs a,b,...` line whose shards run the jobs side by side, or `check-shared (pack: <first> +<n>)`,
+one `MODULE_GATES_ONLY=a,b,...`. Each unit costs a runner about 1.5 minutes of setup and an image build before its gate
+starts, so a unit of a few seconds' gate work cost minutes and a place among the 40. A unit's own job plans again
+without the store, so the matrix carries a pack's members (`pack`, `REACH_PACK`) and `reach --only` rebuilds the pack
+from them. An unrecorded unit is never packed.
 
 The plan job builds each reached remix's image and leaves out of the matrix every unit whose gate jobs all have a pass recorded
 for the same image and inputs (`reach.py --json --lookup`; the key is `gate_cache.key`, the one the unit computes). The

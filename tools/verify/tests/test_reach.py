@@ -777,6 +777,63 @@ class PlanJsonTests(unittest.TestCase):
         self.assertEqual([e["name"] for e in d["matrix"]][-1], "selftest")
         self.assertEqual(len(d["gates"]), 9)
 
+    def test_the_matrix_starts_the_longest_recorded_units_first(self):
+        """reach.longest_first: unrecorded units first (they may be the slow ones), then by recorded seconds, a
+        chunked unit as the sum of its jobs; ties and the unrecorded keep plan order. No record leaves the order."""
+        units = [{"name": "a", "remix": "x", "jobs": ["a"]},
+                 {"name": "b", "remix": "x", "jobs": ["b", "c"]},
+                 {"name": "s", "remix": "x", "shared": {"script": "tools/verify/verify_s.py"}},
+                 {"name": "new", "remix": "x", "jobs": ["new"]},
+                 {"name": "selftest", "remix": None}]
+        times = {("x", "a"): 300.0, ("x", "b"): 200.0, ("x", "c"): 250.0, ("", "tools/verify/verify_s.py"): 900.0}
+        self.assertEqual([u["name"] for u in reach.longest_first(units, times)], ["new", "selftest", "s", "b", "a"])
+        self.assertEqual([u["name"] for u in reach.longest_first(units, {})], ["a", "b", "s", "new", "selftest"])
+
+    def _remix_unit(self, job, project=False):
+        cmd = f'python3 tools/verify/check_shards.py --jobs 3 --modules "M" --only-jobs {job} x'
+        return {"name": f"check-remix x ({job})", "items": [("check-remix", cmd, [f"p/{job}"])], "remix": "x",
+                "modules": ["M"], "jobs": [job], "project": project}
+
+    def test_small_units_are_packed_by_recorded_time_and_project_flag(self):
+        """reach.pack_small: units under PACK_SMALL_S share a unit, by first fit under PACK_TARGET_S; a unit with a
+        project never shares one with a unit without; an unrecorded or slow unit stays alone; a pack runs every job of
+        its members in one check_shards line and names them in `pack`."""
+        units = [self._remix_unit(j) for j in ("a", "b", "c", "slow", "new")] + [self._remix_unit("p", project=True),
+                                                                               self._remix_unit("q", project=True)]
+        times = {("x", "a"): 100.0, ("x", "b"): 60.0, ("x", "c"): 30.0, ("x", "slow"): 900.0, ("x", "p"): 50.0,
+                 ("x", "q"): 50.0}
+        out = reach.pack_small(units, times)
+        self.assertEqual([u["name"] for u in out], ["check-remix x (pack: a +2)", "check-remix x (slow)",
+                                                    "check-remix x (new)", "check-remix x (pack: p +1)"])
+        self.assertEqual(out[0]["items"][0][1], 'python3 tools/verify/check_shards.py --jobs 3 --modules "M" --only-jobs a,b,c x')
+        self.assertEqual(out[0]["pack"], ["check-remix x (a)", "check-remix x (b)", "check-remix x (c)"])
+        self.assertEqual(out[0]["items"][0][2], ["p/a", "p/b", "p/c"])
+        self.assertTrue(out[3]["project"])
+        self.assertEqual(reach.unit_seconds(out[0], times), 190.0)
+
+    def test_a_pack_is_made_again_from_its_member_names(self):
+        """A unit's own job plans without the store: `--only NAME --pack MEMBERS` rebuilds the same unit."""
+        units = [self._remix_unit(j) for j in ("a", "b")]
+        packed = reach.pack_small(units, {("x", "a"): 10.0, ("x", "b"): 10.0})[0]
+        self.assertEqual(reach.merge_units(units), packed)
+        shared = [{"name": f"check-shared ({n})", "remix": "x", "project": False, "shared": {"script": f"tools/verify/{n}.py"},
+                   "items": [("check-shared", f'make check-shared REMIXES="x" SHARED_PART=modules MODULE_GATES_ONLY=tools/verify/{n}.py', [])]}
+                  for n in ("s", "t")]
+        m = reach.merge_units(shared)
+        self.assertEqual(m["name"], "check-shared (pack: s +1)")
+        self.assertTrue(m["items"][0][1].endswith("MODULE_GATES_ONLY=tools/verify/s.py,tools/verify/t.py"))
+        with self.assertRaises(ValueError):
+            reach.merge_units([units[0], shared[0]])
+
+    def test_recorded_seconds_reads_the_median_pass_of_each_job(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(reach, "ROOT", pathlib.Path(d)), \
+                mock.patch("gate_cache.store_dir", return_value=pathlib.Path(d)):
+            for i, (remix, job, secs) in enumerate((("x", "a", 10), ("x", "a", 30), ("x", "a", 20), (None, "t.py", 5))):
+                (pathlib.Path(d) / f"{i}.json").write_text(json.dumps({"remix": remix, "job": job, "seconds": secs}))
+            (pathlib.Path(d) / "bad.json").write_text("{")
+            self.assertEqual(reach.recorded_seconds(pathlib.Path(d)), {("x", "a"): 20.0, ("", "t.py"): 5.0})
+
     def test_only_keeps_one_unit_and_refuses_an_unknown_one(self):
         import contextlib
         import io
