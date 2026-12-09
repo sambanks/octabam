@@ -110,6 +110,7 @@ MODULE = Module(
     gates=(
         Gate("modules/wavecf/test_wavecf.py", remix_arg=False, venv=True),
         Gate("tools/verify/verify_wavecf_ui.py", remix_arg=False, stage="image", venv=True),
+        Gate("tools/verify/verify_paste_guard.py", remix_arg=False, stage="image", venv=True),  # HOOKS paste_guard
         Gate("tools/verify/verify_wavecf_port.py", remix_arg=False, stage="image", venv=True),
     ),
 )

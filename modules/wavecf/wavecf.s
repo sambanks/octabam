@@ -848,6 +848,35 @@ wc_nsigned:
         lea     16(%sp),%sp
         rts
 
+| ---- wc_admit: a0 = Part', d0 = a track, a1 = a signature's place (3 bytes) -> d0 = 0 when
+|      the signature is not WAVE CF's, or when the Part's other tracks hold fewer than WC_MAX machines;
+|      else the message that refuses it (tst.l done).  Saves all else.  HOOKS' paste guard asks this
+|      of every machine before a paste or an undo puts a signed FLEX track into a Part (modules/hooks).
+        .global wc_admit
+wc_admit:
+        move.l  %d1,-(%sp)
+        mvz.b   (%a1),%d1
+        cmp.l   #0x57,%d1
+        bne     .Lad_no
+        mvz.b   1(%a1),%d1
+        cmp.l   #0x56,%d1
+        bne     .Lad_no
+        mvz.b   2(%a1),%d1
+        cmp.l   #1,%d1
+        bne     .Lad_no
+        bsr     wc_nsigned
+        moveq   #WC_MAX,%d1
+        cmp.l   %d1,%d0
+        bcs     .Lad_no                 | (unsigned) room for one more
+        move.l  #wc_maxmsg,%d0
+        bra     .Lad_x
+.Lad_no:
+        moveq   #0,%d0
+.Lad_x:
+        move.l  (%sp)+,%d1
+        tst.l   %d0
+        rts
+
 | ---- wc_sigcur_lim: d0 = track -> d0 = 1 when it is a signed track among the first WC_MAX of the current Part
 |      (a project loaded with more has the rest play as plain FLEX).  Clobbers d1, a0.
 wc_sigcur_lim:
@@ -1620,8 +1649,8 @@ wc_fmt_lbl:                             | a1 = labels, 6 bytes each, d1 = the la
 wc_notes:                               | wc_fmt_tune's names, two bytes each
         .ascii  "C C#D D#E F F#G G#A A#B "
         .align  4
-wc_maxmsg:
-        .asciz  "MAX 2 MACHINES"
+wc_maxmsg:                              | every machine's limit says this (modules/hooks)
+        .asciz  "MACHINE LIMIT"
         .align  4
 wc_chords:                              | tables.py CHORD_NAMES, eight bytes each
         .ascii  "UNI"

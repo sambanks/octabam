@@ -8,8 +8,10 @@ Octatrack's AMP page and track effects.
 ## Limit
 
 A Part supports at most two synth machines in total across WAVE and
-[OCTA-303](octa303.md). Selecting a third shows `MAX 2 MACHINES` and reverts
-the track to a plain FLEX machine; loading a project with more than two
+[OCTA-303](octa303.md). Selecting a third shows `MACHINE LIMIT` and reverts
+the track to a plain FLEX machine. Pasting a track, a Part or a FLEX SRC page
+(or undoing a paste) that would bring a third is refused the same way: nothing
+is pasted and the clipboard is kept. Loading a project with more than two
 converts the extra tracks to FLEX. Each playing machine takes a significant
 share of processor time, and running more than two causes the front panel to
 stop responding even while audio continues to play.

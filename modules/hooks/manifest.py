@@ -102,6 +102,14 @@ docs/specs/SHARED_SITES.md says how HOOKS relates to STORE, EVENTS and Override.
     clients (modules/machines), which owns these sites once for any number
     of machines; MACHINES conflicts with this chain until each of its
     machines is a client.
+  * paste_guard -- copy / paste and undo of the SRC page, the whole track
+    and the Part (0x40027e98, 0x4002b99e, 0x4002b962, 0x40029b8a,
+    0x40029b54), for OCTA303, WAVE CF and CX OSC. On with OCTA303 or WAVE
+    CF, even one alone (their limit has no other guard there): HOOKS asks
+    each machine's admit routine for every signed FLEX track the store
+    would put into the Part, and refuses the store with the machine's
+    message when one says no. CX OSC's own five guards are overridden; CX
+    OSC alone keeps them.
 """
 
 import os
@@ -317,6 +325,31 @@ def mc_pokes(n):
         for at in MC_CLAMPS for off, op in ((0, "72"), (6, "70")))
 
 
+# ---- paste_guard ------------------------------------------------------------
+# Stock's copy and paste, and its undo, write a track's machine byte and its
+# PLAYBACK bytes (the signature) without asking a machine: the SRC page, the
+# whole track and the Part. HOOKS guards each store where it starts and asks
+# every machine's ADMIT routine (a0 = Part', d0 = the track, a1 = the
+# signature's place -> d0 = 0 or the message that refuses it) for each signed
+# FLEX track the store would put into the Part; a refusal stores nothing,
+# keeps the clipboard, takes stock's own "nothing stored" exit and shows the
+# message (MACHINE LIMIT). On with OCTA303 or WAVE CF, even one alone; CX
+# OSC alone keeps its own guards at the same sites (modules/cxosc machine.s).
+PASTE_GUARD = (
+    ("OCTA303", "o3_admit"),
+    ("WAVE CF", "wc_admit"),
+    ("CX OSC", "fm_admit"),
+)
+PASTE_GUARD_ON = ("OCTA303", "WAVE CF")     # the machines whose limit only this guard keeps
+PG_SITES = (                                # (site, stock bytes, HOOKS's routine)
+    (0x40027E98, H("162a00137d031e2a0012"), "hk_pg_page"),         # the SRC page's store
+    (0x4002B99E, H("4879460c81224ebafcae"), "hk_pg_track_paste"),  # the whole track's paste
+    (0x4002B962, H("4879460bf2184ebafcea"), "hk_pg_track_undo"),   # ... its undo
+    (0x40029B8A, H("4879460c81224ebafeba"), "hk_pg_part_paste"),   # the Part's paste
+    (0x40029B54, H("4879460bf2184ebafef0"), "hk_pg_part_undo"),    # ... its undo
+)
+
+
 def machines(modules):
     """The machines on the list for a selection, in row order."""
     return tuple(k for k, _t in _present(MACHINE_ROWS, modules))
@@ -377,7 +410,7 @@ def _mc_overrides(modules):
 BRIDGES = {"track_key": TRACK_KEY, "status_icon": STATUS_ICON, "frame_tail": FRAME_TAIL,
            "frame_entry": FRAME_ENTRY, "boot": BOOT, "chrom_pitch": CHROM_PITCH,
            "chromatic": CHROMATIC, "machine_rows": MACHINE_ROWS,
-           "rec_gate": REC_GATE, "ui_tick": UI_TICK}
+           "rec_gate": REC_GATE, "ui_tick": UI_TICK, "paste_guard": PASTE_GUARD}
 # SCOPE and TUNER have independent implementations but share TEMPO, frame
 # tail, and UI loop sites. HOOKS owns those sites only when both are present.
 SCOPE_TUNER = ("SCOPE", "TUNER")
@@ -403,10 +436,11 @@ def _present(participants, modules):
 
 def bridged(modules) -> tuple[str, ...]:
     """The bridges a selection of module keys needs: those with two or more
-    participants in it."""
+    participants in it (paste_guard: OCTA303 or WAVE CF, even alone)."""
     return tuple(b for b, parts in BRIDGES.items()
                  if (b == "scope_tuner" and set(SCOPE_TUNER) <= set(modules))
-                 or (b != "scope_tuner" and len(_present(parts, modules)) >= 2))
+                 or (b == "paste_guard" and any(k in modules for k in PASTE_GUARD_ON))
+                 or (b not in ("scope_tuner", "paste_guard") and len(_present(parts, modules)) >= 2))
 
 
 def flags_inc(key, modules) -> str:
@@ -503,6 +537,11 @@ def hooks_inc(modules, remix=None):
     out += [f".set HK_ALL_N, {len(sigs)}", ".macro hk_all_sigs"]
     out += [f"    .long 0x{int.from_bytes(sig + bytes(1), 'big'):08x}" for sig in sigs]
     out += [".endm"]
+    # the paste guard: every present machine's admit routine, then 0
+    out += [".macro hk_admit_table"]
+    if "paste_guard" in on:
+        out += [f"    .long {sym}" for _key, sym in _present(PASTE_GUARD, modules)]
+    out += [".endm"]
     # the machine list's row box: the head's type routine answers every machine's row
     out += [".macro hk_mc_type"]
     if "machine_rows" in on:
@@ -590,6 +629,13 @@ def select(modules):
                                   kind="jmp", pad_to=pad))
         pokes += mc_pokes(len(machines(modules)))
         overrides += _mc_overrides(modules)
+    if "paste_guard" in on:
+        for site, stock, sym in PG_SITES:
+            detours.append(Detour(site, stock, "hooks", sym,
+                                  "copy / paste and undo: every machine admits each signed track stored",
+                                  kind="jmp", pad_to=10))
+        if "CX OSC" in modules:
+            overrides += [Override(site, "CX OSC") for site, _s, _y in PG_SITES]
     coded = [b for b in on if b not in CODELESS]
     return {"linked": (_unit(modules),) if coded else (), "detours": tuple(detours),
             "symbol_refs": tuple(refs), "overrides": tuple(overrides), "pokes": tuple(pokes)}

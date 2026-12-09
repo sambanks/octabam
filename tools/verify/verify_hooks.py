@@ -75,7 +75,11 @@ def selection():
     check(bridged({RTM, THR, FL}) == ("status_icon", "rec_gate"), "all three: status_icon and rec_gate")
     check(bridged({RL, FL}) == ("ui_tick",), "RELOAD_FROM_PROJECT + FREE LOOP: ui_tick only")
     check(bridged({RL}) == () and bridged({RL, RTM, THR}) == (), "RELOAD_FROM_PROJECT without FREE LOOP: no bridge")
-    check(bridged({"OCTA303", "WAVE CF"}) == ("chrom_pitch", "machine_rows"), "OCTA303 + WAVE CF: chrom_pitch and machine_rows")
+    check(bridged({"OCTA303", "WAVE CF"}) == ("chrom_pitch", "machine_rows", "paste_guard"),
+          "OCTA303 + WAVE CF: chrom_pitch, machine_rows and paste_guard")
+    check(bridged({"OCTA303"}) == ("paste_guard",) and bridged({"WAVE CF"}) == ("paste_guard",),
+          "OCTA303 or WAVE CF alone: paste_guard (no other guard keeps their limit on a paste)")
+    check(bridged({"CX OSC"}) == (), "CX OSC alone keeps its own paste guards")
     check(bridged({"ANALOG BD", "DRUMMER"}) == (), "ANALOG BD + DRUMMER: no bridge (MACHINES holds their rows)")
     check(bridged({"SCOPE"}) == (), "SCOPE alone keeps its own site handlers")
     check(bridged({"SCOPE", "TUNER"}) == ("scope_tuner",), "SCOPE + TUNER share TEMPO, frame and UI through HOOKS")

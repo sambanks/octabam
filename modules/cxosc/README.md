@@ -127,7 +127,10 @@ a hardware measurement. On `CXSEQ CV.RMX` (BUILD 79, 20 Nov 2026), Ilia
 confirmed on a unit that INDX changes the saw and triangle carrier waveforms.
 That report covers those two shapes only.
 
-Selection guard **`ML_FM_MAX = 6`** (Part popup `CX OSC: 6 MAX`). The cap of six
+Selection guard **`ML_FM_MAX = 6`** (Part popup `MACHINE LIMIT`). Its paste guards
+(the SRC page, the whole track, the Part, and their undo) are its own when CX OSC
+is the only machine; beside OCTA303 or WAVE CF, HOOKS' paste guard takes those
+sites and asks `fm_admit`, the same check (modules/hooks). The cap of six
 was measured with **MOD morph at 0** on every CX OSC track (the tables below;
 the longest ISR there already reaches past the frame). With the morphs, PWM,
 FDBK, INDX, DEC and FOLD all engaged, use **four**. The guard counts tracks
