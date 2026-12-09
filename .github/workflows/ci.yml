@@ -124,6 +124,16 @@ jobs:
           key: fresh-@${{ github.run_id }}
           restore-keys: fresh-@
 
+      # The build's memo (tools/remix/pack.py: the packed runtimes, each keyed by the sha256 of its whole input, so a
+      # stale entry is never hit). Cold, the packer is ~130 s of a ~150 s octabam build; the plan builds the images it
+      # looks up and every gate unit builds its remix again. One entry per run, like the gate passes.
+      - name: 💾 Restore Build Memo
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: out/cache
+          key: build-memo-@${{ github.run_id }}
+          restore-keys: build-memo-@
+
       # --jobs is the shards per unit on a runner; the `gates` job passes the same value, because --only plans again
       # and the two plans must agree
       - name: 🗺️ Plan
@@ -176,6 +186,25 @@ jobs:
         with:
           path: .git/octabam-fresh-cache
           key: fresh-@${{ github.run_id }}
+
+      # saved on every run, PRs included: this run's gate units restore it by its key. A hit refreshes an entry's mtime,
+      # so an entry no plan has read for 14 days goes (an octabam memo is ~2 MB)
+      - name: 🧹 Prune Build Memo
+        if: always()
+        run: |
+          [ -d out/cache ] || exit 0
+          find out/cache -type f -mtime +14 -delete
+          find out/cache -name '*.tmp' -delete
+          du -sh out/cache
+          echo "save=1" >> "$GITHUB_OUTPUT"
+        id: memo
+
+      - name: 💾 Save Build Memo Cache
+        if: always() && steps.memo.outputs.save == '1'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: out/cache
+          key: build-memo-@${{ github.run_id }}
 
       # tar: upload-artifact drops empty directories
       - name: 📤 Upload Fresh Projects
@@ -277,6 +306,15 @@ jobs:
           path: .git/octabam-gate-cache
           key: gate-store-@${{ github.run_id }}
           restore-keys: gate-store-@
+
+      # the memo this run's plan saved (tools/remix/pack.py); a unit builds its remix in check_shards, which hands its
+      # shards this out/cache
+      - name: 💾 Restore Build Memo
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: out/cache
+          key: build-memo-@${{ github.run_id }}
+          restore-keys: build-memo-@
 
       # The generated project (tools/hw/ot_fresh.py, made by `plan`) of a unit that reads one: Gate(project=True),
       # reach.PROJECT_SET's `set`, and the verify_brain and verify_scenes jobs of reach.SPLIT_EXTRA_UNITS. The `image:`
