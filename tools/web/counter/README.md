@@ -14,3 +14,18 @@ Read the counts (Cloudflare API token with Account Analytics read):
 SELECT blob1 AS remix, blob2 AS version, SUM(_sample_interval) AS builds
 FROM octabam_builds GROUP BY remix, version ORDER BY builds DESC
 ```
+
+## Daily rollup
+
+`.github/workflows/build-stats.yml` runs `rollup.py` daily at 03:17 UTC. It
+merges the last 7 complete days into `builds.csv` on the `stats` branch and
+writes day / week / month / year / total to the job summary. Analytics Engine
+keeps a limited window of data, so the ledger holds the history. The first
+run is dispatched with `days` = 90 to backfill.
+
+Setup: a Cloudflare API token with Account Analytics: Read, then
+
+```
+gh secret set CF_ANALYTICS_TOKEN --repo sambanks/octabam
+gh variable set CF_ACCOUNT_ID --repo sambanks/octabam --body <account id>
+```
