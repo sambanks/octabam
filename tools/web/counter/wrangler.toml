@@ -1,0 +1,7 @@
+name = "octabam-build-counter"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[analytics_engine_datasets]]
+binding = "BUILDS"
+dataset = "octabam_builds"
