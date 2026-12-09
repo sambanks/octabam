@@ -1143,7 +1143,7 @@ SPLIT_GATE_SECTIONS = {"tools/verify/verify_scales.py": ("mki", "mkii"),
                        # each section builds its own images and boots its own runs; whole, they set the wall time of
                        # every run that reaches octabam (load-meter about 38 min, dlload about 30)
                        "tools/verify/verify_load_meter.py": ("open", "wrap", "calibrate", "usb"),
-                       "tools/verify/verify_dlload.py": ("core", "guard", "runs")}
+                       "tools/verify/verify_dlload.py": ("core", "guard", "pick", "runs")}
 
 # A unit that runs one gate on its own, with a generated project: `check-remix <remix> (<name>)`
 # is `check_shards --only-jobs <name>`; check_shards.remix_jobs adds the gate job from COMMAND, so the gate cache covers it
@@ -1375,15 +1375,61 @@ def cached_units(units, log):
     return hits
 
 
+def recorded_seconds(root=ROOT):
+    """{(remix, job): seconds} of the passes in the gate store (gate_cache.store_dir), the median where a job has
+    several (one per image it passed on). check_shards records `remix` and its job name; module_gates records a
+    shared gate under its script, with no remix (""). Empty when there is no store."""
+    import gate_cache  # noqa: E402
+    seen = {}
+    try:
+        files = list(gate_cache.store_dir(root).glob("*.json"))
+    except OSError:
+        return {}
+    for f in files:
+        try:
+            rec = json.loads(f.read_text())
+            secs = float(rec["seconds"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        seen.setdefault((rec.get("remix") or "", str(rec.get("job", ""))), []).append(secs)
+    return {k: sorted(v)[len(v) // 2] for k, v in seen.items()}
+
+
+def unit_seconds(unit, times):
+    """The recorded seconds of a unit (entries()): the sum of its gate jobs', or its shared gate's; None when any
+    part has no record (a new or renamed gate)."""
+    if "jobs" in unit:
+        parts = [times.get((unit["remix"], j)) for j in unit["jobs"]]
+    elif "shared" in unit:
+        parts = [times.get(("", unit["shared"]["script"]))]
+    else:
+        parts = [None]
+    return None if any(x is None for x in parts) else sum(parts)
+
+
+def longest_first(units, times):
+    """`units` with the longest recorded first, then the rest in plan order. A run reaches past the account's
+    concurrent-runner limit (40) with a wide plan, and GitHub starts a matrix's jobs about in list order: at the end
+    of the list the slowest units started up to 9 minutes after the first ones and set the run's wall time. A unit
+    with no record (a new or renamed gate, a cold store) goes first: it may be the slow one."""
+    if not times:
+        return list(units)
+    est = [unit_seconds(u, times) for u in units]
+    order = sorted(range(len(units)), key=lambda i: (est[i] is not None, -(est[i] or 0), i))
+    return [units[i] for i in order]
+
+
 def plan_json(base, merge_base, quick, jobs, remixes, items, lookup=False, log=None):
     """The plan as data, for a caller that fans the gates out (a CI matrix): `gates`, one entry per command in run
     order with the paths that put it there, and `matrix`, the units entries() makes of them, each `{"name",
     "commands", "remix", "project"}`. `projects` is the remixes a project unit needs; `cached` the units left out
-    because every gate job of them has a pass recorded (`lookup`). `${STRESS_SOURCE}` and `${BASE}` are left in the
+    because every gate job of them has a pass recorded (`lookup`; the matrix is then longest_first). `${STRESS_SOURCE}` and `${BASE}` are left in the
     commands as printed; --run substitutes them."""
     units = entries(items, jobs)
     hits = cached_units(units, log or sys.stderr) if lookup else {}
     live = [e for e in units if e["name"] not in hits]
+    if lookup:              # the plan CI runs: the matrix in start order, the slowest units first
+        live = longest_first(live, recorded_seconds())
     return {"base": base, "merge_base": merge_base, "tier": "quick" if quick else "full", "jobs": jobs,
             "remixes": remixes,
             "gates": [{"kind": k, "command": c, "paths": list(ps)} for k, c, ps in items],
