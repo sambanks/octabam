@@ -219,7 +219,7 @@ FAST = [(a + i, v) for a in TEMPO24 for i, v in enumerate((0, 0, 5760 >> 8, 5760
 LOCK_IDX = 0x015                          # a lock-table index: scene A, track 1, flat 21
 EMAGIC, EVERSION, EHDR, NEDIT = 0x4b544544, 1, 16, 64   # kitsedit.work: the edit pool's file
 CLAMP_OFF = 0x126                         # a Part's track-1 FX1 page-1 slot 0 (docs/firmware/PARAM_PAGES.md)
-EDIT_OFF, EDIT_VAL = 0x10, 0x30           # a Part byte (track 1's level) set to EDIT_VAL + slot: an edit no Kit holds
+EDIT_OFF, EDIT_VAL = 0x10, 0x08           # a Part byte (scene A, 0-15) set to EDIT_VAL + slot: an edit no Kit holds, in range (KITS clamps)
 FIXTURE_OFF, FIXTURE_LEVEL = 0x12, 0x55   # a byte of Part 1 in the staged copy (stage): track 1's level, not a default
 NEWKNOB = (5, 11)                        # knob A turns on patterns 2 and 3 of the panel-made project
 MKI = dict(midi=0x35, bank=0x2f, recab=0x2b)   # held with FUNC on the MKI panel
