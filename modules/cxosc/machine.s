@@ -682,8 +682,8 @@ ml_guard:
         tst.l   %d0
         rts
 ml_guard_p:
-        lea     -28(%sp),%sp
-        movem.l %d1-%d5/%a0-%a1,(%sp)
+        lea     -32(%sp),%sp
+        movem.l %d1-%d6/%a0-%a1,(%sp)
         movea.l %a0,%a1                  | a1 = the Part
         move.l  %d1,%d0
         subq.l  #FM_ROW,%d0
@@ -698,6 +698,8 @@ ml_guard_p:
         cmp.l   %d5,%d0
         beq     ml_gd_ok                 | the track's own machine again: always
 ml_gd_count:
+        moveq   #0,%d6                   | the pass: 0 the Part now, 1 once CLYPS' waiting loads land
+ml_gd_recount:
         moveq   #0,%d3                   | CX OSC tracks among the other seven
         moveq   #0,%d4                   | SY DRUM tracks among them
         moveq   #0,%d1
@@ -705,7 +707,13 @@ ml_gd_track:
         cmp.l   %d2,%d1
         beq     ml_gd_next               | the track being changed
         move.l  %d1,%d0
+        tst.l   %d6
+        bne     ml_gd_after
         bsr     ml_sigkind
+        bra     ml_gd_kind
+ml_gd_after:
+        bsr     ml_kindafter
+ml_gd_kind:
         cmpi.l  #1,%d0
         bne     ml_gd_sy1
         addq.l  #1,%d3
@@ -726,16 +734,36 @@ ml_gd_next:
         mvz.b   LIM_SYFM(%a0),%d0
         cmp.l   %d0,%d4
         bhi     ml_gd_both               | more SY DRUM tracks than CX OSC allows beside it
-        bra     ml_gd_ok
+        bra     ml_gd_fits
 ml_gd_sy:
         mvz.b   LIM_SY(%a0),%d0          | SY DRUM chosen
         cmp.l   %d0,%d4
         bcc     ml_gd_symax              | as many SY DRUM tracks as allowed already
         tst.l   %d3
-        beq     ml_gd_ok                 | no CX OSC track
+        beq     ml_gd_fits               | no CX OSC track
         mvz.b   LIM_SYFM(%a0),%d0
         cmp.l   %d0,%d4
         bcc     ml_gd_both               | as many as CX OSC allows beside it already
+| The Part now fits: the Part once CLYPS' waiting loads land must fit too (cl_mc_after, a weak
+| entry: a0 = Part', d0 = a track -> -1 when no waiting load writes the track, 0 when one does
+| and the track will not be a machine, else the signature it lands with, three bytes then 0).
+| Not without CLYPS, and not when a waiting load writes the track itself: it replaces the pick,
+| and CLYPS keeps the Part it lands in within the limits.
+ml_gd_fits:
+        tst.l   %d6
+        bne     ml_gd_ok                 | the second pass fits as well
+        move.l  #cl_mc_after,%d0
+        beq     ml_gd_ok                 | no CLYPS
+        movea.l %a1,%a0
+        adda.l  #PART_OFF,%a0
+        move.l  %d2,%d0
+        jsr     cl_mc_after
+        moveq   #-1,%d1
+        cmp.l   %d1,%d0
+        bne     ml_gd_ok                 | a load waits for the track itself
+        moveq   #1,%d6
+        movea.l %a1,%a0                  | a0 = the Part
+        bra     ml_gd_recount
 ml_gd_ok:
         moveq   #0,%d0
         bra     ml_gd_out
@@ -750,15 +778,15 @@ ml_gd_both:
 ml_gd_msg:
         move.l  %a0,%d0
 ml_gd_out:
-        movem.l (%sp),%d1-%d5/%a0-%a1
-        lea     28(%sp),%sp
+        movem.l (%sp),%d1-%d6/%a0-%a1
+        lea     32(%sp),%sp
         tst.l   %d0
         rts
 | ml_guard_x: ml_guard_p without "the track's own machine again": the other seven tracks
 | alone decide (a Part paste checks each signed track of the Part pasted).
 ml_guard_x:
-        lea     -28(%sp),%sp
-        movem.l %d1-%d5/%a0-%a1,(%sp)
+        lea     -32(%sp),%sp
+        movem.l %d1-%d6/%a0-%a1,(%sp)
         movea.l %a0,%a1                  | a1 = the Part
         move.l  %d1,%d0
         subq.l  #FM_ROW,%d0
@@ -791,6 +819,39 @@ fm_ad_none:
         moveq   #0,%d0
 fm_ad_out:
         movem.l (%sp),%d1-%d2/%a0
+        lea     12(%sp),%sp
+        tst.l   %d0
+        rts
+| ml_kindafter: ml_sigkind for the track once CLYPS' waiting loads land: a waiting load's
+| signature (cl_mc_after), else the track as it is. Preserves every other register.
+        .weak   cl_mc_after
+ml_kindafter:
+        lea     -12(%sp),%sp
+        movem.l %d1/%a0,(%sp)
+        move.l  %d0,%d1                  | the track
+        adda.l  #PART_OFF,%a0
+        jsr     cl_mc_after
+        suba.l  #PART_OFF,%a0
+        cmpi.l  #-1,%d0
+        bne     ml_ka_wait
+        move.l  %d1,%d0                  | no waiting load: the track as it is
+        bsr     ml_sigkind
+        bra     ml_ka_out
+ml_ka_wait:
+        tst.l   %d0
+        beq     ml_ka_out                | it will not be a machine
+        move.l  %d0,8(%sp)
+        lea     8(%sp),%a0               | the signature it lands with
+        bsr     ml_sigrow
+        bmi     ml_ka_none
+        lea     ml_rows(%pc),%a0
+        movea.l (%a0,%d0.l*4),%a0
+        mvz.b   RD_KIND(%a0),%d0
+        bra     ml_ka_out
+ml_ka_none:
+        moveq   #0,%d0
+ml_ka_out:
+        movem.l (%sp),%d1/%a0
         lea     12(%sp),%sp
         tst.l   %d0
         rts

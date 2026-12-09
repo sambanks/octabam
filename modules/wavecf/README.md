@@ -17,7 +17,7 @@ Markers as in `CHIP.md`: ✅ measured, 🟡 inferred.
 
 One limit covers every machine: a Part holds at most **two** machines of any kind (OCTA-303 and WAVE together).
 Choosing a third shows `MACHINE LIMIT` and the track becomes plain FLEX; a paste or an undo that
-would bring a third is refused with it by HOOKS' paste guard (`wc_admit`). A Part loaded with more has its first
+would bring a third is refused with it by HOOKS' paste guard (`wc_admit`). With CLYPS, the count (`wc_nsigned`) also covers the loads waiting for the pattern change: a choice or a paste is refused when the Part now, or the Part once those loads land, would go past the limit. A load waiting for the chosen track itself replaces the choice when it lands, so there the Part now alone decides. CLYPS answers through a weak entry, `cl_mc_after` (a0 = Part', d0 = a track → −1 when no waiting load writes the track, 0 when one does and the track will not be a machine, else the signature it lands with: three bytes, then 0); without it the count is the Part now. A Part loaded with more has its first
 two signed tracks kept and the rest unsigned by the Part validator. The count is HOOKS's (`MC_LIMIT`,
 `mc_sig_table`: every present machine's three signature bytes). ANALOG BD and CX OSC are counted by it, but their
 own choose-a-machine code is a submodule's and does not enforce it.

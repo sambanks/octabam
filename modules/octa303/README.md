@@ -26,7 +26,7 @@ Markers as in `CHIP.md`: ✅ measured, 🟡 inferred.
 
 A Part holds at most **two** OCTA-303 tracks. Choosing OCTA-303 for a third shows `MACHINE LIMIT` and the
 track becomes plain FLEX. A paste or an undo that would bring a third (a whole track, a Part, a FLEX SRC page
-onto a signed track) is refused with the same message by HOOKS' paste guard, which asks `o3_admit`. A Part loaded with more has its first two signed tracks (by track number) kept and
+onto a signed track) is refused with the same message by HOOKS' paste guard, which asks `o3_admit`. With CLYPS, the count (`o3_nsigned`) also covers the loads waiting for the pattern change: a choice or a paste is refused when the Part now, or the Part once those loads land, would go past the limit. A load waiting for the chosen track itself replaces the choice when it lands, so there the Part now alone decides. CLYPS answers through a weak entry, `cl_mc_after` (a0 = Part', d0 = a track → −1 when no waiting load writes the track, 0 when one does and the track will not be a machine, else the signature it lands with: three bytes, then 0); without it the count is the Part now. A Part loaded with more has its first two signed tracks (by track number) kept and
 the rest unsigned by the Part validator, so they are FLEX in the Part and on the screen (a file saved
 afterwards no longer has those signatures); the render path counts the same way. Measured on one MKII (2 Nov 2026, meter only, fresh start): nothing playing
 25.3 % of the ColdFire frame interrupt, 2 machines playing 65.5 %, 4 machines 83.2 %; the model fitted to those

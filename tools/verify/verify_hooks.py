@@ -771,6 +771,73 @@ def machine_ui(on):
                    f"stock's{f' ({bad})' if bad else ''}")
 
 
+def clyps_after(on):
+    """The machines' limits with loads waiting in CLYPS, under Unicorn: each machine's admit routine
+    (the count its list pick and HOOKS' paste guard use) against a stand-in cl_mc_after that answers
+    from a table, for the Part' it is asked about and -1 for any other. A pick is refused when the
+    Part now or the Part once the loads land goes past the limit; a load waiting for the picked
+    track replaces the pick, so the Part now alone decides."""
+    from unicorn import m68k_const as mc
+    keys = set(on) | {"HOOKS"}
+    BANK, PARTX, STUB, TABLE, KEY = 0x42000000, 0x42000000 + 0x8ED80, 0x4700E000, 0x4700E100, 0x4700E0F0
+    units = [(k, u) for k in on for u in _machine_units(k)]
+    with tempfile.TemporaryDirectory(prefix="octabam-hooks-cla-") as td:
+        segs, sym = _link_units(Path(td), keys, units, defs=(("cl_mc_after", STUB),))
+    u = _uc(segs)
+    u.mem_map(0x80000000, 0x100000)
+    # cmpa.l (KEY).l,a0; bne.s other; move.l a1,-(sp); lea TABLE,a1; move.l (a1,d0.l*4),d0;
+    # movea.l (sp)+,a1; rts; other: moveq #-1,d0; rts  (KEY: the Part' the loads land in)
+    u.mem_write(STUB, bytes.fromhex("b1f9" + f"{KEY:08x}" + "6610" "2f09" "43f9" + f"{TABLE:08x}"
+                                    + "2031" "0c00" "225f" "4e75" "70ff" "4e75"))
+    regs = [getattr(mc, f"UC_M68K_REG_D{i}") for i in range(8)] + [getattr(mc, f"UC_M68K_REG_A{i}") for i in range(7)]
+    STACK, DONE, SIGP = 0x47008000, 0x4700FFF0, 0x4700F800
+    u.mem_write(DONE, b"\x4e\x71")
+    admit = {"OCTA303": "o3_admit", "WAVE CF": "wc_admit", "CX OSC": "fm_admit"}
+    limit = 6 if on == ("CX OSC",) else 2
+    kinds = (on if limit == 2 else ("CX OSC",))
+
+    def ask(now, wait, track, sig, key=PARTX):
+        u.mem_write(KEY, key.to_bytes(4, "big"))
+        u.mem_write(PARTX, bytes(0x18B2))
+        u.mem_write(0x46C82456, BANK.to_bytes(4, "big"))
+        for t, k in now.items():
+            u.mem_write(PARTX + 0x22 + t, b"\x01")
+            u.mem_write(PARTX + 0x3C + 30 * t, SIGS[k])
+        u.mem_write(TABLE, b"".join(
+            (0 if wait.get(t) == "FLEX" else int.from_bytes(SIGS[wait[t]] + bytes(1), "big") if t in wait
+             else 0xFFFFFFFF).to_bytes(4, "big") for t in range(8)))
+        u.mem_write(SIGP, SIGS[sig])
+        for x in regs:
+            u.reg_write(x, 0)
+        u.reg_write(mc.UC_M68K_REG_SR, 0x2000)
+        u.reg_write(regs[0], track)
+        u.reg_write(regs[8], PARTX)
+        u.reg_write(regs[9], SIGP)
+        u.reg_write(mc.UC_M68K_REG_A7, STACK - 4)
+        u.mem_write(STACK - 4, DONE.to_bytes(4, "big"))
+        u.emu_start(sym[admit[sig]], DONE, count=200000)
+        return u.reg_read(regs[0]) != 0
+
+    a, b = kinds[0], kinds[-1]           # the pick is a's; b waits beside it (another kind with all three)
+    full = {t: a for t in range(limit - 1)}             # one short of the limit now
+    w1, w2 = limit - 1, limit                       # two tracks past the Part now; the pick is T8
+    cases = [
+        ("the Part now at the limit, a FULL load of FLEX waiting on one of them", {**full, w1: b},
+         {w1: "FLEX"}, 7, a, True),
+        ("one short now, two machines waiting on other tracks", full, {w1: a, w2: b}, 7, a, True),
+        ("the same, the pick on a track a machine load waits for", full, {w1: a, w2: b}, w1, a, False),
+        ("one short now, a FULL load of FLEX waiting on another track", full, {w1: "FLEX"}, 7, a, False),
+        ("one short now, no load waiting", full, {}, 7, a, False),
+    ]
+    bad = [(what, refused) for what, now, wait, t, sig, want in cases
+           if (refused := ask(now, wait, t, sig)) != want]
+    other = ask(full, {w1: a, w2: b}, 7, a, key=PARTX + 6322)
+    if other:
+        bad.append(("loads waiting for another Part' do not count", other))
+    check(not bad, f"[{'+'.join(on)}] admit with CLYPS loads waiting: the Part now and once they land, "
+                   f"limit {limit}{f' ({bad})' if bad else ''}")
+
+
 def free_loop():
     """rec_gate (codeless), under Unicorn: FREE LOOP built with HK_REC_GATE
     (its select) and REC_TRIG_MUTE, linked as the platform links them. The
@@ -1031,6 +1098,9 @@ def main():
     print("verify_hooks: machine tab letters and double-tap under Unicorn")
     for on in (("OCTA303",), ("WAVE CF",), ("CX OSC",), ("OCTA303", "WAVE CF", "CX OSC")):
         machine_ui(on)
+    print("verify_hooks: machine limits with CLYPS loads waiting, under Unicorn")
+    for on in (("OCTA303",), ("WAVE CF",), ("CX OSC",), ("OCTA303", "WAVE CF", "CX OSC")):
+        clyps_after(on)
     print("verify_hooks: FREE LOOP beside REC_TRIG_MUTE under Unicorn")
     free_loop()
     print("verify_hooks: FREE LOOP beside RELOAD_FROM_PROJECT under Unicorn")

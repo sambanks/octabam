@@ -828,8 +828,96 @@ wc_sigtab:
         .endm
         .endif
 
-| ---- wc_nsigned: a0 = Part', d0 = a track -> d0 = the signed tracks of the Part other than that one.  Saves all else.
+| ---- wc_nsigned: a0 = Part', d0 = a track -> d0 = the signed tracks of the Part other than that one,
+|      the larger of the Part now and the Part once CLYPS' waiting loads land (wc_nafter).  Saves all else.
 wc_nsigned:
+        lea     -8(%sp),%sp
+        movem.l %d1-%d2,(%sp)
+        move.l  %d0,%d1
+        bsr     wc_nnow
+        move.l  %d0,%d2
+        move.l  %d1,%d0
+        bsr     wc_nafter
+        cmp.l   %d2,%d0
+        bcc     .Lcla_mx                | (unsigned) the Part once they land holds more
+        move.l  %d2,%d0
+.Lcla_mx:
+        movem.l (%sp),%d1-%d2
+        lea     8(%sp),%sp
+        rts
+
+| ---- wc_nafter: a0 = Part', d0 = a track -> d0 = the machine tracks other than that one once CLYPS'
+|      waiting loads land (cl_mc_after, a weak entry: a0 = Part', d0 = a track -> -1 when no waiting load
+|      writes the track, 0 when one does and the track will not be a machine, else the signature it lands
+|      with, three bytes then 0).  0 without CLYPS, and when a waiting load writes that track: it replaces
+|      the pick, and CLYPS keeps the Part it lands in within the limit.  Saves all else.
+        .weak   cl_mc_after
+wc_nafter:
+        lea     -20(%sp),%sp
+        movem.l %d1-%d4/%a1,(%sp)
+        move.l  %d0,%d3                 | the track
+        moveq   #0,%d2
+        move.l  #cl_mc_after,%d1
+        beq     .Lcla_x                 | no CLYPS
+        jsr     cl_mc_after
+        moveq   #-1,%d1
+        cmp.l   %d1,%d0
+        bne     .Lcla_x                 | a load waits for the track itself
+        moveq   #7,%d4
+.Lcla_l:
+        cmp.l   %d3,%d4
+        beq     .Lcla_n
+        move.l  %d4,%d0
+        jsr     cl_mc_after
+        moveq   #-1,%d1
+        cmp.l   %d1,%d0
+        bne     .Lcla_w
+        move.l  %d4,%d0                 | no waiting load: the track as it is
+        WC_ANYSIG
+        bra     .Lcla_a
+.Lcla_w:
+        bsr     wc_ismach              | the signature a waiting load brings
+.Lcla_a:
+        add.l   %d0,%d2
+.Lcla_n:
+        subq.l  #1,%d4
+        bpl     .Lcla_l
+.Lcla_x:
+        move.l  %d2,%d0
+        movem.l (%sp),%d1-%d4/%a1
+        lea     20(%sp),%sp
+        rts
+
+| ---- wc_ismach: d0 = a signature (three bytes, then 0) -> d0 = 1 when the limit counts it (as WC_ANYSIG:
+|      every machine on the list beside others, else ours), else 0.  Clobbers d1.
+wc_ismach:
+        lsr.l   #8,%d0
+        beq     .Lism_no
+        .if     HK_MACHINE_ROWS
+        move.l  %a0,-(%sp)
+        lea     wc_sigtab,%a0
+.Lism_l:
+        move.l  (%a0)+,%d1
+        beq     .Lism_n
+        cmp.l   %d1,%d0
+        bne     .Lism_l
+        movea.l (%sp)+,%a0
+        moveq   #1,%d0
+        rts
+.Lism_n:
+        movea.l (%sp)+,%a0
+        .else
+        cmp.l   #0x575601,%d0
+        bne     .Lism_no
+        moveq   #1,%d0
+        rts
+        .endif
+.Lism_no:
+        moveq   #0,%d0
+        rts
+
+| ---- wc_nnow: a0 = Part', d0 = a track -> d0 = the signed tracks of the Part now, other than that one.
+wc_nnow:
         lea     -16(%sp),%sp
         movem.l %d1-%d4,(%sp)
         move.l  %d0,%d3
