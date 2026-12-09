@@ -467,6 +467,11 @@ omitted units are in the plan's `cached` and on its summary page. A `once` share
 unit uploads the passes it recorded as an artifact and `gates-result` merges them into the entry; a pass unused for 14 days is
 dropped (a cache hit refreshes the file's mtime).
 
+The build's memo, `out/cache/` (`tools/remix/pack.py`), is carried the same way: the plan job restores the newest
+`build-memo-@<run id>` entry before it builds and saves its own after, and every unit restores this run's entry before it
+builds its remix. An entry is keyed by the sha256 of its whole input, so a stale one is never hit; cold, the packer is most
+of an octabam build (about 150 s cold, 20 s warm). An entry no plan has read for 14 days is dropped.
+
 The units that read `OT_PROJECT` get a project: `tools/hw/ot_fresh.py` boots the port and creates one with the panel script
 (100 s locally, 255 s in CI) in the plan job, once per remix with such a unit, and keeps it in
 `<git common dir>/octabam-fresh-cache/<sha256 of image, port sources, script>` (CI: an actions-cache entry, `fresh-@<run id>`),
