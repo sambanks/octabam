@@ -419,7 +419,7 @@ def main():
             # CI's project units since sambanks/octabam#1051) carries the kits.work the image that made it
             # wrote: the kits remix refused octabam's as BADFILE and never came READY, and on octabam-verbs and
             # octabam-bus nothing migrated (15 Nov 2026).
-            if f.is_file() and f.suffix.lower() in (".work",) and f.name.lower() != "kits.work":
+            if f.is_file() and f.suffix.lower() in (".work",) and f.name.lower() not in ("kits.work", "kitsedit.work"):
                 shutil.copy2(f, d / f.name)
         for f in extra:
             shutil.copy2(f, d / f.name)
