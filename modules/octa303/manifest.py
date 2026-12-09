@@ -168,6 +168,6 @@ MODULE = Module(
     gates=(
         Gate(os.path.join(_TOOLS, "sim", "test_octa303.py"), remix_arg=False),
         Gate("tools/verify/verify_octa303_ui.py", remix_arg=False, stage="image"),
-        Gate("tools/verify/verify_paste_guard.py", remix_arg=False, stage="image", venv=True),  # HOOKS paste_guard
+        Gate("tools/verify/verify_paste_guard.py", remix_arg=False, stage="image", venv=True, project=True),  # HOOKS paste_guard
     ),
 )
