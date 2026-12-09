@@ -31,6 +31,11 @@ level, so a project made by tools/hw/ot_fresh.py serves (sambanks/octabam#1125).
             under older descriptors can hold): the staged slot holds it
             clamped by stock's Part validator, and the library's Kit 1 is
             clamped the same, so the slot still equals its Kit.
+  clampload base's kits.work and bank 3's Part 1 (working and saved) with
+            0xff in that byte, as a project saved under older descriptors
+            holds it in both: after the load the library's Kit 9 is clamped
+            as stock clamps the Part, so the slot it is resident in still
+            equals it.
   repoint   ... with pattern 2's Part byte on the playing slot: another
             slot takes Kit 0 and the Part byte names it.
   stopped   the same while stopped: applied at once.
@@ -414,7 +419,7 @@ def main():
     import ot_fresh  # noqa: E402
     import ot_project  # noqa: E402
 
-    def stage(src, name, extra=()):
+    def stage(src, name, extra=(), plant=()):
         d = OUT / f"proj_{name}"
         if d.exists():
             shutil.rmtree(d)
@@ -449,6 +454,8 @@ def main():
             def level(data):
                 for part in (0, 4):
                     data[ot_project.PART_BASE + part * ot_project.PART_STRIDE + 9 + FIXTURE_OFF] = FIXTURE_LEVEL
+                    for off, v in plant:          # Part 1's bytes, working and saved copy
+                        data[ot_project.PART_BASE + part * ot_project.PART_STRIDE + 9 + off] = v
             ot_project._bank_write(d, BANK + 1, level, guard=False)
         card = OUT / f"card_{name}.img"
         r = subprocess.run([str(PY), str(ROOT / "tools/emu/ot_emu/stage_card.py"), str(d), "OCTABAM", name,
@@ -870,6 +877,17 @@ def main():
         run([EMU, "--image", image, "--card", c, "--set", "OCTABAM", "--project", "V1UP", "--load-ms", "90000",
              "--live-script", s1, "--mem-dump", dumps("v1up")], OUT / "v1up.txt")
 
+    def clampload_run():
+        kw = bytearray(next((v for k, v in emu_card.extract_image((OUT / "base.img").read_bytes()).items()
+                             if k.lower().endswith("/kits/kits.work")), b""))
+        kw[O_LIB + BANK * 4 * REC + 16 + CLAMP_OFF] = 0xff           # Kit 9: bank 3's Part 1, resident in its slot 1
+        kw[12:16] = struct.pack(">I", zlib.crc32(bytes(kw[64:])))
+        (OUT / "clampload_kits").mkdir(exist_ok=True)
+        f = OUT / "clampload_kits/kits.work"; f.write_bytes(bytes(kw))
+        c = stage(pdir, "CLAMPLOAD", extra=[f], plant=[(CLAMP_OFF, 0xff)])
+        run([EMU, "--image", image, "--card", c, "--set", "OCTABAM", "--project", "CLAMPLOAD", "--load-ms", "90000",
+             "--live-script", s1, "--mem-dump", dumps("clampload")], OUT / "clampload.txt")
+
     def krefuse_run():
         kw = next((v for k, v in emu_card.extract_image((OUT / "base.img").read_bytes()).items()
                    if k.lower().endswith("/kits/kits.work")), b"")
@@ -931,6 +949,8 @@ def main():
         defer("v1up", ("base",), v1up_run)
     if (not only or "krefuse" in only) and "store_answer_cb" in sym:
         defer("krefuse", ("base",), krefuse_run)
+    if not only or "clampload" in only:
+        defer("clampload", ("base",), clampload_run)
 
     sd = pathlib.Path(a.strand_project).expanduser()
     if "strand" not in skipped and (not only or "strand" in only) and (sd / "project.work").is_file():
@@ -1517,6 +1537,15 @@ def main():
         print("  [SKIP] import: no kits3a/b.work at --octakit-project")
 
     # ---- a version 1 kits.work under MIDI SCENES: read, expanded, empty tables --
+    if (not only or "clampload" in only) and exists("base"):
+        joined("clampload")
+        clean("clampload")
+        b, im = b3_("clampload"), img("clampload")
+        lib, got = kit(im, BANK * 4)[CLAMP_OFF], slot(b, 0)[CLAMP_OFF]
+        same = slot(b, 0) == kit(im, BANK * 4)
+        check(f"clampload: the library's Kit 9 clamped at the load ({lib:#x}) as stock clamped its slot 1 ({got:#x}); "
+              f"the slot equals the Kit ({same})", lib <= 0x7f and same)
+
     if (not only or "v1up" in only) and "MIDI SCENES" in remix.modules and exists("base"):
         joined("v1up")
         v1 = (OUT / "v1up_kits/kits.work").read_bytes()
