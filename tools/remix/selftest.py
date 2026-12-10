@@ -1131,6 +1131,10 @@ def main():
              "midi-follow-events": ("SPATIALIZER", "EQUALIZER", "PHASER", "FLANGER", "CHORUS",
                                      "SPRING REV", "DARK REV", "LO-FI", "DJ EQ", "COMB FILTER"),
              "euclid": ("SPATIALIZER", "FLANGER", "CHORUS", "COMB FILTER"),
+             # community acidtrack: DELAY and DARK REV stay; the other twelve give up their words to the
+             # seam, dEVILish, DISTORX, VCA160, FET76, MODULATION and KEYBUS
+             "acidtrack": ("FILTER", "SPATIALIZER", "EQUALIZER", "PHASER", "FLANGER", "CHORUS",
+                           "PLATE REV", "SPRING REV", "COMPRESSOR", "LO-FI", "DJ EQ", "COMB FILTER"),
              "rig": _rig,
              "character-txtr": _rig,   # octabam-bus with the TXTR station
              "octabam-bus": _rig,   # FX1 lists only the three stations: the 13 stock effects give up their DSP code (FX2 is locked, so no row for the reverbs)
