@@ -458,7 +458,8 @@ in their job list and have the same project flag. A pack is `check-remix <remix>
 one `MODULE_GATES_ONLY=a,b,...`. Each unit costs a runner about 1.5 minutes of setup and an image build before its gate
 starts, so a unit of a few seconds' gate work cost minutes and a place among the 40. A unit's own job plans again
 without the store, so the matrix carries a pack's members (`pack`, `REACH_PACK`) and `reach --only` rebuilds the pack
-from them. An unrecorded unit is never packed.
+from them. An unrecorded unit is never packed. A gate whose own script the change edits counts as unrecorded
+(`reach.stale_times`): its past times say nothing of what it runs now, so it is neither packed nor ordered by them.
 
 The plan job builds each reached remix's image and leaves out of the matrix every unit whose gate jobs all have a pass recorded
 for the same image and inputs (`reach.py --json --lookup`; the key is `gate_cache.key`, the one the unit computes). The
