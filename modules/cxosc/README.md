@@ -130,7 +130,7 @@ That report covers those two shapes only.
 Selection guard **`ML_FM_MAX = 6`** (Part popup `MACHINE LIMIT`). Its paste guards
 (the SRC page, the whole track, the Part, and their undo) are its own when CX OSC
 is the only machine; beside OCTA303 or WAVE CF, HOOKS' paste guard takes those
-sites and asks `fm_admit`, the same check (modules/hooks). The cap of six
+sites and asks `fm_admit`, the same check (modules/hooks). With CLYPS, the guard (`ml_guard_p`) also covers the loads waiting for the pattern change: a choice or a paste is refused when the Part now, or the Part once those loads land, would go past a limit. A load waiting for the chosen track itself replaces the choice when it lands, so there the Part now alone decides. CLYPS answers through a weak entry, `cl_mc_after` (a0 = Part', d0 = a track → −1 when no waiting load writes the track, 0 when one does and the track will not be a machine, else the signature it lands with: three bytes, then 0); without it the guard counts the Part now. The cap of six
 was measured with **MOD morph at 0** on every CX OSC track (the tables below;
 the longest ISR there already reaches past the frame). With the morphs, PWM,
 FDBK, INDX, DEC and FOLD all engaged, use **four**. The guard counts tracks

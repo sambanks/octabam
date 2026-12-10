@@ -105,6 +105,10 @@ class CPU:
                 if d in ('.set', '.equ'):
                     k, v = [x.strip() for x in arg.split(',', 1)]; self.consts[k] = self.ev(v); continue
                 if d in ('.global', '.globl', '.type', '.size', '.section'): continue
+                if d == '.weak':                # undefined at the link: 0, as ld resolves a weak reference
+                    for k in (x.strip() for x in arg.split(',')):
+                        self.consts.setdefault(k, 0)
+                    continue
                 if d in ('.align', '.balign', '.p2align'):
                     n = self.ev(arg.split(',')[0]); n = (1 << n) if d == '.p2align' else n
                     ptr[sec] = (ptr[sec] + n - 1) // n * n
