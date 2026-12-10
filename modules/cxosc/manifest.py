@@ -77,6 +77,7 @@ def poly_include(modules, remix=None):
         ".ifndef CX_PASS1",
         ".set CX_PASS1, 1",
         f".set HAVE_EF_CX, {have_ef}",
+        f".set HAVE_MN, {int('MACHINE NOTES' in modules)}",   # po_mono_env releases on MACHINE NOTES' mn_rel
         _hooks_inc(modules),
         ".else",
         morph,

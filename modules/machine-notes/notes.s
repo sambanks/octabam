@@ -15,6 +15,11 @@
 |                                            the machine's TUNE / PTCH range
 |   mn_off   d0 track                     -> d0 = 1, the voice released on the next frame; 0 as above
 |
+| WAVE and CX OSC run the AMP envelope themselves and keep a note for its AMP HOLD whatever the voice command
+| says, so mn_off also sets the track's bit in mn_rel (a byte, bit t = track t), which those machines, built
+| beside this module (HAVE_MN), test and clear once a frame and release on.  mn_on clears the bit: a note
+| started after a release request is not released by it.
+|
 | The same three as C routines (arguments on the stack, int each): mn_kind_c(track), mn_on_c(track, semitones),
 | mn_off_c(track).
 |
@@ -38,7 +43,7 @@
         .set    MN_CX,  2
         .set    MN_WAVE, 3
 
-        .globl  mn_kind, mn_on, mn_off, mn_kind_c, mn_on_c, mn_off_c
+        .globl  mn_kind, mn_on, mn_off, mn_kind_c, mn_on_c, mn_off_c, mn_rel
 
 | ---- mn_kind: d0 track -> d0 = the kind.  Clobbers d1, a0, a1.
 mn_kind:
@@ -75,7 +80,7 @@ mn_kind:
         subq.l  #1,%d2
         bpl.s   1b
         lea     mn_sigs,%a0
-2:      move.l  (%a0)+,%d0              | signature << 8 | kind, 0 at the end
+2:      move.l  (%a0)+,%d0              | signature * 256 + kind, 0 at the end
         beq.s   .Lk_no
         move.l  %d0,%d1
         lsr.l   #8,%d1
@@ -128,6 +133,8 @@ mn_on:
         move.b  GATE,%d0
         bset    %d2,%d0
         move.b  %d0,GATE
+        lea     mn_rel,%a0              | no release pending for this note
+        bclr    %d2,(%a0)
         lea     VCMD,%a0                | the command last
         moveq   #CMD_ON,%d1
         move.l  %d1,(%a0,%d2.l*4)
@@ -148,6 +155,8 @@ mn_off:
         move.b  GATE,%d0
         bclr    %d2,%d0
         move.b  %d0,GATE
+        lea     mn_rel,%a0              | the release for the machines that keep their own envelope
+        bset    %d2,(%a0)
         lea     VCMD,%a0
         moveq   #CMD_OFF,%d1
         move.l  %d1,(%a0,%d2.l*4)
@@ -168,17 +177,19 @@ mn_off_c:
         bra.w   mn_off
 
         .data
+mn_rel:
+        .byte   0
         .balign 4
-| the machines this remix carries (remix.inc: MN_HAVE_303, MN_HAVE_CX, MN_HAVE_WAVE): signature << 8 | kind
+| the machines this remix carries (remix.inc: MN_HAVE_303, MN_HAVE_CX, MN_HAVE_WAVE): signature * 256 + kind
 mn_sigs:
         .if     MN_HAVE_303
-        .long   (0x544201 << 8) | MN_303        | 'T' 'B' 1
+        .long   (0x544201) * 256 + MN_303       | 'T' 'B' 1
         .endif
         .if     MN_HAVE_CX
-        .long   (0x435801 << 8) | MN_CX         | 'C' 'X' 1
+        .long   (0x435801) * 256 + MN_CX        | 'C' 'X' 1
         .endif
         .if     MN_HAVE_WAVE
-        .long   (0x575601 << 8) | MN_WAVE       | 'W' 'V' 1
+        .long   (0x575601) * 256 + MN_WAVE      | 'W' 'V' 1
         .endif
         .long   0
 | raw bounds per kind: OCTA-303 and WAVE TUNE C1..C5 (40..88); CX OSC PTCH -64..+63 (0..127)

@@ -2042,3 +2042,16 @@ field (`0x460d5a28 + 16*slot + 8`); the dispatcher then unlinks the slot and doe
 not re-arm it. Call `UNTIMER` from key handlers and other non-callback code only.
 **Gate:** `tools/morph/test_morph.py` (`no_untimer_in_callback`).
 
+
+<a id="trap-bar-comment"></a>
+
+### `|` starts a comment in m68k GNU as, even inside an expression
+
+**IN M68K GNU AS, `|` BEGINS A COMMENT WHEREVER IT STANDS.** MACHINE NOTES'
+table of machines was written `.long (0x575601 << 8) | MN_WAVE`: the assembler
+read `.long (0x575601 << 8)` and took the rest for a comment, with no warning.
+The kind byte of every entry was 0, so `mn_kind` matched a WAVE track's
+signature and answered "no machine". The listing (`out/platform/runtime/*.lst`)
+shows the word as assembled. Fix: write `+` (or `*` for a shift) in
+expressions; `|` is for comments only. **Gate:** `verify_machine_notes`
+(`mn_kind` on each machine).

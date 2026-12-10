@@ -271,6 +271,8 @@ moment it costs real work, and add its line here.
 
 - [PLAYBACK slot A depends on the machine](docs/contributing/TRAPS.md#trap-pitch-destination): THRU has INAB where FLEX has PTCH; resolve the parameter before offering pitch controls.
 
+- [`|` starts a comment in m68k GNU as, even inside an expression](docs/contributing/TRAPS.md#trap-bar-comment) — `.long (a << 8) | b` assembles `a << 8`, silently; write `+` or `*` in expressions.
+
 - [Cancelling a stock soft timer from its own callback drops every other pending timer](docs/contributing/TRAPS.md#trap-timer-callback) — `UNTIMER` clears the node's next pointer the tick dispatcher reads afterwards, so the list head becomes 0; in a callback clear the slot's callback field (`+8`) only. `no_untimer_in_callback` gates MORPH.
 
 ## How docs are written here

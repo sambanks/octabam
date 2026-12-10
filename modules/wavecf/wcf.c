@@ -111,6 +111,13 @@ void wcf_setup(Engine *e, int vibr, int vrat, int oct, int detn, int comp, int m
               (oct - 1) * 12 * 256);                            /* OCT: -1 / 0 / +1 octave */
 }
 
+/* a release from MACHINE NOTES (mn_off): the AMP page's release starts now, as when HOLD runs out */
+void wcf_release(Engine *e)
+{
+    e->amp_on = 0;
+    e->amp_htim = 0;
+}
+
 /* STOP: every voice off, the AMP level and its timers zero, so the next START is cold */
 void wcf_kill(Engine *e)
 {

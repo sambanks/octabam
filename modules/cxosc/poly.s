@@ -1047,6 +1047,13 @@ po_aa_out:
 |     for a step under 32) -- and a voice at full skips it (two instructions).
 | Clobbers d0, d1, a0.
 po_mono_env:
+        .if     HAVE_MN                  | MACHINE NOTES' mn_off: release (the mailbox's 0x40 is ignored: po_rel)
+        lea     mn_rel,%a0
+        bclr    %d2,(%a0)
+        beq     po_me_nomn
+        bset    #1,S_ON(%a3)
+po_me_nomn:
+        .endif
         move.l  S_GAIN(%a3),%d1
         bsr     po_amp_at                | (2.20) a0 = the track's effective ATK / HOLD / REL
         btst    #1,S_ON(%a3)

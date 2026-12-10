@@ -13,7 +13,7 @@ and AMP ATK 0, HOLD INF, a short REL; track 2 is plain FLEX. With the transport 
 
 The main output must sound the first note, then the fifth (2^(7/12) of its pitch, and on WAVE, whose raw 64 is C3,
 C3 then G3), then fall silent. A last run on WAVE plays mn_on_c(0, 40): the copied pitch is clamped to TUNE's
-highest raw, 88.
+highest raw, 88: C5.
 
     OT_PROJECT=<a project fixture> python3 tools/verify/verify_machine_notes.py machine-notes
 
@@ -40,7 +40,6 @@ ELF = pathlib.Path(os.environ.get("MN_RUNTIME_ELF", ROOT / "out/platform/runtime
 SR_FRAME = 16                       # samples a frame
 C3 = 130.8127826502993
 FIFTH = 2 ** (7 / 12)
-COPIED = 0x80001558                 # the voice's copied lock block (MIDI.md B.3): byte 0 the pitch it started with
 
 # name, signature, kind, PLAYBACK (6 bytes), SETUP (6 bytes) or None for what the Part holds
 MACHINES = (
@@ -106,7 +105,7 @@ def port(d, card, calls, frames, dump=None):
         subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=ROOT, check=True, timeout=900)
     log = (d / "port.log").read_text()
     assert "ILLEGAL" not in log, f"{d.name}: an illegal instruction ({d / 'port.log'})"
-    returns = [(int(m[1], 16), int(m[3], 16)) for m in re.finditer(r"call\s+: (0x[0-9a-f]+)\(.*?\) at frame (\d+) -> returned, d0 (0x[0-9a-f]+)", log)]
+    returns = [(int(m[1], 16), int(m[3], 16)) for m in re.finditer(r"call\s+: (0x[0-9a-f]+)\(.*?\) at frame (\d+) -> returned, d0 (0x[0-9a-f]+|0)\b", log)]
     return log, returns
 
 
@@ -122,16 +121,25 @@ def audio(d):
 
 
 def f0(x, sr):
-    """The fundamental of a segment: the harmonic product spectrum over three harmonics, 40..1200 Hz."""
+    """The fundamental of a segment: the strongest peak 40..1200 Hz (parabolic interpolation), or a third or a half
+    of it where the spectrum holds a peak there of at least a quarter of its height (a saw's or a fold's harmonics)."""
     x = (x - x.mean()) * np.hanning(len(x))
     n = 1 << int(np.ceil(np.log2(len(x) * 8)))
     spec = np.abs(np.fft.rfft(x, n))
-    hps = spec.copy()
-    for h in (2, 3):
-        hps[:len(spec) // h] *= spec[::h][:len(spec) // h]
-    freqs = np.fft.rfftfreq(n, 1.0 / sr)
-    band = (freqs >= 40) & (freqs <= 1200)
-    return float(freqs[band][int(np.argmax(hps[band]))])
+    hz = sr / n
+    lo, hi = int(40 / hz), int(1200 / hz)
+    k = lo + int(np.argmax(spec[lo:hi]))
+    for d in (3, 2):
+        j = int(round(k / d))
+        w = max(2, int(3 / hz))
+        if j - w > lo:
+            m = j - w + int(np.argmax(spec[j - w:j + w + 1]))
+            if spec[m] >= 0.25 * spec[k]:
+                k = m
+                break
+    a, b, c = spec[k - 1], spec[k], spec[k + 1]
+    off = 0.5 * (a - c) / (a - 2 * b + c) if (a - 2 * b + c) else 0.0
+    return float((k + off) * hz)
 
 
 def rms(x):
@@ -184,9 +192,12 @@ def main():
     shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True)
     card = fixture(src, d, MACHINES[2][1], MACHINES[2][3], MACHINES[2][4])
-    port(d, card, [(ON1, on_c, 0, 40)], ON1 + 200, dump=f"{COPIED:#x},1={d}/copied.bin")
-    got = (d / "copied.bin").read_bytes()[:1] if (d / "copied.bin").exists() else b""
-    check("wave: mn_on(+40) starts the voice at TUNE's highest raw", got == bytes([88]), got.hex() or "no dump")
+    port(d, card, [(ON1, on_c, 0, 40)], ON1 + 1200)
+    x, sr = audio(d)
+    loud = np.nonzero(np.abs(x) > 1e-3)[0]
+    p = f0(x[loud[0] + 150 * SR_FRAME:loud[0] + 1000 * SR_FRAME], sr) if len(loud) else 0.0
+    check("wave: mn_on(+40) plays TUNE's highest note, C5", abs(p / (4 * C3) - 1) < 0.01,
+          f"{p:.1f} Hz (want {4 * C3:.1f})")
     if failures:
         print(f"FAIL verify_machine_notes: {len(failures)} check(s): {', '.join(failures)}")
         return 1

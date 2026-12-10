@@ -30,11 +30,18 @@ puts `0x40` there and clears the bit. The frame path copies the block to the voi
 (`0x80001558 + 32 * track`) and starts or releases the voice. `mn_on` and `mn_off` make the same writes,
 the command last, so a frame that falls between them starts nothing.
 
+WAVE and CX OSC run the AMP envelope themselves and keep a note for its AMP HOLD, whatever the voice command
+says (CX OSC ignores the `0x40` on purpose: `po_rel`). So `mn_off` also sets the track's bit in `mn_rel`, a
+byte with bit t for track t. Built beside MACHINE NOTES (`HAVE_MN` in their `remix.inc`), WAVE's `wc_amp` and
+CX OSC's `po_mono_env` test and clear it once a frame and start the AMP page's release, as when HOLD runs out.
+`mn_on` clears the bit, so a release request never ends a note started after it. Without MACHINE NOTES the
+branches are not assembled; WAVE's engine still holds the small `wcf_release` they call.
+
 The machine is read from the Part the audio engine plays (`store_part_audio_context`, then `store_part_read`
 of the machine byte `Part + 0x22 + track` and the signature `Part + 0x3c + 30 * track`). MACHINE NOTES is a
 STORE Part client with those two windows to read and no byte to write.
 
-No detour, no poke, no stock site: one DRAM unit (`notes.s`).
+No detour, no poke, no stock site: one DRAM unit (`notes.s`), and the two `HAVE_MN` branches above.
 
 ## Gate
 
