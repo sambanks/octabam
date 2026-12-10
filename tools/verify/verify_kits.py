@@ -36,6 +36,19 @@ level, so a project made by tools/hw/ot_fresh.py serves (sambanks/octabam#1125).
             holds it in both: after the load the library's Kit 9 is clamped
             as stock clamps the Part, so the slot it is resident in still
             equals it.
+  adopt     slots 2-4 named by patterns 2-4 and unknown to KITS (RESID
+            0xff), each holding its Kit (a byte no default Part has, in
+            the slot and the Kit); PTN+TRIG 2 (Kit 1, Part byte on slot 2) while
+            playing: KITS finds the Kits they hold (st_adopt), pattern 2
+            takes its own slot, nothing saved as a new Kit.
+  rescue    the same with an edit on each of slots 2-4: none holds a Kit,
+            so slot 2's Part is saved as a new Kit (RESCUED, the saved
+            copy when the slot has one), its edit goes to the pool under
+            it, and pattern 2 plays Kit 1 in its own slot.
+  clearfree LOAD KIT, DOWN, FUNC+PLAY clears Kit 10, which unedited slot 2
+            holds (adopt's byte in both, so not the default Part); patterns 2-4 name slots 2-4; PTN+TRIG 2 (Kit 1) while
+            playing: slot 2 is still free (KITS kept the cleared Kit's Part
+            to compare), so pattern 2 takes it, nothing repointed or saved.
   repoint   ... with pattern 2's Part byte on the playing slot: another
             slot takes Kit 0 and the Part byte names it.
   stopped   the same while stopped: applied at once.
@@ -208,7 +221,7 @@ IMG_LEN = O_LIB + 256 * REC
 TRK = 0x8000182a
 CS1, CS1_LEN = 0x10000000, 0x100000
 STATE = ("READY KDIRTY NOWRITE PENDING ISR NOSLOT INVALID IOERR BADFILE "
-         "STAGED REPOINT STAMP").split()
+         "STAGED REPOINT STAMP ADOPT RESCUE").split()
 K = dict(no=0x32, yes=0x31, play=0x28, stop=0x27, ptn=0x2e, func=0x2d, part=0x1d,
          up=0x33, down=0x20, right=0x21, mixer=0x30, rec=0x29)
 BANK = 2                                  # bank 3: the project's own
@@ -470,7 +483,7 @@ def main():
             "--load-ms", "90000", "--mkii"]
 
     def dumps(tag):
-        return (f"{KS:#x},48={OUT / f'{tag}_st.bin'};{KI:#x},{IMG_LEN}={OUT / f'{tag}_img.bin'};"
+        return (f"{KS:#x},56={OUT / f'{tag}_st.bin'};{KI:#x},{IMG_LEN}={OUT / f'{tag}_img.bin'};"
                 f"{b3:#x},{BSTRIDE:#x}={OUT / f'{tag}_b3.bin'};{TRK:#x},16={OUT / f'{tag}_trk.bin'};"
                 f"0x80001828,2={OUT / f'{tag}_eng.bin'}")
 
@@ -510,6 +523,20 @@ def main():
     s = Script(); playing_switch(s, 1); add("free", s, [(pa(1), 0), (pb(1), 1)], fast=True)   # pattern 2 on its own slot
     s = Script(); playing_switch(s, 1)
     add("clamp", s, [(pa(1), 0), (pb(1), 1), (KI + O_LIB + 16 + CLAMP_OFF, 0xff)], fast=True)
+    named = [(pb(1), 1), (pb(2), 2), (pb(3), 3)]                 # patterns 2-4 name slots 2-4
+    unknown = [(KI + O_RESID + BANK * 4 + s_, 0xff) for s_ in (1, 2, 3)]
+    pool = f";{sym['EDK']:#x},{NEDIT}={OUT / 'rescue_edk.bin'};{sym['EDREC']:#x},{NEDIT * REC}={OUT / 'rescue_edrec.bin'}"
+    # the same byte in slots 2-4 and in Kits 10-12, the library records RESID names for them: not the default Part
+    # (an unknown slot holding the default Part is free already), and each slot still its Kit
+    held = [(a_, EDIT_VAL + s_) for s_ in (1, 2, 3)
+            for a_ in (b3 + WORK + s_ * PARTSZ + EDIT_OFF, KI + O_LIB + (BANK * 4 + s_) * REC + 16 + EDIT_OFF)]
+    s = Script(); playing_switch(s, 1); add("adopt", s, [(pa(1), 0)] + named + unknown + held, fast=True)
+    s = Script(); playing_switch(s, 1)
+    add("rescue", s, [(pa(1), 0)] + named + unknown + [(b3 + WORK + s_ * PARTSZ + EDIT_OFF, EDIT_VAL + s_) for s_ in (1, 2, 3)],
+        more_dumps=pool, fast=True)
+    s = Script(); s.tap("no"); s.tap("part", 800); s.tap("down", 200); s.hold("func", "play", gap=1500); s.tap("no", 800)
+    s.tap("play", 2000); s.hold("ptn", 1); s.until(ENG_PART, 1)
+    add("clearfree", s, [(pa(1), 0)] + named + held, fast=True)
     s = Script(); playing_switch(s, 1); add("repoint", s, [(pa(1), 0), (pb(1), 0)], fast=True)
     s = Script(); s.tap("no"); s.hold("ptn", 1); s.wait(1500); add("stopped", s, [(pa(1), 0), (pb(1), 0)])
     (OUT / "progchg.midi").write_text("200 c0 21\n")
@@ -837,7 +864,7 @@ def main():
     # (a field report, 15 Oct 2026). The hook makes the boot's blank project
     # a KITS project: the empty library, READY from the first screen.
     def blankboot_run():
-        dmp = (f"{KS:#x},48={OUT / 'blank_st.bin'};0x100f85a0,72={OUT / 'blank_cs1.bin'};"
+        dmp = (f"{KS:#x},56={OUT / 'blank_st.bin'};0x100f85a0,72={OUT / 'blank_cs1.bin'};"
                f"0x46c82456,4={OUT / 'blank_cur.bin'}")
         run([EMU, "--image", image, "--card", card, "--set", "OCTABAM", "--project", "KITS",
              "--load-ms", "90000", "--no-post", "--live-script", s1, "--mem-dump", dmp], OUT / "blank.txt")
@@ -897,7 +924,7 @@ def main():
         c = stage(kits_src(), "KBAD", extra=[f])
 
         def kbad(tag, choice):
-            dmp = (f"{KS:#x},48={OUT / f'{tag}_st.bin'};{sym['store_npend']:#x},4={OUT / f'{tag}_np.bin'};"
+            dmp = (f"{KS:#x},56={OUT / f'{tag}_st.bin'};{sym['store_npend']:#x},4={OUT / f'{tag}_np.bin'};"
                    f"{sym['store_pend']:#x},32={OUT / f'{tag}_pend.bin'};{sym['KBACKUP']:#x},8={OUT / f'{tag}_bk.bin'}")
             cmd = [EMU, "--image", image, "--card", c, "--set", "OCTABAM", "--project", "KBAD", "--load-ms", "90000",
                    "--live-script", s1, "--mem-dump", dmp]
@@ -914,7 +941,7 @@ def main():
             for r in rows:
                 sc.send(r, 700)
             sp = OUT / f"{tag}.script"; sp.write_text(sc.text())
-            dmp = (f"{KS:#x},48={OUT / f'{tag}_st.bin'};{sym['store_npend']:#x},4={OUT / f'{tag}_np.bin'};"
+            dmp = (f"{KS:#x},56={OUT / f'{tag}_st.bin'};{sym['store_npend']:#x},4={OUT / f'{tag}_np.bin'};"
                    f"{sym['store_pend']:#x},32={OUT / f'{tag}_pend.bin'};{sym['KBACKUP']:#x},8={OUT / f'{tag}_bk.bin'};"
                    f"0x460e5e28,4={OUT / f'{tag}_cbs.bin'};0x460e5e30,4={OUT / f'{tag}_obj.bin'};"
                    f"{sym['store_mown']:#x},4={OUT / f'{tag}_mown.bin'};"
@@ -1061,6 +1088,43 @@ def main():
                   got <= 0x7f and got == lib)
         if tag in ("repoint", "stopped", "progchg", "trackbtn1", "extplay"):
             check(f"{tag}: the Part byte repointed off the playing slot ({sl + 1})", sl != 0 or tag == "stopped")
+
+    def kv(im, k):
+        return im[O_VALID + k // 8] >> (k % 8) & 1
+
+    for tag in ("adopt", "rescue", "clearfree"):
+        if not exists(tag) or not exists("base"):
+            continue
+        s = clean(tag)
+        sl, ok, trk = plays(tag, 1, 0)
+        im, b0, im0 = img(tag), b3_("base"), img("base")
+        new = [k for k in range(255) if kv(im, k) and not kv(im0, k)]
+        check(f"{tag}: pattern 2 plays Kit 1 in its own slot ({sl + 1}, {ok}), staged {s['STAGED']}, nothing repointed "
+              f"({s['REPOINT']}), no NOSLOT ({s['NOSLOT']})", ok and sl == 1 and s["REPOINT"] == 0 and s["NOSLOT"] == 0)
+        if tag == "adopt":
+            check(f"adopt: the unknown slots' Kits found ({s['ADOPT']}), none saved ({s['RESCUE']}, new Kits {new})",
+                  s["ADOPT"] >= 1 and s["RESCUE"] == 0 and not new)
+        if tag == "clearfree":
+            check(f"clearfree: Kit 10 cleared ({not kv(im, BANK * 4 + 1)}), its slot free without a rescue "
+                  f"(ADOPT {s['ADOPT']}, RESCUE {s['RESCUE']}, new Kits {new})",
+                  not kv(im, BANK * 4 + 1) and s["RESCUE"] == 0 and s["ADOPT"] == 0 and not new)
+        if tag == "rescue":
+            k = new[0] if len(new) == 1 else None
+            rec = im[O_LIB + k * REC:O_LIB + (k + 1) * REC] if k is not None else b""
+            name = rec[:8].split(b"\0")[0]
+            sv = b0[SAVED + PARTSZ:SAVED + 2 * PARTSZ]                          # slot 2's saved copy at the load
+            wk = bytearray(b0[WORK + PARTSZ:WORK + 2 * PARTSZ]); wk[EDIT_OFF] = EDIT_VAL + 1   # and its edited working Part
+            has_saved = bool(b0[0x9b312 + 1])
+            edk = (OUT / "rescue_edk.bin").read_bytes()
+            edrec = (OUT / "rescue_edrec.bin").read_bytes()
+            at = [i for i in range(NEDIT) if k is not None and edk[i] == k + 1]
+            pooled = bool(at) and edrec[at[0] * REC + 16:at[0] * REC + 16 + PARTSZ] == bytes(wk)
+            body = rec[16:16 + PARTSZ]
+            check(f"rescue: one new Kit ({[x + 1 for x in new]}) named {name!r}, RESCUE {s['RESCUE']}; it is slot 2's "
+                  f"{'saved copy' if has_saved else 'working Part'} ({body == (sv if has_saved else bytes(wk))}) and its "
+                  f"edit is {'in the pool under it (' + str(pooled) + ')' if has_saved and sv != bytes(wk) else 'in it'}",
+                  k is not None and name == b"RESCUED" and s["RESCUE"] == 1
+                  and (body == sv and (pooled or sv == bytes(wk)) if has_saved else body == bytes(wk)))
 
     if exists("swback"):
         clean("swback")
