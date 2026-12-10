@@ -7,12 +7,16 @@ samples apart, while stock records one constant length. Four faults sat on
 that, one cave group each (README.md, "The caves"):
 
 - seek bind (seekbind.s, hook 0x4000f8cc): a same-slot/type/generation
-  FLEX re-bind takes the bind's same-sample path, so the DSP seeks the
+  FLEX re-bind of a recorder buffer whose recorder re-armed since the
+  voice's last bind takes the bind's same-sample path, so the DSP seeks the
   running voice instead of re-priming it as a new note (a chirp, then hash
-  at 140 % of the signal over 300 samples).
-- seek-bind counter (seekbind_ctr.s, hook 0x4000f834): on that re-bind the
-  voice's per-bind counter (+0x90) is left alone, so the frame builder does
-  not re-send the voice as new (a +/-1.5-sample seam).
+  at 140 % of the signal over 300 samples). A re-trig with no new arm (a
+  buffer recorded once) keeps stock's compare, so a voice that has stopped
+  starts again (#1394, found by repeat98).
+- seek-bind counter (seekbind_ctr.s, hook 0x4000f834): on that same re-bind
+  the voice's per-bind counter (+0x90) is left alone, so the frame builder
+  does not re-send the voice as new (a +/-1.5-sample seam); every other bind
+  bumps it as stock does.
 - spacing (spacing_cave.s, hook 0x40006e0c): a fixed-RLEN recording is
   exactly as long as the gap to the next arm, L' = q + floor((k+1)r/D) -
   floor(k r/D) with q, r = divmod(RLEN x 15,876,000, tempo24) and
@@ -105,9 +109,9 @@ MODULE = Module(
     # the remix's moved base.
     linked=(
         Linked("rlf_seekbind", "modules/recorder-loop-fix/seekbind.s", dram=True, defsyms=_ARENA,
-               reference=_ref(bytes.fromhex("4a2f003b670a7001588f4ef94000f8ec588f4ef94000f8ea"))),
+               reference=_ref(bytes.fromhex("4a2f003b6716b280670a7001588f4ef94000f8ec588f4ef94000f8d2588f4ef94000f8ea"))),
         Linked("rlf_seekbind_ctr", "modules/recorder-loop-fix/seekbind_ctr.s", dram=True, defsyms=_ARENA,
-               reference=_ref(bytes.fromhex("4a2f003b660452aa0090254800984e75"))),
+               reference=_ref(bytes.fromhex("254800984a2f003b672e4a2a00156c28102a00140c000001661e202f00480680ffffff802f0943f946c7fa8420310c00225fb0aa0058660452aa00904e75"))),
         Linked("rlf_spacing", "modules/recorder-loop-fix/spacing_cave.s", dram=True, defsyms=_ARENA,
                reference=_ref(SPACING_CAVE_BYTES)),       # memoised (2 Nov 2026): spacing_cave.s
         Linked("rlf_hold_copy", "modules/recorder-loop-fix/hold_copy.s", dram=True, defsyms=_ARENA,
@@ -123,9 +127,9 @@ MODULE = Module(
     ),
     detours=(
         Detour(SEEKBIND_HOOK, SEEKBIND_HOOK_STOCK, "rlf_seekbind", "rlf_seekbind",
-               "seek bind: same-sample re-bind -> seek path", kind="jsr"),
+               "seek bind: same-sample re-bind of a re-armed recorder -> seek path", kind="jsr"),
         Detour(0x4000f834, bytes.fromhex("52aa0090" "25480098"), "rlf_seekbind_ctr", "rlf_seekbind_ctr",
-               "seek-bind counter: same-sample re-bind keeps +0x90", kind="jsr", pad_to=8),
+               "seek-bind counter: that re-bind keeps +0x90", kind="jsr", pad_to=8),
         Detour(SPACING_HOOK, SPACING_HOOK_STOCK, "rlf_spacing", "rlf_spacing",
                "spacing: fixed-RLEN length := the next arm's spacing, from the current arm", kind="jsr"),
         Detour(0x400086c2, bytes.fromhex("2600" "508f" "4a81"),       # move.l d0,d3 / addq.l #8,sp / tst.l d1
