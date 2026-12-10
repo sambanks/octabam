@@ -67,3 +67,12 @@ Kit.
   installed, SAVE TO NEW copies the Kits file into the new project.
 - When MIDI SCENES is installed, each Kit also includes the Part's MIDI scene
   locks.
+- A pattern change needs a Part slot in its bank that KITS may load the Kit
+  into. If every slot holds a Part that no Kit matches (after Kits were
+  cleared, or the bank was reloaded from its file), KITS saves one of those
+  Parts as a new Kit named `RESCUED` and then loads the Kit you asked for.
+  Nothing is lost. Delete a `RESCUED` Kit you do not need with FUNC+PLAY in
+  either list.
+- A Kit saved on another image or remix can hold a setting outside the range
+  its effect has now. KITS brings it inside the range when the Kit loads, as
+  the OS does for a Part.

@@ -26,6 +26,29 @@ level, so a project made by tools/hw/ot_fresh.py serves (sambanks/octabam#1125).
   free      pattern 2 -> Kit 0, PTN+TRIG 2 while playing: the pattern's
             own slot (free) holds Kit 0, the engine plays it after the
             switch.
+  clamp     free, with Kit 1's library record holding 0xff in track 1's
+            FX1 page-1 slot 0 (a byte outside every count, as a Kit saved
+            under older descriptors can hold): the staged slot holds it
+            clamped by stock's Part validator, and the library's Kit 1 is
+            clamped the same, so the slot still equals its Kit.
+  clampload base's kits.work and bank 3's Part 1 (working and saved) with
+            0xff in that byte, as a project saved under older descriptors
+            holds it in both: after the load the library's Kit 9 is clamped
+            as stock clamps the Part, so the slot it is resident in still
+            equals it.
+  adopt     slots 2-4 named by patterns 2-4 and unknown to KITS (RESID
+            0xff), each holding its Kit (a byte no default Part has, in
+            the slot and the Kit); PTN+TRIG 2 (Kit 1, Part byte on slot 2) while
+            playing: KITS finds the Kits they hold (st_adopt), pattern 2
+            takes its own slot, nothing saved as a new Kit.
+  rescue    the same with an edit on each of slots 2-4: none holds a Kit,
+            so slot 2's Part is saved as a new Kit (RESCUED, the saved
+            copy when the slot has one), its edit goes to the pool under
+            it, and pattern 2 plays Kit 1 in its own slot.
+  clearfree LOAD KIT, DOWN, FUNC+PLAY clears Kit 10, which unedited slot 2
+            holds (adopt's byte in both, so not the default Part); patterns 2-4 name slots 2-4; PTN+TRIG 2 (Kit 1) while
+            playing: slot 2 is still free (KITS kept the cleared Kit's Part
+            to compare), so pattern 2 takes it, nothing repointed or saved.
   repoint   ... with pattern 2's Part byte on the playing slot: another
             slot takes Kit 0 and the Part byte names it.
   stopped   the same while stopped: applied at once.
@@ -198,7 +221,7 @@ IMG_LEN = O_LIB + 256 * REC
 TRK = 0x8000182a
 CS1, CS1_LEN = 0x10000000, 0x100000
 STATE = ("READY KDIRTY NOWRITE PENDING ISR NOSLOT INVALID IOERR BADFILE "
-         "STAGED REPOINT STAMP").split()
+         "STAGED REPOINT STAMP ADOPT RESCUE").split()
 K = dict(no=0x32, yes=0x31, play=0x28, stop=0x27, ptn=0x2e, func=0x2d, part=0x1d,
          up=0x33, down=0x20, right=0x21, mixer=0x30, rec=0x29)
 BANK = 2                                  # bank 3: the project's own
@@ -208,7 +231,8 @@ TEMPO24 = 0x80001814, 0x80000020          # BPM x 24 and its shadow (long); the 
 FAST = [(a + i, v) for a in TEMPO24 for i, v in enumerate((0, 0, 5760 >> 8, 5760 & 255))]   # 240 BPM
 LOCK_IDX = 0x015                          # a lock-table index: scene A, track 1, flat 21
 EMAGIC, EVERSION, EHDR, NEDIT = 0x4b544544, 1, 16, 64   # kitsedit.work: the edit pool's file
-EDIT_OFF, EDIT_VAL = 0x10, 0x30           # a Part byte (track 1's level) set to EDIT_VAL + slot: an edit no Kit holds
+CLAMP_OFF = 0x126                         # a Part's track-1 FX1 page-1 slot 0 (docs/firmware/PARAM_PAGES.md)
+EDIT_OFF, EDIT_VAL = 0x10, 0x08           # a Part byte (scene A, 0-15) set to EDIT_VAL + slot: an edit no Kit holds, in range (KITS clamps)
 FIXTURE_OFF, FIXTURE_LEVEL = 0x12, 0x55   # a byte of Part 1 in the staged copy (stage): track 1's level, not a default
 NEWKNOB = (5, 11)                        # knob A turns on patterns 2 and 3 of the panel-made project
 MKI = dict(midi=0x35, bank=0x2f, recab=0x2b)   # held with FUNC on the MKI panel
@@ -408,7 +432,7 @@ def main():
     import ot_fresh  # noqa: E402
     import ot_project  # noqa: E402
 
-    def stage(src, name, extra=()):
+    def stage(src, name, extra=(), plant=()):
         d = OUT / f"proj_{name}"
         if d.exists():
             shutil.rmtree(d)
@@ -443,6 +467,8 @@ def main():
             def level(data):
                 for part in (0, 4):
                     data[ot_project.PART_BASE + part * ot_project.PART_STRIDE + 9 + FIXTURE_OFF] = FIXTURE_LEVEL
+                    for off, v in plant:          # Part 1's bytes, working and saved copy
+                        data[ot_project.PART_BASE + part * ot_project.PART_STRIDE + 9 + off] = v
             ot_project._bank_write(d, BANK + 1, level, guard=False)
         card = OUT / f"card_{name}.img"
         r = subprocess.run([str(PY), str(ROOT / "tools/emu/ot_emu/stage_card.py"), str(d), "OCTABAM", name,
@@ -457,7 +483,7 @@ def main():
             "--load-ms", "90000", "--mkii"]
 
     def dumps(tag):
-        return (f"{KS:#x},48={OUT / f'{tag}_st.bin'};{KI:#x},{IMG_LEN}={OUT / f'{tag}_img.bin'};"
+        return (f"{KS:#x},56={OUT / f'{tag}_st.bin'};{KI:#x},{IMG_LEN}={OUT / f'{tag}_img.bin'};"
                 f"{b3:#x},{BSTRIDE:#x}={OUT / f'{tag}_b3.bin'};{TRK:#x},16={OUT / f'{tag}_trk.bin'};"
                 f"0x80001828,2={OUT / f'{tag}_eng.bin'}")
 
@@ -495,6 +521,22 @@ def main():
 
     s = Script(); s.tap("no"); add("base", s, extra=["--card-out", OUT / "base.img"])
     s = Script(); playing_switch(s, 1); add("free", s, [(pa(1), 0), (pb(1), 1)], fast=True)   # pattern 2 on its own slot
+    s = Script(); playing_switch(s, 1)
+    add("clamp", s, [(pa(1), 0), (pb(1), 1), (KI + O_LIB + 16 + CLAMP_OFF, 0xff)], fast=True)
+    named = [(pb(1), 1), (pb(2), 2), (pb(3), 3)]                 # patterns 2-4 name slots 2-4
+    unknown = [(KI + O_RESID + BANK * 4 + s_, 0xff) for s_ in (1, 2, 3)]
+    pool = f";{sym['EDK']:#x},{NEDIT}={OUT / 'rescue_edk.bin'};{sym['EDREC']:#x},{NEDIT * REC}={OUT / 'rescue_edrec.bin'}"
+    # the same byte in slots 2-4 and in Kits 10-12, the library records RESID names for them: not the default Part
+    # (an unknown slot holding the default Part is free already), and each slot still its Kit
+    held = [(a_, EDIT_VAL + s_) for s_ in (1, 2, 3)
+            for a_ in (b3 + WORK + s_ * PARTSZ + EDIT_OFF, KI + O_LIB + (BANK * 4 + s_) * REC + 16 + EDIT_OFF)]
+    s = Script(); playing_switch(s, 1); add("adopt", s, [(pa(1), 0)] + named + unknown + held, fast=True)
+    s = Script(); playing_switch(s, 1)
+    add("rescue", s, [(pa(1), 0)] + named + unknown + [(b3 + WORK + s_ * PARTSZ + EDIT_OFF, EDIT_VAL + s_) for s_ in (1, 2, 3)],
+        more_dumps=pool, fast=True)
+    s = Script(); s.tap("no"); s.tap("part", 800); s.tap("down", 200); s.hold("func", "play", gap=1500); s.tap("no", 800)
+    s.tap("play", 2000); s.hold("ptn", 1); s.until(ENG_PART, 1)
+    add("clearfree", s, [(pa(1), 0)] + named + held, fast=True)
     s = Script(); playing_switch(s, 1); add("repoint", s, [(pa(1), 0), (pb(1), 0)], fast=True)
     s = Script(); s.tap("no"); s.hold("ptn", 1); s.wait(1500); add("stopped", s, [(pa(1), 0), (pb(1), 0)])
     (OUT / "progchg.midi").write_text("200 c0 21\n")
@@ -822,7 +864,7 @@ def main():
     # (a field report, 15 Oct 2026). The hook makes the boot's blank project
     # a KITS project: the empty library, READY from the first screen.
     def blankboot_run():
-        dmp = (f"{KS:#x},48={OUT / 'blank_st.bin'};0x100f85a0,72={OUT / 'blank_cs1.bin'};"
+        dmp = (f"{KS:#x},56={OUT / 'blank_st.bin'};0x100f85a0,72={OUT / 'blank_cs1.bin'};"
                f"0x46c82456,4={OUT / 'blank_cur.bin'}")
         run([EMU, "--image", image, "--card", card, "--set", "OCTABAM", "--project", "KITS",
              "--load-ms", "90000", "--no-post", "--live-script", s1, "--mem-dump", dmp], OUT / "blank.txt")
@@ -862,6 +904,17 @@ def main():
         run([EMU, "--image", image, "--card", c, "--set", "OCTABAM", "--project", "V1UP", "--load-ms", "90000",
              "--live-script", s1, "--mem-dump", dumps("v1up")], OUT / "v1up.txt")
 
+    def clampload_run():
+        kw = bytearray(next((v for k, v in emu_card.extract_image((OUT / "base.img").read_bytes()).items()
+                             if k.lower().endswith("/kits/kits.work")), b""))
+        kw[O_LIB + BANK * 4 * REC + 16 + CLAMP_OFF] = 0xff           # Kit 9: bank 3's Part 1, resident in its slot 1
+        kw[12:16] = struct.pack(">I", zlib.crc32(bytes(kw[64:])))
+        (OUT / "clampload_kits").mkdir(exist_ok=True)
+        f = OUT / "clampload_kits/kits.work"; f.write_bytes(bytes(kw))
+        c = stage(pdir, "CLAMPLOAD", extra=[f], plant=[(CLAMP_OFF, 0xff)])
+        run([EMU, "--image", image, "--card", c, "--set", "OCTABAM", "--project", "CLAMPLOAD", "--load-ms", "90000",
+             "--live-script", s1, "--mem-dump", dumps("clampload")], OUT / "clampload.txt")
+
     def krefuse_run():
         kw = next((v for k, v in emu_card.extract_image((OUT / "base.img").read_bytes()).items()
                    if k.lower().endswith("/kits/kits.work")), b"")
@@ -871,7 +924,7 @@ def main():
         c = stage(kits_src(), "KBAD", extra=[f])
 
         def kbad(tag, choice):
-            dmp = (f"{KS:#x},48={OUT / f'{tag}_st.bin'};{sym['store_npend']:#x},4={OUT / f'{tag}_np.bin'};"
+            dmp = (f"{KS:#x},56={OUT / f'{tag}_st.bin'};{sym['store_npend']:#x},4={OUT / f'{tag}_np.bin'};"
                    f"{sym['store_pend']:#x},32={OUT / f'{tag}_pend.bin'};{sym['KBACKUP']:#x},8={OUT / f'{tag}_bk.bin'}")
             cmd = [EMU, "--image", image, "--card", c, "--set", "OCTABAM", "--project", "KBAD", "--load-ms", "90000",
                    "--live-script", s1, "--mem-dump", dmp]
@@ -888,7 +941,7 @@ def main():
             for r in rows:
                 sc.send(r, 700)
             sp = OUT / f"{tag}.script"; sp.write_text(sc.text())
-            dmp = (f"{KS:#x},48={OUT / f'{tag}_st.bin'};{sym['store_npend']:#x},4={OUT / f'{tag}_np.bin'};"
+            dmp = (f"{KS:#x},56={OUT / f'{tag}_st.bin'};{sym['store_npend']:#x},4={OUT / f'{tag}_np.bin'};"
                    f"{sym['store_pend']:#x},32={OUT / f'{tag}_pend.bin'};{sym['KBACKUP']:#x},8={OUT / f'{tag}_bk.bin'};"
                    f"0x460e5e28,4={OUT / f'{tag}_cbs.bin'};0x460e5e30,4={OUT / f'{tag}_obj.bin'};"
                    f"{sym['store_mown']:#x},4={OUT / f'{tag}_mown.bin'};"
@@ -923,6 +976,8 @@ def main():
         defer("v1up", ("base",), v1up_run)
     if (not only or "krefuse" in only) and "store_answer_cb" in sym:
         defer("krefuse", ("base",), krefuse_run)
+    if not only or "clampload" in only:
+        defer("clampload", ("base",), clampload_run)
 
     sd = pathlib.Path(a.strand_project).expanduser()
     if "strand" not in skipped and (not only or "strand" in only) and (sd / "project.work").is_file():
@@ -1015,7 +1070,7 @@ def main():
         trk = (OUT / f"{tag}_trk.bin").read_bytes()
         return s, slot(b, s) == kit(im, k), trk
 
-    for tag in ("free", "repoint", "stopped", "progchg", "trackbtn1", "extplay"):
+    for tag in ("free", "clamp", "repoint", "stopped", "progchg", "trackbtn1", "extplay"):
         if not exists(tag):
             continue
         s = clean(tag)
@@ -1027,8 +1082,49 @@ def main():
               ok and eng[0] == BANK and eng[1] == sl and engine <= {sl})
         if tag == "free":
             check("free: the pattern's own slot (2), nothing repointed", sl == 1 and s["REPOINT"] == 0)
+        if tag == "clamp":
+            got, lib = slot(b3_(tag), sl)[CLAMP_OFF], kit(img(tag), 0)[CLAMP_OFF]
+            check(f"clamp: the planted 0xff reached the slot clamped ({got:#x}), the library's Kit 1 the same ({lib:#x})",
+                  got <= 0x7f and got == lib)
         if tag in ("repoint", "stopped", "progchg", "trackbtn1", "extplay"):
             check(f"{tag}: the Part byte repointed off the playing slot ({sl + 1})", sl != 0 or tag == "stopped")
+
+    def kv(im, k):
+        return im[O_VALID + k // 8] >> (k % 8) & 1
+
+    for tag in ("adopt", "rescue", "clearfree"):
+        if not exists(tag) or not exists("base"):
+            continue
+        s = clean(tag)
+        sl, ok, trk = plays(tag, 1, 0)
+        im, b0, im0 = img(tag), b3_("base"), img("base")
+        new = [k for k in range(255) if kv(im, k) and not kv(im0, k)]
+        check(f"{tag}: pattern 2 plays Kit 1 in its own slot ({sl + 1}, {ok}), staged {s['STAGED']}, nothing repointed "
+              f"({s['REPOINT']}), no NOSLOT ({s['NOSLOT']})", ok and sl == 1 and s["REPOINT"] == 0 and s["NOSLOT"] == 0)
+        if tag == "adopt":
+            check(f"adopt: the unknown slots' Kits found ({s['ADOPT']}), none saved ({s['RESCUE']}, new Kits {new})",
+                  s["ADOPT"] >= 1 and s["RESCUE"] == 0 and not new)
+        if tag == "clearfree":
+            check(f"clearfree: Kit 10 cleared ({not kv(im, BANK * 4 + 1)}), its slot free without a rescue "
+                  f"(ADOPT {s['ADOPT']}, RESCUE {s['RESCUE']}, new Kits {new})",
+                  not kv(im, BANK * 4 + 1) and s["RESCUE"] == 0 and s["ADOPT"] == 0 and not new)
+        if tag == "rescue":
+            k = new[0] if len(new) == 1 else None
+            rec = im[O_LIB + k * REC:O_LIB + (k + 1) * REC] if k is not None else b""
+            name = rec[:8].split(b"\0")[0]
+            sv = b0[SAVED + PARTSZ:SAVED + 2 * PARTSZ]                          # slot 2's saved copy at the load
+            wk = bytearray(b0[WORK + PARTSZ:WORK + 2 * PARTSZ]); wk[EDIT_OFF] = EDIT_VAL + 1   # and its edited working Part
+            has_saved = bool(b0[0x9b312 + 1])
+            edk = (OUT / "rescue_edk.bin").read_bytes()
+            edrec = (OUT / "rescue_edrec.bin").read_bytes()
+            at = [i for i in range(NEDIT) if k is not None and edk[i] == k + 1]
+            pooled = bool(at) and edrec[at[0] * REC + 16:at[0] * REC + 16 + PARTSZ] == bytes(wk)
+            body = rec[16:16 + PARTSZ]
+            check(f"rescue: one new Kit ({[x + 1 for x in new]}) named {name!r}, RESCUE {s['RESCUE']}; it is slot 2's "
+                  f"{'saved copy' if has_saved else 'working Part'} ({body == (sv if has_saved else bytes(wk))}) and its "
+                  f"edit is {'in the pool under it (' + str(pooled) + ')' if has_saved and sv != bytes(wk) else 'in it'}",
+                  k is not None and name == b"RESCUED" and s["RESCUE"] == 1
+                  and (body == sv and (pooled or sv == bytes(wk)) if has_saved else body == bytes(wk)))
 
     if exists("swback"):
         clean("swback")
@@ -1505,6 +1601,15 @@ def main():
         print("  [SKIP] import: no kits3a/b.work at --octakit-project")
 
     # ---- a version 1 kits.work under MIDI SCENES: read, expanded, empty tables --
+    if (not only or "clampload" in only) and exists("base"):
+        joined("clampload")
+        clean("clampload")
+        b, im = b3_("clampload"), img("clampload")
+        lib, got = kit(im, BANK * 4)[CLAMP_OFF], slot(b, 0)[CLAMP_OFF]
+        same = slot(b, 0) == kit(im, BANK * 4)
+        check(f"clampload: the library's Kit 9 clamped at the load ({lib:#x}) as stock clamped its slot 1 ({got:#x}); "
+              f"the slot equals the Kit ({same})", lib <= 0x7f and same)
+
     if (not only or "v1up" in only) and "MIDI SCENES" in remix.modules and exists("base"):
         joined("v1up")
         v1 = (OUT / "v1up_kits/kits.work").read_bytes()

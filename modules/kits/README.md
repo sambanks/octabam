@@ -132,8 +132,10 @@ which is not what an MD or MnM Kit holds.
   the same Kit undoes it. A copy is a snapshot of the Part: for the
   current pattern's Kit (or the current slot's) it is the live Part, edits
   included; EMPTY KIT when there is nothing to copy, and the earlier copy
-  stays. A paste may land on the Kit it was copied from. A clear wipes
-  the whole record. A paste, clear or undo on the current pattern's Kit
+  stays. A paste may land on the Kit it was copied from. A clear empties
+  the Kit and its name; its Part stays in the record, out of the list, so
+  a slot that still holds it unedited stays free (below). A paste, clear
+  or undo on the current pattern's Kit
   applies at once: the Kit is loaded, or the Part cleared as the stock
   Part Clear does.
 - With a KITS list open, a pattern change moves its cursor to that
@@ -169,6 +171,26 @@ which is not what an MD or MnM Kit holds.
   with no scene lock: until 12 Oct 2026 a NEW PROJECT's patterns all
   shared slot 1, and a playing switch to another Kit found no free slot
   and played the Kit already there.
+- **Kits are clamped as Parts are.** Stock's Part validator (`0x40002318`)
+  pulls every page byte of a loaded Part inside its parameter's range, but
+  it never sees the library. KITS runs every Kit through it after the
+  project load, and each Kit or pool entry again just before it is copied
+  into a slot. A Kit saved under other parameter ranges (an older image,
+  another remix) therefore reaches the engine with its bytes clamped, and
+  its resident slot still equals it, so the slot stays free.
+- **Unknown slots get a Kit.** RESID can lose a slot: a bank reloaded
+  from its file, or a slot edited after another copy of its Kit was saved.
+  An unknown slot that a pattern names and that is not the default Part is
+  never overwritten, so a bank whose slots were all like that loaded no Kit
+  again. When a switch finds no free slot and none can spill, `st_adopt`
+  first looks for a Kit each unknown slot (not playing, not queued) holds
+  byte for byte, and records it. Failing that it saves one (the pattern's
+  own slot, else the one used longest ago) as a new Kit named `RESCUED` in
+  the first empty number: its saved copy when it has one, so its unsaved
+  edits then spill to the pool, else its working Part. Then the switch looks
+  again, starting with the pattern's own slot. With every Kit number taken
+  the request is counted as before (CNT_NOSLOT). CNT_ADOPT and CNT_RESCUE
+  count the two (`verify_kits` adopt, rescue, clearfree).
 - **The edit pool.** With no free slot, a slot nothing names whose Kit
   is known (the pattern's own first, else the one used longest ago) has
   its working Part, edits included, copied into a pool under that Kit
