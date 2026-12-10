@@ -1131,8 +1131,8 @@ def main():
              "midi-follow-events": ("SPATIALIZER", "EQUALIZER", "PHASER", "FLANGER", "CHORUS",
                                      "SPRING REV", "DARK REV", "LO-FI", "DJ EQ", "COMB FILTER"),
              "euclid": ("SPATIALIZER", "FLANGER", "CHORUS", "COMB FILTER"),
-             # community acidtrack: DELAY and DARK REV stay; the other twelve give up their words to the
-             # seam, dEVILish, DISTORX, VCA160, FET76, MODULATION and KEYBUS
+             # community acidtrack: DELAY stays, VERBERATION and its rows take the three reverbs; the other
+             # twelve give up their words to the seam, dEVILish, DISTORX, VCA160, FET76, MODULATION and KEYBUS
              "acidtrack": ("FILTER", "SPATIALIZER", "EQUALIZER", "PHASER", "FLANGER", "CHORUS",
                            "PLATE REV", "SPRING REV", "COMPRESSOR", "LO-FI", "DJ EQ", "COMB FILTER"),
              "rig": _rig,

@@ -4,5 +4,5 @@ A contributor's own selection of modules for a card: the image they flashed, or 
 
 | remix | contains |
 |---|---|
-| [`acidtrack`](acidtrack/README.md) | aCiDtRacK (MaMarko): the hybrid OCTA-303 (OCTA303 SEAM: filter, FM, VCA, MUFF, DIST and output on the DSP, so two voices leave the ColdFire room) + dEVILish + DISTORX (BOSS SD-1, Pro Co RAT, Turbo RAT) + VCA160 (the dbx 160, side-chain KEY from any track through KEYBUS) + FET76 (the UREI 1176LN) + MODULATION + MORPH + KITS + TRACK PATTERNS + LOAD METER + USB audio out (MASTER); DELAY and DARK REV the stock time effects. |
+| [`acidtrack`](acidtrack/README.md) | aCiDtRacK (MaMarko): the hybrid OCTA-303 (OCTA303 SEAM: filter, FM, VCA, MUFF, DIST and output on the DSP, so two voices leave the ColdFire room) + dEVILish + DISTORX (BOSS SD-1, Pro Co RAT, Turbo RAT) + VCA160 (the dbx 160, side-chain KEY from any track through KEYBUS) + FET76 (the UREI 1176LN) + MODULATION + MORPH + KITS + TRACK PATTERNS + LOAD METER + USB audio out (MASTER); DELAY, and VERBERATION in place of the stock reverbs (a Part saved with DARK REV opens on it in HALL mode). |
 | [`cxosc-core`](cxosc-core/README.md) | CORE + REMIX SWITCH + CX OSC and SEQ on the 14 stock effects. |
