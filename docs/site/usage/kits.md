@@ -43,8 +43,10 @@ Kit.
   come back after a project load or a power cycle, and RELOAD returns them
   to how they were at the last SAVE PROJECT. Because SAVE KIT opens on this
   row, FUNC+PART, YES saves a checkpoint.
-- Each list displays its title (`LOAD KIT` or `SAVE KIT`) when opened.
-  FUNC+YES performs a quick save in SAVE KIT; in LOAD KIT it saves nothing and
+- The lists open with no message over them, so the Kit names show at once.
+  SAVE KIT opens on `SAVE ALL KITS`; LOAD KIT opens on the current
+  pattern's Kit, with `UNDO KIT` at the top of the list.
+- FUNC+YES performs a quick save in SAVE KIT; in LOAD KIT it saves nothing and
   shows `LOAD KIT: NO SAVE`.
 - In either list, turning LEVEL moves the cursor one row per detent, and
   seven rows per detent with FUNC held or with LEVEL pushed. UP and DOWN move

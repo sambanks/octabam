@@ -2713,8 +2713,6 @@ load_menu:
         lea     %sp@(20),%sp
         moveq   #1,%d0
         movel   %d0,MOWN
-        lea     T_LOADKIT,%a0           | the lists look alike: say which
-        bsr.w   toast
         movem.l %sp@,%d2-%d7/%a2-%a6
         lea     %sp@(44),%sp
 m_out:  rts
@@ -2744,8 +2742,6 @@ save_menu:
         lea     %sp@(20),%sp
         moveq   #2,%d0
         movel   %d0,MOWN
-        lea     T_SAVEKIT,%a0
-        bsr.w   toast
         movem.l %sp@,%d2-%d7/%a2-%a6
         lea     %sp@(44),%sp
         rts
@@ -4323,8 +4319,6 @@ T_KRELOAD: .asciz  "KIT RELOADED"
 T_SAVED:   .asciz  "KIT SAVED"
 T_SAVEALL: .asciz  "SAVE ALL KITS"
 T_ALLSAVED: .asciz "ALL KITS SAVED"
-T_LOADKIT: .asciz  "LOAD KIT"
-T_SAVEKIT: .asciz  "SAVE KIT"
 T_FYLOAD:  .asciz  "LOAD KIT: NO SAVE"
 T_EMPTY:   .asciz  "EMPTY KIT"
 T_NOUNDO:  .asciz  "NO UNDO KIT"
