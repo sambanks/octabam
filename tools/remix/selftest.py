@@ -1060,7 +1060,7 @@ def main():
              "bp-varispeed": ("SPRING REV",),   # blackpyramids-303 + VARISPEED (ColdFire only) + STORE
              "clyps-bp": ("SPRING REV",),   # CLYPS beside BLACKPYRAMIDS_303: the voice in SPRING's words
              "clyps-machines": (),   # CLYPS + OCTA303 + WAVE CF + CX OSC: ColdFire, no DSP words
-             "sidechain-compressor": ("SPRING REV",), "kyoti-mute-sidechain": ("SPRING REV",),   # its DSP section in SPRING's words
+             "sidechain-compressor": ("SPRING REV",), "kyoti-mute-sidechain": ("SPRING REV",), "sc-mute-key": ("SPRING REV",),   # its DSP section in SPRING's words
              # Zac Kyoti's ColdFire modules on the stock effects, no DSP words
              **{_k: () for _k in ("direct-jump-kyoti", "batch-bugfixes", "reload-from-project", "clyps",
                                   "quantize-live-rec-toggle", "erase-empty-trigless-locks",
