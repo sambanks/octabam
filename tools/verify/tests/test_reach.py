@@ -825,6 +825,37 @@ class PlanJsonTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reach.merge_units([units[0], shared[0]])
 
+    def test_stale_times_drops_the_record_of_a_gate_the_change_edits(self):
+        """reach.stale_times: a gate whose own script is among the changed paths loses its record, so pack_small
+        leaves it alone and longest_first starts it first; other gates, and module_gates.py, keep theirs."""
+        cmd = "python3 tools/verify/check_shards.py --jobs 3 --only-jobs {} x"
+        changed = ["modules/m/m.s", "tools/verify/verify_b.py", "tools/verify/verify_s.py"]
+        units = [{"name": f"check-remix x ({j})", "items": [("check-remix", cmd.format(j), changed)], "remix": "x",
+                  "project": False, "jobs": [j]} for j in ("a", "b", "c")]
+        units += [{"name": f"check-shared ({n})", "remix": "x", "project": False, "shared": {"script": f"tools/verify/{n}.py"},
+                   "items": [("check-shared", f'make check-shared REMIXES="x" SHARED_PART=modules MODULE_GATES_ONLY=tools/verify/{n}.py', changed)]}
+                  for n in ("verify_s", "verify_t")]
+        scripts = {"a": {"tools/verify/verify_a.py"}, "b": {"tools/verify/verify_b.py"}, "c": {"tools/verify/verify_c.py"}}
+        times = {("x", "a"): 10.0, ("x", "b"): 10.0, ("x", "c"): 10.0,
+                 ("", "tools/verify/verify_s.py"): 5.0, ("", "tools/verify/verify_t.py"): 5.0}
+        out = reach.stale_times(units, times, scripts_of=lambda remix: scripts)
+        self.assertEqual(out, {("x", "a"): 10.0, ("x", "c"): 10.0, ("", "tools/verify/verify_t.py"): 5.0})
+        packed = reach.pack_small(units[:3], out)
+        self.assertEqual([u["name"] for u in packed], ["check-remix x (pack: a +1)", "check-remix x (b)"])
+        self.assertEqual(reach.longest_first(packed, out)[0]["name"], "check-remix x (b)")
+        self.assertEqual(times[("x", "b")], 10.0)          # the caller's dict is left as it was
+        # a change to module_gates.py alone, or no change, keeps every record
+        mg = [dict(u, items=[(k, c, ["tools/verify/module_gates.py"])]) for u in units[:3] for k, c, _ in u["items"]]
+        self.assertEqual(reach.stale_times(mg, times, scripts_of=lambda remix: scripts), times)
+        self.assertEqual(reach.stale_times(units, {}, scripts_of=lambda remix: scripts), {})
+
+    def test_job_scripts_names_each_gate_jobs_own_script(self):
+        scripts = reach._job_scripts("octabam")
+        if not scripts:
+            self.skipTest("no module manifests in this tree (submodules not fetched)")
+        self.assertIn("tools/verify/verify_dirty_state.py", scripts["dirty-state"])
+        self.assertTrue(all("tools/verify/module_gates.py" not in s for s in scripts.values()))
+
     def test_recorded_seconds_reads_the_median_pass_of_each_job(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d, mock.patch.object(reach, "ROOT", pathlib.Path(d)), \

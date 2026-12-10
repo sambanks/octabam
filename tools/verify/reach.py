@@ -1407,6 +1407,40 @@ def unit_seconds(unit, times):
     return None if any(x is None for x in parts) else sum(parts)
 
 
+def _job_scripts(remix):
+    """{gate job: the scripts it runs} of a remix's per-remix half (check_shards.remix_jobs), without
+    module_gates.py, which runs every module gate. Empty for a remix the registry does not know."""
+    import check_shards  # noqa: E402
+    try:
+        jobs = check_shards.remix_jobs(remix, ROOT)
+    except (KeyError, ValueError, FileNotFoundError, SystemExit):
+        return {}
+    return {name: (set(scripts) | check_shards.job_scripts(cmds)) - {"tools/verify/module_gates.py"}
+            for name, cmds, _env, scripts in jobs}
+
+
+def stale_times(units, times, scripts_of=_job_scripts):
+    """`times` without the records of a gate whose own script the change edits: what an edited gate ran before says
+    nothing of what it runs now. An edited image:wavecf-ui ran 1593 s against records of 120-250 s, and pack_small put
+    it on one runner with two other gates: a 27-minute unit, the run's longest. Without a record the gate is not
+    packed and longest_first starts it first, as it does a new gate. The change is every path the units carry."""
+    changed = {p for u in units for _k, _c, ps in u["items"] for p in ps}
+    if not changed or not times:
+        return times
+    out, by_remix = dict(times), {}
+    for u in units:
+        if "shared" in u:
+            if str(u["shared"]["script"]) in changed:
+                out.pop(("", str(u["shared"]["script"])), None)
+        elif "jobs" in u:
+            if u["remix"] not in by_remix:
+                by_remix[u["remix"]] = scripts_of(u["remix"])
+            for j in u["jobs"]:
+                if by_remix[u["remix"]].get(j, set()) & changed:
+                    out.pop((u["remix"], j), None)
+    return out
+
+
 def longest_first(units, times):
     """`units` with the longest recorded first, then the rest in plan order. A run reaches past the account's
     concurrent-runner limit (40) with a wide plan, and GitHub starts a matrix's jobs about in list order: at the end
@@ -1510,7 +1544,7 @@ def plan_json(base, merge_base, quick, jobs, remixes, items, lookup=False, log=N
     hits = cached_units(units, log or sys.stderr) if lookup else {}
     live = [e for e in units if e["name"] not in hits]
     if lookup:              # the plan CI runs: small units packed, then the slowest first
-        times = recorded_seconds()
+        times = stale_times(live, recorded_seconds())
         live = longest_first(pack_small(live, times), times)
     return {"base": base, "merge_base": merge_base, "tier": "quick" if quick else "full", "jobs": jobs,
             "remixes": remixes,
