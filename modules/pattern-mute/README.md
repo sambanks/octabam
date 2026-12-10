@@ -7,6 +7,8 @@ Two mute layers, as on the Digitakt II (user manual, section 8.5.3 MUTE MODE; fi
 | GLOBAL | every pattern | with the project (`TRACK_MUTE_MASK`, `MIDI_TRACK_MUTE_MASK` in `project.work`), and in the battery SRAM mirror |
 | PATTERN | the pattern it was set in | in `pmute.work` beside the bank files (a STORE client), and the current bank's in battery SRAM |
 
+**Setting:** BRAIN > SETTINGS > PATTERN MUTE > `ENABLED` (off by default, kept on the card). Off, mutes are stock's: a double FUNC goes straight to stock's FUNC handler, every mute edit is the GLOBAL layer, the PATTERN layer is read as empty, and the current track's key shows no second colour. `pm_tab`, `pmute.work` and its CS1 copy keep the PATTERN layer, so turning the setting on again applies it again. A change is picked up at the next UI tick (60 Hz), which republishes the mute words. In a remix without BRAIN the remix's value is built in (`test/pattern-mute` and `test/pattern-mute-modes` build it on).
+
 A track is muted when either layer mutes it. That rule is this module's reading of the manual, not something the manual states: see "What the Digitakt II manual says" below. Double-press FUNC, with no other key between the two presses, to choose the layer the next mute edit changes (toast `GLOBAL MUTE` / `PATTERN MUTE`). The edit is whichever stock path makes it: FUNC+track key, the MIXER trig keys, MIDI. The layer is kept in battery SRAM and survives power-off (GLOBAL on a unit with empty SRAM). While PATTERN is active the current track's key holds its second LED colour lit as well, so it shows both colours. The stock FUNC press still runs on every press.
 
 ## How it works
