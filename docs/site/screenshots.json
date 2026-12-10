@@ -406,21 +406,21 @@
       "caption": "BRAIN > SETTINGS, the USB group: CUE, IN and MAIN. A change to a value that takes effect at the next boot shows a popup when SETTINGS is left.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "ff5fe74bd052386cd9512d7968cf87cde803dd2e68c7771ee6752c192d170c9a"
+      "firmware_sha256": "a2b2f6f0b266eb83487ef643519ecd5c08ce2289ab6d8962a08621373dbc569b"
     },
     "settings-end": {
       "image": "usb/settings-end.png",
       "caption": "The end of the USB group: TRACKS.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "ff5fe74bd052386cd9512d7968cf87cde803dd2e68c7771ee6752c192d170c9a"
+      "firmware_sha256": "a2b2f6f0b266eb83487ef643519ecd5c08ce2289ab6d8962a08621373dbc569b"
     },
     "reboot-popup": {
       "image": "usb/reboot-popup.png",
       "caption": "Leaving SETTINGS after TRACKS was changed: the popup says to reboot.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "ff5fe74bd052386cd9512d7968cf87cde803dd2e68c7771ee6752c192d170c9a"
+      "firmware_sha256": "a2b2f6f0b266eb83487ef643519ecd5c08ce2289ab6d8962a08621373dbc569b"
     }
   },
   "character-txtr": {
@@ -585,9 +585,9 @@
     "settings": {
       "image": "brain/settings.png",
       "caption": "BRAIN module settings.",
-      "remix": "manual-features",
+      "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "64122fb623b81885b532e646b06ea81ab72ecab3db0a0130c1cf640bfabae750"
+      "firmware_sha256": "b891004c6a422a0a3202e6a424fdced759fe4c23983bed80abf362ea04c5656e"
     },
     "performance": {
       "image": "brain/performance.png",
@@ -1167,6 +1167,15 @@
       "remix": "test/clyps",
       "source": "emulator panel UART",
       "firmware_sha256": "50ebda2beddd7d6fc8908be3c48141ba637128ca44cfee656df7547df3c5e7b4"
+    }
+  },
+  "pattern-mute": {
+    "setting": {
+      "image": "pattern-mute/setting.png",
+      "caption": "BRAIN > SETTINGS: PATTERN MUTE > ENABLED, off by default. Turn it on to use pattern mutes.",
+      "remix": "octabam-bus",
+      "source": "emulator panel UART",
+      "firmware_sha256": "a2b2f6f0b266eb83487ef643519ecd5c08ce2289ab6d8962a08621373dbc569b"
     }
   }
 }

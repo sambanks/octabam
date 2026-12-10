@@ -8,6 +8,8 @@ ENABLED. The setting is kept on the card, for every project. While it is off,
 mutes work as on the stock OS: one mute state per project, and a double press
 of FUNC does nothing.
 
+![BRAIN > SETTINGS: PATTERN MUTE > ENABLED, off by default.](../../img/pattern-mute/setting.png)
+
 Turning it off keeps your PATTERN-layer mutes in the project but stops
 applying them; turn it on again and they come back.
 
