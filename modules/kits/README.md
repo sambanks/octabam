@@ -2,7 +2,7 @@
 
 255 Kits per project. A Kit is a saved Part; each pattern plays the Kit
 assigned to it, through the stock Part slots. `Kind.CF_PATCH`: one DRAM
-unit (`kits.s`), 17 detours and STORE's events, nothing on the DSP. The firmware facts it
+unit (`kits.s`), 18 detours and STORE's events, nothing on the DSP. The firmware facts it
 stands on are [`docs/firmware/PARTS.md`](../../docs/firmware/PARTS.md).
 
 Credit: Em ([emuyia](https://github.com/emuyia)) designed Kits on the
@@ -116,10 +116,14 @@ which is not what an MD or MnM Kit holds.
   every edit pool entry goes into its Kit (the Part, with MIDI SCENES its
   lock table), and other slots holding the Kit unedited get it, as a SAVE
   KIT does. `ALL KITS SAVED`.
-- The stock list has no title. The two lists are told apart by their top
-  row: SAVE KIT opens on SAVE ALL KITS; LOAD KIT opens on the current
-  pattern's Kit, with UNDO KIT at the top. Neither shows a message when it
-  opens, so the Kit names are readable at once. FUNC+YES
+- Each list has a title bar, `LOAD KIT` or `SAVE KIT`, above its rows.
+  The stock list (`0x4006d94c`) has none, so KITS opens the same list in a
+  titled window (`k_open`: window style 1 and its title, `0x4005829c`,
+  `0x400570b8`, as the stock sample pool's) 10 pixels taller, and draws
+  its rows below the title (`kits_ldraw` at the list's draw `0x4006d784`;
+  any other list is stock's). UP, DOWN, YES and NO are the stock list's.
+  ANALOG BD draws its engine list at the same site and cannot share a
+  remix with KITS. FUNC+YES
   is the quick save in SAVE KIT only; in LOAD KIT it shows `LOAD KIT: NO
   SAVE` and nothing else (until 1 Nov 2026 it fell through to stock's
   FUNC+YES, which arms every track and shows `ARM ALL`: a field report).
