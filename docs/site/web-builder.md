@@ -5,7 +5,9 @@ your own copy of Octatrack OS 1.40C. You can build [Octabam](remix-octabam.md),
 [Octabam Verbs](remix-octabam-verbs.md), [Octabam Bus](remix-octabam-bus.md), or
 any of the [Community Remixes](reference/community.md) listed under Community.
 Select your target under **Remix** before building. Your OS file is processed
-entirely in the browser and is never uploaded.
+entirely in the browser and is never uploaded. A finished build sends only the
+remix name and the release (for example `octabam`, `v0.6.3`) to a counter that
+records how many builds each remix gets.
 
 !!! note "Community remixes"
     Community remixes are maintained by their individual contributors rather
