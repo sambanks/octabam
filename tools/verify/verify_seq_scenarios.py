@@ -134,6 +134,22 @@ def live(vals: list[int]) -> int:
     return sum(1 for v in vals if v != 0xFF)
 
 
+def hand_trig(p, trk: int = 0, n: int = 16) -> int:
+    """Place one sample trig SEQ did not write: the first clear step < n.
+
+    Stands in for a trig the musician placed by hand; SEQ's ARE YOU SURE?
+    guards these and not its own fill.
+    """
+    addr = trac(p, trk)
+    m = bytearray(p.peek(addr, 8))
+    for step in range(n):
+        if not mask_bit(bytes(m), step):
+            m[7 - (step >> 3)] |= 1 << (step & 7)
+            p.poke(addr, bytes(m))
+            return step
+    raise AssertionError("no clear step for a hand-placed trig")
+
+
 def popcount_mask(m: bytes) -> int:
     return sum(bin(b).count("1") for b in m)
 
@@ -724,12 +740,32 @@ def run_scenarios() -> int:
         check("CLEAR ALL+TRIGS wipes VOL locks", live(locks_of(port, LOCK_VOL)) == 0)
         check("CLEAR ALL+TRIGS clears sample trigs", mask_of(port) == bytes(8))
 
-        # --- ARE YOU SURE? (CUE gated while baked) ---
+        # --- ARE YOU SURE? (CUE gated on trigs SEQ did not write) ---
         s.prime(lane=0, dest=0, depth=0, pulses=5, trig_pulses=5)
         s.yes()
-        baked = mask_of(port)
-        check("dialog setup: baked trigs", popcount_mask(baked) >= 1, baked.hex())
+        own = mask_of(port)
+        check("dialog setup: SEQ's own trigs", popcount_mask(own) >= 1, own.hex())
         check("dialog setup: locked after bake", port.long(s.unlocked) == 0)
+        # SEQ's own fill is not guarded: a live re-roll needs no dialog.
+        port.press("cue", settle=700)
+        check("CUE on SEQ's own trigs skips ARE YOU SURE?",
+              port.long(s.ask) == 0 and port.long(DIALOG_OPEN) == 0,
+              f"ask={port.long(s.ask)} dlg={port.long(DIALOG_OPEN):#x}")
+        check("CUE on SEQ's own trigs re-rolls the preview",
+              port.long(s.from_cue) != 0 and port.long(s.ef) != 0)
+        check("CUE on SEQ's own trigs does not change trigs yet", mask_of(port) == own)
+        port.proc.command(f"knob {0x30:#x} 1", "ok")
+        port.run(300)
+        check("PULS on SEQ's own trigs skips ARE YOU SURE?", port.long(s.ask) == 0,
+              f"ask={port.long(s.ask)}")
+        s.prime(lane=0, dest=0, depth=0, pulses=5, trig_pulses=5)
+        s.yes()
+        # A trig placed some other way is guarded again.
+        own = mask_of(port)
+        hand_trig(port)
+        baked = mask_of(port)
+        check("dialog setup: hand-placed trig beside SEQ's",
+              popcount_mask(baked) == popcount_mask(own) + 1, baked.hex())
         port.press("cue", settle=700)
         check("CUE while baked opens ARE YOU SURE? (ef_ask)",
               port.long(s.ask) != 0, f"ask={port.long(s.ask)}")
@@ -829,9 +865,13 @@ def run_scenarios() -> int:
               f"depth={port.long(s.depth)}")
 
         # Dialog NO cancels; still locked.
+        port.press("cue", settle=700)
+        check("CUE after SEQ's own re-roll fill skips the dialog", port.long(s.ask) == 0,
+              f"ask={port.long(s.ask)}")
+        hand_trig(port)
         baked = mask_of(port)
         port.press("cue", settle=700)
-        check("CUE re-opens dialog when re-locked", port.long(s.ask) != 0)
+        check("CUE re-opens dialog after a hand-placed trig", port.long(s.ask) != 0)
         port.press("no", settle=700)
         check("dialog NO clears ef_ask", port.long(s.ask) == 0)
         check("dialog NO leaves unlocked clear", port.long(s.unlocked) == 0)

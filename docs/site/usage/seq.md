@@ -243,6 +243,13 @@ knobs. Press **`[YES]`** again to write the pattern.
 change to the preview and unlocks editing. Press **`[YES]`** again to write.
 **`[NO]`** cancels the pending change.
 
+The dialog guards only trigs that SEQ did not write. Once a fill has
+written a track's trigs, you can change **PULS** / **ROT** / **`[CUE]`** and
+fill again without the dialog, as often as you like. It comes back when
+that track's trigs change some other way, such as a trig placed or removed
+by hand. SEQ keeps this record per track only until power-off, so the
+first change after start-up asks once.
+
 **`[CUE]`** tap (release with no **`[TRACK]`**). Keeps **PULS** as the hit
 count and picks *which* steps are on at random on the focused lane.
 **`[CUE]`** + **`[TRACK]`** is stock cue. Editing **PULS** after a random
