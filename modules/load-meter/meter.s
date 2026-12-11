@@ -27,6 +27,17 @@ lm_in:
         .endif
         move.l  DTCN3,%d0                       | every register is saved: d0 is free
         move.l  %d0,lm_t0
+        .ifdef  CF_BURN_SPREAD                  | diagnostic: straight-line code, CF_BURN_SPREAD x 2 bytes
+        .rept   CF_BURN_SPREAD
+        addq.l  #1,%d0
+        .endr
+        .endif
+        .ifdef  CF_BURN_TIGHT                   | diagnostic: the same count in a three-instruction loop
+        move.l  #(CF_BURN_TIGHT / 3),%d1
+9:      addq.l  #1,%d0
+        subq.l  #1,%d1
+        bne.s   9b
+        .endif
         .weak   dl_pump                         | DLPUMP, when the remix carries it
         move.l  #dl_pump,%d0
         move.l  %d0,%a0                         | (movea keeps the flags) here, two before the call:

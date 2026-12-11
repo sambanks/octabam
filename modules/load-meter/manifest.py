@@ -63,7 +63,14 @@ def _hooks_inc(modules, remix):
     frame interrupt or boot sites, the routine returns and HOOKS replays the
     stock instructions once; alone, its own bytes."""
     from remix import hooks_flags
-    return hooks_flags.inc("LOAD METER", modules)
+    inc = hooks_flags.inc("LOAD METER", modules)
+    # CF_BURN=spread:N or tight:N (diagnostic builds only): N instructions in every frame interrupt,
+    # straight-line (N x 2 bytes of code) or a three-instruction loop, after the entry stamp
+    burn = os.environ.get("CF_BURN", "")
+    if burn:
+        kind, n = burn.split(":")
+        inc += f"        .set    CF_BURN_{ {'spread': 'SPREAD', 'tight': 'TIGHT'}[kind] }, {int(n)}\n"
+    return inc
 
 MODULE = Module(
     name="load-meter", key="LOAD METER", kind=Kind.HYBRID,
