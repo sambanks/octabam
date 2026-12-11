@@ -75,6 +75,8 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 | | [USB RESET FIX](../../modules/usb-reset-fix/README.md) | a computer resetting the USB with a mass-storage reply unread (a Mac waking from sleep) no longer hangs the unit |
 | | [FRAME GUARD](../../modules/frame-guard/README.md) | a frame interrupt that enters late at START or a program change waits out the window in which the DSP's frame exchange stalls |
 | | [REC CS1 SKIP](../../modules/rec-cs1-skip/README.md) | the recorder's per-frame update without its redundant CS1 writes |
+| | [PART SRAM](../../modules/part-sram/README.md) | the frame interrupt's per-track recorder calls read the current Part from SRAM instead of CS1 |
+| | [DELAY REST](../../modules/delay-rest/README.md) | tracks whose stock DELAY is silent skip the delay routine's ring transfers |
 
 ## Known faults
 

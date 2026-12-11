@@ -92,7 +92,7 @@ PLACE = {
     "REMIX SWITCH": "utilities", "SCOPE": "utilities", "TUNER": "utilities",
     "LOFI AMF FIX": "fixes", "RECORDER LOOP FIX": "fixes", "BATCH_BUGFIXES": "fixes",
     "ERASE_EMPTY_TRIGLESS_LOCKS": "fixes", "ATA WRITE GUARD": "fixes", "FRAME GUARD": "fixes",
-    "REC CS1 SKIP": "fixes",
+    "REC CS1 SKIP": "fixes", "PART SRAM": "fixes", "DELAY REST": "fixes",
     "EVENTS": "inside", "STORE": "inside", "HOOKS": "inside", "MEMORY": "inside",
     "DLPUMP": "inside", "DLCOPY": "inside", "LOAD METER": "inside", "KEYBUS": "inside",
     "PAGES": "inside", "REMOTE": "inside", "SC KEYBUS BRIDGE": "inside", "SC LOAD METER BRIDGE": "inside",

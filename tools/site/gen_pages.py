@@ -92,6 +92,8 @@ def _label(m) -> str:
         "wavecf": "WAVE",
         "plocks-p2": "Page 2 parameter locks",
         "rec-cs1-skip": "Recorder CS1 skip",
+        "part-sram": "Part read from SRAM",
+        "delay-rest": "Delay rest",
         "rec-trig-mute": "Recorder trig mute",
         "rlen-plen": "RLEN PLEN",
         "rnd-name": "Random naming",
