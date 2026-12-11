@@ -276,7 +276,7 @@ DATA uint8_t  ch_slot;          /* the slot edited, 0..15 */
 DATA uint8_t  ch_func;          /* FUNC as last drawn */
 DATA uint8_t  ch_answers;       /* LEAD's answers for the slot edited, 0 when not LEAD */
 uint8_t  ch_win_t, ch_win_b;    /* the track and bank the page shows */
-char     ch_text[12];
+char     ch_text[16];               /* the band's "CHORDS 16/16" and its NUL: 13 bytes */
 
 static void text(uint32_t font, uint32_t s, int x, int y, const char *t) {
     FN(TEXT, uint32_t, uint32_t, int, int, int, const char *)(font, s, x, y, -1, t);
