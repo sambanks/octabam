@@ -30,4 +30,12 @@ MODULE = dataclasses.replace(MODULE, evidence=(
                   "sound past a limit refused whole with the list's message; a refused card reload shows that message "
                   "alone, an allowed one its toast after the read; a waiting load that loses its room cancelled with "
                   "T3 LOAD CANCELLED (two: 2 LOADS CANCELLED) while the list's pick stays; a Multi brought back keeps "
-                  "a member active track and moves a non-member to the member it was last left on: all pass"),))
+                  "a member active track and moves a non-member to the member it was last left on: all pass"),
+    Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="CLYPS-MC 13", date="2026-12-12",
+             note="this octabam form beside OCTA303, WAVE CF and CX OSC (remixes/test/clyps-machines), CLYPS answering "
+                  "cl_mc_after: with a load with its sound waiting, a machine picked or pasted on another track that "
+                  "would break the limit once it lands is refused with MACHINE LIMIT and the load lands; cancelled "
+                  "first, the same pick is allowed; a pick on the waiting track itself is allowed and the load "
+                  "replaces it; a waiting load that removes a machine leaves the Part counted as it is; a refused "
+                  "load with its sound says MACHINE LIMIT; a stock Part reload that brings a machine back cancels "
+                  "the waiting load with T3 LOAD CANCELLED over MACHINE LIMIT: all pass"),))

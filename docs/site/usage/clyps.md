@@ -138,10 +138,8 @@ The machine modules limit how many of their tracks a Part can hold, and CLYPS ke
 
 - **BLACKPYRAMIDS_303**: one BLKPYRAMD on T1-4 and one on T5-8. Over the limit, the screen says ONE 303 PER CORE!.
 - **OCTA303** and **WAVE CF**: two machines in a Part. Beside each other or CX OSC, every kind counts
-  together. Over the limit, CLYPS says MAX 2 MACHINES (MAX 2 OCTA-303 when OCTA303 is the only machine).
-- **CX OSC**: six CX OSC tracks in a Part. Over the limit, CLYPS says CX OSC: 6 MAX.
-
-Choosing or pasting a machine past these limits outside CLYPS says MACHINE LIMIT.
+  together. Over the limit, the screen says MACHINE LIMIT.
+- **CX OSC**: six CX OSC tracks in a Part. Over the limit, the screen says MACHINE LIMIT.
 
 Each limit applies to anything that brings a sound with it: a load with its sound, a temp save put
 back and a reload from the card. A load that would break a limit is refused whole: nothing loads, not
@@ -151,10 +149,15 @@ alone never brings a machine, so it always loads.
 A reload from the card is checked once the card has been read, so its message comes just after the press. A
 refused one shows only the limit's message.
 
-A load waiting for the pattern change is checked again whenever the Part changes, for example when you pick
-a machine in the list. If the waiting loads would now break a limit, they are all refused at once and nothing
-of them lands. The machine you picked stays. The screen says T3 LOAD CANCELLED (several: 2 LOADS CANCELLED)
-over the limit's message.
+A load with its sound that waits for the pattern change keeps its room. OCTA303's, WAVE CF's and CX OSC's
+machine lists and paste guards count the Part as it is and as it will be once the waiting loads land, so a
+machine picked or pasted meanwhile that would break a limit then is refused, with MACHINE LIMIT, and the
+waiting load lands as planned. A pick on the very track a load waits for only has to fit the Part as it is:
+the load replaces it when it lands.
+
+Any other change to the Part while a load waits is checked too. If the waiting loads would now break a limit,
+they are all refused at once and nothing of them lands. The screen says T3 LOAD CANCELLED (several: 2 LOADS
+CANCELLED) over the limit's message.
 
 ## With other modules
 
