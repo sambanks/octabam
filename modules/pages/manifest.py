@@ -30,7 +30,7 @@ H = bytes.fromhex
 KEYS = {('midi', 'src'): 0x22, ('audio', 'src'): 0x22}
 CLIENTS = {
     ('midi', 'src'): (('CHORDS FACTORY', 'ch'),),
-    ('audio', 'src'): (('DRUMMER', 'dr'),),
+    ('audio', 'src'): (('DRUMMER', 'dr'), ('CHORDS FACTORY', 'ch')),
 }
 
 # LOCKS: the pages whose parameters take step locks and scene locks (locks.c).

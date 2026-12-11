@@ -92,7 +92,7 @@ PLACE = {
     "REMIX SWITCH": "utilities", "SCOPE": "utilities", "TUNER": "utilities",
     "LOFI AMF FIX": "fixes", "RECORDER LOOP FIX": "fixes", "BATCH_BUGFIXES": "fixes",
     "ERASE_EMPTY_TRIGLESS_LOCKS": "fixes", "ATA WRITE GUARD": "fixes", "FRAME GUARD": "fixes",
-    "REC CS1 SKIP": "fixes",
+    "REC CS1 SKIP": "fixes", "PART SRAM": "fixes", "DELAY REST": "fixes",
     "EVENTS": "inside", "STORE": "inside", "HOOKS": "inside", "MEMORY": "inside",
     "DLPUMP": "inside", "DLCOPY": "inside", "LOAD METER": "inside", "KEYBUS": "inside",
     "PAGES": "inside", "REMOTE": "inside", "SC KEYBUS BRIDGE": "inside", "SC LOAD METER BRIDGE": "inside",
@@ -596,18 +596,28 @@ def brain_page(part: str, lab: str, book: Book) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def credit_page(book: Book, m) -> str:
+    """Where the credits link a module: its manual page when a published remix has it, else its page in the
+    feature directory (reference/modules/)."""
+    return book.page_of(m) if m.key in book.has else f"../modules/{m.name}"
+
+
 def credits_page(book: Book) -> str:
     by_who: dict[str, list] = {}
     person: dict[str, str] = {}
-    for m in book.documented():
+    for m in book.mods.values():
+        if m.is_stock:
+            continue
         for name, url in gen_pages.people(m):
             by_who.setdefault(url or name, []).append(m)
             person.setdefault(url or name, name)
-    body = ["Every feature in the published remixes was written by someone, and is credited here.", ""]
+    body = ["Every feature the project has was written by someone, and is credited here: the features of the "
+            "published remixes, and every other contributed module. A feature in a published remix links to its "
+            "page in this manual; any other links to its page in the [Feature Directory](../modules.md).", ""]
     for who, ms in sorted(by_who.items(), key=lambda kv: person[kv[0]].lower()):
         name = person[who]
         link = f"[{name}]({who})" if who.startswith("http") else name
-        items = sorted({(label(m), book.page_of(m)) for m in ms}, key=lambda t: t[0].lower())
+        items = sorted({(label(m), credit_page(book, m)) for m in ms}, key=lambda t: t[0].lower())
         body.append(f"- {link}: " + ", ".join(f"[{t}]({_rel('credits', p)})" for t, p in items))
     built = built_on(book)
     if built:
@@ -619,10 +629,10 @@ def credits_page(book: Book) -> str:
 
 def built_on(book: Book) -> list[str]:
     """THIRD_PARTY.md's tables, by copyright holder: the features of the manual each one's work is in.
-    A row names its modules as `modules/<name>`; a row whose modules are none of the manual's is left out,
+    A row names its modules as `modules/<name>`; a row whose modules are none of the project's is left out,
     and so is a row with no holder stated."""
     text = (ROOT / "THIRD_PARTY.md").read_text()
-    by_name = {m.name: m for m in book.documented()}
+    by_name = {m.name: m for m in book.mods.values() if not m.is_stock}
     holders: dict[str, set] = {}
     cols = None                                  # (holder, used in) of the table being read
     for line in text.splitlines():
@@ -636,12 +646,12 @@ def built_on(book: Book) -> list[str]:
             continue
         if not cols or set(cells[0]) <= set("-: "):
             continue
-        holder = re.sub(r"\s*\(.*?\)|,\s*\d{4}.*$|^©\s*", "", cells[cols[0]]).strip()
+        holder = re.sub(r"\s*\(.*?\)|,\s*\d{4}.*$|;.*$|^©\s*", "", cells[cols[0]]).strip()
         if not holder or holder in ("—", "-") or "not stated" in holder:
             continue
         ms = [by_name[n] for n in re.findall(r"`modules/([\w-]+)", cells[cols[1]]) if n in by_name]
         if ms:
-            holders.setdefault(holder, set()).update((label(m), book.page_of(m)) for m in ms)
+            holders.setdefault(holder, set()).update((label(m), credit_page(book, m)) for m in ms)
     return [f"- {h}: " + ", ".join(f"[{t}]({_rel('credits', p)})" for t, p in sorted(items, key=lambda t: t[0].lower()))
             for h, items in sorted(holders.items(), key=lambda kv: kv[0].lower())]
 

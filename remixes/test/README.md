@@ -32,6 +32,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`copy-project`](copy-project/README.md) | stock effects with COPY PROJECT: duplicate a project on the card without loading it. |
 | [`cxosc`](cxosc/README.md) | CX OSC (machine list, no marker): PLAYBACK PTCH RATO INDX FINE FOLD MIX; SETUP CAR MOD DEC SYMM FDBK PWM; stock FX. |
 | [`delay-pingpong`](delay-pingpong/README.md) | DELAY with X as a cross-feed knob, alone. |
+| [`delay-rest`](delay-rest/README.md) | stock effects with DELAY REST: tracks whose stock DELAY is silent skip the delay's ring transfers. |
 | [`devilish`](devilish/README.md) | OCTA303 and dEVILish (the Devil Fish mods on FX1 or FX2 of an OCTA-303 track) beside the stock effects but PHASER. |
 | [`direct-jump-kyoti`](direct-jump-kyoti/README.md) | stock effects with DIRECT_JUMP_KYOTI: [PTN] + [YES] toggles an immediate, clock-locked pattern change. |
 | [`distorx`](distorx/README.md) | DISTORX on FX1 and FX2, beside the stock effects but CHORUS, PLATE REV and SPRING REV, whose words it takes. |
@@ -83,6 +84,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`octa303-seam`](octa303-seam/README.md) | the hybrid OCTA-303 (OCTA303 SEAM: FM, filter, VCA, MUFF, DIST and output on the DSP) with dEVILish and the stock effects but DJ EQ, COMPRESSOR, LO-FI and PHASER. |
 | [`octatrick`](octatrick/README.md) | SYNTH MACHINE + SCALE QUANTIZER + DIRECT JUMP + TUNER + USB (20 channels out, 4 in onto A-D) on the stock effects less SPATIALIZER. |
 | [`page-loop`](page-loop/README.md) | stock effects with PAGE LOOP: loop one page of one track, in time. |
+| [`part-sram`](part-sram/README.md) | stock effects with PART SRAM: the frame interrupt's per-track recorder calls read the current Part from SRAM. |
 | [`pattern-mute`](pattern-mute/README.md) | smoke: PATTERN MUTE alone, with STORE (pmute.work) |
 | [`pattern-mute-modes`](pattern-mute-modes/README.md) | smoke: PATTERN MUTE and MUTE_MODES together, stock effects |
 | [`persistent-buffers`](persistent-buffers/README.md) | Recorder buffers BUFFERS/REC1.wav..REC8.wav under the project on SAVE / LOAD. |

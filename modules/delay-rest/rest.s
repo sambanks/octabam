@@ -1,0 +1,198 @@
+/*
+ * DELAY REST: a track whose delay is silent leaves out the stock delay routine's transfers.
+ *
+ * Stock's frame routine (0x400031a0, docs/firmware/COLDFIRE_DELAY.md) runs all eight tracks every
+ * frame, whatever their FX2: for each it starts an eDMA read of the ring's two taps into a scratch
+ * buffer (one track ahead), waits for it, filters the taps, mixes, and starts an eDMA write of 16
+ * stereo words back into the ring. The transfers and the waits on them are most of its time.
+ *
+ * A track can REST when nothing it would do changes anything: its SEND gain is 0 at both ends of the
+ * frame (nothing enters the ring), and its taps and its filter state are silent (nothing comes out).
+ * Silent is every word within FLOOR of zero: stock's filter never returns to exact zero once a delay
+ * has been fed, it settles a few 24-bit steps away. Such a frame writes the ring with silence (send 0,
+ * the feedback scaled from silent taps). After LAP of them in a row, one whole lap of the ring, every
+ * ring word has been written silent, so nothing the taps could read is above the floor any more.
+ *
+ * Resting, a track's frame skips its tap read, its filter (the state stays as it is) and its ring
+ * write. Its wet buffer is zeroed and stock's own mix loop runs on it, so the dry level, the gain
+ * ramps and the four gains stored for the next frame are stock's. The read for the next track is
+ * started at this track's frame, so `drest_rest` is the decision and `drest_skip` what was done.
+ *
+ * A rest ends the frame SEND opens. That frame's taps were not read: the ring is silent, so the
+ * buffer is zeroed in their place and stock's path runs from there. The count starts again.
+ *
+ * Four detours in the routine, in the order it reaches them:
+ *   drest_first  0x4000332a  the prologue's read of track 0's taps
+ *   drest_next   0x400035b2  the read of the next track's taps, started at this track
+ *   drest_seam   0x4000362a  after the scratch toggle, before the filter: count, rest or run stock
+ *   drest_write  0x4000377a  the ring write after the mix
+ *
+ * A skipped read leaves its channel's DONE bit as the last finished transfer left it, so stock's
+ * wait for it (0x400035a8) and for the ring write (0x40003780) pass at once.
+ */
+        .equ    LAP, 11025              /* frames in one lap of a ring: 1,411,200 bytes, 128 a frame */
+        .equ    FLOOR, 2048             /* 8 steps of a 24-bit sample in the 32-bit words: -120 dBFS */
+        .equ    TRACK, 112              /* the routine's frame: the track, 0..7 */
+        .equ    SEND_WAS, 60            /* the SEND gain the last frame left (the ramp's start) */
+        .equ    FILTER, 0x80006180      /* the routine's pointer to this track's filter record */
+        .equ    SCRATCH, 0x800000e8     /* the routine's scratch buffer pointer */
+        .equ    REST, 0                 /* drest_state + REST + track: the track rests */
+        .equ    SKIP, 8                 /*   + SKIP + track: this frame's tap read was left out */
+        .equ    TOOK, 16                /*   + TOOK + track: this frame took the rest path */
+        .equ    COUNT, 24               /*   + COUNT + 4 x track: silent frames in a row */
+
+        .data
+        .balign 4
+        .global drest_state
+drest_state:
+        .byte   0, 0, 0, 0, 0, 0, 0, 0
+        .byte   0, 0, 0, 0, 0, 0, 0, 0
+        .byte   0, 0, 0, 0, 0, 0, 0, 0
+        .long   0, 0, 0, 0, 0, 0, 0, 0
+
+        .text
+
+/*
+ * 0x4000332a, the prologue's loop at track 0 only: `move.l 0x80005f90,%d0`, the first tap's address,
+ * then the two channel setups and their start (to 0x40003382). Free: d0, a0. Kept: d2 (the second
+ * tap's address), d6 (0 here).
+ */
+        .global drest_first
+drest_first:
+        lea     drest_state,%a0
+        tst.b   REST(%a0)
+        beq.s   1f
+        moveq   #1,%d0
+        move.b  %d0,SKIP(%a0)
+        jmp     0x40003382              /* past the read's start */
+1:      clr.b   SKIP(%a0)
+        move.l  0x80005f90,%d0
+        jmp     0x40003330
+
+/*
+ * 0x400035b2: `moveq #7,%d2 / cmp.l 112(%sp),%d2 / beq.s 0x4000361a`, after the wait for this track's
+ * taps. Stock starts the next track's read here unless this is track 7. Free: d0-d3, a0, a1.
+ */
+        .global drest_next
+drest_next:
+        move.l  TRACK(%sp),%d0
+        moveq   #7,%d1
+        cmp.l   %d1,%d0
+        beq.s   9f                      /* track 7: no next read */
+        lea     drest_state+1,%a0       /* + track: the next track's bytes */
+        tst.b   REST(%a0,%d0.l)
+        beq.s   1f
+        moveq   #1,%d1
+        move.b  %d1,SKIP(%a0,%d0.l)
+9:      jmp     0x4000361a
+1:      clr.b   SKIP(%a0,%d0.l)
+        jmp     0x400035ba              /* stock starts the read */
+
+/*
+ * 0x4000362a: `movea.l 0x80006180,%a4`. Here d0 is this track's scratch buffer (the toggle done, not
+ * yet stored to 0x800000e8), a5 its setup bytes, d6 this frame's SEND gain, d7 and fp the dry and
+ * level gains. Kept: d0, d6, d7, fp, a5. Free: d1-d5, a0-a4 (the filter loads them).
+ */
+        .global drest_seam
+drest_seam:
+        move.l  TRACK(%sp),%d1
+        lea     drest_state,%a1
+        clr.b   TOOK(%a1,%d1.l)
+        lea     COUNT(%a1),%a3
+        lea     (%a3,%d1.l*4),%a3       /* this track's count */
+        tst.l   %d6
+        bne.s   .Lopen
+        tst.l   SEND_WAS(%sp)
+        bne.s   .Lopen
+        tst.b   REST(%a1,%d1.l)
+        bne.w   .Lrest
+        movea.l FILTER,%a2              /* SEND shut: is the frame silent? */
+        lea     28(%a2),%a2             /* the filter's four state words */
+        moveq   #4,%d2
+        bsr.w   .Lsilent
+        bne.s   .Lloud
+        movea.l %d0,%a2                 /* the first tap, 16 stereo words */
+        moveq   #32,%d2
+        bsr.w   .Lsilent
+        bne.s   .Lloud
+        movea.l %d0,%a2
+        lea     160(%a2),%a2            /* the second tap */
+        moveq   #32,%d2
+        bsr.w   .Lsilent
+        bne.s   .Lloud
+        move.l  (%a3),%d2
+        addq.l  #1,%d2
+        move.l  %d2,(%a3)
+        cmpi.l  #LAP,%d2
+        bcs.s   .Lstock
+        moveq   #1,%d2
+        move.b  %d2,REST(%a1,%d1.l)     /* from the next frame */
+        bra.s   .Lstock
+.Lloud:
+        clr.l   (%a3)
+        bra.s   .Lstock
+.Lopen:
+        clr.l   (%a3)
+        tst.b   REST(%a1,%d1.l)
+        beq.s   .Lstock
+        clr.b   REST(%a1,%d1.l)
+        tst.b   SKIP(%a1,%d1.l)
+        beq.s   .Lstock
+        movea.l %d0,%a2                 /* the taps were not read: the ring is silent, read silence */
+        bsr.w   .Lzero
+        movea.l %d0,%a2
+        lea     160(%a2),%a2
+        bsr.w   .Lzero
+.Lstock:
+        movea.l FILTER,%a4
+        jmp     0x40003630
+.Lrest:
+        moveq   #1,%d2
+        move.b  %d2,TOOK(%a1,%d1.l)
+        movea.l %d0,%a0                 /* stock's own two moves at 0x4000363e */
+        move.l  %d0,SCRATCH
+        movea.l %d0,%a2
+        bsr.w   .Lzero                  /* the wet buffer the mix reads */
+        movea.l FILTER,%a2              /* the next track's filter record; this one keeps its state */
+        lea     68(%a2),%a2
+        move.l  %a2,FILTER
+        jmp     0x40003704              /* the mix's setup, past the filter and its state store */
+
+/* a2 = words, d2 = how many. Returns Z set when every word lies within FLOOR of zero. Uses d2, d3, a2. */
+.Lsilent:
+        move.l  (%a2)+,%d3
+        addi.l  #FLOOR,%d3
+        cmpi.l  #2*FLOOR,%d3
+        bhi.s   9f                      /* past the floor: Z clear */
+        subq.l  #1,%d2
+        bne.s   .Lsilent
+9:      rts
+
+/* a2 = 16 stereo words (128 bytes) to clear. Uses d2, d3, a2. */
+.Lzero:
+        moveq   #0,%d3
+        moveq   #8,%d2
+1:      move.l  %d3,(%a2)+
+        move.l  %d3,(%a2)+
+        move.l  %d3,(%a2)+
+        move.l  %d3,(%a2)+
+        subq.l  #1,%d2
+        bne.s   1b
+        rts
+
+/*
+ * 0x4000377a: `tst.l 112(%sp) / beq.s 0x4000378a`, after the mix: stock waits for the last track's
+ * ring write (not at track 0), then starts this track's. A track that took the rest path writes
+ * nothing. Free: d0, a0.
+ */
+        .global drest_write
+drest_write:
+        move.l  TRACK(%sp),%d0
+        lea     drest_state+TOOK,%a0
+        tst.b   (%a0,%d0.l)
+        bne.s   1f
+        tst.l   %d0
+        beq.s   2f
+        jmp     0x40003780              /* stock: wait for the last write, then start this one */
+2:      jmp     0x4000378a              /* track 0: start it */
+1:      jmp     0x400037e0              /* the loop's tail */

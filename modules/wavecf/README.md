@@ -77,11 +77,19 @@ BAL), the delay / reverb macro (DELAY and the reverbs), table select (one genera
 ## How it works
 
 - **Audio.** The FLEX entry of the renderer kind table (`0x400d6438`) points at `wc_render`. On a WAVE track it
-  lets the stock renderer write the header (PTCH / RATE neutralised, the carrier's positions pinned) and then
-  writes the engine's samples into it (`modules/octa303/octa303.s` has the call's contract); every other track
-  is stock.
+  writes the header the stock renderer would (the count, the start, rate 1.0, the ring word) and the engine's
+  samples into it, without calling the stock renderer, as OCTA303 does (`modules/octa303/octa303.s` has the
+  call's contract). The last call of a frame with a START still runs the stock renderer, neutralised, so a track
+  set back to FLEX plays. Every other track is stock.
 - **The engine** (`engine.c`): 4 voices, 1,024-sample frames, linear interpolation in the frame and between
   two neighbouring frames, an attack / release one-pole per voice. Q27 samples, the EMAC's fractional multiply.
+  The engine renders a voice at a time over the call's samples (at most 16), and works out at control rate what does
+  not need audio rate: the frame position holds for a call, at the point its per-sample slew reaches by the call's
+  end, and a voice's envelope is stepped through the call and played as a linear ramp of gain x envelope. On a
+  position that sits on a frame (FRAM 0 and 127) only that frame is read. The two sample loops are hand-written
+  ColdFire (`run1`, `run2`), with a C twin for the host build; `test_wavecf.py` holds the model, the host build and
+  the ColdFire build to the same samples. Against the per-sample engine this cuts its instructions by about 40 % to
+  55 %.
 - **The note layer** (`wcf.c`): pitch from a 2^(k/384) table (1/32 semitone) with interpolation, the chord shapes,
   the knob laws. `tables.py` generates `tables.s` (the frames) and `wcf_data.c`.
 - **The machine row** is the scaffold of `octa303`, copied (`wavecf.s`; signature `'W','V',1` in the Part,
@@ -94,7 +102,7 @@ BAL), the delay / reverb macro (DELAY and the reverbs), table select (one genera
 - Not flashed. The load with two machines playing, and with a stream open, is not measured.
 - CHROMATIC keys on a WAVE track follow OCTA303's law (`raw = 52 + key index`); not exercised under the port.
 - No LFO-destination names and no UP / DOWN octave. A note's own hold is the AMP page's: the engine's voices are not gated
-  by it, so a WAVE track keeps the engine running (its cost) after the note has faded.
+  by it; a WAVE track whose voices have all released costs little.
 - Clicks on key presses and on SRC, reported on the unit with the first build (W1): not explained. With W1 the SETUP
   page was FLEX's (TSTR AUTO) and AMP held forever.
 
