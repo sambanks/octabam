@@ -31,10 +31,13 @@ Remix.window_demand (k):
   pick / pick-blocked  T2's chooser (FX1, else FX2; NONE, DOWN to its row, YES) picks effect 0; with the block's track on DARK REV
              the chooser leaves T2's FX1 as it was
 
-`--section core|guard|pick|runs[,..]` runs those scenarios only (the CI units, reach.SPLIT_GATE_SECTIONS), each
-part from its own load: `core` is used, withdrawn, grace, unused and the toast text; `guard` the reverb guard's load
-and move scenarios (or, with no guard, the stock reverb ids) with `used` for its no-toast check; `pick` the chooser
-scenarios (pick*); `runs` the runs-* and two-* scenarios. None runs them all.
+`--section core|guard|pick|pick-move|pick-stuck|runs[,..]` runs those scenarios only (the CI units,
+reach.SPLIT_GATE_SECTIONS), each part from its own load: `core` is used, withdrawn, grace, unused and the toast text;
+`guard` the reverb guard's load and move scenarios (or, with no guard, the stock reverb ids) with `used` for its
+no-toast check; `pick` the effect's chooser scenarios (pick, pick-blocked, pick-both-blocked); `pick-move` the reverb
+picks that move the effect (pick-reverb, pick-reverb-t4); `pick-stuck` the reverb picks where it cannot move
+(pick-reverb-stuck, pick-reverb-unused); `runs` the runs-* and two-* scenarios. None runs them all. The pick
+sections hold at most three scenarios each, so each runs as one wave of OCTABAM_GATE_JOBS (default 3).
 
 Cannot see: the hardware's host-write timing, other projects' use of X:0x2840..0x3fff.
 """
@@ -195,13 +198,17 @@ def main():
         scenarios[tag] = (";".join(poke(FX1_LIVE, FX1_PART, t, rec["id"]) for t in tracks), [])
         watch[tag] = f"{core}:{rec['proc']:x}"
     # --section: the scenarios of the parts asked for (the checks below read only theirs)
-    parts = ("core", "guard", "pick", "runs")
+    parts = ("core", "guard", "pick", "pick-move", "pick-stuck", "runs")
     want = set(x for x in a.section.split(",") if x) or set(parts)
     if want - set(parts):
         sys.exit(f"verify_dlload: no section {', '.join(sorted(want - set(parts)))} (have {', '.join(parts)})")
     def part(tag):
         if tag.startswith(("runs-", "two-")):
             return {"runs"}
+        if tag in ("pick-reverb", "pick-reverb-t4"):
+            return {"pick-move"}
+        if tag in ("pick-reverb-stuck", "pick-reverb-unused"):
+            return {"pick-stuck"}
         if tag.startswith("pick"):
             return {"pick"}
         if tag == "used":
@@ -299,8 +306,8 @@ def main():
 
     if "guard" in want and GUARDED:
         guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track)
-    if "pick" in want and GUARDED:
-        pick_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, chooser, slot, mod_id, OUT)
+    if want & {"pick", "pick-move", "pick-stuck"} and GUARDED:
+        pick_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, chooser, slot, mod_id, OUT, want)
     if "guard" in want and not GUARDED:
         print("no guard (the stock reverbs are gone):")
         for tag, what in (("dark-id-ok", "DARK REV's id on its block's FX2"), ("dark-id-both-ok", "DARK REV's id on every home's FX2"),
@@ -439,8 +446,17 @@ def guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track):
 
 
 
-def pick_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, chooser, slot, mod_id, OUT):
+def pick_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, chooser, slot, mod_id, OUT, want):
     """The reverb guard's chooser scenarios (pick*): the panel's picks of the effect and of a reverb on its block."""
+    if "pick" in want:
+        pick_effect_checks(toasts, recs, chooser, slot, mod_id, OUT)
+    if "pick-move" in want:
+        pick_move_checks(peek, toasts, recs, rec, ALT, block_track, alt_track, OUT)
+    if "pick-stuck" in want:
+        pick_stuck_checks(peek, toasts, recs, block_track, OUT)
+
+
+def pick_effect_checks(toasts, recs, chooser, slot, mod_id, OUT):
     print("pick:")
     ids = {t: (OUT / f"{t}_ids.bin").read_bytes() for t in ("pick", "pick-blocked", "pick-both-blocked")}
     check(f"T2's {chooser.upper()} chooser picks {recs[0]['key']} when it can be loaded", ids["pick"][slot + 1] == mod_id, f"{chooser} of T2 = 0x{ids['pick'][slot + 1]:02x}")
@@ -451,6 +467,9 @@ def pick_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, cho
     check("a refused pick shows a toast, an allowed one does not",
           toasts("pick-both-blocked") >= 1 and toasts("pick") == 0 and toasts("pick-blocked") == 0,
           f"toast calls: pick {toasts('pick')}, pick-blocked {toasts('pick-blocked')}, pick-both-blocked {toasts('pick-both-blocked')}")
+
+
+def pick_move_checks(peek, toasts, recs, rec, ALT, block_track, alt_track, OUT):
     print("pick-reverb:")
     rv = (OUT / "pick-reverb_ids.bin").read_bytes()
     check(f"a stock reverb chosen on the FX2 slot of {recs[0]['key']}'s block is accepted while the effect has another home to move to",
@@ -465,6 +484,9 @@ def pick_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, cho
           f"FX2 of track {alt_track + 1} = 0x{rv[8 + alt_track]:02x}, toast calls {toasts('pick-reverb-t4')}")
     entry = peek("pick-reverb-t4", 1, "X", 0x33DA3)
     check(f"and the effect moves back: it is bound in its first home", entry[0] == 0xB0A5ED and entry[3] == rec["addr"], f"{[hex(w) for w in entry]}")
+
+
+def pick_stuck_checks(peek, toasts, recs, block_track, OUT):
     print("pick-reverb-stuck:")
     rv = (OUT / "pick-reverb-stuck_ids.bin").read_bytes()
     check(f"a stock reverb chosen there is refused when the other home is taken",
