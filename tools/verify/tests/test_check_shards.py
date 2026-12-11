@@ -169,3 +169,26 @@ class Split(unittest.TestCase):
     def test_without_a_record_nothing_is_split(self):
         got = check_shards.choose_split(["octabam-bus", "usb-midi", "octatrick"], "auto", {}, 3)
         self.assertEqual(got, set())
+
+
+class InnerCached(unittest.TestCase):
+    """A job's recorded time counts the shared gates module_gates skipped on their own pass."""
+
+    def test_a_skipped_shared_gate_adds_its_recorded_seconds(self):
+        hit = {"head": "abc1234", "when": "2026-12-10 22:00", "seconds": 1260.4}
+        # module_gates' own line for a skipped shared gate
+        line = (f"  gate_cache: a pass at {hit.get('head', '?')} ({hit.get('when', '?')}, {hit.get('seconds', 0):.0f} s), "
+                f"same inputs: not run (key 0123456789ab)")
+        text = f"$ make bus REMIX=octabam\n\n== wavecf-ui: tools/verify/verify_wavecf_ui.py\n{line}\n"
+        self.assertEqual(check_shards.inner_cached_seconds(text), 1260.0)
+        self.assertEqual(check_shards.inner_cached_seconds(text + line + "\n"), 2520.0)
+
+    def test_a_gate_that_ran_adds_nothing(self):
+        text = "== wavecf-ui: tools/verify/verify_wavecf_ui.py\n  gate: 1260 s  rc=0  tools/verify/verify_wavecf_ui.py\n"
+        self.assertEqual(check_shards.inner_cached_seconds(text), 0)
+
+    def test_the_line_matches_module_gates(self):
+        src = (ROOT / "tools/verify/module_gates.py").read_text()
+        self.assertIn('"  gate_cache: a pass at {hit.get(\'head\', \'?\')} ({hit.get(\'when\', \'?\')}, '
+                      '{hit.get(\'seconds\', 0):.0f} s), "', src)
+        self.assertIn('f"same inputs: not run (key {ck[:12]})"', src)

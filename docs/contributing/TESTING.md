@@ -461,6 +461,9 @@ starts, so a unit of a few seconds' gate work cost minutes and a place among the
 without the store, so the matrix carries a pack's members (`pack`, `REACH_PACK`) and `reach --only` rebuilds the pack
 from them. An unrecorded unit is never packed. A gate whose own script the change edits counts as unrecorded
 (`reach.stale_times`): its past times say nothing of what it runs now, so it is neither packed nor ordered by them.
+A job's record counts the shared gates `module_gates` skipped on their own pass (`check_shards.inner_cached_seconds`):
+a shared gate is keyed on its modules, not the image, so an image job that skipped it this time runs it in full when
+those modules change, and its record is that longer time.
 
 The plan job builds each reached remix's image and leaves out of the matrix every unit whose gate jobs all have a pass recorded
 for the same image and inputs (`reach.py --json --lookup`; the key is `gate_cache.key`, the one the unit computes). The
