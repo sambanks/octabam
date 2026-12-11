@@ -192,3 +192,6 @@ target_link_libraries(ot_tapeecho_cpu_test PRIVATE ot_machine)
 
 add_executable(ot_delay_pingpong_test ../../harness/delay_pingpong_probe.cpp)
 target_link_libraries(ot_delay_pingpong_test PRIVATE ot_machine)
+
+add_executable(ot_delay_rest_test ../../harness/delay_rest_probe.cpp)
+target_link_libraries(ot_delay_rest_test PRIVATE ot_machine)
