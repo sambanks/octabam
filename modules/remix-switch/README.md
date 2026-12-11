@@ -232,6 +232,14 @@ without this step 6 of 22 switches stopped; with it 3 of 170 did.
   3 stops: 2 with the new image running and no USB, 1 on the boot screen with
   no boot records from the new image.
 
+**What the mailbox keeps for reading on the unit.** Its last long holds,
+from the top byte down: a spare byte, the number of times the last switch's
+second read differed and the file was read again, the reset status at this
+boot (RSR: POR `0x08`, SOFT `0x20`, WDRCORE `0x02`), and the startup-menu
+key byte. A power-off of a few seconds can flip bits in the rest of the
+mailbox; the gate acts on it only when MAGIC, the body's sum and the
+image's hash all check.
+
 **The cleaner reset (a test build).** A soft reset drives the reset-out
 pin (RSTOUT) for only about 4 µs, which may be too short for the parts it
 resets. An image built with `OSW_RSTOUT=1` sets RCR FRCRSTOUT (bit 6) first,
@@ -250,7 +258,10 @@ to 16 s) just before it copies the stage. A target without the mark is
 booted as before, unwatched. Stock never uses the watchdog, and a reset
 disables it, so the flashed image boots unwatched. After a watchdog reset
 the reset controller's status (RSR, `0xfc0a0001`) has WDRCORE (bit 1) set,
-and the gate records the boot as `HUNG` instead of `NONE`: the saved choice
+and the gate records the boot as `HUNG` instead of `NONE`. A power-on
+that finds the chainloader's `BOOT` is recorded as `HUNG` too: the handover
+happens inside one soft reset, so `BOOT` at a power-on means the unit was
+switched off before the staged image's gate ran. In both cases the saved choice
 is not switched to again on that boot, and BRAIN > REMIXES shows
 `LAST SWITCH: HUNG`.
 

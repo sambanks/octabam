@@ -398,14 +398,15 @@ MBOX = 0x41200000           # REMIX SWITCH's mailbox (modules/remix-switch/osw.i
 def mailbox(u):
     """REMIX SWITCH's mailbox. It survives the soft reset. The gate rewrites STATUS at every boot: `RUN ` on the
     boot a handover started, `NONE` on any other, or the reason the stage was refused (HASH, SIZE, BVER), which
-    is what a fall-back to the flashed image leaves. RESET, NAME and PARK are written only by the switcher, so
+    is what a fall-back to the flashed image leaves; HUNG after a watchdog reset or a power-on that found BOOT. RSR is
+    the reset status at this boot (POR 0x08, SOFT 0x20, WDRCORE 0x02; 0 from an image older than the field). REREADS: how many times the last switch's read differed and was read again. RESET, NAME and PARK are written only by the switcher, so
     after a power-cycle that followed a hang they still describe the switch that hung."""
     import struct
     raw = ev.peek(u.peek1, MBOX, 88)
     word = lambda o: struct.unpack(">I", raw[o:o + 4])[0]
     text = lambda o, n: raw[o:o + n].split(b"\0")[0].decode("ascii", "replace")
     return dict(magic=word(0), len=word(4), status=text(16, 4), reset=text(20, 4), name=text(24, 32),
-                park=word(56), flash=text(68, 16), escape=word(84), raw=raw.hex())
+                park=word(56), flash=text(68, 16), escape=raw[87], rsr=raw[86], rereads=raw[85], raw=raw.hex())
 
 
 def mailbox_text(u):
@@ -443,7 +444,7 @@ def cmd_stage(a):
 
 def cmd_mailbox(a):
     m = mailbox(Unit())
-    for k in ("status", "reset", "park", "name", "flash", "magic", "len", "escape"):
+    for k in ("status", "reset", "park", "name", "flash", "magic", "len", "escape", "rsr", "rereads"):
         print(f"{k:7} {m[k]:#x}" if isinstance(m[k], int) else f"{k:7} {m[k]}")
     print("raw    ", m["raw"])
     return 0

@@ -784,7 +784,9 @@ load_file:
         lea     str_lastread,%a0
         move.l  %a0,last_fail
         bra.w   ioerr
-9:      tst.l   boot_pending
+9:      move.l  tries,%d0               | re-reads this switch needed, for reading on the unit
+        move.b  %d0,(OSW_MBOX+MB_ESCAPE+1).l
+        tst.l   boot_pending
         bne.s   load_hash
         bsr.w   curname
         move.l  %a0,-(%sp)
@@ -1186,7 +1188,8 @@ boot_try:
         move.l  (OSW_MBOX+MB_STATUS).l,%d0
         cmpi.l  #ST_NONE,%d0
         bne.w   boot_return
-        move.l  (OSW_MBOX+MB_ESCAPE).l,%d0
+        moveq   #0,%d0
+        move.b  (OSW_MBOX+MB_ESCAPE+3).l,%d0  | the key byte (byte 2 is RSR)
         cmpi.l  #0x10,%d0
         beq.w   boot_return
         tst.l   (FS_OPEN).l

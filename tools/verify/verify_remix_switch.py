@@ -154,6 +154,10 @@ def main():
         print(f"  [{'PASS' if ok else 'FAIL'}] verify_remix_switch: {label}{'  (' + detail + ')' if detail else ''}")
 
     def boot(tag, preload, watch, dumps, extra=(), max_instr=150_000_000):
+        # A mailbox in memory is what a soft reset leaves: the gate reads
+        # RSR SOFT then. A run without one boots from power-on (POR).
+        if any(a == MBOX for a, _ in preload) and "--rsr" not in extra:
+            extra = [*extra, "--rsr", "0x20"]
         args = [str(EMU), "--image", str(home), "--max", str(max_instr),
                 "--watch-pc", ",".join(f"0x{a:x}" for a in watch)]
         if preload:
@@ -473,6 +477,9 @@ def main():
     # The hang watchdog reset the unit (RSR WDRCORE) while the staged image
     # booted: the gate records HUNG and the saved choice is not tried again.
     f_hung = auto("hung", [(MBOX, already)], extra=["--rsr", "0x02"])
+    # Switched off while the staged image booted: the next power-on finds
+    # the chainloader's BOOT and records HUNG, not a handover.
+    f_cold = auto("cold", [(MBOX, already)], extra=["--rsr", "0x08"])
     # Missing target: hold no engine job forever and do not erase the choice.
     (btree / "BRAIN" / "REMIXES" / "ABCDEFGHIJKLMNO.RMX").unlink()
     (work / "missing.img").write_bytes(emu_card.build_image(str(btree), size_mb=64))
@@ -493,7 +500,7 @@ def main():
         out, hits, d = f_escape.result()
         check("escape: STARTUP MENU > EXIT skips the saved remix and loads the project in FLASHED",
               not hits.get(rt["osw_load"]) and hits.get(HANDLER, 0) >= 1
-              and struct.unpack_from(">I", d["mbox"], C["MB_ESCAPE"])[0] == 0x10)
+              and d["mbox"][C["MB_ESCAPE"] + 3] == 0x10)
         out, hits, d = f_remembered.result()
         check("remembered: the card remembered in battery RAM restores the selection through LOADING FILES",
               hits.get(rt["osw_bootfiles"], 0) >= 1 and hits.get(rt["osw_reset"], 0) == 1
@@ -506,6 +513,10 @@ def main():
               bool(cw) and set(cw) == {0}, " ".join(hex(v) for v in cw))
         out, hits, d = f_hung.result()
         check("hung: after a watchdog reset the gate records HUNG, keeps the flashed image and loads its project",
+              not hits.get(rt["osw_load"]) and hits.get(HANDLER, 0) >= 1 and status(d["mbox"]) == ST["ST_HUNG"],
+              f"status {status(d['mbox'])!r}")
+        out, hits, d = f_cold.result()
+        check("cold: a power-on that finds BOOT records HUNG, keeps the flashed image and loads its project",
               not hits.get(rt["osw_load"]) and hits.get(HANDLER, 0) >= 1 and status(d["mbox"]) == ST["ST_HUNG"],
               f"status {status(d['mbox'])!r}")
         out, hits, d = f_missing.result()

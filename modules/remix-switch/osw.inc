@@ -36,7 +36,7 @@
         .set    MB_BODYLEN,  60             | the body's length in longs
         .set    MB_BODYSUM,  64             | the sum of its longs: the gate runs it only whole
         .set    MB_FLASH,    68             | the FLASHED image's name, 16 bytes: written by a switch from it, carried by a switch from a switched image
-        .set    MB_ESCAPE,   84             | bootstrap STARTUP MENU > EXIT: skip the saved remix this boot
+        .set    MB_ESCAPE,   84             | bootstrap STARTUP MENU > EXIT: skip the saved remix this boot (byte 3); byte 2: RSR at this boot; byte 1: the last switch's re-reads
 
 | status words (MB_STATUS)
         .set    ST_BOOT,     0x424f4f54     | "BOOT" handed over to the staged image
