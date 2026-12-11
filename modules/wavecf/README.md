@@ -83,6 +83,13 @@ BAL), the delay / reverb macro (DELAY and the reverbs), table select (one genera
   set back to FLEX plays. Every other track is stock.
 - **The engine** (`engine.c`): 4 voices, 1,024-sample frames, linear interpolation in the frame and between
   two neighbouring frames, an attack / release one-pole per voice. Q27 samples, the EMAC's fractional multiply.
+  The engine renders a voice at a time over the call's samples (at most 16), and works out at control rate what does
+  not need audio rate: the frame position holds for a call, at the point its per-sample slew reaches by the call's
+  end, and a voice's envelope is stepped through the call and played as a linear ramp of gain x envelope. On a
+  position that sits on a frame (FRAM 0 and 127) only that frame is read. The two sample loops are hand-written
+  ColdFire (`run1`, `run2`), with a C twin for the host build; `test_wavecf.py` holds the model, the host build and
+  the ColdFire build to the same samples. Against the per-sample engine this cuts its instructions by about 40 % to
+  55 %.
 - **The note layer** (`wcf.c`): pitch from a 2^(k/384) table (1/32 semitone) with interpolation, the chord shapes,
   the knob laws. `tables.py` generates `tables.s` (the frames) and `wcf_data.c`.
 - **The machine row** is the scaffold of `octa303`, copied (`wavecf.s`; signature `'W','V',1` in the Part,

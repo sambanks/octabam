@@ -34,6 +34,36 @@ ch_scale:
         rts
         .endif
 
+| int32_t ch_ascale(void): SCALES' Part scale (the audio tracks', FUNC + push
+| encoder F) of the Part the pages edit, as mask << 4 | tonic, or -1 (OFF, no
+| context, or no SCALES in the remix).
+        .globl  ch_ascale
+ch_ascale:
+        .if     HAVE_SCALES
+        jsr     store_part_ui_context   | d0 = bank * 4 + Part, or -1 (keeps the rest)
+        tst.l   %d0
+        bmi.s   8f
+        move.l  %d0,%d1
+        jsr     sc_part                 | d0 = ID << 4 | tonic, -1 for OFF
+        tst.l   %d0
+        bmi.s   8f
+        move.l  %d0,-(%sp)
+        lsr.l   #4,%d0
+        jsr     sc_mask
+        move.l  (%sp)+,%d1
+        tst.l   %d0
+        beq.s   8f
+        lsl.l   #4,%d0
+        andi.l  #15,%d1
+        or.l    %d1,%d0
+        rts
+8:      moveq   #-1,%d0
+        rts
+        .else
+        moveq   #-1,%d0
+        rts
+        .endif
+
 | int32_t ch_keyboard(unsigned t, unsigned first, unsigned green): SCALES'
 | sc_keyboard, the trig keys as a keyboard in the scale's colours with the
 | green-masked keys green; 0 when nothing was drawn (KEY OFF, or no SCALES
@@ -120,6 +150,18 @@ ch_st_answer:                           | d0 = IGNORE / OVERWRITE / BACKUP
 | the list's cursor at min(mode, rows - 1) (0x4007edb0), so CHORDS goes in
 | row 2 and QUICK MUTE stays the last. In MIDI mode, mode 2's keys and LEDs
 | are CHORDS'; in audio mode they stay SLOTS'.
+| CH_HERE: Z clear where CHORDS answers mode 2 (MIDI mode, or a WAVE track in
+| audio mode: adapter.c ch_here); every register kept (movem and lea leave
+| the flags).
+        .macro  CH_HERE
+        lea     -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
+        jsr     ch_here
+        tst.l   %d0
+        movem.l (%sp),%d0-%d1/%a0-%a1
+        lea     16(%sp),%sp
+        .endm
+
         .globl  ch_midimodes, ch_labels, ch_lbl_list, ch_lbl_bar, ch_mode_key, ch_mode_led
         .balign 4
 ch_midimodes:
@@ -134,7 +176,7 @@ ch_chords_name:
 | 0x400359fa, the list's drawer: `move.l #0x400beb72,%d6`, the names.
 ch_lbl_list:
         move.l  #0x400beb72,%d6
-        tst.l   0x80000012              | MIDI mode
+        CH_HERE                         | MIDI mode, or a WAVE track
         beq.s   1f
         move.l  #ch_labels,%d6
 1:      jmp     0x40035a00
@@ -142,7 +184,7 @@ ch_lbl_list:
 | 0x40036046, the mode's name drawn on the screen: `lea 0x400beb72,%a0`.
 ch_lbl_bar:
         lea     0x400beb72,%a0
-        tst.l   0x80000012
+        CH_HERE
         beq.s   1f
         lea     ch_labels,%a0
 1:      jmp     0x4003604c
@@ -151,7 +193,7 @@ ch_lbl_bar:
 | a0 = the key, d2 = 1 pressed, 0 let go): in MIDI mode the key's chord, then stock's tail (the LEDs
 | asked again); in audio mode SLOTS, as displaced.
 ch_mode_key:
-        tst.l   0x80000012
+        CH_HERE
         beq.s   1f
         move.l  %d2,-(%sp)
         move.l  %a0,-(%sp)
@@ -165,7 +207,7 @@ ch_mode_key:
 | 0x400441f6, the trig LED pass's mode 2: in MIDI mode the slots' LEDs, then
 | where stock's SLOTS branch goes when it is done (0x400444f8).
 ch_mode_led:
-        tst.l   0x80000012
+        CH_HERE
         beq.s   1f
         jsr     ch_leds
         jmp     0x400444f8
@@ -189,7 +231,7 @@ ch_kbd_pass:
 1:      move.l  0x460d16f0,%d0
         jmp     0x4004400c
 ch_box_head:
-        tst.l   0x80000012
+        CH_HERE
         beq.s   1f
         jsr     ch_box_header
         jmp     0x4003601a
@@ -199,7 +241,7 @@ ch_box_head:
 | 0x40044b74, the box's picture for mode 2 (SLOTS' cells): in MIDI mode
 | CHORDS' (ch_box_picture), then the picture's common end.
 ch_box_pic:
-        tst.l   0x80000012
+        CH_HERE
         beq.s   1f
         jsr     ch_box_picture
         jmp     0x400453e2
@@ -211,12 +253,74 @@ ch_box_pic:
 | position of the audio track's sample, x 61..117, y 8..9): in MIDI mode
 | CHORDS has no sample, so none (on to the refresh's common end).
 ch_box_bar:
-        tst.l   0x80000012
+        CH_HERE
         beq.s   1f
         jmp     0x400455f2
 1:      pea     0x1
         pea     0x9
         jmp     0x4004550a
+
+| 0x400458b0 / 0x400458e4, FUNC + LEFT / RIGHT's trig mode test in 0x400458a0
+| (key, pressed), the CHROMATIC octave: in CHORDS (trig mode 2, ch_here: a
+| MIDI track or a WAVE track) the same as CHROMATIC, so the octave steps there
+| too (MIDI's 0..10; audio stock's word, or SCALE QUANTIZER's qz_oct on a track
+| it takes for a synth). d1 = pressed.
+        .globl  ch_oct_l, ch_oct_r, ch_qz_oct
+ch_oct_l:
+        moveq   #1,%d0
+        cmp.l   0x460d16f0,%d0
+        beq.s   1f
+        bsr.s   .Lch_oct2
+        tst.l   %d0
+        beq.s   9f
+        moveq   #1,%d0
+1:      jmp     0x400458bc
+9:      jmp     0x4004593c
+ch_oct_r:
+        moveq   #1,%d0
+        cmp.l   0x460d16f0,%d0
+        beq.s   1f
+        bsr.s   .Lch_oct2
+        tst.l   %d0
+        beq.s   9f
+        moveq   #1,%d0
+1:      jmp     0x400458ee
+9:      jmp     0x4004593c
+.Lch_oct2:                              | d0 = 1: trig mode 2 where CHORDS answers; d1, a0, a1 kept
+        moveq   #2,%d0
+        cmp.l   0x460d16f0,%d0
+        bne.s   8f
+        lea     -12(%sp),%sp
+        movem.l %d1/%a0-%a1,(%sp)
+        jsr     ch_here
+        movem.l (%sp),%d1/%a0-%a1
+        lea     12(%sp),%sp
+        tst.l   %d0                     | MIDI mode, or a WAVE track
+        bne.s   7f
+8:      moveq   #0,%d0
+        rts
+7:      moveq   #1,%d0
+        rts
+
+| int32_t ch_wave_ok(void): nonzero when a WAVE CF in the image plays
+| CHORDS' chords (it defines wcf_chords_api and asks ch_wave_chord for a chord
+| key's notes at its START); 0 otherwise, and CHORDS leaves the audio tracks
+| to stock.
+        .globl  ch_wave_ok
+        .weak   wcf_chords_api
+ch_wave_ok:
+        move.l  #wcf_chords_api,%d0
+        rts
+
+| int32_t ch_qz_oct(void): SCALE QUANTIZER's qz_oct (its keys.s, pinned at
+| 0x400d2cb0 + 44), -4..+4; 0 without it in the remix.
+ch_qz_oct:
+        .if     HAVE_SCALE_QUANTIZER
+        mvs.b   0x400d2cdc,%d0
+        .else
+        moveq   #0,%d0
+        .endif
+        rts
 
 | TRIG + UP (adapter.c, ch_trig_up): ch_up_layer, pushed while trig keys are
 | held on a MIDI track, takes UP's press; the chooser's window then pushes
