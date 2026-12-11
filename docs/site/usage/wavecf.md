@@ -16,6 +16,9 @@ converts the extra tracks to FLEX. Each playing machine takes a significant
 share of processor time, and running more than two causes the front panel to
 stop responding even while audio continues to play.
 
+When the image also has [DRUMMER](drummer.md), the limit counts WAVE tracks
+only: a Part holds at most two WAVE tracks, and DRUMMER tracks do not count.
+
 On an image without WAVE, a WAVE track plays as FLEX. If that image has
 VARISPEED, a track with COMP at 4 opens on VARI and its TUNE is reset
 ([VARISPEED](varispeed.md#notes)).
@@ -23,7 +26,7 @@ VARISPEED, a track with COMP at 4 opens on VARI and its TUNE is reset
 ## Access
 
 Double-tap a [TRACK] key to open the machine list, select **WAVE** (listed
-below OCTA-303 when both are installed; scroll down to reach it), and press
+below OCTA-303 or DRUMMER when one is installed; scroll down to reach it), and press
 [YES]. [FUNC] + [SRC] opens the same menu; on a track with an assigned sample,
 it shows the sample list first and you can press [LEFT] to reach the machine
 list. Double-tapping [TRACK] on a WAVE track opens the machine list on WAVE,

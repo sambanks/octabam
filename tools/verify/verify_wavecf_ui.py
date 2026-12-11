@@ -10,7 +10,8 @@ Part, its shadow, the live lane and the published page record:
 2. The same selection, then another machine: the signature is cleared in both copies.
 3. The Part validator (0x40002318) keeps a signed track's PLAYBACK and SETUP bytes, which the stock validator
    clamps on an unsigned track (SETUP: FLEX's ranges).
-4. The limit: a Part holds at most MC_LIMIT machines, counted over every kind; a third pick is refused.
+4. The limit: a Part holds at most MC_LIMIT machines, counted over every kind; a third pick is refused. Beside
+   MACHINES (remix wavecf-machines) the limit is MACHINES', two WAVE tracks, with DRUMMER on the row before.
 5. The validator unsigns a third signed track of a loaded Part.
 6. Beside OCTA303 (image of remix wavecf-octa303): T1 OCTA-303 and T2 WAVE, a third pick is refused; with
    T1 alone it is not.
@@ -203,7 +204,7 @@ def main():
     sig = lambda base, t, b=(0x57, 0x56, 1): [f"{base + 0x3C + 30 * t + i:#x}={v:#x}" for i, v in enumerate(b)]
     pick_t3 = key(0x12) + SELECT[len(key(0x10)):]
     cases = [("limit", ((0, (0x57, 0x56, 1)), (1, (0x57, 0x56, 1)))), ("limit-control", ((0, (0x57, 0x56, 1)),))]
-    if rows - 5 >= 2:                                  # beside OCTA303 (remix wavecf-octa303)
+    if "o3_type" in sym:                               # beside OCTA303 (remix wavecf-octa303)
         cases += [("limit-mixed", ((0, (0x54, 0x42, 1)), (1, (0x57, 0x56, 1)))), ("limit-mixed-control", ((0, (0x54, 0x42, 1)),))]
     for name, signed in cases:
         pokes = ";".join(x for t, b in signed for base in (PART, SHADOW) for x in sig(base, t, b))
@@ -231,7 +232,7 @@ def main():
     assert after[0x3C + 60:0x3F + 60] == bytes(3), ("limit-validate", "T3 still signed", after[0x3C + 60:0x3F + 60])
     print("PASS limit-validate: the Part validator keeps the first two signed tracks and unsigns the third")
 
-    if rows - 5 >= 2:
+    if "o3_type" in sym:
         pk = [x for t, b in ((0, (0x54, 0x42, 1)), (1, (0x57, 0x56, 1)), (2, (0x57, 0x56, 1))) for x in sig(PART, t, b)]
         rd, log, _ = run("limit-mixed-validate", card, image, None,
                          (f"-:poke:{';'.join(pk)}", f"-:call:0x40002318,{PART:#x}", f"-:dump:{PART:#x},6322={OUT}/limit-mixed-validate/after.bin"))

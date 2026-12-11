@@ -1091,7 +1091,11 @@ wc_type:
         move.l  %d1,%d0
         bsr     wc_sig
         beq     .Lty_1
+        .if     HAVE_MACHINES
+        move.l  wc_mc_row,%d0           | MACHINES's row for WAVE (TRAPS trap-machine-row-constant)
+        .else
         moveq   #WC_ROW,%d0
+        .endif
         bra     .Lty_x
 .Lty_1:
         moveq   #1,%d0
@@ -1324,6 +1328,67 @@ wc_chooser_open:
         move.l  %d0,-(%sp)
         pea     0x460e7386
         jmp     0x40078890
+
+        .if     HAVE_MACHINES
+| ---- MACHINES's client hooks (modules/machines, docs/specs/MACHINES.md), C convention.
+|      wc_mc_page(type_ptr) -> WAVE's PLAYBACK descriptor.  wc_mc_sign(Part', track): a first signing, on each
+|      copy of the Part: the AMP page's finite HOLD and REL (the stock one holds a note forever).
+        .global wc_mc_page, wc_mc_sign
+wc_mc_page:
+        bsr     wc_mdesc
+        rts
+wc_mc_sign:
+        lea     -8(%sp),%sp
+        movem.l %d2/%a2,(%sp)
+        move.l  12(%sp),%a2             | Part'
+        move.l  16(%sp),%d2             | track
+        move.l  %d2,%d0
+        moveq   #24,%d1
+        muls.l  %d1,%d0
+        move.l  %a2,%a0
+        adda.l  %d0,%a0
+        adda.l  #AMP_PAGE,%a0
+        moveq   #AMP_ATK,%d0
+        move.b  %d0,(%a0)
+        moveq   #AMP_HOLD,%d0
+        move.b  %d0,1(%a0)
+        moveq   #AMP_REL,%d0
+        move.b  %d0,2(%a0)
+        bsr     wc_curpart              | the working Part of the current part: the live lane now, as wc_sigwrite
+        tst.l   %d1                     | (the frame builder refreshes it only at the next trig or edit)
+        beq     .Lms_x
+        cmpa.l  %a0,%a2
+        bne     .Lms_x
+        move.l  %d2,%d0
+        moveq   #CV_STRIDE,%d1
+        muls.l  %d1,%d0
+        lea     CURVALS,%a0
+        adda.l  %d0,%a0                 | the lane
+        move.l  %d2,%d0
+        moveq   #30,%d1
+        muls.l  %d1,%d0
+        move.l  %a2,%a1
+        adda.l  %d0,%a1
+        lea     0x30(%a1),%a1           | the FLEX PLAYBACK bytes (MACHINES wrote the defaults)
+        moveq   #6,%d1
+.Lms_l:
+        move.b  PAGE2_GAP(%a1),%d0
+        move.b  %d0,LANE_SETUP(%a0)
+        move.b  (%a1)+,%d0
+        move.b  %d0,(%a0)+
+        subq.l  #1,%d1
+        bne     .Lms_l
+        moveq   #AMP_ATK,%d0            | the lane's AMP slots 12..14
+        move.b  %d0,6(%a0)
+        moveq   #AMP_HOLD,%d0
+        move.b  %d0,7(%a0)
+        moveq   #AMP_REL,%d0
+        move.b  %d0,8(%a0)
+.Lms_x:
+        movem.l (%sp),%d2/%a2
+        lea     8(%sp),%sp
+        rts
+        .endif
 
 | wc_tick -- Detour 0x4005221e (`jsr 0x4005213c; jsr 0x4007e940`): publish the machine's record as UI
 | type 5's (the SETUP editor and drawer index PB_TABLE by the type wc_type returns).
@@ -1733,6 +1798,10 @@ wc_names:
         .byte   0, 0
 wc_defaults:                            | FRAM CHRD VOIC SPRD GLID: a chord, MAJ on three voices (VOIC raw 2)
         .byte   0, 3, 2, 0, 0
+        .if     HAVE_MACHINES
+        .global wc_mc_defaults
+wc_mc_defaults:                         | MACHINES writes them at a first signing: PLAYBACK, then SETUP
+        .endif
 wc_mdefs:                               | a new WAVE track: PLAYBACK (TUNE 0 = C3), SETUP
         .byte   64, 0, 3, 2, 0, 0
         .byte   0, 40, 1, 0, 0, 0

@@ -165,6 +165,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`void-reson`](void-reson/README.md) | VOID + RESONATOR; PHASER and friends harvested for placement. |
 | [`wavecf`](wavecf/README.md) | the WAVE machine (a 4-voice wavetable voice on the ColdFire) with the stock effects. |
 | [`wavecf-chords`](wavecf-chords/README.md) | the WAVE machine with CHORDS FACTORY: a WAVE track plays the bank's chords (CHRD SL1..SL16, the CHORDS trig mode, the CHORDS page on SRC). |
+| [`wavecf-machines`](wavecf-machines/README.md) | the WAVE machine beside DRUMMER: both are MACHINES clients on one machine list, and a Part holds at most two WAVE tracks. |
 | [`wavecf-octa303`](wavecf-octa303/README.md) | WAVE and OCTA303 in one image: HOOKS gives the track's machine list seven rows, OCTA-303 on row 5 and WAVE on row 6; a Part holds two machines of either kind. |
 | [`waveload`](waveload/README.md) | CF METER + WAVE LOAD on stock: T8's FX2 BURN = K 4-voice wave engines per frame interrupt, read over USB. |
 | [`waveload-port`](waveload-port/README.md) | waveload without the idle loop: the port gate for the wave engines in the frame interrupt. |

@@ -35,6 +35,7 @@ def remix_inc(modules, remix=None):
     # beside CHORDS FACTORY, CHRD 32..47 play its bank's slots 1..16 (wc_start asks its ch_wave_chord)
     # beside SCALE QUANTIZER, the CHROMATIC keys follow its octave on a track it takes for a synth (wc_chrom)
     return (hooks_flags.inc("WAVE CF", modules) + f".set HAVE_CHORDS, {int('CHORDS FACTORY' in modules)}\n"
+            f".set HAVE_MACHINES, {int('MACHINES' in modules)}\n"
             f".set HAVE_SCALE_QUANTIZER, {int('SCALE QUANTIZER' in modules)}\n")
 
 
@@ -42,6 +43,18 @@ def _render_ref():
     return SymbolRef(KIND_TABLE_FLEX, STOCK_RENDERER, "wavecf", "wc_render",
                      "kind table FLEX renderer -> WAVE's wc_render (a WAVE track plays the engine; every other "
                      "track the stock renderer)")
+
+
+# Beside MACHINES, WAVE is its client (modules/machines CLIENTS: wc_mc_page, wc_mc_sign, wc_mc_defaults, a
+# limit of 2): MACHINES holds the machine list, SRC SETUP, the Part validator and the page; WAVE keeps its
+# engine's sites.
+_ENGINE_SITES = (RETRIG_HOOK, CHROM_HOOK)
+
+
+def _select(modules):
+    if "MACHINES" not in modules:
+        return {}
+    return {"detours": tuple(d for d in MODULE.detours if d.site in _ENGINE_SITES), "pokes": ()}
 
 
 MODULE = Module(
@@ -104,6 +117,7 @@ MODULE = Module(
         Poke(0x400786CE, H("7004"), H("7005"), "machine chooser highlights WAVE"),
         Poke(0x40079904, H("7604"), H("7605"), "machine chooser persists WAVE"),
     ),
+    select=_select,
     conflicts=(
         ("SYNTH MACHINE", "both own the FLEX renderer entry 0x400d6438, the PLAYBACK resolver load "
                           "0x40031ece and the command-byte copy 0x4000c634"),

@@ -22,6 +22,20 @@ two signed tracks kept and the rest unsigned by the Part validator. The count is
 `mc_sig_table`: every present machine's three signature bytes). ANALOG BD and CX OSC are counted by it, but their
 own choose-a-machine code is a submodule's and does not enforce it.
 
+Beside MACHINES, WAVE is one of its clients and the limit is MACHINES' `limit` for WAVE: two WAVE tracks in a
+Part, whatever DRUMMER and ANALOG BD hold (they have none). A third choice shows `MACHINE LIMIT` and the track
+stays FLEX; a Part loaded with more keeps its first two. HOOKS' paste guard still asks `wc_admit` before a paste
+or an undo.
+
+## Beside MACHINES
+
+When MACHINES is in the remix, WAVE is its client (`CLIENTS` in `modules/machines/manifest.py`): MACHINES holds
+the machine list, SRC SETUP, the Part validator and the page, so WAVE shares one list with DRUMMER and ANALOG BD.
+WAVE then keeps only its engine's sites (the CHROMATIC keys and the START's command byte), and answers MACHINES
+through `wc_mc_page` (its PLAYBACK page), `wc_mc_defaults` and `wc_mc_sign`: a first signing gives the track's
+AMP page ATK 0, HOLD 40, REL 56 and copies its knobs into the live lane. Its row is MACHINES' (`wc_mc_row`).
+Without MACHINES, WAVE keeps its own scaffold, alone or on HOOKS' chain beside OCTA303 and CX OSC.
+
 ## Using it
 
 1. Double-tap the track key (the machine list), choose **WAVE**, **YES**. FUNC + SRC opens the same list.

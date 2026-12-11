@@ -18,6 +18,8 @@ mc_flags: .long 0, 0
 mc_pages: .long 0, 0
 mc_ticks: .long 0, 0
 mc_keeps: .long 0, 0
+mc_signs: .long 0, 0
+mc_limits: .long 0, 0
 mc_src_names: .long 0, 0, 0, 0, 0, 0, 0
 """
 
