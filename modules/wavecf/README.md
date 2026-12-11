@@ -46,7 +46,7 @@ own choose-a-machine code is a submodule's and does not enforce it.
 |---|---|---|---|
 | 0 | TUNE | C1..C5 (raw 40..88) | semitones, shown as note names; raw 64 = C3 |
 | 1 | FRAM | 0..127 | position in the table: sine, triangle, saw, square, pulses 1/4, 1/8, 1/16, 1/32; morphs between neighbours |
-| 2 | CHRD | 0..31 | one of 32 chord shapes (UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK) |
+| 2 | CHRD | 0..31 (0..47 with CHORDS FACTORY) | one of 32 chord shapes (UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK); beside CHORDS FACTORY, SL1..SL16: its bank's slots (*Chords* below) |
 | 3 | VOIC | 1..4 | how many notes of the chord sound; in POLY, the size of the voice pool |
 | 4 | SPRD | 0..127 | voicing spread: 0 close; each 32 steps lifts the next upper note of the chord an octave (the 2nd, then the 3rd, then the 4th); chord mode only |
 | 5 | GLID | 0..127 | pitch glide: 0 is about 3 ms (it removes the click of a pitch step), up to a time constant of about 0.23 s |
@@ -73,6 +73,19 @@ track that has one; OCTA-303's DRIV is in the same place and has not been seen t
 
 CHOMPI's global pitch is not carried over as a fine tune (the OCTATRACK's LFO moves TUNE by fractions of a semitone). CHOMPI controls not carried over: the filter (cutoff, resonance, filter LFO), gain and pan (the AMP page's VOL and
 BAL), the delay / reverb macro (DELAY and the reverbs), table select (one generated table).
+
+## Chords
+
+Beside CHORDS FACTORY (`HAVE_CHORDS`; without it WAVE is byte-identical), WAVE plays its chords:
+
+- CHRD 32..47 shows SL1..SL16 (`wc_fmt_chrd`) and plays slot 1..16 of CHORDS' bank on TUNE as its bass.
+- At each START, `wc_start` asks CHORDS' `ch_wave_chord(track, chrd, iv, &p)` for the chord: its notes
+  as intervals above the bass, how many (0: WAVE's own chord), and for a chord key of CHORDS' trig mode
+  the pitch itself (the chord as built at the keys' octave). `wcf_note_iv` (`wcf_iv.c`) plays them on the
+  first n voices, without the scale snap or SPRD: CHORDS' chords play as built.
+- `wcf_chords_api` tells CHORDS this WAVE plays its chords; CHORDS serves WAVE tracks (its trig mode,
+  page and chooser) only when it is defined.
+- `generate.py` builds `wcf_iv.c` into a block of its own under `.if HAVE_CHORDS`, its local labels renamed.
 
 ## How it works
 
