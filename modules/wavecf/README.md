@@ -77,9 +77,10 @@ BAL), the delay / reverb macro (DELAY and the reverbs), table select (one genera
 ## How it works
 
 - **Audio.** The FLEX entry of the renderer kind table (`0x400d6438`) points at `wc_render`. On a WAVE track it
-  lets the stock renderer write the header (PTCH / RATE neutralised, the carrier's positions pinned) and then
-  writes the engine's samples into it (`modules/octa303/octa303.s` has the call's contract); every other track
-  is stock.
+  writes the header the stock renderer would (the count, the start, rate 1.0, the ring word) and the engine's
+  samples into it, without calling the stock renderer, as OCTA303 does (`modules/octa303/octa303.s` has the
+  call's contract). The last call of a frame with a START still runs the stock renderer, neutralised, so a track
+  set back to FLEX plays. Every other track is stock.
 - **The engine** (`engine.c`): 4 voices, 1,024-sample frames, linear interpolation in the frame and between
   two neighbouring frames, an attack / release one-pole per voice. Q27 samples, the EMAC's fractional multiply.
 - **The note layer** (`wcf.c`): pitch from a 2^(k/384) table (1/32 semitone) with interpolation, the chord shapes,
@@ -94,7 +95,7 @@ BAL), the delay / reverb macro (DELAY and the reverbs), table select (one genera
 - Not flashed. The load with two machines playing, and with a stream open, is not measured.
 - CHROMATIC keys on a WAVE track follow OCTA303's law (`raw = 52 + key index`); not exercised under the port.
 - No LFO-destination names and no UP / DOWN octave. A note's own hold is the AMP page's: the engine's voices are not gated
-  by it, so a WAVE track keeps the engine running (its cost) after the note has faded.
+  by it; a WAVE track whose voices have all released costs little.
 - Clicks on key presses and on SRC, reported on the unit with the first build (W1): not explained. With W1 the SETUP
   page was FLEX's (TSTR AUTO) and AMP held forever.
 

@@ -226,6 +226,11 @@
         .set    S_P2DA,488                      | and page 1's source address
 | v9.1: FM's source, the VCA's word through a one-pole (1/4 a sample)
         .set    S_FLP,492
+| v10.1: 1 = the voice is silent and stays so until the next note: a frame runs only the gate's bookkeeping
+        .set    S_DORM,496
+| v10.1: a VCA target above 0 and below this (Q14, ~-54 dB) is 0, so a dying note's level closes (its
+| decay's tail stalled at the truncation, ~-40 dB, and the voice never reached its fixed point)
+        .set    AMP_FLOOR,64
 | v9.0 the hybrid (O3 SEAM): the track's block in o3_hyb
         .set    H_U,0                           | u of each sample of the frame, 16 longs
         .set    H_P,64                          | three pieces, 13 longs each: n c1 b k clg cli cll w2 gcomp amp step
@@ -592,14 +597,21 @@ sy_render:
         bsr     o3_note_on
         moveq   #1,%d0
         move.l  %d0,S_LATCHED(%a3)
+        clr.l   S_DORM(%a3)             | v10.1: a note wakes the voice
         move.l  RS_PTR,%a0
         clr.l   4(%a0)                  | the retrig count the packer latched: no stock retrigs
         bra     .Lison
 .Lnot:
         clr.l   S_LATCHED(%a3)          | not ours: stock from here on
+        clr.l   S_DORM(%a3)
 .Lison:
         tst.l   S_LATCHED(%a3)
         beq     .Lstock
+        tst.l   S_DORM(%a3)             | v10.1: silent until the next note: the gate's bookkeeping only (it
+        beq     .Liswake                | counts the sequencer's ticks and sees STOP), then silent pairs below
+        bsr     o3_gate
+        bra     .Lstock
+.Liswake:
         bsr     o3_params               | this call's knobs, before the record is neutralised
         bsr     o3_gate                 | v7.0: SETUP's GATE (OFF: the AMP decides, as v6.5e-v6.9)
         move.w  (%a4),%d0
@@ -685,6 +697,8 @@ sy_render:
 .Lnorest:
         tst.l   S_LATCHED(%a3)
         beq     .Ldone                  | not an OCTA303 track: the stock samples stand
+        tst.l   S_DORM(%a3)
+        bne     .Ldfill
         bsr     o3_params               | a first call [0,n): the record is untouched
 .Lrender:                               | the machine plays with or without a sample (v7.9: only the machine)
         moveq   #0,%d7
@@ -1695,7 +1709,35 @@ sy_render:
         move.l  %d1,S_AMP(%a3)
         rts
         .endif
+.Ldfill:                                | v10.1: silent: the fixed point's word in every pair (.Lnatskip wrote 0)
+        move.l  S_P11OUT(%a3),%d0
+        beq     .Ldone
+        moveq   #0,%d1
+        move.b  3(%a2),%d1
+        lea     16(%a2),%a1
+        bra     .Ldf2
+.Ldf1:
+        move.l  %d0,(%a1)+
+        move.l  %d0,(%a1)+
+.Ldf2:
+        subq.l  #1,%d1
+        bge     .Ldf1
+        bra     .Ldone
 .Ldone:
+        moveq   #NTRACKS-1,%d0          | v10.1: a latched voice that ended its call closed (level 0, not
+        cmp.l   52(%sp),%d0             | rising) at its fixed point stays silent until the next note
+        bcs     .Ldsx
+        tst.l   S_LATCHED(%a3)
+        beq     .Ldsx
+        tst.l   S_P11(%a3)
+        ble     .Ldsx
+        tst.l   S_AMP(%a3)
+        bne     .Ldsx
+        tst.l   S_AMPSTEP(%a3)
+        bgt     .Ldsx
+        moveq   #1,%d0
+        move.l  %d0,S_DORM(%a3)
+.Ldsx:
         tst.l   o3_pflag                | stopwatch: a call that ran the sample loop adds its times to its track's row
         beq     .Lpf_x
         clr.l   o3_pflag
@@ -4451,6 +4493,13 @@ o3_ctrl:
         move.l  %d6,%d0                 | v7.8: exact (the target can pass 2^16)
         MULQ15  %d0,%d1,%d3
 .Lc_ng:
+        tst.l   %d0                     | v10.1: 0 < target < AMP_FLOOR: 0 (ref303.ctrl)
+        ble     .Lc_fl
+        moveq   #AMP_FLOOR,%d1
+        cmp.l   %d1,%d0
+        bge     .Lc_fl
+        moveq   #0,%d0
+.Lc_fl:
         sub.l   S_AMP(%a3),%d0
         asr.l   #4,%d0
         move.l  %d0,S_AMPSTEP(%a3)

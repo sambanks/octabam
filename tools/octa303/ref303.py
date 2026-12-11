@@ -19,6 +19,8 @@ M32 = 0xFFFFFFFF
 CHECK = True
 PEAK = {}
 
+AMP_FLOOR = 64     # v10.1: a VCA target (Q14) above 0 and below this is 0 (~-54 dB; octa303.s AMP_FLOOR)
+
 def s32(x): x &= M32; return x - (1 << 32) if x & 0x80000000 else x
 def chk(x, tag=''):
     if CHECK:
@@ -65,6 +67,7 @@ FIELDS = ('latched', 'wave', 'dist', 'fab', 'phase', 'inc', 'pcur', 'cs', 'meg',
 class Track:
     def __init__(self):
         for k in FIELDS: setattr(self, k, 0)
+        self.p11, self.p11out, self.p11s, self.dorm = 0, 0, None, 0   # v8.2/v10.1: the closed voice (octa303.s P11, S_DORM)
         self.cs = 1
         self.accvg, self.osin, self.oslim = 64, T.DRV_G[0], 0   # v7.8: accvg = ACCV raw (64 = the 303); v7.7: osin = DRIV's gain (Q12)
 
@@ -224,7 +227,10 @@ def ctrl(st):
     if st.gmode:                                                       # v6.5: the 303's gate
         st.glvl += mulq15((32767 if st.gate else 0) - st.glvl, T.GATE_K)
         tgt = mulq15(tgt, st.glvl)                                     # v7.8: exact, tgt can pass 2^16
+    if 0 < tgt < AMP_FLOOR: tgt = 0                                   # v10.1: a dying note's level closes
     st.ampstep = (tgt - st.amp) >> 4
+
+P11_HIT = object()                                   # sample(): the fixed point, found this sample
 
 def sample(st):
     if st.fmq:                                       # FM: the last VCA sample moves the cutoff, per sample
@@ -279,8 +285,15 @@ def sample(st):
     o = clamp(o, -T.OTA_LIM, T.OTA_LIM)
     o = fm(softclip(fm(o, T.OTA_IN, 4, 8, 'otai')), T.OTA_OUT, 4, 11, 'otao')
     o = clamp(o, -T.VCA_LIM, T.VCA_LIM)              # v6.9: the VCA multiply never wraps
-    st.amp += st.ampstep
-    if st.amp < 0: st.amp = 0
+    a = st.amp + st.ampstep                          # v8.2 P11 (octa303.s): a closed VCA whose chain after it
+    if a > 0:                                        # stands still (DC, MLO, TONE as the sample before, which was
+        st.amp = a; st.p11 = 0                       # closed too) is at its fixed point: the samples after it are
+    else:                                            # that word, and the voice waits (VCO, filter, noise, FM's source)
+        st.amp = 0                                   # until the next control step
+        if st.p11 == -1 and (st.dc, st.mlo, st.tone) == st.p11s:
+            st.p11 = 1
+            return P11_HIT
+        st.p11 = -1; st.p11s = (st.dc, st.mlo, st.tone)
     o = fm(o, st.amp >> 1, 7, 6, 'amp')              # v7.3: four times the room (#1011; v6.9-v7.1: amp, 6, 8)
     if T.P6_ON:                                      # v7.7: the BA662A's pin 6 hits the supply (o3tables P6_*)
         if o < 0: a, K, F = min(-o, T.P6_AMAX), T.P6_K, T.P6_F   # beyond P6_AMAX the table is flat anyway
@@ -419,20 +432,32 @@ def render_call(st, w, start, code, n, alive=True, df=None, last=None, seq=None,
             note_on(st, code, w); st.latched = 1
         else:
             st.latched = 0
+        st.dorm = 0                                  # v10.1: a note wakes the voice
     if st.latched and last and seq is not None:    # v7.0: SETUP's GATE (v6.5's gate, Whittle's length),
-        set_df(st, df); set_setup(st, setup, df)     # once a frame, after o3_params, whatever the voice
+        if not st.dorm:                              # once a frame, after o3_params, whatever the voice
+            set_df(st, df); set_setup(st, setup, df)   # (v10.1: a silent voice reads no knobs)
         gate_frame(st, seq)
     if not st.latched or not alive or n == 0:
         return None
+    if st.dorm:                                      # v10.1: silent until the next note: the fixed point's word,
+        return [st.p11out] * n                       # and nothing moves (no knobs, no control step)
     set_df(st, df)
     set_setup(st, setup, df)
     st.ptgt = clamp(p_of_word(w[0]) + st.fine, T.P_LO, T.P_HI)        # v7.0: FINE
     st.cut, st.res, st.env, st.dec = raw(w[1]), raw(w[2]), raw(w[3]), raw(w[4])
     out = []
+    st.p11 = 0                                       # the knobs may have moved since the last call
     for _ in range(n):
         st.cs -= 1
         if st.cs == 0:
-            st.cs = T.CS; ctrl(st)
-        v = clamp(sample(st) >> T.SHIFT_OUT, -32767, 32767)
+            st.cs = T.CS; ctrl(st); st.p11 = 0
+        if st.p11 > 0:
+            out.append(st.p11out); continue
+        y = sample(st)
+        if y is P11_HIT:
+            st.p11out = out[-1]; out.append(st.p11out); continue
+        v = clamp(y >> T.SHIFT_OUT, -32767, 32767)
         out.append((v << 16) & M32)
+    if st.p11 > 0 and st.amp == 0 and st.ampstep <= 0:
+        st.dorm = 1                                  # v10.1: closed at its fixed point, level 0 and not rising
     return out

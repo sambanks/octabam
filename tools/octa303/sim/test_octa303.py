@@ -1064,4 +1064,20 @@ check('wave_labels_fit_their_field', all(_lw[6 * i:6 * i + 6] == l.encode().ljus
 check('fmt_fine_signed', [x[0] for x in _ff] == [(0x81000000, 0x400b465d, -64), (0x81000000, 0x400b465d, 0), (0x81000000, c0.consts['o3_f_plus'], 63)]
       and all(x[1] for x in _ff))
 
+# v10.1: a note that dies closes below AMP_FLOOR, reaches its fixed point and goes silent (S_DORM): its frames
+# run only the gate's bookkeeping; the next note wakes it, and the whole run stays bit-exact against ref303
+_ddf = (25, 0, 0, 0, 0, 50, 0, 0, 1, 0, 0, 0)                          # VDEC 0: a short decay
+_dw, _dw2 = W(0, 64, 64, 64, 0, 0), W(7, 90, 100, 64, 30, 127)
+_d1 = [(_dw, 0, 'TB303.WAV', True, _ddf, 1)] + [(_dw, None, 'TB303.WAV', True, _ddf, 1)] * 299
+_d2 = [(_dw2, 5, 'TB303.WAV', True, _ddf, 1)] + [(_dw2, None, 'TB303.WAV', True, _ddf, 1)] * 99
+_rig = Rig(); _c = _rig.cpu; _st0 = _c.consts['o3_state']
+_A, _B, _mm = run(_d1, rig=_rig)
+_ic = _c.icount; _rig.call(0, _dw, 0, 16, False, SILENCE, _ddf, 1); _ic = _c.icount - _ic
+check('dormant_after_the_note_dies', _mm is None and _c.mem.r(_st0 + 496, 'l') == 1 and _c.mem.r(_st0 + 56, 'l') == 0
+      and _ic < 400, '%d instructions a silent frame' % _ic)
+_rig = Rig(); _c = _rig.cpu
+_A, _B, _mm = run(_d1 + _d2, rig=_rig)
+check('dormant_wakes_bit_exact', _mm is None and _c.mem.r(_st0 + 496, 'l') == 0 and any(_A[300 * 16:]),
+      '%d samples' % len(_A) if _mm is None else 'mismatch @%s' % _mm)
+
 n = sum(results); print('\n%d/%d PASS' % (n, len(results))); sys.exit(0 if n == len(results) else 1)
