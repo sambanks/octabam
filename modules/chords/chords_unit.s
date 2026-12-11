@@ -6014,9 +6014,9 @@ note_names:
 	.globl	ch_text
 	.section	.bss
 	.type	ch_text, @object
-	.size	ch_text, 12
+	.size	ch_text, 16
 ch_text:
-	.zero	12
+	.zero	16
 	.globl	ch_win_b
 	.type	ch_win_b, @object
 	.size	ch_win_b, 1
