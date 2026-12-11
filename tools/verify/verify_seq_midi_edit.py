@@ -49,6 +49,19 @@ def main():
         def snapshots():
             return p.peek(pattern, size), p.peek(mirror, size)
 
+        def hand_trig():
+            """One note trig SEQ did not write, on the first clear step < 16,
+            in the pattern and its battery mirror alike."""
+            mask = bytearray(p.peek(record, 8))
+            for step in range(16):
+                byte, bit = (step >> 3) ^ 7, 1 << (step & 7)
+                if not mask[byte] & bit:
+                    mask[byte] |= bit
+                    p.poke(record, bytes(mask))
+                    p.poke(mirror + record_offset, bytes(mask))
+                    return step
+            raise AssertionError('no clear step for a hand-placed note trig')
+
         def unchanged(name, before):
             after = snapshots()
             check(name, before == after)
@@ -91,6 +104,13 @@ def main():
         isolated('NOTE TRIG CUE fill', before, 0, True)
         check('explicit fill relocks rhythm editing', field('ef_unlocked') == 0,
               f"ef_unlocked={field('ef_unlocked')}")
+        p.press('cue', settle=400)
+        check("CUE on SEQ's own note trigs needs no confirmation",
+              field('ef_ask') == 0 and p.long(DIALOG_OPEN) == 0 and field('ef_from_cue') == 1)
+        knob(0, 1)
+        check("PULS on SEQ's own note trigs needs no confirmation", field('ef_ask') == 0)
+        knob(0, -1)
+        hand_trig()
 
         # Select CC1 through D, then confirm a CUE gesture. It must only
         # change the preview until the separate fill YES.
@@ -99,7 +119,7 @@ def main():
         knob(4, 5)
         before = snapshots()
         p.press('cue', settle=400)
-        check('CUE on a baked MIDI track opens confirmation', field('ef_ask') == 1)
+        check('CUE with a hand-placed note trig opens confirmation', field('ef_ask') == 1)
         s.yes()
         check('confirmation resumes pending CUE and keeps controls unlocked',
               field('ef_unlocked') == 1 and field('ef_free') == 1 and field('ef_from_cue') == 1)
@@ -107,8 +127,10 @@ def main():
         s.yes()
         isolated('CC1 TRIG CUE fill', before, 20, True)
 
+        hand_trig()
         before = snapshots()
         p.press('cue', settle=400)
+        check('CUE with a new hand-placed note trig asks again', field('ef_ask') == 1)
         p.press('no', settle=400)
         check('confirmation NO cancels and stays locked', field('ef_ask') == 0 and field('ef_unlocked') == 0)
         unchanged('confirmation NO preserves every pattern and mirror byte', before)
