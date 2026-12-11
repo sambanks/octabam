@@ -55,9 +55,11 @@ back at the end.
 - box / boxnone: Dm7 and G7 in slots 1 and 2 (poked), CHORDS chosen,
   trig 1 played (Dm7, the chord last played), GRID RECORDING; with the
   chooser G7 on step 3, then Dm7 on step 1 (Dm7 last placed); then box
-  holds trig 3: the CHORDS box on the screen shows step 3's chord, slot 2
-  taller and a name drawn, not the chord last played; boxnone holds trig 2
-  (a step with no chord): no slot taller, no name.
+  holds trig 3: the CHORDS box on the screen shows step 3's chord, a name
+  drawn right of the octave column; boxnone holds trig 2 (a step with no
+  chord): no name.
+- octave: Dm7 in slot 1 (poked), CHORDS, FUNC + RIGHT (the keys' octave,
+  as CHROMATIC's), trig 1: Dm7 an octave above as built, 62 65 69 72.
 - power: the mode run's CS1 holds "CHRD" (leave's, ending on CHROMATIC,
   zeros); booted again with that CS1 and the firmware's own power-up load
   (a power cycle), the trig mode is CHORDS (2) again: stock keeps it in
@@ -156,6 +158,10 @@ RUNS["leave"] = (chords() + enc(3400, 1, 4) + enc(3700, 0, 2) + tap(4200, SRC) +
 RUNS["live"] = ([(2600, f"key {FUNC:#x} down")] + tap(2800, 0x20) + tap(3100, 0x20) + tap(3400, 0x20)
                 + [(3800, f"key {FUNC:#x} up"), (4500, "key 0x29 down")] + tap(4700, 0x28)
                 + [(5000, "key 0x29 up"), (5600, "key 0x00 down"), (5900, "key 0x00 up"), (16000, "wait")])
+# CHORDS, FUNC + RIGHT (the MIDI keys' octave 4 -> 5), trig 1: Dm7 an octave up
+RUNS["octave"] = ([(2600, f"key {FUNC:#x} down")] + tap(2800, 0x20) + tap(3100, 0x20) + tap(3400, 0x20)
+                  + [(3800, f"key {FUNC:#x} up"), (4400, f"key {FUNC:#x} down")] + tap(4600, 0x21)
+                  + [(4900, f"key {FUNC:#x} up")] + tap(5600, 0x00) + [(6600, "wait")])
 MIDI_TRACK1 = BANK_RAM + 0x48d0                    # pattern 1's MIDI track 1 (STEP_LOCKS.md)
 CS1_TRACK1 = 0x1001614e + 0x48d0                   # its battery-backed copy
 RUNS["pick"] = (tap(2600, 0x29) + [(3200, "key 0x02 down")] + tap(3600, 0x33) + tap(4200, 0x20) + tap(4600, 0x31)
@@ -199,7 +205,7 @@ def run(out, image, sym, name, script_lines, card=None, extra=()):
             extra += ("--lcd", str(out / f"{name}.lcd"))
         for k in ("ch_pk_win", "ch_up_pushed", "ch_pk_pushed"):
             dumps.append(f"{sym[k]:#x},1={out}/{name}.{k}")
-    if name in ("live",):
+    if name in ("live", "octave"):
         b = sym["ch_bank"]                          # slot 1 of bank 1: Dm7, EDIT
         extra = ("--poke", ";".join([f"{b:#x}=4"] + [f"{b + 1 + i:#x}={n}" for i, n in enumerate((50, 53, 57, 60))]
                                     + [f"{b + 11:#x}={MODE_EDIT}"]))
@@ -481,12 +487,10 @@ def main():
             if locks != [[50, 67, 71, 74], [50, 67, 69, 73]]:
                 bad.append(f"steps 1 and 3 locks (NOTE, NOT2-4) {locks}; want Dm7 then G7 placed by the chooser")
             rows = lcd_view.screen((out / f"{name}.lcd").read_bytes())
-            tall = [k for k in range(16) if rows[63 - 7][63 + 3 * k]]     # a slot's box down to y 7: the chord shown
-            named = any(rows[y][x] for y in range(63 - 24, 63 - 12) for x in range(62, 118))
-            want = ([1], True) if name == "box" else ([], False)
-            if (tall, named) != want:
-                bad.append(f"the box: slots taller {[k + 1 for k in tall]}, a name drawn {named}; want "
-                           f"{[k + 1 for k in want[0]]}, {want[1]} (the held step's chord, not the last played)")
+            named = any(rows[y][x] for y in range(63 - 20, 63 - 9) for x in range(80, 117))   # right of the octave column
+            if named != (name == "box"):
+                bad.append(f"the box: a chord name drawn {named}; want {name == 'box'} (the held step's chord, "
+                           f"not the last played)")
         if name == "live":
             trk = (out / "live.trk").read_bytes()
             steps = [s for s in range(64) if trk[0x30 + 32 * s] == 50]
@@ -500,6 +504,10 @@ def main():
                 bad.append(f"the recorded steps {steps}, locks {locks}; want one step NOTE 50, NOT2-4 67 71 74")
             if len(replays) < 2:
                 bad.append(f"D F A heard together {len(replays)} time(s); want the played one and a replay")
+        if name == "octave":
+            ons = sorted(n for _f, k, c, n in notes if k == "on" and c == 1)
+            if ons != [62, 65, 69, 72]:
+                bad.append(f"trig 1 after FUNC + RIGHT sent {ons}; want Dm7 an octave up, 62 65 69 72")
         if name == "collide":
             ons = sorted(n for _f, k, c, n in notes if k == "on" and c == 1)
             offs = sorted(n for _f, k, c, n in notes if k == "off" and c == 1)
