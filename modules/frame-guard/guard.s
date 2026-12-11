@@ -37,12 +37,15 @@
         .equ    BODY,   0x4000aad8              | the handler after its displaced prologue
         .equ    TGRID,  47960                   | a frame + 0.5 us
         .equ    TNEAR,  TGRID-2640              | a frame less 20 us
-        .equ    LHI,    25080                   | 190 us
         .include "remix.inc"                    | HK_FRAME_ENTRY (modules/hooks)
         .ifndef FG_LLO
         .equ    FG_LLO, 14520                   | 110 us
         .endif
         .equ    LLO,    FG_LLO
+        .ifndef FG_LHI
+        .equ    FG_LHI, 25080                   | 190 us
+        .endif
+        .equ    LHI,    FG_LHI
 
         .text
         .globl  fg_in
