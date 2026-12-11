@@ -200,7 +200,7 @@ def main():
     status = lambda mb: mb[C["MB_STATUS"]:C["MB_STATUS"] + 4].decode("latin1")
     magic = lambda mb: struct.unpack(">I", mb[:4])[0]
     ST = {k: struct.pack(">I", C[k]).decode() for k in ("ST_BOOT", "ST_RUN", "ST_NONE", "ST_SIZE",
-                                                         "ST_BVER", "ST_HASH")}
+                                                         "ST_BVER", "ST_HASH", "ST_HUNG")}
 
     # ---- layout: nothing the platform places lands on the switch's pages --
     lay = json.loads((ROOT / "out/platform/layout.json").read_text())
@@ -366,6 +366,11 @@ def main():
               and hits.get(chain["osw_chain"]) == 2 and "HANDOFF" in out,
               f"status {status(mb)!r}, magic {magic(mb):#x}, loader {hits.get(loader, 0)}, "
               f"chain {hits.get(chain['osw_chain'], 0)}")
+        # The hang watchdog: armed by the body for a target that carries the
+        # mark, then disarmed by that target's boot post (osw.inc).
+        cw = [int(v, 16) for v in re.findall(r"^cwcr\s+: 0xfc040016 <- (0x[0-9a-f]+|0)\b", out, re.M)]
+        check("self: the body arms the hang watchdog for a target that carries the mark",
+              cw == [C["CWCR_ARM"]], " ".join(hex(v) for v in cw))
     after.append(check_self)
 
     # ---- the refusals: each boots the home image -------------------------
@@ -448,14 +453,14 @@ def main():
     autoscript.write_text(f"0 wait {MBOX + C['MB_RESET']:#x} 52435220 eq 4000\n4000 quit\n")
     aw = [rt["osw_load"], rt["osw_reset"], rt["osw_bootproject"], rt["osw_bootfiles"], HANDLER, 0x40022cd4]
 
-    def auto(tag, preload=(), cardname="autocard.img", after_boot=None):
+    def auto(tag, preload=(), cardname="autocard.img", after_boot=None, extra=()):
         def run():
             if after_boot:
                 after_boot.result()     # remembered reads the battery RAM `escape` dumped
             return boot(tag, [(0x3ffc, norver), *preload], aw,
                         {"mbox": (MBOX, 88), "stage": (IMG, len(stock)), "cs1": (0x10000000, 0x100000)},
                         extra=["--card", str(work / cardname), "--boot-load", "--set", "/OSW", "--project", "P",
-                               "--mkii", "--load-ms", "2000", "--live-script", str(autoscript)],
+                               "--mkii", "--load-ms", "2000", "--live-script", str(autoscript), *extra],
                         max_instr=4_000_000_000)
         return pool.submit(run)
 
@@ -465,6 +470,9 @@ def main():
     already = work / "already.bin"
     already.write_bytes(b"\0" * C["MB_STATUS"] + struct.pack(">I", C["ST_BOOT"]))
     f_already = auto("already", [(MBOX, already)])
+    # The hang watchdog reset the unit (RSR WDRCORE) while the staged image
+    # booted: the gate records HUNG and the saved choice is not tried again.
+    f_hung = auto("hung", [(MBOX, already)], extra=["--rsr", "0x02"])
     # Missing target: hold no engine job forever and do not erase the choice.
     (btree / "BRAIN" / "REMIXES" / "ABCDEFGHIJKLMNO.RMX").unlink()
     (work / "missing.img").write_bytes(emu_card.build_image(str(btree), size_mb=64))
@@ -493,6 +501,13 @@ def main():
         out, hits, d = f_already.result()
         check("already: the selected image's boot never recursively switches again",
               not hits.get(rt["osw_load"]) and hits.get(HANDLER, 0) >= 1 and status(d["mbox"]) == ST["ST_RUN"])
+        cw = [int(v, 16) for v in re.findall(r"^cwcr\s+: 0xfc040016 <- (0x[0-9a-f]+|0)\b", out, re.M)]
+        check("already: the staged image's boot post disarms the hang watchdog before the project loads",
+              bool(cw) and set(cw) == {0}, " ".join(hex(v) for v in cw))
+        out, hits, d = f_hung.result()
+        check("hung: after a watchdog reset the gate records HUNG, keeps the flashed image and loads its project",
+              not hits.get(rt["osw_load"]) and hits.get(HANDLER, 0) >= 1 and status(d["mbox"]) == ST["ST_HUNG"],
+              f"status {status(d['mbox'])!r}")
         out, hits, d = f_missing.result()
         check("missing: an unavailable target falls back to FLASHED and releases the project load",
               hits.get(rt["osw_load"], 0) == 1 and not hits.get(rt["osw_reset"]) and hits.get(HANDLER, 0) >= 1)

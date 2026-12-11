@@ -19,6 +19,10 @@
         .include "remix.inc"
 
         .text
+        | The staged image's own gate is found through its detour at
+        | 0x40000412; the long before it says that image disarms the hang
+        | watchdog at its boot post (osw_body arms it only then).
+        .long   OSW_WDMARK
         .global osw_chain
 osw_chain:
         .if     TRACE
@@ -58,10 +62,18 @@ badbody:
         move.l  #ST_HASH,%d0
         bra.s   2f
 nombox:
+        | A core watchdog reset: the staged image the chainloader handed
+        | over to hung before its boot post. Record it; the boot then stays
+        | on this image (boot_try switches only from NONE).
+        move.b  (RSR).l,%d1
+        btst    #1,%d1
+        beq.s   3f
+        move.l  #ST_HUNG,%d0
+        bra.s   2f
         | "BOOT" in the status means the chainloader handed over on this
         | boot and this image is the one it handed to (a staged image that
         | carries REMIX SWITCH runs this cave too): keep that as "RUN ".
-        move.l  (MB_STATUS,%a1),%d1
+3:      move.l  (MB_STATUS,%a1),%d1
         move.l  #ST_NONE,%d0
         cmpi.l  #ST_BOOT,%d1
         bne.s   2f

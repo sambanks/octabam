@@ -123,10 +123,16 @@ str_bver:
         .asciz  "LAST SWITCH: BOOTSTRAP"
 str_size:
         .asciz  "LAST SWITCH: TOO BIG"
+str_hung:
+        .asciz  "LAST SWITCH: HUNG"
 str_bootver:
         .asciz  "OTHER BOOTSTRAP VERSION"
 str_dsp:
         .asciz  "DSP STOPPED: REBOOT"
+str_lastdsp:
+        .asciz  "LAST SWITCH: DSP STOP"
+str_lastread:
+        .asciz  "LAST SWITCH: CARD READ"
         .align  2
 
 | ---- the list, rebuilt each time MAIN MENU opens -----------------------------
@@ -317,14 +323,22 @@ buildrows:
         move.l  #osw_pickhome,%d0
         move.l  %d0,(-16,%a2)           | FLASHED's name is selectable
         addq.l  #2,%d2
-        | a failed last switch: its reason
-7:      lea     (OSW_MBOX).l,%a1
+        | a failed last switch: its reason. A refusal on this boot first (no
+        | reset: the mailbox's status is the boot's), then the gate's.
+7:      move.l  last_fail,%d0
+        beq.s   3f
+        move.l  %d0,%a0
+        bra.s   1f
+3:      lea     (OSW_MBOX).l,%a1
         move.l  (MB_STATUS,%a1),%d0
         lea     str_hash,%a0
         cmpi.l  #ST_HASH,%d0
         beq.s   1f
         lea     str_bver,%a0
         cmpi.l  #ST_BVER,%d0
+        beq.s   1f
+        lea     str_hung,%a0
+        cmpi.l  #ST_HUNG,%d0
         beq.s   1f
         lea     str_size,%a0
         cmpi.l  #ST_SIZE,%d0
@@ -576,6 +590,27 @@ b_hash1:
         bne.w   b_hash
         move.l  #ST_BOOT,%d0
         move.l  %d0,(MB_STATUS,%a1)
+        | The hang watchdog, armed only for an image whose gate carries
+        | OSW_WDMARK (its boot post disarms it): its 0x40000412 is the
+        | detour's `jmp abs.l`, and the long before the target is the mark.
+        lea     (OSW_IMG+0x12).l,%a0
+        mvz.w   (%a0),%d0
+        cmpi.l  #0x4ef9,%d0
+        bne.s   b_nowd
+        move.l  (2,%a0),%d0             | the gate's address
+        subi.l  #OS_ENTRY+4,%d0         | the mark's offset in the image
+        bcs.s   b_nowd
+        move.l  %d0,%d1
+        addq.l  #4,%d1
+        cmp.l   %d2,%d1
+        bhi.s   b_nowd
+        lea     (OSW_IMG).l,%a0
+        move.l  (%a0,%d0.l),%d0
+        cmpi.l  #OSW_WDMARK,%d0
+        bne.s   b_nowd
+        move.l  #CWCR_ARM,%d0
+        move.w  %d0,(CWCR).l
+b_nowd:
         | the stub, out of the way of the copy
         lea     b_stub(%pc),%a0
         lea     (OSW_STUB).l,%a2
@@ -653,7 +688,8 @@ osw_load:
         addq.l  #8,%sp
         bra.s   1b
         | "/BRAIN/REMIXES/" + name
-2:      tst.l   idx
+2:      clr.l   tries
+        tst.l   idx
         bpl.s   load_file
         pea     str_empty
         jsr     brain_remix_save
@@ -732,7 +768,23 @@ load_file:
         mvz.w   (NOR_BOOTVER).w,%d1
         cmp.l   %d1,%d0
         bne.w   bootver
-        tst.l   boot_pending
+        | The hash below is taken over the stage, so it vouches for whatever
+        | the card returned. Read the file again and compare: a read that
+        | differs is read again whole, twice, then refused, never booted.
+        move.l  %d4,-(%sp)
+        bsr.w   verify_read
+        addq.l  #4,%sp
+        beq.s   9f
+        move.l  tries,%d0
+        addq.l  #1,%d0
+        move.l  %d0,tries
+        moveq   #3,%d1
+        cmp.l   %d1,%d0
+        bcs.w   load_file
+        lea     str_lastread,%a0
+        move.l  %a0,last_fail
+        bra.w   ioerr
+9:      tst.l   boot_pending
         bne.s   load_hash
         bsr.w   curname
         move.l  %a0,-(%sp)
@@ -804,6 +856,8 @@ osw_reset:
         bsr.w   osw_quiesce
         bne.s   1f
         clr.l   (OSW_MBOX+MB_MAGIC).l   | nothing staged: the next boot is a plain one
+        lea     str_lastdsp,%a0         | BRAIN > REMIXES says so until a reboot (the popup is brief)
+        move.l  %a0,last_fail
         pea     str_dsp
         bra.w   msg
         | the panel's queue drained (OS UPGRADE's own second step,
@@ -864,7 +918,24 @@ osw_softreset:
         lea     (OSW_MBOX).l,%a1
         move.l  #RS_RCR,%d0
         move.l  %d0,(MB_RESET,%a1)
+        .if     RSTOUT
+        | OSW_RSTOUT=1 (a test build): a soft reset drives RSTOUT for only
+        | about 512 bus clocks (MCF54455 RM 13.4.1.5), about 4 us, and the
+        | DSP and the other chips on the board are not reset by it. Hold
+        | RSTOUT first (RCR FRCRSTOUT), as u-boot's MCF5445x reset does, then
+        | request the reset with it still held. Nothing here touches FlexBus
+        | while it is held: interrupts are masked and the loop runs from SDRAM.
+        move.l  #RS_RSTO,%d0
+        move.l  %d0,(MB_RESET,%a1)
+        move.b  #0x40,%d0
+        move.b  %d0,(RCR).l
+        move.l  #0x00400000,%d0         | ~20 ms (the panel wait's count above, INFERRED)
+9:      subq.l  #1,%d0
+        bne.s   9b
+        move.b  #0xc0,%d0
+        .else
         move.b  #0x80,%d0
+        .endif
         move.b  %d0,(RCR).l
 8:      bra.s   8b
 
@@ -1102,6 +1173,10 @@ boot_files_stock:
         jmp     (0x400228dc).l
 
 boot_try:
+        | The hang watchdog the chainloader armed for this boot (osw.inc):
+        | this image reached its boot post. Disabled already on any other boot.
+        moveq   #0,%d0
+        move.w  %d0,(CWCR).l
         tst.l   boot_done
         bne.w   boot_return
         moveq   #1,%d0
@@ -1156,6 +1231,65 @@ boot_release:
         bsr.w   boot_files_stock
         bra.s   1b
 
+| verify_read(len): read the file at `path` again, VSECT sectors at a time
+| into a scratch page below the stage, and compare each with the stage as
+| the first read left it (whole sectors, as that read wrote them). Z set
+| (d0 = 0): the card returned the same bytes; else d0 nonzero.
+        .set    VSCRATCH, 0x49200c00    | the stage page above the chainloader's body (OSW_BODYMAX: 2 KB from OSW_BODY), below OSW_IMG
+        .set    VSECT,    2
+verify_read:
+        lea     (-28,%sp),%sp
+        movem.l %d2-%d6/%a2-%a3,(%sp)
+        move.l  (32,%sp),%d4
+        addi.l  #511,%d4
+        moveq   #9,%d0
+        lsr.l   %d0,%d4                 | sectors left
+        pea     (STR_R).l
+        pea     path
+        move.l  (FS_OPEN).l,%a0
+        jsr     (%a0)
+        addq.l  #8,%sp
+        move.l  %d0,%d5                 | fd
+        bmi.s   9f                      | d0 negative: not the same
+        lea     (OSW_IMG).l,%a3
+        moveq   #0,%d6
+1:      tst.l   %d4
+        beq.s   7f
+        moveq   #VSECT,%d2
+        cmp.l   %d4,%d2
+        bls.s   2f
+        move.l  %d4,%d2
+2:      move.l  %d2,-(%sp)
+        pea     (VSCRATCH).l
+        move.l  %d5,-(%sp)
+        move.l  (FS_READ).l,%a0
+        jsr     (%a0)
+        lea     (12,%sp),%sp
+        sub.l   %d2,%d4
+        moveq   #9,%d1
+        lsl.l   %d1,%d2                 | bytes asked for
+        cmp.l   %d2,%d0
+        bne.s   6f
+        lsr.l   #2,%d2                  | longs
+        lea     (VSCRATCH).l,%a2
+3:      move.l  (%a2)+,%d0
+        move.l  (%a3)+,%d1
+        cmp.l   %d1,%d0
+        bne.s   6f
+        subq.l  #1,%d2
+        bne.s   3b
+        bra.s   1b
+6:      moveq   #1,%d6
+7:      move.l  %d5,-(%sp)
+        move.l  (FS_CLOSE).l,%a0
+        jsr     (%a0)
+        addq.l  #4,%sp
+        move.l  %d6,%d0
+9:      movem.l (%sp),%d2-%d6/%a2-%a3
+        lea     (28,%sp),%sp
+        tst.l   %d0
+        rts
+
 | ---- strings -----------------------------------------------------------------
 | strcat(dst, src): append, bounded to 30 bytes in all (the dialog's line).
 | strcat_path: the same, bounded to 48 bytes in all (`path`): the load's
@@ -1205,6 +1339,8 @@ rec_load:
 osw_count:
 count:  .long   0
 boot_done: .long 0
+tries:  .long   0                   | reads of the file this switch (verify_read)
+last_fail: .long 0                  | a refusal on this boot: its BRAIN > REMIXES line
 boot_pending: .long 0
 boot_project: .long 0
 boot_files: .long 0

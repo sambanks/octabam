@@ -1360,6 +1360,7 @@ int main(int _argc, char** _argv)
 								// in SDRAM (modules/remix-switch's stage) or in NOR (the bootstrap version word at 0x3ffc)
 	std::string pokeEarly;		// the same, written before --call (the current-track byte 0x80000000 an editor call reads)
 	bool noPost = false;		// 2 Oct 2026: --no-post: no LOAD PROJECT post; the firmware's own power-up load (with --cs1-in, a power cycle)
+	uint8_t rsr = 0x08;			// the reset controller's status 0xfc0a0001 as the boot reads it: POR (bit 3); --rsr 0x02 is a core watchdog reset (WDRCORE, bit 1)
 	bool loadEarly = false;		// 4 Oct 2026: live phase from LOAD PROJECT's first handling, the background bank loads still queued
 	std::string cs1In;		// 2 Oct 2026: --cs1-in FILE: CS1 (0x10000000, the memory that keeps the current bank over a power-off) holds FILE's bytes before the boot; with a --mem-dump of 0x10000000,0x100000 from an earlier run it is a power cycle
 	std::string callSpec;		// "addr[,arg,...]": a firmware routine called AS MAIN after the load (a menu action the port has no panel for -- Part Reload, 14 Sep 2026)
@@ -1485,6 +1486,7 @@ int main(int _argc, char** _argv)
 		else if(a == "--usb-hold-ms" && i + 1 < _argc)	usbHoldMs = std::atof(_argv[++i]);
 		else if(a == "--interactive")				interactive = true;
 		else if(a == "--mkii")					mkii = true;
+		else if(a == "--rsr" && i + 1 < _argc)		rsr = static_cast<uint8_t>(std::strtoul(_argv[++i], nullptr, 0));
 		else if(a == "--rtc" && i + 1 < _argc)		rtc = _argv[++i];
 		else
 		{
@@ -1496,6 +1498,7 @@ int main(int _argc, char** _argv)
 			"              [--live-script FILE]                              '<emulated ms> key|enc|pot|midi|poke|quit ...' lines, transport stopped, no wall-clock pacing\n"
 			"              [--no-post]                                       no LOAD PROJECT post: the firmware's own power-up load\n"
 			"              [--boot-load]                                     --names-early --no-post: the names before the mount, the firmware's own load\n"
+			"              [--rsr VALUE]                                     the reset status the boot reads at 0xfc0a0001 (default 0x08, power-on; 0x02 a core watchdog reset)\n"
 			"              [--preload ADDR=FILE[;...]]                       a file's bytes into memory before the boot (a staged OS image, NOR's 0x3ffc)\n"
 			"              [--foreign-writes ADDR,LEN,FILE --stock-code LO-HI[;...]]  writes into the range from a PC outside stock's code, to FILE (verify_reserve_writes)\n"
 			"              [--cs1-in FILE]                                   CS1 (0x10000000) from FILE before the boot: a power cycle with an earlier --mem-dump 0x10000000,0x100000\n"
@@ -1597,6 +1600,14 @@ int main(int _argc, char** _argv)
 	// reads bit 6 as 0, so the port booted as an MKI, whose keymap (0x400c090a)
 	// has no PROJ/PART/AED/ARR/REC3 (codes 0x1c-0x1f, 0x36; MKII keymap
 	// 0x400c091e). Read 25 Sep 2026 from the image.
+	// The reset controller's status (MCF54455 RM 13.3.2): read-only, the
+	// cause of the last reset. Unmodelled it read 0xff, every cause at once.
+	m.setOverrideFn(0xfc0a0001, [rsr]() -> uint32_t { return rsr; });
+	// The core watchdog's control register (RM 14.2.3), unmodelled: no time-out
+	// is simulated. Each write is printed, for REMIX SWITCH's hang watchdog.
+	m.addWriteWatch(0xfc040016, 0xfc040017,
+		[](uint32_t _addr, uint8_t _size, uint32_t _val, uint32_t _pc)
+		{ std::printf("cwcr       : %#x <- %#x (%u byte(s)) at pc %#x\n", _addr, _val, _size, _pc); });
 	auto gpio403a = std::make_shared<uint8_t>(0);
 	if(mkii)
 	{
