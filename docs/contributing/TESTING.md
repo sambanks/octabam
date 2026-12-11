@@ -438,7 +438,8 @@ unit per gate job, `check-remix <remix> (<job>)`, which runs `check_shards --onl
 `reach.SPLIT_EXTRA_UNITS`). A gate with sections is one job per section (`reach.SPLIT_GATE_SECTIONS`: `scales:mki` and
 `scales:mkii`, `verify_scales.py --section`, one model's port runs each; run 43734790095: `scales` alone was
 3630 s on octabam, 4430 s on octabam-verbs and 2687 s on octabam-bus, each unit's whole wall time; `dlload:core`, `:guard`,
-`:pick` and `:runs`, `verify_dlload.py --section`; `image:load-meter:open`, `:wrap`, `:calibrate` and `:usb`,
+`:pick`, `:pick-move`, `:pick-stuck` and `:runs`, `verify_dlload.py --section`, at most three chooser scenarios to a
+pick section so each is one wave of the port's forked runs; `image:load-meter:open`, `:wrap`, `:calibrate` and `:usb`,
 `verify_load_meter.py --section`, which an image-stage job passes through `module_gates.py --section`). Whole,
 `dlload` took about 30 minutes and `image:load-meter` about 38, and one of them set the wall time of every run that
 reached octabam. A section that needs a project (`Gate.project`) is a project unit itself. A name that is no gate job is
@@ -460,6 +461,9 @@ starts, so a unit of a few seconds' gate work cost minutes and a place among the
 without the store, so the matrix carries a pack's members (`pack`, `REACH_PACK`) and `reach --only` rebuilds the pack
 from them. An unrecorded unit is never packed. A gate whose own script the change edits counts as unrecorded
 (`reach.stale_times`): its past times say nothing of what it runs now, so it is neither packed nor ordered by them.
+A job's record counts the shared gates `module_gates` skipped on their own pass (`check_shards.inner_cached_seconds`):
+a shared gate is keyed on its modules, not the image, so an image job that skipped it this time runs it in full when
+those modules change, and its record is that longer time.
 
 The plan job builds each reached remix's image and leaves out of the matrix every unit whose gate jobs all have a pass recorded
 for the same image and inputs (`reach.py --json --lookup`; the key is `gate_cache.key`, the one the unit computes). The

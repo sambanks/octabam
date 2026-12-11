@@ -1143,7 +1143,7 @@ SPLIT_GATE_SECTIONS = {"tools/verify/verify_scales.py": ("mki", "mkii"),
                        # each section builds its own images and boots its own runs; whole, they set the wall time of
                        # every run that reaches octabam (load-meter about 38 min, dlload about 30)
                        "tools/verify/verify_load_meter.py": ("open", "wrap", "calibrate", "usb"),
-                       "tools/verify/verify_dlload.py": ("core", "guard", "pick", "runs")}
+                       "tools/verify/verify_dlload.py": ("core", "guard", "pick", "pick-move", "pick-stuck", "runs")}
 
 # A unit that runs one gate on its own, with a generated project: `check-remix <remix> (<name>)`
 # is `check_shards --only-jobs <name>`; check_shards.remix_jobs adds the gate job from COMMAND, so the gate cache covers it

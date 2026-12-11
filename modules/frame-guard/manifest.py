@@ -19,7 +19,11 @@ def _hooks_inc(modules, remix):
     from remix import hooks_flags
     inc = hooks_flags.inc("FRAME GUARD", modules)
     llo = os.environ.get("FG_LLO")       # the lower edge in timer counts (132 a us) for a test build; unset: guard.s's 110 us
-    return inc + (f"        .set    FG_LLO, {int(llo, 0)}\n" if llo else "")
+    lhi2 = os.environ.get("FG_LHI2")     # the second band's edge; unset: guard.s's 330 us
+    lhi = os.environ.get("FG_LHI")       # the upper edge, the same way; unset: guard.s's 190 us
+    return (inc + (f"        .set    FG_LLO, {int(llo, 0)}\n" if llo else "")
+            + (f"        .set    FG_LHI, {int(lhi, 0)}\n" if lhi else "")
+            + (f"        .set    FG_LHI2, {int(lhi2, 0)}\n" if lhi2 else ""))
 
 
 MODULE = Module(

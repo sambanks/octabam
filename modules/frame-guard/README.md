@@ -1,7 +1,8 @@
 # FRAME GUARD
 
 A frame interrupt that enters 110 to 190 µs late waits until it is 190 µs
-late. ColdFire only; no DSP code or state, nothing on the panel.
+late; one that enters 190 to 330 µs late waits until it is 330 µs late.
+ColdFire only; no DSP code or state, nothing on the panel.
 Author: Sam Banks. On hardware (Sam's MKII, 12 Nov 2026).
 
 ## The observed failure
@@ -50,7 +51,7 @@ in the frame log.
 One detour at the frame interrupt's entry `0x4000aad0`. `fg_in` keeps each
 entry's lateness against the DSP's frame grid (the previous lateness plus
 the interval between entries less a frame, floored at 0, modulo a frame;
-DMA timer 3 at 132 MHz). An entry more than 110 and less than 190 µs late
+DMA timer 3 at 132 MHz). An entry more than 110 and less than 190 µs late (or 190 to 330 µs late: see "The second band" below)
 spins until it is 190 µs late, then the stock handler runs. The DSP then
 skips one frame, as it does without the guard for an entry that late.
 `fg_waits` counts the waits. After the skipped frame the next entry is on
@@ -76,6 +77,25 @@ followed by one skipped frame.
 
 Not measured: what the skipped frame does to audio that is sounding at
 that moment; an MKI; a remix other than `octabam`.
+
+## The second band: 190 to 330 µs
+
+With OCTA-303 or CX OSC on a track playing at START, `octabam-verbs`'s START frame interrupt
+runs 570 to 615 µs, so the next entry is 210 to 250 µs late, past the first band. Two stalls
+were logged that way (CX OSC with a USB capture, OCTA-303 without one): a START frame of
+588 and 593 µs, the next entry 229 and 234 µs late, three entries on the grid, then none.
+The panel answered and the sequencer held. On `octabam` the same machines' START frames ran
+517 to 568 µs and entries 189 and 209 µs late ran on, but the frame-log section above has a
+stall at 209 µs on a loaded image, and FAILURE_MODES.md one at 205 µs.
+
+An entry 190 to 330 µs late now waits until it is 330 µs late (`LHI2`, `FG_LHI2` overrides
+it, in timer counts). Every entry the second band held was followed by the one skipped frame
+and the grid, and none of those STARTs stalled. 330 µs stays clear of `TNEAR` (342.8 µs),
+where an entry counts as a whole frame late and on time. `FG_LHI` moves the first band's
+edge the same way.
+
+Not measured: how many STARTs the second band survives in a row (five were run); the audio
+through the skipped frame; `octabam-bus`.
 
 ## The lower edge: 110 µs, not 140 (26 to 27 Nov 2026)
 

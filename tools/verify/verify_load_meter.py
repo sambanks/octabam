@@ -39,14 +39,15 @@ lm_dsp and lm_ot (modules/load-meter/meter.s) and the screen's figures.
 
 `--section open|wrap|calibrate|usb[,..]` runs those parts only (the CI units, reach.SPLIT_GATE_SECTIONS): `open` is
 publish, otop, scrub, every, closed and core 0's range; `wrap`; `calibrate` with core 1's range; `usb`. Each builds
-the images it needs. None runs them all, building the base image once.
+the images it needs. None runs them all, building the base image once. Within `open` and `calibrate` the port runs
+go side by side (at most OCTABAM_GATE_JOBS, default 3).
 
 What it cannot see: the timer's rate and the burn's cost on the chip (the
 port's cycle table; its timer moves in 1,024-count steps, so only means over
 many samples are compared), DMA timing, hardware jitter. Every % and count is
 a hardware-round item.
 """
-import argparse, os, pathlib, re, shutil, struct, subprocess, sys
+import argparse, concurrent.futures, os, pathlib, re, shutil, struct, subprocess, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401
 from remix import registry  # noqa: E402
@@ -61,6 +62,18 @@ TOL = 0.05                       # measured errors 12 Oct 2026: +1.6%, +0.3%, -0
 BURNS = (0, 1000, 3000)
 SECTIONS = ("open", "wrap", "calibrate", "usb")
 FAILS = []
+SYMS = {}                        # image -> syms() of the build that made it: the next build rewrites ELF
+# OCTABAM_GATE_JOBS caps the port runs a section starts at once (each holds about 1 GB); unset it is 3, 0 is no cap.
+# The runs are emulated time, so running them side by side changes no figure; the builds stay one at a time
+# (each writes out/mainos_bus.bin and ELF).
+try:
+    JOBS = max(0, int(os.environ.get("OCTABAM_GATE_JOBS", "3")))
+except ValueError:
+    JOBS = 3
+
+
+def pool(n):
+    return concurrent.futures.ThreadPoolExecutor(max_workers=min(n, JOBS) if JOBS else n)
 
 
 def check(what, ok):
@@ -99,6 +112,7 @@ def build(remix, burn, tag, nopub=False, noot=False, frame0=0):
         sys.exit(f"verify_load_meter: building {remix} (LM_BURN={burn}) failed:\n{(r.stdout + r.stderr)[-1500:]}")
     image = OUT / f"mainos_{tag}.bin"
     shutil.copy2(ROOT / "out/mainos_bus.bin", image)
+    SYMS[str(image)] = syms()
     return image, symbol("LM_DSP")
 
 
@@ -184,7 +198,7 @@ def main():
         (OUT / f"{tag}.script").write_text("\n".join(lines) + "\n")
         d_lmd, d_ot, d_now, d_ticks = (OUT / f"{tag}_lmd.bin", OUT / f"{tag}_ot.bin", OUT / f"{tag}_now.bin",
                                        OUT / f"{tag}_ticks.bin")
-        sy = syms()
+        sy = SYMS.get(str(image)) or syms()
         cmd = [EMU, "--image", image, "--card", card, "--set", a.set_name, "--project", a.name,
                "--load-ms", "90000", "--mkii", "--dsp", "--frame", "--live-script", OUT / f"{tag}.script",
                "--mem-dump", f"{lmd:#x},72={d_lmd};{sy['ot']:#x},256={d_ot};{sy['now']:#x},12={d_now};{sy['ticks']:#x},4={d_ticks}",
@@ -252,8 +266,14 @@ def main():
 def open_section(a, base_image, run, host_totals, into, open_load, syms, range_logs):
     # ---- publish, scrub ------------------------------------------------------
     image, lmd = base_image()
-    v, (ot, now, ticks), text = run("open", image, lmd, open_load, a.frames_ms,
-                                    ("--watch-mem", f"{MAIN_LO:#x},1;0x20000004,2"))
+    with pool(2) as ex:                                 # the open run and the closed run (below), side by side
+        f_open = ex.submit(run, "open", image, lmd, open_load, a.frames_ms,
+                           ("--watch-mem", f"{MAIN_LO:#x},1;0x20000004,2"))
+        f_closed = ex.submit(run, "closed", image, lmd, [(0x32, 500)] + into + [(0x20, 500)],
+                             a.frames_ms + 500, ("--watch-pc", f"{SYMS[str(image)]['draw']:#x}", "--dsp-watch", "0:X:37f28",
+                                                 "--watch-mem", "0x20000004,2"))
+        v, (ot, now, ticks), text = f_open.result()
+        closed = f_closed.result()
     seq, bad = v[0], v[1]
     b0, p0, b1, p1 = v[2], v[3], v[4], v[5]
     check(f"publish: good records {seq}, bad {bad}; core 0 busy/period {b0}/{p0}, core 1 {b1}/{p1}",
@@ -282,9 +302,7 @@ def open_section(a, base_image, run, host_totals, into, open_load, syms, range_l
     open_host = host_totals(text, v[14])
 
     # ---- closed: no draws, the same host traffic --------------------------------
-    v, _x, text = run("closed", image, lmd, [(0x32, 500)] + into + [(0x20, 500)],
-                      a.frames_ms + 500, ("--watch-pc", f"{syms()['draw']:#x}", "--dsp-watch", "0:X:37f28",
-                                                   "--watch-mem", "0x20000004,2"))
+    v, _x, text = closed
     range_logs.append((0, text))
     draws = next((int(ln.split(":")[1].split()[0]) for ln in text.splitlines()
                   if ln.startswith("watch-pc") and "hit(s)" in ln), -1)
@@ -304,14 +322,17 @@ def calibrate_section(a, base_image, run, open_load, range_logs):
     # steps (dsp56kEmu timers.cpp: m_timerupdateInterval = 2,048 instructions),
     # so the figure compared is each core's mean busy over the run (lm_dsum),
     # which the frame length (not a multiple of 2,048) dithers.
-    busy = {}
-    for n in BURNS:
-        img_n, lmd_n = base_image() if n == 0 else build(a.remix, n, f"b{n}")
-        extra = ("--dsp-watch", "1:X:37f28") if n == BURNS[1] else ()
-        v, _x, text_n = run(f"burn{n}", img_n, lmd_n, open_load, a.frames_ms, extra)
-        if extra:
-            range_logs.append((1, text_n))
-        busy[n] = (v[15] / max(v[17], 1), v[16] / max(v[17], 1))
+    busy, runs = {}, {}
+    with pool(len(BURNS)) as ex:                        # each burn's run starts as its build lands
+        for n in BURNS:
+            img_n, lmd_n = base_image() if n == 0 else build(a.remix, n, f"b{n}")
+            extra = ("--dsp-watch", "1:X:37f28") if n == BURNS[1] else ()
+            runs[n] = (ex.submit(run, f"burn{n}", img_n, lmd_n, open_load, a.frames_ms, extra), extra)
+        for n in BURNS:
+            v, _x, text_n = runs[n][0].result()
+            if runs[n][1]:
+                range_logs.append((1, text_n))
+            busy[n] = (v[15] / max(v[17], 1), v[16] / max(v[17], 1))
     for core in (0, 1):
         for n in BURNS[1:]:
             rise = busy[n][core] - busy[0][core]
