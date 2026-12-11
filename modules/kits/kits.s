@@ -131,6 +131,22 @@
         .set    UNDOBUF,    0x460bf218      | stock's undo buffer
         .set    M_ROW,      0x460e5e40      | long: the open list's cursor
         .set    M_REDRAW,   0x4006d784      | the open list's draw
+        .set    M_SETUP,    0x4007ec60      | (&state, visible, count)
+        .set    W_NEW,      0x4005829c      | (w, h, x, y, style, close) -> window
+        .set    W_TITLE,    0x400570b8      | (window, title, 0): a style-1 window's title
+        .set    W_SHOW,     0x40031494      | (0x400ce0c4), as the stock list's open
+        .set    TXT_W,      0x40012f30      | (font, -1, text) -> width
+        .set    DRAWSTR,    0x40012bd8      | (font, surface, x, y, mode, text)
+        .set    INVERT,     0x40012254      | (surface, x1, y1, x2, y2, -1)
+        .set    S_CLEAR,    0x4003567c      | (surface): a titled window's body cleared
+        .set    FONT,       0x400ba876
+        .set    M_SCROLL,   0x460e5e38      | the open list's first row shown
+        .set    M_VIS,      0x460e5e44      | its rows shown
+        .set    M_COUNT,    0x460e5e48      | its rows
+        .set    M_LABELS,   0x460e5e2c      | its labels
+        .set    M_SELP,     0x460e5e34      | its &sel
+        .set    LTITLE,     10              | the title band: rows start this far below the stock list's
+        .set    LVIS,       4               | rows shown, as the stock list
         .set    M_SETSEL,   0x4007edb0      | (&state, sel): cursor and scroll window
         .set    REQUEST,    0x400a1030      | (bank, pattern): the pattern request
         .set    PTN_USED,   0x460d173e      | nonzero: PTN's release opens no SELECT PATTERN
@@ -157,7 +173,7 @@
         .globl  kits_partkey, kits_savekey, kits_mkisave, kits_funcyes, kits_level
         .globl  kits_lcopy, kits_lpaste, kits_lclear, kits_pcopy, kits_psnap, kits_pstore_ptn
         .globl  kits_fright, kits_ptrig, kits_status, kits_freload
-        .globl  kits_bootblank
+        .globl  kits_bootblank, kits_ldraw, k_draw
         .globl  KIMG, KSTATE, kits_stage, kits_load_current, kits_save_current
 
 | ============================================================ the hooks ====
@@ -2709,12 +2725,11 @@ load_menu:
         pea     MSEL
         movel   %d0,%sp@-
         pea     LROWS
-        jsr     M_OPEN
+        lea     T_LOADKIT,%a0
+        bsr.w   k_open
         lea     %sp@(20),%sp
         moveq   #1,%d0
         movel   %d0,MOWN
-        lea     T_LOADKIT,%a0           | the lists look alike: say which
-        bsr.w   toast
         movem.l %sp@,%d2-%d7/%a2-%a6
         lea     %sp@(44),%sp
 m_out:  rts
@@ -2740,14 +2755,191 @@ save_menu:
         pea     MSEL
         movel   %d0,%sp@-
         pea     LROWS
-        jsr     M_OPEN
+        lea     T_SAVEKIT,%a0
+        bsr.w   k_open
         lea     %sp@(20),%sp
         moveq   #2,%d0
         movel   %d0,MOWN
-        lea     T_SAVEKIT,%a0
-        bsr.w   toast
         movem.l %sp@,%d2-%d7/%a2-%a6
         lea     %sp@(44),%sp
+        rts
+
+| k_open: the stock list (M_OPEN's arguments: count, sel, &sel, labels,
+| callbacks) in a titled window, a0 the title. As M_OPEN 0x4006d94c, but
+| the window is style 1 with the title band (the stock sample pool's, as
+| ANALOG BD's engine list) and LTITLE taller; kits_ldraw draws its rows
+| below the band. The stock list's keys run as for M_OPEN's.
+k_open:
+        lea     %sp@(-28),%sp
+        movem.l %d2-%d4/%a2-%a5,%sp@
+        moveal  %a0,%a5                 | the title
+        movel   %sp@(32),%d3            | count
+        moveal  %sp@(44),%a2            | labels
+        moveq   #0,%d4                  | the widest label
+        moveq   #0,%d2
+        lea     TXT_W,%a4
+1:      cmpl    %d3,%d2
+        bge.s   2f
+        movel   %a2@(0,%d2:l:4),%sp@-
+        pea     -1
+        pea     FONT
+        jsr     %a4@
+        lea     %sp@(12),%sp
+        cmpl    %d4,%d0
+        ble.s   3f
+        movel   %d0,%d4
+3:      addql   #1,%d2
+        bra.s   1b
+2:      movel   %d3,%sp@-
+        pea     LVIS
+        pea     M_SCROLL
+        jsr     M_SETUP
+        lea     %sp@(12),%sp
+        movel   %sp@(36),%sp@-          | sel
+        pea     M_SCROLL
+        jsr     M_SETSEL
+        addql   #8,%sp
+        movel   %sp@(48),%d0
+        movel   %d0,M_CBS
+        movel   %a2,M_LABELS
+        movel   %sp@(40),%d0
+        movel   %d0,M_SELP
+        pea     M_CLOSE
+        pea     1                       | style 1: the title band
+        clrl    %sp@-
+        clrl    %sp@-
+        pea     35+LTITLE               | the stock list's 35 (4 rows) and the band
+        addil   #16,%d4
+        movel   %d4,%sp@-
+        jsr     W_NEW
+        lea     %sp@(24),%sp
+        movel   %d0,M_OBJ
+        beq.s   4f
+        clrl    %sp@-
+        movel   %a5,%sp@-
+        movel   %d0,%sp@-
+        jsr     W_TITLE
+        lea     %sp@(12),%sp
+        pea     0x400ce0c4
+        jsr     W_SHOW
+        addql   #4,%sp
+        jsr     M_REDRAW
+4:      movem.l %sp@,%d2-%d4/%a2-%a5
+        lea     %sp@(28),%sp
+        rts
+
+| 0x4006d784, the stock list's draw: KITS' lists (its callbacks open)
+| are drawn below the title band, as the stock draw does them (the up
+| and down marks, the labels, the cursor bar); any other list is stock's.
+kits_ldraw:
+        movel   M_CBS,%d0
+        cmpil   #CBTAB,%d0
+        beq.s   1f
+        lea     %sp@(-24),%sp           | displaced
+        movem.l %d2-%d3/%a2-%a5,%sp@
+        jmp     0x4006d78c
+1:      bsr.w   k_draw
+        rts
+
+| k_draw -> d0 1 when it drew KITS' list
+k_draw:
+        lea     %sp@(-24),%sp
+        movem.l %d2-%d4/%a2-%a4,%sp@
+        moveq   #0,%d0
+        movel   M_OBJ,%d1
+        beq.w   9f
+        moveal  %d1,%a2
+        movel   %a2,%d3
+        addil   #36,%d3                 | the surface
+        movel   %a2@(40),%d4
+        subil   #LTITLE,%d4             | the stock list's height: rows hang from it
+        movel   %d3,%sp@-
+        jsr     S_CLEAR
+        addql   #4,%sp
+        lea     DRAWSTR,%a3
+        tstl    M_SCROLL
+        ble.s   1f
+        pea     0x400b4315              | the up mark
+        pea     1
+        movel   %d4,%d0
+        subql   #8,%d0
+        subql   #1,%d0
+        movel   %d0,%sp@-
+        movel   %a2@(36),%d0
+        subql   #8,%d0
+        subql   #1,%d0
+        movel   %d0,%sp@-
+        movel   %d3,%sp@-
+        pea     FONT
+        jsr     %a3@
+        lea     %sp@(24),%sp
+1:      movel   M_VIS,%d0
+        addl    M_SCROLL,%d0
+        cmpl    M_COUNT,%d0
+        bge.s   2f
+        pea     0x400b4317              | the down mark
+        pea     1
+        movel   %d4,%d0
+        subil   #30,%d0
+        movel   %d0,%sp@-
+        movel   %a2@(36),%d0
+        subql   #8,%d0
+        subql   #1,%d0
+        movel   %d0,%sp@-
+        movel   %d3,%sp@-
+        pea     FONT
+        jsr     %a3@
+        lea     %sp@(24),%sp
+2:      moveq   #0,%d2                  | the rows
+        subal   %a4,%a4                 | -7 a row
+3:      movel   M_VIS,%d0
+        movel   M_COUNT,%d1
+        cmpl    %d1,%d0
+        ble.s   4f
+        movel   %d1,%d0
+4:      cmpl    %d2,%d0
+        ble.s   8f
+        movel   %d2,%d0
+        addl    M_SCROLL,%d0
+        moveal  M_LABELS,%a0
+        movel   %a0@(0,%d0:l:4),%sp@-
+        pea     -1
+        movel   %d4,%d0
+        subql   #8,%d0
+        subql   #1,%d0
+        addl    %a4,%d0
+        movel   %d0,%sp@-
+        pea     4
+        movel   %d3,%sp@-
+        pea     FONT
+        jsr     %a3@
+        lea     %sp@(24),%sp
+        movel   %d2,%d0
+        addl    M_SCROLL,%d0
+        cmpl    M_ROW,%d0
+        bne.s   5f
+        movel   %d4,%d1                 | the cursor bar, as stock's
+        subql   #4,%d1
+        addl    %a4,%d1
+        pea     -1
+        movel   %d1,%d0
+        subql   #6,%d0
+        movel   %d0,%sp@-
+        movel   %a2@(36),%d0
+        subql   #5,%d0
+        movel   %d0,%sp@-
+        movel   %d1,%sp@-
+        pea     3
+        movel   %d3,%sp@-
+        jsr     INVERT
+        lea     %sp@(24),%sp
+5:      addql   #1,%d2
+        subql   #7,%a4
+        bra.w   3b
+8:      moveq   #1,%d0
+        movel   %d0,0x46c7c72c          | redraw
+9:      movem.l %sp@,%d2-%d4/%a2-%a4
+        lea     %sp@(24),%sp
         rts
 
 | cur_kit -> d0 = the Kit in the current Part's slot (0xff none).
