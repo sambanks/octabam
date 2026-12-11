@@ -599,9 +599,10 @@ wc_fmt_tune:
 | wc_chrom -- Detour 0x4004fc58 (jsr + 2 nops over 10 bytes: `lea (4,a2,a2.l*4),a2;
 | mvz.b 0x100b14cf,d0`), the CHROMATIC key handler 0x4004fb94 (track d2, key index a2 =
 | 0..24, 12 = TRIG 13) about to make the raw pitch 5 * idx + 4 that the voice is trigged with,
-| a held or live-recorded trig's PTCH lock receives and the screen shows.  On a 303 track
-| (FLEX, its slot's sample TB303*) the byte is semitones (v6.4): raw = 52 + idx = -12..+12, so
-| keys and recorded locks play what they say (the knob and the locks reach +24).  Every other
+| a held or live-recorded trig's PTCH lock receives and the screen shows.  On a WAVE track the
+| byte is TUNE, semitones: raw = the track's TUNE + idx - 12 (TRIG 13 plays TUNE; stock's octave
+| word adds 12 through idx; beside SCALE QUANTIZER, its octave -4..+4 on a track it takes for a
+| synth), within TUNE's range, so keys and recorded locks play what they say.  Every other
 | track: the stock lea.  The quantizer module's qz_chrom owns the same site: beside it, HOOKS
 | overrides qz_chrom's detour and this one, built with HK_CHROM_PITCH, hands every other track
 | to qz_chrom (modules/hooks, chrom_pitch).  Scratch: d0, d1, a0, a1 (as qz_chrom).
@@ -624,8 +625,37 @@ wc_chrom:
         move.l  (%sp)+,%a0
         tst.l   %d0
         beq     .Lch_stock
-.Lch_303:
-        lea     64-12(%a2),%a2          | a 303: raw = 64 + (idx - 12) = 52 + idx (semitones)
+.Lch_303:                               | a WAVE track: raw = TUNE + (idx - 12), semitones from the track's TUNE (TRIG 13
+        move.l  %d2,%d0                 | plays TUNE, the octave word adds 12), within TUNE's range
+        moveq   #30,%d1
+        muls.l  %d1,%d0
+        adda.l  %d0,%a0
+        adda.l  #PART_OFF+0x30,%a0      | the Part's TUNE byte (FLEX PLAYBACK slot 0)
+        mvz.b   (%a0),%d0
+        lea     -12(%a2,%d0.l),%a2
+        move.l  %a2,%d0
+        .if     HAVE_SCALE_QUANTIZER    | a track the quantizer takes for a synth (its FLEX slot's sample SYNTH*):
+        tst.l   0x460d16fc              | stock's octave word held at 0 and FUNC + LEFT / RIGHT step its qz_oct,
+        bne     .Lch_qz                 | -4..+4 (modules/quantizer keys.s, pinned at 0x400d2cb0 + 44): the keys
+        mvs.b   0x400d2cdc,%d1          | follow it (with the word at 1, the key index carries the octave)
+        lsl.l   #2,%d1
+        move.l  %d1,%a0                 | 4 x
+        add.l   %d1,%d1
+        add.l   %a0,%d1                 | 12 x
+        add.l   %d1,%d0
+.Lch_qz:
+        .endif
+        moveq   #64+TUNE_LO,%d1
+        cmp.l   %d1,%d0
+        bge     .Lch_lo
+        move.l  %d1,%d0
+.Lch_lo:
+        moveq   #64+TUNE_HI,%d1
+        cmp.l   %d1,%d0
+        ble     .Lch_hi
+        move.l  %d1,%d0
+.Lch_hi:
+        move.l  %d0,%a2
         bra     .Lch_out
 .Lch_stock:
         .if     HK_CHROM_PITCH          | beside SCALE QUANTIZER / WAVE CF (modules/hooks, chrom_pitch):

@@ -33,7 +33,9 @@ RETRIG_STOCK = H("226f0072" "10309800")
 def remix_inc(modules, remix=None):
     from remix import hooks_flags
     # beside CHORDS FACTORY, CHRD 32..47 play its bank's slots 1..16 (wc_start asks its ch_wave_chord)
-    return hooks_flags.inc("WAVE CF", modules) + f".set HAVE_CHORDS, {int('CHORDS FACTORY' in modules)}\n"
+    # beside SCALE QUANTIZER, the CHROMATIC keys follow its octave on a track it takes for a synth (wc_chrom)
+    return (hooks_flags.inc("WAVE CF", modules) + f".set HAVE_CHORDS, {int('CHORDS FACTORY' in modules)}\n"
+            f".set HAVE_SCALE_QUANTIZER, {int('SCALE QUANTIZER' in modules)}\n")
 
 
 def _render_ref():
@@ -65,8 +67,8 @@ MODULE = Module(
                "the frame builder's DSP command-byte copy: a START on a sounding WAVE track is posted as the "
                "clean 0x30 (no DSP crossfade of the one continuous stream)", kind="jmp", pad_to=8),
         Detour(CHROM_HOOK, CHROM_STOCK, "wavecf", "wc_chrom",
-               "CHROMATIC key -> pitch: on a WAVE track TUNE is semitones (raw = 52 + key index), every other "
-               "track the stock 5 * index + 4", kind="jsr", pad_to=10),
+               "CHROMATIC key -> pitch: on a WAVE track TUNE is semitones from the track's TUNE (raw = TUNE + key "
+               "index - 12), every other track the stock 5 * index + 4", kind="jsr", pad_to=10),
         Detour(0x400334D8, H("2f02222f0008"), "wavecf", "wc_machine_name", "format the WAVE row's name"),
         Detour(0x4003C928, H("4bf9400a78c8"), "wavecf", "wc_src_names",
                "point SRC SETUP at the machine names", kind="lea"),

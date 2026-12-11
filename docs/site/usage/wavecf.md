@@ -39,7 +39,7 @@ settings; [STOP] [STOP] ends it.
 
 | Page | Knob | What it does |
 |---|---|---|
-| SRC | TUNE | the note, C1–C5 by name; the CHROMATIC keys play semitones |
+| SRC | TUNE | the note, C1–C5 by name; the CHROMATIC keys play semitones from it: TRIG 13 plays TUNE, FUNC + LEFT / RIGHT changes the octave (-4 to +4 when Scale Quantizer treats the track as a synth) |
 | SRC | FRAM | position in the table: sine, triangle, saw, square, pulses 1/4, 1/8, 1/16, 1/32; between two positions it morphs |
 | SRC | CHRD | one of 32 chord shapes: UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK; with [Chords Factory](chords.md) in the remix, then SL1..SL16: the bank's chord slots, played on TUNE as their bass |
 | SRC | VOIC | 1–4: how many notes of the chord sound |

@@ -25,7 +25,9 @@ own choose-a-machine code is a submodule's and does not enforce it.
 ## Using it
 
 1. Double-tap the track key (the machine list), choose **WAVE**, **YES**. FUNC + SRC opens the same list.
-2. Sequence it like any track. The CHROMATIC keys play semitones. The track's AMP page (ATK, HOLD, REL) shapes the
+2. Sequence it like any track. The CHROMATIC keys play semitones from TUNE: TRIG 13 plays TUNE's note, and the octave
+   (FUNC + LEFT / RIGHT) adds 12; beside SCALE QUANTIZER, on a track it takes for a synth, the octave is its -4..+4.
+   Notes stay within TUNE's range, C1..C5. The track's AMP page (ATK, HOLD, REL) shapes the
    notes, and WAVE applies it itself: the DSP's own AMP envelope restarts from zero at every START, which with any
    attack but 0 drops the level to silence and fades back in on a tone that is still sounding (measured under the port:
    the output fell to 0 within one sample at each START; heard on the unit as a click on every note). So, as
@@ -105,7 +107,6 @@ Beside CHORDS FACTORY (`HAVE_CHORDS`; without it WAVE is byte-identical), WAVE p
 ## Open
 
 - Not flashed. The load with two machines playing, and with a stream open, is not measured.
-- CHROMATIC keys on a WAVE track follow OCTA303's law (`raw = 52 + key index`); not exercised under the port.
 - No LFO-destination names and no UP / DOWN octave. A note's own hold is the AMP page's: the engine's voices are not gated
   by it, so a WAVE track keeps the engine running (its cost) after the note has faded.
 - Clicks on key presses and on SRC, reported on the unit with the first build (W1): not explained. With W1 the SETUP
