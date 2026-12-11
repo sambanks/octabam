@@ -1,1 +1,5 @@
 day,remix,version,builds
+2026-12-10,cxosc-core,v0.6.3,2
+2026-12-10,octabam,v0.6.3,4
+2026-12-10,octabam-bus,v0.6.3,2
+2026-12-10,octabam-verbs,v0.6.3,6
