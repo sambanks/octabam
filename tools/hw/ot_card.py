@@ -473,6 +473,14 @@ def cmd_boot(a):
         sys.exit(f"{a.name}: refused or not in the unit's list (run `copy` or COMMAND 4 first)")
     print(f"COMMAND 3 taken for {a.name}; waiting for the unit to leave and return (up to {a.wait} s)")
     if not u.wait_present(a.wait, gone_first=True):
+        if u.present():
+            # never left the bus: REMIX SWITCH refused before its reset. With the DSP stopped, osw_quiesce clears
+            # MAGIC and shows DSP STOPPED: REBOOT; RESET then still reads SPIN, the last path it reached.
+            mbox = mailbox_text(u)
+            print(f"the unit never left the bus: the switch was refused before the reset ({mbox}); "
+                  "a stopped DSP shows DSP STOPPED: REBOOT")
+            ledger(a.name, prior, "refused-no-reset", time.monotonic() - t_start, mbox)
+            return 1
         print(f"STOPPED ON THE BOOT SCREEN? no answer in {a.wait} s: power-cycle the unit, then `ot_card.py mailbox` "
               "before any switch, and record both in FAILURE_MODES.md")
         ledger(a.name, prior, "no-return", time.monotonic() - t_start)
