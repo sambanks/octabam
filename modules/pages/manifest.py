@@ -30,7 +30,7 @@ H = bytes.fromhex
 KEYS = {('midi', 'src'): 0x22, ('audio', 'src'): 0x22}
 CLIENTS = {
     ('midi', 'src'): (('CHORDS FACTORY', 'ch'),),
-    ('audio', 'src'): (('DRUMMER', 'dr'),),
+    ('audio', 'src'): (('DRUMMER', 'dr'), ('CHORDS FACTORY', 'ch')),
 }
 
 # LOCKS: the pages whose parameters take step locks and scene locks (locks.c).
@@ -77,16 +77,16 @@ def registrations(modules):
     """Validate every registration, present or not; the present clients per page, in order."""
     if set(CLIENTS) - set(KEYS):
         raise ValueError('PAGES registrations must name declared page keys')
-    out, prefixes = {}, set()
+    out, prefixes = {}, {}      # a client may serve several page keys, one prefix (its exports) for all
     for page in KEYS:
         seen = set()
         out[page] = []
         for key, prefix in CLIENTS.get(page, ()):
             if not key or key in seen or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', prefix) \
-                    or prefix in prefixes:
+                    or prefixes.get(prefix, key) != key:
                 raise ValueError(f'invalid PAGES {page} registration: {key!r}')
             seen.add(key)
-            prefixes.add(prefix)
+            prefixes[prefix] = key
             if key in modules:
                 out[page].append(prefix)
     return out
@@ -100,16 +100,20 @@ def pages_inc(modules, remix=None):
         tag = f'{mode}_{name}'
         out += [f'.set pg_{tag}, {len(prefixes)}', f'.set pg_{tag}_code, {KEYS[mode, name]:#x}',
                 f'.macro pg_cycle_{tag}']
-        # the page shown closes and the next one opens; none shown, the first opens
+        # The page shown closes; the next ones are offered in turn, each opening only where it serves
+        # (its open does nothing elsewhere: DRUMMER's off a DRUMMER track), and the first that opens
+        # stays; none, the stock page. A client whose page is still shown after its close went on to a
+        # page of its own (DRUMMER: KIT BALANCE -> FILLS).
         for i, p in enumerate(prefixes):
-            out += [f'    jsr {p}_page_shown', '    tst.l %d0', f'    beq.s .Lpg_{tag}_not_{i}',
-                    f'    jsr {p}_page_close']
-            out += [f'    jmp {prefixes[i + 1]}_page_open' if i + 1 < len(prefixes) else '    rts']
-            out += [f'.Lpg_{tag}_not_{i}:']
-        if prefixes:
-            out += [f'    jmp {prefixes[0]}_page_open']
+            out += [f'    jsr {p}_page_shown', '    tst.l %d0', f'    beq.w .Lpg_{tag}_not_{i}',
+                    f'    jsr {p}_page_close', f'    jsr {p}_page_shown', '    tst.l %d0',
+                    f'    bne.w .Lpg_{tag}_done', f'    bra.w .Lpg_{tag}_from_{i + 1}', f'.Lpg_{tag}_not_{i}:']
+        for i, p in enumerate(prefixes):
+            out += [f'.Lpg_{tag}_from_{i}:', f'    jsr {p}_page_open', f'    jsr {p}_page_shown', '    tst.l %d0',
+                    f'    bne.w .Lpg_{tag}_done']
+        out += [f'.Lpg_{tag}_from_{len(prefixes)}:', f'.Lpg_{tag}_done:', '    rts']
         out += ['.endm']
-    every = [p for prefixes in regs.values() for p in prefixes]
+    every = list(dict.fromkeys(p for prefixes in regs.values() for p in prefixes))   # one tick a client
     out += ['.macro pg_ticks'] + [f'    jsr {p}_page_tick' for p in every] + ['.endm']
     return '\n'.join(out) + '\n'
 

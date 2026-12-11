@@ -24,14 +24,21 @@ A client registers `(module key, prefix)` on a page in `manifest.py`
 | symbol | |
 | --- | --- |
 | `<prefix>_page_shown` | d0 nonzero while its page is open |
-| `<prefix>_page_open` | open its page |
-| `<prefix>_page_close` | close it |
+| `<prefix>_page_open` | open its page, or do nothing where it does not serve (DRUMMER off a DRUMMER track) |
+| `<prefix>_page_close` | close it, or go on to a page of its own (DRUMMER: KIT BALANCE, then FILLS) |
 | `<prefix>_page_tick` | the display loop's tick: follow the track, close itself off its page |
 
+The press steps the cycle: the client whose page is shown closes it (if its
+page is still shown, it went on to a page of its own and the press ends
+there); then each later client is offered the press in turn, and the first
+whose page opens stays. When none opens, the stock page is back. So a
+client that serves only some tracks lets the next client open on the others.
+
 Registration is build-time: `remix.inc` carries the cycle per key as direct
-calls (`pg_cycle_<mode>_<key>`) and the ticks (`pg_ticks`), no table. Every
-registration is validated (unique keys and prefixes, declared page keys),
-present in the remix or not.
+calls (`pg_cycle_<mode>_<key>`) and the ticks (`pg_ticks`, one a client), no
+table. A client may serve several page keys with the same prefix. Every
+registration is validated (unique keys per page key, one module per prefix,
+declared page keys), present in the remix or not.
 
 ## Locks
 
