@@ -41,12 +41,29 @@ CHORDS is a MIDI trig mode (FUNC + DOWN's list: TRACKS, CHROMATIC, CHORDS,
 QUICK MUTE; mode 2, which is SLOTS on the audio tracks). The trig keys
 play the bank's slots through stock's CHROMATIC note, one call per voice,
 so the arpeggiator and the KEY take the chord as keys held. LEDs: green
-for a slot that holds a chord, yellow while held. The trig mode box on the
-main screen shows `n/16`, the chord last played (name and bass, under them
-the spread of a built chord, `VOIX n` or `EDIT`) and the sixteen slots. In
-GRID RECORDING, while a trig is held, it shows that step's chord instead:
-its slot's, or only its name and bass when no slot holds it; a step with no
-chord leaves the box empty.
+for a slot that holds a chord, yellow while held.
+
+A key plays its chord as built at the keys' octave 3, the CHROMATIC
+keyboard's power-up octave (MIDI's `0x400beba2`, shown as the word minus 1).
+FUNC + LEFT / RIGHT steps that octave in CHORDS as in CHROMATIC
+(`0x400458a0`'s trig mode tests), and each step moves the whole progression
+by 12 semitones, its spacing kept; a note past 0..127 is left out. Live
+recording records the notes as played.
+
+The trig mode box on the main screen shows `n/16`, CHROMATIC's octave column
+(its keyboard picture with the keys cleared, the octave printed as
+CHROMATIC prints it) and the chord last played's name. In GRID RECORDING,
+while a trig is held, it shows that step's chord instead (from its slot, or
+from its notes when no slot holds it); a step with no chord shows no name.
+
+On a WAVE track (WAVE CF, when it plays CHORDS' chords: it defines
+`wcf_chords_api` and asks `ch_wave_chord` for a chord key's notes at its
+START), trig mode 2 is CHORDS instead of SLOTS: the same keys, LEDs, box,
+octave (the WAVE keyboard's) and chooser. A chord step there is two locks,
+TUNE (the bass) and CHRD 32 + slot (WAVE's SL1..SL16); live recording writes
+both on the recorded step. SRC pressed again on WAVE's page opens the CHORDS
+page (PAGES, after DRUMMER's on the audio tracks), the chord heard through
+WAVE. Without such a WAVE CF in the image, the audio tracks stay stock's.
 
 CHORDS stays chosen over a power cycle. Stock forgets the trig mode at
 power-up (it comes back in TRACKS); CHORDS keeps four bytes of battery RAM
@@ -63,13 +80,14 @@ trigs, NO closes it). Beside SCALES a chord step plays as written
 
 | site | | |
 | --- | --- | --- |
-| `0x400359fa` | `ch_lbl_list` | the trig modes' list: mode 2 named CHORDS in MIDI mode |
+| `0x400359fa` | `ch_lbl_list` | the trig modes' list: mode 2 named CHORDS in MIDI mode and on a WAVE track |
 | `0x40036046` | `ch_lbl_bar` | the trig mode's name on the screen |
-| `0x40050294` | `ch_mode_key` | the trig key handler's mode 2: a slot's chord in MIDI mode, SLOTS in audio |
-| `0x400441f6` | `ch_mode_led` | the trig LED pass's mode 2: the slots' LEDs in MIDI mode |
+| `0x40050294` | `ch_mode_key` | the trig key handler's mode 2: a slot's chord in MIDI mode and on a WAVE track, SLOTS on the other audio tracks |
+| `0x400441f6` | `ch_mode_led` | the trig LED pass's mode 2: the slots' LEDs in MIDI mode and on a WAVE track |
 | `0x40044006` | `ch_kbd_pass` | the LED pass's trig mode test: the keyboard while the page types notes |
 | `0x40035f92` | `ch_box_head` | the trig mode box's header for mode 2 |
 | `0x40044b74` | `ch_box_pic` | the trig mode box's picture for mode 2 |
-| `0x40045502` | `ch_box_bar` | the box's sample play bar (modes 2 / 3): none in MIDI mode |
+| `0x400458b0`, `0x400458e4` | `ch_oct_l`, `ch_oct_r` | FUNC + LEFT / RIGHT's trig mode test: the octave steps in CHORDS too |
+| `0x40045502` | `ch_box_bar` | the box's sample play bar (modes 2 / 3): none in MIDI mode and on a WAVE track |
 | `0x4005872e` | poke `7003` -> `7004` | the MIDI trig modes' list has four rows |
 | `0x40035a24`, `0x40051efc`, `0x40051f6c` | `ch_midimodes` | the MIDI trig modes: 0, 1, 2, 4 |
