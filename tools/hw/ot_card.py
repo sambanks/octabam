@@ -3,6 +3,7 @@
 
     python3 tools/hw/ot_card.py fingerprint
     python3 tools/hw/ot_card.py image                                # the running image's name, read from memory
+    python3 tools/hw/ot_card.py mailbox                              # REMIX SWITCH's mailbox: why the last switch fell back or hung
     python3 tools/hw/ot_card.py load  <project-dir> [--name NAME]    # put a project on the card, leave DISK MODE
     python3 tools/hw/ot_card.py boot  "<NAME>.RMX"                   # switch image through REMIX SWITCH
     python3 tools/hw/ot_card.py copy  <file> [<file> ...]            # files into /BRAIN/REMIXES/, then rescan
@@ -281,8 +282,11 @@ def cmd_load(a):
         print(f"the unit did not reload the project ({e}); is {a.name} the project it has loaded?")
         return 1
     print("the unit reloaded the project:", rec["name"], rec["arg"])
+    mbox = mailbox_text(u)
+    print("mailbox:", mbox)
     t = wait_running(u)
     if t is None:
+        ledger(a.name, prior, "returned-not-running", time.monotonic() - t_start, mbox)
         return 1
     print(f"the DSP's frame count advances {t:.1f} s after the reload record")
     return 0
@@ -378,12 +382,45 @@ def cmd_image(a):
 LEDGER = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "out", "hw", "boot_ledger.tsv")
 
 
-def ledger(requested, prior, result, seconds):
-    """One line a COMMAND 3 boot: time, the image asked for, the unit's state before it, the outcome, seconds waited.
+def ledger(requested, prior, result, seconds, mbox="-"):
+    """One line a COMMAND 3 boot: time, the image asked for, the unit's state before it, the outcome, seconds waited,
+    and REMIX SWITCH's mailbox as read once the unit answered (`mailbox_text`; `-` when it was not read).
     The retries of a freeze and a fall-back skip the per-run logs, so this is the only complete count of them."""
     os.makedirs(os.path.dirname(LEDGER), exist_ok=True)
     with open(LEDGER, "a") as f:
-        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{requested}\t{prior}\t{result}\t{seconds:.0f}\n")
+        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{requested}\t{prior}\t{result}\t{seconds:.0f}\t{mbox}\n")
+
+
+MBOX = 0x41200000           # REMIX SWITCH's mailbox (modules/remix-switch/osw.inc, OSW_MBOX's cached alias), 88 bytes
+
+
+def mailbox(u):
+    """REMIX SWITCH's mailbox. It survives the soft reset. The gate rewrites STATUS at every boot: `RUN ` on the
+    boot a handover started, `NONE` on any other, or the reason the stage was refused (HASH, SIZE, BVER), which
+    is what a fall-back to the flashed image leaves. RESET, NAME and PARK are written only by the switcher, so
+    after a power-cycle that followed a hang they still describe the switch that hung."""
+    import struct
+    raw = ev.peek(u.peek1, MBOX, 88)
+    word = lambda o: struct.unpack(">I", raw[o:o + 4])[0]
+    text = lambda o, n: raw[o:o + n].split(b"\0")[0].decode("ascii", "replace")
+    return dict(magic=word(0), len=word(4), status=text(16, 4), reset=text(20, 4), name=text(24, 32),
+                park=word(56), flash=text(68, 16), escape=word(84), raw=raw.hex())
+
+
+def mailbox_text(u):
+    try:
+        m = mailbox(u)
+    except (SystemExit, Exception) as e:  # noqa: BLE001
+        return f"unread:{e}"
+    return f"status={m['status']} reset={m['reset']} park={m['park']} name={m['name']} flash={m['flash']}"
+
+
+def cmd_mailbox(a):
+    m = mailbox(Unit())
+    for k in ("status", "reset", "park", "name", "flash", "magic", "len", "escape"):
+        print(f"{k:7} {m[k]:#x}" if isinstance(m[k], int) else f"{k:7} {m[k]}")
+    print("raw    ", m["raw"])
+    return 0
 
 
 def prior_state(u):
@@ -410,11 +447,15 @@ def cmd_boot(a):
         sys.exit(f"{a.name}: refused or not in the unit's list (run `copy` or COMMAND 4 first)")
     print(f"COMMAND 3 taken for {a.name}; waiting for the unit to leave and return (up to {a.wait} s)")
     if not u.wait_present(a.wait, gone_first=True):
-        print(f"STOPPED ON THE BOOT SCREEN? no answer in {a.wait} s: power-cycle the unit and record it in FAILURE_MODES.md")
+        print(f"STOPPED ON THE BOOT SCREEN? no answer in {a.wait} s: power-cycle the unit, then `ot_card.py mailbox` "
+              "before any switch, and record both in FAILURE_MODES.md")
         ledger(a.name, prior, "no-return", time.monotonic() - t_start)
         return 1
+    mbox = mailbox_text(u)
+    print("mailbox:", mbox)
     t = wait_running(u)
     if t is None:
+        ledger(a.name, prior, "returned-not-running", time.monotonic() - t_start, mbox)
         return 1
     after = u.fingerprint()
     print(f"the DSP's frame count advances {t:.1f} s after the unit returned")
@@ -424,10 +465,10 @@ def cmd_boot(a):
     if got is None and want in names:
         # several names in the range, the one asked for among them: not proof, not a failure
         print(f"running image: not confirmed ({len(names)} names found: {names}); the fingerprint below is the check")
-        ledger(a.name, prior, "returned-unconfirmed", time.monotonic() - t_start)
+        ledger(a.name, prior, "returned-unconfirmed", time.monotonic() - t_start, mbox)
     else:
         print(f"running image: {got}" + ("" if got == want else f"  (asked for {want}: the switch fell back or did not happen)"))
-        ledger(a.name, prior, "returned" if got == want else f"fell-back:{got}", time.monotonic() - t_start)
+        ledger(a.name, prior, "returned" if got == want else f"fell-back:{got}", time.monotonic() - t_start, mbox)
         if got != want:
             return 1
     print("fingerprint", before, "->", after, "(changed)" if after != before else "(same: the image did not change, or both share addresses)")
@@ -440,6 +481,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("fingerprint")
     sub.add_parser("image")
+    sub.add_parser("mailbox", help="REMIX SWITCH's mailbox; after a power-cycle that followed a hang, read it before any switch")
     p = sub.add_parser("load")
     p.add_argument("project")
     p.add_argument("--name", default=DEFAULT_NAME)
@@ -455,6 +497,8 @@ def main():
     a = ap.parse_args()
     if a.cmd == "image":
         return cmd_image(a)
+    if a.cmd == "mailbox":
+        return cmd_mailbox(a)
     if a.cmd == "fingerprint":
         print(*Unit().fingerprint())
         return 0
