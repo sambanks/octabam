@@ -430,12 +430,13 @@ def render_call(st, w, start, code, n, alive=True, df=None, last=None, seq=None,
     if start:
         if code >= 0:
             note_on(st, code, w); st.latched = 1
+            if st.dorm:                              # v10.1: a note wakes the voice; the gate slept with it:
+                st.stopd, st.kmax = 1, 0             # this move is a PLAY, the ticks a step stay
         else:
             st.latched = 0
-        st.dorm = 0                                  # v10.1: a note wakes the voice
-    if st.latched and last and seq is not None:    # v7.0: SETUP's GATE (v6.5's gate, Whittle's length),
-        if not st.dorm:                              # once a frame, after o3_params, whatever the voice
-            set_df(st, df); set_setup(st, setup, df)   # (v10.1: a silent voice reads no knobs)
+        st.dorm = 0
+    if st.latched and last and seq is not None and not st.dorm:   # v7.0: SETUP's GATE (v6.5's gate, Whittle's
+        set_df(st, df); set_setup(st, setup, df)     # length), once a frame, after o3_params (v10.1: not while silent)
         gate_frame(st, seq)
     if not st.latched or not alive or n == 0:
         return None

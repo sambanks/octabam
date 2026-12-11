@@ -231,6 +231,8 @@
 | v10.1: a VCA target above 0 and below this (Q14, ~-54 dB) is 0, so a dying note's level closes (its
 | decay's tail stalled at the truncation, ~-40 dB, and the voice never reached its fixed point)
         .set    AMP_FLOOR,64
+| v10.1: stock's voice stop (track): voice byte 0 = 0, its render slot cleared (0x4000d45a calls it per track)
+        .set    VOICE_STOP,0x40006820
 | v9.0 the hybrid (O3 SEAM): the track's block in o3_hyb
         .set    H_U,0                           | u of each sample of the frame, 16 longs
         .set    H_P,64                          | three pieces, 13 longs each: n c1 b k clg cli cll w2 gcomp amp step
@@ -547,7 +549,7 @@ sy_render:
         add.l   %d1,%a0
         moveq   #16,%d1                 | here, between the add and the load: no address-use stall
         tst.l   S_LATCHED(%a0)
-        bne     .Lfull                  | latched: the full path
+        bne     .Llat                   | latched: the full path (or v10.1's silent one)
         cmp.l   16(%sp),%d1             | the frame's last call?
         bne     .Lfast
         lea     NIBBLE,%a0
@@ -556,6 +558,43 @@ sy_render:
         bne     .Lfull
 .Lfast:
         jmp     STOCK_RENDER
+.Llat:
+        tst.l   S_DORM(%a0)             | v10.1: silent until the next note: no register frame, no knobs, no gate;
+        beq     .Lfull                  | the header stock would write and the fixed point's word in every pair.
+        cmp.l   16(%sp),%d1             | The last call of a frame with a START takes the full path (the note
+        bne     .Ldm1                   | wakes the voice there)
+        lea     NIBBLE,%a1
+        add.l   %d0,%a1
+        btst    #4,(%a1)
+        bne     .Lfull
+.Ldm1:
+        move.l  S_P11OUT(%a0),%d1
+        move.l  CURSOR,%a1
+        move.l  16(%sp),%d0
+        sub.l   12(%sp),%d0             | the count
+        move.l  %d0,(%a1)+
+        move.l  12(%sp),%d0
+        move.l  %d0,(%a1)+              | the start
+        move.l  #0x04000000,%d0
+        move.l  %d0,(%a1)+              | rate 1.0
+        move.l  12(%sp),%d0
+        lsl.l   #8,%d0
+        lsl.l   #8,%d0
+        lsl.l   #8,%d0
+        lsl.l   #2,%d0
+        move.l  %d0,(%a1)+              | the ring word
+        move.l  16(%sp),%d0
+        sub.l   12(%sp),%d0
+        beq     .Ldm3
+.Ldm2:
+        move.l  %d1,(%a1)+
+        move.l  %d1,(%a1)+
+        subq.l  #1,%d0
+        bne     .Ldm2
+.Ldm3:
+        move.l  %a1,CURSOR
+        moveq   #0,%d0                  | the return value: 0, as .Lnatskip's
+        rts
 .Lfull:
         lea     -48(%sp),%sp
         movem.l %d2-%d7/%a2-%a6,(%sp)
@@ -597,7 +636,13 @@ sy_render:
         bsr     o3_note_on
         moveq   #1,%d0
         move.l  %d0,S_LATCHED(%a3)
-        clr.l   S_DORM(%a3)             | v10.1: a note wakes the voice
+        tst.l   S_DORM(%a3)             | v10.1: a note wakes the voice.  The gate's bookkeeping slept with it:
+        beq     .Lwk                    | take this move as a PLAY (STOPD: its frame count is no tick) and
+        moveq   #1,%d0                  | leave the ticks a step as they were (KMAX 0)
+        move.l  %d0,S_STOPD(%a3)
+        clr.l   S_KMAX(%a3)
+        clr.l   S_DORM(%a3)
+.Lwk:
         move.l  RS_PTR,%a0
         clr.l   4(%a0)                  | the retrig count the packer latched: no stock retrigs
         bra     .Lison
@@ -607,11 +652,6 @@ sy_render:
 .Lison:
         tst.l   S_LATCHED(%a3)
         beq     .Lstock
-        tst.l   S_DORM(%a3)             | v10.1: silent until the next note: the gate's bookkeeping only (it
-        beq     .Liswake                | counts the sequencer's ticks and sees STOP), then silent pairs below
-        bsr     o3_gate
-        bra     .Lstock
-.Liswake:
         bsr     o3_params               | this call's knobs, before the record is neutralised
         bsr     o3_gate                 | v7.0: SETUP's GATE (OFF: the AMP decides, as v6.5e-v6.9)
         move.w  (%a4),%d0
@@ -697,8 +737,6 @@ sy_render:
 .Lnorest:
         tst.l   S_LATCHED(%a3)
         beq     .Ldone                  | not an OCTA303 track: the stock samples stand
-        tst.l   S_DORM(%a3)
-        bne     .Ldfill
         bsr     o3_params               | a first call [0,n): the record is untouched
 .Lrender:                               | the machine plays with or without a sample (v7.9: only the machine)
         moveq   #0,%d7
@@ -1709,20 +1747,6 @@ sy_render:
         move.l  %d1,S_AMP(%a3)
         rts
         .endif
-.Ldfill:                                | v10.1: silent: the fixed point's word in every pair (.Lnatskip wrote 0)
-        move.l  S_P11OUT(%a3),%d0
-        beq     .Ldone
-        moveq   #0,%d1
-        move.b  3(%a2),%d1
-        lea     16(%a2),%a1
-        bra     .Ldf2
-.Ldf1:
-        move.l  %d0,(%a1)+
-        move.l  %d0,(%a1)+
-.Ldf2:
-        subq.l  #1,%d1
-        bge     .Ldf1
-        bra     .Ldone
 .Ldone:
         moveq   #NTRACKS-1,%d0          | v10.1: a latched voice that ended its call closed (level 0, not
         cmp.l   52(%sp),%d0             | rising) at its fixed point stays silent until the next note
@@ -1735,8 +1759,23 @@ sy_render:
         bne     .Ldsx
         tst.l   S_AMPSTEP(%a3)
         bgt     .Ldsx
-        moveq   #1,%d0
-        move.l  %d0,S_DORM(%a3)
+        tst.l   S_DORM(%a3)
+        bne     .Ldsx
+        move.l  52(%sp),%d0             | not on a frame with a START for the track: the stock trig ran before
+        lea     NIBBLE,%a0              | this call and its new voice must live
+        add.l   %d0,%a0
+        btst    #4,(%a0)
+        bne     .Ldsx
+        moveq   #1,%d1
+        move.l  %d1,S_DORM(%a3)
+        move.l  #VOICE_STRIDE,%d1       | v10.1: and end a live stock voice under it (its positions pinned, it
+        muls.l  %d0,%d1                 | never ends; stock keeps working on a live voice every frame) with the
+        lea     VOICE_BASE,%a0          | frame routine's own stop (0x4000d45a); the next trig starts it again
+        tst.b   (%a0,%d1.l)
+        beq     .Ldsx
+        move.l  %d0,-(%sp)
+        jsr     VOICE_STOP
+        addq.l  #4,%sp
 .Ldsx:
         tst.l   o3_pflag                | stopwatch: a call that ran the sample loop adds its times to its track's row
         beq     .Lpf_x

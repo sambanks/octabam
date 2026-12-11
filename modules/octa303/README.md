@@ -88,9 +88,11 @@ A new OCTA-303 track starts at TUNE C3, CUT RES ENV DEC 64, ACC 0.
   and FX2 stay stock, after the voice.
 - **A note that has died costs almost nothing.** A VCA level target below 64 (Q14, about −54 dB) is taken as 0,
   so a decaying note closes instead of stalling about 40 dB down. Once the VCA is closed and the chain after it
-  has reached its fixed point, the track goes silent (`S_DORM`): its frames write that fixed word and run only
-  the gate's bookkeeping, about 250 instructions instead of about 3,900. The next note wakes it. The knobs are
-  not read while it is silent, so raising VDEC's final level does not bring a dead note back; the next note uses it.
+  has reached its fixed point, the track goes silent (`S_DORM`) and a live stock voice under it is stopped. Its
+  calls write the header and that fixed word before the register frame, about 80 instructions instead of about
+  3,900. The next note wakes it, and the gate takes that note's move as a PLAY, since its tick count slept with the
+  voice. The knobs are not read while it is silent, so raising VDEC's final level does not bring a dead note back;
+  the next note uses it.
 - **The hybrid.** With [OCTA303 SEAM](../octa303-seam/README.md) in the remix, the ColdFire keeps the knobs, the
   sequencer, the envelopes, the accent, the slide and the VCO, and sends the rest of each frame's work as a record
   in the track's source slot; the DSP renders FM, the loop, the ladder, the VCA, pin 6, MUFF, DIST, the output

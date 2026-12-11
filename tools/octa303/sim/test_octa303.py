@@ -1074,7 +1074,7 @@ _rig = Rig(); _c = _rig.cpu; _st0 = _c.consts['o3_state']
 _A, _B, _mm = run(_d1, rig=_rig)
 _ic = _c.icount; _rig.call(0, _dw, 0, 16, False, SILENCE, _ddf, 1); _ic = _c.icount - _ic
 check('dormant_after_the_note_dies', _mm is None and _c.mem.r(_st0 + 496, 'l') == 1 and _c.mem.r(_st0 + 56, 'l') == 0
-      and _ic < 400, '%d instructions a silent frame' % _ic)
+      and _ic < 400 and _rig.stops == [0], '%d instructions a silent frame, stock voice stopped %s' % (_ic, _rig.stops))
 _rig = Rig(); _c = _rig.cpu
 _A, _B, _mm = run(_d1 + _d2, rig=_rig)
 check('dormant_wakes_bit_exact', _mm is None and _c.mem.r(_st0 + 496, 'l') == 0 and any(_A[300 * 16:]),

@@ -15,6 +15,7 @@ import ref303 as R, o3tables as T
 
 SRC_PATH = os.environ.get('OCTA_SRC', os.path.join(ROOT, 'modules', 'octa303', 'octa303.s'))
 CURSOR, FP_PTR, RS_PTR, NIBBLE, STOCK = 0x80001c80, 0x800062a8, 0x800062a4, 0x46104d0c, 0x40004008
+VOICE_STOP = 0x40006820
 VOICE_BASE, VSTR, SETTINGS = 0x800049d8, 0xa8, 0x100b14f0
 CUR, FRAME, RS, STACK = 0x80100000, 0x80200000, 0x80300000, 0x80400000
 CURVALS, CVSTR = 0x80000810, 72
@@ -66,7 +67,8 @@ def source(devilish=True, seam=False):
 
 class Rig:
     def __init__(self, src=None):
-        self.cpu = CPU(src or source(), hooks={STOCK: self._stock})
+        self.cpu = CPU(src or source(), hooks={STOCK: self._stock, VOICE_STOP: self._vstop})
+        self.stops = []
         m = self.cpu.mem
         m.w(CURSOR, 'l', CUR); m.w(FP_PTR, 'l', FRAME); m.w(RS_PTR, 'l', RS)
         self.seen = []; self.feed = None; self.slots = {}
@@ -84,6 +86,10 @@ class Rig:
         m.w(v, 'b', 1 if alive else 0); m.w(v + 8, 'l', SETTINGS + 0x448 * slot if slot is not None else 0)
     def positions(self, track):
         return [self.cpu.mem.r(VOICE_BASE + VSTR * track + 64 + 4 * i, 'l') for i in range(5)]
+    def _vstop(self, cpu):                           # v10.1: stock's voice stop (0x40006820)
+        m = cpu.mem; t = m.r(cpu.a[7] + (4 if cpu.via_jmp else 0), 'l'); self.stops.append(t)   # (a hooked jsr pushes no return address)
+        m.w(VOICE_BASE + VSTR * t, 'b', 0)
+        cpu.d[0] = cpu.d[1] = 0xBAD0BAD0; cpu.a[0] = cpu.a[1] = 0xBAD0BAD0
     def _stock(self, cpu):
         m = cpu.mem
         sp = cpu.a[7] + (4 if cpu.via_jmp else 0)    # o3_render's fast path enters by jmp
