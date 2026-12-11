@@ -40,6 +40,12 @@ enum {
     PART_MACHINE = 0x8eda2u,    /* DB + part * 6322 + t: the machine, 1 FLEX */
     PART_FLEX    = 0x2cbu,      /* + part * 0x18b2 + 5 t: the Flex slot byte */
     VOICE_STRIDE = 0xa8u,
+    KEY_HELD_AB  = 0x460d179au, /* longs: the REC keys held (AB, CD, SRC3), as stock's manual */
+    KEY_HELD_CD  = 0x460d179eu, /* sampling routine 0x40083544 reads them                     */
+    KEY_HELD_SRC3 = 0x460d17a2u,
+    TRACKS_HELD  = 0x460fab40u, /* long: bit t the TRACK key held, as 0x400836d8 reads it   */
+    REC_ACTIVE   = 0x800000c4u, /* long, nonzero: with no TRACK held its REC keys take the active track */
+    ACTIVE_TRACK = 0x100b14ccu, /* byte: the active track, as that routine reads it */
 };
 
 /* --- stock routines --- */
@@ -241,11 +247,11 @@ static void toast(const FlAction *a) {
 
 /* Carry out what the engine asked for. The MIDI thread (a press) or the UI
  * task (a long press). */
-static void perform(FlAction a) {
+static void perform_from(FlAction a, uint32_t keys) {
     unsigned t = a.track;
     switch (a.kind) {
-    case FL_DO_TAKE:
-        FN(REC_POST, uint32_t, uint32_t, uint32_t)(t, take_word(t), 1);
+    case FL_DO_TAKE:                                                 /* a REC key's take: its sources */
+        FN(REC_POST, uint32_t, uint32_t, uint32_t)(t, keys ? (keys + 0x8000u) | 0x10u : take_word(t), 1);
         break;
     case FL_DO_LAUNCH: {
         uint32_t pattern = pattern_record(0);
@@ -268,6 +274,43 @@ static void perform(FlAction a) {
     }
     mute(t, a.mute);
     toast(&a);
+}
+static void perform(FlAction a) { perform_from(a, 0); }
+
+/* The pedal's REC on track t: `keys` the sources of a take it starts (a REC
+ * key's word, 0: the track's RECORDING SETUP's). */
+static void rec_press(unsigned t, uint32_t keys) {
+    fl_pop_last = (uint8_t)t;
+    perform_from(fl_rec(&fl_st, &fl_cfg, t, playing(), U8(CLOCK_RX) & 1, U32(REC_POS + 4 * t), U32(TIMER)), keys);
+}
+
+/* A REC key (AB, CD, SRC3) for track t, where stock calls its manual
+ * sampling routine 0x40083544(t, phase) (hooks.s fl_reckey_stub): phase 1 a
+ * press, 0 every REC key released. On a FREE or GRID track the keys are the
+ * track's REC pedal (CC 90), and a free take records the sources of the keys
+ * held (stock's word: AB 0x1000, CD 0x2000, SRC3 0x4000). Returns 0 for a
+ * track FREE LOOP leaves stock. */
+unsigned fl_rec_key(unsigned t, unsigned phase) {
+    if (t >= FL_TRACKS || fl_cfg.role[t] == FL_ROLE_OFF) return 0;
+    if (phase == 1)
+        rec_press(t, ((U32(KEY_HELD_SRC3) ? 4u : 0) | (U32(KEY_HELD_CD) ? 2u : 0) | (U32(KEY_HELD_AB) ? 1u : 0)) << 12);
+    else if (!phase)
+        fl_release(&fl_st, t, FL_HELD_REC);
+    return 1;
+}
+
+/* The same from the panel routine TRACK + REC reaches, 0x400836d8, at the
+ * head of its loop over the tracks (hooks.s fl_trkrec_stub): `keys` its word
+ * of the REC keys held, `phase` 1 a key's press, 0 a release. The track is
+ * the routine's as stock tests it: its TRACK key held (0x460fab40), or the
+ * active track with none held and 0x800000c4 set. */
+unsigned fl_trk_key(unsigned t, uint32_t keys, unsigned phase) {
+    if (t >= FL_TRACKS || fl_cfg.role[t] == FL_ROLE_OFF) return 0;
+    uint32_t held = U32(TRACKS_HELD);
+    if (!((held >> t) & 1) && !(U32(REC_ACTIVE) && U8(ACTIVE_TRACK) == t && !held)) return 0;
+    if (phase == 1 && (keys & 0x7000u)) rec_press(t, keys & 0x7000u);
+    else if (!phase) fl_release(&fl_st, t, FL_HELD_REC);
+    return 1;
 }
 
 /* An END toggle at a loop start, from the step handler (fl_gate_stub): the
@@ -390,9 +433,8 @@ void fl_pedal(unsigned channel, unsigned cc, unsigned value) {
     for (unsigned t = 0; t < FL_TRACKS; ++t) {
         if (!(tracks & (1u << t))) continue;
         if (cc == 90) {
-            if (value) fl_pop_last = (uint8_t)t;
             if (!value) fl_release(&fl_st, t, FL_HELD_REC);
-            else perform(fl_rec(&fl_st, &fl_cfg, t, playing(), U8(CLOCK_RX) & 1, U32(REC_POS + 4 * t), U32(TIMER)));
+            else rec_press(t, 0);
         } else if (cc == 92) {
             if (!value) continue;
             unsigned r = pass_recorder(t);
