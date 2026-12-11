@@ -578,8 +578,21 @@ def run_job(shard, remix, job, logdir, deps=None, owner=None):
     if rc:
         gate_ledger.record(f"job:{name}", remix, gate_ledger.first_fail(text), shard)
     if rc == 0 and k:
-        gate_cache.store(k, dict(remix=remix, job=name, seconds=res["seconds"], skips=skips))
+        gate_cache.store(k, dict(remix=remix, job=name, seconds=res["seconds"] + inner_cached_seconds(text),
+                                 skips=skips))
     return res
+
+
+# module_gates' line for a shared gate it did not run: its pass at another head, same inputs
+INNER_HIT = re.compile(r"^\s*gate_cache: a pass at .*?, (\d+(?:\.\d+)?) s\), same inputs: not run", re.M)
+
+
+def inner_cached_seconds(text):
+    """The seconds of the gates a job's log reports module_gates did not run because their own pass was recorded
+    (a shared gate, keyed on its modules, not the image). The job's record adds them: its time is what it takes when
+    those gates run, as they do whenever their modules change. Recorded without them, image:wavecf-ui (about 1,300 s
+    run) was kept as 150-250 s and packed with others into the run's longest unit."""
+    return sum(float(m.group(1)) for m in INNER_HIT.finditer(text))
 
 
 def times_path(root=ROOT):
