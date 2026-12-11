@@ -3,6 +3,7 @@
 
     python3 tools/hw/ot_card.py fingerprint
     python3 tools/hw/ot_card.py image                                # the running image's name, read from memory
+    python3 tools/hw/ot_card.py stage "<NAME>.RMX"                  # the staged image against its file: the bytes a HASH refusal found changed
     python3 tools/hw/ot_card.py mailbox                              # REMIX SWITCH's mailbox: why the last switch fell back or hung
     python3 tools/hw/ot_card.py load  <project-dir> [--name NAME]    # put a project on the card, leave DISK MODE
     python3 tools/hw/ot_card.py boot  "<NAME>.RMX"                   # switch image through REMIX SWITCH
@@ -415,6 +416,31 @@ def mailbox_text(u):
     return f"status={m['status']} reset={m['reset']} park={m['park']} name={m['name']} flash={m['flash']}"
 
 
+STAGE = 0x41201000         # REMIX SWITCH's staged image (OSW_IMG's cached alias)
+
+
+def cmd_stage(a):
+    """The staged image as the unit holds it against the .RMX it was read from. The gate's hash refuses a
+    stage that changed (HASH): this says which bytes and bits. The stage stays as it was until the next
+    switch reads a file into it."""
+    want = open(a.file, "rb").read()
+    u = Unit()
+    got, at = b"", 0
+    while at < len(want):
+        n = min(a.chunk, len(want) - at)
+        got += ev.peek(u.peek1, STAGE + at, n)
+        at += n
+    diffs = [(i, want[i], got[i]) for i in range(len(want)) if want[i] != got[i]]
+    print(f"{len(want):,} bytes compared at {STAGE:#x}: {len(diffs)} differ")
+    for i, w, g in diffs[:a.show]:
+        x = w ^ g
+        print(f"  {STAGE + i:#010x} (+{i:#x})  file {w:02x}  unit {g:02x}  xor {x:02x}"
+              f"  {'set' if g & x else 'cleared'} bit(s) {[b for b in range(8) if x >> b & 1]}")
+    if a.dump:
+        open(a.dump, "wb").write(got)
+    return 0 if not diffs else 1
+
+
 def cmd_mailbox(a):
     m = mailbox(Unit())
     for k in ("status", "reset", "park", "name", "flash", "magic", "len", "escape"):
@@ -481,6 +507,11 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("fingerprint")
     sub.add_parser("image")
+    p = sub.add_parser("stage", help="compare REMIX SWITCH's staged image with the .RMX it was read from (after a HASH refusal)")
+    p.add_argument("file")
+    p.add_argument("--chunk", type=int, default=248)
+    p.add_argument("--show", type=int, default=200)
+    p.add_argument("--dump", help="also write the unit's bytes here")
     sub.add_parser("mailbox", help="REMIX SWITCH's mailbox; after a power-cycle that followed a hang, read it before any switch")
     p = sub.add_parser("load")
     p.add_argument("project")
@@ -499,6 +530,8 @@ def main():
         return cmd_image(a)
     if a.cmd == "mailbox":
         return cmd_mailbox(a)
+    if a.cmd == "stage":
+        return cmd_stage(a)
     if a.cmd == "fingerprint":
         print(*Unit().fingerprint())
         return 0
