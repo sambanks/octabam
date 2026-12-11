@@ -78,7 +78,7 @@
         .set    PARK_HC,   0x008f       | HC | $0f: vector P:$1e, dsp_park.asm's osw_dsp
                                         | (was $12/P:$24 until the park moved
                                         | into the dead vector run, 29 Sep 2026)
-        .set    NMAX, 32                | .RMX files listed
+        .set    NMAX, 96                | .RMX files listed (brain_rmx_rows: NMAX + 4 rows, modules/brain/manifest.py)
         .set    NLEN, 24                | bytes kept of each name
 
         .text
@@ -225,7 +225,7 @@ osw_scan:
         lea     (12,%sp),%sp
         rts
 
-| sortnames: names[0..count) in ascending byte order (count <= 32: a
+| sortnames: names[0..count) in ascending byte order (count <= NMAX: a
 | bubble sort, NLEN-byte swaps through `tmp`)
 sortnames:
         lea     (-20,%sp),%sp

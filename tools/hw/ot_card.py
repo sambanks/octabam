@@ -293,12 +293,20 @@ def cmd_load(a):
     return 0
 
 
+LIST_CAPS = (32, 96)            # REMIX SWITCH's NMAX: 32 in images before the cap was raised, 96 since
+
+
+def list_full(names):
+    return len(names) in LIST_CAPS
+
+
 def wait_list(u, name=None, timeout=45):
-    """REMIX SWITCH's list once the scan has filled it (a few seconds after COMMAND 4, and after DISK MODE ends)."""
+    """REMIX SWITCH's list once the scan has filled it (a few seconds after COMMAND 4, and after DISK MODE ends).
+    A full list (NMAX names) returns at once: a name missing from it may be past the cap, not still coming."""
     t0 = time.monotonic()
     while True:
         names = ev.remixes(u.ctrl, u.peek1)
-        if names and (name is None or name.encode() in names):
+        if names and (name is None or name.encode() in names or list_full(names)):
             return names
         if time.monotonic() - t0 > timeout:
             return names
@@ -321,6 +329,10 @@ def cmd_copy(a):
         if not filecmp.cmp(f, d, shallow=False):
             sys.exit(f"{d} differs from {f}")
         print("card:", os.path.basename(f))
+    n_rmx = sum(1 for f in os.listdir(dst) if f.upper().endswith(".RMX") and not f.startswith("._"))
+    if n_rmx > min(LIST_CAPS):
+        print(f"WARNING: {n_rmx} .RMX files in /BRAIN/REMIXES; an image lists only the first {min(LIST_CAPS)} "
+              f"(older images) or {max(LIST_CAPS)} the card's directory gives it, so newer files may be missing from its list")
     subprocess.run(["sync"], check=True)
     leave_disk(u)
     if not u.wait_present(a.wait):
@@ -468,7 +480,12 @@ def cmd_boot(a):
     before = u.fingerprint()
     if a.name.encode() not in wait_list(u, a.name, timeout=5):
         u.command(ev.CMD_SCAN)      # a fresh image's list stays empty until a scan
-        wait_list(u, a.name)
+        time.sleep(2)               # let the scan replace the old list before a full one is believed
+        names = wait_list(u, a.name)
+        if a.name.encode() not in names and list_full(names):
+            ledger(a.name, prior, "not-listed-full", time.monotonic() - t_start)
+            sys.exit(f"{a.name}: not in the unit's list, which is full ({len(names)} names, the image's cap): "
+                     f"move older .RMX files out of /BRAIN/REMIXES (the last listed is {names[-1].decode()})")
     if not ev.boot(u.cmd1, u.ctrl, u.peek1, a.name):
         ledger(a.name, prior, "refused", time.monotonic() - t_start)
         sys.exit(f"{a.name}: refused or not in the unit's list (run `copy` or COMMAND 4 first)")

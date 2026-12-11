@@ -12385,7 +12385,7 @@ sc_build:
 	cmp.l 52(%sp),%d4
 	jeq .L2997
 	lea (24,%a2),%a2
-	moveq #36,%d1
+	moveq #100,%d1
 	cmp.l %d4,%d1
 	jne .L2516
 	move.w %a4,%d2

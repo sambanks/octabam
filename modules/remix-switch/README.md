@@ -36,6 +36,8 @@ of it, so two remixes that share their first 12 characters would write one
 file: such a remix sets `image_name=` (at most 12 characters) in its
 `remix.py`, and `selftest` refuses two remixes with the same final name.
 The file name is at most 19 characters (15 and `.RMX`); the list keeps 23.
+The list holds 96 files, the first 96 in the card's directory order, sorted after the cut; a
+file past them is not listed, so keep old images out of `/BRAIN/REMIXES/`.
 
 1. Copy the `.RMX` files to `/BRAIN/REMIXES/` on the card. A Mac writes a
    `._<name>` file beside each copy; delete those, or they are listed too.
@@ -278,6 +280,6 @@ address the `SYNCING PROJECT` stop or the boot-screen stop
 
 ## Exported labels
 
-`osw_names` (the list's 24-byte names, 32 of them), `osw_count` and `osw_idx` are global labels: REMOTE
+`osw_names` (the list's 24-byte names, up to 96 of them), `osw_count` and `osw_idx` are global labels: REMOTE
 reads the list and sets the index for its COMMAND 3 (boot a file) and calls `osw_scan` and `osw_answer(0)`
 for 4 and 3 (`modules/remote/README.md`).

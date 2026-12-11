@@ -3,7 +3,9 @@ flash memory. Each `.RMX` file in `/BRAIN/REMIXES/` is a raw OS image.
 
 ## Operation
 
-Open **BRAIN > REMIXES** to see the `.RMX` files listed in order. The entry
+Open **BRAIN > REMIXES** to see the `.RMX` files listed in order. The list
+holds up to 96 files; move images you no longer use out of `/BRAIN/REMIXES/`
+so that a new one is not left off. The entry
 whose name matches the currently running image (ignoring case and spaces) is
 marked `RUNNING` on the right. Press **[YES]** to bring up the `BOOT <NAME>?`
 prompt, then press **[YES]** again to boot it without writing to flash. After

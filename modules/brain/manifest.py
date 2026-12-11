@@ -222,10 +222,10 @@ def menu_inc():
             "        .long   brain_lbl_log, 0, brain_open_log, 0, 0, 0",
             "        .long   brain_lbl_about, 0, brain_open_about, 0, 0, 0",
             # REMIXES: REMIX SWITCH's rows (modules/remix-switch/switch.s):
-            # up to NMAX (32) images and four text rows
+            # up to NMAX (96) images and four text rows
             "        .globl  brain_rmx_rows, brain_rmx_n",
             "brain_rmx_rows:",
-            "        .space  36 * 0x18",
+            "        .space  100 * 0x18",
             "brain_rmx_n: .long 0",
             # the menu-state table (stock: 16 entries of {enter, exit, draw,
             # key, encoder}, 0x400cbdac) copied with BRAIN's screens appended
