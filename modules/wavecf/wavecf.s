@@ -228,6 +228,43 @@ wc_render:
         move.l  (%a0)+,(%a1)+
         moveq   #1,%d4
 .Lstock:
+        moveq   #NTRACKS-1,%d0          | one of OUR tracks (latched): no stock call, as OCTA303's v8.6.  The
+        cmp.l   %d0,%d2                 | stock renderer would play the slot's sample under the engine every
+        bhi     .Lstockcall             | frame (the carrier, its positions pinned: it never ends); its time is
+        tst.l   S_LATCHED(%a3)          | a FLEX voice's.  The LAST call of a frame with a START still runs it,
+        beq     .Lstockcall             | neutralised as before (OCTA303 v8.7: a track set back to FLEX must
+        moveq   #16,%d0                 | play).  A START is ~1 frame in 280: the skip keeps nearly all its saving.
+        cmp.l   64(%sp),%d0
+        bne     .Lnatskip
+        lea     NIBBLE,%a0
+        add.l   %d2,%a0
+        btst    #4,(%a0)
+        bne     .Lstockcall
+.Lnatskip:
+        move.l  64(%sp),%d0             | write what stock would -- the count, the start, rate 1.0, the ring
+        sub.l   60(%sp),%d0             | word -- and silent pairs; the engine overwrites the pairs below
+        move.l  %d0,(%a2)
+        move.l  60(%sp),4(%a2)
+        move.l  #0x04000000,%d1
+        move.l  %d1,8(%a2)
+        move.l  60(%sp),%d1
+        lsl.l   #8,%d1
+        lsl.l   #8,%d1
+        lsl.l   #8,%d1
+        lsl.l   #2,%d1
+        move.l  %d1,12(%a2)
+        lea     16(%a2),%a0
+        add.l   %d0,%d0
+        beq     .Lnatend
+.Lnatclr:
+        clr.l   (%a0)+
+        subq.l  #1,%d0
+        bne     .Lnatclr
+.Lnatend:
+        move.l  %a0,CURSOR
+        clr.l   44(%sp)                 | the return value: 0
+        bra     .Lcalled
+.Lstockcall:
         move.l  64(%sp),-(%sp)          | end
         move.l  64(%sp),-(%sp)          | start
         move.l  64(%sp),-(%sp)          | ping
@@ -235,6 +272,7 @@ wc_render:
         jsr     STOCK_RENDER
         move.l  %d0,60(%sp)             | the stock return value, handed back (44(%sp) after the pop);
         lea     16(%sp),%sp             | stored before the pop and the moveq between: no sp stall
+.Lcalled:
         moveq   #NTRACKS-1,%d0
         move.l  52(%sp),%d2
         cmp.l   %d0,%d2
