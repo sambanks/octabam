@@ -43,7 +43,8 @@ The file name is at most 19 characters (15 and `.RMX`); the list keeps 23.
    without the extension; a `FLASHED` separator and the
    name of the image in flash (carried in the mailbox
    across the switch), selectable to return to it and clear the saved choice;
-   a line if the last switch was refused. The list is read again each time MAIN
+   a line if the last switch failed (`LAST SWITCH: DSP STOP`, `CARD READ`
+   or `HUNG`, below, or the refusal the chainloader recorded). The list is read again each time MAIN
    MENU opens, without disturbing the stock browsers' listing (the scan's
    global name pool and cache are saved and restored around it,
    `docs/contributing/FAILURE_MODES.md`).
@@ -184,7 +185,8 @@ a block that never comes and may not take the park, and the next image's
 upload is then abandoned on the boot screen. So `osw_quiesce` first waits
 up to 20 ms for a frame (the ping word `0x800000e0` changes). With none,
 the DSP has stopped, the park cannot be taken, and the switch is refused
-with `DSP STOPPED: REBOOT`, the mailbox cleared and nothing reset.
+with `DSP STOPPED: REBOOT`, the mailbox cleared and nothing reset;
+BRAIN > REMIXES then shows `LAST SWITCH: DSP STOP` until the next switch.
 Otherwise it masks only while the chain's step word (`0x46104d3e`) reads 7,
 which the chain's last step leaves, for up to 400 µs, and then waits 40 µs
 for that step's transfer to land. The port's chain never reaches 7, so
@@ -194,7 +196,11 @@ under the port the 400 µs bound is the path taken.
 bytes it read, 0 past the file's end, a negative value on an error. The
 hash is taken over the stage after the reads, so it cannot see a short
 read; a short one is refused with `IO ERROR`. The card driver's own errors
-inside a read are not reported to it.
+inside a read are not reported to it, so after the hash the switcher reads
+the file a second time, two sectors at a time into a scratch buffer at
+`0x49200c00`, and compares it with the stage. A difference loads the file
+again, up to three times; a fourth difference refuses the switch with
+`LAST SWITCH: CARD READ` and resets nothing.
 
 **The reset.** Stock never resets the unit after OS UPGRADE: it shows
 `UPGRADE DONE` / `PLEASE REBOOT!` and waits for a power-cycle. So the
@@ -225,6 +231,28 @@ without this step 6 of 22 switches stopped; with it 3 of 170 did.
   on builds that add USB and OTG watches to REMOTE (a separate change). The
   3 stops: 2 with the new image running and no USB, 1 on the boot screen with
   no boot records from the new image.
+
+**The cleaner reset (a test build).** A soft reset drives the reset-out
+pin (RSTOUT) for only about 4 µs, which may be too short for the parts it
+resets. An image built with `OSW_RSTOUT=1` sets RCR FRCRSTOUT (bit 6) first,
+holds it for about 20 ms, then requests the soft reset with it still set, as
+u-boot's MCF5445x reset does. The mailbox's RESET word reads `RSTO` on that
+path. It is off by default.
+
+**The hang watchdog.** If the target image hangs during its boot, the
+ColdFire core watchdog resets the unit and the flashed image records it. An
+image whose gate carries the `OSWD` mark (the long before `osw_chain`) is
+one that disarms the watchdog: its boot post (`boot_try`) writes 0 to CWCR
+(`0xfc040016`) before the project loads. The chainloader's body looks for
+the mark through the entry's `jmp` to the gate, and only for such a target
+arms CWCR with `0x00df` (enabled, reset on time-out, 2^31 system clocks, 8
+to 16 s) just before it copies the stage. A target without the mark is
+booted as before, unwatched. Stock never uses the watchdog, and a reset
+disables it, so the flashed image boots unwatched. After a watchdog reset
+the reset controller's status (RSR, `0xfc0a0001`) has WDRCORE (bit 1) set,
+and the gate records the boot as `HUNG` instead of `NONE`: the saved choice
+is not switched to again on that boot, and BRAIN > REMIXES shows
+`LAST SWITCH: HUNG`.
 
 The cause of the no-USB kind is inferred. Attach is the stock handler for the
 OTG session-valid interrupt (`0x4001e91c` region: BSVIS with BSV set calls
