@@ -760,7 +760,9 @@ Entries from here to the end of the file were recorded in other documents first;
 - **Inferred:** at that lateness the transfer chain is still sending when the DSP starts its next frame (a core A log
   from a STALL PROBE build reported a 513th word in the 512-word block).
 - **Fix:** FRAME GUARD (`modules/frame-guard/README.md`), in `octabam`, `octabam-bus` and `octabam-verbs`: 32 first
-  STARTs and 192 program changes at 20 channels without a stall. **Gate:** `verify_frame_guard`.
+  STARTs and 192 program changes at 20 channels without a stall. Its second band (190 to 330 µs late) holds the
+  entry after an `octabam-verbs` START frame of 570 to 615 µs with OCTA-303 or CX OSC playing, which stalled 210 to
+  250 µs late. **Gate:** `verify_frame_guard`.
 - **Open:** on the test image with 60 µs added and 20 channels (frame interrupt 91 % of the ColdFire), 1 of 16 first
   STARTs stalled with the next entry 209 µs late, and 7 of 16 froze the whole unit 8.2 s after START at the pattern's
   wrap; not seen without the added delay. `octabam-bus` and `octabam-verbs` not run with the guard. The whole-unit
