@@ -3,6 +3,8 @@
 
     python3 tools/hw/ot_card.py fingerprint
     python3 tools/hw/ot_card.py image                                # the running image's name, read from memory
+    python3 tools/hw/ot_card.py stage "<NAME>.RMX"                  # the staged image against its file: the bytes a HASH refusal found changed
+    python3 tools/hw/ot_card.py mailbox                              # REMIX SWITCH's mailbox: why the last switch fell back or hung
     python3 tools/hw/ot_card.py load  <project-dir> [--name NAME]    # put a project on the card, leave DISK MODE
     python3 tools/hw/ot_card.py boot  "<NAME>.RMX"                   # switch image through REMIX SWITCH
     python3 tools/hw/ot_card.py copy  <file> [<file> ...]            # files into /BRAIN/REMIXES/, then rescan
@@ -288,12 +290,20 @@ def cmd_load(a):
     return 0
 
 
+LIST_CAPS = (32, 96)            # REMIX SWITCH's NMAX: 32 in images before the cap was raised, 96 since
+
+
+def list_full(names):
+    return len(names) in LIST_CAPS
+
+
 def wait_list(u, name=None, timeout=45):
-    """REMIX SWITCH's list once the scan has filled it (a few seconds after COMMAND 4, and after DISK MODE ends)."""
+    """REMIX SWITCH's list once the scan has filled it (a few seconds after COMMAND 4, and after DISK MODE ends).
+    A full list (NMAX names) returns at once: a name missing from it may be past the cap, not still coming."""
     t0 = time.monotonic()
     while True:
         names = ev.remixes(u.ctrl, u.peek1)
-        if names and (name is None or name.encode() in names):
+        if names and (name is None or name.encode() in names or list_full(names)):
             return names
         if time.monotonic() - t0 > timeout:
             return names
@@ -316,6 +326,10 @@ def cmd_copy(a):
         if not filecmp.cmp(f, d, shallow=False):
             sys.exit(f"{d} differs from {f}")
         print("card:", os.path.basename(f))
+    n_rmx = sum(1 for f in os.listdir(dst) if f.upper().endswith(".RMX") and not f.startswith("._"))
+    if n_rmx > min(LIST_CAPS):
+        print(f"WARNING: {n_rmx} .RMX files in /BRAIN/REMIXES; an image lists only the first {min(LIST_CAPS)} "
+              f"(older images) or {max(LIST_CAPS)} the card's directory gives it, so newer files may be missing from its list")
     subprocess.run(["sync"], check=True)
     leave_disk(u)
     if not u.wait_present(a.wait):
@@ -378,12 +392,71 @@ def cmd_image(a):
 LEDGER = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "out", "hw", "boot_ledger.tsv")
 
 
-def ledger(requested, prior, result, seconds):
-    """One line a COMMAND 3 boot: time, the image asked for, the unit's state before it, the outcome, seconds waited.
+def ledger(requested, prior, result, seconds, mbox="-"):
+    """One line a COMMAND 3 boot: time, the image asked for, the unit's state before it, the outcome, seconds waited,
+    and REMIX SWITCH's mailbox as read once the unit answered (`mailbox_text`; `-` when it was not read).
     The retries of a freeze and a fall-back skip the per-run logs, so this is the only complete count of them."""
     os.makedirs(os.path.dirname(LEDGER), exist_ok=True)
     with open(LEDGER, "a") as f:
-        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{requested}\t{prior}\t{result}\t{seconds:.0f}\n")
+        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{requested}\t{prior}\t{result}\t{seconds:.0f}\t{mbox}\n")
+
+
+MBOX = 0x41200000           # REMIX SWITCH's mailbox (modules/remix-switch/osw.inc, OSW_MBOX's cached alias), 88 bytes
+
+
+def mailbox(u):
+    """REMIX SWITCH's mailbox. It survives the soft reset. The gate rewrites STATUS at every boot: `RUN ` on the
+    boot a handover started, `NONE` on any other, or the reason the stage was refused (HASH, SIZE, BVER), which
+    is what a fall-back to the flashed image leaves; HUNG after a watchdog reset or a power-on that found BOOT. RSR is
+    the reset status at this boot (POR 0x08, SOFT 0x20, WDRCORE 0x02; 0 from an image older than the field). REREADS: how many times the last switch's read differed and was read again. RESET, NAME and PARK are written only by the switcher, so
+    after a power-cycle that followed a hang they still describe the switch that hung."""
+    import struct
+    raw = ev.peek(u.peek1, MBOX, 88)
+    word = lambda o: struct.unpack(">I", raw[o:o + 4])[0]
+    text = lambda o, n: raw[o:o + n].split(b"\0")[0].decode("ascii", "replace")
+    return dict(magic=word(0), len=word(4), status=text(16, 4), reset=text(20, 4), name=text(24, 32),
+                park=word(56), flash=text(68, 16), escape=raw[87], rsr=raw[86], rereads=raw[85], raw=raw.hex())
+
+
+def mailbox_text(u):
+    try:
+        m = mailbox(u)
+    except (SystemExit, Exception) as e:  # noqa: BLE001
+        return f"unread:{e}"
+    return f"status={m['status']} reset={m['reset']} park={m['park']} name={m['name']} flash={m['flash']}"
+
+
+STAGE = 0x41201000         # REMIX SWITCH's staged image (OSW_IMG's cached alias)
+
+
+def cmd_stage(a):
+    """The staged image as the unit holds it against the .RMX it was read from. The gate's hash refuses a
+    stage that changed (HASH): this says which bytes and bits. The stage stays as it was until the next
+    switch reads a file into it."""
+    want = open(a.file, "rb").read()
+    u = Unit()
+    got, at = b"", 0
+    while at < len(want):
+        n = min(a.chunk, len(want) - at)
+        got += ev.peek(u.peek1, STAGE + at, n)
+        at += n
+    diffs = [(i, want[i], got[i]) for i in range(len(want)) if want[i] != got[i]]
+    print(f"{len(want):,} bytes compared at {STAGE:#x}: {len(diffs)} differ")
+    for i, w, g in diffs[:a.show]:
+        x = w ^ g
+        print(f"  {STAGE + i:#010x} (+{i:#x})  file {w:02x}  unit {g:02x}  xor {x:02x}"
+              f"  {'set' if g & x else 'cleared'} bit(s) {[b for b in range(8) if x >> b & 1]}")
+    if a.dump:
+        open(a.dump, "wb").write(got)
+    return 0 if not diffs else 1
+
+
+def cmd_mailbox(a):
+    m = mailbox(Unit())
+    for k in ("status", "reset", "park", "name", "flash", "magic", "len", "escape", "rsr", "rereads"):
+        print(f"{k:7} {m[k]:#x}" if isinstance(m[k], int) else f"{k:7} {m[k]}")
+    print("raw    ", m["raw"])
+    return 0
 
 
 def prior_state(u):
@@ -404,17 +477,34 @@ def cmd_boot(a):
     before = u.fingerprint()
     if a.name.encode() not in wait_list(u, a.name, timeout=5):
         u.command(ev.CMD_SCAN)      # a fresh image's list stays empty until a scan
-        wait_list(u, a.name)
+        time.sleep(2)               # let the scan replace the old list before a full one is believed
+        names = wait_list(u, a.name)
+        if a.name.encode() not in names and list_full(names):
+            ledger(a.name, prior, "not-listed-full", time.monotonic() - t_start)
+            sys.exit(f"{a.name}: not in the unit's list, which is full ({len(names)} names, the image's cap): "
+                     f"move older .RMX files out of /BRAIN/REMIXES (the last listed is {names[-1].decode()})")
     if not ev.boot(u.cmd1, u.ctrl, u.peek1, a.name):
         ledger(a.name, prior, "refused", time.monotonic() - t_start)
         sys.exit(f"{a.name}: refused or not in the unit's list (run `copy` or COMMAND 4 first)")
     print(f"COMMAND 3 taken for {a.name}; waiting for the unit to leave and return (up to {a.wait} s)")
     if not u.wait_present(a.wait, gone_first=True):
-        print(f"STOPPED ON THE BOOT SCREEN? no answer in {a.wait} s: power-cycle the unit and record it in FAILURE_MODES.md")
+        if u.present():
+            # never left the bus: REMIX SWITCH refused before its reset. With the DSP stopped, osw_quiesce clears
+            # MAGIC and shows DSP STOPPED: REBOOT; RESET then still reads SPIN, the last path it reached.
+            mbox = mailbox_text(u)
+            print(f"the unit never left the bus: the switch was refused before the reset ({mbox}); "
+                  "a stopped DSP shows DSP STOPPED: REBOOT")
+            ledger(a.name, prior, "refused-no-reset", time.monotonic() - t_start, mbox)
+            return 1
+        print(f"STOPPED ON THE BOOT SCREEN? no answer in {a.wait} s: power-cycle the unit, then `ot_card.py mailbox` "
+              "before any switch, and record both in FAILURE_MODES.md")
         ledger(a.name, prior, "no-return", time.monotonic() - t_start)
         return 1
+    mbox = mailbox_text(u)
+    print("mailbox:", mbox)
     t = wait_running(u)
     if t is None:
+        ledger(a.name, prior, "returned-not-running", time.monotonic() - t_start, mbox)
         return 1
     after = u.fingerprint()
     print(f"the DSP's frame count advances {t:.1f} s after the unit returned")
@@ -424,10 +514,10 @@ def cmd_boot(a):
     if got is None and want in names:
         # several names in the range, the one asked for among them: not proof, not a failure
         print(f"running image: not confirmed ({len(names)} names found: {names}); the fingerprint below is the check")
-        ledger(a.name, prior, "returned-unconfirmed", time.monotonic() - t_start)
+        ledger(a.name, prior, "returned-unconfirmed", time.monotonic() - t_start, mbox)
     else:
         print(f"running image: {got}" + ("" if got == want else f"  (asked for {want}: the switch fell back or did not happen)"))
-        ledger(a.name, prior, "returned" if got == want else f"fell-back:{got}", time.monotonic() - t_start)
+        ledger(a.name, prior, "returned" if got == want else f"fell-back:{got}", time.monotonic() - t_start, mbox)
         if got != want:
             return 1
     print("fingerprint", before, "->", after, "(changed)" if after != before else "(same: the image did not change, or both share addresses)")
@@ -440,6 +530,12 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("fingerprint")
     sub.add_parser("image")
+    p = sub.add_parser("stage", help="compare REMIX SWITCH's staged image with the .RMX it was read from (after a HASH refusal)")
+    p.add_argument("file")
+    p.add_argument("--chunk", type=int, default=248)
+    p.add_argument("--show", type=int, default=200)
+    p.add_argument("--dump", help="also write the unit's bytes here")
+    sub.add_parser("mailbox", help="REMIX SWITCH's mailbox; after a power-cycle that followed a hang, read it before any switch")
     p = sub.add_parser("load")
     p.add_argument("project")
     p.add_argument("--name", default=DEFAULT_NAME)
@@ -455,6 +551,10 @@ def main():
     a = ap.parse_args()
     if a.cmd == "image":
         return cmd_image(a)
+    if a.cmd == "mailbox":
+        return cmd_mailbox(a)
+    if a.cmd == "stage":
+        return cmd_stage(a)
     if a.cmd == "fingerprint":
         print(*Unit().fingerprint())
         return 0

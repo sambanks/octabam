@@ -50,6 +50,8 @@ def _include(_modules, remix):
     name = brain.image_name()
     return ((HERE / "osw.inc").read_text()
             + f"        .set    TRACE, {1 if 'BOOT TRACE' in _modules or os.environ.get('OSW_TRACE') == '1' else 0}\n"
+            # OSW_RSTOUT=1: hold the RSTOUT pin for about 20 ms before the soft reset (switch.s osw_softreset)
+            + f"        .set    RSTOUT, {1 if os.environ.get('OSW_RSTOUT') == '1' else 0}\n"
             + "        .macro  OSW_SELF\n"
             + f"        .asciz  \"{name}\"\n"
             + "        .endm\n")

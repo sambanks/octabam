@@ -36,7 +36,7 @@
         .set    MB_BODYLEN,  60             | the body's length in longs
         .set    MB_BODYSUM,  64             | the sum of its longs: the gate runs it only whole
         .set    MB_FLASH,    68             | the FLASHED image's name, 16 bytes: written by a switch from it, carried by a switch from a switched image
-        .set    MB_ESCAPE,   84             | bootstrap STARTUP MENU > EXIT: skip the saved remix this boot
+        .set    MB_ESCAPE,   84             | bootstrap STARTUP MENU > EXIT: skip the saved remix this boot (byte 3); byte 2: RSR at this boot; byte 1: the last switch's re-reads
 
 | status words (MB_STATUS)
         .set    ST_BOOT,     0x424f4f54     | "BOOT" handed over to the staged image
@@ -45,10 +45,23 @@
         .set    ST_SIZE,     0x53495a45     | "SIZE" length 0 or past OSW_MAXLEN
         .set    ST_BVER,     0x42564552     | "BVER" its bootstrap version is not NOR's: it would reflash the bootstrap
         .set    ST_HASH,     0x48415348     | "HASH" the stage changed between the switch and the boot
+        .set    ST_HUNG,     0x48554e47     | "HUNG" the core watchdog reset the unit: the staged image did not reach its boot post
+
+| The hang watchdog (MCF54455 RM chapter 14, the core watchdog; stock never
+| uses it). The chainloader arms it as it hands over to a staged image that
+| carries OSW_WDMARK (the long before its own gate), and that image's first
+| boot post (switch.s boot_try) disarms it. A staged image that hangs before
+| it is reset by the watchdog: RSR[WDRCORE], and the gate then records HUNG
+| and the flashed image keeps running. A system reset disables the watchdog.
+        .set    CWCR,        0xfc040016     | 16 bits: RO 15, CWRWH 8, CWE 7, CWRI 6..5, CWT 4..0
+        .set    CWCR_ARM,    0x00df         | CWE, CWRI 10 (a time-out resets), CWT 31: 2^31 system clocks, 8 to 16 s
+        .set    RSR,         0xfc0a0001     | the reset controller's status: bit 1 WDRCORE, bit 5 SOFT, bit 3 POR
+        .set    OSW_WDMARK,  0x4f535744     | "OSWD": this image's boot post disarms the watchdog
 
 | reset paths (MB_RESET): which one the switcher reached before the unit reset
         .set    RS_SPIN,     0x5350494e     | "SPIN" armed: interrupts masked, the panel being reset (build 1: a stock spin)
         .set    RS_RCR,      0x52435220     | "RCR " the reset controller's soft reset requested
+        .set    RS_RSTO,     0x5253544f     | "RSTO" RSTOUT held (an OSW_RSTOUT=1 build), the soft reset next
 
 | the stock facts (docs/firmware/BOOT.md, read from the 1.40C image)
         .set    OS_ENTRY,    0x40000400     | where the bootstrap depacks the OS and what it calls
