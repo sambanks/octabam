@@ -81,7 +81,7 @@ passes `make check` when that release is built. Leave the files under
 
 ## Next steps
 
-- Ready-made remixes: [Octabam v0.6.3](remix-octabam.md),
+- Ready-made remixes: [Octabam v0.6.4](remix-octabam.md),
   [Octabam Verbs](remix-octabam-verbs.md), and
   [Octabam Bus](remix-octabam-bus.md).
 - Browse [Community Remixes](reference/community.md) shared by other users.
