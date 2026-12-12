@@ -283,11 +283,8 @@ def cmd_load(a):
         print(f"the unit did not reload the project ({e}); is {a.name} the project it has loaded?")
         return 1
     print("the unit reloaded the project:", rec["name"], rec["arg"])
-    mbox = mailbox_text(u)
-    print("mailbox:", mbox)
     t = wait_running(u)
     if t is None:
-        ledger(a.name, prior, "returned-not-running", time.monotonic() - t_start, mbox)
         return 1
     print(f"the DSP's frame count advances {t:.1f} s after the reload record")
     return 0
