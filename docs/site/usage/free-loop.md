@@ -11,7 +11,10 @@ own pedal commands on its MIDI channel:
   number of bars, sets the pattern length to match, and **starts the
   sequencer** with your loop playing from step 1. Once running, pressing REC
   **arms an overdub** starting at the next loop boundary, and pressing REC
-  again **stops** it.
+  again **stops** it. The panel's REC keys do the same: **TRACK + REC AB, CD
+  or SRC3** on a FREE or GRID track is that track's REC, and a free take
+  started from a key records that key's source. Like the pedal, a key held
+  1 s is the long press.
 - **PLAY/STOP** (CC 91): Starts playback when stopped, or mutes and unmutes the
   loop while running.
 - **UNDO** (CC 92): Reverts the last overdub, and pressing it again restores it
