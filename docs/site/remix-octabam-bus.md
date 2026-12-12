@@ -35,8 +35,8 @@ DELAY are removed. FX1 provides NONE,
 [SPECTRUM](reference/manual/effects/spectrum.md),
 [CHARACTER](reference/manual/effects/character.md), and
 [MODULATION](reference/manual/effects/modulation.md), and the stock reverbs are
-not available. SCOPE, the WAVE machine, SHATTER, and the sidechain compressor
-are also omitted. All other features listed under
+not available. SCOPE, the WAVE machine, SHATTER, the sidechain compressor and
+MIDI loopback are also omitted. All other features listed under
 [Octabam](remix-octabam.md#what-else-you-get) are included.
 
 ## Install

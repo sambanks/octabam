@@ -23,6 +23,8 @@ damage to your Octatrack.
 1. Choose a remix: [Octabam](remix-octabam.md) keeps all stock effects and adds
    new ones, [Octabam Verbs](remix-octabam-verbs.md) replaces the stock reverbs,
    and [Octabam Bus](remix-octabam-bus.md) adds a shared delay and reverb bus.
+   Contributors also share their own selections as
+   [Community Remixes](reference/community.md).
 2. [Build and install](web-builder.md) the image.
 3. Read the [Octabam Manual](reference/manual/index.md), which covers all three
    remixes and notes which remixes include each feature.
