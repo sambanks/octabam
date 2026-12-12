@@ -36,7 +36,7 @@ COLDFIRE = ("OCTA303", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY
             "CHORDS FACTORY", "PAGES", "SCREEN", "SLOW LFO", "BAR LED", "REC CS1 SKIP",
             "LAZY CHOP", "LAZY CHOP TEMPO", "LOCK EDIT", "SRC3 KEY",
             "TRACK TRIG MODE", "XF CURVE", "ZOOM KEEP",
-            "STEM REC")
+            "STEM REC", "APPLY SCENE")
 
 REMIX = Remix(
     name="octabam-bus",
