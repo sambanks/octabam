@@ -1,4 +1,4 @@
-# Octabam Bus v0.6.3
+# Octabam Bus v0.6.4
 
 Octabam Bus turns the eight FX2 slots into a shared delay and reverb send bus
 accessible from every track, while keeping Octabam's core workflow features.
@@ -35,8 +35,8 @@ DELAY are removed. FX1 provides NONE,
 [SPECTRUM](reference/manual/effects/spectrum.md),
 [CHARACTER](reference/manual/effects/character.md), and
 [MODULATION](reference/manual/effects/modulation.md), and the stock reverbs are
-not available. SCOPE, the WAVE machine, SHATTER, and the sidechain compressor
-are also omitted. All other features listed under
+not available. SCOPE, the WAVE machine, SHATTER, the sidechain compressor and
+MIDI loopback are also omitted. All other features listed under
 [Octabam](remix-octabam.md#what-else-you-get) are included.
 
 ## Install

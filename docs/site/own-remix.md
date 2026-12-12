@@ -35,8 +35,10 @@ to a fixed value in your remix with `Pin`.
 
 ## 3. Record and check the remix
 
-Add a `remixes/community/<name>/README.md` summarizing what the remix includes,
-update the remix index, and run the verification suite:
+Add a `remixes/community/<name>/README.md` summarizing what the remix includes.
+Give `remix.py` a `doc` line that says the same in one sentence: the manual's
+[Community Remixes](reference/community.md) page is made from it. Then render
+the remix index and run the verification suite:
 
 ```bash
 make docs
@@ -47,10 +49,14 @@ make check REMIX=<name>
 emulator. Treat it as the minimum bar before flashing; assembling cleanly does
 not guarantee that a remix behaves properly on hardware.
 
+On the unit the remix shows as its name in capitals with the build number,
+cut at 15 characters. Set `image_name` (at most 12 characters) when the name is
+longer.
+
 ## 4. Build the image and install it
 
-Because the web builder only builds published remixes, build custom remixes from
-source:
+The web builder only offers remixes that are in a release, so build your own
+from source:
 
 ```bash
 make image REMIX=<name> BUILD=1
@@ -62,14 +68,23 @@ This creates `out/OCTATRACK_OCTABAM1.bin` (CF card image),
 for details on the `BUILD` tag, and follow
 [Install the image](web-builder.md#install-the-image) to install.
 
+## 5. Share it
+
+Open a pull request on GitHub with your `remixes/community/<name>/` directory,
+and list the result of `make check REMIX=<name>` in its description. The
+project's automatic test runs leave community remixes out, so keeping yours
+working is up to you. Once it is merged, the
+[Community Remixes](reference/community.md) page lists it, and the
+[web builder](web-builder.md) offers it from the next release on, as long as it
+passes `make check` when that release is built. Leave the files under
+`docs/site/` alone: the page is generated.
+
 ## Next steps
 
-- Ready-made remixes: [Octabam v0.6.3](remix-octabam.md),
+- Ready-made remixes: [Octabam v0.6.4](remix-octabam.md),
   [Octabam Verbs](remix-octabam-verbs.md), and
   [Octabam Bus](remix-octabam-bus.md).
-- Browse [Community Remixes](reference/community.md) shared by other users, or
-  open a pull request with your `remixes/community/<name>/` directory to share
-  yours.
+- Browse [Community Remixes](reference/community.md) shared by other users.
 - Read the
   [developer documentation](https://github.com/sambanks/octabam/blob/main/CONTRIBUTING.md)
   and

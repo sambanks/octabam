@@ -281,8 +281,8 @@ def community_page(mods, book) -> str:
         feats, stock = [], []
         for k in r.modules:
             m = mods.get(k)
-            if m is None:
-                continue
+            if m is None or k in r.hidden:
+                continue                        # a hidden row is part of another feature
             if m.is_stock:
                 stock.append(k)
             elif manual_page.get(m.key, "").startswith("inside.md"):
@@ -301,8 +301,8 @@ def community_page(mods, book) -> str:
             lines += [f"**Build it:** in the [web builder](../web-builder.md), choose `{n}` under Community, "
                       "or from source:", ""]
         else:
-            lines += ["**Build it** from source, as in [Create a Remix](../own-remix.md) (the web builder "
-                      "does not have it yet):", ""]
+            lines += ["**Build it** from source, as in [Create a Remix](../own-remix.md). The web builder "
+                      "offers it from the next release on, if it passes the project's checks then:", ""]
         lines += ["```bash", f"make image REMIX={n} BUILD=1", "```", "",
                   f"Its selection and notes: [{n} on GitHub]({tree}/{n}).", ""]
     lines += ["## Share yours", "",
@@ -329,7 +329,13 @@ def module_page(m, mods, book) -> str:
         ins = ", ".join(gen_manual.title(n) for n, _ in book.official if n in book.has.get(m.key, []))
         lines += [f"This feature is in the {v} release ({ins}): see its [manual page](../manual/{target}).", ""]
     else:
-        lines += [f'!!! note "Not in {v}"', f"    This feature is not in any {v} remix.", ""]
+        lines += [f'!!! note "Not in {v}"', f"    This feature is not in any {v} remix."]
+        hosts = sorted(n for n in registry.remix_names()
+                       if registry.is_community(n) and m.key in registry.remix(n).modules)
+        if hosts:
+            links = ", ".join(f"[{n}](../community.md#{n})" for n in hosts)
+            lines += [f"    It is in the community remix{'es' if len(hosts) > 1 else ''} {links}."]
+        lines += [""]
     # Usage that leads with architecture diagrams: prose + path first, LCD
     # shots under ## Screens. Everyone else keeps a hero screen under the title.
     _DIAGRAM_FIRST = frozenset({"void", "resonator", "shatter", "stuttr"})
