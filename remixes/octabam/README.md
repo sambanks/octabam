@@ -28,9 +28,10 @@ effect dry, and says which at the next page key. The design:
 | SHATTER | | ✓ | 0x0a | fold, clip, bit and sample-rate crush, chaotic feedback | [`shatter`](../../modules/shatter/README.md) |
 
 COMPRESSOR is [SIDECHAIN_COMPRESSOR](../../modules/sidechain-compressor/README.md): stock COMPRESSOR with a
-side-chain KEY on page 2. Its DSP code (1,711 words) is loaded the same way, into the top of T4's FX2 block, while a
+side-chain KEY on page 2. Its DSP code (1,712 words) is loaded the same way, into the top of T4's FX2 block, while a
 track uses COMPRESSOR; until it is, or while DARK REV on T4's FX2 or another loaded effect holds that block,
 COMPRESSOR runs as stock, KEY reads `--` and a toast says `SC KEY OFF`.
+With its BRAIN setting `MUTE STOPS` on, a muted KEY track stops keying it.
 
 TRANSIENT and DISTORX are not in this remix. Their modules are in the repository.
 

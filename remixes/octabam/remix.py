@@ -82,7 +82,7 @@ REMIX = Remix(
     # fills the next gap. The three effects sit at offset 0x3820 of three of the four slots (core A tracks 7
     # and 8, core B tracks 3 and 4) and are not uploaded: PLATE REV writes up to offset 0x37ff and SPRING REV up to 0xfff,
     # so only DARK REV (0x3da2) reaches the code. SIDECHAIN_COMPRESSOR's one copy (the shared form: code, its two
-    # tables, then its key window and counters as zero words, 1,711 words) has one home, the fourth block's top,
+    # tables, then its key window and counters as zero words, 1,712 words) has one home, the fourth block's top,
     # which only DARK REV on T4's FX2 reaches; its four hooks go to resident stubs.
     # The choosers: stock's FX1 effects first, then the stations (they also run live on FX2: SLOTS pin below).
     # FX2 lists FX1's rows first, in FX1's order, so every effect has the same row on both; the FX2-only

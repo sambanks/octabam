@@ -20,6 +20,10 @@
    ],
    "name": "FORM",
    "type": "option"
+  },
+  "3": {
+   "name": "MUTE STOPS",
+   "type": "binary"
   }
  },
  "store": {
