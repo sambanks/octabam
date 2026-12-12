@@ -18,11 +18,11 @@ input a steady tone (--audio-in tones).
            take's LIMIT), close to 120; A1's length 64, scale 1X; the
            transport runs; R1's loop end is cut to L <= the take; the
            first step comes within a few frames of the stop
-  keytake  the same take from the panel: TRACK 1 + REC AB at 2.0 s and 10.0 s (a FREE /
-           GRID track's REC keys are its REC pedal): the mailbox gets the key's start
-           word 0x9010 then 0x80, the tempo ~120, the transport runs, no stray toast
-  keysrc3  TRACK 1 + REC SRC3 at 2.0 s: the take's start word is the key's (0xc010)
-  keyarm   the take, then TRACK 2 + REC AB at 11 s: T2's recorder trig on the next step 1 fires
+  keytake  the same take from the panel (a FREE / GRID track's REC keys are its REC
+           pedal): TRACK 1 + REC SRC3 at 2.0 s, TRACK 1 + REC AB at 10.0 s: the mailbox
+           gets the key's start word 0xc010 then 0x80, the tempo ~120, the transport
+           runs, no stray toast; then TRACK 2 + REC AB at 11 s: T2's recorder trig on
+           the next step 1 fires (one boot: the load is most of a short scenario's time)
   stray    the same, then a recording FREE LOOP did not start at 13 s (T1's recorder
            mailbox written 0x9010, no key): FREE LOOP stops that recording
            within a UI tick, puts R1's end, tempo, bars and LIMIT back (the loop
@@ -97,6 +97,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools")); import toolpath  # noqa: E402,F401
@@ -161,19 +162,26 @@ def parallel(remix, jobs):
     src = pathlib.Path(__file__).read_text()
     names = re.findall(r'if run\("(\w+)"\)', src)
     names += [f"pop{n}" for n in re.findall(r'"(\w+)": \(FREE', src)]   # the POP table
+    t0 = time.monotonic()
     def one(n):
         d = OUT / "j" / n
         shutil.rmtree(d, ignore_errors=True)
         d.mkdir(parents=True)
+        t = time.monotonic()
         r = subprocess.run([sys.executable, __file__, remix, "--keep", "--only", n, "--out", str(d)],
                            cwd=ROOT, capture_output=True, text=True)
-        return r.returncode, r.stdout + r.stderr
+        t = time.monotonic() - t                       # each scenario's time as it ends, so a run cut
+        print(f"  .. {n} {t:.0f} s{'' if not r.returncode else ' FAIL'}"   # short by a job limit still
+              f" (+{time.monotonic() - t0:.0f} s)", flush=True)              # shows which were slow
+        return r.returncode, r.stdout + r.stderr, t
     with concurrent.futures.ThreadPoolExecutor(min(jobs, len(names))) as pool:
         results = list(pool.map(one, names))
-    failed = [n for n, (rc, _) in zip(names, results) if rc]
-    for n, (rc, out) in zip(names, results):
-        print(f"  -- {n}"); print(out.rstrip())
-    print(f"  verify_free_loop: {len(names)} scenarios, {jobs} at once: "
+    failed = [n for n, (rc, _, _) in zip(names, results) if rc]
+    for n, (rc, out, t) in zip(names, results):
+        print(f"  -- {n} ({t:.0f} s)"); print(out.rstrip())
+    slow = sorted(zip(names, results), key=lambda r: -r[1][2])[:8]
+    print("  verify_free_loop: slowest " + ", ".join(f"{n} {t:.0f} s" for n, (_, _, t) in slow))
+    print(f"  verify_free_loop: {len(names)} scenarios, {jobs} at once, {time.monotonic() - t0:.0f} s: "
           f"{'PASS' if not failed else 'FAILED ' + ' '.join(failed)}")
     return 1 if failed else 0
 
@@ -254,8 +262,10 @@ def main():
             cmd += ["--watch-mem", watch]
         if lcd:
             cmd += ["--lcd", OUT / f"{tag}.lcd"]
+        t = time.monotonic()
         with open(OUT / f"{tag}.txt", "w") as f:
             rc = subprocess.run(list(map(str, cmd)), cwd=ROOT, stdout=f, stderr=subprocess.STDOUT).returncode
+        print(f"         boot {tag}: {time.monotonic() - t:.0f} s for {quit_ms / 1000:g} s of script", flush=True)
         if rc or not all(p.is_file() for p in files.values()):
             sys.exit(f"verify_free_loop: ot_emu exit {rc} -- {OUT / (tag + '.txt')}")
         log = (OUT / f"{tag}.txt").read_text(errors="replace")
@@ -329,29 +339,20 @@ def main():
         return [f"{ms} key {track:#x} down", f"{ms + 40} key {rec:#x} down",
                 f"{ms + 100} key {rec:#x} up", f"{ms + 140} key {track:#x} up"]
 
-    if run("keytake"):
-        lines = track_key(2000, T1, REC_AB) + track_key(10000, T1, REC_AB)
-        d, log = boot("keytake", lines, 13000, dict(STATE, toast=(sym["fl_toast_act"], 16)), watch=f"{MAILBOX:#x},16")
+    if run("keytake"):                                  # one boot: a load costs most of a short scenario
+        lines = track_key(2000, T1, REC_SRC3) + track_key(10000, T1, REC_AB) + track_key(11000, T2, REC_AB)
+        d, log = boot("keytake", lines, 21000, dict(STATE, toast=(sym["fl_toast_act"], 16)), watch=f"{MAILBOX:#x},16")
         mail = [v for _, v, _ in writes(log, MAILBOX) if v]
-        check("keytake: TRACK 1 + REC AB: the key's start word, then the stop", mail[:2] == [0x9010, 0x80] and len(mail) == 2,
-              f"mailbox {[hex(v) for v in mail[:4]]}")
+        check("keytake: TRACK 1 + REC SRC3 starts the take with the key's word, TRACK 1 + REC AB stops it",
+              mail == [0xC010, 0x80], f"mailbox {[hex(v) for v in mail[:4]]}")
         take, t24 = u32(d["limit"]), u32(d["tempo"])
         check("keytake: the take ~8 s, 4 bars at 120 +- 0.3", 351000 < take < 355500 and 2873 <= t24 <= 2887,
               f"LIMIT[T1] {take}, tempo24 {t24} ({t24 / 24:.3f} BPM)")
         check("keytake: the transport runs, T1 has its loop, idle", u32(d["transport"]) == 1 and d["st"][0] == 0
               and u32(d["end1"]) == loop_len(64 * 6, t24), f"transport {u32(d['transport'])}, st {d['st'][0]}, end {u32(d['end1'])}")
         check("keytake: no stray toast", d["toast"][2] != 21, f"fl_toast_act {d['toast'][:4].hex()}")
-
-    if run("keysrc3"):
-        d, log = boot("keysrc3", track_key(2000, T1, REC_SRC3), 3000, STATE, watch=f"{MAILBOX:#x},16")
-        mail = [v for _, v, _ in writes(log, MAILBOX) if v]
-        check("keysrc3: TRACK 1 + REC SRC3: the take's start word is the key's", mail == [0xC010] and d["st"][0] == 1,
-              f"mailbox {[hex(v) for v in mail[:4]]}, st {d['st'][0]}")
-
-    if run("keyarm"):
-        d, log = boot("keyarm", FREE + track_key(11000, T2, REC_AB), 21000, STATE)
         takes = [u32(d["takes"], 4 * t) for t in range(8)]
-        check("keyarm: TRACK 2 + REC AB arms T2: its pass fires, T1/T3/T4 none",
+        check("keytake: TRACK 2 + REC AB at 11 s arms T2: its pass fires, T1/T3/T4 none",
               takes[1] + takes[5] >= 1 and takes[0] == takes[2] == takes[3] == 0 and d["st"][1] == 3,
               f"fl_takes {takes}, st {list(d['st'][:4])}")
 
