@@ -113,8 +113,7 @@ transport reach AtoMizer, which the DSP cannot see by itself:
 
 - **STOP** (the transport word `0x800065b8` is not 1): FREZ reads 0 in the record. The ring takes the
   input again, which is silence once the tracks stop, so the grains die away like a delay's tail
-  (within the ring's 358 ms; longer with FDBK, as a delay's feedback rings). Before, a frozen ring (FREZ
-  127, or 1..126 with the input quiet) played on after STOP until FREZ or MIX was turned down.
+  (within the ring's 358 ms; longer with FDBK, as a delay's feedback rings).
 - **STOP, STOP** (the stop kill, as it silences the stock reverbs): MIX reads 0 too, and AtoMizer rests
   at once: dry, the ring recording silence.
 - **PLAY**: the record is rebuilt from the Part every frame (0x4000cb4a), so FREZ comes back at PLAY
@@ -124,6 +123,12 @@ transport reach AtoMizer, which the DSP cannot see by itself:
   so the tail dies away once that input is quiet.
 
 Live input through a stopped sequencer cannot be frozen: FREZ reads 0 while stopped.
+
+## MODULATION
+
+AtoMizer and MODULATION cannot be in one remix: both detour the stop kill's mask test at
+`0x40004d04`, and the build refuses the pair. AtoMizer needs that site on every path (STOP sets its
+FREZ to 0 on a track out of the mask too), where MODULATION's detour only marks tracks in the mask.
 
 ## Placement and id
 

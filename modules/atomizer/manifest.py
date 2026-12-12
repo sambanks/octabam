@@ -52,14 +52,16 @@ MODULE = Module(
     name="atomizer",
     key="ATOMIZER",
     kind=Kind.DSP_EFFECT,
-    category=Category.TRACK, author="Marko Brajković", author_url="https://github.com/braikomarko-hub",
+    category=Category.TRACK, author="MaMarko", author_url="https://github.com/braikomarko-hub",
     evidence=(Evidence(Level.EMULATOR, ref="verify_atomizer",
         note="bit-exact against its integer model (atomizer_ref.py) in dsp_host: every MODE and FBMD, RSPD's four "
              "speeds, FREZ, SYNC, automation of every knob, eight instances under the write guard; STOP's records "
              "under the port (verify_atomizer_stop)"),
               Evidence(Level.UNIT, unit="MKI", who="MaMarko", image="ACIDV90", date="2026-11-29",
-        note="played a lot in the owner's aCiDtRacK images up to ACIDV90, loaded on demand (the owner's report); "
-             "RSPD and the DSP_AUDIT savings came after those images"),),
+        note="played a lot in the owner's aCiDtRacK images up to ACIDV90, loaded on demand (the owner's report)"),
+              Evidence(Level.UNIT, unit="MKI", who="MaMarko", image="ACIDATM2", date="2026-12-12",
+        note="the owner's aCiDaToM image, resident in a harvested run, with RSPD and the DSP_AUDIT savings: "
+             "everything works, RSPD's four speeds included (the owner's report)"),),
     doc="Granular delay after the Red Panda Particle V1: 8 modes, freeze, recycle/post/ping/repeat feedback; FX2.",
     menu=MenuEntry(
         fx2_id=0x1e,                  # preferred; the remix assigns the id (registry.assign_ids)
@@ -110,6 +112,7 @@ MODULE = Module(
         max_per_core=1,
     ),
     claims=Claims(stock_instance_buffer=True, buffer_words=15779),
+    conflicts=(("MODULATION", "both detour the stop kill's mask test at 0x40004d04"),),
     # STOP reaches AtoMizer (stop.s): stopped, FREZ reads 0 (the tail dies away); STOP + STOP, MIX
     # reads 0 too (rest at once), as the stop kill silences the stock reverbs.
     linked=(Linked("atm_stop", "modules/atomizer/stop.s", include=id_inc),),

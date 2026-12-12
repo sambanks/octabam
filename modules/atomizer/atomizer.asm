@@ -11,7 +11,7 @@
 ;
 ; Y: the allocator's FX2 slot, up to +$3DA2 (15,779 words, DARK REV's extent: above it,
 ; in the T7 and T8 slots, are the demand loader's entries, DLCOPY and LOAD METER's DSP
-; half, docs/proposals/DEMAND_LOAD.md). Layout 0 (RCYC): a 15,779-word ring.
+; half, docs/contributing/DEMAND_LOADER.md). Layout 0 (RCYC): a 15,779-word ring.
 ; Layout 1 (the other FBMDs): an 8,192-word ring at +$0000, the aux at +$2000,
 ; 7,587 words (PING: two lines of 3,793). Every index wraps by compare, not mask.
 ; A layout change passes dry while the slot clears, 256 words a call.

@@ -22,11 +22,12 @@ pitched, scattered or stretched, with a freeze and four kinds of feedback.
 Changing MODE moves no knob. Moving FBMD between RCYC and the others clears
 the buffer, about 22 ms of dry.
 
-**STOP** lets a frozen sound die away like a delay's tail; **STOP STOP** sets
-it dry at once, as it silences the stock reverbs. Both come back at PLAY.
+**STOP** lets a frozen sound die away like a delay's tail; FREZ comes back at
+PLAY. **STOP STOP** sets it dry at once, as it silences the stock reverbs; MIX
+comes back at the track's next trig.
 
 Use one AtoMizer on tracks 1–4 and one on tracks 5–8 at most: each DSP core
-has room for one beside the other effects. AtoMizer is FX2 only.
+has room for one beside the other effects. AtoMizer is FX2 only, and a remix cannot carry both AtoMizer and MODULATION.
 
 ## A first patch: a stuttering half-time repeat
 
