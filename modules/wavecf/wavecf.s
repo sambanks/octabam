@@ -424,6 +424,10 @@ wc_render:
 
 | ---- wc_start: a START of a signed track.  d2 = track, a3 = state, a4 = the record.  The engine once, the
 |      knobs, then the note from TUNE, CHRD and VOIC.  Clobbers d0, d1, d3, d5, d6, a0, a1.
+        .if     HAVE_CHORDS             | CHORDS FACTORY: WAVE plays its chords (ch_wave_chord at wc_start, CHRD SL1..SL16);
+        .global wcf_chords_api          | CHORDS serves WAVE tracks only when this is defined (its ch_wave_ok)
+wcf_chords_api:
+        .endif
 wc_start:
         tst.l   S_INIT(%a3)
         bne     .Lst_have
@@ -450,14 +454,33 @@ wc_start:
         addq.l  #1,%d0
         move.l  %d0,%d5
         moveq   #0,%d0
-        move.w  4(%a4),%d0              | CHRD raw 0..31
+        move.w  4(%a4),%d0              | CHRD raw 0..31 (0..47 beside CHORDS FACTORY)
         lsr.l   #8,%d0
-        moveq   #31,%d1
+        moveq   #31 + 16 * HAVE_CHORDS,%d1
         cmp.l   %d1,%d0
         bls     .Lst_c
         move.l  %d1,%d0
 .Lst_c:
         move.l  %d0,%d6
+        .if     HAVE_CHORDS             | CHORDS FACTORY's chord: p and its intervals on the stack until the note
+        lea     -8(%sp),%sp
+        move.l  %d3,(%sp)               | p, which CHORDS may set (a chord key: its chord as built)
+        clr.l   4(%sp)                  | iv[4]
+        move.l  %sp,%d0
+        move.l  %d0,-(%sp)              | &p
+        addq.l  #4,%d0
+        move.l  %d0,-(%sp)              | iv
+        move.l  %d6,-(%sp)
+        move.l  %d2,-(%sp)
+        jsr     ch_wave_chord           | (track, chrd, iv, &p) -> n voices, 0 = WAVE's own chord
+        lea     16(%sp),%sp
+        move.l  (%sp),%d3
+        tst.l   %d0
+        beq     .Lst_own
+        move.l  %d0,%d5                 | n voices
+        moveq   #-1,%d6                 | the chord is iv's
+.Lst_own:
+        .endif
         moveq   #0,%d0                  | the quantizer's scale mask: bit k = pitch class k in the scale, 0 = OFF
         mvz.w   SCALE_AT,%d1            | its accessor is there (a `jmp`; a remix without the quantizer has zeros here)
         cmpi.l  #0x4ef9,%d1
@@ -469,13 +492,31 @@ wc_start:
         jsr     wcf_scale
         lea     8(%sp),%sp
         EMAC_ON
+        .if     HAVE_CHORDS
+        tst.l   %d6
+        bpl     .Lst_wn
+        moveq   #16,%d0                 | iv: past EMAC_ON's 12 bytes and p
+        add.l   %sp,%d0
+        move.l  %d5,-(%sp)              | wcf_note_iv(e, p, iv, n)
+        move.l  %d0,-(%sp)
+        move.l  %d3,-(%sp)
+        pea     S_ENG(%a3)
+        jsr     wcf_note_iv
+        lea     16(%sp),%sp
+        bra     .Lst_nd
+.Lst_wn:
+        .endif
         move.l  %d5,-(%sp)              | wcf_note(e, p, chrd, voic)
         move.l  %d6,-(%sp)
         move.l  %d3,-(%sp)
         pea     S_ENG(%a3)
         jsr     wcf_note
         lea     16(%sp),%sp
+.Lst_nd:
         EMAC_OFF
+        .if     HAVE_CHORDS
+        addq.l  #8,%sp                  | p, iv
+        .endif
         moveq   #1,%d0
         move.l  %d0,S_STARTF(%a3)       | wcf_amp starts the track's envelope this frame
         rts
@@ -1762,7 +1803,7 @@ wc_lmode:
 wc_mins:
         .long   64 + TUNE_LO, 0, 0, 0, 0, 0
 wc_cnts:
-        .long   TUNE_HI - TUNE_LO + 1, 128, 32, 4, 128, 128
+        .long   TUNE_HI - TUNE_LO + 1, 128, 32 + 16 * HAVE_CHORDS, 4, 128, 128
 wc_zero6:
         .long   0, 0, 0, 0, 0, 0
 wc_fmts:
@@ -1793,6 +1834,37 @@ wc_mdefs:                               | a new WAVE track: PLAYBACK (TUNE 0 = C
 | ---- wc_fmt_chrd / wc_fmt_voic: fmt(buf, value) -> length, C convention (octa303.s wc_fmt_tune)
 wc_fmt_chrd:
         move.l  8(%sp),%d0
+        .if     HAVE_CHORDS             | 32..47: CHORDS FACTORY's slot, "SL1".."SL16"
+        moveq   #32,%d1
+        cmp.l   %d1,%d0
+        bcs     .Lfc_w
+        sub.l   %d1,%d0
+        addq.l  #1,%d0                  | 1..16
+        move.l  %d2,-(%sp)              | d2 kept (C convention)
+        move.l  8(%sp),%a0
+        moveq   #0x53,%d1               | 'S'
+        move.b  %d1,(%a0)+
+        moveq   #0x4c,%d1               | 'L'
+        move.b  %d1,(%a0)+
+        moveq   #3,%d1                  | the length
+        moveq   #10,%d2
+        cmp.l   %d2,%d0
+        bcs     .Lfc_1
+        moveq   #0x31,%d2               | '1'
+        move.b  %d2,(%a0)+
+        moveq   #10,%d2
+        sub.l   %d2,%d0
+        addq.l  #1,%d1
+.Lfc_1:
+        moveq   #0x30,%d2
+        add.l   %d2,%d0
+        move.b  %d0,(%a0)+
+        clr.b   (%a0)
+        move.l  %d1,%d0
+        move.l  (%sp)+,%d2
+        rts
+.Lfc_w:
+        .endif
         moveq   #31,%d1
         cmp.l   %d1,%d0
         bls     .Lfc_o
@@ -5422,4 +5494,99 @@ wcf_table:
         .word   65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060
         .word   65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060
         .word   65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060,65060
+        .if     HAVE_CHORDS
+#NO_APP
+	.file	"<stdin>"
+	.text
+	.align	2
+	.globl	wcf_note_iv
+	.type	wcf_note_iv, @function
+wcf_note_iv:
+	lea (-40,%sp),%sp
+	moveq #4,%d0
+	movem.l #31868,(%sp)
+	move.l 56(%sp),%d5
+	move.l 44(%sp),%a2
+	cmp.l %d5,%d0
+	jge .Liv2
+	moveq #4,%d5
+.Liv3:
+	moveq #1,%d4
+	clr.l %d2
+	sub.l %d5,%d4
+	lea eng_off,%a6
+	lea iv_gain,%a5
+	lea wcf_inc,%a4
+	lea eng_on,%a3
+.Liv6:
+	cmp.l %d5,%d2
+	jge .Liv4
+	move.l 52(%sp),%a1
+	move.l 208(%a2),%d0
+	move.l (%a5,%d5.l*4),%d3
+	mvs.b (%a1,%d2.l),%d1
+	muls.l %d4,%d0
+	addq.l #2,%d4
+	move.l %d1,%d6
+	lsl.l #8,%d6
+	move.l 48(%sp),%d1
+	add.l 204(%a2),%d1
+	add.l %d6,%d1
+	moveq #11,%d6
+	muls.l %d6,%d0
+	move.l %d1,%a0
+	asr.l #6,%d0
+	pea (%a0,%d0.l)
+	jsr (%a4)
+	move.l %d3,-(%sp)
+	move.l %d0,-(%sp)
+	move.l %d2,-(%sp)
+	move.l %a2,-(%sp)
+	jsr (%a3)
+	lea (20,%sp),%sp
+	addq.l #1,%d2
+	moveq #4,%d0
+	cmp.l %d2,%d0
+	jne .Liv6
+.Liv10:
+	clr.l 200(%a2)
+	movem.l (%sp),#31868
+	lea (40,%sp),%sp
+	rts
+.Liv4:
+	move.l %d2,-(%sp)
+	move.l %a2,-(%sp)
+	jsr (%a6)
+	addq.l #8,%sp
+	addq.l #1,%d2
+	addq.l #2,%d4
+	moveq #4,%d0
+	cmp.l %d2,%d0
+	jne .Liv6
+	jra .Liv10
+.Liv2:
+	tst.l %d5
+	jgt .Liv3
+	moveq #1,%d5
+	moveq #1,%d4
+	sub.l %d5,%d4
+	clr.l %d2
+	lea eng_off,%a6
+	lea iv_gain,%a5
+	lea wcf_inc,%a4
+	lea eng_on,%a3
+	jra .Liv6
+	.size	wcf_note_iv, .-wcf_note_iv
+	.section	.rodata
+	.align	2
+	.type	iv_gain, @object
+	.size	iv_gain, 20
+iv_gain:
+	.long	0
+	.long	1717986918
+	.long	858993459
+	.long	572662306
+	.long	429496730
+        .text
+        .endif
 | <<< GENERATED ENGINE
