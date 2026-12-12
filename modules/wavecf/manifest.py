@@ -32,13 +32,29 @@ RETRIG_STOCK = H("226f0072" "10309800")
 
 def remix_inc(modules, remix=None):
     from remix import hooks_flags
-    return hooks_flags.inc("WAVE CF", modules)
+    # beside CHORDS FACTORY, CHRD 32..47 play its bank's slots 1..16 (wc_start asks its ch_wave_chord)
+    # beside SCALE QUANTIZER, the CHROMATIC keys follow its octave on a track it takes for a synth (wc_chrom)
+    return (hooks_flags.inc("WAVE CF", modules) + f".set HAVE_CHORDS, {int('CHORDS FACTORY' in modules)}\n"
+            f".set HAVE_MACHINES, {int('MACHINES' in modules)}\n"
+            f".set HAVE_SCALE_QUANTIZER, {int('SCALE QUANTIZER' in modules)}\n")
 
 
 def _render_ref():
     return SymbolRef(KIND_TABLE_FLEX, STOCK_RENDERER, "wavecf", "wc_render",
                      "kind table FLEX renderer -> WAVE's wc_render (a WAVE track plays the engine; every other "
                      "track the stock renderer)")
+
+
+# Beside MACHINES, WAVE is its client (modules/machines CLIENTS: wc_mc_page, wc_mc_sign, wc_mc_defaults, a
+# limit of 2): MACHINES holds the machine list, SRC SETUP, the Part validator and the page; WAVE keeps its
+# engine's sites.
+_ENGINE_SITES = (RETRIG_HOOK, CHROM_HOOK)
+
+
+def _select(modules):
+    if "MACHINES" not in modules:
+        return {}
+    return {"detours": tuple(d for d in MODULE.detours if d.site in _ENGINE_SITES), "pokes": ()}
 
 
 MODULE = Module(
@@ -64,8 +80,8 @@ MODULE = Module(
                "the frame builder's DSP command-byte copy: a START on a sounding WAVE track is posted as the "
                "clean 0x30 (no DSP crossfade of the one continuous stream)", kind="jmp", pad_to=8),
         Detour(CHROM_HOOK, CHROM_STOCK, "wavecf", "wc_chrom",
-               "CHROMATIC key -> pitch: on a WAVE track TUNE is semitones (raw = 52 + key index), every other "
-               "track the stock 5 * index + 4", kind="jsr", pad_to=10),
+               "CHROMATIC key -> pitch: on a WAVE track TUNE is semitones from the track's TUNE (raw = TUNE + key "
+               "index - 12), every other track the stock 5 * index + 4", kind="jsr", pad_to=10),
         Detour(0x400334D8, H("2f02222f0008"), "wavecf", "wc_machine_name", "format the WAVE row's name"),
         Detour(0x4003C928, H("4bf9400a78c8"), "wavecf", "wc_src_names",
                "point SRC SETUP at the machine names", kind="lea"),
@@ -101,6 +117,7 @@ MODULE = Module(
         Poke(0x400786CE, H("7004"), H("7005"), "machine chooser highlights WAVE"),
         Poke(0x40079904, H("7604"), H("7605"), "machine chooser persists WAVE"),
     ),
+    select=_select,
     conflicts=(
         ("SYNTH MACHINE", "both own the FLEX renderer entry 0x400d6438, the PLAYBACK resolver load "
                           "0x40031ece and the command-byte copy 0x4000c634"),
@@ -112,5 +129,6 @@ MODULE = Module(
         Gate("tools/verify/verify_wavecf_ui.py", remix_arg=False, stage="image", venv=True, project=True),
         Gate("tools/verify/verify_paste_guard.py", remix_arg=False, stage="image", venv=True, project=True),  # HOOKS paste_guard
         Gate("tools/verify/verify_wavecf_port.py", remix_arg=False, stage="image", venv=True),
+        Gate("tools/verify/verify_chords_wave.py", remix_arg=False, stage="image", venv=True, project=True),  # with CHORDS
     ),
 )

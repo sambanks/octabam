@@ -47,6 +47,7 @@ it.
 | base | the stock machine the track stays underneath: `FLEX` |
 | slot | the client plays its base's sample slot: RIGHT on its row in SRC SETUP opens the base's slot list |
 | hooks | the hooks the client implements (below) |
+| limit | the client's tracks a Part may hold, 0 for no limit |
 
 A client exports:
 
@@ -62,7 +63,8 @@ With no client present, MACHINES pokes nothing and stock's five rows stand.
 `manifest.py` refuses an entry the tables cannot serve: a signature or a
 prefix another client has, a signature of any other shape (HOOKS refuses one
 in `MACHINE_SIGS` too; `schema.machine_signature_error`), a name over nine characters or holding a quote or a
-backslash, a base other than FLEX, or hooks without `page`.
+backslash, a base other than FLEX, hooks without `page`, or a limit outside
+0 to 8.
 
 ## What MACHINES does
 
@@ -79,6 +81,12 @@ backslash, a base other than FLEX, or hooks without `page`.
   PB_TABLE. A client calls `mc_publish()` when its page changes between ticks.
 - **The validator.** Stock's Part validator sees the base's defaults on a
   signed track's 12 knob bytes, then the client's values are put back.
+- **A client's limit.** Choosing a client's row on a track when the Part's
+  other tracks already hold its limit shows `MACHINE LIMIT`: the track stores
+  the base machine, unsigned. A Part loaded with more keeps the client's
+  first tracks, in track order, and the validator unsigns the rest, which play
+  as the base. Copy and paste is not guarded by MACHINES: a client with a
+  limit guards it itself (WAVE CF through HOOKS' paste guard).
 
 ## Hooks
 
@@ -90,6 +98,7 @@ and `a0`-`a1` free.
 | `page` (required) | the page resolver, LFO SETUP's names, each UI tick | the track's machine byte in the Part (0 when no bank is loaded) | the PLAYBACK descriptor |
 | `tick` | each UI tick, after the pages | none | none |
 | `keep` | the Part validator, before stock's (restore 0) and after (restore 1), per signed track | the Part, the track, restore | none |
+| `sign` | a first signing, after the defaults, on the working Part then its battery copy | the Part, the track | none |
 
 A client that needs another stock site claims it itself, as any module does.
 
@@ -111,12 +120,13 @@ A client that needs another stock site claims it itself, as any module does.
 - **Three clients in one remix.** PB_TABLE (`0x400d5f38`) has room for rows
   5 to 7. Six stock instructions read the table, two of them at MACHINES's
   own sites, so a `TableGrow` can move it and lift the limit.
-- **Five machines are not clients:** OCTA303, CX OSC and WAVE CF are still
-  on HOOKS's `machine_rows` chain, and BLACKPYRAMIDS_303 and SYNTH MACHINE
-  are ports. MACHINES conflicts with each until it is a client
+- **Four machines are not clients:** OCTA303 and CX OSC are still on
+  HOOKS's `machine_rows` chain, and BLACKPYRAMIDS_303 and SYNTH MACHINE are
+  ports. MACHINES conflicts with each until it is a client
   (`modules/machines/manifest.py`).
 - **The base is FLEX.** The validator masks a client's knobs with FLEX's
   defaults, so `CLIENTS` refuses another base until it looks them up per
   base.
-- **A machine's CPU cost** is the client's to bound: OCTA303's limit of two
-  signed tracks a Part is its own, not MACHINES's.
+- **A machine's CPU cost** is the client's to bound, with its `limit`:
+  WAVE CF's is two tracks a Part; DRUMMER and ANALOG BD have none. OCTA303's
+  limit is its own, on HOOKS's chain.
