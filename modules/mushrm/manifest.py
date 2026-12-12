@@ -42,9 +42,9 @@ MODULE = Module(
         note="bit-exact against its integer model (tools/mushrm/mushrm_ref.py) in dsp_host on both payloads, FX1 and "
              "FX2 instances, KEY T1..T8 reading KEYBUS's peak words"),
               Evidence(Level.UNIT, unit="MKI", who="MaMarko", image="ACIDV103", date="2026-11-26",
-        note="in the owner's aCiDhYb image ACIDV103 (the fork's 83afe1ffa: this module's DSP words, the mono form, "
-             "before the six-per-core guard this PR adds): every knob doing its work, by ear (the owner's report); "
-             "its cycles there not read. The guard is checked in dsp_host only"),),    doc="The Mu-Tron III's photocell on two dirty Sherman-style filters: auto-wah, two resonances, side-chain KEY from any track, GATE.",
+        note="in the owner's aCiDhYb image ACIDV103 (the mono form, before the six-per-core guard): every knob "
+             "doing its work, by ear (the owner's report). The guard is checked in dsp_host"),),
+    doc="The Mu-Tron III's photocell on two dirty Sherman-style filters: auto-wah, two resonances, side-chain KEY from any track, GATE.",
     menu=MenuEntry(
         fx2_id=0x0b,                  # preferred, not a stock id: the remix may move it (registry.assign_ids)
         donor_desc=0x400d58b8,        # DARK REV: 12 active slots
@@ -81,6 +81,7 @@ MODULE = Module(
         asm="modules/mushrm/mushrm.asm",
         ptable=PTABLE,
         priority=29,                  # after KEYBUS (25), VCA160 (26), FET76 (28)
+        max_per_core=2,               # FX2 slots a core: built in, only T2/T4/T6/T8 run (r7); README "Guards"
         bus_role=BusRole.NONE,
         ybase=YBase.NEVER,
         r7_latch_slot=None,

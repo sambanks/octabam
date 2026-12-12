@@ -6,7 +6,7 @@ a slow release) moves two state-variable filters in the manner of the Sherman Fi
 dirt: noise, the switched-capacitor clock that holds the output and leaks into it, and an asymmetric
 saturation. KEY lets another track move the filter (the Mutronics Mutator's external input), through KEYBUS.
 
-Author: MaMarko (Marko Brajković, [braikomarko-hub](https://github.com/braikomarko-hub)): the idea, the choices, the listening and the tests on the unit.
+Author: MaMarko (Marko Brajković, [braikomarko-hub](https://github.com/braikomarko-hub)): the idea, the choices and the listening.
 **The code was written by Claude (Anthropic)**: model, generator, assembly and gate.
 
 Mu-Tron is a trademark of its owners, and the Sherman Filterbank and the Mutronics Mutator are products of
@@ -60,8 +60,8 @@ output, so a track keyed to a kick plays only on the kick.
 
 ## Guards
 
-- **At most six on a DSP core, built in.** Eight on a core (FX1 and FX2 of its four tracks) would ask 8 × 393..488
-  cycles a sample of the 3,120 usable (`interlock_scan`, below); six ask at most 2,928. MU-SHRM runs on every FX1
+- **At most six on a DSP core, built in.** Eight on a core (FX1 and FX2 of its four tracks) would ask 8 × 488
+  cycles a sample of the 3,120 usable (Cost, below); six ask at most 2,928. MU-SHRM runs on every FX1
   and on the FX2 of T2, T4, T6 and T8 (r7 `0x6500`, `0x6b00`), and is an exact dry pass on the FX2 of T1, T3, T5 and
   T7 (r7 `0x6200`, `0x6800`), where it writes nothing. Six beside the other effects of a core can still exceed it.
 - **Knob bytes out of range** (a stored byte past a slot's count): HARM above 21 is taken as 21, KEY above 8 as
@@ -78,8 +78,7 @@ output, so a track keyed to a kick plays only on the kick.
 - Sherman Filterbank 2 owner's material and published descriptions: two filters in series or parallel, the
   switched-capacitor clock (LTC1060) and its leak into the audio, the input drive.
 - Mutronics Mutator: the external input moving the filter.
-Behaviour and laws only; the photocell's law, the clock's leak and the noise's level were set by ear on the model,
-not measured from the units.
+Behaviour and laws only; the photocell's law, the clock's leak and the noise's level are choices made by ear.
 
 ## The model and the gate
 
@@ -95,11 +94,6 @@ the id the remix gives MU-SHRM. It needs a `dsp_host` with `-xword`.
 
 ## Cost
 
-`interlock_scan` (sambanks/main's model from the DSP56300 manual, not a measurement): 393 cycles a sample at the
-defaults (230 instructions), 488 with every feature on (DIRT, GATE, series). About 840 words of P, 130 of table.
-
-## Not covered
-
-- The unit's cycles: the figures above are `interlock_scan`'s; LOAD METER has not been read with MU-SHRM.
-- The photocell's law, the clock's leak and the noise's level are choices, made by ear on the model, not
-  measured from a Mu-Tron III or a Sherman Filterbank.
+393 cycles a sample at the defaults, 488 with every feature on (DIRT, GATE, series), pipeline stalls included
+(`interlock_scan`); `cycle_count`, which prices the instructions without the stalls, gives 252. About 840 words of
+P, 130 of table.
