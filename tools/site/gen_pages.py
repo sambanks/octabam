@@ -107,6 +107,7 @@ def _label(m) -> str:
         "stems": "Stem recording",
         "tempo-bus": "TEMPO window",
         "vca160": "VCA160",
+        "atomizer": "AtoMizer",
     }
     if m.name in names:
         return title_case(names[m.name])
