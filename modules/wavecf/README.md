@@ -102,7 +102,11 @@ BAL), the delay / reverb macro (DELAY and the reverbs), table select (one genera
 - Not flashed. The load with two machines playing, and with a stream open, is not measured.
 - CHROMATIC keys on a WAVE track follow OCTA303's law (`raw = 52 + key index`); not exercised under the port.
 - No LFO-destination names and no UP / DOWN octave. A note's own hold is the AMP page's: the engine's voices are not gated
-  by it; a WAVE track whose voices have all released costs little.
+  by it.
+- **A silent track costs almost nothing.** Once the track's AMP level has closed and nothing will open it before a
+  START (`wcf_silent`), the track goes silent (`S_DORM`): its calls write the header, silent pairs and the DSP's held
+  AMP before the register frame, and a live stock voice under it is stopped. The next START wakes it, and the step
+  clock that times HOLD takes its first step change as a first (`wcf_wake`).
 - Clicks on key presses and on SRC, reported on the unit with the first build (W1): not explained. With W1 the SETUP
   page was FLEX's (TSTR AUTO) and AMP held forever.
 

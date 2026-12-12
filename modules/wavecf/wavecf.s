@@ -82,6 +82,8 @@
         .set    TRANSPORT,0x800065b8            | 1 = the sequencer is running
         .set    KILLMASK,0x8000184b             | stock's kill mask: stop-and-rewind (0x400a10fc) sets all eight, a trig clears its own
         .set    S_ENG,48
+        .set    S_DORM,508                      | 1 = silent until the next START (wc_render's fast exit)
+        .set    VOICE_STOP,0x40006820           | stock's voice stop (track): the frame routine's own (0x4000d45a)
         .set    ST_SHIFT,9
         .set    ST_SIZE,512
 
@@ -136,7 +138,7 @@
 
 
         .global wc_pgdesc, wc_page, wc_retrig, wc_chrom, wc_render
-        .global eng_init, eng_adsr, eng_pos, eng_on, eng_off, eng_setup, eng_render, wcf_note, wcf_init, wcf_knobs, wcf_scale, wcf_setup, wcf_amp, wcf_clock, wcf_kill
+        .global eng_init, eng_adsr, eng_pos, eng_on, eng_off, eng_setup, eng_render, wcf_note, wcf_init, wcf_knobs, wcf_scale, wcf_setup, wcf_amp, wcf_clock, wcf_kill, wcf_silent, wcf_wake
         .global wcf_table
 
         .align  4
@@ -163,7 +165,7 @@ wc_render:
         add.l   %d1,%a0
         moveq   #16,%d1                 | here, between the add and the load: no address-use stall
         tst.l   S_LATCHED(%a0)
-        bne     .Lfull                  | latched: the full path
+        bne     .Llat                   | latched: the full path (or the silent one)
         cmp.l   16(%sp),%d1             | the frame's last call?
         bne     .Lfast
         lea     NIBBLE,%a0
@@ -172,6 +174,52 @@ wc_render:
         bne     .Lfull
 .Lfast:
         jmp     STOCK_RENDER
+.Llat:
+        tst.l   S_DORM(%a0)             | silent until the next START (as OCTA303's): no register frame, no knobs,
+        beq     .Lfull                  | no engine; the header stock would write, silent pairs, and the DSP's AMP
+        cmp.l   16(%sp),%d1             | held as wc_amp holds it.  The last call of a frame with a START takes the
+        bne     .Ldm1                   | full path (the note wakes the track there)
+        lea     NIBBLE,%a1
+        add.l   %d0,%a1
+        btst    #4,(%a1)
+        bne     .Lfull
+.Ldm1:
+        move.l  PINGW,%d1               | the DSP: ATK 0, HOLD INF, REL INF (VREC + ping * 0x200 + 64 * track)
+        lsl.l   #8,%d1
+        add.l   %d1,%d1
+        lsl.l   #6,%d0
+        add.l   %d0,%d1
+        lea     VREC,%a1
+        add.l   %d1,%a1
+        clr.w   (%a1)
+        move.w  #0x7f00,2(%a1)
+        move.w  #0x7f00,4(%a1)
+        move.l  CURSOR,%a1
+        move.l  16(%sp),%d0
+        sub.l   12(%sp),%d0             | the count
+        move.l  %d0,(%a1)+
+        move.l  12(%sp),%d0
+        move.l  %d0,(%a1)+              | the start
+        move.l  #0x04000000,%d0
+        move.l  %d0,(%a1)+              | rate 1.0
+        move.l  12(%sp),%d0
+        lsl.l   #8,%d0
+        lsl.l   #8,%d0
+        lsl.l   #8,%d0
+        lsl.l   #2,%d0
+        move.l  %d0,(%a1)+              | the ring word
+        move.l  16(%sp),%d0
+        sub.l   12(%sp),%d0
+        add.l   %d0,%d0
+        beq     .Ldm3
+.Ldm2:
+        clr.l   (%a1)+
+        subq.l  #1,%d0
+        bne     .Ldm2
+.Ldm3:
+        move.l  %a1,CURSOR
+        moveq   #0,%d0
+        rts
 .Lfull:
         lea     -48(%sp),%sp
         movem.l %d2-%d7/%a2-%a6,(%sp)
@@ -198,6 +246,13 @@ wc_render:
         bsr     wc_sigcur_lim
         move.l  %d0,S_MACH(%a3)
         beq     .Lnot
+        tst.l   S_DORM(%a3)             | a START after silence: the step clock slept with the track
+        beq     .Lwk
+        clr.l   S_DORM(%a3)
+        pea     S_ENG(%a3)
+        jsr     wcf_wake
+        addq.l  #4,%sp
+.Lwk:
         bsr     wc_start                | the engine, the knobs and the note
         moveq   #1,%d0
         move.l  %d0,S_LATCHED(%a3)
@@ -206,6 +261,7 @@ wc_render:
         bra     .Lison
 .Lnot:
         clr.l   S_LATCHED(%a3)          | not ours: stock from here on
+        clr.l   S_DORM(%a3)
 .Lison:
         tst.l   S_LATCHED(%a3)
         beq     .Lstock
@@ -332,6 +388,35 @@ wc_render:
         bne     .Lout
         lea     64(%sp),%sp
 .Ldone:
+        moveq   #NTRACKS-1,%d0          | a latched track whose AMP has closed and will not open before a START
+        cmp.l   52(%sp),%d0             | goes silent (S_DORM): its calls take the fast exit above
+        bcs     .Ldsx
+        tst.l   S_LATCHED(%a3)
+        beq     .Ldsx
+        tst.l   S_DORM(%a3)
+        bne     .Ldsx
+        move.l  52(%sp),%d0             | not on a frame with a START for the track (its new voice must live)
+        lea     NIBBLE,%a0
+        add.l   %d0,%a0
+        btst    #4,(%a0)
+        bne     .Ldsx
+        pea     S_ENG(%a3)
+        jsr     wcf_silent
+        addq.l  #4,%sp
+        tst.l   %d0
+        beq     .Ldsx
+        moveq   #1,%d0
+        move.l  %d0,S_DORM(%a3)
+        move.l  52(%sp),%d0             | and end a live stock voice under it (its positions pinned, it never ends)
+        move.l  #VOICE_STRIDE,%d1
+        muls.l  %d0,%d1
+        lea     VOICE_BASE,%a0
+        tst.b   (%a0,%d1.l)
+        beq     .Ldsx
+        move.l  %d0,-(%sp)
+        jsr     VOICE_STOP
+        addq.l  #4,%sp
+.Ldsx:
         move.l  44(%sp),%d0
         movem.l (%sp),%d2-%d7/%a2-%a6
         lea     48(%sp),%sp
@@ -3044,6 +3129,35 @@ wcf_kill:
 	rts
 	.size	wcf_kill, .-wcf_kill
 	.align	2
+	.globl	wcf_silent
+	.type	wcf_silent, @function
+wcf_silent:
+	move.l 4(%sp),%a0
+	move.l 212(%a0),%d0
+	tst.l %d0
+	jne .L172
+	tst.l 216(%a0)
+	jne .L170
+	tst.l 220(%a0)
+	seq %d0
+	mvs.b %d0,%d0
+	neg.l %d0
+.L170:
+	rts
+.L172:
+	clr.l %d0
+	rts
+	.size	wcf_silent, .-wcf_silent
+	.align	2
+	.globl	wcf_wake
+	.type	wcf_wake, @function
+wcf_wake:
+	move.l 4(%sp),%a0
+	moveq #-1,%d0
+	move.l %d0,236(%a0)
+	rts
+	.size	wcf_wake, .-wcf_wake
+	.align	2
 	.globl	wcf_clock
 	.type	wcf_clock, @function
 wcf_clock:
@@ -3054,18 +3168,18 @@ wcf_clock:
 	addq.l #1,%d0
 	move.l %d0,228(%a0)
 	cmp.l 12(%sp),%d1
-	jeq .L170
+	jeq .L177
 	move.l 232(%a0),%a1
 	move.l 12(%sp),236(%a0)
 	move.l %d0,232(%a0)
 	tst.l %d1
-	jlt .L170
+	jlt .L177
 	sub.l %a1,%d0
 	moveq #15,%d1
 	cmp.l %d0,%d1
-	jge .L170
+	jge .L177
 	move.l %d0,240(%a0)
-.L170:
+.L177:
 	move.l (%sp)+,%d2
 	rts
 	.size	wcf_clock, .-wcf_clock
@@ -3078,12 +3192,12 @@ wcf_amp:
 	move.l 12(%sp),%a0
 	move.l 212(%a0),%d0
 	tst.l 28(%sp)
-	jeq .L175
+	jeq .L182
 	moveq #1,%d1
 	moveq #126,%d2
 	move.l %d1,220(%a0)
 	cmp.l 20(%sp),%d2
-	jlt .L176
+	jlt .L183
 	move.l 20(%sp),%d2
 	lea wcf_amp_hold,%a1
 	lea (240,%a0),%a2
@@ -3096,39 +3210,39 @@ wcf_amp:
 	move.l %a1,224(%a0)
 	subq.l #1,%d1
 	tst.l %d1
-	jeq .L196
-.L178:
+	jeq .L203
+.L185:
 	cmp.l #1073741823,%d0
-	jgt .L183
+	jgt .L190
 	moveq #127,%d2
 	move.l 16(%sp),%d1
 	cmp.l %d1,%d2
-	jlt .L197
+	jlt .L204
 	lea wcf_amp_atk,%a1
 	moveq #15,%d2
 	move.l (%a1,%d1.l*4),%d1
 	lsl.l %d2,%d1
 	add.l %d1,%d0
 	cmp.l #1073741824,%d0
-	jgt .L198
-.L183:
+	jgt .L205
+.L190:
 	move.l (%sp)+,%d2
 	move.l %d0,216(%a0)
 	move.l (%sp)+,%a2
 	rts
-.L175:
+.L182:
 	tst.l 220(%a0)
-	jne .L199
+	jne .L206
 	move.l 24(%sp),%d1
 	moveq #127,%d2
 	cmp.l %d1,%d2
-	jlt .L200
-.L180:
+	jlt .L207
+.L187:
 	lea wcf_amp_rel,%a1
 	move.l (%a1,%d1.l*4),%d1
 	tst.l %d1
-	jeq .L183
-.L202:
+	jeq .L190
+.L209:
 	moveq #15,%d2
 	lsl.l %d2,%d1
 #APP
@@ -3138,40 +3252,40 @@ wcf_amp:
 | 0 "" 2
 #NO_APP
 	cmp.l #32768,%d1
-	jlt .L201
+	jlt .L208
 	sub.l %d1,%d0
 	cmp.l #2097152,%d0
-	jgt .L183
-.L187:
+	jgt .L190
+.L194:
 	move.l (%sp)+,%d2
 	clr.l %d0
 	move.l %d0,216(%a0)
 	move.l (%sp)+,%a2
 	rts
-.L200:
+.L207:
 	moveq #127,%d1
 	lea wcf_amp_rel,%a1
 	move.l (%a1,%d1.l*4),%d1
 	tst.l %d1
-	jeq .L183
-	jra .L202
-.L176:
+	jeq .L190
+	jra .L209
+.L183:
 	clr.l 224(%a0)
-	jra .L178
-.L201:
+	jra .L185
+.L208:
 	move.l #32768,%d1
 	sub.l %d1,%d0
 	cmp.l #2097152,%d0
-	jle .L187
-	jra .L183
-.L196:
+	jle .L194
+	jra .L190
+.L203:
 	move.l 24(%sp),%d1
 	moveq #127,%d2
 	clr.l 220(%a0)
 	cmp.l %d1,%d2
-	jge .L180
-	jra .L200
-.L197:
+	jge .L187
+	jra .L207
+.L204:
 	moveq #127,%d1
 	moveq #15,%d2
 	lea wcf_amp_atk,%a1
@@ -3179,24 +3293,24 @@ wcf_amp:
 	lsl.l %d2,%d1
 	add.l %d1,%d0
 	cmp.l #1073741824,%d0
-	jle .L183
-.L198:
+	jle .L190
+.L205:
 	move.l (%sp)+,%d2
 	move.l #1073741824,%d0
 	move.l %d0,216(%a0)
 	move.l (%sp)+,%a2
 	rts
-.L199:
+.L206:
 	move.l 224(%a0),%d1
 	tst.l %d1
-	jeq .L178
+	jeq .L185
 	move.l %d1,%a1
 	subq.l #1,%a1
 	move.l %a1,224(%a0)
 	subq.l #1,%d1
 	tst.l %d1
-	jne .L178
-	jra .L196
+	jne .L185
+	jra .L203
 	.size	wcf_amp, .-wcf_amp
 	.globl	wcf_amp_hold
 	.section	.rodata
