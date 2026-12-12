@@ -1,8 +1,7 @@
 """SIDECHAIN_COMPRESSOR -- stock COMPRESSOR with a side-chain KEY from any track and a base-width key filter: MON, KEY, KGN, KBAS and KWID on page 2.
 
 Source: `upstream/` is Zac Kyoti's repository (Zac-Kyoti/octatrack-kyoti-fw,
-submodule, pinned to `6c9180d` on the sambanks/octatrack-kyoti-fw fork until Zac-Kyoti/octatrack-kyoti-fw#4,
-its opt-in FORM = SHARED, is merged upstream). The declaration is
+submodule, pinned to `3b47647`). The declaration is
 `upstream/octabam-modules/sidechain-compressor/manifest.py`: two linked units
 (`patch_sidechain.s`, and `ui_switch.s`: KEY's 9-position rotary switch and KWID's link clip),
 placed in a ROM cave or DRAM by the `PLACE` setting
@@ -19,7 +18,7 @@ import dataclasses
 import pathlib
 import runpy
 
-from remix.schema import Category, Evidence, Level
+from remix.schema import Category, Evidence, Gate, Level
 
 _UPSTREAM = pathlib.Path(__file__).resolve().parent / "upstream" / "octabam-modules" / "sidechain-compressor" / "manifest.py"
 
@@ -35,4 +34,11 @@ MODULE = dataclasses.replace(
              "(140C_SCKF4) and KYOTI V1.6 on the author's MKI, 22 Oct 2026, and KEY's rotary switch and KWID's "
              "clip in the standalone image, 23 Oct 2026: page 2, KBAS/KWID ranges and readouts, a kick fundamental"
              " keyed at short attack and release, MON and KEY declick, load with 1 + 7 and 4 + 4 COMPRESSOR/DJ EQ "
-             "per core. The previous version's octabam form ran on the unit on 4 Oct 2026"),))
+             "per core. The previous version's octabam form ran on the unit on 4 Oct 2026"),
+        Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OB_SCMK1", date="2026-12-11",
+            note="this pin in the octabam remix: MUTE STOPS off and on, the solo cases, the setting kept "
+                 "across a power cycle, and MUTE MODES")),)
+# MUTE STOPS (the DRAM unit sc_mk): octabam's gate runs the linked hook against voice-record fixtures.
+MODULE = dataclasses.replace(
+    MODULE, gates=tuple(MODULE.gates) + (
+        Gate("tools/verify/verify_sc_mute_key.py", remix_arg=False, venv=True, stage="image"),))
