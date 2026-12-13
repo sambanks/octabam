@@ -1116,6 +1116,7 @@ def main():
              "stuttr": ("PLATE REV",),   # STUTTR runs in its words; the other 13 stay
              "vca160": ("PLATE REV",),   # VCA160 on its own id runs in its words; the other 13 stay
              "vca160-meter": ("SPATIALIZER", "PLATE REV"),   # stock-meter-b + VCA160 in PLATE REV's words
+             "mushrm": ("LO-FI", "DJ EQ"),   # MU-SHRM on its own id in their words, its table in DJ EQ's curve bank
              "devilish": ("PHASER",),   # dEVILish is on PHASER's id; its pass-through runs in PHASER's words
              "ids64": ("PLATE REV", "SPRING REV"),   # the bbd remix with id_space=64 and BBD pinned to 0x25
              "testgen": ("PLATE REV",),     # TESTGEN runs in its words; the other 13 stay
