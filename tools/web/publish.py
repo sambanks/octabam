@@ -51,7 +51,9 @@ def git(*a):
 
 
 def remixes():
-    return [r for r in release.REMIXES if (TREE / "remixes" / r / "remix.py").exists()]
+    configured = getattr(release, "BUILDER_REMIXES", None)
+    names = configured if configured is not None else release.REMIXES
+    return [r for r in names if (TREE / "remixes" / r / "remix.py").exists()]
 
 
 def community():
@@ -84,6 +86,7 @@ def main():
     ap.add_argument("--tree", help="build in this checkout (default: the one this script is in)")
     ap.add_argument("--dev", action="store_true", help="allow a tree that is not clean at origin/main (manifest says so)")
     ap.add_argument("--no-community", action="store_true", help="build the release's remixes only")
+    ap.add_argument("--install", action="store_true", help="copy patches and manifest into docs/site/builder even for --dev")
     args = ap.parse_args()
     global TREE
     if args.tree:
@@ -101,6 +104,7 @@ def main():
         sys.exit(f"webpatch: {stock_path} missing -- make os && make recon")
 
     out = (ROOT / args.out)
+    shutil.rmtree(out / "patches", ignore_errors=True)
     (out / "patches").mkdir(parents=True, exist_ok=True)
     version = f"OCTABAM{args.build}"
     stock = stock_path.read_bytes()
@@ -137,10 +141,14 @@ def main():
         print(f"left out of the builder (make check or make image failed): {', '.join(refused)}")
 
     manifest = {"version": release.VERSION, "commit": commit, "dev": dirty or behind, "build": args.build,
-                "date": datetime.date.today().isoformat(), "remixes": rows}
+                "date": datetime.date.today().isoformat(),
+                "alwaysOn": list(getattr(release, "BUILDER_ALWAYS_ON", ())),
+                "featureRows": list(getattr(release, "BUILDER_FEATURE_ROWS", ())),
+                "features": {k: sorted(v) for k, v in getattr(release, "BUILDER_FEATURES", {}).items()},
+                "remixes": rows}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
     print(f"wrote {args.out}/manifest.json for {commit[:8]}")
-    if manifest["dev"]:
+    if manifest["dev"] and not args.install:
         return
     shutil.rmtree(SITE / "patches", ignore_errors=True)
     shutil.copytree(out / "patches", SITE / "patches")

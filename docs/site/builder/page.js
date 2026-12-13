@@ -39,8 +39,11 @@ async function main() {
   const go = el("button", { id: "ob-go", textContent: "Build", disabled: true });
   const status = el("p", { id: "ob-status", role: "status" });
   const links = el("p", { id: "ob-links" });
+  const buildName = (r) => r.imageName || r.version ||
+    (manifest.build != null && manifest.build !== "" ? `OCTABAM${manifest.build}` : "octabam");
   const built = el("p", { className: "ob-meta" },
-    `Built from the ${manifest.version} release, commit ${manifest.commit.slice(0, 8)}, ${manifest.date}.`);
+    `Image ${buildName(meta)} · release ${manifest.version} · commit ${manifest.commit.slice(0, 8)} · ${manifest.date}.` +
+    (manifest.dev ? " (dev)" : ""));
 
   root.replaceChildren(
     el("p", {}, `Octabam ${manifest.version}`),
