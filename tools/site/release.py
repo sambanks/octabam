@@ -1,11 +1,12 @@
-"""Published manuals and this fork's web builder remixes.
+"""What the site and the web builder publish on this fork.
 
-REMIXES keeps the upstream manual pages available. BUILDER_REMIXES selects the
-single Ilia image offered by this fork's web builder.
+REMIXES is empty here: no upstream Sam manual. BUILDER_REMIXES drives the
+web builder. SITE_MODULES are Ilia's own modules (with usage docs) — the only
+module pages this Pages site generates.
 """
 
 VERSION = "v0.4"
-REMIXES = ("octabam", "octabam-verbs", "octabam-bus")
+REMIXES = ()
 
 # Web builder offers this only. Other remixes/ entries stay for local flash.
 BUILDER_REMIXES = (
@@ -24,6 +25,7 @@ SITE_MODULES = (
     "SEQ",
     "PERSISTENT BUFFERS",
     "RND NAME",
+    "TUNER",
 )
 
 # Single image: everything listed here. No matrix / selector on the builder page.

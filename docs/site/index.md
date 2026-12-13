@@ -1,49 +1,50 @@
-# Octabam
+# ilia · octabam
 
-*A love letter to the Octatrack*
+One Octatrack image for live sampling and sound design:
+[ilia-all](web-builder.md). It ships
+[Complex Oscillator](reference/modules/cxosc.md) (panel **CX OSC**),
+[Void](reference/modules/void.md),
+[SHATTER](reference/modules/shatter.md),
+[Resonator](reference/modules/resonator.md), and COMPRESSOR's
+side-chain (Kyoti), plus the community CORE stack and the stock FX listed
+below. KEYBUS and LOAD METER are omitted so resident SIDECHAIN owns those
+dispatcher taps. VOID does not need KEYBUS.
 
-Octabam adds community-built features to the Elektron Octatrack's operating
-system (OS 1.40C), including Kits, templates, expanded scenes and parameter
-locks, USB audio and MIDI, and new effects. You build it in your browser from
-your own copy of OS 1.40C and install it from a CF card or over MIDI. This site
-covers **version 0.6.4** and its three remixes: [Octabam](remix-octabam.md),
-[Octabam Verbs](remix-octabam-verbs.md), and
-[Octabam Bus](remix-octabam-bus.md). Octabam is unofficial community software;
-see [About](about.md).
+Built with [octabam](https://sambanks.github.io/octabam/) from your own
+OS 1.40C. This site is the builder and the fork-module notes. The general
+manual, safety and FAQ stay upstream.
 
-## Unofficial firmware
+[**Build an image →**](web-builder.md)
+· [What's in ilia-all](#whats-in-ilia-all)
+· [Credits](#credits)
+· [Upstream manual](https://sambanks.github.io/octabam/)
+· [Safety & FAQ](https://sambanks.github.io/octabam/safety.html)
 
-Octabam is unofficial firmware and is not made, endorsed, or supported by
-Elektron. Installing it is generally safe, and you can revert to stock OS at
-any time ([Safety and Recovery](safety.md)). Elektron is not responsible for any
-damage to your Octatrack.
+Unofficial community firmware. Not made, endorsed or supported by Elektron.
 
-## Get started
+## What's in ilia-all
 
-1. Choose a remix: [Octabam](remix-octabam.md) keeps all stock effects and adds
-   new ones, [Octabam Verbs](remix-octabam-verbs.md) replaces the stock reverbs,
-   and [Octabam Bus](remix-octabam-bus.md) adds a shared delay and reverb bus.
-   Contributors also share their own selections as
-   [Community Remixes](reference/community.md).
-2. [Build and install](web-builder.md) the image.
-3. Read the [Octabam Manual](reference/manual/index.md), which covers all three
-   remixes and notes which remixes include each feature.
+**ilia-all** is the only web build. No remix picker. The lists below are
+generated from the remix and the module manifests.
 
-## Everyday use
+--8<-- "reference/_builder-modules.md"
 
-- Save templates or change defaults: [BRAIN](reference/manual/brain/index.md)
-- Assign a saved sound setup to a pattern: [Kits and patterns](reference/manual/parts/kits.md)
-- Lock parameters on an effect's second page: [Page 2 parameter locks](reference/manual/parts/plocks-p2.md)
-- Control MIDI tracks with scenes: [MIDI scenes](reference/manual/parts/midi-scenes.md)
-- Record MAIN and CUE on a computer: [USB audio and MIDI](reference/manual/midi-usb/usb.md)
-- Look up any effect or feature: the [manual](reference/manual/index.md)
+[Build](web-builder.md) flashes a `.bin` / `.syx`, or boots an `.RMX` on a
+unit that already runs octabam.
 
-## Reading this manual
+## Why CX OSC
 
-This manual covers what Octabam adds to stock OS and assumes you are already
-familiar with tracks, Parts, patterns, scenes, and the front panel. **Bold
-labels** refer to controls and menu items. Arrows show menu paths, such as
-**PROJ → BRAIN → TEMPLATES**. A plus sign indicates a key combination: hold
-**FUNC** while pressing the other key. Commands and filenames appear in
-`monospace`. Screen illustrations are captured from the firmware with example
-values.
+- **Complex Oscillator** is a local two-operator FM machine with a sine
+  wavefolder, derived from Tim's FM SYNTH engine. It takes the machine-list
+  seat that SYNTH MACHINE would use, so this image ships CX OSC only.
+- **Scope** overlays TUNER's **`[DOWN]` + `[TEMPO]`** entry when both are
+  present. TUNER remains Tim's.
+- Everything else in CORE (Kits, scenes, USB, Kyoti workflow modules,
+  and the rest in [Credits](#credits)) is still those authors' work.
+
+## Credits
+
+Same modules as above, grouped by author. URLs come from each
+module's `manifest.py`.
+
+--8<-- "reference/_credits-shipped.md"

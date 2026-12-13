@@ -17,8 +17,7 @@ Kit.
 |---|---|---|
 | LOAD KIT | PART | FUNC+MIDI |
 | SAVE KIT | FUNC+PART | FUNC+MIDI, then FUNC+BANK |
-| Quick save the Kit under the cursor (keeps its name) | FUNC+PART, DOWN to the Kit, then FUNC+YES | FUNC+MIDI, FUNC+BANK, DOWN to the Kit, then FUNC+YES |
-| Save every Kit in the current bank's Parts (`SAVE ALL KITS`, the list's top row) | FUNC+PART, YES | FUNC+MIDI, FUNC+BANK, YES |
+| Quick save the Kit under the cursor (keeps its name) | FUNC+PART, then FUNC+YES | FUNC+MIDI, FUNC+BANK, then FUNC+YES |
 | Reload the current Kit from the library (`KIT RELOADED`) | FUNC+CUE | FUNC+CUE |
 | Paste a pattern with a copy of its Kit in the next empty slot | FUNC+PASTE, then PART while STOP is held | FUNC+PASTE+MIDI |
 | Save the Kit, copy it and the pattern to the next empty slots, and switch to the copy | PTN+FUNC+RIGHT | PTN+FUNC+RIGHT |
@@ -30,34 +29,22 @@ Kit.
   the last load), followed by the 255 Kits formatted as `NNN name`. A `*` marks
   any Kit not used by any pattern, and empty slots appear as `NNN ---`.
   Pressing YES loads the highlighted Kit immediately for the current pattern.
-- **SAVE KIT** lists `SAVE ALL KITS`, followed by the 255 Kits, and opens
-  with the cursor on `SAVE ALL KITS`. YES on a Kit
-  opens the 7-character name editor (defaulting to `NEW KIT` for an empty
-  slot), saves the current Part into that Kit, and assigns it to the current
-  pattern.
-- **SAVE ALL KITS** saves each of the current bank's four Parts into the Kit
-  it holds, with its name, and shows `ALL KITS SAVED`. A Part that holds no
-  Kit gets a plain Part save, as with stock SAVE ALL. It also saves the
-  unsaved edits KITS set aside for Kits whose Part slot another Kit took.
-  Those edits are kept with the project like any unsaved Part edit: they
-  come back after a project load or a power cycle, and RELOAD returns them
-  to how they were at the last SAVE PROJECT. Because SAVE KIT opens on this
-  row, FUNC+PART, YES saves a checkpoint.
-- Each list shows its name, `LOAD KIT` or `SAVE KIT`, in a title bar above
-  the Kits.
-- FUNC+YES performs a quick save in SAVE KIT; in LOAD KIT it saves nothing and
+- **SAVE KIT** lists all 255 Kits with the cursor on the current Part's Kit (or
+  on the first empty Kit if none is assigned). Pressing YES opens the 7-character
+  name editor (defaulting to `NEW KIT` for an empty slot), saves the current
+  Part into that Kit, and assigns it to the current pattern.
+- Each list displays its title (`LOAD KIT` or `SAVE KIT`) when opened.
+  FUNC+YES performs a quick save in SAVE KIT; in LOAD KIT it saves nothing and
   shows `LOAD KIT: NO SAVE`.
-- In either list, turning LEVEL moves the cursor one row per detent, and
-  seven rows per detent with FUNC held or with LEVEL pushed. UP and DOWN move
-  one row, and FUNC+UP or FUNC+DOWN a page of four.
+- In either list, turning LEVEL moves the cursor one row per detent, while UP
+  and DOWN work as in stock OS.
 - In either list, FUNC+REC copies the Kit under the cursor, FUNC+STOP pastes
   onto it, and FUNC+PLAY clears it. Repeating the paste or clear on the same
   Kit undoes the operation. Copying takes a snapshot of the Part including any
   unsaved live edits, and pasting, clearing, or undoing the current pattern's
   Kit takes effect immediately.
 - If the pattern changes while a list is open, the cursor moves to the new
-  pattern's Kit. The top rows, `UNDO KIT` and `SAVE ALL KITS`, are not Kits:
-  copy, paste and clear do nothing there.
+  pattern's Kit.
 - The Part field on the status line displays the current pattern's Kit as
   `NNN name`, `NNN ---` if that Kit was cleared, or the stock Part number if no
   Kit is assigned.
@@ -68,12 +55,3 @@ Kit.
   installed, SAVE TO NEW copies the Kits file into the new project.
 - When MIDI SCENES is installed, each Kit also includes the Part's MIDI scene
   locks.
-- A pattern change needs a Part slot in its bank that KITS may load the Kit
-  into. If every slot holds a Part that no Kit matches (after Kits were
-  cleared, or the bank was reloaded from its file), KITS saves one of those
-  Parts as a new Kit named `RESCUED` and then loads the Kit you asked for.
-  Nothing is lost. Delete a `RESCUED` Kit you do not need with FUNC+PLAY in
-  either list.
-- A Kit saved on another image or remix can hold a setting outside the range
-  its effect has now. KITS brings it inside the range when the Kit loads, as
-  the OS does for a Part.

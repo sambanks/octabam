@@ -889,17 +889,17 @@
   "void": {
     "setup": {
       "image": "void/setup.png",
-      "caption": "VOID SETUP: MODE, ATK, WID, SRC (LFO or TRCK), and KEY.",
+      "caption": "VOID SETUP: SHPE, ATK, WID, SRC (LFO, TRCK, AB, CD), and EXT.",
       "remix": "test/void",
       "source": "emulator panel UART",
-      "firmware_sha256": "8c716c2c595eaf5032ddbc55ab741a540933752298e109ba6267b737231b7f51"
+      "firmware_sha256": "43099611d89149b3b6716fda9388c2933607cd8e1402e543439ce0bdacaad926"
     },
     "main": {
       "image": "void/main.png",
       "caption": "VOID page 1: BAL, RATE or REL, COLR, HPF, DRV, and FDBK.",
       "remix": "test/void",
       "source": "emulator panel UART",
-      "firmware_sha256": "8c716c2c595eaf5032ddbc55ab741a540933752298e109ba6267b737231b7f51"
+      "firmware_sha256": "43099611d89149b3b6716fda9388c2933607cd8e1402e543439ce0bdacaad926"
     }
   },
   "stuttr": {
