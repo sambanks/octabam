@@ -15,7 +15,7 @@ The brackets above the knobs group CUT with RES and DEC with ACC to show which p
 | Page | Knob | What it does |
 |---|---|---|
 | SRC | PTCH | Note pitch (C0–C6 by name, a semitone per detent); hold [FUNC] while turning to step by octaves. A higher value from a CC or an older project plays octaves down |
-| SRC | CUT | Filter cutoff: 0–100 covers the full TB-303 range evenly; 101–127 extends one octave higher (to about 3.2 kHz), where maximum resonance is slightly reduced |
+| SRC | CUT | Filter cutoff: 0–100 covers the full TB-303 range evenly; 101–127 extends one octave higher (to about 3.2 kHz) |
 | SRC | RES | Filter resonance across the TB-303's range, scaled linearly |
 | SRC | ENV | Filter envelope modulation depth across the TB-303's range |
 | SRC | DEC | Filter envelope decay time (50 ms to 2 s) |
