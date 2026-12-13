@@ -6,6 +6,9 @@ resident effects. Every feature is documented in the
 [Octabam Manual](reference/manual/index.md); this page summarizes what differs
 from the standard Octabam remix.
 
+SCOPE is included by default. Hold **[DOWN]** and press **[TEMPO]** to open
+OSC, XY, or ALL views of track audio.
+
 ## The reverbs
 
 PLATE REV, SPRING REV, and DARK REV are removed from both effect menus and
