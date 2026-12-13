@@ -2,7 +2,7 @@
 the DSP56300) as a track machine, one per DSP core.
 
 Source: `upstream/` is Zac Kyoti's repository (Zac-Kyoti/octatrack-kyoti-fw,
-submodule, pinned to `7ea1d26`). The declaration is
+submodule, pinned to `8e23b65`). The declaration is
 `upstream/octabam-modules/blackpyramids-303/manifest.py`: one DRAM unit (`bp_runtime.s`, the
 ColdFire runtime generated from its sources), re-linked and compared with the author's own bytes
 (`reference`) every build; 49 detours, 7 pokes, the FLEX renderer `SymbolRef`; and the DSP voice
@@ -38,7 +38,8 @@ MODULE = dataclasses.replace(
              "PTCH C0-C6 with octave steps, very short notes, click-free note starts, CUT / RES sweeps, a cued "
              "Part switch without pop, a tie across the pattern end, the first note after a load or Part switch, "
              "switching away with no stray sample, a project round trip, by ear the same as the author's "
-             "KYOTI V1.9BC: all pass"),
+             "KYOTI V1.9BC: all pass (at pin 7ea1d26; pin 8e23b65 changes only how the ColdFire runtime computes the "
+             "words, the same records bit for bit on the bench)"),
         Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OCTABAM45", date="2026-11-28",
         note="this octabam form beside VARISPEED (remixes/test/bp-varispeed): VARI round trips through BLKPYRAMD, "
              "choosing it while a track plays, switching away with no FLEX-sample blip, one per core (machine "
