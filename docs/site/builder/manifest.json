@@ -1,9 +1,9 @@
 {
  "version": "v0.4",
- "commit": "cb441b4f0d9d4832a6879092ed25c248b54cebc7",
+ "commit": "dc78d0d8e99967aa7feb40fa62c3594334ca3ac9",
  "dev": true,
  "build": "L2",
- "date": "2026-12-01",
+ "date": "2026-12-13",
  "alwaysOn": [
   "PATTERN MUTE",
   "FRAME GUARD",
@@ -35,13 +35,8 @@
    "version": "OCTABAML2",
    "imageName": "ILIA-ALL L2",
    "patch": "patches/ilia-all.obp",
-   "patchBytes": 146202,
-   "sha256": "e8eea92ec95b17f48dbce3b5561f7172ae2afc6828a218d44cf2cefe30818eed",
-   "features": [
-    "RESONATOR",
-    "SHATTER",
-    "VOID"
-   ]
+   "patchBytes": 147995,
+   "sha256": "abb8f8ea81ce3007ef01bf5ce501809d514cdefd34817db8cdf3fc2d15076ddf"
   }
  ]
 }
