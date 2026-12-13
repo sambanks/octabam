@@ -2,7 +2,7 @@
  "version": "v0.4",
  "commit": "dc78d0d8e99967aa7feb40fa62c3594334ca3ac9",
  "dev": true,
- "build": "L2",
+ "build": "L3",
  "date": "2026-12-13",
  "alwaysOn": [
   "PATTERN MUTE",
@@ -32,11 +32,11 @@
   {
    "name": "ilia-all",
    "title": "ilia-all",
-   "version": "OCTABAML2",
-   "imageName": "ILIA-ALL L2",
+   "version": "OCTABAML3",
+   "imageName": "ILIA-ALL L3",
    "patch": "patches/ilia-all.obp",
    "patchBytes": 147995,
-   "sha256": "abb8f8ea81ce3007ef01bf5ce501809d514cdefd34817db8cdf3fc2d15076ddf"
+   "sha256": "7e377634b67abf65c6ef12140356f6e4abc3dbde73eecbc4f69f194fc852c5f1"
   }
  ]
 }
