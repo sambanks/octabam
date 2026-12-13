@@ -18,7 +18,13 @@ input a steady tone (--audio-in tones).
            take's LIMIT), close to 120; A1's length 64, scale 1X; the
            transport runs; R1's loop end is cut to L <= the take; the
            first step comes within a few frames of the stop
-  stray    the same, then a stock T1 + REC AB at 13 s: FREE LOOP stops that recording
+  keytake  the same take from the panel (a FREE / GRID track's REC keys are its REC
+           pedal): TRACK 1 + REC SRC3 at 2.0 s, TRACK 1 + REC AB at 10.0 s: the mailbox
+           gets the key's start word 0xc010 then 0x80, the tempo ~120, the transport
+           runs, no stray toast; then TRACK 2 + REC AB at 11 s: T2's recorder trig on
+           the next step 1 fires (one boot: the load is most of a short scenario's time)
+  stray    the same, then a recording FREE LOOP did not start at 13 s (T1's recorder
+           mailbox written 0x9010, no key): FREE LOOP stops that recording
            within a UI tick, puts R1's end, tempo, bars and LIMIT back (the loop
            kept; its first frames are the input's) and shows REC: FREE LOOP ONLY
   overdub  the same, then T2's REC (channel 2): T2's recorder trig on
@@ -91,6 +97,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools")); import toolpath  # noqa: E402,F401
@@ -104,6 +111,7 @@ TRANSPORT, TEMPO = 0x800065B8, 0x80001814
 A1 = 0x400E21E0                                   # bank A, pattern 1
 SLOT_END_R1 = 0x100B14F0 + 0x448 * 128 + 0x130
 T1, UP, DOWN, RIGHT, NO, YES, REC_AB = 0x10, 0x33, 0x20, 0x21, 0x32, 0x31, 0x2B
+T2, REC_SRC3 = 0x11, 0x36
 
 
 def cc(ms, channel, value):
@@ -154,19 +162,26 @@ def parallel(remix, jobs):
     src = pathlib.Path(__file__).read_text()
     names = re.findall(r'if run\("(\w+)"\)', src)
     names += [f"pop{n}" for n in re.findall(r'"(\w+)": \(FREE', src)]   # the POP table
+    t0 = time.monotonic()
     def one(n):
         d = OUT / "j" / n
         shutil.rmtree(d, ignore_errors=True)
         d.mkdir(parents=True)
+        t = time.monotonic()
         r = subprocess.run([sys.executable, __file__, remix, "--keep", "--only", n, "--out", str(d)],
                            cwd=ROOT, capture_output=True, text=True)
-        return r.returncode, r.stdout + r.stderr
+        t = time.monotonic() - t                       # each scenario's time as it ends, so a run cut
+        print(f"  .. {n} {t:.0f} s{'' if not r.returncode else ' FAIL'}"   # short by a job limit still
+              f" (+{time.monotonic() - t0:.0f} s)", flush=True)              # shows which were slow
+        return r.returncode, r.stdout + r.stderr, t
     with concurrent.futures.ThreadPoolExecutor(min(jobs, len(names))) as pool:
         results = list(pool.map(one, names))
-    failed = [n for n, (rc, _) in zip(names, results) if rc]
-    for n, (rc, out) in zip(names, results):
-        print(f"  -- {n}"); print(out.rstrip())
-    print(f"  verify_free_loop: {len(names)} scenarios, {jobs} at once: "
+    failed = [n for n, (rc, _, _) in zip(names, results) if rc]
+    for n, (rc, out, t) in zip(names, results):
+        print(f"  -- {n} ({t:.0f} s)"); print(out.rstrip())
+    slow = sorted(zip(names, results), key=lambda r: -r[1][2])[:8]
+    print("  verify_free_loop: slowest " + ", ".join(f"{n} {t:.0f} s" for n, (_, _, t) in slow))
+    print(f"  verify_free_loop: {len(names)} scenarios, {jobs} at once, {time.monotonic() - t0:.0f} s: "
           f"{'PASS' if not failed else 'FAILED ' + ' '.join(failed)}")
     return 1 if failed else 0
 
@@ -247,8 +262,10 @@ def main():
             cmd += ["--watch-mem", watch]
         if lcd:
             cmd += ["--lcd", OUT / f"{tag}.lcd"]
+        t = time.monotonic()
         with open(OUT / f"{tag}.txt", "w") as f:
             rc = subprocess.run(list(map(str, cmd)), cwd=ROOT, stdout=f, stderr=subprocess.STDOUT).returncode
+        print(f"         boot {tag}: {time.monotonic() - t:.0f} s for {quit_ms / 1000:g} s of script", flush=True)
         if rc or not all(p.is_file() for p in files.values()):
             sys.exit(f"verify_free_loop: ot_emu exit {rc} -- {OUT / (tag + '.txt')}")
         log = (OUT / f"{tag}.txt").read_text(errors="replace")
@@ -318,16 +335,36 @@ def main():
         if stop and run_at:
             print(f"         stop posted at {stop[0]:.1f}, transport 1 at {run_at[0]:.1f} (port clock units)")
 
+    def track_key(ms, track, rec):                     # TRACK held, a REC key tapped
+        return [f"{ms} key {track:#x} down", f"{ms + 40} key {rec:#x} down",
+                f"{ms + 100} key {rec:#x} up", f"{ms + 140} key {track:#x} up"]
+
+    if run("keytake"):                                  # one boot: a load costs most of a short scenario
+        lines = track_key(2000, T1, REC_SRC3) + track_key(10000, T1, REC_AB) + track_key(11000, T2, REC_AB)
+        d, log = boot("keytake", lines, 21000, dict(STATE, toast=(sym["fl_toast_act"], 16)), watch=f"{MAILBOX:#x},16")
+        mail = [v for _, v, _ in writes(log, MAILBOX) if v]
+        check("keytake: TRACK 1 + REC SRC3 starts the take with the key's word, TRACK 1 + REC AB stops it",
+              mail == [0xC010, 0x80], f"mailbox {[hex(v) for v in mail[:4]]}")
+        take, t24 = u32(d["limit"]), u32(d["tempo"])
+        check("keytake: the take ~8 s, 4 bars at 120 +- 0.3", 351000 < take < 355500 and 2873 <= t24 <= 2887,
+              f"LIMIT[T1] {take}, tempo24 {t24} ({t24 / 24:.3f} BPM)")
+        check("keytake: the transport runs, T1 has its loop, idle", u32(d["transport"]) == 1 and d["st"][0] == 0
+              and u32(d["end1"]) == loop_len(64 * 6, t24), f"transport {u32(d['transport'])}, st {d['st'][0]}, end {u32(d['end1'])}")
+        check("keytake: no stray toast", d["toast"][2] != 21, f"fl_toast_act {d['toast'][:4].hex()}")
+        takes = [u32(d["takes"], 4 * t) for t in range(8)]
+        check("keytake: TRACK 2 + REC AB at 11 s arms T2: its pass fires, T1/T3/T4 none",
+              takes[1] + takes[5] >= 1 and takes[0] == takes[2] == takes[3] == 0 and d["st"][1] == 3,
+              f"fl_takes {takes}, st {list(d['st'][:4])}")
+
     if run("stray"):
         lines = FREE + key(12500, NO) + [                 # NO: the boot's SET DATE/TIME closed, the toast seen
-                        f"13000 key {T1:#x} down", f"13040 key {REC_AB:#x} down",   # stock T1 + REC AB
-                        f"13100 key {REC_AB:#x} up", f"13140 key {T1:#x} up"]
+                        "13000 poke " + ";".join(f"{MAILBOX + k:#x}={v:#x}" for k, v in enumerate((0, 0, 0x90, 0x10)))]
         d, log = boot("stray", lines, 13300, dict(STATE, toast=(sym["fl_toast_act"], 16)),
                       watch=f"{MAILBOX:#x},4;{REC_POS:#x},4;{SLOT_END_R1:#x},4;{sym['fl_toast_up']:#x},1", lcd=True)
         shot("stray")
         mail = writes(log, MAILBOX)
-        start = [t for t, v, _ in mail if v & 0x8000 and t > 0]
-        start = start[-1] if len(start) > 1 else None    # the take's start, then the stray's
+        taken = [t for t, v, _ in mail if not v]         # the recorder took a word: the take's start, its
+        start = taken[2] - 1 if len(taken) > 2 else None   # stop, then the stray start poked (no CPU write)
         ends = writes(log, SLOT_END_R1)
         kept = [v for t, v, _ in ends if start and t < start]
         pos = [v for t, v, _ in writes(log, REC_POS) if start and t > start]
@@ -335,7 +372,7 @@ def main():
         print(f"         R1 end before {kept[-1] if kept else None}, during the stray "
               f"{sorted(set(v for t, v, _ in ends if start and t > start))}, at 13.3 s {end}; "
               f"the stray recorder wrote {max(pos) if pos else 0} samples from 0")
-        check("stray: stock T1 + REC AB on a looping T1: started, then stopped",
+        check("stray: a recording on a looping T1 FREE LOOP did not start: stopped",
               start is not None and any(v == 0x80 and t > start for t, v, _ in mail),
               f"mailbox {[hex(v) for _, v, _ in mail if v][-3:]}")
         check("stray: stopped within a UI tick (< 1,470 samples written)", 0 < max(pos or [0]) < 1470,

@@ -23,7 +23,9 @@ whose code has been removed is deleted.
   buffer on a track with no loop yet, and says REC: FREE LOOP ONLY. Under
   the port, `REC_POST(T1, 0x9010)` after the load records for the whole run
   without the guard and is stopped within a tick, R1 empty, with it.
-  `verify_free_loop stray` covers a stock T1 + REC AB on a looping T1.
+  `verify_free_loop stray` covers a start written to a looping T1's recorder
+  mailbox. The panel's REC keys are not strays: on a FREE or GRID track they
+  are the track's REC.
 - **Open:** the source of the staged start. It would also hit a track
   FREE LOOP does not run (ROLE OFF), which the guard leaves alone; a probe
   of `0x800018be` / `0x800018de` at boot on the unit is the next step.
