@@ -14,6 +14,7 @@ and a compressor chain for the mix, and MORPH and KITS for long sets.
 | Effects (FX2) | **FET76** (the UREI 1176LN limiter, for the master after VCA160), **VERBERATION** (ROOM, PLATE, HALL and 80S, with a desk-style gate), stock **DELAY**. |
 | Live | **MORPH** (track + UP/DOWN morphs the scene by itself), **KITS**, **TRACK PATTERNS**. |
 | Other | **LOAD METER**, USB audio out of the MASTER pair, **BRAIN** (FX presets from the card, REMIX SWITCH). |
+| Lighter frames | **DELAY REST** (a track whose stock DELAY is silent skips the delay's ring transfers), **PART SRAM** (the recorder calls read the Part from SRAM, not CS1), **FRAME GUARD** (a late frame interrupt waits out the window where the DSP's exchange stalls at START). Less ColdFire time every frame, nothing on the panel changes. |
 
 VERBERATION takes the place of the three stock reverbs: a Part saved with PLATE REV, SPRING REV or DARK REV opens on
 VERBERATION in PLATE, ROOM or HALL mode (VERB PARTS). The other stock effects are left out to make room for the DSP code.
