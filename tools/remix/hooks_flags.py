@@ -32,11 +32,14 @@ def on(bridge, key, modules) -> bool:
 def image_row(key, root=ROOT) -> int:
     """The machine list row of machine module `key` in the image last built
     (out/mainos_bus.bin, whose sidecar names its remix): 5, or its place after
-    the machines before it (machine_rows)."""
+    the machines before it (machine_rows, or MACHINES' clients)."""
     side = root / "out/mainos_bus.remix"
     if not side.exists():
         return 5
     from remix import registry
     keys = {m.key for m in registry.selected(registry.remix(side.read_text().split()[0]))}
+    if "MACHINES" in keys:                    # a MACHINES client: its row in CLIENTS order (modules/machines)
+        on = tuple(c[0] for c in runpy.run_path(str(root / "modules/machines/manifest.py"))["present"](keys))
+        return 5 + on.index(key) if key in on else 5
     on = _hooks()["machines"](keys)
     return 5 + on.index(key) if key in on else 5

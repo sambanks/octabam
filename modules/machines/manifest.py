@@ -13,16 +13,21 @@ from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Poke, Evi
 H = bytes.fromhex
 
 FLEX = 1
-# (module key, symbol prefix, signature, name, base machine, plays the base's slot, hooks).
+# (module key, symbol prefix, signature, name, base machine, plays the base's slot, hooks, limit).
 # The signature is two ASCII bytes and a version byte. A client exports
 # `<prefix>_mc_defaults`, the 12 knob bytes a track gets when first signed (page 1, then
 # page 2), and its hooks: `page` is required (<prefix>_mc_page(type_ptr) -> the PLAYBACK
-# descriptor), `tick` and `keep` are optional.
+# descriptor), `tick`, `keep` and `sign` (a first signing: sign(Part, track), on both copies) are optional.
+# `limit` is the client's tracks a Part may hold, 0 for no limit: a choice past it shows MACHINE LIMIT and
+# the track stays its base machine; a Part loaded with more keeps its first `limit` and the rest play as
+# the base. WAVE's is its own (its voices load the ColdFire's frame interrupt: modules/wavecf README).
 CLIENTS = (
-    ("DRUMMER", "dr", b"DR\x01", "DRUMMER", FLEX, True, ("page", "tick", "keep")),
-    ("ANALOG BD", "ab", b"AB\x01", "ANALOG BD", FLEX, False, ("page",)),
+    ("DRUMMER", "dr", b"DR\x01", "DRUMMER", FLEX, True, ("page", "tick", "keep"), 0),
+    ("ANALOG BD", "ab", b"AB\x01", "ANALOG BD", FLEX, False, ("page",), 0),
+    ("WAVE CF", "wc", b"WV\x01", "WAVE", FLEX, False, ("page", "sign"), 2),
 )
-HOOKS = ("page", "tick", "keep")
+TRACKS = 8
+HOOKS = ("page", "tick", "keep", "sign")
 # PB_TABLE (0x400d5f38) has slots 0..6 and a spare zero word at 0x400d5f54; the FX1 table
 # starts at 0x400d5f58: three client rows at most until the table is moved.
 MAX = 3
@@ -36,7 +41,7 @@ NAME_MAX = 9
 def check_clients(clients):
     """CLIENTS is the contract every machine author edits: refuse an entry the tables cannot serve."""
     seen_sig, seen_prefix = {}, {}
-    for key, prefix, sig, name, base, slot, hooks in clients:
+    for key, prefix, sig, name, base, slot, hooks, limit in clients:
         where = f"MACHINES CLIENTS {key!r}"
         if base != FLEX:
             raise ValueError(f"{where}: base {base} -- the validator masks a client's knobs with FLEX's "
@@ -52,6 +57,8 @@ def check_clients(clients):
                              f"or backslash (it is written into an .asciz)")
         if "page" not in hooks or not set(hooks) <= set(HOOKS):
             raise ValueError(f"{where}: hooks {hooks!r} -- 'page' and any of {HOOKS}")
+        if not isinstance(limit, int) or not 0 <= limit <= TRACKS:
+            raise ValueError(f"{where}: limit {limit!r} -- 0 (none) to {TRACKS} tracks in a Part")
         seen_sig[sig], seen_prefix[prefix] = key, key
 
 
@@ -70,7 +77,8 @@ def machines_inc(modules, remix=None):
     n = len(on)
     hook = lambda c, h: f"{c[1]}_mc_{h}" if h in c[6] else "0"            # noqa: E731
     out = [f".set MC_END, {5 + n}", "        .balign 4",
-           "        .global mc_count, mc_sigs, mc_defaults, mc_flags, mc_pages, mc_ticks, mc_keeps",
+           "        .global mc_count, mc_sigs, mc_defaults, mc_flags, mc_pages, mc_ticks, mc_keeps, mc_signs",
+           "        .global mc_limits",
            "        .global mc_src_names",
            f"mc_count: .long {n}"]
     out.append("mc_sigs:")
@@ -82,6 +90,8 @@ def machines_inc(modules, remix=None):
     for h in HOOKS:
         out.append(f"mc_{h}s:")
         out += [f"        .long {hook(c, h)}" for c in on]
+    out.append("mc_limits:")
+    out += [f"        .long {c[7]}" for c in on]
     out.append("mc_src_names:")
     out += [f"        .long 0x{a:08x}" for a in STOCK_NAMES]
     out += [f"        .long mc_name_{i}" for i in range(n)]
@@ -173,7 +183,6 @@ MODULE = Module(
     conflicts=(
         ("OCTA303", "both own the machine list's sites (HOOKS machine_rows) until OCTA303 is a MACHINES client"),
         ("CX OSC", "both own the machine list's sites (HOOKS machine_rows) until CX OSC is a MACHINES client"),
-        ("WAVE CF", "both own the machine list's sites (HOOKS machine_rows) until WAVE CF is a MACHINES client"),
         ("BLACKPYRAMIDS_303", "both own the machine list's sites; the port is not a MACHINES client"),
         ("SYNTH MACHINE", "both own SRC SETUP's sites; the port is not a MACHINES client"),
     ),

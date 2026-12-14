@@ -27,6 +27,7 @@ enum {
 typedef uint32_t (*mc_page_fn)(const volatile uint8_t *type_ptr);
 typedef void (*mc_tick_fn)(void);
 typedef void (*mc_keep_fn)(uint8_t *part, unsigned track, int restore);
+typedef void (*mc_sign_fn)(volatile uint8_t *part, unsigned track);
 extern const uint32_t mc_count;
 extern const uint32_t mc_sigs[];            /* 'A' 'B' version 0 */
 extern const uint8_t *const mc_defaults[];  /* 12 knob bytes: page 1, then page 2 */
@@ -34,6 +35,8 @@ extern const uint32_t mc_flags[];
 extern const mc_page_fn mc_pages[];
 extern const mc_tick_fn mc_ticks[];         /* 0: none */
 extern const mc_keep_fn mc_keeps[];         /* 0: none */
+extern const mc_sign_fn mc_signs[];         /* 0: none */
+extern const uint32_t mc_limits[];          /* the client's tracks a Part may hold, 0: no limit */
 
 /* The row a pick of the base's slot list came from (0: no pick), and the
  * base's page it displaced from PB_TABLE meanwhile. DRAM .bss is not zeroed. */
@@ -94,6 +97,15 @@ unsigned mc_type(unsigned type, const volatile uint8_t *ptr)
     return i >= 0 && type == base_of((unsigned)i) ? ROW0 + (unsigned)i : type;
 }
 
+/* Track t's client's other tracks in a Part. */
+static unsigned others(const volatile uint8_t *part, unsigned t, int i)
+{
+    unsigned u, n = 0;
+    for (u = 0; u < TRACKS; ++u)
+        n += u != t && mc_client(part, u) == i;
+    return n;
+}
+
 /* Both copies of a track's signature: the working Part's and its battery copy. */
 static void sign_one(volatile uint8_t *s, int i)
 {
@@ -127,11 +139,24 @@ unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
 {
     int i = row >= ROW0 && row - ROW0 < mc_count ? (int)(row - ROW0) : -1;
     uintptr_t off = (uintptr_t)part - U32(BANK_PTR) - PART_OFF;
+    unsigned base = i >= 0 ? base_of((unsigned)i) : row;
     if (t < TRACKS) {
+        /* a first signing: the client's sign hook on both copies, after its knob defaults */
+        int first = i >= 0 && sig_at(part + SIG + 30u * t) != mc_sigs[i];
+        if (i >= 0 && mc_limits[i] && others(part, t, i) >= mc_limits[i]) {
+            /* past the client's limit: the track is its base, unsigned */
+            FN(NOTIFY, const char *, unsigned)("MACHINE LIMIT", 0x30);
+            i = -1;
+            first = 0;
+        }
         sign_one(part + SIG + 30u * t, i);
         sign_one(ADDR(PART_CS1 + off + SIG + 30u * t), i);
+        if (first && mc_signs[i]) {
+            mc_signs[i](part, t);
+            mc_signs[i](ADDR(PART_CS1 + off), t);
+        }
     }
-    return i >= 0 ? base_of((unsigned)i) : row;
+    return base;
 }
 
 /* The page of the client at row `row` for the machine byte at type_ptr. */
@@ -198,10 +223,17 @@ int mc_validate(uint8_t *part)
     const volatile uint8_t *stock = ADDR(FLEX_DEFAULTS);
     unsigned t, k;
     int who[TRACKS], result;
+    unsigned kept[TRACKS] = {0};
     for (t = 0; t < TRACKS; ++t) {
         who[t] = mc_client(part, t);
         if (who[t] < 0)
             continue;
+        if (mc_limits[who[t]] && kept[who[t]]++ >= mc_limits[who[t]]) {
+            /* a Part loaded past a client's limit: its first tracks are kept, the rest are the base */
+            part[SIG + 30u * t] = part[SIG + 30u * t + 1] = part[SIG + 30u * t + 2] = 0;
+            who[t] = -1;
+            continue;
+        }
         for (k = 0; k < 12; ++k) {
             unsigned at = (k < 6 ? KNOBS1 : KNOBS2) + 30u * t + k % 6u;
             saved[t][k] = part[at];

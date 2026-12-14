@@ -7,7 +7,9 @@
    top row, the commits from every starting machine (the Part and its battery
    copy, the defaults on a first signing only), SRC SETUP's pick of the
    base's slot list, SETUP's editor and drawer, the page resolver, LFO
-   SETUP's names, the UI tick and the Part validator.
+   SETUP's names, the UI tick and the Part validator; TB's limit of one
+   track (a second refused with the toast, a loaded Part's second unsigned)
+   and its sign hook (both copies, a first signing only).
 2. With the real clients (DRUMMER): every hook MACHINES's tables name
    links.
 3. Installed (when out/mainos_bus.bin is a remix carrying MACHINES, given as
@@ -34,17 +36,18 @@ BASE_IMG = 0x40000400
 FLEX = 1
 
 TEST_CLIENTS = (
-    ("TA", "ta", b"TA\x01", "TESTA", FLEX, True, ("page", "tick", "keep")),
-    ("TB", "tb", b"TB\x02", "TESTB", FLEX, False, ("page",)),
-    ("TC", "tc", b"TC\x03", "TESTC", FLEX, False, ("page",)),
+    ("TA", "ta", b"TA\x01", "TESTA", FLEX, True, ("page", "tick", "keep"), 0),
+    ("TB", "tb", b"TB\x02", "TESTB", FLEX, False, ("page", "sign"), 1),
+    ("TC", "tc", b"TC\x03", "TESTC", FLEX, False, ("page",), 0),
 )
 PAGES = {"TA": 0x41A00000, "TB": 0x41B00000, "TC": 0x41B80000}
 DEFAULTS = {"TA": bytes(range(1, 13)), "TB": bytes(range(21, 33)), "TC": bytes(range(41, 53))}
-TICKS, KEEPS, SEEN = 0x41C00000, 0x41C00004, 0x41C00008
+TICKS, KEEPS, SEEN, SIGNS, SIGNED, TOASTS = 0x41C00000, 0x41C00004, 0x41C00008, 0x41C0000C, 0x41C00010, 0x41C00018
+NOTIFY = 0x4005A2B8
 TEST_UNIT = f"""
         .text
         .global ta_mc_page, ta_mc_tick, ta_mc_keep, ta_mc_defaults, tb_mc_page, tb_mc_defaults
-        .global tc_mc_page, tc_mc_defaults
+        .global tc_mc_page, tc_mc_defaults, tb_mc_sign
 ta_mc_page:
         move.l  #0x{PAGES['TA']:08x},%d0
         rts
@@ -59,6 +62,13 @@ ta_mc_tick:
         rts
 ta_mc_keep:
         addq.l  #1,(0x{KEEPS:08x}).l
+        rts
+tb_mc_sign:                             | count the calls, keep the last two Parts it was given
+        addq.l  #1,(0x{SIGNS:08x}).l
+        move.l  (0x{SIGNED:08x}).l,%d0
+        move.l  %d0,(0x{SIGNED + 4:08x}).l
+        move.l  4(%sp),%d0
+        move.l  %d0,(0x{SIGNED:08x}).l
         rts
 ta_mc_defaults:
         .byte   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
@@ -132,6 +142,7 @@ def unicorn(clients):
         u.mem_write(stop, b"\x4e\x71")
     for stub in (0x4005213C, 0x4007E940):                                       # the tick's two stock calls
         u.mem_write(stub, b"\x4e\x75")
+    u.mem_write(NOTIFY, bytes.fromhex(f"52b9{TOASTS:08x}" "4e75"))              # the toast: counted
     u.mem_write(0x40002320, validator)
     u.mem_write(FLEX_DEFAULTS, bytes(range(0x40, 0x4C)))
     stock_pages = [0x400D301C, 0x400D31AE, 0x400D3340, 0x400D34D2, 0x400D3664, 0x400D34D2, 0x400D34D2, 0]
@@ -147,7 +158,7 @@ def unicorn(clients):
         u.mem_write(CUR_TRACK, b"\x02")
         for i, p in enumerate(stock_pages):
             wr(PB_TABLE + 4 * i, p)
-        for a in (TICKS, KEEPS, SEEN, SRC_CURSOR, SRC_FOCUS, SRC_WIN):
+        for a in (TICKS, KEEPS, SEEN, SIGNS, SIGNED, SIGNED + 4, TOASTS, SRC_CURSOR, SRC_FOCUS, SRC_WIN):
             wr(a, 0)
         u.mem_write(sym["mc_pick"], b"\x00")
         u.mem_write(sym["mc_pb_held"], b"\x00")
@@ -259,14 +270,16 @@ def unicorn(clients):
             first = client is not None and start != client[0]
             knobs = rb(PARTX + 0x30 + 120, 6) + rb(PARTX + 0x1E0 + 120, 6)
             want_knobs = DEFAULTS[client[0]] if first else b"\x55" + bytes(11)
+            signs = 2 if first and "sign" in client[6] else 0
             ok = (pc == 0x40079822 and rb(PARTX + 0x22 + 4)[0] == (FLEX if client else row)
                   and rb(PARTX + 0x3C + 120, 3) == sig and rb(SRAM + 0x3C + 120, 3) == sig
-                  and knobs == want_knobs)
+                  and knobs == want_knobs and rd(SIGNS) == signs and rd(TOASTS) == 0
+                  and (not signs or {rd(SIGNED), rd(SIGNED + 4)} == {PARTX, SRAM}))
             res += 1
             if not ok:
                 bad.append((row, start, rb(PARTX + 0x22 + 4)[0], rb(PARTX + 0x3C + 120, 3), knobs.hex()))
     check(not bad, f"[{name}] mc_main_commit: {res} cases -- a client's row stores FLEX and signs the Part and its "
-                   f"battery copy, its defaults on a first signing only; any other row clears it"
+                   f"battery copy, its defaults and its sign hook (both copies) on a first signing only; any other row clears it"
                    f"{f' {bad}' if bad else ''}")
 
     # 5. SRC SETUP: the commit, and RIGHT on TA's row picking FLEX's slot list
@@ -357,6 +370,39 @@ def unicorn(clients):
           and rd(KEEPS) == 2,
           f"[{name}] mc_validate: stock sees FLEX's defaults on a client's knobs, they are put back after, the "
           f"client's keep hook runs before and after, stock's result returned")
+
+    # 10. a client's limit: TB holds one track in a Part, TA none
+    if "TB" not in rows:
+        return
+    reset()
+    for part in (PARTX, SRAM):
+        track(2, "TB", part)
+    pc, x, _ = run(sym["mc_main_commit"], 0x40079822, {0: 0, 1: 4, 4: rows["TB"], 8: PARTX + 0x22 + 4, 9: BANK})
+    refused = (pc, rb(PARTX + 0x22 + 4)[0], rb(PARTX + 0x3C + 120, 3), rb(SRAM + 0x3C + 120, 3), rd(TOASTS),
+               rd(SIGNS))
+    check(refused == (0x40079822, FLEX, bytes(3), bytes(3), 1, 0),
+          f"[{name}] TB's limit: a second TB track is refused with the toast, stored FLEX and unsigned in both "
+          f"copies, no sign hook ({refused})")
+    pc, x, _ = run(sym["mc_main_commit"], 0x40079822, {0: 0, 1: 2, 4: rows["TB"], 8: PARTX + 0x22 + 2, 9: BANK})
+    check(rb(PARTX + 0x3C + 60, 3) == clients[1][2] and rd(TOASTS) == 1,
+          f"[{name}] TB's limit: choosing TB again on its own track is not refused")
+    reset()
+    wr(SRC_CURSOR, rows["TB"])
+    track(2, "TB")
+    pc, x, _ = run(sym["mc_src_commit"], 0x4005A61C, {0: 0, 2: 5, 9: BANK})
+    check((pc, x[1], rb(PARTX + 0x3C + 150, 3), rd(TOASTS)) == (0x4005A61C, FLEX, bytes(3), 1),
+          f"[{name}] TB's limit through SRC SETUP's commit: refused, FLEX, the toast")
+    reset()
+    for t in (1, 3, 5):
+        track(t, "TA")
+    track(2, "TB")
+    track(6, "TB")
+    pc, x, _ = run(sym["mc_validate_entry"], DONE, stack=(DONE, PARTX))
+    sigs = [rb(PARTX + 0x3C + 30 * t, 3) for t in range(8)]
+    check(pc == DONE and sigs[2] == clients[1][2] and sigs[6] == bytes(3)
+          and all(sigs[t] == clients[0][2] for t in (1, 3, 5)),
+          f"[{name}] a loaded Part past TB's limit: the first TB track kept, the second unsigned; TA (no limit) "
+          f"keeps its three")
 
 
 def real_clients():

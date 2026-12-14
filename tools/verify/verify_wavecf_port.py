@@ -157,6 +157,49 @@ def stopstop_check(src):
     return 0 if ok else 1
 
 
+# The CHROMATIC keys play from TUNE (raw = TUNE + key index - 12): FUNC + DOWN twice (CHROMATIC), TUNE G3 (raw 71),
+# one voice. TRIG 13 is TUNE, TRIG 1 an octave under it, and FUNC + RIGHT (stock's octave word) puts TRIG 1 on TUNE.
+# Beside SCALE QUANTIZER (its qz_octkey in the image), its octave (keys.s 0x400d2cdc), poked to +1 with the stock word
+# back at 0, moves TRIG 13 an octave up.
+QZ_OCT = 0x400D2CDC
+RIGHT = 0x21
+KEYS_SCRIPT = ([f"1000 key {FUNC:#x} down"] + [f"{t} key {DOWN:#x} {e}" for t0 in (1200, 1500)
+                                               for t, e in ((t0, "down"), (t0 + 60, "up"))]
+               + [f"2000 key {FUNC:#x} up", "2600 key 0x0c down", "3400 key 0x0c up", "3800 key 0x00 down", "4600 key 0x00 up",
+                  f"5000 key {FUNC:#x} down", f"5200 key {RIGHT:#x} down", f"5260 key {RIGHT:#x} up", f"5500 key {FUNC:#x} up",
+                  "6000 key 0x00 down", "6800 key 0x00 up",
+                  f"7200 key {FUNC:#x} down", f"7400 key {RIGHT:#x} down", f"7460 key {RIGHT:#x} up", f"7700 key {FUNC:#x} up",
+                  f"7900 poke {QZ_OCT:#x}=1", "8200 key 0x0c down", "9000 key 0x0c up", "9800 quit"])
+
+
+def keys_check(src):
+    """The CHROMATIC keys from TUNE, the octave word, and SCALE QUANTIZER's octave when it is in the image. Windows of
+    the loudest channel from the first sound (TRIG 13): its strongest peak in each note's window."""
+    nm = shutil.which("m68k-elf-nm") or "m68k-elf-nm"
+    elf = os.environ.get("WCF_RUNTIME_ELF", str(ROOT / "out/platform/runtime/runtime.elf"))
+    qz = " qz_octkey\n" in subprocess.check_output([nm, elf], text=True)
+    path = run("keys", (71, 0, 0, 0, 0, 0), src, amp=(0, 127, 60), mask=0, script=KEYS_SCRIPT)
+    with wave.open(str(path)) as w:
+        sr, ch, n = w.getframerate(), w.getnchannels(), w.getnframes()
+        a = np.frombuffer(w.readframes(n), dtype=np.uint8).reshape(-1, ch, 3).astype(np.int32)
+    v = a[:, :, 0] | (a[:, :, 1] << 8) | (a[:, :, 2] << 16)
+    v = np.where(v & 0x800000, v - (1 << 24), v) / float(1 << 23)
+    x = v[:, int(np.argmax(np.sqrt((v ** 2).mean(axis=0))))]
+    t0 = int(np.nonzero(np.abs(x) > 1e-4)[0][0])
+    g3 = C3 * 2 ** (7 / 12)
+    want = [("TRIG 13 = TUNE G3", 0.1, g3), ("TRIG 1 = G2", 1.3, g3 / 2), ("FUNC + RIGHT, TRIG 1 = G3", 3.5, g3)]
+    if qz:
+        want.append(("SCALE QUANTIZER octave +1, TRIG 13 = G4", 5.7, g3 * 2))
+    got, ok = [], True
+    for label, at, f in want:
+        f0 = peaks(x[t0 + int(at * sr):t0 + int((at + 0.6) * sr)], sr, 1)[0][0]
+        good = abs(f0 - f) < 0.03 * f
+        ok &= good
+        got.append(f"{label}: {f0:.1f} Hz{'' if good else f' (want {f:.1f})'}")
+    print(("PASS " if ok else "FAIL ") + "keys: " + "; ".join(got) + ("" if qz else "; no SCALE QUANTIZER in the image"))
+    return 0 if ok else 1
+
+
 def main():
     src = os.environ.get("OT_PROJECT")
     if not src:
@@ -215,6 +258,8 @@ def main():
         fails += stop_check(src)
     if not only or "stopstop" in only:
         fails += stopstop_check(src)
+    if not only or "keys" in only:
+        fails += keys_check(src)
     return 1 if fails else 0
 
 
