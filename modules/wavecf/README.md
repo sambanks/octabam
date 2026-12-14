@@ -46,7 +46,7 @@ own choose-a-machine code is a submodule's and does not enforce it.
 |---|---|---|---|
 | 0 | TUNE | C1..C5 (raw 40..88) | semitones, shown as note names; raw 64 = C3 |
 | 1 | FRAM | 0..127 | position in the table: sine, triangle, saw, square, pulses 1/4, 1/8, 1/16, 1/32; morphs between neighbours |
-| 2 | CHRD | 0..31 | one of 32 chord shapes (UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK) |
+| 2 | CHRD | 0..31 (0..47) | one of 32 chord shapes (UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK); beside CHORDS FACTORY, 32..47 = SL1..SL16, its slots (below) |
 | 3 | VOIC | 1..4 | how many notes of the chord sound; in POLY, the size of the voice pool |
 | 4 | SPRD | 0..127 | voicing spread: 0 close; each 32 steps lifts the next upper note of the chord an octave (the 2nd, then the 3rd, then the 4th); chord mode only |
 | 5 | GLID | 0..127 | pitch glide: 0 is about 3 ms (it removes the click of a pitch step), up to a time constant of about 0.23 s |
@@ -73,6 +73,16 @@ track that has one; OCTA-303's DRIV is in the same place and has not been seen t
 
 CHOMPI's global pitch is not carried over as a fine tune (the OCTATRACK's LFO moves TUNE by fractions of a semitone). CHOMPI controls not carried over: the filter (cutoff, resonance, filter LFO), gain and pan (the AMP page's VOL and
 BAL), the delay / reverb macro (DELAY and the reverbs), table select (one generated table).
+
+
+**Beside CHORDS FACTORY** (`HAVE_CHORDS`), CHRD 32..47 (SL1..SL16) play a slot of the bank the audio engine plays
+for the track (`store_part_audio_context`): `wc_start` asks `ch_slot_notes` for its notes and `wcf_notes` puts one
+on each voice, as written: MIDI note 48 sounds at TUNE C3, and TUNE, its locks and OCT move the chord. No scale
+snap, no SPRD, and VOIC does not cap a slot (the slot is the voicing). An empty slot turns the voices off. The gate
+is `tools/verify/verify_wave_slots.py` (test remix `wave-chords`).
+
+**Beside MACHINE NOTES** (`HAVE_MN`), `wc_amp` starts the AMP release when `mn_off` asks for it
+([MACHINE NOTES](../machine-notes/README.md)).
 
 ## How it works
 

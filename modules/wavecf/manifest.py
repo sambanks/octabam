@@ -33,7 +33,9 @@ RETRIG_STOCK = H("226f0072" "10309800")
 def remix_inc(modules, remix=None):
     from remix import hooks_flags
     # HAVE_MN: MACHINE NOTES is in the remix; wc_amp releases on its mn_rel
-    return hooks_flags.inc("WAVE CF", modules) + f".set HAVE_MN, {int('MACHINE NOTES' in modules)}\n"
+    # HAVE_CHORDS: CHORDS FACTORY is in the remix; CHRD 32..47 play its slots (wc_start, ch_slot_notes)
+    return (hooks_flags.inc("WAVE CF", modules) + f".set HAVE_MN, {int('MACHINE NOTES' in modules)}\n"
+            + f".set HAVE_CHORDS, {int('CHORDS FACTORY' in modules)}\n")
 
 
 def _render_ref():

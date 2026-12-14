@@ -111,6 +111,21 @@ void wcf_setup(Engine *e, int vibr, int vrat, int oct, int detn, int comp, int m
               (oct - 1) * 12 * 256);                            /* OCT: -1 / 0 / +1 octave */
 }
 
+/* A CHORDS FACTORY slot (CHRD 32..47 beside CHORDS FACTORY): its n notes, MIDI numbers lowest first (48 = C3, as
+ * stock's C3), one a voice, moved by p (Q8 semitones above C3: TUNE, its locks and OCT, as a shape's root is).
+ * Played as written: no scale snap, no SPRD, and VOIC does not cap them (the slot is the voicing).  n 0, an
+ * empty slot: every voice off. */
+void wcf_notes(Engine *e, int32_t p, const uint8_t *note, int n)
+{
+    if (n < 0) n = 0;
+    if (n > NV) n = NV;
+    for (int v = 0; v < NV; ++v) {
+        if (v < n) eng_on(e, v, wcf_inc(p + e->tune_off + 256 * ((int32_t)note[v] - 48) + detune(e, v, n)), gain_n[n]);
+        else eng_off(e, v);
+    }
+    e->next = 0;
+}
+
 /* a release from MACHINE NOTES (mn_off): the AMP page's release starts now, as when HOLD runs out */
 void wcf_release(Engine *e)
 {

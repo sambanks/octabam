@@ -59,6 +59,12 @@ size lists the bank's chords (UP / DOWN, heard; YES places it on the held
 trigs, NO closes it). Beside SCALES a chord step plays as written
 (SCALES' `HAVE_CHORDS`).
 
+## On a WAVE track
+
+Beside [WAVE](../wavecf/README.md), the slots also play on a WAVE track: its CHRD knob goes on past the 32 shapes
+to SL1..SL16. WAVE asks for a slot's notes with `ch_slot_notes(bank, slot, out)` (C: n, the notes lowest first
+in `out`; 0 for an empty slot or one out of range).
+
 ## Detours and pokes
 
 | site | | |

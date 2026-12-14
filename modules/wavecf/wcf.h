@@ -4,6 +4,8 @@
 
 uint32_t wcf_inc(int32_t p_q8);                            /* phase increment of p (Q8 semitones above C3, clamped to +-48) */
 void wcf_note(Engine *e, int32_t p_q8, int chrd, int voic);  /* a START: CHORD: the first voic voices on the chord's notes, the rest off; POLY: the next of the voic voices, one note */
+void wcf_notes(Engine *e, int32_t p_q8, const uint8_t *note, int n);   /* a START on a CHORDS FACTORY slot: n MIDI notes (48 = C3) moved by p, as written */
+void wcf_release(Engine *e);                                 /* MACHINE NOTES' mn_off: the AMP release starts now */
 void wcf_scale(Engine *e, uint32_t mask);                      /* the scale to snap notes onto, 0 = none (read at a START) */
 void wcf_init(Engine *e, const int16_t *table);             /* the engine, with its fixed internal attack (1.5 ms) and release (13 ms) */
 void wcf_knobs(Engine *e, int fram, int sprd, int glid);     /* raw 0..127 each: frame position, voicing spread, pitch glide */

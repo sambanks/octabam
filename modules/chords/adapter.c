@@ -41,6 +41,16 @@ enum { HOLD_TICKS = 60, VELOCITY = 100 };
 ChSlot   ch_bank[CH_BANKS][CH_SLOTS];
 DATA uint8_t ch_ready;
 
+/* A slot's notes for a machine track (WAVE's CHRD 32..47): bank and slot 0..15 -> n, the notes lowest first
+ * in out[0..n-1]; 0 for an empty slot or one out of range. */
+unsigned ch_slot_notes(unsigned bank, unsigned slot, uint8_t out[CH_VOICES]) {
+    if (bank >= CH_BANKS || slot >= CH_SLOTS) return 0;
+    const ChVoicing *v = &ch_bank[bank][slot].v;
+    unsigned n = v->n <= CH_VOICES ? v->n : 0;
+    for (unsigned i = 0; i < n; ++i) out[i] = v->note[i];
+    return n;
+}
+
 int32_t ch_scale(unsigned t);           /* hooks.s: SCALES' scale of track t, or -1 */
 int32_t ch_keyboard(unsigned t, unsigned first, unsigned green);   /* hooks.s: SCALES' sc_keyboard, 0 none drawn */
 int32_t ch_channel(unsigned t);         /* hooks.s: the edited Part's CHAN of MIDI track t (0 off, else ch + 1), -1 */

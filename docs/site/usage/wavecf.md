@@ -41,7 +41,7 @@ settings; [STOP] [STOP] ends it.
 |---|---|---|
 | SRC | TUNE | the note, C1–C5 by name; the CHROMATIC keys play semitones |
 | SRC | FRAM | position in the table: sine, triangle, saw, square, pulses 1/4, 1/8, 1/16, 1/32; between two positions it morphs |
-| SRC | CHRD | one of 32 chord shapes: UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK |
+| SRC | CHRD | one of 32 chord shapes: UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK; with CHORDS FACTORY in the image, then SL1–SL16: the bank's chord slots |
 | SRC | VOIC | 1–4: how many notes of the chord sound |
 | SRC | SPRD | voicing spread: 0 close; each step of 32 lifts the next upper note of the chord an octave (chord mode) |
 | SRC | GLID | pitch glide: 0 about 3 ms, up to about a quarter of a second |
@@ -55,7 +55,14 @@ settings; [STOP] [STOP] ends it.
 
 If SCALE QUANTIZER has an active scale, every note (including chord notes)
 quantizes to the nearest scale tone; ties round down, so a major chord in a
-minor scale becomes minor. The AMP page (ATK, HOLD, REL) shapes how long each
+minor scale becomes minor.
+
+**CHORDS FACTORY's slots.** With CHORDS FACTORY in the image, CHRD goes on past
+the shapes to SL1–SL16: the slots of the bank the track plays. A slot plays its
+own notes, as built in the atelier, on up to four voices. TUNE moves the whole
+chord: at C3 it sounds as written, at D3 a tone higher. VOIC, SPRD and the scale
+do not change a slot. An empty slot plays nothing. Lock CHRD on a step to put a
+slot's chord there. The AMP page (ATK, HOLD, REL) shapes how long each
 note sounds. On the LFO SETUP page, WAVE destinations still display the stock
 FLEX labels (PTCH, STRT, LEN, RATE, RTRG, RTIM), though they modulate the six
 SRC knobs listed above.

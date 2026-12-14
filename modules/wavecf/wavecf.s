@@ -327,8 +327,13 @@ wc_start:
         addq.l  #1,%d0
         move.l  %d0,%d5
         moveq   #0,%d0
-        move.w  4(%a4),%d0              | CHRD raw 0..31
+        move.w  4(%a4),%d0              | CHRD raw 0..31 (0..47 beside CHORDS FACTORY: 32.. its slots)
         lsr.l   #8,%d0
+        .if     HAVE_CHORDS
+        moveq   #32,%d1
+        cmp.l   %d1,%d0
+        bcc     .Lst_slot
+        .endif
         moveq   #31,%d1
         cmp.l   %d1,%d0
         bls     .Lst_c
@@ -356,6 +361,45 @@ wc_start:
         moveq   #1,%d0
         move.l  %d0,S_STARTF(%a3)       | wcf_amp starts the track's envelope this frame
         rts
+
+        .if     HAVE_CHORDS
+| a CHORDS FACTORY slot: CHRD raw 32 + slot.  Its notes from the bank the audio engine plays for the track
+| (STORE), played as written from TUNE (p in d3): wcf_notes.  An empty slot: the voices off.
+.Lst_slot:
+        sub.l   #32,%d0
+        moveq   #15,%d1
+        cmp.l   %d1,%d0
+        bls     .Lsl_s
+        move.l  %d1,%d0
+.Lsl_s:
+        move.l  %d0,%d6                 | the slot
+        move.l  %d2,%d0
+        jsr     store_part_audio_context        | d0 = bank * 4 + Part, -1 none (everything else kept)
+        tst.l   %d0
+        bpl     .Lsl_b
+        moveq   #0,%d0
+.Lsl_b:
+        lsr.l   #2,%d0                  | the bank
+        subq.l  #4,%sp                  | the notes
+        pea     (%sp)                   | ch_slot_notes(bank, slot, out) -> n
+        move.l  %d6,-(%sp)
+        move.l  %d0,-(%sp)
+        jsr     ch_slot_notes
+        lea     12(%sp),%sp
+        move.l  %d0,%d5                 | n
+        EMAC_ON                         | (12 bytes on the stack: the notes at 12(sp))
+        move.l  %d5,-(%sp)              | wcf_notes(e, p, notes, n)
+        pea     16(%sp)
+        move.l  %d3,-(%sp)
+        pea     S_ENG(%a3)
+        jsr     wcf_notes
+        lea     16(%sp),%sp
+        EMAC_OFF
+        addq.l  #4,%sp
+        moveq   #1,%d0
+        move.l  %d0,S_STARTF(%a3)       | wcf_amp starts the track's envelope this frame
+        rts
+        .endif
 
 | ---- wc_knobs: FRAM, SPRD, GLID from the record (raw << 8) and the SETUP bytes into the engine.  d2 = track, a3, a4.  Clobbers d0, d1, a0, a1.
 wc_knobs:
@@ -1560,7 +1604,7 @@ wc_lmode:
 wc_mins:
         .long   64 + TUNE_LO, 0, 0, 0, 0, 0
 wc_cnts:
-        .long   TUNE_HI - TUNE_LO + 1, 128, 32, 4, 128, 128
+        .long   TUNE_HI - TUNE_LO + 1, 128, 32 + 16 * HAVE_CHORDS, 4, 128, 128     | CHRD: 32 shapes, then CHORDS FACTORY's 16 slots
 wc_zero6:
         .long   0, 0, 0, 0, 0, 0
 wc_fmts:
@@ -1591,6 +1635,31 @@ wc_mdefs:                               | a new WAVE track: PLAYBACK (TUNE 0 = C
 | ---- wc_fmt_chrd / wc_fmt_voic: fmt(buf, value) -> length, C convention (octa303.s wc_fmt_tune)
 wc_fmt_chrd:
         move.l  8(%sp),%d0
+        .if     HAVE_CHORDS             | 32..47: CHORDS FACTORY's slot, SL1 .. SL16
+        moveq   #32,%d1
+        cmp.l   %d1,%d0
+        bcs     .Lfc_shape
+        sub.l   #31,%d0
+        move.l  4(%sp),%a0
+        moveq   #0x53,%d1               | 'S'
+        move.b  %d1,(%a0)+
+        moveq   #0x4c,%d1               | 'L'
+        move.b  %d1,(%a0)+
+        moveq   #3,%d1
+        cmp.l   #10,%d0
+        bcs     .Lfc_u
+        moveq   #0x31,%d1               | '1'
+        move.b  %d1,(%a0)+
+        sub.l   #10,%d0
+        moveq   #4,%d1
+.Lfc_u:
+        add.l   #0x30,%d0
+        move.b  %d0,(%a0)+
+        clr.b   (%a0)
+        move.l  %d1,%d0
+        rts
+.Lfc_shape:
+        .endif
         moveq   #31,%d1
         cmp.l   %d1,%d0
         bls     .Lfc_o
@@ -2750,6 +2819,83 @@ wcf_setup:
 	rts
 	.size	wcf_setup, .-wcf_setup
 	.align	2
+	.globl	wcf_notes
+	.type	wcf_notes, @function
+wcf_notes:
+	lea (-36,%sp),%sp
+	moveq #4,%d0
+	movem.l #15484,(%sp)
+	move.l 52(%sp),%d4
+	move.l 40(%sp),%a5
+	cmp.l %d4,%d0
+	jge .L149
+	moveq #4,%d4
+.L150:
+	moveq #1,%d3
+	clr.l %d2
+	lea (4,%a5),%a2
+	sub.l %d4,%d3
+	lea gain_n,%a4
+.L154:
+	cmp.l %d4,%d2
+	jlt .L158
+	clr.l 24(%a2)
+	moveq #4,%d6
+	addq.l #1,%d2
+	lea (36,%a2),%a2
+	addq.l #2,%d3
+	cmp.l %d2,%d6
+	jne .L154
+.L159:
+	clr.l 200(%a5)
+	movem.l (%sp),#15484
+	lea (36,%sp),%sp
+	rts
+.L158:
+	move.l 208(%a5),%d0
+	moveq #11,%d6
+	move.l 48(%sp),%a0
+	move.l (%a4,%d4.l*4),%d5
+	muls.l %d3,%d0
+	mvz.b (%a0,%d2.l),%d1
+	move.l 44(%sp),%a0
+	add.l #-48,%d1
+	lsl.l #8,%d1
+	muls.l %d6,%d0
+	add.l 204(%a5),%a0
+	asr.l #6,%d0
+	add.l %d1,%a0
+	pea (%a0,%d0.l)
+	jsr wcf_inc
+	addq.l #4,%sp
+	move.l %d0,4(%a2)
+	tst.l 20(%a2)
+	jne .L152
+	move.l %d0,(%a2)
+.L152:
+	moveq #1,%d0
+	addq.l #1,%d2
+	move.l %d5,12(%a2)
+	moveq #4,%d6
+	move.l %d0,24(%a2)
+	clr.l 28(%a2)
+	lea (36,%a2),%a2
+	addq.l #2,%d3
+	cmp.l %d2,%d6
+	jne .L154
+	jra .L159
+.L149:
+	tst.l %d4
+	jge .L150
+	clr.l %d4
+	moveq #1,%d3
+	clr.l %d2
+	lea (4,%a5),%a2
+	sub.l %d4,%d3
+	lea gain_n,%a4
+	jra .L154
+	.size	wcf_notes, .-wcf_notes
+	.align	2
 	.globl	wcf_release
 	.type	wcf_release, @function
 wcf_release:
@@ -2766,13 +2912,13 @@ wcf_kill:
 	move.l %a1,%d0
 	add.l #164,%d0
 	lea (20,%a1),%a0
-.L151:
+.L163:
 	clr.l 8(%a0)
 	clr.l 12(%a0)
 	clr.l (%a0)
 	lea (36,%a0),%a0
 	cmp.l %a0,%d0
-	jne .L151
+	jne .L163
 	clr.l 216(%a1)
 	clr.l 212(%a1)
 	clr.l 220(%a1)
@@ -2790,18 +2936,18 @@ wcf_clock:
 	addq.l #1,%d0
 	move.l %d0,228(%a0)
 	cmp.l 12(%sp),%d1
-	jeq .L155
+	jeq .L167
 	move.l 232(%a0),%a1
 	move.l 12(%sp),236(%a0)
 	move.l %d0,232(%a0)
 	tst.l %d1
-	jlt .L155
+	jlt .L167
 	sub.l %a1,%d0
 	moveq #15,%d1
 	cmp.l %d0,%d1
-	jge .L155
+	jge .L167
 	move.l %d0,240(%a0)
-.L155:
+.L167:
 	move.l (%sp)+,%d2
 	rts
 	.size	wcf_clock, .-wcf_clock
@@ -2814,12 +2960,12 @@ wcf_amp:
 	move.l 12(%sp),%a0
 	move.l 212(%a0),%d0
 	tst.l 28(%sp)
-	jeq .L160
+	jeq .L172
 	moveq #1,%d1
 	moveq #126,%d2
 	move.l %d1,220(%a0)
 	cmp.l 20(%sp),%d2
-	jlt .L161
+	jlt .L173
 	move.l 20(%sp),%d2
 	lea wcf_amp_hold,%a1
 	lea (240,%a0),%a2
@@ -2832,39 +2978,39 @@ wcf_amp:
 	move.l %a1,224(%a0)
 	subq.l #1,%d1
 	tst.l %d1
-	jeq .L181
-.L163:
+	jeq .L193
+.L175:
 	cmp.l #1073741823,%d0
-	jgt .L168
+	jgt .L180
 	moveq #127,%d2
 	move.l 16(%sp),%d1
 	cmp.l %d1,%d2
-	jlt .L182
+	jlt .L194
 	lea wcf_amp_atk,%a1
 	moveq #15,%d2
 	move.l (%a1,%d1.l*4),%d1
 	lsl.l %d2,%d1
 	add.l %d1,%d0
 	cmp.l #1073741824,%d0
-	jgt .L183
-.L168:
+	jgt .L195
+.L180:
 	move.l (%sp)+,%d2
 	move.l %d0,216(%a0)
 	move.l (%sp)+,%a2
 	rts
-.L160:
+.L172:
 	tst.l 220(%a0)
-	jne .L184
+	jne .L196
 	move.l 24(%sp),%d1
 	moveq #127,%d2
 	cmp.l %d1,%d2
-	jlt .L185
-.L165:
+	jlt .L197
+.L177:
 	lea wcf_amp_rel,%a1
 	move.l (%a1,%d1.l*4),%d1
 	tst.l %d1
-	jeq .L168
-.L187:
+	jeq .L180
+.L199:
 	moveq #15,%d2
 	lsl.l %d2,%d1
 #APP
@@ -2874,40 +3020,40 @@ wcf_amp:
 | 0 "" 2
 #NO_APP
 	cmp.l #32768,%d1
-	jlt .L186
+	jlt .L198
 	sub.l %d1,%d0
 	cmp.l #2097152,%d0
-	jgt .L168
-.L172:
+	jgt .L180
+.L184:
 	move.l (%sp)+,%d2
 	clr.l %d0
 	move.l %d0,216(%a0)
 	move.l (%sp)+,%a2
 	rts
-.L185:
+.L197:
 	moveq #127,%d1
 	lea wcf_amp_rel,%a1
 	move.l (%a1,%d1.l*4),%d1
 	tst.l %d1
-	jeq .L168
-	jra .L187
-.L161:
+	jeq .L180
+	jra .L199
+.L173:
 	clr.l 224(%a0)
-	jra .L163
-.L186:
+	jra .L175
+.L198:
 	move.l #32768,%d1
 	sub.l %d1,%d0
 	cmp.l #2097152,%d0
-	jle .L172
-	jra .L168
-.L181:
+	jle .L184
+	jra .L180
+.L193:
 	move.l 24(%sp),%d1
 	moveq #127,%d2
 	clr.l 220(%a0)
 	cmp.l %d1,%d2
-	jge .L165
-	jra .L185
-.L182:
+	jge .L177
+	jra .L197
+.L194:
 	moveq #127,%d1
 	moveq #15,%d2
 	lea wcf_amp_atk,%a1
@@ -2915,24 +3061,24 @@ wcf_amp:
 	lsl.l %d2,%d1
 	add.l %d1,%d0
 	cmp.l #1073741824,%d0
-	jle .L168
-.L183:
+	jle .L180
+.L195:
 	move.l (%sp)+,%d2
 	move.l #1073741824,%d0
 	move.l %d0,216(%a0)
 	move.l (%sp)+,%a2
 	rts
-.L184:
+.L196:
 	move.l 224(%a0),%d1
 	tst.l %d1
-	jeq .L163
+	jeq .L175
 	move.l %d1,%a1
 	subq.l #1,%a1
 	move.l %a1,224(%a0)
 	subq.l #1,%d1
 	tst.l %d1
-	jne .L163
-	jra .L181
+	jne .L175
+	jra .L193
 	.size	wcf_amp, .-wcf_amp
 	.globl	wcf_amp_hold
 	.section	.rodata

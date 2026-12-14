@@ -86,5 +86,7 @@ MODULE = Module(
     requires=("STORE", "PAGES"),
     gates=(Gate("modules/chords/verify.py", remix_arg=False),
            Gate("tools/verify/verify_chords.py", venv=True, stage="image"),
-           Gate("tools/verify/verify_c_units.py", remix_arg=False)),
+           Gate("tools/verify/verify_c_units.py", remix_arg=False),
+           # WAVE's CHRD 32..47 play the slots (ch_slot_notes); SKIPs in an image without WAVE
+           Gate("tools/verify/verify_wave_slots.py", venv=True, stage="image", project=True)),
 )

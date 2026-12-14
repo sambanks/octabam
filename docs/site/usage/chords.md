@@ -21,3 +21,10 @@ Hold the track key and select **CHORDS** in the trig-mode list (FUNC + DOWN). CH
 To record chords into a pattern, record live (press REC + PLAY and play the trig keys), or hold trigs in GRID RECORDING and press **UP** to select a chord from the list (use UP and DOWN to audition each slot, then press **YES**). When SCALES is active, sequenced chord steps play as written regardless of the KEY setting.
 
 All chords are saved with the project in `chords.work`.
+
+## On a WAVE track
+
+A WAVE track plays the slots too: turn its CHRD knob past the 32 chord shapes to
+SL1–SL16, or lock CHRD on a step. The track plays that slot's notes from the bank
+it plays, as written, with TUNE moving the chord (TUNE C3 plays it where it was
+built). See [WAVE](wavecf.md).
