@@ -13,6 +13,7 @@ fo = open(out, 'wb'); nfr = [0]; stats = {'pieces': {}, 'start': 0, 'silent': 0,
 class Voice:
     def __init__(self, track, df=None, setup=None):
         self.cf, self.ref, self.dsp, self.track, self.df, self.fresh = R.Track(), R.Track(), R.Track(), track, df, 1
+        self.ref.seam = 1                    # v10.2: ref303 as the hybrid build (no P11)
         self.setup = setup
     def frame(self, calls):
         """calls: [(w, start, code, n)] summing to 16"""

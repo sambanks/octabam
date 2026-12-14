@@ -58,8 +58,10 @@ int main(int argc, char** argv) {
             for (int k = 0; k < 84; ++k) {
                 TWord v = stock ? (nx() & 0xffff) : (TWord)w[1 + k] & 0xffff;
                 if (stock && k == 0) v = 0;                                   // stock: the sample count's high half
-                if (badrec && k == 3 && (nfr / 11) % 2 == 0) v = (v & 0xff00) | (16 + (nx() % 240));   // start past 15
-                if (badrec && k == 4 && (nfr / 11) % 2 == 1) v = (v + 1 + nx() % 200) & 0xffff;        // piece 0's n too big
+                const bool np0 = ((w[4] >> 8) & 3) == 0;                       // v10.2: a sleep record (start 16, no
+                if (badrec && k == 3 && ((nfr / 11) % 2 == 0 || np0))          // pieces): its start damaged instead
+                    v = (v & 0xff00) | (17 + (nx() % 239));                    // start past 16
+                if (badrec && k == 4 && (nfr / 11) % 2 == 1 && !np0) v = (v + 1 + nx() % 200) & 0xffff;   // piece 0's n too big
                 dsp.memWrite(MemArea_X, rec + k, v | (nx() & 0xff0000));
             }
             if (badrec) for (TWord k = 32; k < 0x80; ++k) dsp.memWrite(MemArea_X, k, 0x3c3c3c ^ k);

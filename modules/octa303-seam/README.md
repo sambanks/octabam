@@ -25,8 +25,22 @@ output coupling and DRIV. Every voice plays here, FM, MUFF, DIST and DRIV includ
 - **A record whose sizes do not add up**: `start` plus the pieces' `n` must be 16; any other record renders
   32 zeros and continues after the source, so a damaged record cannot write past `X:0..31`.
 
-Cycles a sample, one voice: plain 483, FM 584, MUFF 599, DIST 566, DRIV 534, all four 824
+Cycles a sample, one voice: plain 485, FM 586, MUFF 601, DIST 568, DRIV 536, all four 826
 (`interlock_scan.py`).
+
+## Asleep
+
+A note that dies stops costing. When the VCA has stayed closed (level 0, not rising) for 16,384 samples (about
+0.37 s), the voice sleeps at the frame's last call. Asleep, the ColdFire runs about 100 instructions a frame instead of
+about 1,400, and writes a sleep record (start 16, no pieces, HOLD). The DSP repeats the chain's last output word
+for the whole frame: about 12 cycles a sample instead of 485..826. The chain after the VCA settles near 0
+(up to a few dozen LSB, about −59 dBFS, with DRIV at 127), so the held word is that value and the sleep
+makes no step.
+
+The DSP's chain keeps its state, and the next note on the track wakes the voice where it was. The record of the
+frame that wakes it carries HOLD too: the samples before the note go on with the held word. The ColdFire's
+oscillator does not run while the voice sleeps, so a note after a sleep starts at another phase of the wave than
+it would have without the sleep.
 
 ## Known limits
 

@@ -228,6 +228,12 @@
         .set    S_FLP,492
 | v10.1: 1 = the voice is silent and stays so until the next note: a frame runs only the gate's bookkeeping
         .set    S_DORM,496
+| v10.2 (O3 SEAM): the samples the hybrid voice has ended closed (level 0, not rising) in a row; at SEAM_SLEEP it
+| sleeps (S_DORM) as the ColdFire voice does at P11, which the hybrid never reaches (ref303 Track.sclose)
+        .set    S_SCLOSE,500
+        .set    SEAM_SLEEP,16384
+| v10.2 (O3 SEAM): 1 = the voice woke this frame: its record carries HOLD (w1 bit 1), the samples before the note
+        .set    S_HOLD,504
 | v10.1: a VCA target above 0 and below this (Q14, ~-54 dB) is 0, so a dying note's level closes (its
 | decay's tail stalled at the truncation, ~-40 dB, and the voice never reached its fixed point)
         .set    AMP_FLOOR,64
@@ -593,6 +599,30 @@ sy_render:
         bne     .Ldm2
 .Ldm3:
         move.l  %a1,CURSOR
+        .if     O3_SEAM
+        moveq   #16,%d0                 | v10.2: the hybrid asleep: at the frame's last call its record is the
+        cmp.l   16(%sp),%d0             | sleep record (start 16, no pieces, HOLD): o3h.asm repeats the chain's
+        bne     .Ldm4                   | last word and the stock source does not run (hyb.Frame.words)
+        move.l  4(%sp),%d0              | 0x80001c90 + (ping & 1) * 0xa80 + 336 * track (ab_render's slot)
+        move.l  #336,%d1
+        muls.l  %d1,%d0
+        add.l   #0x80001c90,%d0
+        moveq   #1,%d1
+        and.l   8(%sp),%d1
+        beq     .Ldm5
+        add.l   #0xa80,%d0
+.Ldm5:
+        move.l  %d0,%a1
+        move.l  #0xA303,%d0
+        move.w  %d0,(%a1)+              | w0 the signature
+        moveq   #2,%d0
+        move.w  %d0,(%a1)+              | w1 HOLD
+        move.l  #0x0303,%d0
+        move.w  %d0,(%a1)+              | w2 the signature
+        moveq   #16,%d0
+        move.w  %d0,(%a1)+              | w3 start 16, no pieces
+.Ldm4:
+        .endif
         moveq   #0,%d0                  | the return value: 0, as .Lnatskip's
         rts
 .Lfull:
@@ -642,6 +672,9 @@ sy_render:
         move.l  %d0,S_STOPD(%a3)
         clr.l   S_KMAX(%a3)
         clr.l   S_DORM(%a3)
+        .if     O3_SEAM
+        move.l  %d0,S_HOLD(%a3)         | v10.2: the record of this frame holds the sleep's word before the note
+        .endif
 .Lwk:
         move.l  RS_PTR,%a0
         clr.l   4(%a0)                  | the retrig count the packer latched: no stock retrigs
@@ -649,6 +682,10 @@ sy_render:
 .Lnot:
         clr.l   S_LATCHED(%a3)          | not ours: stock from here on
         clr.l   S_DORM(%a3)
+        .if     O3_SEAM
+        clr.l   S_HOLD(%a3)
+        clr.l   S_SCLOSE(%a3)
+        .endif
 .Lison:
         tst.l   S_LATCHED(%a3)
         beq     .Lstock
@@ -1595,6 +1632,16 @@ sy_render:
         cmpa.l  %a6,%a1
         bne     .LHloop
         bsr     .LHclose
+        tst.l   S_AMP(%a3)              | v10.2: closed at the call's end (level 0, not rising): count the samples;
+        bne     .LHsc0                  | else start again (ref303.render_call's sclose)
+        tst.l   S_AMPSTEP(%a3)
+        bgt     .LHsc0
+        move.l  o3_pn,%d0
+        add.l   %d0,S_SCLOSE(%a3)
+        bra     .LHsc1
+.LHsc0:
+        clr.l   S_SCLOSE(%a3)
+.LHsc1:
         moveq   #16,%d0
         cmp.l   64(%sp),%d0             | the frame's last call: the record
         bne     .Ldone
@@ -1616,6 +1663,11 @@ sy_render:
         beq     .LHr1
         moveq   #0,%d0
 .LHr1:
+        tst.l   S_HOLD(%a3)             | v10.2: HOLD, the frame woke the voice: the samples before the note
+        beq     .LHr4                   | repeat the sleep's word
+        addq.l  #2,%d0
+        clr.l   S_HOLD(%a3)
+.LHr4:
         move.w  %d0,(%a0)+
         move.l  #0x0303,%d0
         move.w  %d0,(%a0)+              | w2 the signature
@@ -1753,8 +1805,18 @@ sy_render:
         bcs     .Ldsx
         tst.l   S_LATCHED(%a3)
         beq     .Ldsx
+        .if     O3_SEAM
+        moveq   #16,%d0                 | v10.2: only at the frame's last call, which has just written the record
+        cmp.l   64(%sp),%d0             | (a frame is split at the packer's held nibble even without a START:
+        bne     .Ldsx                   | a sleep after its first call would leave that call's piece stale)
+        move.l  S_SCLOSE(%a3),%d1       | v10.2: the hybrid has no P11 (its DSP half holds the chain after the
+        cmp.l   #SEAM_SLEEP,%d1         | VCA): it sleeps after SEAM_SLEEP samples closed in a row.  Asleep, its
+        blt     .Ldsx                   | calls write the silent pairs (.Ldm1, S_P11OUT 0) and the sleep record:
+                                        | the DSP holds the chain's last word and its state for the next note
+        .else
         tst.l   S_P11(%a3)
         ble     .Ldsx
+        .endif
         tst.l   S_AMP(%a3)
         bne     .Ldsx
         tst.l   S_AMPSTEP(%a3)
@@ -4154,6 +4216,9 @@ o3_params:
 
 | ---- o3_note_on: d5 = (fab<<2)|(dist<<1)|wave (v7.9: fab = WAVE's R).  Clobbers d0-d1, d4.
 o3_note_on:
+        .if     O3_SEAM
+        clr.l   S_SCLOSE(%a3)           | v10.2: the closed count starts again (ref303.note_on)
+        .endif
         moveq   #1,%d0
         and.l   %d5,%d0
         move.l  %d0,S_WAVE(%a3)
