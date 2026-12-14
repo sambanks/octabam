@@ -33,6 +33,7 @@ time (`.incbin`, `make os`).
 | ElectroSmash, *Pro Co Rat Analysis*, https://www.electrosmash.com/proco-rat | part values, schematic, the clipping amplifier's response curve, the LM308's slew rate; laws only, no text | © ElectroSmash | `modules/distorx` RAT, TURB |
 | LTspice `LedRed` diode model, as quoted on the All About Circuits forum | two numbers (IS, N) | © Analog Devices (LTspice library); values only | `modules/distorx` TURB |
 | Musitronics Mu-Tron III owner's material and schematic; Sherman Filterbank 2 owner's material; Mutronics Mutator descriptions; V. Zavalishin, *The Art of VA Filter Design* (the TPT state-variable filter) | behaviour and laws only, no text, no code | © their makers and the author | `modules/mushrm` (an envelope filter after the Mu-Tron III and the Sherman Filterbank 2; not affiliated with or endorsed by their makers) |
+| Red Panda Particle 2 owner's manual (firmware 2.2, July 2023) and Red Panda's public changelog | behaviour and laws only, no text, no code, no firmware | © Red Panda | `modules/atomizer` (a granular delay after the Particle; not affiliated with or endorsed by Red Panda) |
 | UREI 1176LN limiting amplifier instruction manual (block diagram, schematic, specifications) | part values and specifications only, no text | © Universal Audio (UREI) | `modules/fet76` (the circuit modelled from its part values and specifications; not affiliated with or endorsed by Universal Audio) |
 
 Retired transcriptions (in history only): jpcima `string-machine` (BSL-1.0,
