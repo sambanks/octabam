@@ -1993,7 +1993,8 @@ audio_ctrl_shim:
     bra     .Lctrl_send
     | 0xc0/0x57 reads LOAD METER's published figures (modules/load-meter), the
     | block wValue low names: 0 lm_stats (5 longs), 1 lm_dsp (12), 2 lm_ot
-    | (16 slots of {last, sum, count, max}), 3 DLPUMP's counters (16 longs, modules/dlpump), from byte wIndex low on. Each
+    | (16 slots of {last, sum, count, max}), 3 DLPUMP's counters (16 longs, modules/dlpump), 4 OCTA303's
+    | stopwatch (O3_PROF, 256 bytes, modules/octa303), from byte wIndex low on. Each
     | LM_* is 0 without that module, and a request for a block it does not
     | have STALLs as stock does.
     |
@@ -2028,6 +2029,10 @@ audio_ctrl_shim:
     moveq   #64,%d1                 | block 3: DLPUMP's counters (16 longs)
     movel   #DL_DIAG,%d3
     cmpil   #3,%d0
+    beqs    3f
+    movel   #256,%d1                | block 4: OCTA303's stopwatch (tools/octa303/prof/o3prof.py)
+    movel   #O3_PROF,%d3
+    cmpil   #4,%d0
     bne     9f
 3:  tstl    %d3
     beq     9f                      | the remix has no LOAD METER (or, for block 3, no DLPUMP)

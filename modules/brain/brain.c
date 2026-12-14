@@ -4656,6 +4656,32 @@ static u32 load_period(u32 core)
 	return p ? p : 36256;
 }
 
+/* OCTA303's stopwatch (modules/octa303 O3_PROF, 0 without OCTA303): per track 8 longs {calls,
+ * call sum, call max, entry-to-loop sum, loop sum, loop max, samples, 0} in DMA timer 3 counts
+ * (132 MHz), only added to. Each sampler tick keeps the last half second's deltas: per track the
+ * whole render call and the sample loop in us a frame (a frame is 16 samples, 362.8 us). */
+extern volatile u32 *const brain_o3p;
+static u32 o3p_prev[8][7] DATA, o3p_call[8] DATA, o3p_loop[8] DATA, o3p_max[8] DATA;
+
+static void o3p_update(void)
+{
+	if (!brain_o3p)
+		return;
+	for (u32 t = 0; t < 8; t++) {
+		const volatile u32 *e = brain_o3p + 8 * t;
+		u32 now[7];
+		for (u32 i = 0; i < 7; i++)
+			now[i] = e[i];
+		u32 smp = now[6] - o3p_prev[t][6];
+		u32 fr = smp / 16;
+		o3p_call[t] = fr ? (now[1] - o3p_prev[t][1]) / 132 * 10 / fr : 0;	/* tenths of a us a frame */
+		o3p_loop[t] = fr ? (now[4] - o3p_prev[t][4]) / 132 * 10 / fr : 0;
+		o3p_max[t] = now[2] / 132;
+		for (u32 i = 0; i < 7; i++)
+			o3p_prev[t][i] = now[i];
+	}
+}
+
 static void load_update(void)
 {
 	load_now[0] = load_pk[0] = load_now[1] = load_pk[1] = load_now[2] = load_pk[2] = -1;
@@ -4686,6 +4712,7 @@ static void load_update(void)
 	load_dseq = brain_lmd[0];
 	load_dbad = brain_lmd[1];
 	load_ticks++;
+	o3p_update();
 }
 
 /* OTOP: one list under the rule, scrolled by UP and DOWN: a bar per processor, the
@@ -4764,6 +4791,28 @@ static void build_load(void)
 	}
 	ot_sum[n] = 0;
 	add(K_TEXT, ot_sum, 0, 0);
+	/* OCTA303's stopwatch: "T5 303 CALL" "41.2US 11%", then LOOP, then the longest call since power-up */
+	static char o3l[8][3][14], o3v[8][3][14];
+	for (u32 t = 0; brain_o3p && t < 8; t++) {
+		if (!o3p_call[t])
+			continue;
+		static const char *const what[3] = { " 303 CALL", " 303 LOOP", " 303 MAX" };
+		u32 v[3] = { o3p_call[t], o3p_loop[t], o3p_max[t] * 10 };
+		for (u32 k = 0; k < 3; k++) {
+			u32 m = put_s(o3l[t][k], "T");
+			m += put_dec(o3l[t][k] + m, t + 1, 0);
+			put_s(o3l[t][k] + m, what[k]);
+			char *o = o3v[t][k];
+			m = put_dec(o, v[k] / 10, 0);
+			o[m++] = '.';
+			m += put_dec(o + m, v[k] % 10, 0);
+			m += put_s(o + m, "US ");
+			m += put_dec(o + m, v[k] * 10 / FRAME_US, 0);
+			o[m++] = '%';
+			o[m] = 0;
+			add(K_COST, o3l[t][k], 0, 0)->val = o;
+		}
+	}
 }
 
 static void build_procs(void)

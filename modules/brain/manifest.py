@@ -273,7 +273,7 @@ MODULE = Module(
               Setting(2, "APPLY DFLTS", Binary(), default=1,
                       doc="the card's knob defaults (BRAIN/card.work) apply at each project load; off, every effect takes the image's defaults")),
     linked=(Linked("brain", SOURCE, cpu="5475", dram=True, include=fx_inc,
-                   defsyms=(("MODEDEF_TABLE", 0), ("LM_STATS", 0), ("LM_DSP", 0), ("LM_OT", 0), ("ARENA_BASE", 0x40A955E0),
+                   defsyms=(("MODEDEF_TABLE", 0), ("LM_STATS", 0), ("LM_DSP", 0), ("LM_OT", 0), ("O3_PROF", 0), ("ARENA_BASE", 0x40A955E0),
                            ("CS1_EARLY_BASE", 0x100F859C),  # build override: remix.brain.early_layout
                            # other modules' counters, 0 without them (hooks.s brain_usb*)
                            ("usbaudio_underruns", 0), ("usbaudio_overruns", 0), ("in_counters", 0),

@@ -26,6 +26,9 @@ brain_lmd: .long LM_DSP
 | its OTOP costs (lm_ot), 0 without it (LM_OT defsym)
         .globl  brain_lmo
 brain_lmo: .long LM_OT
+| OCTA303's stopwatch (modules/octa303 O3_PROF), 0 without it (O3_PROF defsym)
+        .globl  brain_o3p
+brain_o3p: .long O3_PROF
 
 | the platform's DRAM: the arena base the build moved past octabam's reserve (the
 | stock base is 0x40a955e0, where the runtime is linked) and the runtime's end
