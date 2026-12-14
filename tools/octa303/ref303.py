@@ -20,6 +20,7 @@ CHECK = True
 PEAK = {}
 
 AMP_FLOOR = 64     # v10.1: a VCA target (Q14) above 0 and below this is 0 (~-54 dB; octa303.s AMP_FLOOR)
+SEAM_SLEEP = 16384 # v10.2 (O3 SEAM): closed this many samples in a row, the hybrid voice sleeps (octa303.s SEAM_SLEEP)
 
 def s32(x): x &= M32; return x - (1 << 32) if x & 0x80000000 else x
 def chk(x, tag=''):
@@ -68,6 +69,9 @@ class Track:
     def __init__(self):
         for k in FIELDS: setattr(self, k, 0)
         self.p11, self.p11out, self.p11s, self.dorm = 0, 0, None, 0   # v8.2/v10.1: the closed voice (octa303.s P11, S_DORM)
+        # v10.2: seam = 1 models octa303.s built with O3_SEAM (the hybrid): no P11 (its ColdFire half never pauses the
+        # voice), and the voice sleeps after SEAM_SLEEP closed samples in a row (sclose, octa303.s S_SCLOSE)
+        self.seam, self.sclose = 0, 0
         self.cs = 1
         self.accvg, self.osin, self.oslim = 64, T.DRV_G[0], 0   # v7.8: accvg = ACCV raw (64 = the 303); v7.7: osin = DRIV's gain (Q12)
 
@@ -82,6 +86,7 @@ def note_on(st, code, w):
     st.veg = T.ONE30
     st.vatt = 0 if (st.satk and not acc) else T.ONE30   # SATK: non-accented notes fade in
     st.gnew = 1                                     # v6.5: the gate opens at the next gate_frame
+    st.sclose = 0                                   # v10.2: the hybrid's closed count starts again
 
 def tdiv(a, b): return -((-a) // b) if a < 0 else a // b   # truncating, as divs.l
 
@@ -288,6 +293,8 @@ def sample(st):
     a = st.amp + st.ampstep                          # v8.2 P11 (octa303.s): a closed VCA whose chain after it
     if a > 0:                                        # stands still (DC, MLO, TONE as the sample before, which was
         st.amp = a; st.p11 = 0                       # closed too) is at its fixed point: the samples after it are
+    elif st.seam:                                    # (v10.2: the hybrid's ColdFire never pauses: no P11 there)
+        st.amp = 0
     else:                                            # that word, and the voice waits (VCO, filter, noise, FM's source)
         st.amp = 0                                   # until the next control step
         if st.p11 == -1 and (st.dc, st.mlo, st.tone) == st.p11s:
@@ -418,11 +425,12 @@ def gate_frame(st, seq):
         else:
             st.gate = 0
 
-def render_call(st, w, start, code, n, alive=True, df=None, last=None, seq=None, setup=None):
+def render_call(st, w, start, code, n, alive=True, df=None, last=None, seq=None, setup=None, fstart=False):
     """One sy_render call: w = the record's six words as the call found them, start = this is the
     frame's last call (end == 16) and the packer's START bit is set, code = the new voice's carrier
     (SETUP's WAVE on the machine; -1 = not ours), n = the samples this call ships, alive = the CF voice byte,
-    df = dEVILish's twelve knobs on this track or None (no dEVILish there).
+    df = dEVILish's twelve knobs on this track or None (no dEVILish there).  fstart = the frame has a START for this
+    track (in any of its calls: the packer's bit, octa303.s NIBBLE); the hybrid does not fall asleep on it.
     Returns None (stock's samples stand) or n output longs (written to L and R)."""
     if start and code >= 0:
         set_df(st, df)                               # SATK decides how the note starts
@@ -441,7 +449,8 @@ def render_call(st, w, start, code, n, alive=True, df=None, last=None, seq=None,
     if not st.latched or not alive or n == 0:
         return None
     if st.dorm:                                      # v10.1: silent until the next note: the fixed point's word,
-        return [st.p11out] * n                       # and nothing moves (no knobs, no control step)
+        return [st.p11out] * n                       # and nothing moves (no knobs, no control step); v10.2: the
+                                                     # hybrid's, the chain's last word (the DSP holds it)
     set_df(st, df)
     set_setup(st, setup, df)
     st.ptgt = clamp(p_of_word(w[0]) + st.fine, T.P_LO, T.P_HI)        # v7.0: FINE
@@ -459,6 +468,11 @@ def render_call(st, w, start, code, n, alive=True, df=None, last=None, seq=None,
             st.p11out = out[-1]; out.append(st.p11out); continue
         v = clamp(y >> T.SHIFT_OUT, -32767, 32767)
         out.append((v << 16) & M32)
-    if st.p11 > 0 and st.amp == 0 and st.ampstep <= 0:
+    if st.seam:                                      # v10.2: the hybrid sleeps after SEAM_SLEEP samples closed
+        st.sclose = st.sclose + n if st.amp == 0 and st.ampstep <= 0 else 0   # (level 0, not rising) in a row,
+        if st.sclose >= SEAM_SLEEP and not fstart and last:   # counted at each call's end; it sleeps only at the
+            st.dorm = 1; st.p11out = out[-1]         # frame's last call, never on a frame with a START; asleep, the
+                                                     # DSP repeats the chain's last word (HOLD)
+    elif st.p11 > 0 and st.amp == 0 and st.ampstep <= 0:
         st.dorm = 1                                  # v10.1: closed at its fixed point, level 0 and not rising
     return out

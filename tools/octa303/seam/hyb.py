@@ -6,10 +6,12 @@ track's source slot, in place of the finished samples.  The DSP (o3h.asm) render
 THE RECORD (v9.1, 25 Nov 2026: every voice; 84 DSP words per track; each word carries one 16-bit half of a ColdFire long, high half first, in its
 low 16 bits; the bits above are not trusted and are masked):
   w0   $a303            signature (stock: the high half of the sample count, always 0; ANALOG BD: $ab09)
-  w1   flags            bit 0: a new voice (the DSP zeroes its 16 state words first)
+  w1   flags            bit 0: a new voice (the DSP zeroes its state words first); bit 1 HOLD (v10.2): the samples
+                        before start repeat the voice's last output word instead of 0
   w2   $0303            signature
   w3   start | np << 8  the first sample this frame renders (0..15; samples before it are silent) and the number of
-                        pieces (1..3).  The pieces cover [start, 16) exactly
+                        pieces (1..3).  The pieces cover [start, 16) exactly.  v10.2: a sleeping voice's record is
+                        start 16, no pieces, HOLD: the chain's last word for the whole frame
   w4.. pieces, 15 halves each: n, c1, b, k, clg, cli, cll hi, cll lo, w2, gcomp, amp hi, amp lo, ampstep (signed),
                         flags, osin.  flags: bit 0 FM, bits 2..1 MUFF (0 off, 1 SOFT, 2 HARD), bit 3 DIST, bit 4
                         SWP ACID (the ladder clip's operating point), bit 5 KEEP: no FM now, but FM has moved the
@@ -43,6 +45,7 @@ def flags(st):
 class Frame:
     def __init__(self):
         self.u = [0] * 16; self.pieces = []; self.start = None; self.cur = None; self.pos = 0; self.new = 0
+        self.hold = 0                    # v10.2: the frame began asleep (HOLD)
     def open(self, st):
         if st.fmq: c = [st.sctrl, st.kmul, st.ud, st.fmq]
         else: c = [st.c1, st.b, st.k, st.clg]
@@ -54,11 +57,15 @@ class Frame:
         self.pieces.append(c)
     def words(self):
         """the record's 84 halves (None when this frame rendered nothing: no signature, the stock samples stand)"""
-        if not self.pieces: return None
+        if not self.pieces:
+            if not self.hold: return None
+            w = [0] * 84                 # v10.2: asleep: start 16, no pieces, HOLD
+            w[0], w[1], w[2], w[3] = SIG0, 2, SIG1, 16
+            return w
         assert len(self.pieces) <= MAXP, len(self.pieces)
         assert self.start + sum(p[0] for p in self.pieces) == 16, (self.start, [p[0] for p in self.pieces])
         w = [0] * 84
-        w[0], w[1], w[2], w[3] = SIG0, self.new, SIG1, self.start | len(self.pieces) << 8
+        w[0], w[1], w[2], w[3] = SIG0, self.new | (2 if self.hold else 0), SIG1, self.start | len(self.pieces) << 8
         for j, (n, c1, b, k, clg, cli, cll, w2, gc, amp, step, fl, osin) in enumerate(self.pieces):
             assert 1 <= n <= 16 and 0 <= cll < 1 << 23 and 0 <= amp < 1 << 23 and -32768 <= step < 32768
             for v in (c1, b, k, clg, cli, w2, gc, fl, osin): assert 0 <= v < 65536, v
@@ -98,8 +105,10 @@ def dsp_model(dst, words):
     out = [0] * 16
     if words is None: return None
     if words[1] & 1:
-        for a in ('fb', 'y1', 'y2', 'y3', 'y4', 'vp1', 'vp2', 'dc', 'amp', 'ovca', 'flp', 'mlo', 'tone'): setattr(dst, a, 0)
+        for a in ('fb', 'y1', 'y2', 'y3', 'y4', 'vp1', 'vp2', 'dc', 'amp', 'ovca', 'flp', 'mlo', 'tone', 'olast'):
+            setattr(dst, a, 0)
     start, np_ = words[3] & 0xFF, words[3] >> 8
+    if words[1] & 2: out[:start] = [getattr(dst, 'olast', 0)] * start      # v10.2: HOLD (o3h.asm S_LAST)
     i = start
     for j in range(np_):
         p = words[W_PC + PIECE * j: W_PC + PIECE * (j + 1)]
@@ -116,7 +125,7 @@ def dsp_model(dst, words):
             u = words[W_U + 2 * i] << 16 | words[W_U + 2 * i + 1]
             if u & 0x80000000: u -= 1 << 32
             v = R.clamp(S.dsp_chain(dst, u) >> T.SHIFT_OUT, -32767, 32767)
-            out[i] = (v << 8) & 0xFFFFFF; i += 1
+            out[i] = (v << 8) & 0xFFFFFF; dst.olast = out[i]; i += 1
     return out
 
 # ---------------------------------------------------------------- the whole ColdFire call on an O3_SEAM build
@@ -125,21 +134,31 @@ CHAIN = ('y1', 'y2', 'y3', 'y4', 'fb', 'dc', 'tone', 'ovca', 'mlo', 'vp1', 'vp2'
 class Voice:
     """octa303.s with O3_SEAM = 1, one track: st = its ColdFire state, hmode = H_MODE (1: the DSP has the chain)."""
     def __init__(self):
-        self.st = R.Track(); self.hmode = 0; self.fr = None
-    def call(self, w, start, code, n, df=None, setup=None, last=None, seq=None, frame_start=False):
-        """one sy_render call; returns the longs it leaves in the header's L/R pairs (None: stock's stand)."""
+        self.st = R.Track(); self.st.seam = 1; self.hmode = 0; self.fr = None
+    def call(self, w, start, code, n, df=None, setup=None, last=None, seq=None, frame_start=False, fstart=False):
+        """one sy_render call; returns the longs it leaves in the header's L/R pairs (None: stock's stand).
+        v10.2: fstart = the frame has a START for this track (ref303.render_call's).  A sleeping voice (S_DORM) renders
+        nothing: its calls leave the silent pairs (octa303.s .Ldm1, S_P11OUT 0 on the hybrid), and its frame's record
+        is the sleep record (start 16, no pieces, HOLD): the DSP repeats the chain's last word and keeps its state.  The
+        frame that wakes it carries HOLD too, for the samples before the note."""
         st = self.st
-        if frame_start or self.fr is None: self.fr = Frame()
+        if frame_start or self.fr is None:
+            self.fr = Frame(); self.fr.hold = 1 if (self.st.dorm and self.st.latched) else 0
         fr = self.fr
         if start and code >= 0:
             R.set_df(st, df); R.set_setup(st, setup, df)
         if start:
-            if code >= 0: R.note_on(st, code, w); st.latched = 1
+            if code >= 0:
+                R.note_on(st, code, w); st.latched = 1
+                if st.dorm: st.stopd, st.kmax = 1, 0     # ref303.render_call's wake
             else: st.latched = 0
-        if st.latched and last and seq is not None:
+            st.dorm = 0
+        if st.latched and last and seq is not None and not st.dorm:
             R.set_df(st, df); R.set_setup(st, setup, df); R.gate_frame(st, seq)
         if not st.latched or n == 0:
             fr.pos += n; return None
+        if st.dorm:
+            fr.pos += n; return [st.p11out] * n
         R.set_df(st, df); R.set_setup(st, setup, df)
         st.ptgt = R.clamp(R.p_of_word(w[0]) + st.fine, T.P_LO, T.P_HI)
         st.cut, st.res, st.env, st.dec = R.raw(w[1]), R.raw(w[2]), R.raw(w[3]), R.raw(w[4])
@@ -153,6 +172,8 @@ class Voice:
                     fr.close(st); st.cs = T.CS; R.ctrl(st); st.fmd = 0; fr.open(st)
                 fr.u[fr.pos] = S.cf_front(st); fr.pos += 1; fr.cur[0] += 1
             fr.close(st)
+            st.sclose = st.sclose + n if st.amp == 0 and st.ampstep <= 0 else 0      # ref303.render_call's
+            if st.sclose >= R.SEAM_SLEEP and not fstart and last: st.dorm = 1
             return [0] * n
         if self.hmode:                       # back from the DSP: the ColdFire's chain from rest
             for a in CHAIN: setattr(st, a, 0)
@@ -168,7 +189,8 @@ class Voice:
         return out
     def frame_end(self):
         """after the frame's last call: the record (None: not written)"""
-        words = self.fr.words() if self.fr and getattr(self.fr, 'last_hyb', False) else None
+        fr = self.fr
+        words = fr.words() if fr and (getattr(fr, 'last_hyb', False) or (fr.hold and self.st.latched)) else None
         if words is not None:
             if not self.hmode: words[1] |= 1
             self.hmode = 1
