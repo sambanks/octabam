@@ -8,11 +8,13 @@ REMIX = Remix(
     doc="aCiDtRacK (MaMarko): the hybrid OCTA-303 (OCTA303 SEAM: filter, FM, VCA, MUFF, DIST and output on the DSP, "
         "so two voices leave the ColdFire room) + dEVILish + DISTORX (BOSS SD-1, Pro Co RAT, Turbo RAT) + VCA160 "
         "(the dbx 160, side-chain KEY from any track through KEYBUS) + FET76 (the UREI 1176LN) + MODULATION + "
-        "MORPH + KITS + TRACK PATTERNS + LOAD METER + USB audio out (MASTER); DELAY, and VERBERATION in place "
+        "MORPH + KITS + TRACK PATTERNS + LOAD METER + USB audio out (MASTER) + DELAY REST, PART SRAM and FRAME "
+        "GUARD (less ColdFire time a frame); DELAY, and VERBERATION in place "
         "of the stock reverbs (a Part saved with DARK REV opens on it in HALL mode).",
     modules=('OCTA303', 'OCTA303 SEAM', 'DEVILISH', 'MORPH', 'STORE', 'USB', 'BRAIN', 'MEMORY',
              'MODULATION', 'DELAY', 'VERBERATION', 'VERB PLATE', 'VERB ROOM', 'VERB HALL', 'VERB PARTS', 'DISTORX', 'VCA160', 'KEYBUS', 'FET76',
-             'LOAD METER', 'TRACK PATTERNS', 'REC CS1 SKIP', 'RECORDER LOOP FIX', 'KITS', 'BATCH_BUGFIXES'),
+             'LOAD METER', 'TRACK PATTERNS', 'REC CS1 SKIP', 'RECORDER LOOP FIX', 'KITS', 'BATCH_BUGFIXES',
+             'FRAME GUARD', 'PART SRAM', 'DELAY REST'),
     fx1=('MODULATION', 'DEVILISH', 'DISTORX', 'VCA160'),
     # the ids the author's saved projects use
     ids={"VCA160": 0x1b, "DISTORX": 0x06},
