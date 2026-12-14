@@ -19,6 +19,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 
 | module | author | what it does |
 |---|---|---|
+| [**ATOMIZER**](atomizer/README.md) | [MaMarko](https://github.com/braikomarko-hub) | Granular delay after the Red Panda Particle V1: 8 modes, freeze, recycle/post/ping/repeat feedback; FX2. |
 | [**BBD**](bbd/README.md) | [JamCones](https://github.com/JamCones) | Clocked BBD delay: compander, clock/3 filters, bucket noise, freeze, governor; FX2. |
 | [**CHARACTER**](character/README.md) | [Sam Banks](https://github.com/sambanks) | Channel strip: fold, saturation, tilt, compressor and width. |
 | [**CHARACTER TXTR**](character-txtr/README.md) | [Sam Banks](https://github.com/sambanks) | Character plus TXTR (Airwindows Pockey2): fold, texture, saturation, tilt, compressor, width. |
