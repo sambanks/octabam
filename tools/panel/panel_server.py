@@ -302,6 +302,7 @@ class PortProc:
         key <row> <mask>    ok        (two bytes into UART A's receive queue)
         knob <row> <delta>  ok        (signed delta; pushes row, delta&0xff)
         tx                  tx <hex>  (UART A bytes since the previous tx)
+        miditx              miditx <hex>  (UART0, MIDI OUT, bytes since the previous miditx)
         peek <addr> <len>   peek <hex> (len <= 4096; unmapped -> err)
         poke <addr> <hex>   ok
         frame on|off        ok        (Rtos::setFrame)
