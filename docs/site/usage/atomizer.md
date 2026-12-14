@@ -27,7 +27,7 @@ PLAY. **STOP STOP** sets it dry at once, as it silences the stock reverbs; MIX
 comes back at the track's next trig.
 
 Use one AtoMizer on tracks 1–4 and one on tracks 5–8 at most: each DSP core
-has room for one beside the other effects. AtoMizer is FX2 only, and a remix cannot carry both AtoMizer and MODULATION.
+has room for one beside the other effects. AtoMizer is FX2 only.
 
 ## A first patch: a stuttering half-time repeat
 

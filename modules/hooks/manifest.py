@@ -78,6 +78,16 @@ docs/specs/SHARED_SITES.md says how HOOKS relates to STORE, EVENTS and Override.
     OCTA303's detour stays and its every-other-track path is built
     (HK_CHROM_PITCH) to tail-jump into qz_chrom instead of the stock lea;
     SCALE QUANTIZER's detour is overridden. HOOKS has no code here.
+  * stop_kill -- the stop kill's mask test 0x40004d04 in the frame's DSP-record
+    pass (`move.l 50(%sp),%d2 ; btst %d4,%d2 ; beq.s 0x40004d2e`). ATOMIZER
+    (atm_stop: on its id, FREZ 0 while stopped, MIX 0 too on STOP + STOP) and
+    MODULATION (mo_kill: MODE 127 on its ids in the mask) are both jmp detours
+    of the same 8 bytes, each replaying the test. Bridged, ATOMIZER's detour
+    stays and, built with HK_STOP_KILL (its remix.inc, id_inc), hands every
+    track on to mo_kill where it went to stock; MODULATION's detour is
+    overridden and its bytes do not move. mo_kill replays the test and goes on
+    to 0x40004d0c, so BBD's or VERBERATION's kill.s still follows. HOOKS has no
+    code here.
   * chromatic -- the CHROMATIC octave keys 0x40045918, key index 0x40050254
     and keyboard picture 0x40044968: BLACKPYRAMIDS_303 (Zac Kyoti's submodule,
     not edited: four octaves on its track, and on any other track an octave
@@ -185,6 +195,14 @@ REC_GATE = (("FREE LOOP", "fl_gate_stub"), ("REC_TRIG_MUTE", "rtm_gate"))
 # replayed stock.
 UI_TICK_SITE = 0x40056C28
 UI_TICK = (("FREE LOOP", "fl_ui_stub"), ("RELOAD_FROM_PROJECT", "rl_uitick"))
+
+# ---- stop_kill (codeless) ---------------------------------------------------
+# The stop kill's mask test 0x40004d04, which ATOMIZER and MODULATION both detour
+# (jmp, 8 bytes, each replaying the test). MODULATION's bytes are the proven ones,
+# so it goes last: ATOMIZER's detour stays and, built with HK_STOP_KILL, jumps to
+# mo_kill where it went to stock (0x40004d0c or 0x40004d2e).
+STOP_KILL_SITE = 0x40004D04
+STOP_KILL = (("ATOMIZER", "atm_stop"), ("MODULATION", "mo_kill"))
 
 
 # ---- frame_tail, frame_entry, boot -----------------------------------------
@@ -434,7 +452,7 @@ BRIDGES = {"track_key": TRACK_KEY, "status_icon": STATUS_ICON, "frame_tail": FRA
            "frame_entry": FRAME_ENTRY, "boot": BOOT, "chrom_pitch": CHROM_PITCH,
            "chromatic": CHROMATIC, "machine_rows": MACHINE_ROWS,
            "rec_gate": REC_GATE, "ui_tick": UI_TICK, "paste_guard": PASTE_GUARD,
-           "machine_ui": MACHINE_UI}
+           "machine_ui": MACHINE_UI, "stop_kill": STOP_KILL}
 # SCOPE and TUNER have independent implementations but share TEMPO, frame
 # tail, and UI loop sites. HOOKS owns those sites only when both are present.
 SCOPE_TUNER = ("SCOPE", "TUNER")
@@ -446,7 +464,7 @@ BRIDGES["scope_tuner"] = tuple((key, sym) for key, sym in (
 FLAGS = {"frame_tail": "HK_FRAME_TAIL", "frame_entry": "HK_FRAME_ENTRY", "boot": "HK_BOOT",
          "chrom_pitch": "HK_CHROM_PITCH", "machine_rows": "HK_MACHINE_ROWS"}
 # Bridges that need no code of HOOKS's own: a participant's flagged build does it.
-CODELESS = {"chrom_pitch", "rec_gate", "ui_tick"}
+CODELESS = {"chrom_pitch", "rec_gate", "ui_tick", "stop_kill"}
 
 
 _STORE_PARTS = runpy.run_path(str(Path(__file__).resolve().parents[1] / "store" / "parts.py"))
@@ -651,6 +669,8 @@ def select(modules):
         overrides.append(Override(REC_GATE_SITE, "REC_TRIG_MUTE"))  # FREE LOOP's detour stays
     if "ui_tick" in on:
         overrides.append(Override(UI_TICK_SITE, "RELOAD_FROM_PROJECT"))  # FREE LOOP's detour stays
+    if "stop_kill" in on:
+        overrides.append(Override(STOP_KILL_SITE, "MODULATION"))  # ATOMIZER's detour stays
     if "chromatic" in on:
         for site, stock, sym in CHROMATIC_SITES:
             detours.append(Detour(site, stock, "hooks", sym,

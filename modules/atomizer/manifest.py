@@ -36,8 +36,11 @@ _P = Formatter.PLAIN
 
 
 def id_inc(modules, remix):
-    """AtoMizer's id in this remix (`registry.assign_ids`), for stop.s."""
-    return f"        .set    ATM_ID, {modules['ATOMIZER'].menu.fx2_id}\n"
+    """AtoMizer's id in this remix (`registry.assign_ids`), and HK_STOP_KILL: 1 beside
+    MODULATION (modules/hooks, stop_kill), when stop.s hands every track on to mo_kill."""
+    from remix import hooks_flags
+    return (f"        .set    ATM_ID, {modules['ATOMIZER'].menu.fx2_id}\n"
+            f"        .set    HK_STOP_KILL, {int(hooks_flags.on('stop_kill', 'ATOMIZER', modules))}\n")
 
 # TIME and PARA mean something different in each MODE (the Particle's DELAY/PITCH
 # and PARAM knobs): the names follow MODE, the values never jump (the Particle 2.2
@@ -112,9 +115,9 @@ MODULE = Module(
         max_per_core=1,
     ),
     claims=Claims(stock_instance_buffer=True, buffer_words=15779),
-    conflicts=(("MODULATION", "both detour the stop kill's mask test at 0x40004d04"),),
     # STOP reaches AtoMizer (stop.s): stopped, FREZ reads 0 (the tail dies away); STOP + STOP, MIX
-    # reads 0 too (rest at once), as the stop kill silences the stock reverbs.
+    # reads 0 too (rest at once), as the stop kill silences the stock reverbs. Beside MODULATION,
+    # which detours the same site, HOOKS's stop_kill bridge keeps this detour and overrides MODULATION's.
     linked=(Linked("atm_stop", "modules/atomizer/stop.s", include=id_inc),),
     detours=(Detour(0x40004d04, bytes.fromhex("242f003209026722"), "atm_stop", "atm_stop",
                     "the stop kill's mask test: AtoMizer's FREZ while stopped, its MIX on STOP + STOP",

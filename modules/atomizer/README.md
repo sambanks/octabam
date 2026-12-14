@@ -126,9 +126,12 @@ Live input through a stopped sequencer cannot be frozen: FREZ reads 0 while stop
 
 ## MODULATION
 
-AtoMizer and MODULATION cannot be in one remix: both detour the stop kill's mask test at
-`0x40004d04`, and the build refuses the pair. AtoMizer needs that site on every path (STOP sets its
-FREZ to 0 on a track out of the mask too), where MODULATION's detour only marks tracks in the mask.
+AtoMizer and MODULATION both detour the stop kill's mask test at `0x40004d04`. In one remix,
+HOOKS's `stop_kill` bridge shares the site: AtoMizer's detour stays and, built with `HK_STOP_KILL`,
+hands every track on to MODULATION's `mo_kill`, whose own detour is overridden. Each module's stop
+behaviour is the same as alone. AtoMizer goes first because it needs the site on every path (STOP
+sets its FREZ to 0 on a track out of the mask too), where MODULATION's detour only marks tracks in
+the mask. `verify_hooks` runs the chain under Unicorn.
 
 ## Placement and id
 

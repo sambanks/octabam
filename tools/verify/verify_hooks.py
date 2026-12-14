@@ -83,6 +83,9 @@ def selection():
     check(bridged({"CX OSC"}) == ("machine_ui",),
           "CX OSC alone keeps its own paste guards; machine_ui (its tab letter, its double-tap)")
     check(bridged({"ANALOG BD", "DRUMMER"}) == (), "ANALOG BD + DRUMMER: no bridge (MACHINES holds their rows)")
+    check(bridged({"ATOMIZER", "MODULATION"}) == ("stop_kill",), "ATOMIZER + MODULATION: stop_kill only")
+    check(bridged({"ATOMIZER"}) == () and bridged({"MODULATION"}) == (),
+          "ATOMIZER or MODULATION alone: no bridge (its own detour at the stop kill)")
     check(bridged({"SCOPE"}) == (), "SCOPE alone keeps its own site handlers")
     check(bridged({"SCOPE", "TUNER"}) == ("scope_tuner",), "SCOPE + TUNER share TEMPO, frame and UI through HOOKS")
     check(DECL["select"](set()) == {"linked": (), "detours": (), "symbol_refs": (), "overrides": (), "pokes": ()},
@@ -98,6 +101,7 @@ def selection():
         check(has == want, f"remix {name}: HOOKS {'appended' if want else 'not appended'}")
     for sel in ((THR, FL, "STORE", "RLEN PLEN"), (RTM, FL, "STORE", "RLEN PLEN"), (RL, FL, "STORE", "RLEN PLEN"),
                 ("OCTA303", "WAVE CF"),   # FREE LOOP requires STORE and RLEN PLEN
+                ("ATOMIZER", "MODULATION"),   # stop_kill
                 ("CLYPS", "DIRECT_JUMP_KYOTI", "BATCH_BUGFIXES", "STORE", "MORPH")):   # track_key
         bad = ledger.check(m(*sel))
         check(any(p.startswith("hooks:") for p in bad), f"{' + '.join(sel)} without HOOKS is refused")
@@ -955,6 +959,74 @@ def ui_tick():
                     f"countdown at 0x40056c2e; a tick that showed FREE LOOP's toast returns to the task loop")
 
 
+def stop_kill():
+    """stop_kill (codeless), under Unicorn: ATOMIZER built with HK_STOP_KILL (its
+    id_inc) and MODULATION, linked as the platform links them, entered as at
+    0x40004d04 for every case of the kill mask, the transport and the track's two
+    ids. AtoMizer's FREZ and MIX and MODULATION's MODE marks are each as alone,
+    and the exit is the stock test's: 0x40004d0c in the mask, 0x40004d2e out."""
+    from unicorn import m68k_const as mc
+    from remix.schema import apply_select
+    known = registry.modules()
+    keys = {"ATOMIZER", "MODULATION", "HOOKS"}
+    mods = {k: known[k] for k in keys}
+    atm, mod = known["ATOMIZER"].menu.fx2_id, known["MODULATION"].menu.fx2_id
+    check(atm != mod, f"stop_kill: distinct ids for the test (ATOMIZER {atm:#x}, MODULATION {mod:#x})")
+    units = [(k, u) for k in ("ATOMIZER", "MODULATION") for u in apply_select(known[k], keys).linked]
+    with tempfile.TemporaryDirectory(prefix="octabam-hooks-sk-") as td:
+        segs, sym = _link_units(Path(td), mods, units)
+    at = next(d for a, d in segs if a == 0x400D7000)
+    off = sym["atm_stop"] - 0x400D7000
+    check(at[off:off + 0x80].count(b"\x4e\xf9" + sym["mo_kill"].to_bytes(4, "big")) == 2,
+          "atm_stop (HK_STOP_KILL): both exits jump to mo_kill")
+    u = _uc(segs)
+    u.mem_map(0x80000000, 0x100000)
+    STACK, REC, TRANSPORT, IN, OUT = 0x47008000, 0x80000190, 0x800065B8, 0x40004D0C, 0x40004D2E
+    for stop in (IN, OUT):
+        u.mem_write(stop, b"\x4e\x71")
+    bad = n = 0
+    for track in (0, 5):
+        for in_mask in (0, 1):
+            for transport in (0, 1, 2):
+                for fx1 in (mod, 3):
+                    for fx2 in (atm, mod, 4):
+                        rec = bytearray(b"\x55" * 64)
+                        rec[54:56] = fx1.to_bytes(2, "big")
+                        rec[56:58] = fx2.to_bytes(2, "big")
+                        u.mem_write(REC, bytes(rec))
+                        u.mem_write(TRANSPORT, transport.to_bytes(4, "big"))
+                        u.mem_write(STACK + 50, ((1 << track) if in_mask else 0).to_bytes(4, "big"))
+                        for i in range(8):
+                            u.reg_write(getattr(mc, f"UC_M68K_REG_D{i}"), 0)
+                        u.reg_write(mc.UC_M68K_REG_D4, track)
+                        u.reg_write(mc.UC_M68K_REG_A2, REC)
+                        u.reg_write(mc.UC_M68K_REG_SR, 0x2000)       # supervisor first: it swaps a7
+                        u.reg_write(mc.UC_M68K_REG_A7, STACK)
+                        want = IN if in_mask else OUT
+                        pc = None
+                        for stop in (want, OUT if want == IN else IN):
+                            try:
+                                u.emu_start(sym["atm_stop"], stop, count=2000)
+                            except Exception:
+                                break
+                            if u.reg_read(mc.UC_M68K_REG_PC) == stop:
+                                pc = stop
+                                break
+                        exp = bytearray(rec)
+                        if fx2 == atm and (transport != 1 or in_mask):
+                            exp[32:34] = b"\0\0"                    # FREZ 0
+                        if fx2 == atm and in_mask:
+                            exp[34:36] = b"\0\0"                    # MIX 0
+                        if in_mask and fx1 == mod:
+                            exp[36] = 0x7F                           # FX1 MODE 127
+                        if in_mask and fx2 == mod:
+                            exp[48] = 0x7F                           # FX2 MODE 127
+                        n += 1
+                        bad += pc != want or bytes(u.mem_read(REC, 64)) != bytes(exp)
+    check(bad == 0, f"stop_kill: {n} cases -- AtoMizer's FREZ and MIX, MODULATION's MODE marks on FX1 and FX2, "
+                    f"and the stock test's exit, each as the module alone")
+
+
 def installed(name):
     img_path = ROOT / "out/mainos_bus.bin"
     raw = ROOT / "out/raw/section_3_MAIN_OS.bin"
@@ -1105,6 +1177,8 @@ def main():
     free_loop()
     print("verify_hooks: FREE LOOP beside RELOAD_FROM_PROJECT under Unicorn")
     ui_tick()
+    print("verify_hooks: ATOMIZER beside MODULATION at the stop kill under Unicorn")
+    stop_kill()
     print(f"verify_hooks: installed ({name})")
     installed(name)
     print(f"verify_hooks: {'all passed' if not fails else f'{fails} failed'}")

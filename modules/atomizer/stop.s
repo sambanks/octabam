@@ -19,6 +19,11 @@
 |
 | Cost: a few instructions a track a frame. Live input through a stopped sequencer cannot be frozen
 | (FREZ reads 0 while stopped).
+|
+| Beside MODULATION (modules/hooks, stop_kill), MODULATION's kill.s detours this site too. This detour
+| stays and, built with HK_STOP_KILL, hands every track on to mo_kill where it went to stock: mo_kill
+| replays the mask test, marks MODULATION's ids, and goes on to 0x40004d0c or 0x40004d2e. An AtoMizer
+| track in the mask then meets the stock reverbs' id test, which its id never passes.
 
         .include "remix.inc"                    | ATM_ID
         .text
@@ -40,9 +45,15 @@ atm_stop:
         beq.s   2f
         clr.w   34(%a2)                         | STOP, STOP: MIX 0, rest now
         clr.w   32(%a2)
-2:      jmp     0x40004d2e                      | not a stock reverb: past their test
+2:
+        .if     HK_STOP_KILL                    | beside MODULATION: its kill.s has every track next
+        jmp     mo_kill
+9:      jmp     mo_kill
+        .else
+        jmp     0x40004d2e                      | not a stock reverb: past their test
 9:      move.l  50(%sp),%d2                     | displaced, for every other effect
         btst    %d4,%d2
         bne.s   3f
         jmp     0x40004d2e
 3:      jmp     0x40004d0c                      | stock: the reverbs' id test (or bbd's kill.s)
+        .endif
