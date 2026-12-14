@@ -96,7 +96,9 @@ A new OCTA-303 track starts at TUNE C3, CUT RES ENV DEC 64, ACC 0.
 - **The hybrid.** With [OCTA303 SEAM](../octa303-seam/README.md) in the remix, the ColdFire keeps the knobs, the
   sequencer, the envelopes, the accent, the slide and the VCO, and sends the rest of each frame's work as a record
   in the track's source slot; the DSP renders FM, the loop, the ladder, the VCA, pin 6, MUFF, DIST, the output
-  coupling and DRIV at the per-track source seam. The samples are the ColdFire voice's, bit for bit.
+  coupling and DRIV at the per-track source seam. The samples are the ColdFire voice's, bit for bit, while the
+  note sounds. A dead note goes silent differently there: about 0.37 s after its VCA closed rather than at the fixed
+  point (OCTA303 SEAM's README, "Asleep").
 - **The engine** (per sample, Q-format integer): PolyBLEP saw, the square from Q8's circuit, 4-pole
   diode ladder with the 303's unequal first stage, one high-pass after it shared by the feedback and
   the output (the circuit's), resonance law `k = K(f) × law(RES) − decay(RES) × KD(f)` solved

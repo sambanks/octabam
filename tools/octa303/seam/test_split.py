@@ -13,6 +13,7 @@ for run in range(RUNS):
     rnd = random.Random(7000 + run)
     kv = lambda: rnd.choice([0, 1, 64, 100, 126, 127, rnd.randint(0, 127)])
     ref, cf, dsp = R.Track(), R.Track(), R.Track()
+    ref.seam = 1                                      # v10.2: ref303 as the hybrid (no P11)
     df = setup = w = None; code = 0; fresh = 1
     for f in range(FR):
         if f == 0 or rnd.random() < 0.04:
@@ -48,6 +49,8 @@ for run in range(RUNS):
 sp = 0
 for run in range(RUNS // 2):
     rnd = random.Random(9000 + run); a, b = R.Track(), R.Track()
+    a.seam = 1                                        # v10.2: the hybrid has no P11 (since v10.1's closing VCA, ref303's
+                                                      # full voice pauses at it and split_sample, the hybrid's, does not)
     df = [rnd.choice([0, 64, 127, rnd.randint(0, 127)]) for _ in range(12)]; df[1] = rnd.choice([0, 127, rnd.randint(1, 127)])
     setup = [0, 0, 64, 0, rnd.choice([0, 127, rnd.randint(0, 127)]), 64]
     w = [0x4000 + rnd.randint(-24, 30) * 256] + [rnd.choice([0, 127, rnd.randint(0, 127)]) << 8 for _ in range(4)] + [127 << 8]

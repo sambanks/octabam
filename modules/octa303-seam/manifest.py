@@ -18,7 +18,7 @@ table, the clip's, DRIV's) are its ptable, one block (gen_o3h.ptable).
 import os
 import sys
 
-from remix.schema import Category, Claims, DspHook, DspRange, DspSection, Evidence, Kind, Level, Module
+from remix.schema import Category, Claims, DspHook, DspRange, DspSection, Evidence, Gate, Kind, Level, Module
 
 _HERE = os.path.relpath(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "tools", "octa303"))
@@ -48,6 +48,9 @@ MODULE = Module(
                             "(the judge's 208 notes, 160 random runs, 100 with dEVILish), 0 samples differing from "
                             "ref303; damaged records refused; the ColdFire half in cfsim record for record "
                             "(test_seam_cf.py)."),),
+    # the ColdFire half in cfsim against hyb.py record for record, and the sound against ref303 (seam = 1),
+    # the sleep after a dead note included
+    gates=(Gate("tools/octa303/seam/test_seam_cf.py", remix_arg=False),),
     claims=Claims(dsp_ranges=(
         DspRange("x", 0x7C00, 0x100, "the four voices' blocks (64 words a voice at 2 * x:$418: 32 state words, then "
                                      "the piece's control block, decoded from the record, and the tables' addresses), "
