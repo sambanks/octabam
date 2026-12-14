@@ -68,8 +68,9 @@ like any PLAYBACK parameter.
 
 Defaults VIBR 0, VRAT 40, OCT 0, DETN 0, COMP 0, MODE CHORD. COMP and the others sit in the bytes where FLEX keeps
 LOOP SLIC LEN RATE TSTR TSNS (OCTA-303 does the same with FINE SLID DRIV); the Part validator's clamp is undone for
-a signed track. 🟡 COMP is in FLEX's TSTR byte: values 1..3 are stock time-stretch modes and 4 is VARISPEED's on a
-track that has one; OCTA-303's DRIV is in the same place and has not been seen to matter.
+a signed track. COMP is in FLEX's TSTR byte, which the stock renderer resolves to its timestretch path for any value
+but 0 (and VARISPEED to VARI for 4), so the renderer's calls on a WAVE track see TSTR OFF and the byte is put back after
+them. OCTA-303's DRIV is in the same place.
 
 CHOMPI's global pitch is not carried over as a fine tune (the OCTATRACK's LFO moves TUNE by fractions of a semitone). CHOMPI controls not carried over: the filter (cutoff, resonance, filter LFO), gain and pan (the AMP page's VOL and
 BAL), the delay / reverb macro (DELAY and the reverbs), table select (one generated table).

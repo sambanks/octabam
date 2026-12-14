@@ -82,6 +82,7 @@
         .set    TRANSPORT,0x800065b8            | 1 = the sequencer is running
         .set    KILLMASK,0x8000184b             | stock's kill mask: stop-and-rewind (0x400a10fc) sets all eight, a trig clears its own
         .set    S_ENG,48
+        .set    S_WTSTR,504                     | the record's TSTR byte (28), held while the stock renderer runs
         .set    S_DORM,508                      | 1 = silent until the next START (wc_render's fast exit)
         .set    VOICE_STOP,0x40006820           | stock's voice stop (track): the frame routine's own (0x4000d45a)
         .set    ST_SHIFT,9
@@ -275,6 +276,9 @@ wc_render:
         move.w  %d0,(%a4)
         move.l  #NEUTRAL_RATE,%d0
         move.w  %d0,6(%a4)
+        move.b  28(%a4),%d0             | TSTR OFF for the call: the byte is WAVE's COMP, and the renderer
+        move.b  %d0,S_WTSTR+3(%a3)      | resolves any nonzero value to a timestretch path (docs/firmware/
+        clr.b   28(%a4)                 | REPITCH.md) on a voice whose positions are pinned
         lea     S_POS(%a3),%a1          | (before the call, which keeps a1: no address-use stall)
         bsr     wc_voice                | a0 = the voice's position fields
         move.l  (%a0)+,(%a1)+
@@ -339,6 +343,8 @@ wc_render:
         move.w  %d0,(%a4)
         move.w  S_WRATE+2(%a3),%d0
         move.w  %d0,6(%a4)
+        move.b  S_WTSTR+3(%a3),%d0      | and COMP
+        move.b  %d0,28(%a4)
         lea     S_POS(%a3),%a1          | (before the call, which keeps a1: no address-use stall)
         bsr     wc_voice                | pin the carrier: the positions as they were before the call
         move.l  (%a1)+,(%a0)+
