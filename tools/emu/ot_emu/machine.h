@@ -35,11 +35,13 @@
 // report below names the opcode and the PC, which is a work list, not a bug.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <iterator>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -428,6 +430,30 @@ namespace ot
 		// profile is the same either way.
 		void setProfileLevels(bool _on) { m_profileLevels = _on; }
 		const std::unordered_map<uint64_t, uint64_t>& profileLevel() const { return m_profileLevel; }
+		// --frame-profile: every instruction counted under its SR interrupt mask (SR[10:8]) while on;
+		// frameMark() closes one row per frame interrupt taken (the counts since the last mark) and
+		// starts the next. Mask 5 and up is the frame interrupt and what it calls (and the higher
+		// interrupts that preempt it), mask 0 the tasks. Off unless set; nothing else changes.
+		struct FrameRow { uint64_t frame; double sample; uint64_t byMask[8]; };
+		void setFrameProfile(bool _on, uint64_t _frame = 0, double _sample = 0.0)
+		{
+			m_frameProf = _on;
+			m_rowFrame = _frame;
+			m_rowSample = _sample;
+			std::fill(std::begin(m_maskCount), std::end(m_maskCount), 0);
+		}
+		bool frameProfile() const { return m_frameProf; }
+		// The row closed is the frame that started at the previous mark; _frame/_sample start the next.
+		void frameMark(uint64_t _frame, double _sample)
+		{
+			FrameRow r{m_rowFrame, m_rowSample, {}};
+			std::copy(std::begin(m_maskCount), std::end(m_maskCount), std::begin(r.byMask));
+			std::fill(std::begin(m_maskCount), std::end(m_maskCount), 0);
+			m_frameRows.push_back(r);
+			m_rowFrame = _frame;
+			m_rowSample = _sample;
+		}
+		const std::vector<FrameRow>& frameRows() const { return m_frameRows; }
 		// Registers a borrowed call needs: main's stack pointer to push the
 		// frame onto, and D0 for the return value.
 		uint32_t getA7() const;
@@ -638,6 +664,12 @@ namespace ot
 		std::unordered_map<uint32_t, uint64_t> m_profile;
 		bool m_profileLevels = false;
 		std::unordered_map<uint64_t, uint64_t> m_profileLevel;
+		bool m_frameProf = false;
+		uint64_t m_rowFrame = 0;
+		double m_rowSample = 0.0;
+		uint64_t m_maskCount[8] = {};
+		std::vector<FrameRow> m_frameRows;
+		void frameProfCount() { if(m_frameProf) ++m_maskCount[(sr() >> 8) & 7]; }
 		void profileSample(uint32_t _pc)
 		{
 			++m_profile[_pc];
