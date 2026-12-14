@@ -54,6 +54,30 @@ unsigned ch_slot_notes(unsigned bank, unsigned slot, uint8_t out[CH_VOICES]) {
 int32_t ch_scale(unsigned t);           /* hooks.s: SCALES' scale of track t, or -1 */
 int32_t ch_keyboard(unsigned t, unsigned first, unsigned green);   /* hooks.s: SCALES' sc_keyboard, 0 none drawn */
 int32_t ch_channel(unsigned t);         /* hooks.s: the edited Part's CHAN of MIDI track t (0 off, else ch + 1), -1 */
+/* hooks.s: MACHINE NOTES (mn_kind / mn_slot / mn_off), 0 each without it in the remix */
+int32_t ch_mn_kind(unsigned t);         /* audio track t's machine: 1 OCTA-303, 2 CX OSC, 3 WAVE, 0 another */
+int32_t ch_mn_slot(unsigned t, unsigned slot);  /* WAVE track t's voices started on the slot's chord */
+int32_t ch_mn_on(unsigned t, int semis);        /* track t's voice started semis from C3 (MIDI note 48) */
+int32_t ch_mn_off(unsigned t);          /* its voices released */
+/* hooks.s: AUDIO ARP (ar_active / ar_hold), 0 / nothing without it in the remix */
+int32_t ch_ar_active(unsigned t);       /* the arp on for track t */
+void    ch_ar_hold(unsigned t, const uint8_t *notes, unsigned n);  /* the notes it plays; n 0: let go */
+enum { MN_WAVE = 3 };
+
+/* Where the trig keys' mode 2 is CHORDS: 1 on a MIDI track; 2 on a WAVE track, 3 on an OCTA-303 or CX OSC
+ * track (audio mode, where mode 2 is SLOTS on every other machine: a machine track has no sample slots); 0
+ * elsewhere. hooks.s asks at every mode 2 site. */
+unsigned ch_here(void) {
+    if (U32(MIDI_MODE)) return 1;
+    int32_t k = ch_mn_kind(U8(UI_TRACK) & 7);
+    return k == MN_WAVE ? 2 : k ? 3 : 0;
+}
+
+/* An audio track's step's lock bytes (STEP_LOCKS.md section 1): flat 2 is PLAYBACK's third, WAVE's CHRD. */
+enum { WAVE_CHRD = 2, CHRD_SLOT = 32 };
+static volatile uint8_t *audio_locks(uint32_t base, unsigned t, unsigned step) {
+    return (volatile uint8_t *)(uintptr_t)(base + U8(UI_PATTERN) * 0x8ed8u + t * 0x91au + 0x59u + step * 32u);
+}
 
 static void ready(void) {
     if (ch_ready) return;
@@ -64,7 +88,7 @@ static void ready(void) {
 
 /* ---- what sounds: the notes on, their channel, the ticks left ---- */
 
-DATA uint8_t ch_on_n, ch_on_ch, ch_on_held;
+DATA uint8_t ch_on_n, ch_on_ch, ch_on_held, ch_on_wave;   /* ch_on_wave: the WAVE track sounding + 1 */
 DATA uint8_t ch_on_note[CH_VOICES];
 DATA uint16_t ch_on_left;
 uint8_t ch_msg[4];
@@ -78,6 +102,8 @@ static void send(uint8_t status, uint8_t a, uint8_t b) {
 
 static void silence(void) {
     for (unsigned k = 0; k < ch_on_n; k++) send((uint8_t)(0x80 | ch_on_ch), ch_on_note[k], 0);
+    if (ch_on_wave) ch_mn_off(ch_on_wave - 1u);
+    ch_on_wave = 0;
     ch_on_n = 0;
     ch_on_held = 0;
     ch_on_left = 0;
@@ -99,6 +125,14 @@ static void sound(const ChVoicing *v, unsigned held) {
     ch_on_left = held ? 0 : HOLD_TICKS;
 }
 
+/* A slot heard on WAVE track t for HOLD_TICKS (the chooser's UP / DOWN). */
+static void sound_wave(unsigned t, unsigned slot) {
+    silence();
+    if (!ch_mn_slot(t, slot)) return;
+    ch_on_wave = (uint8_t)(t + 1);
+    ch_on_left = HOLD_TICKS;
+}
+
 /* ---- CHORDS, the trig mode: a key plays its slot's chord through the call
  * stock's CHROMATIC note makes (one per voice), so the arpeggiator and the
  * KEY take it as keys held. Not stock's CHROMATIC note itself: it keeps a
@@ -107,9 +141,10 @@ static void sound(const ChVoicing *v, unsigned held) {
  * The notes a key turned on are kept here and turned off on its release,
  * whatever the slot became since. ---- */
 
-DATA uint8_t ch_held_n[CH_SLOTS], ch_held_t[CH_SLOTS];
+DATA uint8_t ch_held_n[CH_SLOTS], ch_held_t[CH_SLOTS];     /* ch_held_t: the track, + 8 for a WAVE track */
 DATA uint8_t ch_held[CH_SLOTS][CH_VOICES];
-DATA uint8_t ch_current[8];     /* the slot each MIDI track last played + 1, 0 none (TURING, later) */
+DATA uint8_t ch_current[16];    /* the slot each MIDI track (0-7) and WAVE track (8 + t) last played + 1, 0 none */
+DATA uint8_t ch_wave_key[8];    /* the key whose chord machine track t sounds (or arpeggiates) + 1: its release ends it */
 DATA uint32_t ch_held_at[CH_SLOTS];
 
 /* The note events stock's 0x4009e9a8 posts, one record each: {0x46 on /
@@ -138,6 +173,18 @@ void ch_chord_key(unsigned key, unsigned edge) {
         const ChVoicing *v = &ch_bank[U8(UI_BANK) & 15][key].v;
         unsigned t = U8(UI_TRACK) & 7;
         if (ch_held_n[key] || !v->n) return;
+        if (!U32(MIDI_MODE)) {                     /* a machine track: the last key pressed wins */
+            /* the arp on: it plays the chord; off, WAVE plays the slot and a mono machine its bass */
+            unsigned ok = ch_ar_active(t) ? (ch_ar_hold(t, v->note, v->n), 1u)
+                        : ch_mn_kind(t) == MN_WAVE ? (unsigned)ch_mn_slot(t, key)
+                        : (unsigned)ch_mn_on(t, (int)v->note[0] - 48);
+            if (!ok) return;
+            ch_held_n[key] = v->n;
+            ch_held_t[key] = (uint8_t)(8 + t);
+            ch_wave_key[t] = (uint8_t)(key + 1);
+            ch_current[8 + t] = (uint8_t)(key + 1);
+            return;
+        }
         /* the track's VEL, as stock's CHROMATIC note reads it (0x400436ac) */
         unsigned vel = U8(U32(BANK_PTR) + U8(UI_PART) * 0x18b2u + t * 0x20u + 0x8f163u);
         for (unsigned k = 0; k < v->n; k++) {      /* the lowest first: live recording's NOTE, the rest NOT2-4 */
@@ -149,6 +196,16 @@ void ch_chord_key(unsigned key, unsigned edge) {
         ch_held_n[key] = v->n;
         ch_held_t[key] = (uint8_t)t;
         ch_current[t] = (uint8_t)(key + 1);
+        return;
+    }
+    if (ch_held_n[key] && ch_held_t[key] >= 8) {
+        unsigned t = ch_held_t[key] & 7u;
+        if (ch_wave_key[t] == key + 1) {
+            ch_ar_hold(t, ch_held[key], 0);         /* the arp let go (nothing without it, or with it off) */
+            ch_mn_off(t);
+            ch_wave_key[t] = 0;
+        }
+        ch_held_n[key] = 0;
         return;
     }
     uint32_t length = U32(NOW) - ch_held_at[key];
@@ -516,10 +573,11 @@ void ch_page_tick(void) {
     box_tick();
     if (ch_on_left && !--ch_on_left && !ch_on_held) silence();
     /* A chord key still held when the keys leave CHORDS (another trig mode,
-     * audio mode): its release goes elsewhere, so its notes end here. */
-    if (U32(TRIG_MODE) != 2 || !U32(MIDI_MODE))
-        for (unsigned k = 0; k < CH_SLOTS; k++)
-            if (ch_held_n[k]) ch_chord_key(k, 0);
+     * the other side, a track that is not WAVE): its release goes elsewhere,
+     * so its notes end here. */
+    unsigned here = U32(TRIG_MODE) == 2 ? ch_here() : 0;
+    for (unsigned k = 0; k < CH_SLOTS; k++)
+        if (ch_held_n[k] && (!here || (ch_held_t[k] >= 8) != (here == 2))) ch_chord_key(k, 0);
     if (!ch_win) return;
     if (U32(PAGE_SHOWN) != 0 || !U32(MIDI_MODE) || U32(U32(SETUP_WIN) + 8)) { page_close(); return; }
     unsigned t = U8(UI_TRACK) & 7, b = U8(UI_BANK) & 15;
@@ -733,17 +791,23 @@ static int box_step(void) {
 void ch_box_picture(void) {
     ready();
     const ChSlot *bank = ch_bank[U8(UI_BANK) & 15];
-    unsigned t = U8(UI_TRACK) & 7, cur = ch_current[t];
+    unsigned t = U8(UI_TRACK) & 7, wave = !U32(MIDI_MODE), cur = ch_current[wave ? 8 + t : t];
     int at = box_step();
     ChVoicing step = {0, {0}};
-    if (at >= 0) {
+    if (at >= 0 && wave && ch_mn_kind(t) != MN_WAVE) {     /* a mono machine's step holds no chord */
+        cur = 0;
+    } else if (at >= 0 && wave) {                   /* a WAVE step: its CHRD lock, SL1..SL16 */
+        unsigned x = at < 64 ? audio_locks(U32(BANK_PTR), t, (unsigned)at)[WAVE_CHRD] : 0xff;
+        cur = x >= CHRD_SLOT && x < CHRD_SLOT + CH_SLOTS ? x - (CHRD_SLOT - 1) : 0;
+        if (cur) step = bank[cur - 1].v;
+    } else if (at >= 0) {
         cur = at < 64 && step_voicing(t, (unsigned)at, &step) ? step_chord(t, (unsigned)at, bank) : 0;
     } else if (cur && bank[cur - 1].v.n) {
         step = bank[cur - 1].v;
     } else {
         cur = 0;
     }
-    fill(SCREEN, 61, 7, 117, 24, 0);                /* down to y 7: no sample bar in MIDI mode (ch_box_bar) */
+    fill(SCREEN, 61, 7, 117, 24, 0);                /* down to y 7: no sample bar (ch_box_bar) */
     for (unsigned k = 0; k < CH_SLOTS; k++) {
         int x = 63 + 3 * (int)k;
         if (cur == k + 1) fill(SCREEN, x, 7, x + 1, 11, 1);        /* the chord shown: taller */
@@ -775,11 +839,14 @@ void ch_box_picture(void) {
  * another, let go), the box drawn again (DRAW_MODE: the trig mode's label,
  * box and LEDs). */
 DATA int16_t ch_box_at = -1;
+DATA uint8_t ch_box_here;
 
 static void box_tick(void) {
-    int at = U32(MIDI_MODE) && U32(TRIG_MODE) == 2 ? box_step() : -1;
-    if (at == ch_box_at) return;
+    unsigned here = U32(TRIG_MODE) == 2 ? ch_here() : 0;   /* CHORDS coming or going with the track (WAVE or not) */
+    int at = here ? box_step() : -1;
+    if (at == ch_box_at && here == ch_box_here) return;
     ch_box_at = (int16_t)at;
+    ch_box_here = (uint8_t)here;
     FN(DRAW_MODE, void)();
 }
 
@@ -837,7 +904,7 @@ DATA uint8_t  ch_up_pushed;     /* ch_up_layer pushed: trigs held */
 DATA uint32_t ch_pk_win;
 DATA uint8_t  ch_pk_pushed;
 DATA uint8_t  ch_pick;          /* the slot last placed + 1, 0 none */
-uint8_t  ch_pk_rows[CH_SLOTS], ch_pk_n, ch_pk_sel, ch_pk_top, ch_pk_mark, ch_pk_t, ch_pk_b;
+uint8_t  ch_pk_rows[CH_SLOTS], ch_pk_n, ch_pk_sel, ch_pk_top, ch_pk_mark, ch_pk_t, ch_pk_b, ch_pk_wave;
 uint16_t ch_pk_held;
 uint32_t ch_pk_page;
 char ch_band[24];
@@ -915,7 +982,8 @@ void ch_pk_close(void) {
 void ch_trig_up(void) {
     ready();
     unsigned held = U8(TRIG_HELD) << 8 | U8(TRIG_HELD + 1);
-    if (!held || ch_pk_win || !U32(MIDI_MODE)) return;
+    unsigned here = ch_here();
+    if (!held || ch_pk_win || !here || here == 3) return;      /* no chord lock on a mono machine's step */
     const ChSlot *bank = ch_bank[U8(UI_BANK) & 15];
     ch_pk_n = 0;
     for (unsigned i = 0; i < CH_SLOTS; i++)
@@ -926,11 +994,17 @@ void ch_trig_up(void) {
     }
     ch_pk_t = U8(UI_TRACK) & 7;
     ch_pk_b = U8(UI_BANK) & 15;
+    ch_pk_wave = !U32(MIDI_MODE);
     ch_pk_held = (uint16_t)held;
     ch_pk_page = U32(STEP_PAGE);
     unsigned first = 0;
     while (!(held >> first & 1)) first++;
-    ch_pk_mark = (uint8_t)(ch_pk_page + first < 64 ? step_chord(ch_pk_t, ch_pk_page + first, bank) : 0);
+    if (ch_pk_wave) {
+        unsigned x = ch_pk_page + first < 64 ? audio_locks(U32(BANK_PTR), ch_pk_t, ch_pk_page + first)[WAVE_CHRD] : 0xff;
+        ch_pk_mark = (uint8_t)(x >= CHRD_SLOT && x < CHRD_SLOT + CH_SLOTS ? x - (CHRD_SLOT - 1) : 0);
+    } else {
+        ch_pk_mark = (uint8_t)(ch_pk_page + first < 64 ? step_chord(ch_pk_t, ch_pk_page + first, bank) : 0);
+    }
     unsigned want = ch_pk_mark ? ch_pk_mark : ch_pick;
     ch_pk_sel = 0;
     for (unsigned r = 0; r < ch_pk_n; r++)
@@ -955,7 +1029,8 @@ void ch_pk_ud(unsigned key) {
         ch_pk_sel++;
     }
     pk_scroll();
-    sound(&ch_bank[ch_pk_b][ch_pk_rows[ch_pk_sel]].v, 0);
+    if (ch_pk_wave) sound_wave(ch_pk_t, ch_pk_rows[ch_pk_sel]);
+    else sound(&ch_bank[ch_pk_b][ch_pk_rows[ch_pk_sel]].v, 0);
     pk_draw();
 }
 
@@ -964,14 +1039,21 @@ void ch_pk_yes(void) {
     if (!ch_pk_win) { ch_pk_closed(); return; }
     unsigned i = ch_pk_rows[ch_pk_sel], t = ch_pk_t;
     const ChVoicing *v = &ch_bank[ch_pk_b][i].v;
-    for (unsigned k = 0; k < 16; k++)
-        if (ch_pk_held >> k & 1 && ch_pk_page + k < 64) lock_step(t, ch_pk_page + k, v);
+    for (unsigned k = 0; k < 16; k++) {
+        if (!(ch_pk_held >> k & 1) || ch_pk_page + k >= 64) continue;
+        if (ch_pk_wave) {                           /* a WAVE step: CHRD locked to the slot (SL1..SL16) */
+            audio_locks(U32(BANK_PTR), t, ch_pk_page + k)[WAVE_CHRD] = (uint8_t)(CHRD_SLOT + i);
+            audio_locks(CS1_PATTERNS, t, ch_pk_page + k)[WAVE_CHRD] = (uint8_t)(CHRD_SLOT + i);
+        } else {
+            lock_step(t, ch_pk_page + k, v);
+        }
+    }
     U32(U32(BANK_PTR) + 0x9b332u) = 1;
     U32(PROJECT_EDITED) = 1;
     FN(LOCKS_DONE, void)();
-    FN(TRACK_DONE, unsigned)(8 + t);
+    FN(TRACK_DONE, unsigned)(ch_pk_wave ? t : 8 + t);
     ch_pick = (uint8_t)(i + 1);
-    ch_current[t] = (uint8_t)(i + 1);
+    ch_current[ch_pk_wave ? 8 + t : t] = (uint8_t)(i + 1);
     ch_pk_close();
     FN(PAGE_DRAW, int)(-1);
 }
@@ -980,8 +1062,10 @@ void ch_pk_yes(void) {
  * held on a MIDI track with no window of ours, popped when they are let go;
  * the chooser closed when the unit leaves MIDI mode or the bank changes. */
 static void up_layer_tick(void) {
-    if (ch_pk_win && (!U32(MIDI_MODE) || ch_pk_b != (U8(UI_BANK) & 15))) ch_pk_close();
-    unsigned want = U32(MIDI_MODE) && (U8(TRIG_HELD) | U8(TRIG_HELD + 1)) && !ch_win && !ch_pk_win
+    unsigned here = ch_here();
+    if (ch_pk_win && (here != 1u + ch_pk_wave || ch_pk_b != (U8(UI_BANK) & 15) || ch_pk_t != (U8(UI_TRACK) & 7)))
+        ch_pk_close();
+    unsigned want = here && here != 3 && (U8(TRIG_HELD) | U8(TRIG_HELD + 1)) && !ch_win && !ch_pk_win
                     && !U32(U32(SETUP_WIN) + 8);
     if (want && !ch_up_pushed) {
         FN(LPUSH, const void *)(ch_up_layer);

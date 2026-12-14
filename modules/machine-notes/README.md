@@ -12,19 +12,22 @@ Register calls: d0-d1 / a0-a1 scratch, the rest kept. The `_c` entries are the s
 | entry | input | result |
 | --- | --- | --- |
 | `mn_kind` / `mn_kind_c(track)` | d0 track 0..7 | d0 = 1 OCTA-303, 2 CX OSC, 3 WAVE; 0 for any other machine, or a machine this remix does not carry |
-| `mn_on` / `mn_on_c(track, semitones)` | d0 track, d1 semitones from raw 64 | d0 = 1: the voice starts at raw 64 + d1 on the next frame; 0 and nothing written on a track `mn_kind` answers 0 |
+| `mn_on` / `mn_on_c(track, semitones)` | d0 track, d1 semitones from raw 64 | d0 = 1: the voice starts at raw 64 + d1 on the next frame (on WAVE one note: CHRD locked to UNI); 0 and nothing written on a track `mn_kind` answers 0 |
 | `mn_off` / `mn_off_c(track)` | d0 track | d0 = 1: the voice is released on the next frame; 0 as above |
+| `mn_slot` / `mn_slot_c(track, slot)` | d0 track, d1 CHORDS FACTORY slot 0..15 | d0 = 1: a WAVE track's voices start on the slot's chord (a CHRD lock of 32 + slot, TUNE the Part's); 0 and nothing written on any other track |
 
 Raw 64 is C3 on OCTA-303 and WAVE (TUNE) and PTCH 0 on CX OSC. The pitch is clamped to the machine's range:
 TUNE C1..C5 (raw 40..88), PTCH -64..+63 (raw 0..127).
 
 A track takes one command a frame. A second `mn_on` before the frame has taken the first replaces it, pitch
-included. A chord on WAVE is therefore one start with a voicing, not four notes.
+included. A chord on WAVE is therefore one start with a voicing, not four notes: `mn_slot` locks CHRD (the
+block's byte 2, PLAYBACK's third slot) to the slot, which WAVE built beside CHORDS FACTORY plays.
 
 ## How
 
 Stock's MIDI note-on for an audio track (`docs/firmware/MIDI.md`, Appendix B section 2) writes the track's
-32-byte lock block at `0x46c7dfda + 32 * track` (byte 0 the pitch, every other byte -1, no lock), sets the
+32-byte lock block at `0x46c7dfda + 32 * track` (byte k the page-1 slot k's lock: byte 0 the pitch, every
+other byte -1, no lock), sets the
 track's bit in the gate mask `0x46c7fb08` and puts command `0x1d` in `0x46c80354 + 4 * track`. Its note-off
 puts `0x40` there and clears the bit. The frame path copies the block to the voice's locks
 (`0x80001558 + 32 * track`) and starts or releases the voice. `mn_on` and `mn_off` make the same writes,

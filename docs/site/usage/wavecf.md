@@ -62,7 +62,9 @@ the shapes to SL1–SL16: the slots of the bank the track plays. A slot plays it
 own notes, as built in the atelier, on up to four voices. TUNE moves the whole
 chord: at C3 it sounds as written, at D3 a tone higher. VOIC, SPRD and the scale
 do not change a slot. An empty slot plays nothing. Lock CHRD on a step to put a
-slot's chord there. The AMP page (ATK, HOLD, REL) shapes how long each
+slot's chord there. In the CHORDS trig mode the trig keys play the slots on
+the track and TRIG + UP places them on steps; see
+[CHORDS FACTORY](chords.md#on-a-wave-track). The AMP page (ATK, HOLD, REL) shapes how long each
 note sounds. On the LFO SETUP page, WAVE destinations still display the stock
 FLEX labels (PTCH, STRT, LEN, RATE, RTRG, RTIM), though they modulate the six
 SRC knobs listed above.

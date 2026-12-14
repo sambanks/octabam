@@ -10,8 +10,10 @@ step and scene locks (*Locks* below).
 
 Two keys are declared: **SRC on a MIDI track** (MIDI NOTE), with CHORDS
 FACTORY as its client, and **SRC on an audio track**, with DRUMMER (KIT BALANCE,
-on a DRUMMER track only; its page_open does nothing on another track, which
-is stock's answer to that press). The mechanism is the same for every page
+on a DRUMMER track only) then AUDIO ARP (on an OCTA-303, CX OSC or WAVE track
+only). A client's page_open may do nothing on a track it does not serve; the
+cycle then tries the next client, and past the last the stock page stays,
+which is stock's answer to that press. The mechanism is the same for every page
 key (AMP, LFO, FX1, FX2 ...); each new key is declared when a client needs it
 and a gate has measured what stock does with it there.
 

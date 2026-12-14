@@ -65,6 +65,26 @@ Beside [WAVE](../wavecf/README.md), the slots also play on a WAVE track: its CHR
 to SL1..SL16. WAVE asks for a slot's notes with `ch_slot_notes(bank, slot, out)` (C: n, the notes lowest first
 in `out`; 0 for an empty slot or one out of range).
 
+Beside [MACHINE NOTES](../machine-notes/README.md) as well (`HAVE_MN`), the CHORDS trig mode plays a machine
+track in audio mode: OCTA-303, CX OSC or WAVE. Mode 2 is SLOTS on every other audio machine; a machine track has no
+sample slots, so on it mode 2 is CHORDS. `ch_here()` answers where CHORDS applies (1 a MIDI track, 2 a WAVE track,
+3 an OCTA-303 or CX OSC track, 0 elsewhere) and every mode 2 hook asks it through `ch_here_s`, which keeps every
+register and answers in the flags. On a machine track a trig key plays its slot, the last key pressed on the
+track winning, and its release ends it:
+
+- with [AUDIO ARP](../audio-arp/README.md) on for the track (`HAVE_ARP`, `ar_active`), the arp plays the slot's
+  notes (`ar_hold`; none at the release);
+- else on WAVE the whole chord (`mn_slot`: a CHRD lock of 32 + slot, TUNE the Part's);
+- else, on OCTA-303 and CX OSC, both mono, the chord's bass (`mn_on`).
+
+The LEDs and the box are CHORDS'. On a WAVE track the box reads a held step's CHRD lock in GRID RECORDING, and
+TRIG + UP's chooser auditions each row on the track and YES locks CHRD to the slot (SL1..SL16) on the held steps,
+in the bank RAM and its battery-backed copy. A mono machine's step holds no chord: no chooser there.
+
+Live recording does not put a chord on a machine track's step; on WAVE, place it with TRIG + UP.
+`verify_wave_slots` (`key`, `pick`) gates WAVE's keys and placement; `verify_audio_arp` the arp and the mono
+machines' bass.
+
 ## Detours and pokes
 
 | site | | |

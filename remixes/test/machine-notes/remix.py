@@ -9,6 +9,6 @@ REMIX = Remix(
         note="verify_machine_notes: mn_on / mn_off on each machine under the port"),),
     doc="MACHINE NOTES with OCTA303, WAVE CF and CX OSC: a note started and released on each machine's "
         "track from code, as a MIDI note would.",
-    modules=("MACHINE NOTES", "STORE", "OCTA303", "WAVE CF", "CX OSC", *stock.EFFECTS),
+    modules=("MACHINE NOTES", "STORE", "OCTA303", "WAVE CF", "CX OSC", "ATA WRITE GUARD", *stock.EFFECTS),
     fallback="NONE",
 )

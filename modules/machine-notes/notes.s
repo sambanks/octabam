@@ -12,8 +12,12 @@
 |                                            one this remix does not carry (it plays as FLEX)
 |   mn_on    d0 track, d1 semitones from  -> d0 = 1, the voice started at raw 64 + d1 on the next frame; 0 and
 |            the machine's raw 64 (C3)       nothing written for a track mn_kind answers 0.  d1 is clamped to
-|                                            the machine's TUNE / PTCH range
+|                                            the machine's TUNE / PTCH range.  On WAVE one note: CHRD is
+|                                            locked to UNI
 |   mn_off   d0 track                     -> d0 = 1, the voice released on the next frame; 0 as above
+|   mn_slot  d0 track, d1 slot 0..15      -> d0 = 1, a WAVE track's voices started on CHORDS FACTORY's slot
+|                                            (a CHRD lock of 32 + slot; WAVE built beside CHORDS FACTORY);
+|                                            0 and nothing written on any other track
 |
 | WAVE and CX OSC run the AMP envelope themselves and keep a note for its AMP HOLD whatever the voice command
 | says, so mn_off also sets the track's bit in mn_rel (a byte, bit t = track t), which those machines, built
@@ -21,7 +25,7 @@
 | started after a release request is not released by it.
 |
 | The same three as C routines (arguments on the stack, int each): mn_kind_c(track), mn_on_c(track, semitones),
-| mn_off_c(track).
+| mn_off_c(track), mn_slot_c(track, slot).
 |
 | One command a track a frame: a second mn_on before the frame takes the first replaces it (its pitch too).
 | The block is written before the command, so a frame between them starts nothing.
@@ -43,7 +47,7 @@
         .set    MN_CX,  2
         .set    MN_WAVE, 3
 
-        .globl  mn_kind, mn_on, mn_off, mn_kind_c, mn_on_c, mn_off_c, mn_rel
+        .globl  mn_kind, mn_on, mn_off, mn_slot, mn_kind_c, mn_on_c, mn_off_c, mn_slot_c, mn_rel
 
 | ---- mn_kind: d0 track -> d0 = the kind.  Clobbers d1, a0, a1.
 mn_kind:
@@ -104,6 +108,7 @@ mn_on:
         bsr.w   mn_kind
         tst.l   %d0
         beq.s   .Lon_x
+        movea.l %d0,%a1                 | the kind, kept
         lea     mn_range,%a0            | the kind's raw bounds, two words a kind from MN_303
         subq.l  #1,%d0
         lea     (%a0,%d0.l*4),%a0
@@ -119,13 +124,30 @@ mn_on:
         cmp.l   %d1,%d0
         ble.s   2f
         move.l  %d1,%d0
-2:      lea     LOCKS,%a0               | the block: the pitch, every other lock none
+2:      moveq   #-1,%d3                 | no CHRD lock
+        move.l  %a1,%d1
+        subq.l  #MN_WAVE,%d1
+        bne.s   4f
+        moveq   #0,%d3                  | WAVE: CHRD UNI, one note (not the Part's chord shape)
+4:      bsr.s   mn_go
+        moveq   #1,%d0
+.Lon_x:
+        movem.l (%sp),%d2-%d3
+        lea     8(%sp),%sp
+        rts
+
+| ---- mn_go: d2 track, d0 the TUNE / PTCH lock (-1 none), d3 the CHRD lock (-1 none): the block, the gate,
+| the release request cleared, the start command last.  Clobbers d0, d1, d3, a0.
+mn_go:
+        lea     LOCKS,%a0               | the block: byte 0 the pitch, byte 2 CHRD, every other lock none
         move.l  %d2,%d1
         lsl.l   #5,%d1
         adda.l  %d1,%a0
         move.b  %d0,(%a0)+
         moveq   #-1,%d1
-        moveq   #30,%d3
+        move.b  %d1,(%a0)+
+        move.b  %d3,(%a0)+
+        moveq   #28,%d3
 3:      move.b  %d1,(%a0)+
         subq.l  #1,%d3
         bpl.s   3b
@@ -138,9 +160,29 @@ mn_on:
         lea     VCMD,%a0                | the command last
         moveq   #CMD_ON,%d1
         move.l  %d1,(%a0,%d2.l*4)
+        rts
+
+| ---- mn_slot: d0 track, d1 CHORDS FACTORY slot 0..15 -> d0 = 1, a WAVE track's voices started on the slot's
+| chord (a CHRD lock of 32 + slot, TUNE the Part's); 0 and nothing written on any other track.
+mn_slot:
+        lea     -8(%sp),%sp
+        movem.l %d2-%d3,(%sp)
+        move.l  %d0,%d2
+        moveq   #15,%d3
+        and.l   %d1,%d3
+        moveq   #32,%d0
+        add.l   %d0,%d3                 | CHRD
+        move.l  %d2,%d0
+        bsr.w   mn_kind
+        moveq   #MN_WAVE,%d1
+        cmp.l   %d1,%d0
+        bne.s   1f
+        moveq   #-1,%d0
+        bsr.s   mn_go
         moveq   #1,%d0
-.Lon_x:
-        movem.l (%sp),%d2-%d3
+        bra.s   2f
+1:      moveq   #0,%d0
+2:      movem.l (%sp),%d2-%d3
         lea     8(%sp),%sp
         rts
 
@@ -175,6 +217,10 @@ mn_on_c:
 mn_off_c:
         move.l  4(%sp),%d0
         bra.w   mn_off
+mn_slot_c:
+        move.l  4(%sp),%d0
+        move.l  8(%sp),%d1
+        bra.w   mn_slot
 
         .data
 mn_rel:

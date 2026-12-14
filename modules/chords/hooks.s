@@ -4,7 +4,7 @@
 | adapter.c. The page itself is opened, closed and ticked by PAGES
 | (ch_page_shown / _open / _close / _tick, adapter.c).
         .text
-        .include "remix.inc"            | HAVE_SCALES, CH_CLIENT (STORE's client id)
+        .include "remix.inc"            | HAVE_SCALES, HAVE_MN (MACHINE NOTES), HAVE_ARP (AUDIO ARP), CH_CLIENT
         .globl  ch_scale, ch_channel, ch_layer, ch_keyboard
         .globl  ch_file_path, ch_file_open, ch_file_read, ch_file_write, ch_file_close
         .globl  ch_file_crc, ch_file_refuse, ch_st_answer, ch_path, ch_path2, ch_fbuf, ch_fsaved
@@ -119,7 +119,9 @@ ch_st_answer:                           | d0 = IGNORE / OVERWRITE / BACKUP
 | (stock's is 0, 1, 4; mode 2 is SLOTS, which MIDI never had). Stock places
 | the list's cursor at min(mode, rows - 1) (0x4007edb0), so CHORDS goes in
 | row 2 and QUICK MUTE stays the last. In MIDI mode, mode 2's keys and LEDs
-| are CHORDS'; in audio mode they stay SLOTS'.
+| are CHORDS'; in audio mode they stay SLOTS', but on a WAVE track (no
+| sample slots), on an OCTA-303 or a CX OSC track too, they are CHORDS': the
+| label, the keys, the LEDs, the box.
         .globl  ch_midimodes, ch_labels, ch_lbl_list, ch_lbl_bar, ch_mode_key, ch_mode_led
         .balign 4
 ch_midimodes:
@@ -131,10 +133,69 @@ ch_chords_name:
         .asciz  "CHORDS"
         .balign 2
 
+| CHORDS is mode 2 on a MIDI track, and on a machine track (MACHINE NOTES' mn_kind) in audio mode, where mode 2
+| is SLOTS on every other machine: adapter.c ch_here.  ch_here_s asks it and answers in the flags (Z: not
+| here), every register kept.
+ch_here_s:
+        lea     -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
+        jsr     ch_here
+        tst.l   %d0
+        movem.l (%sp),%d0-%d1/%a0-%a1   | (movem and lea leave the flags)
+        lea     16(%sp),%sp
+        rts
+
+| MACHINE NOTES' C entries, or 0 without it in the remix.
+        .globl  ch_mn_kind, ch_mn_slot, ch_mn_off, ch_mn_on
+ch_mn_kind:
+        .if     HAVE_MN
+        jmp     mn_kind_c
+        .else
+        moveq   #0,%d0
+        rts
+        .endif
+ch_mn_slot:
+        .if     HAVE_MN
+        jmp     mn_slot_c
+        .else
+        moveq   #0,%d0
+        rts
+        .endif
+ch_mn_off:
+        .if     HAVE_MN
+        jmp     mn_off_c
+        .else
+        moveq   #0,%d0
+        rts
+        .endif
+ch_mn_on:
+        .if     HAVE_MN
+        jmp     mn_on_c
+        .else
+        moveq   #0,%d0
+        rts
+        .endif
+
+| AUDIO ARP's C entries, or nothing without it in the remix.
+        .globl  ch_ar_active, ch_ar_hold
+ch_ar_active:
+        .if     HAVE_ARP
+        jmp     ar_active
+        .else
+        moveq   #0,%d0
+        rts
+        .endif
+ch_ar_hold:
+        .if     HAVE_ARP
+        jmp     ar_hold
+        .else
+        rts
+        .endif
+
 | 0x400359fa, the list's drawer: `move.l #0x400beb72,%d6`, the names.
 ch_lbl_list:
         move.l  #0x400beb72,%d6
-        tst.l   0x80000012              | MIDI mode
+        bsr.w   ch_here_s               | CHORDS here: a MIDI track, or a WAVE track
         beq.s   1f
         move.l  #ch_labels,%d6
 1:      jmp     0x40035a00
@@ -142,7 +203,7 @@ ch_lbl_list:
 | 0x40036046, the mode's name drawn on the screen: `lea 0x400beb72,%a0`.
 ch_lbl_bar:
         lea     0x400beb72,%a0
-        tst.l   0x80000012
+        bsr.w   ch_here_s               | CHORDS here: a MIDI track, or a WAVE track
         beq.s   1f
         lea     ch_labels,%a0
 1:      jmp     0x4003604c
@@ -151,7 +212,7 @@ ch_lbl_bar:
 | a0 = the key, d2 = 1 pressed, 0 let go): in MIDI mode the key's chord, then stock's tail (the LEDs
 | asked again); in audio mode SLOTS, as displaced.
 ch_mode_key:
-        tst.l   0x80000012
+        bsr.w   ch_here_s               | CHORDS here: a MIDI track, or a WAVE track
         beq.s   1f
         move.l  %d2,-(%sp)
         move.l  %a0,-(%sp)
@@ -165,7 +226,7 @@ ch_mode_key:
 | 0x400441f6, the trig LED pass's mode 2: in MIDI mode the slots' LEDs, then
 | where stock's SLOTS branch goes when it is done (0x400444f8).
 ch_mode_led:
-        tst.l   0x80000012
+        bsr.w   ch_here_s               | CHORDS here: a MIDI track, or a WAVE track
         beq.s   1f
         jsr     ch_leds
         jmp     0x400444f8
@@ -189,7 +250,7 @@ ch_kbd_pass:
 1:      move.l  0x460d16f0,%d0
         jmp     0x4004400c
 ch_box_head:
-        tst.l   0x80000012
+        bsr.w   ch_here_s               | CHORDS here: a MIDI track, or a WAVE track
         beq.s   1f
         jsr     ch_box_header
         jmp     0x4003601a
@@ -199,7 +260,7 @@ ch_box_head:
 | 0x40044b74, the box's picture for mode 2 (SLOTS' cells): in MIDI mode
 | CHORDS' (ch_box_picture), then the picture's common end.
 ch_box_pic:
-        tst.l   0x80000012
+        bsr.w   ch_here_s               | CHORDS here: a MIDI track, or a WAVE track
         beq.s   1f
         jsr     ch_box_picture
         jmp     0x400453e2
@@ -211,7 +272,7 @@ ch_box_pic:
 | position of the audio track's sample, x 61..117, y 8..9): in MIDI mode
 | CHORDS has no sample, so none (on to the refresh's common end).
 ch_box_bar:
-        tst.l   0x80000012
+        bsr.w   ch_here_s               | CHORDS here: a MIDI track, or a WAVE track
         beq.s   1f
         jmp     0x400455f2
 1:      pea     0x1

@@ -30,7 +30,7 @@ H = bytes.fromhex
 KEYS = {('midi', 'src'): 0x22, ('audio', 'src'): 0x22}
 CLIENTS = {
     ('midi', 'src'): (('CHORDS FACTORY', 'ch'),),
-    ('audio', 'src'): (('DRUMMER', 'dr'),),
+    ('audio', 'src'): (('DRUMMER', 'dr'), ('AUDIO ARP', 'ar')),
 }
 
 # LOCKS: the pages whose parameters take step locks and scene locks (locks.c).
@@ -100,14 +100,24 @@ def pages_inc(modules, remix=None):
         tag = f'{mode}_{name}'
         out += [f'.set pg_{tag}, {len(prefixes)}', f'.set pg_{tag}_code, {KEYS[mode, name]:#x}',
                 f'.macro pg_cycle_{tag}']
-        # the page shown closes and the next one opens; none shown, the first opens
-        for i, p in enumerate(prefixes):
-            out += [f'    jsr {p}_page_shown', '    tst.l %d0', f'    beq.s .Lpg_{tag}_not_{i}',
-                    f'    jsr {p}_page_close']
-            out += [f'    jmp {prefixes[i + 1]}_page_open' if i + 1 < len(prefixes) else '    rts']
-            out += [f'.Lpg_{tag}_not_{i}:']
-        if prefixes:
-            out += [f'    jmp {prefixes[0]}_page_open']
+        # the page shown closes and the next one opens; none shown, the first opens. A client's open may
+        # do nothing (DRUMMER off a DRUMMER track, AUDIO ARP off a machine track): then the one after it
+        # opens, and so on; past the last, the stock page stays.
+        if len(prefixes) == 1:
+            p = prefixes[0]
+            out += [f'    jsr {p}_page_shown', '    tst.l %d0', f'    beq.s .Lpg_{tag}_not_0',
+                    f'    jsr {p}_page_close', '    rts', f'.Lpg_{tag}_not_0:', f'    jmp {p}_page_open']
+        else:
+            for i, p in enumerate(prefixes):
+                out += [f'    jsr {p}_page_shown', '    tst.l %d0', f'    beq.s .Lpg_{tag}_not_{i}',
+                        f'    jsr {p}_page_close']
+                out += [f'    bra.w .Lpg_{tag}_try_{i + 1}' if i + 1 < len(prefixes) else '    rts']
+                out += [f'.Lpg_{tag}_not_{i}:']
+            for i, p in enumerate(prefixes):
+                out += [f'.Lpg_{tag}_try_{i}:', f'    jsr {p}_page_open']
+                if i + 1 < len(prefixes):
+                    out += [f'    jsr {p}_page_shown', '    tst.l %d0', f'    beq.s .Lpg_{tag}_try_{i + 1}']
+                out += ['    rts']
         out += ['.endm']
     every = [p for prefixes in regs.values() for p in prefixes]
     out += ['.macro pg_ticks'] + [f'    jsr {p}_page_tick' for p in every] + ['.endm']

@@ -82,7 +82,8 @@ snap, no SPRD, and VOIC does not cap a slot (the slot is the voicing). An empty 
 is `tools/verify/verify_wave_slots.py` (test remix `wave-chords`).
 
 **Beside MACHINE NOTES** (`HAVE_MN`), `wc_amp` starts the AMP release when `mn_off` asks for it
-([MACHINE NOTES](../machine-notes/README.md)).
+([MACHINE NOTES](../machine-notes/README.md)). With both modules, CHORDS FACTORY's trig mode plays a WAVE track from the trig
+keys ([CHORDS FACTORY](../chords/README.md#on-a-wave-track)).
 
 ## How it works
 

@@ -28,3 +28,19 @@ A WAVE track plays the slots too: turn its CHRD knob past the 32 chord shapes to
 SL1–SL16, or lock CHRD on a step. The track plays that slot's notes from the bank
 it plays, as written, with TUNE moving the chord (TUNE C3 plays it where it was
 built). See [WAVE](wavecf.md).
+
+The CHORDS trig mode works on OCTA-303, CX OSC and WAVE tracks too, in audio
+mode. Select the track, then FUNC + DOWN and pick the third row. On other audio
+tracks that row is SLOTS; on these machines it is CHORDS. The trig keys light as
+on a MIDI track.
+
+- **Hold a trig key** to hear its slot. Let go to end it. With several keys held,
+  the last one pressed plays. A WAVE track plays the whole chord. OCTA-303 and
+  CX OSC play one note at a time, so they play the chord's bass, unless the
+  [arpeggiator](audio-arp.md) is on: then it plays the chord's notes in turn.
+- **Put a chord on steps** of a WAVE track in GRID RECORDING: hold the steps'
+  trig keys and press UP. Pick the chord with UP and DOWN (each one is heard) and
+  press YES. The steps get a CHRD lock on that slot (SL1–SL16).
+
+Live recording does not record a chord on these tracks. On WAVE, place it with
+TRIG + UP.

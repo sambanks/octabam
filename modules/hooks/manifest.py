@@ -51,8 +51,8 @@ docs/specs/SHARED_SITES.md says how HOOKS relates to STORE, EVENTS and Override.
     UI half then runs on the next tick, 1/60 s later.
   * frame_tail -- the frame interrupt's epilogue 0x4000d9a6 (`movem.l
     (%sp),%d0-%d7/%a0-%a6 ; lea 252(%sp),%sp ; rte`, every exit path).
-    LOAD METER (lm_out), CF METER (m_tail) and BOOT TRACE (tr_frame_end)
-    each replay it themselves, so none returns. Bridged, each is built with
+    AUDIO ARP (ar_tail), LOAD METER (lm_out), CF METER (m_tail) and BOOT
+    TRACE (tr_frame_end) each replay it themselves, so none returns. Bridged, each is built with
     HK_FRAME_TAIL set and ends in `rts` instead (its remix.inc, flags_inc);
     HOOKS jmps here, calls each, then replays the epilogue once. None of the
     three touches the stack frame before its replay, and every register is
@@ -197,6 +197,7 @@ BOOT_STOCK = H("4eb94000f938")          # jsr 0x4000f938
 # (module key, its routine), in call order. A routine built with its flag
 # set (flags_inc) returns instead of replaying the stock instructions.
 FRAME_TAIL = (
+    ("AUDIO ARP", "ar_tail"),                    # first: LOAD METER's exit stamp counts the arp's frame
     ("LOAD METER", "lm_out"),
     ("CF METER", "m_tail"),
     ("BOOT TRACE", "tr_frame_end"),

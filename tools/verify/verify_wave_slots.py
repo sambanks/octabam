@@ -11,6 +11,12 @@ and VOIC and checks the main output's strongest peaks:
     slot-empty   SL3, an empty slot                        -> silence
     shape-maj    CHRD 3 (MAJ), the control: a shape plays as before
 
+Beside MACHINE NOTES (mn_slot in the image) the CHORDS trig mode plays a WAVE track from the trig keys, with no trig
+on the track (FUNC + DOWN: mode 2, SLOTS on other machines):
+
+    key          trig 1 held 2 s, then let go               -> C3 E3 G3 while held, silence 1 s after
+    pick         GRID RECORDING, trig 2 held, UP, DOWN, YES -> step 2's CHRD lock is SL2 (raw 33), in RAM and CS1
+
     OT_PROJECT=<a project fixture> python3 tools/verify/verify_wave_slots.py wave-chords
 
 Skips without OT_PROJECT, the port (make emu-cf), or WAVE beside CHORDS FACTORY in the image."""
@@ -60,7 +66,19 @@ def symbols():
     return {l.split()[-1]: int(l.split()[0], 16) for l in out.splitlines() if len(l.split()) == 3}
 
 
-def run(name, play, src, bank_addr):
+FUNC, DOWN, UP, YES, REC = 0x2D, 0x20, 0x33, 0x31, 0x29
+# FUNC + DOWN: the first DOWN opens the list on the mode, each next one moves it a row: TRACKS -> SLOTS
+MODE2 = ["1000 key 0x2d down", "1200 key 0x20 down", "1260 key 0x20 up", "1500 key 0x20 down", "1560 key 0x20 up",
+         "1800 key 0x20 down", "1860 key 0x20 up", "2100 key 0x2d up"]
+KEY_SCRIPT = MODE2 + ["2800 key 0x0 down", "4800 key 0x0 up", "7800 quit"]
+PICK_SCRIPT = MODE2 + ["2400 key 0x29 down", "2440 key 0x29 up", "3000 key 0x1 down", "3400 key 0x33 down",
+                       "3440 key 0x33 up", "3900 key 0x20 down", "3940 key 0x20 up", "4400 key 0x31 down",
+                       "4440 key 0x31 up", "5000 key 0x1 up", "6500 quit"]
+LOCK = 0x400e21e0 + 0x59 + 1 * 32 + 2           # bank 1, pattern 1, track 1, step 2: PLAYBACK's third lock, CHRD
+CS1_LOCK = 0x1001614e + 0x59 + 1 * 32 + 2       # its battery-backed copy
+
+
+def run(name, play, src, bank_addr, script=None, mask=0x1111, dumps=()):
     d = OUT / name
     shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True)
@@ -73,9 +91,11 @@ def run(name, play, src, bank_addr):
                 data[base + 0x3C:base + 0x3F] = b"WV\x01"
                 data[base + 0x30:base + 0x36] = bytes(play)
                 data[base + 0x1E0:base + 0x1E6] = bytes((0, 40, 1, 0, 0, 0))      # SETUP: OCT 0, MODE CHORD
+                if script:
+                    data[base + 0x120:base + 0x123] = bytes((0, 127, 24))     # AMP ATK HOLD REL: the note's length
             for pattern in range(16):
                 at = otp.trac_off(pattern, 0)
-                data[at:at + 8] = (0x1111).to_bytes(8, "big")
+                data[at:at + 8] = mask.to_bytes(8, "big")
         otp._bank_write(project, int(bank.stem[4:]), mutate, guard=False)
     card = d / "card.img"
     subprocess.run([sys.executable, str(ROOT / "tools/emu/ot_emu/stage_card.py"), str(project), "OCTABAM", "RIG",
@@ -90,6 +110,15 @@ def run(name, play, src, bank_addr):
     cmd = [str(EMU), "--image", str(image), "--card", str(card), "--set", "OCTABAM", "--project", "RIG",
            "--load-ms", "20000", "--sequencer", "--internal-clock", "--bank", "0", "--frames", str(FRAMES),
            "--dsp", "--main-level", "64", "--audio-out", str(d / "audio"), "--poke", ";".join(pokes)]
+    if script:      # panel keys at emulated ms; no sequencer, so only the keys sound the track
+        for flag in ("--sequencer", "--internal-clock"):
+            cmd.remove(flag)
+        i = cmd.index("--frames")
+        del cmd[i:i + 2]
+        (d / "keys.script").write_text("\n".join(script) + "\n")
+        cmd += ["--live-script", str(d / "keys.script")]
+    if dumps:
+        cmd += ["--mem-dump", ";".join(f"{a:#x},{n}={d / f}" for a, n, f in dumps)]
     with (d / "port.log").open("w") as log:
         log.write(" ".join(cmd) + "\n")
         log.flush()
@@ -125,6 +154,30 @@ def peaks(x, sr, n):
     return sorted(out)
 
 
+def keys(src, sym):
+    """The trig keys in CHORDS on a WAVE track (no trigs): a held key sounds its slot until let go; TRIG + UP places one."""
+    x, sr = run("key", (64, 0, 3, 2, 0, 0), src, sym["ch_bank"], script=KEY_SCRIPT, mask=0,
+                dumps=((0x460d16f0, 4, "trigmode"),))
+    mode = int.from_bytes((OUT / "key" / "trigmode").read_bytes(), "big")
+    check("key: the trig mode is 2", mode == 2, f"{mode}")
+    loud = np.nonzero(np.abs(x) > 1e-3)[0]
+    check("key: sounds", len(loud) > 0)
+    if len(loud):
+        t0 = loud[0]
+        got = peaks(x[t0 + int(0.1 * sr):t0 + int(1.5 * sr)], sr, 3)
+        exp = [C3 * 2 ** (s / 12) for s in (0, 4, 7)]
+        check("key: SL1's notes while held", all(abs(g / e - 1) < 0.01 for g, e in zip(got, exp)),
+              " ".join(f"{g:.1f}" for g in got) + " Hz")
+        held = float(np.sqrt(np.mean(x[t0 + int(0.5 * sr):t0 + int(1.5 * sr)] ** 2)))
+        after = x[t0 + int(3.0 * sr):t0 + int(4.0 * sr)]
+        rest = float(np.sqrt(np.mean(after ** 2))) if len(after) else 0.0
+        check("key: released with the key", rest < held / 100, f"rms {held:.4f} held, {rest:.6f} 1 s after")
+    run("pick", (64, 0, 3, 2, 0, 0), src, sym["ch_bank"], script=PICK_SCRIPT, mask=0,
+        dumps=((LOCK, 1, "lock"), (CS1_LOCK, 1, "cs1")))
+    ram, cs1 = (OUT / "pick" / "lock").read_bytes()[0], (OUT / "pick" / "cs1").read_bytes()[0]
+    check("pick: step 2's CHRD is SL2 (33), RAM and CS1", ram == 33 and cs1 == 33, f"RAM {ram}, CS1 {cs1}")
+
+
 def main():
     src = os.environ.get("OT_PROJECT")
     if not src or not EMU.exists() or not IMAGE.exists() or not ELF.exists():
@@ -134,7 +187,10 @@ def main():
     if "ch_slot_notes" not in sym or "wcf_notes" not in sym:
         print("SKIP verify_wave_slots: the image does not carry WAVE beside CHORDS FACTORY")
         return 0
+    only = set(filter(None, os.environ.get("WS_ONLY", "").split(",")))       # WS_ONLY=key,pick runs a subset
     for name, play, want in CASES:
+        if only and name not in only:
+            continue
         x, sr = run(name, play, src, sym["ch_bank"])
         loud = np.nonzero(np.abs(x) > 1e-3)[0]
         if not want:
@@ -149,6 +205,10 @@ def main():
         ok = all(abs(g / e - 1) < 0.01 for g, e in zip(got, exp))
         check(f"{name}: the notes", ok, " ".join(f"{g:.1f}" for g in got) + " Hz (want " +
               " ".join(f"{e:.1f}" for e in exp) + ")")
+    if "mn_slot" not in sym:
+        print("SKIP the CHORDS trig mode on WAVE: the image does not carry MACHINE NOTES")
+    elif not only or only & {"key", "pick"}:
+        keys(src, sym)
     if failures:
         print(f"FAIL verify_wave_slots: {len(failures)} check(s): {', '.join(failures)}")
         return 1
