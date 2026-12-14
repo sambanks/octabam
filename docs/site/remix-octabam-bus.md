@@ -5,6 +5,9 @@ accessible from every track, while keeping Octabam's core workflow features.
 Every feature is documented in the [Octabam Manual](reference/manual/index.md);
 this page summarizes what differs from the standard Octabam remix.
 
+SCOPE is included by default. Hold **[DOWN]** and press **[TEMPO]** to open
+OSC, XY, or ALL views of track audio.
+
 ## The bus
 
 Track 1 hosts the shared delay and track 5 hosts the shared reverb. Every other
