@@ -158,14 +158,31 @@ drest_seam:
         move.l  %a2,FILTER
         jmp     0x40003704              /* the mix's setup, past the filter and its state store */
 
-/* a2 = words, d2 = how many. Returns Z set when every word lies within FLOOR of zero. Uses d2, d3, a2. */
+/*
+ * a2 = words, d2 = how many (a multiple of 4). Returns Z set when every word lies in -FLOOR..FLOOR-1.
+ * Each word plus FLOOR is ORed into d5, and a block of four is checked at once: a word inside the
+ * floor adds to 0..2*FLOOR-1, which has no bit at or above 2*FLOOR. It runs every frame on each
+ * counting track (68 words), so it is about half the instructions of a compare per word. Uses d2,
+ * d3, d5, a2.
+ */
 .Lsilent:
+        moveq   #0,%d5
+1:      move.l  (%a2)+,%d3
+        addi.l  #FLOOR,%d3
+        or.l    %d3,%d5
         move.l  (%a2)+,%d3
         addi.l  #FLOOR,%d3
-        cmpi.l  #2*FLOOR,%d3
-        bhi.s   9f                      /* past the floor: Z clear */
-        subq.l  #1,%d2
-        bne.s   .Lsilent
+        or.l    %d3,%d5
+        move.l  (%a2)+,%d3
+        addi.l  #FLOOR,%d3
+        or.l    %d3,%d5
+        move.l  (%a2)+,%d3
+        addi.l  #FLOOR,%d3
+        or.l    %d3,%d5
+        andi.l  #-2*FLOOR,%d5
+        bne.s   9f                      /* past the floor: Z clear */
+        subq.l  #4,%d2
+        bne.s   1b
 9:      rts
 
 /* a2 = 16 stereo words (128 bytes) to clear. Uses d2, d3, a2. */
