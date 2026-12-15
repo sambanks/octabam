@@ -4,8 +4,8 @@ play fills with one hand. On the MKI the key is labelled **[SCALE]**.
 ## Access
 
 Hold **[PAGE]** while the pattern plays: FILL is on until you let go. This
-works with GRID RECORDING off and the trig keys in TRACKS, CHROMATIC or QUICK
-MUTE mode. TRACKS is the default.
+works with GRID RECORDING off and the trig keys in TRACKS or QUICK MUTE mode.
+TRACKS is the default.
 
 ## Operation
 
@@ -25,11 +25,8 @@ A latched FILL ends when you press and release **[UP]** + **[PAGE]**, or
 **[PAGE]** alone keeps its stock function wherever it has one:
 
 - in GRID RECORDING it changes the pattern page;
-- with the trig keys in SLOTS, SLICES or DELAY CONTROL mode it
+- with the trig keys in CHROMATIC, SLOTS, SLICES or DELAY CONTROL mode it
   does what the stock OS does there, such as stepping through slot or slice
   pages.
 
 In those cases, use **[UP]** + **[PAGE]** for FILL.
-
-In CHROMATIC mode **[PAGE]** alone plays FILL instead of stepping the
-chromatic keyboard's page.
