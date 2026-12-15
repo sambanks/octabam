@@ -326,6 +326,7 @@ MODULE = Module(
     ),
     gates=(
         Gate("tools/verify/verify_cxosc.py", remix_arg=False, venv=True, stage="image"),
+        Gate("tools/verify/verify_cxosc_port.py", remix_arg=False, venv=True, stage="image", project=True),
     ),
     linked=(
         Linked("poly", os.path.join(_HERE, "poly.s"), cpu="5475", dram=True, include=poly_include),
