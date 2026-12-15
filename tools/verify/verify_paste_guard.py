@@ -2,7 +2,7 @@
 """HOOKS' paste guard (modules/hooks paste_guard) under the port.
 
 Stock's copy / paste writes a track's machine byte and its signature without
-asking a machine. With OCTA303 or WAVE CF in the remix, HOOKS guards each
+asking a machine. With OCTA303, WAVE CF or SAWWW in the remix, HOOKS guards each
 store and asks every machine's admit routine. The emulated unit is booted on
 a fixture project (OT_PROJECT); each case pokes part 0 and stock's clipboard,
 calls the stock paste routine and reads back its answer, the Part and the
@@ -11,7 +11,8 @@ popup (NOTIFY):
 1. track: a whole track pasted onto T3 of a Part that holds MC_LIMIT machines
    is refused (the paste answers 0, T3 keeps no signature, the popup shows);
    beside one machine it is pasted signed.
-2. mixed (OCTA303 and WAVE CF both): one of each in the Part, a third refused.
+2. mixed (OCTA303 and WAVE CF both; mixed-sw: OCTA303 and SAWWW): one of each in
+   the Part, a third refused.
 3. cx (CX OSC beside them): CX OSC's own limit through fm_admit, six CX OSC
    tracks and a seventh refused; five and it is pasted.
 4. part: a Part whose clipboard holds three signed tracks is refused whole
@@ -47,7 +48,7 @@ PART_PASTE = 0x40029B78           # (part) -> 1 pasted, 0 not
 PAGE_STORE = 0x40027E4C           # (clip, part, track, page, 0) -> 0 when nothing is stored
 LIMIT = 2                         # modules/hooks MC_LIMIT (O3_MAX / WC_MAX alone)
 CX_LIMIT = 6                      # modules/cxosc machine_limits.inc ML_FM_MAX
-SIGS = {"o3_admit": b"TB\x01", "wc_admit": b"WV\x01", "fm_admit": b"CX\x01"}
+SIGS = {"o3_admit": b"TB\x01", "wc_admit": b"WV\x01", "fm_admit": b"CX\x01", "sw_admit": b"SW\x01"}
 
 
 def symbols():
@@ -135,7 +136,7 @@ def main():
     part_n = int.from_bytes(rd("patpart.bin"), "big", signed=True)
     P = bank + PART_OFF + part_n * PART_SIZE
     print(f"part {part_n}'s Part' {P:#x} (pattern 0's)")
-    own = next(s for s in ("o3_admit", "wc_admit") if s in machines)
+    own = next(s for s in ("o3_admit", "wc_admit", "sw_admit") if s in machines)
     sig = SIGS[own]
     sig3 = lambda b, t: b[0x3C + 30 * t:0x3F + 30 * t]  # noqa: E731
 
@@ -154,6 +155,8 @@ def main():
     track("track", [(0, sig), (1, sig)], sig)
     if "o3_admit" in machines and "wc_admit" in machines:
         track("mixed", [(0, SIGS["o3_admit"]), (1, SIGS["wc_admit"])], SIGS["o3_admit"])
+    if "o3_admit" in machines and "sw_admit" in machines:
+        track("mixed-sw", [(0, SIGS["o3_admit"]), (1, SIGS["sw_admit"])], SIGS["sw_admit"])
     if "fm_admit" in machines:
         track("cx", [(t, SIGS["fm_admit"]) for t in (0, 1, 3, 4, 5, 6)], SIGS["fm_admit"])
 
