@@ -51,6 +51,72 @@ How to read it:
 - **Use the platform of the image that ran.** The ranges and the symbols are
   one build's. `--platform DIR` takes a saved copy of `out/platform`.
 
+## Which frames went long: `--frame-profile` and `cf_frames.py`
+
+`profile` sums a whole run, so a spike a few frames long is averaged away.
+To find it, record every frame, then profile only the frames that matter:
+
+```bash
+B="out/emu/ot_emu --image out/mainos_bus.bin --card CARD.img --set OCTABAM --project PROF \
+   --load-ms 90000 --live-script switch.script"
+$B --frame-profile out/fp.txt
+python3 tools/build/cf_frames.py out/fp.txt --from 16000 --plot out/fp_plot.txt
+OT_PROFILE_LEVELS=out/levels.txt $B --coverage out/cov.txt --coverage-window 19440.0:19440.4
+python3 tools/build/cf_scan.py profile out/levels.txt --build-log out/bus.log
+```
+
+- `--frame-profile FILE` writes one row per frame interrupt: the emulated
+  ms it started at and the instructions the ColdFire ran under each SR
+  interrupt mask until the next one. A frame is `--ips` × 16 instructions
+  (63,840 at the default).
+- `cf_frames.py` reports the frame interrupt's share (mask 5 and 6), the
+  share at mask 7, the rows longer than a frame (a frame interrupt taken
+  late), the worst frames and the windows above a threshold, each with the
+  `--coverage-window` that captures it.
+- `--coverage-window A:B` limits `--coverage` and `OT_PROFILE_LEVELS` to the
+  frames that start in `[A, B)` emulated ms, in any mode, a `--scenario`
+  child included. A scripted run is deterministic, so a second run with a
+  window sees the same frames the first one flagged.
+
+`make frames` does all of this in one command for a project exported from
+a unit, and compares the hottest window with the calmest:
+
+```bash
+make bus REMIX=octabam > out/bus.log
+make frames PROJECT=<project dir> SCRIPT=keys.script BUILD_LOG=out/bus.log MKII=1
+```
+
+It stages the project with a generated WAV at every `PATH=` in
+`project.work` (an exported project carries no samples, and the card
+streams them), plays the script (default: PLAY, then 10 s), splits the run
+from PLAY into 1 s windows, and reruns the hottest and the calmest with a
+coverage window. It prints what the hot window adds over the calm one, by
+owner and, for stock code, by 256-byte page. `DSP=1` runs both DSP cores;
+`AUDIO=0` stages no samples. The files land in `out/frames/<project>`.
+
+## Which code the tests run: `OT_COVERAGE_DIR` and `cf_cover.py`
+
+Credit: Em ([emuyia](https://github.com/emuyia)) suggested ColdFire coverage
+across the tests, and using it to choose which tests a change needs.
+
+```bash
+mkdir -p out/cov && OT_COVERAGE_DIR=out/cov out/emu/ot_emu --image out/mainos_bus.bin ...   # any run, any gate
+python3 tools/build/cf_cover.py report out/cov --module "OCTA303"
+```
+
+With `OT_COVERAGE_DIR` set, every `ot_emu` process (a `--scenario` child
+too) writes `<pid>.cov` at exit: the ColdFire instructions it ran, from
+0x40000000 to 0x42000000, with the hash of its image. Without it nothing is
+recorded and nothing is slower. `cf_cover.py report` keeps the files of the
+image you name (default `out/mainos_bus.bin`; `out/platform` must be that
+build), and prints for every module how many of its instructions a run
+reached, how many routines were entered, and with `--module` or `--never`
+the routines no run entered.
+
+It counts instruction starts reached, not branch outcomes. It does not see
+stock code, ROM caves, data held in `.text`, or the DSP cores. Give each
+gate its own directory to see which gate ran what; one directory merges them.
+
 ## What a routine costs: `price`
 
 ```bash

@@ -1298,6 +1298,50 @@ static void dumpProfileLevels(const ot::Machine& _m)
 	std::fclose(f);
 }
 
+// OT_COVERAGE_DIR=DIR: every ColdFire instruction start the process ran, as a bitmap over 0x40000000..0x42000000
+// (one bit a halfword), written at exit to DIR/<pid>.cov: "OTCOV1 <fnv1a64 of the image> <image bytes>\n" and then
+// the set bits as LEB128 deltas of the halfword index. tools/build/cf_cover.py merges the files of one image. A
+// --scenario child inherits the map and writes its own file at its exit.
+namespace
+{
+	std::vector<uint8_t> g_covMap;
+	std::string g_covDir;
+	uint64_t g_covImageHash = 0;
+	size_t g_covImageSize = 0;
+
+	void writeCoverage()
+	{
+		if(g_covMap.empty())
+			return;
+		std::vector<uint8_t> out;
+		uint64_t prev = 0;
+		for(size_t byte = 0; byte < g_covMap.size(); ++byte)
+			if(g_covMap[byte])
+				for(unsigned bit = 0; bit < 8; ++bit)
+					if(g_covMap[byte] >> bit & 1)
+					{
+						uint64_t d = (byte * 8 + bit) - prev;
+						prev = byte * 8 + bit;
+						do
+						{
+							uint8_t b = d & 0x7f;
+							d >>= 7;
+							out.push_back(d ? b | 0x80 : b);
+						} while(d);
+					}
+		char head[96];
+		const int n = std::snprintf(head, sizeof head, "OTCOV1 %016llx %zu\n",
+			static_cast<unsigned long long>(g_covImageHash), g_covImageSize);
+		const std::string path = g_covDir + "/" + std::to_string(::getpid()) + ".cov";
+		if(FILE* f = std::fopen(path.c_str(), "wb"))
+		{
+			std::fwrite(head, 1, static_cast<size_t>(n), f);
+			std::fwrite(out.data(), 1, out.size(), f);
+			std::fclose(f);
+		}
+	}
+}
+
 int main(int _argc, char** _argv)
 {
 	// ⚠️ LINE-BUFFERED, ALWAYS. Redirected to a file, printf is block-buffered,
@@ -1369,6 +1413,8 @@ int main(int _argc, char** _argv)
 	std::string dspMap;		// O9: per-frame non-zero counts per 4K chunk of both cores' X and Y -> FILE
 	std::string dspWrites;		// O9: per-frame NON-ZERO WRITE counts per 256-word region of both cores' X and Y -> FILE
 	std::string coverage;		// O9b: every ColdFire PC executed from the transport start on, with its count -> FILE (diff two runs)
+	std::string frameProfile;	// --frame-profile FILE: per frame interrupt, the ColdFire instructions run under each SR interrupt mask since the last one
+	std::string coverageWindow;	// --coverage-window A:B: --coverage (and OT_PROFILE_LEVELS) counts only the frames that start in [A, B) emulated ms
 	bool frameTimer = false;	// O9b: keep the free-running 16-sample frame timer with --dsp (default: the DSP's bank word is the frame edge)
 	double dspLazy = ot::DspPair::g_lazyDefault;	// O16c: --dsp-lazy N -- the pair's ticks are booked and replayed in chunks of up to N DSP instructions at the ColdFire's touch points (0 = the per-tick path); the default in every mode, byte-identical to it
 	std::string pokeAfterLoad;	// O9c: "addr=byte;addr=byte" written after the load, before the frames (drive an apply the load skips)
@@ -1471,6 +1517,8 @@ int main(int _argc, char** _argv)
 		else if(a == "--dsp-stopwatch" && i + 1 < _argc)	dspStopwatch = _argv[++i];
 		else if(a == "--dsp-writes" && i + 1 < _argc)	dspWrites = _argv[++i];
 		else if(a == "--coverage" && i + 1 < _argc)	coverage = _argv[++i];
+		else if(a == "--frame-profile" && i + 1 < _argc)	frameProfile = _argv[++i];
+		else if(a == "--coverage-window" && i + 1 < _argc)	coverageWindow = _argv[++i];
 		else if(a == "--main-level" && i + 1 < _argc)	{ const std::string v = _argv[++i]; mainLevel = v == "off" ? -1 : std::atoi(v.c_str()); mainLevelGiven = true; }
 		else if(a == "--mem-dump" && i + 1 < _argc)	memDump = _argv[++i];
 		else if(a == "--lcd" && i + 1 < _argc)		lcd = _argv[++i];
@@ -1511,6 +1559,8 @@ int main(int _argc, char** _argv)
 			"              [--usb-host SOCKET] [--usb-notify FILE] [--usb-fs]   the USB device controller + a scripted host (usb.h)\n"
 			"              [--interactive] [--rtc host|off|EPOCH] [--dsp-rt]    the line protocol on stdin/stdout (tools/panel)\n"
 			"              [--step FRAME:call|poke|dump:SPEC]...              a gate's whole script on one boot: FRAME '-' = after the load, N = N frames after the transport start\n"
+			"              [--frame-profile FILE]                            per frame interrupt: emulated ms and the ColdFire instructions under each SR mask 0..7 (tools/build/cf_frames.py)\n"
+			"              [--coverage-window A:B]                           --coverage / OT_PROFILE_LEVELS over the frames starting in [A, B) emulated ms only (any mode; a --scenario child too)\n"
 			"              [--live-script FILE]                              '<emulated ms> key|enc|pot|midi|poke|quit ...' lines, transport stopped, no wall-clock pacing\n"
 			"              [--no-post]                                       no LOAD PROJECT post: the firmware's own power-up load\n"
 			"              [--boot-load]                                     --names-early --no-post: the names before the mount, the firmware's own load\n"
@@ -1572,6 +1622,17 @@ int main(int _argc, char** _argv)
 	std::printf("image      : %s (%zu bytes) at %#x\n", image.c_str(), img.size(), ot::Machine::g_imageBase);
 
 	ot::Machine m(img);
+	if(const char* cd = std::getenv("OT_COVERAGE_DIR"); cd && *cd)
+	{
+		g_covDir = cd;
+		g_covMap.assign(ot::Machine::g_covSpan / 16, 0);
+		g_covImageSize = img.size();
+		g_covImageHash = 0xcbf29ce484222325ull;
+		for(const uint8_t b : img)
+			g_covImageHash = (g_covImageHash ^ b) * 0x100000001b3ull;
+		m.setCoverageMap(g_covMap.data());
+		std::atexit(writeCoverage);
+	}
 	m.setProfileLevels(profileLevelsWanted());		// OT_PROFILE_LEVELS: off unless set
 	// --preload: memory as a reset finds it. The port boots every image into
 	// zeroed RAM with NOR unmodelled (0x3ffc reads 0, so the entry takes the
@@ -1836,6 +1897,27 @@ int main(int _argc, char** _argv)
 	{
 		std::printf("vbr        : %#x (the firmware's own `movec %%a0,%%vbr` at 0x40000db6)\n", m.vbr());
 		ot::Rtos rtos(m, ips, 264e6, frame);
+		// --frame-profile and --coverage-window, cut at each frame interrupt the CPU takes. The hook reads the options
+		// each time, so a --scenario child that names them (parseArgs at the fork) arms them from the fork on.
+		rtos.setFrameHook([&](uint64_t _frame)
+		{
+			if(!frameProfile.empty())
+			{
+				if(m.frameProfile())
+					m.frameMark(_frame, rtos.sample());
+				else
+					m.setFrameProfile(true, _frame, rtos.sample());	// the first frame taken opens the first row
+			}
+			if(!coverageWindow.empty() && !coverage.empty())
+			{
+				double lo = 0.0, hi = 0.0;
+				if(std::sscanf(coverageWindow.c_str(), "%lf:%lf", &lo, &hi) == 2)
+				{
+					const double ms = rtos.ms();
+					m.setProfile(ms >= lo && ms < hi ? 1 : 0);
+				}
+			}
+		});
 		// --mkii: the far end of the panel UART answers as an MKII panel
 		// (ot::MkiiPanel, periph.h): the loader handshake 0x4001f4dc and the
 		// 0x7r report asked for by `74 00`. The loader version it reports is
@@ -2839,8 +2921,8 @@ int main(int _argc, char** _argv)
 						pokeTrig, rtos.pokeTrig(static_cast<uint32_t>(pokeTrig)));
 				pokeBytes(pokeAfterLoad, "after the load");
 				rtos.installTrigLog();
-				if(!coverage.empty())
-					m.setProfile(1);		// every PC from here: the coverage of the frames phase
+				if(!coverage.empty() && coverageWindow.empty())
+					m.setProfile(1);		// every PC from here: the coverage of the frames phase (a window: the frame hook)
 				// Frame 0 = the first frame delivered after the transport
 				// start returned, which is what the cold tool calls frame 0:
 				// the two reports compare directly.
@@ -3247,8 +3329,28 @@ int main(int _argc, char** _argv)
 		std::sort(pcs.begin(), pcs.end());
 		for(const auto& e : pcs)
 			t << std::hex << e.first << ' ' << std::dec << e.second << '\n';
-		std::printf("coverage   : %s (%zu distinct PCs from the transport start)\n", coverage.c_str(), pcs.size());
+		std::printf("coverage   : %s (%zu distinct PCs from the transport start%s%s)\n", coverage.c_str(), pcs.size(),
+			coverageWindow.empty() ? "" : "; window ms ", coverageWindow.c_str());
 		dumpProfileLevels(m);
+	}
+	if(!frameProfile.empty())
+	{
+		// One row per frame interrupt taken: the frame count at its start, the emulated ms, then the instructions
+		// the ColdFire ran under SR mask 0..7 from that frame's interrupt to the next one's. At the port's --ips
+		// (instructions a sample), a frame is ips * 16 instructions; mask 5+ is the frame interrupt's share.
+		std::ofstream t(frameProfile);
+		t << "# ot_emu --frame-profile; ips " << ips << " (" << ips * ot::g_framePeriod << " instructions a frame)\n";
+		t << "# frame ms m0 m1 m2 m3 m4 m5 m6 m7\n";
+		for(const auto& r : m.frameRows())
+		{
+			char b[64];
+			std::snprintf(b, sizeof b, "%.3f", r.sample / ot::g_sampleHz * 1000.0);
+			t << r.frame << ' ' << b;
+			for(const auto c : r.byMask)
+				t << ' ' << c;
+			t << '\n';
+		}
+		std::printf("frame prof : %s (%zu frames)\n", frameProfile.c_str(), m.frameRows().size());
 	}
 	if(dspPair)
 	{
