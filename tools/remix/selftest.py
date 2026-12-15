@@ -1138,6 +1138,8 @@ def main():
              # give up their words to the seam, dEVILish, DISTORX, VCA160, FET76, MODULATION and KEYBUS
              "acidtrack": ("FILTER", "SPATIALIZER", "EQUALIZER", "PHASER", "FLANGER", "CHORUS",
                            "PLATE REV", "SPRING REV", "DARK REV", "COMPRESSOR", "LO-FI", "DJ EQ", "COMB FILTER"),
+             "sawww": ("LO-FI", "DJ EQ"),   # SAWWW's 336 words in LO-FI's run; its tables in the curve bank (DJ EQ out)
+             "sawww-octa303": ("LO-FI", "DJ EQ"),   # the same, with OCTA303 on the ColdFire
              "rig": _rig,
              "character-txtr": _rig,   # octabam-bus with the TXTR station
              "octabam-bus": _rig,   # FX1 lists only the three stations: the 13 stock effects give up their DSP code (FX2 is locked, so no row for the reverbs)
