@@ -8,7 +8,7 @@ at the `QUAN` the track had when it last left VARI. A VARI note held over a Part
 speed until its own next trig. Nothing is emulated: the DSP is stock and SPRING REV stays.
 
 Built from [Zac-Kyoti/octatrack-kyoti-fw](https://github.com/Zac-Kyoti/octatrack-kyoti-fw)
-(submodule `upstream/`, pinned to `0eeefd7` on the fork
+(submodule `upstream/`, pinned to `ec1a0fd` on the fork
 [sambanks/octatrack-kyoti-fw](https://github.com/sambanks/octatrack-kyoti-fw) until its frame-poll fix lands upstream). `Kind.CF_PATCH`:
 - the linked unit `vari_cf` (`varispeed.s`; DRAM or a ROM cave by the `PLACE` setting,
   default DRAM). It is VARISPEED_EMUS's source with its switch at 0, read from
