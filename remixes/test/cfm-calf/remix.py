@@ -8,7 +8,7 @@ REMIX = Remix(
     name="cfm-calf",
     family="probes", evidence=(Evidence(Level.EMULATOR),),
     doc="LOAD METER + USB + CF CALIB FLEX, with REMIX SWITCH and REMOTE so the unit tools reach it, and the stock effects except PHASER.",
-    modules=("USB", "LOAD METER", "CF CALIB FLEX", "LOFI AMF FIX", "BRAIN", "MEMORY", "STORE", "REMIX SWITCH", "REMOTE") + tuple(e for e in stock.EFFECTS if e not in DROPPED),
+    modules=("USB", "LOAD METER", "CF CALIB FLEX", "LOFI AMF FIX", "BRAIN", "MEMORY", "STORE", "REMIX SWITCH", "REMOTE", "FRAME GUARD") + tuple(e for e in stock.EFFECTS if e not in DROPPED),
     fx1=tuple(e for e in stock.EFFECTS[:10] if e not in DROPPED),
     fallback="NONE",
     settings={("octabam.usb", "TRACKS"): "PRE", ("octabam.usb", "MAIN"): 1,
