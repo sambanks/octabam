@@ -151,6 +151,11 @@ add_executable(ot_periph_test test_periph.cpp)
 target_link_libraries(ot_periph_test PRIVATE ot_machine)
 add_test(NAME periph COMMAND ot_periph_test)
 
+# --frame-profile's per-mask counter and its rows (tools/build/cf_frames.py reads them).
+add_executable(ot_frameprof_test test_frameprof.cpp)
+target_link_libraries(ot_frameprof_test PRIVATE ot_machine)
+add_test(NAME frameprof COMMAND ot_frameprof_test)
+
 # The run loop: route A's M6a gate (every task created and run once),
 # self-contained. Runs from the repo root so it
 # finds the operator's own stock image; skips cleanly if it is absent.
