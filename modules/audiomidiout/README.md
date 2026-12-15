@@ -19,6 +19,8 @@ Each note is:
 - **velocity:** 100.
 - **length:** 160 frames, about 58 ms.
 
+A muted track sends no new note-on, whichever way it is muted: stock's mute, a PATTERN MUTE layer, or another track soloed (the track is soloed out). The module reads stock's mute/solo word (`0x80000008`: bits 8-15 mute, bits 0-7 solo), which PATTERN MUTE republishes as GLOBAL or PATTERN, so it needs neither PATTERN MUTE nor MUTE MODES in the remix and follows MUTE MODES' silenced set in every mode (including OTFX and DT, where the sequencer keeps running). A note already sounding when the track is muted still ends at its gate; unmuting sends notes again from the next trig. The check sits in the note-on only, after the fast exit, so a track with MIDI OUT on OFF pays nothing for it.
+
 A repeat (retrig) closes the note and sends it again. A new trig on the track closes the previous note first. A pattern change closes every note at once. So does a track that stops being rendered, after a machine, Part or project change.
 
 The notes go out on DIN. In a remix with USB they also go out on USB MIDI while a host has the interface configured: USB's detour at stock's MIDI OUT entry queues each message for USB MIDI, then sends it on to DIN unchanged. Nothing filters them.
