@@ -4734,20 +4734,34 @@ po_sig_out:
         tst.l   %d0
         rts
 
-| ---- po_signed: d2 = track -> d0 = 1 when CX OSC chosen.
+| ---- po_signed: d2 = track -> d0 = 1 when CX OSC chosen, Z set when not.
+| po_sig on the current Part, inline: the frame interrupt asks about twenty times a frame. Only d0
+| changes (po_sig's own frame saves d1 and a1, which this never touches).
 po_signed:
-        lea     -8(%sp),%sp
-        movem.l %d1/%a0,(%sp)
+        move.l  %a0,-(%sp)
         movea.l PART_PTR,%a0
         mvz.b   PART_IDX,%d0
-        move.l  #6322,%d1
-        muls.l  %d1,%d0
+        mulu.w  #6322,%d0                | the Part (an index below 256: the product fits)
         adda.l  %d0,%a0
+        adda.l  #MACH_OFF,%a0
+        mvz.b   (%a0,%d2.l),%d0
+        subq.l  #1,%d0
+        bne.s   po_sgn_no                | not FLEX
         move.l  %d2,%d0
-        bsr     po_sig
-        movem.l (%sp),%d1/%a0
-        lea     8(%sp),%sp
-        tst.l   %d0
+        mulu.w  #30,%d0
+        lea     (SIG_OFF-MACH_OFF)(%a0,%d0.l),%a0
+        mvz.w   (%a0),%d0
+        cmpi.l  #0x4358,%d0              | "CX"
+        bne.s   po_sgn_no
+        mvz.b   2(%a0),%d0
+        subq.l  #1,%d0
+        bne.s   po_sgn_no
+        moveq   #1,%d0
+        movea.l (%sp)+,%a0
+        rts
+po_sgn_no:
+        moveq   #0,%d0
+        movea.l (%sp)+,%a0
         rts
 
 | ---- po_fmsource: frame builder supplier -- signed tracks get sy_render.
