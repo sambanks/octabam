@@ -303,12 +303,29 @@ and prices them from the table (`tools/emu/ot_emu/cfcost.h`).
 `tools/emu/cf_cost.py FILE` prints it per interrupt mask; mask 5's
 figure per frame is what LOAD METER's CFIRE reads.
 
-What it cannot see: eight sounding FLEX voices take near-stock from 23.5%
-to 62% on a unit, and the estimate from 24.7% to 26.7%. The
-port's FLEX renderer touches SRAM and cache-resident state and starts no
-extra DMA, so that cost is not in the CPU's own memory classes. Bus
-contention with the audio DMA, or a wait the port does not model, is the
-likely remainder (unconfirmed).
+What it cannot see: the cost of a sounding FLEX voice. Near-stock with one
+to eight voices playing (`tools/hw/cf_flex_fixture.py`, `cfm-swf`'s
+stopwatch):
+
+| Voices | CFIRE | FLEX renderer, µs a frame | rest of the frame interrupt, µs |
+|---|---|---|---|
+| 0 (stopped) | 27% | 14 | 80 |
+| 1 | 28% | 11 | 87 |
+| 2 | 31% | 20 | 86 |
+| 4 | 35% | 36 | 86 |
+| 8 | 53% | 89 | 97 |
+
+- A voice costs about 10 µs a frame (two renderer calls). The port runs
+  about 1,100 instructions for it, about 4 µs at one cycle each.
+- Eight voices on one shared sample cost the same as eight on different
+  samples, so the cost is not in fetching sample data.
+- Four to eight voices costs more than linear, in the renderer and outside it.
+- The estimate sees no cache misses to account for it, with LRU or
+  round-robin replacement (`OT_COST_RR=1`). With eight voices playing, a
+  missed load or store costs 10 to 20% more, which is too little to account
+  for it. The cause is unknown, possibly paths the unit's voices take that
+  the port's do not.
+
 - Envelope (main plus REC MATRIX, IN ABCD; mean ColdFire share of the frame
   interrupt): one recording buffer about 6 points, USB streaming about 12.
   Five buffers with streaming work. Six with streaming drop frames (about
