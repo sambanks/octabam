@@ -364,6 +364,8 @@ namespace ot
 			{
 				m_framePending = false;
 				++m_frameCount;
+				if(m_frameHook)
+					m_frameHook(m_frameCount);
 			}
 			if(_vec >= m_intc0.vectorBase() && _vec < m_intc0.vectorBase() + 64)
 			{
