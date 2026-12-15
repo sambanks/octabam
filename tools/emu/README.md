@@ -364,7 +364,8 @@ commands' reply formats are the header comment of `main.cpp`
     `stop=` in its reply is `time`, `gate`, `fault`, `illegal` or `wall`.
   - `key <row> <mask>`, `knob <row> <delta>` (two bytes into UART A's
     receive queue), `midi <hex>...` (UART0), `tx` (UART A's transmit bytes
-    since the last `tx`), `peek`/`poke` (≤ 4096 bytes; unmapped answers
+    since the last `tx`), `miditx` (UART0's transmit bytes, MIDI OUT,
+    since the last `miditx`), `peek`/`poke` (≤ 4096 bytes; unmapped answers
     `err`), `frame on|off`, `status`, `quit`.
   - `pace on [rate]` / `pace off` / `pacestatus`: while stdin is empty the
     port advances in 10 ms slices to track wall clock × rate, sleeping

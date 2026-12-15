@@ -399,6 +399,7 @@ namespace
 		// whole screen and LED state is in that stream (the boot's full draw,
 		// then diffs), and a decoder fed from byte 0 has all of it.
 		size_t txCursor = 0;
+		size_t midiTxCursor = 0;	// `miditx`: UART0's (MIDI OUT) bytes already returned
 		size_t hitCursor = 0, writeCursor = 0;	// `hits` / `writes` report since the previous call
 		double wallInRun = 0.0;
 		const auto reply = [](const std::string& _s)
@@ -789,6 +790,21 @@ namespace
 					out += hex[tx[i] & 15];
 				}
 				txCursor = tx.size();
+				reply(out);
+				continue;
+			}
+			if(cmd == "miditx")
+			{
+				// MIDI OUT: UART0's transmit bytes since the previous miditx, as tx does for the panel link
+				const auto& tx = _rtos.serialTx0();
+				std::string out = "miditx ";
+				static const char* const hex = "0123456789abcdef";
+				for(size_t i = midiTxCursor; i < tx.size(); ++i)
+				{
+					out += hex[tx[i] >> 4];
+					out += hex[tx[i] & 15];
+				}
+				midiTxCursor = tx.size();
 				reply(out);
 				continue;
 			}
