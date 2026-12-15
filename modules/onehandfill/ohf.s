@@ -44,9 +44,6 @@ ohf_up:
         bne.s   9f                      | FUNC held: stock's
         move.l  TMODE,%d0
         beq.s   2f                      | TRACKS
-        moveq   #1,%d1
-        cmp.l   %d1,%d0
-        beq.s   2f                      | CHROMATIC
         moveq   #4,%d1
         cmp.l   %d1,%d0
         bne.s   9f                      | a mode whose PAGE pages: stock's

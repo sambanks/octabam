@@ -12,8 +12,7 @@ with either set it is the FILL key:
                      page change (0x40048890) when 0x460d1736 is set
 
 In the trig modes TRACKS (0) and QUICK MUTE (4) the PAGE that 0x4004fd74
-runs does nothing (0x4004ffba, its return); in CHROMATIC (1) it is the
-chromatic keyboard's page step, which this module gives up. In those three,
+runs does nothing (0x4004ffba, its return). In those two,
 with GRID RECORDING off and no FUNC, UP or DOWN held, the detour at 0x40050002 reads UP as held for the
 press and for that press's release, so stock's own UP + PAGE path runs.
 FUNC + PAGE never reaches 0x4004ffc4 (FUNC's key layer takes it), and
@@ -30,10 +29,10 @@ MODULE = Module(
     category=Category.MACHINES, author="24piccolidemoni",
     author_url="https://github.com/24piccolidemoni",
     evidence=(Evidence(Level.EMULATOR, ref="verify_onehandfill",
-                       note="under the port: PAGE alone holds FILL in TRACKS, CHROMATIC and QUICK MUTE and releases it; "
+                       note="under the port: PAGE alone holds FILL in TRACKS and QUICK MUTE and releases it; "
                             "UP / DOWN / UP + DOWN + PAGE, GRID RECORDING, FUNC + PAGE and the trig modes "
                             "whose PAGE pages are stock's"),),
-    doc="PAGE alone holds FILL while pressed (as UP + PAGE), in the TRACKS, CHROMATIC and QUICK MUTE trig modes "
+    doc="PAGE alone holds FILL while pressed (as UP + PAGE), in the TRACKS and QUICK MUTE trig modes "
         "outside GRID RECORDING; every other PAGE gesture is stock's.",
     linked=(Linked("ohf", "modules/onehandfill/ohf.s", cpu="54455", dram=True),),
     detours=(

@@ -10,12 +10,12 @@ After each gesture the gate reads the FILL word 0x46107958, the per-track
 active and pending bytes (0x46107959, 0x46107969), the momentary flag
 0x460d1a8c and ohf_own:
 
-  alone       trig mode TRACKS, CHROMATIC, then QUICK MUTE: PAGE pressed -> FILL on and
+  alone       trig mode TRACKS, then QUICK MUTE: PAGE pressed -> FILL on and
               momentary, still on 300 ms later; released -> FILL off
-  modes       SLOTS, SLICES, DELAY CONTROL: PAGE alone leaves FILL
+  modes       CHROMATIC, SLOTS, SLICES, DELAY CONTROL: PAGE alone leaves FILL
               off and reaches the trig mode's PAGE (0x4004fd74: pages, slot
               pages, slice pages, DELAY CONTROL), press and release, as
-              stock; in TRACKS, CHROMATIC and QUICK MUTE it does not reach it
+              stock; in TRACKS and QUICK MUTE it does not reach it
   up          UP + PAGE: FILL while PAGE is held (stock's momentary)
   down        DOWN + PAGE (transport stopped): every track's FILL active now
   latch       UP + DOWN + PAGE: FILL stays on after every key is let go; PAGE
@@ -50,7 +50,7 @@ MOMENTARY = 0x460D1A8C                          # stock: FILL goes off at PAGE's
 GRID = 0x460D1736                               # GRID RECORDING
 TMODE = 0x460D16F0                              # trig mode: 0 TRACKS 1 CHROMATIC 2 SLOTS 3 SLICES 4 QUICK MUTE 5 DELAY CONTROL
 PAGE_HANDLER = 0x4004FFC4
-MODE_PAGE = 0x4004FD74                          # the trig mode's PAGE (nothing in TRACKS and QUICK MUTE, the keyboard page in CHROMATIC)
+MODE_PAGE = 0x4004FD74                          # the trig mode's PAGE (nothing in TRACKS and QUICK MUTE; the keyboard page in CHROMATIC, pages elsewhere)
 KEYS = {"no": (38, 2), "func": (37, 5), "up": (38, 3), "down": (36, 0), "page": (35, 3), "rec": (37, 1)}
 
 
@@ -140,7 +140,7 @@ def panel(tag, mkii, sym, check):
         p.run(3000)
         p.tap("no", 300)                        # the boot's SET DATE/TIME prompt
         p.cmd(f"watch {MODE_PAGE:#x}")
-        for mode, name in ((0, "TRACKS"), (1, "CHROMATIC"), (4, "QUICK MUTE")):
+        for mode, name in ((0, "TRACKS"), (4, "QUICK MUTE")):
             p.poke_long(TMODE, mode)
             p.hits()
             p.key("page", True)
@@ -154,7 +154,7 @@ def panel(tag, mkii, sym, check):
                   f"the mode's PAGE reached {n} time(s)",
                   held["fill"] == 1 and held["mom"] == 1 and held["own"] == 1 and later["fill"] == 1
                   and after["fill"] == 0 and after["mom"] == 0 and after["own"] == 0 and n == 0)
-        for mode, name in ((2, "SLOTS"), (3, "SLICES"), (5, "DELAY CONTROL")):
+        for mode, name in ((1, "CHROMATIC"), (2, "SLOTS"), (3, "SLICES"), (5, "DELAY CONTROL")):
             p.poke_long(TMODE, mode)
             p.hits()
             p.key("page", True)
