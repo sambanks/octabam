@@ -71,6 +71,28 @@ int main()
 	m.run(4);
 	check("off again: no new row", m.frameRows().size(), 2);
 
+	// OT_COVERAGE_DIR's bitmap: one bit per halfword, set where an instruction starts (0x40000400 + 2k for k nops).
+	std::printf("coverage bitmap:\n");
+	{
+		std::vector<uint8_t> map(ot::Machine::g_covSpan / 16, 0);
+		ot::Machine c(image);
+		c.setCoverageMap(map.data());
+		setMask(c, 0);
+		c.run(6);
+		const auto bit = [&](const uint32_t _addr)
+		{
+			const uint32_t o = _addr - ot::Machine::g_covBase;
+			return static_cast<uint64_t>(map[o >> 4] >> ((o >> 1) & 7) & 1);
+		};
+		size_t set = 0;
+		for(const uint8_t b : map)
+			set += static_cast<size_t>(__builtin_popcount(b));
+		check("six nops set six bits", set, 6);
+		check("the first nop's bit", bit(0x40000400), 1);
+		check("the sixth nop's bit", bit(0x4000040a), 1);
+		check("the seventh halfword's bit is clear", bit(0x4000040c), 0);
+	}
+
 	std::printf(g_failures ? "frame profile gate: %d FAILED\n" : "frame profile gate: ok\n", g_failures);
 	return g_failures ? 1 : 0;
 }
