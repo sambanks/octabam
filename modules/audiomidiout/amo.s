@@ -109,16 +109,55 @@
 | amo_render(track, ping, start, end): the stock renderer's arguments, at
 | 4(%sp).. on entry. Registers kept; the stock routine is entered with the
 | stack as it came.
+|
+| Two exits come before any register is saved (d0, d1, a0 and a1 are the
+| renderer's scratch: stock's own body changes them, its prologue saves only
+| d2 and up). The frame's first call, and a track past T8, go straight to
+| stock's prologue. A second call of an audio track goes there too when
+| nothing can happen in it: no note pending, nothing queued, and the playing
+| pattern's eight MIDI OUT bytes all OFF (two longword tests). That skips the
+| pattern check, the sweep, the state walk and the register save; amo_seen
+| and amo_lastpat are left as they were, which is harmless with no note
+| pending (the first slow call after it closes nothing that is not there).
+| amo_dbg + 0 counts the second calls that did not take it.
 amo_render:
+        moveq   #16,%d0
+        cmp.l   16(%sp),%d0             | end: the frame's first call
+        bne     amo_pro
+        moveq   #8,%d0
+        cmp.l   4(%sp),%d0              | track: an audio track only (8 <= track: out)
+        bls     amo_pro
+        move.l  amo_state,%d0
+        or.l    amo_state+4,%d0
+        or.l    amo_state+8,%d0
+        or.l    amo_state+12,%d0
+        or.l    amo_state+16,%d0
+        or.l    amo_state+20,%d0
+        or.l    amo_state+24,%d0
+        or.l    amo_state+28,%d0
+        andi.l  #0xff000000,%d0         | a note pending (note + 1 in each state's first byte)
+        bne.s   amo_slow
+        move.l  amo_head,%d0
+        cmp.l   amo_tail,%d0
+        bne.s   amo_slow                | messages queued
+        mvz.b   PLAY_BANK,%d0
+        andi.l  #15,%d0
+        lsl.l   #4,%d0
+        mvz.b   PLAY_PTN,%d1
+        andi.l  #15,%d1
+        add.l   %d1,%d0
+        lsl.l   #3,%d0
+        lea     amo_tab,%a0
+        adda.l  %d0,%a0                 | the playing pattern's eight bytes
+        tst.l   (%a0)
+        bne.s   amo_slow
+        tst.l   4(%a0)
+        beq     amo_pro                 | every track OFF: nothing to do
+amo_slow:
         lea     -48(%sp),%sp
         movem.l %d0-%d7/%a0-%a3,(%sp)   | args now at 52 track, 56 ping, 60 start, 64 end
-        moveq   #16,%d0
-        cmp.l   64(%sp),%d0
-        bne     amo_out                 | the frame's first call
         move.l  52(%sp),%d4             | d4 = track
-        cmpi.l  #8,%d4
-        bcc     amo_out
-        addq.l  #1,amo_dbg              | second calls seen for an audio track
+        addq.l  #1,amo_dbg              | second calls of an audio track past the fast exit
         bsr     amo_patchk              | the playing pattern changed: close every note
         bsr     amo_sweep               | a new frame: close the notes of tracks not rendered
         bsr     amo_state_of            | a3 = this track's state
@@ -140,9 +179,9 @@ amo_render:
         bsr     amo_off                 | a new START closes the note still sounding
 3:      bsr     amo_on
 2:      bsr     amo_post
-amo_out:
         movem.l (%sp),%d0-%d7/%a0-%a3
         lea     48(%sp),%sp
+amo_pro:
         lea     -48(%sp),%sp            | the stock renderer's displaced prologue
         movem.l %d2-%d7/%a2-%a6,(%sp)
         jmp     RENDER_BODY
@@ -764,7 +803,7 @@ amo_seen:                               | bit t: track t rendered in the current
 amo_head:       .long   0               | the next slot the frame interrupt writes
 amo_tail:       .long   0               | the next slot the engine task sends
 amo_lastpat:    .long   0               | the playing (bank << 8 | pattern) last seen
-amo_dbg:                                | second calls, STARTs, note-ons, notes swept, closed by a
+amo_dbg:                                | second calls past the fast exit, STARTs, note-ons, notes swept, closed by a
         .fill   9, 4, 0                 | pattern change, repeats, dropped, kicks, sent
 amo_state:
         .fill   8, 4, 0                 | 8 tracks * 4: note+1, channel, frames-left word

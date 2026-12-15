@@ -26,7 +26,10 @@ One boot of out/mainos_bus.bin under --interactive on the MKI panel, no card:
             chromatic keys 72 and 96 (PTCH -12, +12) send notes 48 and 72
   closing   a START, then 12 ms into its gate the playing pattern
             (0x800065be) changes: the note-off comes at once, not a gate later
-  off       MIDI OUT = OFF: a START sends no note
+  off       MIDI OUT = OFF: a START sends no note, and amo_render's fast exit
+            (no note pending, nothing queued, the playing pattern's eight bytes
+            OFF) takes every second call: amo_dbg+0 does not move; with a
+            channel set it does
 
 With USB MIDI TRACKS in the remix (audiomidiout-usb):
 
@@ -355,7 +358,10 @@ def main():
         check(f"din: note-on 60 vel 100 and its note-off {GATE_MS:.0f} ms later on channels {okc[:1]}..{okc[-1:]}"
               f" ({len(okc)} of 16)", len(okc) == 16, str([c for c in chans if not isinstance(c, int)][:3]))
         p.poke(slot, [5])
+        dbg0 = p.long(sym["amo_dbg"])
         lo, hi = start(72), start(96)
+        check(f"fast exit: with a channel set the second calls take the slow path (amo_dbg+0 {dbg0} -> "
+              f"{p.long(sym['amo_dbg'])})", p.long(sym["amo_dbg"]) > dbg0)
         check(f"din: chromatic keys 72 and 96 (PTCH -12, +12) -> {lo[:1]} {hi[:1]}",
               lo[:1] and lo[0][1:4] == ("on", 5, 48) and hi[:1] and hi[0][1:4] == ("on", 5, 72))
 
@@ -370,8 +376,12 @@ def main():
 
         # ---- off -----------------------------------------------------------------------------------------
         p.poke(slot, [0])
+        p.run(100)                              # a pending note, if any, closes and drains
+        dbg0 = p.long(sym["amo_dbg"])
         got = start()
-        check(f"off: MIDI OUT = OFF sends no note ({got})", got == [])
+        n_fast = p.long(sym["amo_dbg"]) - dbg0
+        check(f"off: MIDI OUT = OFF sends no note ({got}), and the fast exit took every second call "
+              f"(amo_dbg+0 moved by {n_fast})", got == [] and n_fast == 0)
         dbg = [p.long(sym["amo_dbg"] + 4 * i) for i in range(9)]
         check(f"din: nothing dropped from the ring (amo_dbg {dbg})", dbg[6] == 0)
 
