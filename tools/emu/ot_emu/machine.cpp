@@ -387,7 +387,7 @@ namespace ot
 			notePcWatch(p);
 		if(m_profileEvery && (m_instructions % m_profileEvery) == 0)
 			profileSample(p);		// the RTOS phase steps through here, not run() (O9b's coverage)
-		frameProfCount();
+		frameProfCount(p);
 		const auto op = read16(p);
 		// The EMAC and mov3q are A-line: Musashi routes 0xAxxx to the A-line
 		// EXCEPTION, not to the illegal-instruction callback the V4e layer
@@ -420,7 +420,7 @@ namespace ot
 			notePcWatch(p);
 		if(m_profileEvery && (m_instructions % m_profileEvery) == 0)
 			profileSample(p);
-		frameProfCount();
+		frameProfCount(p);
 		// The opcode: the inline read16 (O15c) -- the page's own bytes while
 		// the PC is inside a region page, the slow body anywhere else (the
 		// alias, a grown page, a peripheral: each behaves exactly as step()
@@ -857,7 +857,7 @@ namespace ot
 			}
 			if(m_profileEvery && (m_instructions % m_profileEvery) == 0)
 				profileSample(p);
-			frameProfCount();
+			frameProfCount(p);
 			if(p == m_pcCountAddr)
 				++m_pcCount;
 			if(!m_watchPc.empty())

@@ -94,6 +94,29 @@ coverage window. It prints what the hot window adds over the calm one, by
 owner and, for stock code, by 256-byte page. `DSP=1` runs both DSP cores;
 `AUDIO=0` stages no samples. The files land in `out/frames/<project>`.
 
+## Which code the tests run: `OT_COVERAGE_DIR` and `cf_cover.py`
+
+Credit: Em ([emuyia](https://github.com/emuyia)) suggested ColdFire coverage
+across the tests, and using it to choose which tests a change needs.
+
+```bash
+mkdir -p out/cov && OT_COVERAGE_DIR=out/cov out/emu/ot_emu --image out/mainos_bus.bin ...   # any run, any gate
+python3 tools/build/cf_cover.py report out/cov --module "OCTA303"
+```
+
+With `OT_COVERAGE_DIR` set, every `ot_emu` process (a `--scenario` child
+too) writes `<pid>.cov` at exit: the ColdFire instructions it ran, from
+0x40000000 to 0x42000000, with the hash of its image. Without it nothing is
+recorded and nothing is slower. `cf_cover.py report` keeps the files of the
+image you name (default `out/mainos_bus.bin`; `out/platform` must be that
+build), and prints for every module how many of its instructions a run
+reached, how many routines were entered, and with `--module` or `--never`
+the routines no run entered.
+
+It counts instruction starts reached, not branch outcomes. It does not see
+stock code, ROM caves, data held in `.text`, or the DSP cores. Give each
+gate its own directory to see which gate ran what; one directory merges them.
+
 ## What a routine costs: `price`
 
 ```bash

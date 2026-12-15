@@ -1298,6 +1298,50 @@ static void dumpProfileLevels(const ot::Machine& _m)
 	std::fclose(f);
 }
 
+// OT_COVERAGE_DIR=DIR: every ColdFire instruction start the process ran, as a bitmap over 0x40000000..0x42000000
+// (one bit a halfword), written at exit to DIR/<pid>.cov: "OTCOV1 <fnv1a64 of the image> <image bytes>\n" and then
+// the set bits as LEB128 deltas of the halfword index. tools/build/cf_cover.py merges the files of one image. A
+// --scenario child inherits the map and writes its own file at its exit.
+namespace
+{
+	std::vector<uint8_t> g_covMap;
+	std::string g_covDir;
+	uint64_t g_covImageHash = 0;
+	size_t g_covImageSize = 0;
+
+	void writeCoverage()
+	{
+		if(g_covMap.empty())
+			return;
+		std::vector<uint8_t> out;
+		uint64_t prev = 0;
+		for(size_t byte = 0; byte < g_covMap.size(); ++byte)
+			if(g_covMap[byte])
+				for(unsigned bit = 0; bit < 8; ++bit)
+					if(g_covMap[byte] >> bit & 1)
+					{
+						uint64_t d = (byte * 8 + bit) - prev;
+						prev = byte * 8 + bit;
+						do
+						{
+							uint8_t b = d & 0x7f;
+							d >>= 7;
+							out.push_back(d ? b | 0x80 : b);
+						} while(d);
+					}
+		char head[96];
+		const int n = std::snprintf(head, sizeof head, "OTCOV1 %016llx %zu\n",
+			static_cast<unsigned long long>(g_covImageHash), g_covImageSize);
+		const std::string path = g_covDir + "/" + std::to_string(::getpid()) + ".cov";
+		if(FILE* f = std::fopen(path.c_str(), "wb"))
+		{
+			std::fwrite(head, 1, static_cast<size_t>(n), f);
+			std::fwrite(out.data(), 1, out.size(), f);
+			std::fclose(f);
+		}
+	}
+}
+
 int main(int _argc, char** _argv)
 {
 	// ⚠️ LINE-BUFFERED, ALWAYS. Redirected to a file, printf is block-buffered,
@@ -1578,6 +1622,17 @@ int main(int _argc, char** _argv)
 	std::printf("image      : %s (%zu bytes) at %#x\n", image.c_str(), img.size(), ot::Machine::g_imageBase);
 
 	ot::Machine m(img);
+	if(const char* cd = std::getenv("OT_COVERAGE_DIR"); cd && *cd)
+	{
+		g_covDir = cd;
+		g_covMap.assign(ot::Machine::g_covSpan / 16, 0);
+		g_covImageSize = img.size();
+		g_covImageHash = 0xcbf29ce484222325ull;
+		for(const uint8_t b : img)
+			g_covImageHash = (g_covImageHash ^ b) * 0x100000001b3ull;
+		m.setCoverageMap(g_covMap.data());
+		std::atexit(writeCoverage);
+	}
 	m.setProfileLevels(profileLevelsWanted());		// OT_PROFILE_LEVELS: off unless set
 	// --preload: memory as a reset finds it. The port boots every image into
 	// zeroed RAM with NOR unmodelled (0x3ffc reads 0, so the entry takes the

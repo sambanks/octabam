@@ -435,9 +435,14 @@ namespace ot
 		// starts the next. Mask 5 and up is the frame interrupt and what it calls (and the higher
 		// interrupts that preempt it), mask 0 the tasks. Off unless set; nothing else changes.
 		struct FrameRow { uint64_t frame; double sample; uint64_t byMask[8]; };
+		// OT_COVERAGE_DIR: one bit per halfword of 0x40000000..0x42000000, set when an instruction starts there.
+		static constexpr uint32_t g_covBase = 0x40000000, g_covSpan = 0x2000000;
+		// The coverage bitmap: g_covSpan / 16 bytes the caller owns for the life of the process (see main.cpp).
+		void setCoverageMap(uint8_t* _map) { m_cov = _map; m_instr = m_frameProf || m_cov; }
 		void setFrameProfile(bool _on, uint64_t _frame = 0, double _sample = 0.0)
 		{
 			m_frameProf = _on;
+			m_instr = m_frameProf || m_cov;
 			m_rowFrame = _frame;
 			m_rowSample = _sample;
 			std::fill(std::begin(m_maskCount), std::end(m_maskCount), 0);
@@ -669,7 +674,21 @@ namespace ot
 		double m_rowSample = 0.0;
 		uint64_t m_maskCount[8] = {};
 		std::vector<FrameRow> m_frameRows;
-		void frameProfCount() { if(m_frameProf) ++m_maskCount[(sr() >> 8) & 7]; }
+		uint8_t* m_cov = nullptr;
+		bool m_instr = false;
+		void frameProfCount(const uint32_t _pc)
+		{
+			if(!m_instr)
+				return;
+			if(m_frameProf)
+				++m_maskCount[(sr() >> 8) & 7];
+			if(m_cov)
+			{
+				const uint32_t o = _pc - g_covBase;
+				if(o < g_covSpan)
+					m_cov[o >> 4] |= static_cast<uint8_t>(1u << ((o >> 1) & 7));
+			}
+		}
 		void profileSample(uint32_t _pc)
 		{
 			++m_profile[_pc];

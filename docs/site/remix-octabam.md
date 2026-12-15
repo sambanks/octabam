@@ -73,6 +73,8 @@ prevents selecting both at once and shows a warning message.
   with chords. A Part can hold up to two OCTA-303 or WAVE machines in total.
 - [SEQ](reference/manual/sequencer/seq.md) (**[TRACK]** + **[PAGE]**):
   Euclidean rhythm, parameter-lock, and melody generator.
+- [One hand fill](reference/manual/sequencer/onehandfill.md): hold **[PAGE]**
+  alone to play FILL, as **[UP]** + **[PAGE]** does.
 - [Pattern mute](reference/manual/sequencer/pattern-mute.md): double-press FUNC
   to toggle between global mutes and per-pattern mutes. Off until you turn on
   BRAIN > SETTINGS > PATTERN MUTE > ENABLED.
