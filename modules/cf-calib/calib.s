@@ -36,8 +36,27 @@
         .endm
 
         .text
+| CF CALIB FLEX's two entries: the frame interrupt's jsr only arms (cal_e); the first FLEX renderer call
+| after it runs the kernel (cal_f, the kind table's renderer entry), so the kernels time while voices play.
+        .globl  cal_e, cal_f
+cal_e:
+        move.l  %d0,-(%sp)
+        moveq   #1,%d0
+        move.l  %d0,cal_arm
+        move.l  (%sp)+,%d0
+        jmp     0x40004bd4
+cal_f:
+        tst.l   cal_arm
+        beq.s   9f
+        clr.l   cal_arm
+        pea     0x40004008                      | cal_run returns into the renderer, arguments untouched
+        bra.s   cal_run
+9:      jmp     0x40004008
+
         .globl  cal_w
 cal_w:
+        pea     0x40004bd4                      | cal_run returns into the stock routine
+cal_run:
         lea     -60(%sp),%sp
         movem.l %d0-%d7/%a0-%a6,(%sp)
         move.w  %sr,%d7                         | the caller's mask, put back after the timing
@@ -82,7 +101,7 @@ cal_w:
 3:      move.l  %d0,cal_k
         movem.l (%sp),%d0-%d7/%a0-%a6
         lea     60(%sp),%sp
-        jmp     0x40004bd4
+        rts                                     | into the routine pushed above, with the caller's return beneath
 
 | ---- the kernels: d7 holds the caller's sr; each ends with d6 = ticks and sr = d7 ----
 
@@ -221,6 +240,7 @@ DL_DIAG:
         .fill   5, 4, 0xffffffff                | minimums, two to a long
         .long   0                               | rounds
 cal_k:  .long   0
+cal_arm: .long  0
 cal_off: .long  0
 cal_hot: .fill  32, 4, 0
 

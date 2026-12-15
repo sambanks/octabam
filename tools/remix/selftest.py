@@ -1072,6 +1072,7 @@ def main():
                                   "screen", "screen-usb")},  # CX OSC (+ CORE handoff); ColdFire, no DSP words
              "v06-rig": ("PLATE REV",),   # the stock effects but PLATE REV
              "cfm-cal": ("PHASER",),   # CF CALIB beside LOAD METER: PHASER's words hold the meter
+             "cfm-calf": ("PHASER",),   # the same with CF CALIB FLEX
              "trackpatterns": (),   # pgstath's ColdFire module on the stock effects, no DSP words
              "trackpatterns-core": (),   # TRACK PATTERNS on the core modules and the 14 stock effects, which gives up nothing
              "free-loop": (),   # FREE LOOP: ColdFire, no DSP words, on the 14 stock effects
