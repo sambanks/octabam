@@ -60,7 +60,7 @@ def main():
         donor = pathlib.Path(a.samples_from)
         raw = (donor / "project.work").read_bytes()
         blocks = [b"[SAMPLE]" + x.split(b"[/SAMPLE]")[0] + b"[/SAMPLE]\r\n" for x in raw.split(b"[SAMPLE]")[1:]]
-        flex = [b for b in blocks if b"TYPE=FLEX" in b and b"PATH=" in b]
+        flex = [b for b in blocks if b"TYPE=FLEX" in b and b"PATH=" in b and b"PATH=\r\n" not in b]
         if not flex:
             sys.exit(f"{donor}/project.work has no FLEX sample")
         entry = b""
