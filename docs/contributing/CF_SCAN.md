@@ -78,6 +78,22 @@ python3 tools/build/cf_scan.py profile out/levels.txt --build-log out/bus.log
   child included. A scripted run is deterministic, so a second run with a
   window sees the same frames the first one flagged.
 
+`make frames` does all of this in one command for a project exported from
+a unit, and compares the hottest window with the calmest:
+
+```bash
+make bus REMIX=octabam > out/bus.log
+make frames PROJECT=<project dir> SCRIPT=keys.script BUILD_LOG=out/bus.log MKII=1
+```
+
+It stages the project with a generated WAV at every `PATH=` in
+`project.work` (an exported project carries no samples, and the card
+streams them), plays the script (default: PLAY, then 10 s), splits the run
+from PLAY into 1 s windows, and reruns the hottest and the calmest with a
+coverage window. It prints what the hot window adds over the calm one, by
+owner and, for stock code, by 256-byte page. `DSP=1` runs both DSP cores;
+`AUDIO=0` stages no samples. The files land in `out/frames/<project>`.
+
 ## What a routine costs: `price`
 
 ```bash
