@@ -39,8 +39,9 @@
 |
 | THE WIRE. Nothing here sends from the frame interrupt. amo_put writes a
 | message into amo_ring (single producer: the frame interrupt; single
-| consumer: the engine task) and amo_post posts amo_kick to the engine task
-| through stock's deferred-call queue (0x40000c3c, record type 21), at most
+| consumer: the sys task) and amo_post posts amo_kick through stock's
+| deferred-call queue (0x40000c3c, record type 21: the engine queue forwards it
+| to the sys task, the task that handles the panel's keys), at most
 | one post outstanding. amo_kick sends each message with stock's MIDI OUT
 | entry 0x40010bc8(3, buf), which writes UART0's ring under the interrupt
 | mask: with USB in the remix its detour mirrors the message to USB MIDI.
@@ -87,7 +88,7 @@
         .set    RENDER_BODY, 0x40004010     | the stock renderer past its displaced prologue
         .set    START_HANDLER, 0x4000f450
         .set    DEFER,       0x40000c3c     | (queue, record {byte 21, 0, long fn}): fn runs in the task
-        .set    ENGQ,        0x460d17ce     | the engine task's queue
+        .set    ENGQ,        0x460d17ce     | the engine queue (job 21 runs on the sys task, TRAPS trap-job21)
         .set    MIDI_TX,     0x40010bc8     | (len, buf): the MIDI OUT entry
         .set    UI_TRACK,    0x40081ef8     | () -> the PATTERN SETTINGS tab's track (PAT: -1)
         .set    UI_BANK,     0x100b14ce     | byte: the shown bank
@@ -358,7 +359,7 @@ amo_put:
         rts
 
 | amo_post: something is queued and no kick is posted: post amo_kick to the
-| engine task. Clobbers d0, d1, a0, a1 (DEFER's).
+| sys task. Clobbers d0, d1, a0, a1 (DEFER's).
 amo_post:
         move.l  amo_head,%d0
         cmp.l   amo_tail,%d0
@@ -374,7 +375,8 @@ amo_post:
         addq.l  #1,amo_dbg+28           | kicks posted
 9:      rts
 
-| amo_kick: in the engine task. The flag is cleared first, so a message queued
+| amo_kick: on the sys task, which also handles the panel's keys: it only moves
+| three-byte messages, never a file or a wait. The flag is cleared first, so a message queued
 | after the last check below posts again; then every queued message goes to
 | the MIDI OUT entry. A C routine: keeps d2-d7/a2-a6.
 amo_kick:
@@ -801,7 +803,7 @@ amo_seen:                               | bit t: track t rendered in the current
         .byte   0
         .balign 4
 amo_head:       .long   0               | the next slot the frame interrupt writes
-amo_tail:       .long   0               | the next slot the engine task sends
+amo_tail:       .long   0               | the next slot the sys task sends
 amo_lastpat:    .long   0               | the playing (bank << 8 | pattern) last seen
 amo_dbg:                                | second calls past the fast exit, STARTs, note-ons, notes swept, closed by a
         .fill   9, 4, 0                 | pattern change, repeats, dropped, kicks, sent
