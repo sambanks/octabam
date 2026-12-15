@@ -7,7 +7,7 @@ before LOAD METER's entry so the demand loader's pump keeps its place after
 the wait). guard.s has the measurements and the arithmetic.
 """
 
-from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Evidence, Level
+from remix.schema import Category, Detour, Poke, Gate, Kind, Linked, Module, Evidence, Level
 
 H = bytes.fromhex
 
@@ -21,6 +21,11 @@ def _hooks_inc(modules, remix):
     llo = os.environ.get("FG_LLO")       # the lower edge in timer counts (132 a us) for a test build; unset: guard.s's 110 us
     lhi2 = os.environ.get("FG_LHI2")     # the second band's edge; unset: guard.s's 330 us
     lhi = os.environ.get("FG_LHI")       # the upper edge, the same way; unset: guard.s's 190 us
+    il = os.environ.get("FG_ILOCK")      # diagnostic: a file of line addresses to lock in the I-cache
+    if il:
+        adr = [int(t, 16) for t in open(il).read().split()]
+        inc += f"        .set    FG_ILOCK, 1\n        .set    IL_N, {len(adr)}\n        .macro  IL_LIST\n"
+        inc += "".join(f"        .long   0x{a:08x}\n" for a in adr) + "        .endm\n"
     return (inc + (f"        .set    FG_LLO, {int(llo, 0)}\n" if llo else "")
             + (f"        .set    FG_LHI, {int(lhi, 0)}\n" if lhi else "")
             + (f"        .set    FG_LHI2, {int(lhi2, 0)}\n" if lhi2 else ""))
@@ -39,5 +44,7 @@ MODULE = Module(
         Detour(0x4000AAD0, H("4fefff0448d77fff"), "frameguard", "fg_in",
                "the frame interrupt's entry: its prologue replayed, then the wait when it entered late", pad_to=8),
     ),
+    pokes=((Poke(0x40000598, H("a40ce000"), H("a40ce800"), "the task switcher's CACR: + IHLCK (FG_ILOCK diagnostic)"),)
+           if __import__("os").environ.get("FG_ILOCK") else ()),
     gates=(Gate("tools/verify/verify_frame_guard.py", remix_arg=False, venv=True),),
 )

@@ -61,6 +61,12 @@ fg_in:
         lea     %sp@(-252),%sp                  | displaced: lea %sp@(-252),%sp
         movem.l %d0-%d7/%a0-%a6,%sp@            | displaced: moveml %d0-%fp,%sp@
         .endif
+        .ifdef  FG_ILOCK                        | diagnostic: lock stock's hot frame code in I-cache ways 0-1, once
+        tst.l   fg_il_done
+        bne.s   8f
+        bsr.w   fg_ilock
+8:
+        .endif
         move.l  DTCN3,%d0                       | every register is saved
         move.l  %d0,%d1
         sub.l   fg_prev,%d1                     | the interval between entries
@@ -97,8 +103,59 @@ fg_in:
 6:      jmp     BODY
         .endif
 
+        .ifdef  FG_ILOCK
+| ---- diagnostic (FG_ILOCK): invalidate the I-cache, INTOUCH a list of stock's hottest frame-interrupt lines
+| (at most two a set, first one of each set then the second), then set CACR IHLCK so ways 0-1 keep them. The
+| task switcher's CACR write (0x40000596) carries IHLCK too (the manifest's poke). A line-F or illegal-opcode
+| trap on INTOUCH sets fg_il_bad and steps over it. Runs once, at the first frame interrupt, at IPL 7.
+        .globl  fg_il_done, fg_il_bad
+fg_ilock:
+        move.w  %sr,%d3
+        move.w  #0x2700,%sr
+        movea.l 0x400b9668,%a2                  | the vector table (VBR)
+        move.l  0x10(%a2),%d4                   | vector 4, illegal instruction
+        move.l  0x2c(%a2),%d5                   | vector 11, line F
+        lea     fg_il_trap,%a0
+        move.l  %a0,0x10(%a2)
+        move.l  %a0,0x2c(%a2)
+        bsr.w   fg_il_body
+        move.l  %d4,0x10(%a2)
+        move.l  %d5,0x2c(%a2)
+        moveq   #1,%d0
+        move.l  %d0,fg_il_done
+        move.w  %d3,%sr
+        rts
+fg_il_trap:
+        move.l  %d0,-(%sp)
+        moveq   #1,%d0
+        move.l  %d0,fg_il_bad
+        move.l  (%sp)+,%d0
+        addq.l  #2,4(%sp)
+        rte
+        .balign 16
+fg_il_body:                                     | one or two lines: their sets keep one list line each
+        move.l  #0xa40ce100,%d0                 | the task switcher's CACR + ICINVA
+        movec   %d0,%cacr
+        nop
+        lea     fg_il_list,%a1
+        move.l  #IL_N,%d1
+1:      movea.l (%a1)+,%a0
+        .word   0xf428                          | intouch (%a0)
+        subq.l  #1,%d1
+        bne.s   1b
+        move.l  #0xa40ce800,%d0                 | + IHLCK
+        movec   %d0,%cacr
+        nop
+        rts
+        .endif
+
         .data
         .balign 4
+        .ifdef  FG_ILOCK
+fg_il_done: .long 0
+fg_il_bad:  .long 0
+fg_il_list: IL_LIST
+        .endif
         .globl  fg_waits
 fg_prev: .long  0                               | the previous entry's stamp
 fg_late: .long  0                               | its lateness, timer counts
