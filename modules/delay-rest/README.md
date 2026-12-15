@@ -48,9 +48,12 @@ A resting track's frame does these things:
 - It skips the tap read. The read is started one track early, so the
   decision is made when the previous track is worked on.
 - It skips the filter, and the filter's state stays as it was.
-- It zeroes the wet buffer and runs stock's own mix loop. The dry output,
-  the four gain ramps and the gains stored for the next frame are
-  therefore stock's.
+- It runs only the dry half of stock's mix loop: the same multiply of
+  each dry word by the ramped dry gain, into the same accumulator, at
+  the same EMAC mode. With the wet words zero and no ring write, that is
+  all stock's loop would output, so the dry output is stock's bit for bit.
+  The wet buffer and the other three gains are left alone; the gains for
+  the next frame are stored by stock before the mix.
 - It skips the ring write.
 
 A skipped transfer leaves its eDMA channel's DONE bit as the last
