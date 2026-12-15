@@ -1,3 +1,5 @@
+#include <unordered_set>
+#include <unordered_map>
 // ot_emu -- drive the headless Octatrack machine from the command line.
 //
 //   out/emu/ot_emu --image out/raw/section_3_MAIN_OS.bin [--max N] [--periph]
@@ -1621,6 +1623,41 @@ int main(int _argc, char** _argv)
 		m.setOverrideFn(0xfc0a403a, [gpio403a]() -> uint32_t
 			{ return (*gpio403a & 0x20) ? (*gpio403a | 0x40) : (*gpio403a & ~0x40); });
 		std::printf("mkii       : GPIO 0xfc0a403a bit 6 follows bit 5 (the MKII's loopback)\n");
+	}
+	if(const char* lc = std::getenv("OT_LINE_CENSUS"))
+	{
+		// OT_LINE_CENSUS=BEGIN,ENDLO,ENDHI,FILE: a write to BEGIN opens a "call", the next write into
+		// [ENDLO,ENDHI] closes it. Every 16-byte line fetched (PC) or accessed (data) in between is counted:
+		// the cold-cache footprint of one call. FILE: "line kind calls" per line, then the per-call means.
+		struct Census { uint32_t b = 0, elo = 0, ehi = 0; std::string file; bool on = false; uint64_t calls = 0, sumC = 0, sumD = 0;
+			std::unordered_set<uint32_t> code, data; std::unordered_map<uint32_t, uint64_t> hc, hd; };
+		auto* const c = new Census;
+		char f[512] = {0};
+		std::sscanf(lc, "%x,%x,%x,%511s", &c->b, &c->elo, &c->ehi, f);
+		c->file = f;
+		m.m_census = [c](uint32_t p) { if(c->on) c->code.insert(p >> 4); };
+		auto data = [c](uint32_t a, uint8_t, uint32_t, uint32_t) { if(c->on) c->data.insert(a >> 4); };
+		m.addReadWatch(0x40000000, 0x4fffffff, data);
+		m.addReadWatch(0x80000000, 0x80007fff, data);
+		m.addWriteWatch(0x80000000, 0x80007fff, data);
+		m.addWriteWatch(0x40000000, 0x4fffffff, [c](uint32_t a, uint8_t, uint32_t, uint32_t)
+		{
+			if(a == c->b && !c->on) { c->on = true; c->code.clear(); c->data.clear(); return; }
+			if(!c->on) return;
+			c->data.insert(a >> 4);
+			if(a >= c->elo && a <= c->ehi)
+			{
+				c->on = false; ++c->calls; c->sumC += c->code.size(); c->sumD += c->data.size();
+				for(auto l : c->code) ++c->hc[l];
+				for(auto l : c->data) ++c->hd[l];
+				if(c->calls % 500) return;
+				std::ofstream o(c->file);
+				for(auto& e : c->hc) o << std::hex << (e.first << 4) << " c " << std::dec << e.second << "\n";
+				for(auto& e : c->hd) o << std::hex << (e.first << 4) << " d " << std::dec << e.second << "\n";
+				o << "calls " << c->calls << " code_lines_per_call " << double(c->sumC) / c->calls
+				  << " data_lines_per_call " << double(c->sumD) / c->calls << "\n";
+			}
+		});
 	}
 	if(profile)
 		m.setProfile(64);
