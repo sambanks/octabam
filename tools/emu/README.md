@@ -604,7 +604,8 @@ that third.
   memory-to-memory DMA the port completes at once counted
   ([`docs/firmware/CHIP.md`](../../docs/firmware/CHIP.md) "ColdFire memory
   classes, priced"). `tools/emu/cf_cost.py FILE` prints it per interrupt
-  mask; `--cf-cost-pcs` adds the mask-5 PCs that paid each class.
+  mask; `--cf-cost-pcs` adds the mask-5 PCs that paid each class; `OT_COST_RR=1`
+  replaces lines round-robin instead of LRU.
 - Where stock ColdFire time goes per frame: [`docs/firmware/ARCHITECTURE.md`
   section 6](../../docs/firmware/ARCHITECTURE.md).
 

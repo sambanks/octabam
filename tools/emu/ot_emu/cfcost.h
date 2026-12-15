@@ -14,6 +14,7 @@
 // each class's count, and the estimate in ns. Per pass of mask 5 (an entry from a lower mask) as well, so
 // the figure compares with LOAD METER's CFIRE on a unit.
 #include <array>
+#include <cstdlib>
 #include <cstdint>
 #include <cstdio>
 #include <unordered_map>
@@ -176,10 +177,16 @@ namespace ot
 				for(auto& w : s)
 					if(w.valid && w.tag == _line) { w.used = m_clock; w.dirty |= _write; return { true, false }; }
 				Way* v = &s[0];
+				bool empty = false;
 				for(auto& w : s)
+					if(!w.valid) { v = &w; empty = true; break; }
+				if(!empty)
 				{
-					if(!w.valid) { v = &w; break; }
-					if(w.used < v->used) v = &w;
+					if(roundRobin())			// one replacement counter for the whole cache, advanced on every fill
+						v = &s[m_rr++ & 3];
+					else
+						for(auto& w : s)
+							if(w.used < v->used) v = &w;
 				}
 				const bool dirty = v->valid && v->dirty;
 				*v = { _line, m_clock, true, _write };
@@ -195,6 +202,8 @@ namespace ot
 			struct Way { uint32_t tag = 0; uint64_t used = 0; bool valid = false; bool dirty = false; };
 			std::array<std::array<Way, 4>, 256> m_sets{};
 			uint64_t m_clock = 0;
+			uint32_t m_rr = 0;
+			static bool roundRobin() { static const bool rr = std::getenv("OT_COST_RR") != nullptr; return rr; }
 		};
 
 		uint64_t total() const { return 0; }
