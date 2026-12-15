@@ -385,6 +385,7 @@ namespace ot
 			++m_pcCount;
 		if(!m_watchPc.empty())
 			notePcWatch(p);
+		if(m_census) m_census(p);
 		if(m_profileEvery && (m_instructions % m_profileEvery) == 0)
 			profileSample(p);		// the RTOS phase steps through here, not run() (O9b's coverage)
 		frameProfCount();
@@ -418,6 +419,7 @@ namespace ot
 			++m_pcCount;
 		if(!m_watchPc.empty())
 			notePcWatch(p);
+		if(m_census) m_census(p);
 		if(m_profileEvery && (m_instructions % m_profileEvery) == 0)
 			profileSample(p);
 		frameProfCount();
@@ -862,6 +864,7 @@ namespace ot
 				++m_pcCount;
 			if(!m_watchPc.empty())
 				notePcWatch(p);
+			if(m_census) m_census(p);
 			if(m_step)
 				m_step(*this, p);
 			exec();

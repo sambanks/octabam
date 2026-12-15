@@ -1,3 +1,5 @@
+#include <unordered_set>
+#include <unordered_map>
 // ot_emu -- drive the headless Octatrack machine from the command line.
 //
 //   out/emu/ot_emu --image out/raw/section_3_MAIN_OS.bin [--max N] [--periph]
@@ -1628,6 +1630,119 @@ int main(int _argc, char** _argv)
 			{ return (*gpio403a & 0x20) ? (*gpio403a | 0x40) : (*gpio403a & ~0x40); });
 		std::printf("mkii       : GPIO 0xfc0a403a bit 6 follows bit 5 (the MKII's loopback)\n");
 	}
+	// OT_CACHE_SIM=FILE: a model of the MCF54455's two 16 KB caches (4-way, 16-byte lines, LRU) over the cached SDRAM
+	// 0x40000000..0x47ffffff. Every executed PC is an instruction fetch; every data read or write there is a D access.
+	// Counted only while armed (OT_CACHE_WIN=A:B emulated ms, cut at frame interrupts; default: from the transport
+	// start). FILE: "pc mask ifetch imiss dmiss dacc" per (pc, mask), then totals. OT_CACHE_SKIP=lo-hi[,lo-hi]: PCs in
+	// those ranges neither fetch nor access (the cache as if that code were not there), for what-if runs.
+	struct CacheSim {
+		struct Way { uint32_t tag[4]; uint32_t age[4]; };
+		Way i[256], d[256]; uint32_t clk = 0;
+		bool on = false; uint32_t pc = 0; uint32_t mask = 0; bool skip = false;
+		std::vector<std::pair<uint32_t,uint32_t>> skips;
+		std::unordered_set<uint32_t> ilock; int ifirst = 0;	// OT_CACHE_ILOCK: lines held in ways 0-1 (IHLCK)
+		struct C { uint64_t f = 0, im = 0, dm = 0, da = 0; };
+		std::unordered_map<uint64_t, C> by;
+		uint64_t frames = 0;
+		CacheSim() { for(auto& w : i) for(int k = 0; k < 4; ++k) { w.tag[k] = 0xffffffff; w.age[k] = 0; } for(auto& w : d) for(int k = 0; k < 4; ++k) { w.tag[k] = 0xffffffff; w.age[k] = 0; } }
+		static bool touch(Way* c, uint32_t line, uint32_t clk, int first = 0)
+		{
+			Way& w = c[line & 255];
+			int lru = first;
+			for(int k = first; k < 4; ++k) { if(w.tag[k] == line) { w.age[k] = clk; return false; } if(w.age[k] < w.age[lru]) lru = k; }
+			w.tag[lru] = line; w.age[lru] = clk; return true;
+		}
+	};
+	CacheSim* csim = nullptr;
+	if(const char* cs = std::getenv("OT_CACHE_SIM"))
+	{
+		csim = new CacheSim;
+		if(const char* sk = std::getenv("OT_CACHE_SKIP"))
+		{
+			std::stringstream ss(sk); std::string t;
+			while(std::getline(ss, t, ','))
+			{
+				uint32_t lo = 0, hi = 0;
+				if(std::sscanf(t.c_str(), "%x-%x", &lo, &hi) == 2) csim->skips.emplace_back(lo, hi);
+			}
+		}
+		if(const char* il = std::getenv("OT_CACHE_ILOCK"))
+		{
+			std::ifstream f(il); std::string t;
+			while(f >> t) csim->ilock.insert(uint32_t(std::stoul(t, nullptr, 16)) >> 4);
+			csim->ifirst = 2;
+		}
+		auto* c = csim;
+		ot::Machine* mp = &m;
+		m.m_census = [c, mp](uint32_t p)
+		{
+			// the cache keeps state whether or not counting is armed, so a window starts warm
+			c->pc = p; c->mask = (mp->sr() >> 8) & 7;
+			c->skip = false;
+			for(auto& r : c->skips) if(p >= r.first && p < r.second) { c->skip = true; break; }
+			if(c->skip || p < 0x40000000 || p >= 0x48000000) return;
+			++c->clk;
+			const bool miss = c->ilock.count(p >> 4) ? false : CacheSim::touch(c->i, p >> 4, c->clk, c->ifirst);
+			if(c->on) { auto& e = c->by[(uint64_t(c->mask) << 32) | p]; ++e.f; if(miss) ++e.im; }
+		};
+		auto data = [c](uint32_t a, uint8_t, uint32_t, uint32_t)
+		{
+			if(c->skip || a < 0x40000000 || a >= 0x48000000) return;
+			if(a >= c->pc && a < c->pc + 10) return;	// the instruction's own words (opcode and extension fetches)
+			++c->clk;
+			const bool miss = CacheSim::touch(c->d, a >> 4, c->clk);
+			if(c->on) { auto& e = c->by[(uint64_t(c->mask) << 32) | c->pc]; ++e.da; if(miss) ++e.dm; }
+		};
+		m.addReadWatch(0x40000000, 0x47ffffff, data);
+		m.addWriteWatch(0x40000000, 0x47ffffff, data);
+		static CacheSim* s_c = c; static std::string s_f = cs;
+		std::atexit([]
+		{
+			std::ofstream o(s_f);
+			uint64_t f = 0, im = 0, dm = 0, da = 0;
+			for(auto& e : s_c->by)
+			{
+				o << std::hex << (e.first & 0xffffffff) << ' ' << std::dec << (e.first >> 32) << ' ' << e.second.f << ' ' << e.second.im << ' ' << e.second.dm << ' ' << e.second.da << '\n';
+				f += e.second.f; im += e.second.im; dm += e.second.dm; da += e.second.da;
+			}
+			o << "# frames " << s_c->frames << " fetch " << f << " imiss " << im << " dacc " << da << " dmiss " << dm << '\n';
+		});
+	}
+	if(const char* lc = std::getenv("OT_LINE_CENSUS"))
+	{
+		// OT_LINE_CENSUS=BEGIN,ENDLO,ENDHI,FILE: a write to BEGIN opens a "call", the next write into
+		// [ENDLO,ENDHI] closes it. Every 16-byte line fetched (PC) or accessed (data) in between is counted:
+		// the cold-cache footprint of one call. FILE: "line kind calls" per line, then the per-call means.
+		struct Census { uint32_t b = 0, elo = 0, ehi = 0; std::string file; bool on = false; uint64_t calls = 0, sumC = 0, sumD = 0;
+			std::unordered_set<uint32_t> code, data; std::unordered_map<uint32_t, uint64_t> hc, hd; };
+		auto* const c = new Census;
+		char f[512] = {0};
+		std::sscanf(lc, "%x,%x,%x,%511s", &c->b, &c->elo, &c->ehi, f);
+		c->file = f;
+		m.m_census = [c](uint32_t p) { if(c->on) c->code.insert(p >> 4); };
+		auto data = [c](uint32_t a, uint8_t, uint32_t, uint32_t) { if(c->on) c->data.insert(a >> 4); };
+		m.addReadWatch(0x40000000, 0x4fffffff, data);
+		m.addReadWatch(0x80000000, 0x80007fff, data);
+		m.addWriteWatch(0x80000000, 0x80007fff, data);
+		m.addWriteWatch(0x40000000, 0x4fffffff, [c](uint32_t a, uint8_t, uint32_t, uint32_t)
+		{
+			if(a == c->b && !c->on) { c->on = true; c->code.clear(); c->data.clear(); return; }
+			if(!c->on) return;
+			c->data.insert(a >> 4);
+			if(a >= c->elo && a <= c->ehi)
+			{
+				c->on = false; ++c->calls; c->sumC += c->code.size(); c->sumD += c->data.size();
+				for(auto l : c->code) ++c->hc[l];
+				for(auto l : c->data) ++c->hd[l];
+				if(c->calls % 500) return;
+				std::ofstream o(c->file);
+				for(auto& e : c->hc) o << std::hex << (e.first << 4) << " c " << std::dec << e.second << "\n";
+				for(auto& e : c->hd) o << std::hex << (e.first << 4) << " d " << std::dec << e.second << "\n";
+				o << "calls " << c->calls << " code_lines_per_call " << double(c->sumC) / c->calls
+				  << " data_lines_per_call " << double(c->sumD) / c->calls << "\n";
+			}
+		});
+	}
 	if(profile)
 		m.setProfile(64);
 	// ⚠️ BEFORE THE BOOT RUNS. Installed after it (where it used to be, behind
@@ -1836,6 +1951,14 @@ int main(int _argc, char** _argv)
 					m.frameMark(_frame, rtos.sample());
 				else
 					m.setFrameProfile(true, _frame, rtos.sample());	// the first frame taken opens the first row
+			}
+			if(csim)
+			{
+				double lo = 0.0, hi = 1e30;
+				if(const char* w = std::getenv("OT_CACHE_WIN")) std::sscanf(w, "%lf:%lf", &lo, &hi);
+				const double ms = rtos.ms();
+				csim->on = ms >= lo && ms < hi;
+				if(csim->on) ++csim->frames;
 			}
 			if(!coverageWindow.empty() && !coverage.empty())
 			{

@@ -397,6 +397,7 @@ namespace ot
 		// beside it for hits it saw.
 		struct PcHit { uint64_t instruction; uint32_t pc, d0, d1, a0, a1, sp, stack[5]; uint32_t d[8], a[7]; };	// d/a: every register (O9b: a watch that showed four of them could not say which record a routine read)
 		void watchPc(std::vector<uint32_t> _addrs) { m_watchPc = std::move(_addrs); }
+		std::function<void(uint32_t)> m_census;	// OT_LINE_CENSUS (main.cpp): every executed PC
 		// One counted address, compared before every instruction on every step
 		// path (an odd address never matches): the Rtos counts the engine's
 		// LOAD PROJECT entry across a load it did not watch instruction by
