@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A project where FLEX voices play on every step, for a load measurement (CF CALIB FLEX, LOAD METER).
 
-    python3 tools/hw/cf_flex_fixture.py SRC OUT [--tracks 8] [--samples-from PROJECT]
+    python3 tools/hw/cf_flex_fixture.py SRC OUT [--tracks 8] [--samples-from PROJECT] [--same-sample]
     python3 tools/hw/ot_card.py load OUT/project --name CALF
 
 SRC is a fresh project for the image under test (tools/hw/ot_fresh.py --remix <remix>: a project another image
@@ -35,6 +35,7 @@ def main():
     ap.add_argument("src")
     ap.add_argument("out")
     ap.add_argument("--tracks", type=int, default=8)
+    ap.add_argument("--same-sample", action="store_true", help="every track plays the first sample (shared cache lines)")
     ap.add_argument("--samples-from", default="", help="a project whose FLEX samples play on the unit")
     a = ap.parse_args()
     n = a.tracks
@@ -59,6 +60,8 @@ def main():
             w = out / "AUDIO" / f"s{t}.wav"
             shutil.copy(ROOT / "out/test_audio" / f"{SOUNDS[(t - 1) % len(SOUNDS)]}.wav", w)
             wavs.append(w)
+    if a.same_sample:
+        wavs = [wavs[0]] * n
     for t in range(1, n + 1):
         # the [SAMPLE] block, the markers.work trim record and the machine + slot in every part of every bank
         ss.add_flex_sample(proj, wavs[t - 1], track=t, slot=t, transport_receive=True)
