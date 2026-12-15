@@ -70,7 +70,15 @@ def main():
                      f"DSP0 {100 * (lm.ratio(dsp['core0']) or 0):4.1f}%", f"DSP1 {100 * (lm.ratio(dsp['core1']) or 0):4.1f}%"]
             rec = {"t": round(cur[0] - t0, 2), "cfire": cf["share"], "dsp0": lm.ratio(dsp["core0"]),
                    "dsp1": lm.ratio(dsp["core1"]), "tracks": {}}
-            for t in range(8):
+            p8, c8 = prev[2][7], cur[2][7]                         # D2 diagnostic row (octa303.s): first sample, control step
+            nf = (c8[3] - p8[3]) & 0xFFFFFFFF
+            nc = (c8[2] - p8[2]) & 0xFFFFFFFF
+            if nf and nc:
+                f1 = ((c8[0] - p8[0]) & 0xFFFFFFFF) / CF_HZ * 1e6 / nf
+                ct = ((c8[1] - p8[1]) & 0xFFFFFFFF) / CF_HZ * 1e6 / nc
+                parts.append(f"D2 first {f1:5.1f}us ctrl {ct:5.1f}us ({nc / nf:4.2f}/call)")
+                rec["d2"] = {"first_us": f1, "ctrl_us": ct, "ctrl_per_call": nc / nf}
+            for t in range(7):
                 p, c = prev[2][t], cur[2][t]
                 calls = (c[0] - p[0]) & 0xFFFFFFFF
                 if not calls:

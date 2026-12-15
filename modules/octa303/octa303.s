@@ -505,6 +505,22 @@
         move.l  %d1,\prev(%a3)
         move.l  (%a1,%d0.l*4),%d1
         .endm
+        .macro  PF1MARK
+        subq.l  #1,o3_pf1               | D2: the second sample's head: the first sample's end
+        bne     .Lpf1\@
+        move.l  O3_DTCN3,%d0
+        move.l  %d0,o3_pt2
+.Lpf1\@:
+        .endm
+        .macro  CTRLT                   | D2: o3_ctrl, timed into the diagnostic row (O3_PROF + 224)
+        move.l  O3_DTCN3,%d0
+        move.l  %d0,o3_pt3
+        bsr     o3_ctrl
+        move.l  O3_DTCN3,%d0
+        sub.l   o3_pt3,%d0
+        add.l   %d0,O3_PROF+228
+        addq.l  #1,O3_PROF+232
+        .endm
         .macro  RAWW off, dst           | dst = the word at off(a4) >> 8, clamped 0..127: its high byte
         mvz.b   \off(%a4),%d0           | (v10.0, Yves Rosius #1244 ff2ef4dd)
         cmp.l   #127,%d0
@@ -750,6 +766,8 @@ sy_render:
         move.l  %d7,o3_pn               | and how many samples it renders
         moveq   #1,%d0
         move.l  %d0,o3_pflag
+        moveq   #2,%d0                  | D2 diagnostic: the second sample's head marks the first sample's end
+        move.l  %d0,o3_pf1
         move.l  %d7,%d0                 | v8.4: the loop runs to a6 (two longs a sample), so d7 is free:
         lsl.l   #3,%d0
         lea     (%a1,%d0.l),%a6
@@ -785,11 +803,12 @@ sy_render:
 
 | ---------------------------------------------------------------- per sample (inline)
 .Lloop:
+        PF1MARK
         subq.l  #1,S_CS(%a3)
         bne     .Lnoctl
         moveq   #CS,%d0
         move.l  %d0,S_CS(%a3)
-        bsr     o3_ctrl
+        CTRLT
         clr.l   S_P11(%a3)              | v8.2 P11: the control step may move the level's step
 .Lnoctl:
         tst.l   S_P11(%a3)              | v8.5: closed at its fixed point since the last control step: the
@@ -1213,11 +1232,12 @@ sy_render:
 | OVDR up to normal (GINQ15), SWP ACID (no noise), no MUFF, no +D, DRIV 0.  None of these is written by the
 | control step (o3_ctrl), so a call that enters here stays here; the ladder clip (CLG) and P11 are kept.
 .LFloop:
+        PF1MARK
         subq.l  #1,S_CS(%a3)
         bne     .LFnoctl
         moveq   #CS,%d0
         move.l  %d0,S_CS(%a3)
-        bsr     o3_ctrl
+        CTRLT
         clr.l   S_P11(%a3)              | v8.2 P11: the control step may move the level's step
 .LFnoctl:
         tst.l   S_P11(%a3)              | v8.5: closed at its fixed point since the last control step: the
@@ -1804,6 +1824,12 @@ sy_render:
 .Lpf_2:
         move.l  o3_pn,%d0
         add.l   %d0,24(%a0)             | +24 samples rendered
+        tst.l   o3_pf1                  | D2: the first sample (from the loop's start) when a second one ran
+        bgt     .Lpf_x
+        move.l  o3_pt2,%d0
+        sub.l   o3_pt1,%d0
+        add.l   %d0,O3_PROF+224         | row 8 +0: first-sample sum
+        addq.l  #1,O3_PROF+236          | row 8 +12: calls with a first-sample mark
 .Lpf_x:
         move.l  44(%sp),%d0
         movem.l (%sp),%d2-%d7/%a2-%a6
@@ -7496,6 +7522,9 @@ o3_pt0: .long   0
 o3_pt1: .long   0
 o3_pn:  .long   0
 o3_pflag: .long 0
+o3_pf1: .long   0
+o3_pt2: .long   0
+o3_pt3: .long   0
 
 | ---- runtime state: zeros, depacked by the loader at every boot (poly.s keeps its the same way)
         .align  4
