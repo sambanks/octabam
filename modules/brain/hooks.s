@@ -209,15 +209,19 @@ brain_sched:
         move.l  %d0,brain_ts_save
         move.l  %d1,brain_ts_save+4
         move.l  %a0,brain_ts_save+8
-        move.l  0xfc07c00c,%d0
-        move.l  0x800068fc,%d1
+        move.l  0x800068fc,%d1                  | the TCB picks its slot by bits 6-10 (brain_ts_hix),
+        move.l  %d1,%d0                         | then is compared with the slot's: one probe, not a scan
+        lsr.l   #6,%d0
+        and.l   #31,%d0
+        lea     brain_ts_hix,%a0
+        mvz.b   %a0@(0,%d0.l),%d0
         lea     brain_ts,%a0
-1:      cmp.l   %a0@,%d1
+        add.l   %d0,%a0
+        cmp.l   %a0@,%d1
         beq.s   2f
-        addq.l  #8,%a0
-        cmpa.l  #brain_ts_other,%a0
-        bne.s   1b
-2:      move.l  %d0,%d1
+        lea     brain_ts_other,%a0
+2:      move.l  0xfc07c00c,%d0
+        move.l  %d0,%d1
         sub.l   brain_ts_last,%d1
         add.l   %d1,%a0@(4)
         move.l  %d0,brain_ts_last
@@ -231,6 +235,12 @@ brain_sched:
         .balign 4
 brain_ts_last: .long 0
 brain_ts_save: .long 0, 0, 0
+| brain_ts_hix[(TCB >> 6) & 31]: the byte offset of that TCB's slot in brain_ts (88: brain_ts_other).
+| The eleven TCBs below give eleven different indexes; a TCB added to brain_ts needs a new entry here.
+brain_ts_hix:
+        .byte   88, 88, 88, 88, 88, 88, 88, 24, 88, 88, 88, 88, 0, 88, 32, 88
+        .byte   8, 88, 88, 88, 64, 40, 88, 56, 48, 88, 80, 72, 88, 88, 16, 88
+        .balign 4
 | {TCB, counts}: KERNEL.md "Tasks", in brain.c cpu_name's order
 brain_ts:
         .long   0x46c7fb0c, 0
