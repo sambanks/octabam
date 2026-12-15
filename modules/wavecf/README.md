@@ -106,7 +106,8 @@ BAL), the delay / reverb macro (DELAY and the reverbs), table select (one genera
   by it.
 - **A silent track costs almost nothing.** Once the track's AMP level has closed and nothing will open it before a
   START (`wcf_silent`), the track goes silent (`S_DORM`): its calls write the header, silent pairs and the DSP's held
-  AMP before the register frame, and a live stock voice under it is stopped. The next START wakes it, and the step
+  AMP before the register frame, and a live stock voice under it is stopped. Every call of a frame with a START
+  takes the full path, so the held AMP never overwrites the AMP page the new note reads. The next START wakes it, and the step
   clock that times HOLD takes its first step change as a first (`wcf_wake`).
 - Clicks on key presses and on SRC, reported on the unit with the first build (W1): not explained. With W1 the SETUP
   page was FLEX's (TSTR AUTO) and AMP held forever.

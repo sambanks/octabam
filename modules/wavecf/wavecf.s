@@ -178,12 +178,10 @@ wc_render:
 .Llat:
         tst.l   S_DORM(%a0)             | silent until the next START (as OCTA303's): no register frame, no knobs,
         beq     .Lfull                  | no engine; the header stock would write, silent pairs, and the DSP's AMP
-        cmp.l   16(%sp),%d1             | held as wc_amp holds it.  The last call of a frame with a START takes the
-        bne     .Ldm1                   | full path (the note wakes the track there)
-        lea     NIBBLE,%a1
-        add.l   %d0,%a1
-        btst    #4,(%a1)
-        bne     .Lfull
+        lea     NIBBLE,%a1              | held as wc_amp holds it.  Every call of a frame with a START takes the full
+        add.l   %d0,%a1                 | path: the last wakes the track, and an earlier call here would overwrite
+        btst    #4,(%a1)                | the AMP page's ATK / HOLD / REL in the record before wc_amp reads them for
+        bne     .Lfull                  | the new note (HOLD read as INF: the note held until the next trig)
 .Ldm1:
         move.l  PINGW,%d1               | the DSP: ATK 0, HOLD INF, REL INF (VREC + ping * 0x200 + 64 * track)
         lsl.l   #8,%d1
