@@ -265,7 +265,50 @@ settings (CACR `0xA50CE100`, ACR0 `0x4007E020`). hardware.
 - `ot_emu` charges one step per instruction, with no cache and no memory or
   peripheral timing (`FAILURE_MODES.md` records the same for the meter's
   one-cycle uncached SDRAM access). A change can be cycle-identical in the
-  port and several percent worse on the unit.
+  port and several percent worse on the unit. `--cf-cost` estimates the
+  unit's time instead (below).
+
+### ColdFire memory classes, priced (CF CALIB)
+
+`modules/cf-calib` runs ten kernels of 32 operations each, one a frame,
+timed on DTIM3 with the interrupt mask at 7; `tools/hw/cf_calib.py` reads
+them over USB. Per operation, mean, the ALU kernel's mean taken off for the
+extra:
+
+| Kernel | ns | extra over a register op | port off by |
+|---|---|---|---|
+| register add | 5.2 | 0 | 0.9x |
+| cache-hit load | 5.4 | 0 | 1.0x |
+| on-chip SRAM load | 6.3 | 0 (same minimum) | 1.1x |
+| taken forward branch, cold | 17.9 | 12.6 | 3.2x |
+| load that fills a data-cache line | 104 | 99 | 18x |
+| sequential loads over missed lines | 26 | one fill per 16 bytes | 4.6x |
+| store that misses (copyback write-allocate) | 88 | 83 | 16x |
+| uncached load | 73 | 68 | 13x |
+| uncached store | 46 | 41 | 8x |
+
+- The ALU, hit and SRAM kernels' minimum is 16 ticks for 32 operations: one
+  core cycle (3.8 ns) each. Their means add the kernel's own instruction
+  fetch.
+- Sequential reads get no prefetch: every 16-byte line is a full fill.
+- The frame interrupt runs at about one cycle per instruction: near-stock
+  idle is 23.5% on a unit against 23.1% for its port instructions at one
+  cycle each, octabam idle 29.9% against 28.8%. Its hot branches cost
+  nothing extra (the branch cache).
+
+`ot_emu_cost --cf-cost FILE` (CMake target `ot_emu_cost`) keeps a 16 KB 4-way data cache and instruction
+cache, classifies every CPU data access by address, counts taken forward
+branches and the memory-to-memory eDMA starts the port completes at once,
+and prices them from the table (`tools/emu/ot_emu/cfcost.h`).
+`tools/emu/cf_cost.py FILE` prints it per interrupt mask; mask 5's
+figure per frame is what LOAD METER's CFIRE reads.
+
+What it cannot see: eight sounding FLEX voices take near-stock from 23.5%
+to 62% on a unit, and the estimate from 24.7% to 26.7%. The
+port's FLEX renderer touches SRAM and cache-resident state and starts no
+extra DMA, so that cost is not in the CPU's own memory classes. Bus
+contention with the audio DMA, or a wait the port does not model, is the
+likely remainder (unconfirmed).
 - Envelope (main plus REC MATRIX, IN ABCD; mean ColdFire share of the frame
   interrupt): one recording buffer about 6 points, USB streaming about 12.
   Five buffers with streaming work. Six with streaming drop frames (about
