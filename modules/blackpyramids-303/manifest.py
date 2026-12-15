@@ -2,7 +2,7 @@
 the DSP56300) as a track machine, one per DSP core.
 
 Source: `upstream/` is Zac Kyoti's repository (Zac-Kyoti/octatrack-kyoti-fw,
-submodule, pinned to `8e23b65`). The declaration is
+submodule, pinned to `b9cdde7`). The declaration is
 `upstream/octabam-modules/blackpyramids-303/manifest.py`: one DRAM unit (`bp_runtime.s`, the
 ColdFire runtime generated from its sources), re-linked and compared with the author's own bytes
 (`reference`) every build; 49 detours, 7 pokes, the FLEX renderer `SymbolRef`; and the DSP voice
@@ -32,7 +32,15 @@ MODULE = dataclasses.replace(MODULE, conflicts=tuple(
 # are added here rather than in the author's manifest.
 MODULE = dataclasses.replace(
     MODULE, category=Category.MACHINES, author="Zac Kyoti", author_url="https://github.com/Zac-Kyoti",
-    evidence=(Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OCTABAM46", date="2026-12-12",
+    evidence=(Evidence(Level.EMULATOR, who="Zac Kyoti", image="OB_BPFIX1", date="2026-12-15",
+        ref="upstream/tools/ot303/diag_tie_trigless.py",
+        note="this octabam form at pin b9cdde7 (remixes/test/blackpyramids-303): a line of notes, trigless-lock ties "
+             "and slide trigs at 120 BPM sends every gate as written; a trig forced stray at the pattern wrap is "
+             "still taken, and a forced pairing shift drops the stale note so the held note keeps its ties. The same "
+             "ColdFire runtime in the author's standalone image on the MKI: ties and slides held through long "
+             "hands-off runs, where before the note after the pattern's first lost them now and then. This octabam "
+             "form with it not flashed"),
+        Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OCTABAM46", date="2026-12-12",
         note="this octabam form with the light voice (remixes/test/blackpyramids-303): boot, BLKPYRAMD on T1 and "
              "T5 and a second on T2 refused, the FX2 list (SPRING REV gone, PLATE REV there), both cores alike, "
              "PTCH C0-C6 with octave steps, very short notes, click-free note starts, CUT / RES sweeps, a cued "
