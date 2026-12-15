@@ -54,7 +54,7 @@ Holding **`[FUNC]`** while turning PLAYBACK knobs steps **PTCH** by ±12 semiton
 
 ### Play
 
-Play CX OSC using sequencer trigs, chromatic keys, or MIDI with last-note priority. AMP **HOLD** controls note duration (**HOLD INF** sustains until you press **`[STOP]`**). Parameter locks, scenes, and MIDI CCs work on PLAYBACK and SETUP parameters as with any other machine, and stock FX1, FX2, and quantizer **GLIDE** work normally.
+Play CX OSC using sequencer trigs, chromatic keys, or MIDI with last-note priority. AMP **HOLD** controls note duration (**HOLD INF** sustains until you press **`[STOP]`**). A chromatic key or MIDI note held longer than **HOLD** keeps sounding until you let it go, then **REL** fades it. Parameter locks, scenes, and MIDI CCs work on PLAYBACK and SETUP parameters as with any other machine, and stock FX1, FX2, and quantizer **GLIDE** work normally.
 
 ## Controls
 

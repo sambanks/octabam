@@ -1039,6 +1039,8 @@ po_aa_out:
 |   SOUNDING with a finite HOLD (S_HTIM, armed by sy_cold from the lane's HOLD
 |     at the START): the timer runs out -> the release starts by itself (the
 |     DSP's hold ends inside the DSP with no note-off anywhere: this is that).
+|     A key or MIDI note still held when it runs out keeps the note sounding,
+|     and the timer is re-armed at one frame so the release starts once it is up.
 |   SOUNDING: gain += po_atk[ATK] (Q15 a frame: a LINEAR ramp to full in 3.85 ms x
 |     2^(ATK / 8.53), the 16-frame ramp its floor and step at least 1), capped
 |     at full -- from wherever the level is (a warm START re-attacks from its
@@ -1109,6 +1111,8 @@ po_me_rel1:
         bra     po_me_store
 po_me_unrel:
         bclr    #1,S_ON(%a3)             | still held: stay sounding at the new pitch
+        moveq   #1,%d0                   | and ask again next frame: the timer runs out at once and the release
+        move.l  %d0,S_HTIM(%a3)          | starts when the key is up (cleared, a key held past HOLD sounded until the next note)
         bra     po_me_atk
 po_me_store:
         move.l  %d1,S_GAIN(%a3)

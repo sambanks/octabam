@@ -234,6 +234,8 @@
         .set    SEAM_SLEEP,16384
 | v10.2 (O3 SEAM): 1 = the voice woke this frame: its record carries HOLD (w1 bit 1), the samples before the note
         .set    S_HOLD,504
+| v11 (lean): S_GCOMP * OTA_IN >> 12, the ColdFire-only render's level compensation and OTA input gain in one
+        .set    S_GCI,508
 | v10.1: a VCA target above 0 and below this (Q14, ~-54 dB) is 0, so a dying note's level closes (its
 | decay's tail stalled at the truncation, ~-40 dB, and the voice never reached its fixed point)
         .set    AMP_FLOOR,64
@@ -1099,12 +1101,9 @@ sy_render:
         move.l  %d3,S_AMP(%a3)
         clr.l   S_P11(%a3)
 .Lamp0:
-        FM66    %d6,S_GCOMP(%a3)        | level compensation, VCA (ramped per sample)
-        CLAMP   %d6,-OTA_LIM,OTA_LIM    | v7.6: the VCA is an OTA (IC15 BA6110): OTA_V * softclip(o / OTA_V)
-        asr.l   #4,%d6
-        move.l  #OTA_IN,%d1
-        muls.l  %d1,%d6
-        asr.l   #8,%d6
+        asr.l   #7,%d6                  | v11 (lean): level compensation with the OTA's input gain folded in
+        muls.l  S_GCI(%a3),%d6          | (S_GCI, the control step); softclip's clamp is the OTA's limit.
+        asr.l   #5,%d6                  | v7.6: the VCA is an OTA (IC15 BA6110): OTA_V * softclip(o / OTA_V)
         SOFTCLIP %d6
         asr.l   #4,%d6
         move.l  #OTA_OUT,%d1
@@ -1405,12 +1404,9 @@ sy_render:
         move.l  %d3,S_AMP(%a3)
         clr.l   S_P11(%a3)
 .LFamp0:
-        FM66    %d6,S_GCOMP(%a3)        | level compensation, VCA (ramped per sample)
-        CLAMP   %d6,-OTA_LIM,OTA_LIM    | v7.6: the VCA is an OTA (IC15 BA6110): OTA_V * softclip(o / OTA_V)
-        asr.l   #4,%d6
-        move.l  #OTA_IN,%d1
-        muls.l  %d1,%d6
-        asr.l   #8,%d6
+        asr.l   #7,%d6                  | v11 (lean): level compensation with the OTA's input gain folded in
+        muls.l  S_GCI(%a3),%d6          | (S_GCI, the control step); softclip's clamp is the OTA's limit.
+        asr.l   #5,%d6                  | v7.6: the VCA is an OTA (IC15 BA6110): OTA_V * softclip(o / OTA_V)
         SOFTCLIP %d6
         asr.l   #4,%d6
         move.l  #OTA_OUT,%d1
@@ -4563,6 +4559,11 @@ o3_ctrl:
         asr.l   #4,%d0
         lea     O3_VP_W2,%a0            | v7.4: the VCA pair's RES path, OVDR swamping it
         move.l  %d0,S_GCOMP(%a3)
+        move.l  #OTA_IN,%d1             | v11 (lean): S_GCI = S_GCOMP * OTA_IN >> 12, the sample loop's one multiply
+        muls.l  %d1,%d0
+        asr.l   #8,%d0
+        asr.l   #4,%d0
+        move.l  %d0,S_GCI(%a3)
         move.l  (%a0,%d5.l*4),%d0
         muls.l  S_OCOMP(%a3),%d0
         asr.l   #8,%d0

@@ -39,8 +39,9 @@
 |
 | THE WIRE. Nothing here sends from the frame interrupt. amo_put writes a
 | message into amo_ring (single producer: the frame interrupt; single
-| consumer: the engine task) and amo_post posts amo_kick to the engine task
-| through stock's deferred-call queue (0x40000c3c, record type 21), at most
+| consumer: the sys task) and amo_post posts amo_kick through stock's
+| deferred-call queue (0x40000c3c, record type 21: the engine queue forwards it
+| to the sys task, the task that handles the panel's keys), at most
 | one post outstanding. amo_kick sends each message with stock's MIDI OUT
 | entry 0x40010bc8(3, buf), which writes UART0's ring under the interrupt
 | mask: with USB in the remix its detour mirrors the message to USB MIDI.
@@ -87,7 +88,7 @@
         .set    RENDER_BODY, 0x40004010     | the stock renderer past its displaced prologue
         .set    START_HANDLER, 0x4000f450
         .set    DEFER,       0x40000c3c     | (queue, record {byte 21, 0, long fn}): fn runs in the task
-        .set    ENGQ,        0x460d17ce     | the engine task's queue
+        .set    ENGQ,        0x460d17ce     | the engine queue (job 21 runs on the sys task, TRAPS trap-job21)
         .set    MIDI_TX,     0x40010bc8     | (len, buf): the MIDI OUT entry
         .set    UI_TRACK,    0x40081ef8     | () -> the PATTERN SETTINGS tab's track (PAT: -1)
         .set    UI_BANK,     0x100b14ce     | byte: the shown bank
@@ -109,16 +110,55 @@
 | amo_render(track, ping, start, end): the stock renderer's arguments, at
 | 4(%sp).. on entry. Registers kept; the stock routine is entered with the
 | stack as it came.
+|
+| Two exits come before any register is saved (d0, d1, a0 and a1 are the
+| renderer's scratch: stock's own body changes them, its prologue saves only
+| d2 and up). The frame's first call, and a track past T8, go straight to
+| stock's prologue. A second call of an audio track goes there too when
+| nothing can happen in it: no note pending, nothing queued, and the playing
+| pattern's eight MIDI OUT bytes all OFF (two longword tests). That skips the
+| pattern check, the sweep, the state walk and the register save; amo_seen
+| and amo_lastpat are left as they were, which is harmless with no note
+| pending (the first slow call after it closes nothing that is not there).
+| amo_dbg + 0 counts the second calls that did not take it.
 amo_render:
+        moveq   #16,%d0
+        cmp.l   16(%sp),%d0             | end: the frame's first call
+        bne     amo_pro
+        moveq   #8,%d0
+        cmp.l   4(%sp),%d0              | track: an audio track only (8 <= track: out)
+        bls     amo_pro
+        move.l  amo_state,%d0
+        or.l    amo_state+4,%d0
+        or.l    amo_state+8,%d0
+        or.l    amo_state+12,%d0
+        or.l    amo_state+16,%d0
+        or.l    amo_state+20,%d0
+        or.l    amo_state+24,%d0
+        or.l    amo_state+28,%d0
+        andi.l  #0xff000000,%d0         | a note pending (note + 1 in each state's first byte)
+        bne.s   amo_slow
+        move.l  amo_head,%d0
+        cmp.l   amo_tail,%d0
+        bne.s   amo_slow                | messages queued
+        mvz.b   PLAY_BANK,%d0
+        andi.l  #15,%d0
+        lsl.l   #4,%d0
+        mvz.b   PLAY_PTN,%d1
+        andi.l  #15,%d1
+        add.l   %d1,%d0
+        lsl.l   #3,%d0
+        lea     amo_tab,%a0
+        adda.l  %d0,%a0                 | the playing pattern's eight bytes
+        tst.l   (%a0)
+        bne.s   amo_slow
+        tst.l   4(%a0)
+        beq     amo_pro                 | every track OFF: nothing to do
+amo_slow:
         lea     -48(%sp),%sp
         movem.l %d0-%d7/%a0-%a3,(%sp)   | args now at 52 track, 56 ping, 60 start, 64 end
-        moveq   #16,%d0
-        cmp.l   64(%sp),%d0
-        bne     amo_out                 | the frame's first call
         move.l  52(%sp),%d4             | d4 = track
-        cmpi.l  #8,%d4
-        bcc     amo_out
-        addq.l  #1,amo_dbg              | second calls seen for an audio track
+        addq.l  #1,amo_dbg              | second calls of an audio track past the fast exit
         bsr     amo_patchk              | the playing pattern changed: close every note
         bsr     amo_sweep               | a new frame: close the notes of tracks not rendered
         bsr     amo_state_of            | a3 = this track's state
@@ -140,9 +180,9 @@ amo_render:
         bsr     amo_off                 | a new START closes the note still sounding
 3:      bsr     amo_on
 2:      bsr     amo_post
-amo_out:
         movem.l (%sp),%d0-%d7/%a0-%a3
         lea     48(%sp),%sp
+amo_pro:
         lea     -48(%sp),%sp            | the stock renderer's displaced prologue
         movem.l %d2-%d7/%a2-%a6,(%sp)
         jmp     RENDER_BODY
@@ -319,7 +359,7 @@ amo_put:
         rts
 
 | amo_post: something is queued and no kick is posted: post amo_kick to the
-| engine task. Clobbers d0, d1, a0, a1 (DEFER's).
+| sys task. Clobbers d0, d1, a0, a1 (DEFER's).
 amo_post:
         move.l  amo_head,%d0
         cmp.l   amo_tail,%d0
@@ -335,7 +375,8 @@ amo_post:
         addq.l  #1,amo_dbg+28           | kicks posted
 9:      rts
 
-| amo_kick: in the engine task. The flag is cleared first, so a message queued
+| amo_kick: on the sys task, which also handles the panel's keys: it only moves
+| three-byte messages, never a file or a wait. The flag is cleared first, so a message queued
 | after the last check below posts again; then every queued message goes to
 | the MIDI OUT entry. A C routine: keeps d2-d7/a2-a6.
 amo_kick:
@@ -762,9 +803,9 @@ amo_seen:                               | bit t: track t rendered in the current
         .byte   0
         .balign 4
 amo_head:       .long   0               | the next slot the frame interrupt writes
-amo_tail:       .long   0               | the next slot the engine task sends
+amo_tail:       .long   0               | the next slot the sys task sends
 amo_lastpat:    .long   0               | the playing (bank << 8 | pattern) last seen
-amo_dbg:                                | second calls, STARTs, note-ons, notes swept, closed by a
+amo_dbg:                                | second calls past the fast exit, STARTs, note-ons, notes swept, closed by a
         .fill   9, 4, 0                 | pattern change, repeats, dropped, kicks, sent
 amo_state:
         .fill   8, 4, 0                 | 8 tracks * 4: note+1, channel, frames-left word

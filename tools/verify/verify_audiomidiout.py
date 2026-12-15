@@ -26,7 +26,12 @@ One boot of out/mainos_bus.bin under --interactive on the MKI panel, no card:
             chromatic keys 72 and 96 (PTCH -12, +12) send notes 48 and 72
   closing   a START, then 12 ms into its gate the playing pattern
             (0x800065be) changes: the note-off comes at once, not a gate later
-  off       MIDI OUT = OFF: a START sends no note
+  overlap   two STARTs of T1 18 ms apart, in both pitch orders: the second closes
+            the first at once and sounds a full gate; neither is dropped
+  off       MIDI OUT = OFF: a START sends no note, and amo_render's fast exit
+            (no note pending, nothing queued, the playing pattern's eight bytes
+            OFF) takes every second call: amo_dbg+0 does not move; with a
+            channel set it does
 
 With USB MIDI TRACKS in the remix (audiomidiout-usb):
 
@@ -355,7 +360,10 @@ def main():
         check(f"din: note-on 60 vel 100 and its note-off {GATE_MS:.0f} ms later on channels {okc[:1]}..{okc[-1:]}"
               f" ({len(okc)} of 16)", len(okc) == 16, str([c for c in chans if not isinstance(c, int)][:3]))
         p.poke(slot, [5])
+        dbg0 = p.long(sym["amo_dbg"])
         lo, hi = start(72), start(96)
+        check(f"fast exit: with a channel set the second calls take the slow path (amo_dbg+0 {dbg0} -> "
+              f"{p.long(sym['amo_dbg'])})", p.long(sym["amo_dbg"]) > dbg0)
         check(f"din: chromatic keys 72 and 96 (PTCH -12, +12) -> {lo[:1]} {hi[:1]}",
               lo[:1] and lo[0][1:4] == ("on", 5, 48) and hi[:1] and hi[0][1:4] == ("on", 5, 72))
 
@@ -368,10 +376,39 @@ def main():
         check(f"closing: a pattern change 12 ms into the gate -> {got}",
               len(on) == 1 and len(off) == 1 and off[0][2:4] == on[0][2:4] and off[0][0] - on[0][0] < 12 + 8)
 
+        # ---- overlap -------------------------------------------------------------------------------------
+        # Two STARTs of T1 18 ms apart, as a sequencer trig and a key played by hand in CHROMATIC mode (one
+        # funnel, so a MIDI IN note stands for either). The track is one voice: the second START closes the
+        # first note at once and sounds its own for a whole gate. Neither is dropped, in either order.
+        def two_starts(k1, k2):
+            p.poke(slot, [5]); p.drain(); p.midi = []
+            p.cmd(f"midi {0x90 | TRIG_CH:02x} {k1:02x} 64"); p.run(STEP_MS); t0 = p.ms
+            while p.ms - t0 < 16:
+                p.run(STEP_MS); p.drain()
+            p.cmd(f"midi {0x90 | TRIG_CH:02x} {k2:02x} 64"); p.run(STEP_MS)
+            while p.ms - t0 < 110:
+                p.run(STEP_MS); p.drain()
+            p.cmd(f"midi {0x80 | TRIG_CH:02x} {k1:02x} 00"); p.cmd(f"midi {0x80 | TRIG_CH:02x} {k2:02x} 00")
+            p.run(100); p.drain()
+            return [(round(ms - t0, 1), *n) for ms, *n in notes_timed(p.midi)]
+        for k1, k2, n1, n2 in ((84, 86, 60, 62), (86, 84, 62, 60)):
+            got = two_starts(k1, k2)
+            kinds = [(g[1], g[3]) for g in got]
+            ok = (kinds == [("on", n1), ("off", n1), ("on", n2), ("off", n2)]
+                  and abs(got[1][0] - got[2][0]) <= 1 and 14 <= got[1][0] - got[0][0] <= 30
+                  and abs(got[3][0] - got[2][0] - GATE_MS) <= GATE_TOL_MS)
+            check(f"overlap: STARTs {n1} then {n2}, 18 ms apart -> the first closed at the second START, "
+                  f"the second a full gate: {got}", ok)
+        p.poke(slot, [0]); p.run(100); p.drain()
+
         # ---- off -----------------------------------------------------------------------------------------
         p.poke(slot, [0])
+        p.run(100)                              # a pending note, if any, closes and drains
+        dbg0 = p.long(sym["amo_dbg"])
         got = start()
-        check(f"off: MIDI OUT = OFF sends no note ({got})", got == [])
+        n_fast = p.long(sym["amo_dbg"]) - dbg0
+        check(f"off: MIDI OUT = OFF sends no note ({got}), and the fast exit took every second call "
+              f"(amo_dbg+0 moved by {n_fast})", got == [] and n_fast == 0)
         dbg = [p.long(sym["amo_dbg"] + 4 * i) for i in range(9)]
         check(f"din: nothing dropped from the ring (amo_dbg {dbg})", dbg[6] == 0)
 
