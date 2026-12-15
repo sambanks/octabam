@@ -8,7 +8,7 @@ Boots out/mainos_bus.bin with both DSP cores and the frame interrupt
 the three blocks twice, a second of port time apart. Checks:
 
   blocks     wValue 0, 1, 2 read whole through wIndex offsets (20, 48 and 256 bytes); no reply is a
-             multiple of 64 bytes; an offset at the end and wValue 4 STALL; wValue 3 is DLPUMP's counters when the remix has it, else STALLs
+             multiple of 64 bytes; an offset at the end and wValue 4 STALL; wValue 3 is DL_DIAG when a module exports it (DLPUMP or a CF measurement module), else STALLs
   match      lm_stats read over USB equals the same words peeked from DRAM at
              the symbol's address (runtime.elf), so the request points at the
              meter's cells and not at a neighbour
@@ -42,6 +42,8 @@ from remix import registry  # noqa: E402
 EMU = ROOT / "out/emu/ot_emu"
 IMAGE = ROOT / "out/mainos_bus.bin"
 ELF = ROOT / "out/platform/runtime/runtime.elf"
+# the modules that export DL_DIAG, USB block 3 (they declare each other conflicts, so at most one)
+DL_DIAG_OWNERS = ("DLPUMP", "CF CALIB", "CF CALIB FLEX", "CF STOPWATCH")
 
 
 def symbol(name):
@@ -152,15 +154,16 @@ def main():
             check("wValue 4 STALLs", False, "a reply came back")
         except Exception as e:  # noqa: BLE001
             check("wValue 4 STALLs", True, type(e).__name__)
-        if "DLPUMP" in mods:               # block 3 is DLPUMP's counters: 16 longs, sent a byte short of 64
-            check("wValue 3 returns DLPUMP's counters (63 bytes for a 64-byte request)",
+        diag = [m for m in DL_DIAG_OWNERS if m in mods]
+        if diag:                           # block 3 is the owner's DL_DIAG: 16 longs, sent a byte short of 64
+            check(f"wValue 3 returns {diag[0]}'s DL_DIAG (63 bytes for a 64-byte request)",
                   len(serve(lambda: b.ctrl_in(0xc0, 0x57, 3, 0, 64))) == 63)
         else:
             try:
                 serve(lambda: b.ctrl_in(0xc0, 0x57, 3, 0, 4))
-                check("wValue 3 STALLs (no DLPUMP)", False, "a reply came back")
+                check("wValue 3 STALLs (no DL_DIAG owner)", False, "a reply came back")
             except Exception as e:  # noqa: BLE001
-                check("wValue 3 STALLs (no DLPUMP)", True, type(e).__name__)
+                check("wValue 3 STALLs (no DL_DIAG owner)", True, type(e).__name__)
         cmd("run 1000")
         second = blocks(b)
         a, c = load_meter.decode(*first), load_meter.decode(*second)
