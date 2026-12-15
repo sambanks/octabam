@@ -21,6 +21,8 @@ def _hooks_inc(modules, remix):
     llo = os.environ.get("FG_LLO")       # the lower edge in timer counts (132 a us) for a test build; unset: guard.s's 110 us
     lhi2 = os.environ.get("FG_LHI2")     # the second band's edge; unset: guard.s's 330 us
     lhi = os.environ.get("FG_LHI")       # the upper edge, the same way; unset: guard.s's 190 us
+    if os.environ.get("FG_HIST"):        # diagnostic: entry lateness, read with REMOTE's PEEK (guard.s, FG_HIST)
+        inc += "        .set    FG_HIST, 1\n"
     il = os.environ.get("FG_ILOCK")      # diagnostic: a file of line addresses to lock in the I-cache
     if il:
         adr = [int(t, 16) for t in open(il).read().split()]

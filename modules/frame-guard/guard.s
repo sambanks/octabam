@@ -40,6 +40,8 @@
         .equ    BODY,   0x4000aad8              | the handler after its displaced prologue
         .equ    TGRID,  47960                   | a frame + 0.5 us
         .equ    TNEAR,  TGRID-2640              | a frame less 20 us
+        .equ    HBASE,  10560                   | FG_HIST: the histogram's first bin, 80 us
+        .equ    HMIN,   1320                    | FG_HIST: the ring takes entries 10 us late or more
         .include "remix.inc"                    | HK_FRAME_ENTRY (modules/hooks)
         .ifndef FG_LLO
         .equ    FG_LLO, 14520                   | 110 us
@@ -71,6 +73,9 @@ fg_in:
         move.l  %d0,%d1
         sub.l   fg_prev,%d1                     | the interval between entries
         move.l  %d0,fg_prev
+        .ifdef  FG_HIST
+        move.l  %d1,fg_ivl                      | the interval, for the ring below
+        .endif
         cmp.l   #4*TGRID,%d1
         bcc.s   2f                              | the first frame, or a gap: on time
         add.l   fg_late,%d1
@@ -82,7 +87,43 @@ fg_in:
         sub.l   #TGRID,%d1
         bpl.s   3b
         moveq   #0,%d1
-4:      move.l  %d1,fg_late
+4:      .ifdef  FG_HIST                         | diagnostic, no change to what the guard does:
+        move.l  fg_late,%d3                     | an entry 10 us late or more, and the one after it,
+        move.l  %d1,fg_late                     | go into fg_ring as {interval, lateness}; fg_maxlate
+        cmp.l   fg_maxlate,%d1                  | and fg_hist[32] (80 us and over, 3.88 us bins) count
+        bls.s   9f
+        move.l  %d1,fg_maxlate
+9:      cmp.l   #HMIN,%d1
+        bcc.s   13f
+        cmp.l   #HMIN,%d3
+        bcs.s   14f
+13:     move.l  fg_rn,%d2
+        moveq   #63,%d3
+        and.l   %d3,%d2
+        lea     fg_ring,%a0
+        lsl.l   #3,%d2
+        add.l   %d2,%a0
+        move.l  fg_ivl,%d3
+        move.l  %d3,%a0@
+        move.l  %d1,%a0@(4)
+        addq.l  #1,fg_rn
+14:     move.l  %d1,%d2
+        sub.l   #HBASE,%d2
+        bmi.s   11f
+        moveq   #9,%d3
+        lsr.l   %d3,%d2
+        moveq   #31,%d3
+        cmp.l   %d3,%d2
+        bls.s   10f
+        move.l  %d3,%d2
+10:     lea     fg_hist,%a0
+        lsl.l   #2,%d2
+        add.l   %d2,%a0
+        addq.l  #1,%a0@
+11:
+        .else
+        move.l  %d1,fg_late
+        .endif
         cmp.l   #LLO,%d1
         bls.s   6f
         move.l  #LHI,%d2
@@ -160,3 +201,11 @@ fg_il_list: IL_LIST
 fg_prev: .long  0                               | the previous entry's stamp
 fg_late: .long  0                               | its lateness, timer counts
 fg_waits: .long 0                               | entries that waited
+        .ifdef  FG_HIST
+        .globl  fg_maxlate, fg_hist, fg_ring, fg_rn
+fg_ivl:     .long 0                             | this entry's interval, timer counts
+fg_maxlate: .long 0                             | the latest entry since boot, timer counts
+fg_rn:      .long 0                             | records written; the next goes at fg_rn mod 64
+fg_hist:    .space 128                          | entries 80 us late or more, 3.88 us bins, the last open
+fg_ring:    .space 512                          | 64 x {interval, lateness}, timer counts (132 a us)
+        .endif
