@@ -694,6 +694,7 @@ sy_render:
         bhi     .Lstockcall             | (the carrier, its positions pinned: it never ends) -- ~14 us of PRE
         tst.l   S_LATCHED(%a3)          | on a track whose slot holds a sample (13 Nov 2026, machine).  As CX
         beq     .Lstockcall             | OSC's sy_call (sam/modules/cxosc/poly.s, PR #906): write what stock
+        bra     .Lnatskip               | DIAGNOSTIC (step-1 cost): no neutralised stock call on a START frame
         moveq   #16,%d0                 | v8.7 (vFable's hybrid, f0898424): the LAST call of a frame with a
         cmp.l   64(%sp),%d0             | START still runs the stock renderer, neutralised as before v8.6.
         bne     .Lnatskip               | v8.6 skipped it too, and a track set back from OCTA-303 to FLEX
