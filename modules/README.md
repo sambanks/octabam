@@ -170,6 +170,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**BOOT TRACE**](boot-trace/) | [sanderlegit](https://github.com/sanderlegit) | Probe: a MIDI note on MIDI OUT at each boot stage, the DSP upload's record echoes and any stall, for finding where a boot hangs. |
 | [**CF CALIB**](cf-calib/README.md) | [Sam Banks](https://github.com/sambanks) | Times ten ColdFire kernels (ALU, branch, cache hit/miss, uncached, SRAM) on the unit, read over USB (measurement only). |
 | [**CF CALIB FLEX**](cf-calib-flex/README.md) | [Sam Banks](https://github.com/sambanks) | CF CALIB's kernels timed inside the FLEX renderer's first call each frame, read over USB (measurement only). |
+| [**CF STOPWATCH**](cf-stopwatch/) | [Sam Banks](https://github.com/sambanks) | Times five calls of the frame interrupt on the unit, read over USB (measurement only). |
 | [**CF METER**](cfmeter/README.md) | [Sam Banks](https://github.com/sambanks) | Probe: frame-interrupt duration and (with CF METER IDLE) idle time, plus core 0's frame spin count, ESAI underrun/overrun frames and frame period, printed as audio on T8's FX2. |
 | [**CF METER IDLE**](cfmeter-idle/README.md) | [Sam Banks](https://github.com/sambanks) | Probe: main's idle loop timed, for CF METER's idle-time slot. |
 | [**DLCOPY**](dlcopy/README.md) | [Sam Banks](https://github.com/sambanks) | Frame hook on payload B: copies a staged block into the shared window (demand loader). |
