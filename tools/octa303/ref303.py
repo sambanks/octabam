@@ -24,7 +24,7 @@ SEAM_SLEEP = 16384 # v10.2 (O3 SEAM): closed this many samples in a row, the hyb
 
 # v11 (lean, 15 Dec 2026): the ColdFire-only render (octa303.s without O3_SEAM) trades bit-exactness with v10 for
 # cycles: OTA_IN folded into the level compensation, the pin-6 and DRIV curves without interpolation.  The SEAM
-# models (seam/) compare against the v10 chain, so the default stays False; tools/octa303/sim/harness.py sets it.
+# models (seam/, and a seam voice: the DSP half keeps the old gain path) compare against the v10 chain, so the default stays False; tools/octa303/sim/harness.py sets it.
 LEAN = False
 def s32(x): x &= M32; return x - (1 << 32) if x & 0x80000000 else x
 def chk(x, tag=''):
@@ -291,7 +291,7 @@ def sample(st):
     x = (fb - st.vp1) + ((((fb - st.vp2) >> 6) * st.w2) >> 6)
     # v7.6: the VCA is an OTA (IC15 BA6110); its input sees ~3 % of the filter (220k || 100k into R124 2.2k), in the
     # pair's tanh region: OTA_V * softclip(o / OTA_V), the engine's soft clip
-    if LEAN:                                         # v11 (lean): the input gain OTA_IN folded into the level
+    if LEAN and not st.seam:                         # v11 (lean): the input gain OTA_IN folded into the level
         o = softclip(fm(x, st.gci, 7, 5, 'gc'))      # compensation (gci, at the control step); softclip's own clamp
     else:                                            # is the OTA's limit
         o = fm(x, st.gcomp, 6, 6, 'gc')
