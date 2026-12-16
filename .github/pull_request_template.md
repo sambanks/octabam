@@ -34,6 +34,7 @@ can see, ships its docs in the same PR. -->
 ## Checklist
 
 - [ ] No Elektron bytes in the diff (no image, slice, `.syx`, or firmware dump)
+- [ ] Changelog entry added as `changelog.d/<topic>.md`, not an edit to `CHANGELOG.md` (`changelog.d/README.md`)
 - [ ] Submodule pin changes name the upstream commit and why
 - [ ] The module README says what it does, how to use it and how it works (no test logs: `AGENTS.md` "How docs are written here")
 - [ ] No selectable configuration (instance count, tracks, parameters, remix combination) crashes or degrades the unit; the guard is named in the module README
