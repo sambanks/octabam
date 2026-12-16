@@ -1436,6 +1436,8 @@ int main(int _argc, char** _argv)
 	std::string midiFile;		// with --sequencer: MIDI IN bytes onto UART0, one event per line: "<frames after the transport start> <hex byte>..." (e.g. "20 B0 28 7F" = CC 40 to 127 on channel 1) or "pre <hex byte>..." before the transport start ("pre C0 10" = program change 16 while stopped)
 	int mainLevel = -1;			// O9b: post sys command 4 (SET MAIN LEVEL) with this level after the load; -1 = don't (the emulated load never does, and every voice then renders at gain zero)
 	std::string lcd;			// the panel's 1-bpp plane (0x46c7e0ea, 1024 B) plus the popup windows (table + planes) to FILE whenever they have changed, at most once per 2M instructions; tools/emu/lcd_view.py composites and draws it
+	bool cfCostPcs = false;		// --cf-cost-pcs: the report also lists, per class, the mask-5 PCs that paid it
+	std::string cfCostOut;		// --cf-cost FILE: the CF COST estimate (cfcost.h) from the end of the load to the end of the run, JSON
 	std::string memDump;		// O10.21: "addr,len=path[;...]" -- ColdFire memory ranges, raw bytes, to FILE at the very end (peeks only support one word, pre-sequencer; this is a range, post-run)
 	std::string cardOut;		// the card image as the firmware left it, to FILE at the very end (the load's WRITEs: emu_card.extract_image reads it back)
 	std::string pokeBeforePlay;	// --poke-before-play: "addr=byte;..." written after the --call-before-play calls and before the transport start, so a take's first frame sees it
@@ -1521,6 +1523,8 @@ int main(int _argc, char** _argv)
 		else if(a == "--coverage-window" && i + 1 < _argc)	coverageWindow = _argv[++i];
 		else if(a == "--main-level" && i + 1 < _argc)	{ const std::string v = _argv[++i]; mainLevel = v == "off" ? -1 : std::atoi(v.c_str()); mainLevelGiven = true; }
 		else if(a == "--mem-dump" && i + 1 < _argc)	memDump = _argv[++i];
+		else if(a == "--cf-cost" && i + 1 < _argc)	cfCostOut = _argv[++i];
+		else if(a == "--cf-cost-pcs")				cfCostPcs = true;
 		else if(a == "--lcd" && i + 1 < _argc)		lcd = _argv[++i];
 		else if(a == "--card-out" && i + 1 < _argc)	cardOut = _argv[++i];
 		else if(a == "--poke" && i + 1 < _argc)		pokeAfterLoad = _argv[++i];
@@ -1633,6 +1637,18 @@ int main(int _argc, char** _argv)
 		m.setCoverageMap(g_covMap.data());
 		std::atexit(writeCoverage);
 	}
+	static ot::CfCost cfCost;		// static: 32 KB of cache state
+	if(!cfCostOut.empty())
+	{
+#ifdef OT_CF_COST
+		m.setCost(&cfCost);
+		ot::g_cfCost = &cfCost;
+#else
+		std::fprintf(stderr, "--cf-cost needs the ot_emu_cost build: cmake --build out/emu --target ot_emu_cost\n");
+		return 2;
+#endif
+	}
+	cfCost.pcs = cfCostPcs;
 	m.setProfileLevels(profileLevelsWanted());		// OT_PROFILE_LEVELS: off unless set
 	// --preload: memory as a reset finds it. The port boots every image into
 	// zeroed RAM with NOR unmodelled (0x3ffc reads 0, so the entry takes the
@@ -2291,6 +2307,8 @@ int main(int _argc, char** _argv)
 				std::printf("             %-16s lba %-8u count %u\n", card->log()[i].what.c_str(),
 					card->log()[i].lba, card->log()[i].count);
 
+			if(!cfCostOut.empty())
+				cfCost.reset();		// CF COST counts from here: the boot and the load are not the frame's work
 			// -- a routine called as main, after the load ------------------
 			// -- scenarios: the loaded machine, forked -----------------------
 			// Every child starts from this exact state (the process image is
@@ -3637,6 +3655,15 @@ int main(int _argc, char** _argv)
 		if(lcdDirty)
 			lcdFlush();
 		std::printf("lcd        : %llu frames -> %s\n", static_cast<unsigned long long>(lcdFrames), lcd.c_str());
+	}
+	if(!cfCostOut.empty())
+	{
+		if(FILE* f = std::fopen(cfCostOut.c_str(), "w"))
+		{
+			cfCost.report(f);
+			std::fclose(f);
+			std::printf("cf cost    : -> %s\n", cfCostOut.c_str());
+		}
 	}
 	if(!memDump.empty())
 	{

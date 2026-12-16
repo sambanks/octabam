@@ -36,6 +36,19 @@
 #pragma once
 
 #include <algorithm>
+#include "cfcost.h"
+// CF COST's hooks exist only in the ot_emu_cost build (CMake target ot_emu_cost, OT_CF_COST): off, a test per
+// access cost the port about 10 % of its speed, so the ordinary port carries none.
+#ifdef OT_CF_COST
+#define OT_COST_DATA(_a, _w) do { if(__builtin_expect(m_costCpu, 0)) m_cost->data((_a), (_w)); } while(0)
+#else
+#define OT_COST_DATA(_a, _w) do {} while(0)
+#endif
+#ifdef OT_CF_COST
+#define OT_COST_PAUSE const CostPause cp(m_costCpu)
+#else
+#define OT_COST_PAUSE do {} while(0)
+#endif
 #include <array>
 #include <cassert>
 #include <cstdint>
@@ -176,12 +189,14 @@ namespace ot
 		static constexpr uint32_t g_pageMask = (1u << g_pageBits) - 1;
 		uint8_t read8(const uint32_t _a) override
 		{
+			OT_COST_DATA(_a, false);
 			if(const uint8_t* const p = m_pages[_a >> g_pageBits]; p != nullptr && !m_readSlow)
 				return p[_a & g_pageMask];
 			return read8Slow(_a);
 		}
 		uint16_t read16(const uint32_t _a) override
 		{
+			OT_COST_DATA(_a, false);
 			const uint8_t* const p = m_pages[_a >> g_pageBits];
 			if(__builtin_expect(p != nullptr && !m_readSlow && (_a & g_pageMask) <= g_pageMask - 1, 1))
 			{
@@ -191,7 +206,12 @@ namespace ot
 			}
 			return read16Slow(_a);
 		}
+		// An instruction fetch: not a data access, so CF COST does not count it (it prices the fetch per instruction).
+#ifdef OT_CF_COST
+		uint16_t readImm16(const uint32_t _a) override { const bool c = m_costCpu; m_costCpu = false; const auto v = read16(_a); m_costCpu = c; return v; }
+#else
 		uint16_t readImm16(const uint32_t _a) override { return read16(_a); }
+#endif
 		// ⚠️ 32-BIT ACCESSES MUST ARRIVE WHOLE. Musashi's memoryOps compose a
 		// longword from two 16-bit halves unless the machine provides these,
 		// and a peripheral register is not two halves: the DSPI's status word
@@ -202,6 +222,7 @@ namespace ot
 		// as the PLL truncation that stalled the boot in O1.
 		uint32_t read32(const uint32_t _a)
 		{
+			OT_COST_DATA(_a, false);
 			const uint8_t* const p = m_pages[_a >> g_pageBits];
 			if(__builtin_expect(p != nullptr && !m_readSlow && (_a & g_pageMask) <= g_pageMask - 3, 1))
 			{
@@ -214,6 +235,7 @@ namespace ot
 		void write8(const uint32_t _a, const uint8_t _v) override
 		{
 			++m_writes;
+			OT_COST_DATA(_a, true);
 			if(uint8_t* const p = m_pages[_a >> g_pageBits]; p != nullptr && !m_writeSlow)
 			{
 				p[_a & g_pageMask] = _v;
@@ -224,6 +246,7 @@ namespace ot
 		void write16(const uint32_t _a, const uint16_t _v) override
 		{
 			++m_writes;
+			OT_COST_DATA(_a, true);
 			uint8_t* const p = m_pages[_a >> g_pageBits];
 			if(__builtin_expect(p != nullptr && !m_writeSlow && (_a & g_pageMask) <= g_pageMask - 1, 1))
 			{
@@ -236,6 +259,7 @@ namespace ot
 		void write32(const uint32_t _a, const uint32_t _v)
 		{
 			++m_writes;
+			OT_COST_DATA(_a, true);
 			uint8_t* const p = m_pages[_a >> g_pageBits];
 			if(__builtin_expect(p != nullptr && !m_writeSlow && (_a & g_pageMask) <= g_pageMask - 3, 1))
 			{
@@ -305,6 +329,7 @@ namespace ot
 		// no SCI/QSPI traffic) and none of them can ever inject an interrupt.
 		// `step()` is kept for the exact path, so a run mixes the two freely.
 		bool stepFast();
+		void setCost(CfCost* _c) { m_cost = _c; }
 		// REG_PC itself, through a pointer taken once at construction (the
 		// CPU state lives in a fixed buffer inside Mc68k). `pc()` goes through
 		// two out-of-line calls; measured 12 Sep 2026 at ~12 % of the burst
@@ -658,6 +683,15 @@ namespace ot
 		const uint32_t* m_pcField = nullptr;
 		AckHook m_ack;
 		uint64_t m_instructions = 0;
+		// CF COST (--cf-cost): the model, and true only while the CPU executes an instruction, so device models'
+		// accesses through the same interface are not counted as the CPU's.
+		CfCost* m_cost = nullptr;
+		bool m_costCpu = false;
+		void costBefore(uint32_t _pc, uint16_t _op);
+		// A peripheral access runs the device model (an eDMA start moves its whole block there and then): what the
+		// model touches is not the CPU's, so CF COST stops counting until the access returns.
+		struct CostPause { bool& f; bool was; explicit CostPause(bool& _f) : f(_f), was(_f) { f = false; } ~CostPause() { f = was; } };
+		void costAfter(uint32_t _pc, uint16_t _op);
 		uint64_t m_v4e = 0;			// instructions the V4e layer supplied
 		bool m_hostPortLogOn = false;
 		std::vector<HostPortWrite> m_hostPortLog;

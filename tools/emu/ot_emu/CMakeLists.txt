@@ -137,6 +137,16 @@ target_link_libraries(ot_machine PUBLIC 68kEmu dsp56kEmu)
 add_executable(ot_emu main.cpp)
 target_link_libraries(ot_emu PRIVATE ot_machine)
 
+# CF COST (--cf-cost, cfcost.h): the same port with the unit-time estimate's hooks compiled in. Built on demand
+# (`cmake --build out/emu --target ot_emu_cost`): the hooks cost the port about 10 % even when off.
+add_library(ot_machine_cost STATIC EXCLUDE_FROM_ALL machine.cpp machine.h v4e.cpp v4e.h periph.cpp periph.h card.cpp card.h rtos.cpp rtos.h dsp.cpp dsp.h usb.cpp usb.h)
+target_include_directories(ot_machine_cost PUBLIC "${OT_VENDOR}" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(ot_machine_cost PUBLIC "${OT_VENDOR}/dsp56300/source")
+target_compile_definitions(ot_machine_cost PUBLIC OT_CF_COST=1)
+target_link_libraries(ot_machine_cost PUBLIC 68kEmu dsp56kEmu)
+add_executable(ot_emu_cost EXCLUDE_FROM_ALL main.cpp)
+target_link_libraries(ot_emu_cost PRIVATE ot_machine_cost)
+
 # THE GATE. `docs/history/RTOS_FORK.md` section 10.16: three defects in Unicorn's EMAC
 # cost a week, each producing a confident wrong finding. Nothing this emulator
 # computes is trustworthy until this passes.

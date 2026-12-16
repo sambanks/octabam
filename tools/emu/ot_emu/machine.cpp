@@ -389,6 +389,9 @@ namespace ot
 			profileSample(p);		// the RTOS phase steps through here, not run() (O9b's coverage)
 		frameProfCount(p);
 		const auto op = read16(p);
+#ifdef OT_CF_COST
+		if(m_cost) costBefore(p, op);
+#endif
 		// The EMAC and mov3q are A-line: Musashi routes 0xAxxx to the A-line
 		// EXCEPTION, not to the illegal-instruction callback the V4e layer
 		// hooks, so they are dispatched here (see run(), same rule).
@@ -397,6 +400,9 @@ namespace ot
 			setPC(p + 2);
 			if(v4e::execute(*this, op) == v4e::Result::Handled)
 			{
+#ifdef OT_CF_COST
+				m_costCpu = false;
+#endif
 				++m_v4e;
 				if(m_coproc)
 					m_coproc->tickInstructions(1);
@@ -405,6 +411,9 @@ namespace ot
 			setPC(p);
 		}
 		exec();
+#ifdef OT_CF_COST
+		if(m_cost) costAfter(p, op);
+#endif
 		if(m_coproc)
 			m_coproc->tickInstructions(1);
 		return !m_illegal;
@@ -427,11 +436,17 @@ namespace ot
 		// has it). O15a read the SDRAM region's bytes directly here; the
 		// table makes that the general case.
 		const uint16_t op = read16(p);
+#ifdef OT_CF_COST
+		if(m_cost) costBefore(p, op);
+#endif
 		if((op & 0xf000) == 0xa000)
 		{
 			setPC(p + 2);
 			if(v4e::execute(*this, op) == v4e::Result::Handled)
 			{
+#ifdef OT_CF_COST
+				m_costCpu = false;
+#endif
 				++m_v4e;
 				if(m_coproc)
 					m_coproc->tickInstructions(1);
@@ -440,6 +455,9 @@ namespace ot
 			setPC(p);
 		}
 		execInstruction();
+#ifdef OT_CF_COST
+		if(m_cost) costAfter(p, op);
+#endif
 		if(m_coproc)
 			m_coproc->tickInstructions(1);
 		return !m_illegal;
@@ -448,7 +466,7 @@ namespace ot
 	uint8_t Machine::read8Slow(const uint32_t _a0)
 	{
 		if(isPeripheral(_a0))
-			return static_cast<uint8_t>(peripheralRead(_a0, 1));
+			{ OT_COST_PAUSE; return static_cast<uint8_t>(peripheralRead(_a0, 1)); }
 		const uint32_t _addr = alias(_a0);
 		if(auto* const r = find(_addr, 1))
 		{
@@ -465,7 +483,7 @@ namespace ot
 	uint16_t Machine::read16Slow(const uint32_t _a0)
 	{
 		if(isPeripheral(_a0))
-			return static_cast<uint16_t>(peripheralRead(_a0, 2));
+			{ OT_COST_PAUSE; return static_cast<uint16_t>(peripheralRead(_a0, 2)); }
 		const uint32_t _addr = alias(_a0);
 		if(auto* const r = find(_addr, 2))
 		{
@@ -501,7 +519,7 @@ namespace ot
 		if(!m_writeWatches.empty())
 			noteWatchedWrite(_a0, 1, _val);
 		if(isPeripheral(_a0))
-			return peripheralWrite(_a0, 1, _val);
+			{ OT_COST_PAUSE; return peripheralWrite(_a0, 1, _val); }
 		const uint32_t _addr = alias(_a0);
 		if(auto* const r = find(_addr, 1))
 		{
@@ -528,7 +546,7 @@ namespace ot
 		if(!m_writeWatches.empty())
 			noteWatchedWrite(_a0, 2, _val);
 		if(isPeripheral(_a0))
-			return peripheralWrite(_a0, 2, _val);
+			{ OT_COST_PAUSE; return peripheralWrite(_a0, 2, _val); }
 		const uint32_t _addr = alias(_a0);
 		if(auto* const r = find(_addr, 2))
 		{
@@ -550,7 +568,7 @@ namespace ot
 	uint32_t Machine::read32Slow(const uint32_t _a0)
 	{
 		if(isPeripheral(_a0))
-			return peripheralRead(_a0, 4);
+			{ OT_COST_PAUSE; return peripheralRead(_a0, 4); }
 		const uint32_t _addr = alias(_a0);
 		if(auto* const r = find(_addr, 4))
 		{
@@ -574,7 +592,7 @@ namespace ot
 		if(!m_writeWatches.empty())
 			noteWatchedWrite(_a0, 4, _val);
 		if(isPeripheral(_a0))
-			return peripheralWrite(_a0, 4, _val);
+			{ OT_COST_PAUSE; return peripheralWrite(_a0, 4, _val); }
 		const uint32_t _addr = alias(_a0);
 		if(auto* const r = find(_addr, 4))
 		{
@@ -728,6 +746,39 @@ namespace ot
 	{
 		return m68k_get_reg(const_cast<void*>(static_cast<const void*>(getCpuState())), M68K_REG_PPC);
 	}
+
+#ifdef OT_CF_COST
+	// CF COST: the instruction's own fetch and mask, a cache push, then count the data accesses it makes.
+	void Machine::costBefore(const uint32_t _pc, const uint16_t _op)
+	{
+		m_cost->instruction(_pc, static_cast<uint8_t>((sr() >> 8) & 7));
+		if((_op & 0xff20) == 0xf420)		// cpushl / cpusha: 1111 0100 cc 1 ss rrr (cc 1 data, 2 instruction)
+		{
+			const bool d = (_op >> 6) & 1, i = (_op >> 7) & 1;
+			const uint32_t ss = (_op >> 3) & 3;
+			if(ss == 1)
+				m_cost->pushLine(m68k_get_reg(getCpuState(), static_cast<m68k_register_t>(M68K_REG_A0 + (_op & 7))), d, i);
+			else if(ss == 3)
+				m_cost->pushAll(d, i);
+		}
+		m_costCpu = true;
+	}
+
+	// The branch it took, if it was one: a conditional Bcc that jumped forward is the one the core mispredicts.
+	void Machine::costAfter(const uint32_t _pc, const uint16_t _op)
+	{
+		m_costCpu = false;
+		if((_op & 0xf000) != 0x6000)
+			return;
+		const uint32_t d8 = _op & 0xff;
+		const uint32_t next = _pc + (d8 == 0 ? 4 : d8 == 0xff ? 6 : 2);
+		const uint32_t now = pcFast();
+		if(now == next)
+			return;
+		const bool cond = (_op & 0x0e00) != 0;	// 0x60 BRA, 0x61 BSR: predicted taken
+		m_cost->branch(cond && now > _pc, !(cond && now > _pc));
+	}
+#endif
 
 	uint32_t Machine::sr() const
 	{
