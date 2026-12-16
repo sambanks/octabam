@@ -239,8 +239,7 @@ def main():
     trk = ("OFF", "PRE", "POST").index(trk_v) if trk_v else 0
     nch, _maxpkt, bint = geom(trk, main_v or 0, cue_v or 0, master_v or 0)
     ain = None if in_v in (None, "OFF") else in_v
-    midi = usb and get("MIDI") == 1
-    as_ = (3 if midi else 1) + 1                        # the AS interface numbers (cfgsel)
+    as_ = 2                                             # the AS interface number (cfgsel): audio first
     ii = as_ + 1
     base, early, resolved = early_block(remix, mods)
     if not any(_s.name == "IN" and at is not None for _m, _s, at in early):

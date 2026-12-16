@@ -13,6 +13,10 @@ time with the rest. A toast says `LOOP PAGE n`, `LOOP OFF` or `NO SUCH PAGE`.
 - One loop at a time. It stays on its track when you switch tracks, and keeps
   looping outside GRID RECORDING until you end it.
 - A short last page (a 40-step pattern's page 3) loops the steps it has.
+- Beside **TRACK PATTERNS** (`tp_state`, weak symbol): if the looped track
+  switches to another pattern, PAGE LOOP rechecks that pattern's length —
+  ending the loop if the looped page lies past the new pattern's end (`#1360`),
+  or clamping the page span to the available steps if shorter.
 - On stock, PAGE + trig in GRID RECORDING places a trig and flips the page on
   release. With PAGE LOOP that combo is the loop switch instead. PAGE + REC /
   PLAY / STOP (page copy, clear, paste) are unchanged.

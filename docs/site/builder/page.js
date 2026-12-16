@@ -1,5 +1,6 @@
 // The web builder page: give it your own OCTATRACK_OS1.40C zip, download the
-// card image of the release the manifest names. Everything runs in this browser tab.
+// card image of the release the manifest names. Everything runs in this browser tab;
+// a finished build sends its remix name and release to the build counter (tools/web/counter).
 import { build } from "./builder.js";
 import { makeEft } from "./eft-run.js";
 
@@ -10,6 +11,11 @@ const el = (tag, attrs = {}, ...kids) => {
   return n;
 };
 const here = (p) => new URL(p, import.meta.url);
+const COUNTER = "https://octabam-build-counter.sam-5fb.workers.dev";
+// One count per finished build: remix name and release only. Never blocks or fails a build.
+const countBuild = (remix, version) => {
+  fetch(COUNTER, { method: "POST", body: JSON.stringify({ remix, version }), keepalive: true }).catch(() => {});
+};
 
 async function main() {
   const manifest = await (await fetch(here("manifest.json"))).json();
@@ -67,7 +73,9 @@ async function main() {
         file: bytes, patch, meta, eft: makeEft(createModule),
         onStep: (s) => { status.textContent = s + "..."; },
       });
-      status.textContent = "Done. Nothing was uploaded; the files below exist only in this tab.";
+      countBuild(meta.name, manifest.version);
+      status.textContent = "Done. Your OS file was not uploaded; the files below exist only in this tab. " +
+        "The build was counted (remix name and release only).";
       const dl = (data, name, label) => el("a", {
         href: URL.createObjectURL(new Blob([data], { type: "application/octet-stream" })),
         download: name, textContent: label,

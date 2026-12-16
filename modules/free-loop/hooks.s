@@ -16,6 +16,7 @@
 |          channel stays admitted in MIDI mode.
         .text
         .globl  fl_cc, fl_gate_stub, fl_ui_stub, fl_rec_stub, fl_trig_stub
+        .globl  fl_reckey_stub, fl_trkrec_stub
         .globl  fl_cfg, fl_st, fl_saved, fl_now, fl_playing_was, fl_clear_all, fl_bank_seen
         .globl  fl_nowrite, fl_backup, fl_win_row, fl_win_t, fl_clear, fl_trim, fl_toast_act
         .globl  fl_toast_up, fl_win_pushed, fl_win, fl_text, fl_path, fl_path2, fl_layer, fl_takes
@@ -259,6 +260,37 @@ fire:
 | over it while it overdubs, a ring blinking at 2 Hz while armed. The form of
 | REC_TRIG_MUTE's former rtm_glyph and rtm_draw (Zac-Kyoti/octatrack-kyoti-fw,
 | MIT, before its pin moved past 553d8d2), with FREE LOOP's states.
+|
+| The REC keys (AB, CD, SRC3) for a track: `jsr fl_reckey_stub` replaces the
+| key dispatcher's `jsr 0x40083544` at 0x4006291e (track, phase: stock's manual
+| sampling). A FREE or GRID track's are FREE LOOP's REC (fl_rec_key); else stock.
+fl_reckey_stub:
+        move.l  8(%sp),-(%sp)           | phase
+        move.l  8(%sp),-(%sp)           | track
+        jsr     fl_rec_key
+        addq.l  #8,%sp
+        tst.l   %d0
+        bne.s   1f
+        jmp     0x40083544              | stock, on the caller's arguments
+1:      rts
+|
+| The panel routine TRACK + REC reaches, 0x400836d8, at the head of its loop
+| over the tracks 0x40083702: `jsr fl_trkrec_stub` replaces `movea.l
+| 0x46c82456,%a1`. d4 = track, d3 = the REC keys held (0x1000 AB, 0x2000 CD,
+| 0x4000 SRC3), a3 = phase. A FREE or GRID track FREE LOOP takes goes to the
+| loop's next track 0x400838b0; d0, d1, a0, a1 are free there.
+fl_trkrec_stub:
+        move.l  %a3,-(%sp)
+        move.l  %d3,-(%sp)
+        move.l  %d4,-(%sp)
+        jsr     fl_trk_key
+        lea     12(%sp),%sp
+        tst.l   %d0
+        bne.s   1f
+        movea.l 0x46c82456,%a1          | displaced
+        rts
+1:      addq.l  #4,%sp                  | the return into the track's body dropped
+        jmp     0x400838b0
 |
 | The edge renderer 0x4004bee2: `jsr fl_glyph` replaces `lea 0x400c0cb8,%a0`.
 | d3 = track, a4 = state (bit 0 playing, bit 1 the recorder live); folded in:

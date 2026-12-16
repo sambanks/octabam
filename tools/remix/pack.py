@@ -18,8 +18,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 # determinism pins, so a hit is what a cold run would have produced. A
 # build that cannot write here builds cold. OCTABAM_NO_CACHE=1 builds cold;
 # OCTABAM_CACHE=<dir> names the directory (check_shards.py hands its
-# worktrees the parent's). (28 Sep 2026: the packer was 55% of every build;
-# a warm build is 1.7 s where a cold one was 9.)
+# worktrees the parent's). A hit refreshes the entry's mtime, so an entry
+# no build has read for a while can be pruned. CI carries the memo from
+# its plan job to every gate job and on to the next run: in a whole-remix
+# image build the packer is most of the time.
 CACHE = pathlib.Path(os.environ.get("OCTABAM_CACHE") or ROOT / "out/cache")
 
 
@@ -32,9 +34,16 @@ def _cache_read(kind, key):
         return None
     p = CACHE / kind / key
     try:
-        return p.read_bytes() if p.is_file() else None
+        if not p.is_file():
+            return None
+        data = p.read_bytes()
     except OSError:
         return None
+    try:
+        os.utime(p)     # a hit is a use: CI prunes the entries no run has read for 14 days (.github/workflows/ci.yml)
+    except OSError:
+        pass
+    return data
 
 
 def _cache_write(kind, key, data):

@@ -1,0 +1,1 @@
+# audiomidiout test — AUDIOMIDIOUT alone

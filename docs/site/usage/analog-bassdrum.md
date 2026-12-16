@@ -2,7 +2,7 @@ ANALOG BD is a track machine with two synthesized kick-drum engines (808 and 909
 
 ## Access
 
-Double-tap an Analog BD track to open the engine browser, which lists the 808 and 909 models like a sample pool. Use UP/DOWN or LEVEL to browse, YES to select, and NO to cancel. Pressing LEFT returns to the machine list, and pressing RIGHT on ANALOG BD reopens the engine browser. Switching between 808 and 909 preserves your current knob settings rather than loading a preset.
+Double-tap an Analog BD track to open the engine browser, which lists the 808 and 909 models like a sample pool. Use UP/DOWN or LEVEL to browse, YES to select, and NO to cancel. Pressing LEFT returns to the machine list, and pressing RIGHT on ANALOG BD reopens the engine browser. Switching between 808 and 909 preserves your current knob settings rather than loading a preset. Changing a track to or from ANALOG BD starts it fresh, as a new track: its SRC, SRC SETUP, AMP, AMP SETUP, LFO and LFO SETUP values go to their defaults. FX1, FX2 and trig locks are kept.
 
 This module is not included in the standard remixes. Build the `analog-bassdrum` remix to use it on its own, or build `machines` to include it alongside [DRUMMER](drummer.md) (which expands the machine list to seven scrollable rows).
 

@@ -179,9 +179,14 @@ def audio_config(hs, other_speed=False, nch=20, chcfg=0, in_ch=0, midi=True):
     full-speed configurations carry no IN interface (the unit does not
     serve it), so a full-speed host is never offered one.
 
-    `midi`: with the MIDI function gone the audio interfaces renumber
-    (AC 3/AS 4/IN 5 -> 1/2/3); usbaudio.s's cfgsel latches the numbers the
-    shims compare against.
+    `midi`: the audio function comes first (AC 1, AS 2, IN 3) and the MIDI
+    function after it (its AC and MIDIStreaming take the next two numbers),
+    so the audio numbers do not move with MIDI. Linux's snd-usb-audio before
+    6.12 (and its 6.6 / 6.11 backports) looks up terminals and clock sources
+    in the FIRST AudioControl interface only; with the MIDI function's
+    terminal-less UAC1 AC first, every AudioStreaming interface was refused
+    ("bogus bTerminalLink 18/19"). usbaudio.s's cfgsel latches AC 1 / AS 2 /
+    IN 3 for every set.
     """
     in_ch = in_ch if hs else 0
     if hs:
@@ -189,9 +194,11 @@ def audio_config(hs, other_speed=False, nch=20, chcfg=0, in_ch=0, midi=True):
     else:
         nch, chcfg = FS_CHANNELS, chcfg            # the stereo sum
     bulk = 512 if hs else 64
-    ac = 3 if midi else 1
+    ac = 1                                   # audio first, whatever MIDI is
     as_ = ac + 1
     ii = as_ + 1
+    m_ac = (ii if in_ch else as_) + 1        # the MIDI function after the audio one
+    m_ms = m_ac + 1
     clk, it, ot = UAC2_CLOCK_ID, UAC2_IT_ID, UAC2_OT_ID
     clock = bytes([8, 0x24, 0x0A, clk, 0x01, 0x05, 0, 0])
     in_term = (bytes([17, 0x24, 0x02, it]) + struct.pack("<H", 0x0603) +
@@ -243,20 +250,20 @@ def audio_config(hs, other_speed=False, nch=20, chcfg=0, in_ch=0, midi=True):
             bytes([8, 0x25, 1, 0, 0, 0]) + struct.pack("<H", 0))
     body = bytes([9, 4, 0, 0, 2, 8, 6, 0x50, 0]) + \
         _ep(0x81, bulk) + _ep(0x01, bulk)
-    if midi:
-        ac_midi = bytes([9, 0x24, 1, 0, 1]) + struct.pack("<H", 9) + bytes([1, 2])
-        iad_midi = bytes([8, 0x0B, 1, 2, 0x01, 0x00, 0x00, 0])
-        body += (iad_midi +
-                 bytes([9, 4, 1, 0, 0, 1, 1, 0, 0]) + ac_midi +
-                 bytes([9, 4, 2, 0, 2, 1, 3, 0, 0]) +
-                 _MS_CLASS +
-                 _ep_midi(0x02, bulk) + bytes([5, 0x25, 1, 1, 1]) +
-                 _ep_midi(0x82, bulk) + bytes([5, 0x25, 1, 1, 3]))
     iad_audio = bytes([8, 0x0B, ac, 3 if in_ch else 2, 0x01, 0x00, 0x20, 0])
     body += (iad_audio +
              bytes([9, 4, ac, 0, 0, 1, 1, 0x20, 0]) + ac_audio +
              as_iface)
-    # MSC + (AC + MS with MIDI) + AC + AS (+ the IN AS): 3 or 4 without MIDI, 5 or 6 with it
+    if midi:
+        ac_midi = bytes([9, 0x24, 1, 0, 1]) + struct.pack("<H", 9) + bytes([1, m_ms])
+        iad_midi = bytes([8, 0x0B, m_ac, 2, 0x01, 0x00, 0x00, 0])
+        body += (iad_midi +
+                 bytes([9, 4, m_ac, 0, 0, 1, 1, 0, 0]) + ac_midi +
+                 bytes([9, 4, m_ms, 0, 2, 1, 3, 0, 0]) +
+                 _MS_CLASS +
+                 _ep_midi(0x02, bulk) + bytes([5, 0x25, 1, 1, 1]) +
+                 _ep_midi(0x82, bulk) + bytes([5, 0x25, 1, 1, 3]))
+    # MSC + AC + AS (+ the IN AS) (+ AC + MS with MIDI): 3 or 4 without MIDI, 5 or 6 with it
     # (2 or 3 without MIDI until 4 Nov 2026, one short: #1039's check found it)
     nif = (6 if in_ch else 5) if midi else (4 if in_ch else 3)
     total = 9 + len(body)

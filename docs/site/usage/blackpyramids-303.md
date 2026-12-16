@@ -1,4 +1,4 @@
-BLKPYRAMD is a TB-303 synthesizer voice implemented as a track machine. It runs on the DSP in 24-bit fixed point with a 4× oversampled filter at 176.4 kHz, based on Robin Schmidt's Open303 and calibrated against the TB-303 circuit and hardware recordings. You can run one voice per DSP core (one on tracks T1–T4 and one on tracks T5–T8), routed ahead of the track's stock AMP, FX1, and FX2 stages.
+BLKPYRAMD is a TB-303 synthesizer voice implemented as a track machine. It runs on the DSP in 24-bit fixed point with a 2× oversampled filter at 88.2 kHz, based on Robin Schmidt's Open303 and calibrated against the TB-303 circuit and hardware recordings, and is light enough to play beside the heaviest FX setup. You can run one voice per DSP core (one on tracks T1–T4 and one on tracks T5–T8), routed ahead of the track's stock AMP, FX1, and FX2 stages.
 
 ## Access
 
@@ -14,8 +14,8 @@ The brackets above the knobs group CUT with RES and DEC with ACC to show which p
 
 | Page | Knob | What it does |
 |---|---|---|
-| SRC | PTCH | Note pitch (C0–C8 by name); hold [FUNC] while turning to step by octaves |
-| SRC | CUT | Filter cutoff: 0–100 covers the full TB-303 range evenly; 101–127 extends one octave higher (to about 3.2 kHz), where maximum resonance is slightly reduced |
+| SRC | PTCH | Note pitch (C0–C6 by name, a semitone per detent); hold [FUNC] while turning to step by octaves. A higher value from a CC or an older project plays octaves down |
+| SRC | CUT | Filter cutoff: 0–100 covers the full TB-303 range evenly; 101–127 extends one octave higher (to about 3.2 kHz) |
 | SRC | RES | Filter resonance across the TB-303's range, scaled linearly |
 | SRC | ENV | Filter envelope modulation depth across the TB-303's range |
 | SRC | DEC | Filter envelope decay time (50 ms to 2 s) |
@@ -29,6 +29,8 @@ The brackets above the knobs group CUT with RES and DEC with ACC to show which p
 ## Playing it
 
 - Each trig plays a note using the current knob settings for that step. Use parameter locks on PTCH for melodies and on ACC for accents.
+- Trig Count retriggers the note.
+- A note lasts at least one cycle of its pitch, so short low notes never drop out.
 - Slide trigs glide smoothly to the target note without retriggering the envelope. Placing trigless locks or trigless trigs immediately after a note ties it across steps.
 - Consecutive accented steps stack into the characteristic rising 303 accent sweep.
 - A note tied to the end of a pattern keeps holding through ties at the start of the next pattern.

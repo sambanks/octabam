@@ -122,10 +122,13 @@ On a unit (Bryan T's CF METER takes, `ARCHITECTURE.md`
 section 6): DELAY on T1, on T1–T4, and on T1 with TIME swept by hand adds
 nothing measurable to the frame interrupt against FX2 NONE (237–271 µs
 either way, seven FLEX voices). The routine is called from transfer state
-5 of the level-6 eDMA chain (`jsr %pc@(0x400031a0)` at `0x40004b12`), so
-its time either nests inside the measured span as a fixed per-frame
-amount or falls outside it; the takes cannot tell cheap from fixed. An
-image with the routine bypassed would.
+5 of the level-6 eDMA chain (`jsr %pc@(0x400031a0)` at `0x40004b12`)
+every frame, whatever the tracks' FX2, so those takes see the same
+routine either way.
+
+Its time is about 45 µs a frame on a MKII, and most of it is the tap reads, the ring writes and the waits on them.
+[DELAY REST](../../modules/delay-rest/README.md) leaves those out on
+tracks whose delay is silent.
 
 ## 5. Consequences for the bus
 

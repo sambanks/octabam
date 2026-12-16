@@ -524,11 +524,15 @@ namespace ot
 		void instrumentBefore(Core& c, int i, uint32_t pc) __attribute__((noinline));
 		void traceLine(Core& c, int i, uint32_t pc) __attribute__((noinline));
 		void refreshInstrumented() { m_instrumented = m_traceEvery != 0 || m_pcWatchOn || m_sw.core == 0 || m_sw.core == 1 || m_frameTraceOn; }
-		// O17c diagnostic (OT_DSP_FRAMETRACE=1, any mode): one stderr line per marker PC of core 0's frame
-		// (the bank word, the take seen, core 1's mailbox seen, the output stage, the return to the DSR2
-		// poll) with the DSP's own clock, the ColdFire's due count and DSR2 -- the frame's timeline against
-		// the audio ring, in both modes, so the ring write's lateness is a number (dsp.cpp frameTraceLine)
+		// OT_DSP_FRAMETRACE=1: frame marker PCs and host handshakes on stderr.
+		// exec/due are in samples, ctr in DSP instructions, tx is the number of
+		// completed ESAI samples, and frame counts core 0's bank words.
 		bool m_frameTraceOn = false; uint32_t m_ftrLast = 0, m_ftrLast1 = 0;
+		uint64_t m_ftrFrame = 0;
+		int m_ftrBank = -1;
+		uint32_t m_ftrJoined[256] = {};
+		uint32_t m_ftrJoinedBase = 0;
+		std::atomic<uint64_t> m_ftrHandled{0};
 		void frameTraceLine(Core& c, uint32_t pc, uint64_t exec, double due) __attribute__((noinline));
 		bool m_instrumented = false;
 		Stats m_stats;

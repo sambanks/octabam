@@ -29,9 +29,9 @@ MODULE = Module(
     category=Category.MACHINES,
     author="Hteah",
     author_url="https://github.com/Hteah",
-    proof=Proof.PORT,
-    proof_note="verify_page_loop: loop on / off, play step looping, in time on exit, "
-               "other tracks untouched, pattern change ends it, under the port (MKI)",
+    proof=Proof.HARDWARE,
+    proof_note="8thmyth's MKI, image METALFNGRZ 02, 7 Dec 2026: PAGE LOOP with TRACK PATTERNS short/partial/full "
+               "pattern switches; verify_page_loop (15/15) under the port (MKI)",
     doc="GRID REC: PAGE + trig 1-4 loops that page of the current track, in time; "
         "again to stop.",
     linked=(Linked("pl", "modules/page-loop/pageloop.s", dram=True),),

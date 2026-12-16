@@ -8,11 +8,17 @@ Octatrack's AMP page and track effects.
 ## Limit
 
 A Part supports at most two synth machines in total across WAVE and
-[OCTA-303](octa303.md). Selecting a third shows `MAX 2 MACHINES` and reverts
-the track to a plain FLEX machine; loading a project with more than two
+[OCTA-303](octa303.md). Selecting a third shows `MACHINE LIMIT` and reverts
+the track to a plain FLEX machine. Pasting a track, a Part or a FLEX SRC page
+(or undoing a paste) that would bring a third is refused the same way: nothing
+is pasted and the clipboard is kept. Loading a project with more than two
 converts the extra tracks to FLEX. Each playing machine takes a significant
 share of processor time, and running more than two causes the front panel to
 stop responding even while audio continues to play.
+
+On an image without WAVE, a WAVE track plays as FLEX. If that image has
+VARISPEED, a track with COMP at 4 opens on VARI and its TUNE is reset
+([VARISPEED](varispeed.md#notes)).
 
 ## Access
 
@@ -20,12 +26,18 @@ Double-tap a [TRACK] key to open the machine list, select **WAVE** (listed
 below OCTA-303 when both are installed; scroll down to reach it), and press
 [YES]. [FUNC] + [SRC] opens the same menu; on a track with an assigned sample,
 it shows the sample list first and you can press [LEFT] to reach the machine
-list. A new WAVE track starts with TUNE C3, FRAM 0, CHRD MAJ, VOIC 3, SPRD 0,
+list. Double-tapping [TRACK] on a WAVE track opens the machine list on WAVE,
+not the FLEX slot list, and the side columns mark the track **W** where a FLEX
+track shows F. A new WAVE track starts with TUNE C3, FRAM 0, CHRD MAJ, VOIC 3, SPRD 0,
 and GLID 0, and its AMP page initialized to ATK 0, HOLD 40, and REL 56 (unlike
 stock tracks, whose default AMP settings hold indefinitely). Pressing [STOP]
 while the sequencer plays ends every WAVE note immediately regardless of the AMP
 settings. A note played from a key with the sequencer stopped keeps to its AMP
 settings; [STOP] [STOP] ends it.
+
+Changing a track to or from WAVE starts it fresh, as a new track: its SRC, SRC SETUP, AMP, AMP
+SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps WAVE's
+knob values. FX1, FX2 and trig locks are kept. Choosing WAVE again on a WAVE track keeps its settings.
 
 ## Controls
 

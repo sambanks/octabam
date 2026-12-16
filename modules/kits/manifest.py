@@ -16,8 +16,10 @@ H = bytes.fromhex
 
 def kits_inc(modules, remix):
     """MSCKIT: 1 with MIDI SCENES in the remix: a Kit record then carries the Part's
-    lock table and kits.work is version 2."""
-    return f"        .set    MSCKIT, {1 if 'MIDI SCENES' in modules else 0}\n"
+    lock table and kits.work is version 2. SCKIT: 1 with SCALES: a Kit record's
+    reserved bytes carry the Part scale (scales.s sc_kit_put / sc_kit_get)."""
+    return (f"        .set    MSCKIT, {1 if 'MIDI SCENES' in modules else 0}\n"
+            f"        .set    SCKIT, {1 if 'SCALES' in modules else 0}\n")
 
 
 MODULE = Module(
@@ -58,6 +60,9 @@ MODULE = Module(
                "FUNC+STOP: with a KITS list open, paste onto it (again: undo)", pad_to=8),
         Detour(0x40060EB4, H("2f032f02262f000c"), "kits", "kits_lclear",
                "FUNC+PLAY: with a KITS list open, clear it (again: undo)", pad_to=8),
+        Detour(0x4006D784, H("4fefffe848d73c0c"), "kits", "kits_ldraw",
+               "the stock list's draw: LOAD KIT and SAVE KIT drawn below their title band, any other list stock's",
+               pad_to=8),
         Detour(0x40026EB0, H("202f0004223c00008ed8"), "kits", "kits_pcopy",
                "the pattern copy: the pattern's Kit goes with it", pad_to=10),
         Detour(0x40026EF0, H("202f000841ef0004"), "kits", "kits_psnap",

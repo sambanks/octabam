@@ -155,12 +155,11 @@ index b9093c3d..4b0a6906 100644
 +lm_gshort: .long 0
 +lm_fz:  .long   0                               | FRAMELOG: frames until the log freezes
 diff --git a/modules/usb/usbaudio.s b/modules/usb/usbaudio.s
-index 7d4bb420..3ecec351 100644
 --- a/modules/usb/usbaudio.s
 +++ b/modules/usb/usbaudio.s
-@@ -959,6 +959,23 @@ audio_ep3_flush:
-     movel   %d2,%a3@+
- .endm
+@@ -1022,9 +1022,31 @@
+     lea     16(%sp),%sp
+     rts
  
 +| FRAMELOG (test image): a chain-end stamp into LOAD METER's log, called at
 +| stock state 7. Clobbers d0/d1/a0 (the transfer interrupt saved them).
@@ -181,21 +180,16 @@ index 7d4bb420..3ecec351 100644
 +
      .global audio_frame_shim
  audio_frame_shim:
-     | The producer runs only while the host asks for the stream (usbaudio_alt,
-@@ -976,7 +993,12 @@ audio_frame_shim:
-     | always-on producer cost 13-25 us of frame interrupt per frame with no
-     | host attached (OUT TRACKS MAIN CUE against OUT MAIN CUE). Not on a
-     | unit since.
--    tstb    usbaudio_alt
+-    bsr     usb_attach_wd
 +    movel   #LM_OT,%d0              | FRAMELOG (test image): this shim's entry stamp
 +    beqs    0f
 +    moveal  %d0,%a0
 +    movel   0xfc07c00c,%d0          | DTCN3
 +    movel   %d0,%a0@(4)
-+0:  tstb    usbaudio_alt
-     bnes    .Lproduce
-     tstb    aud_force               | the harness's switch (usb_align): produce
-     bnes    .Lproduce               | with no host and EP3 left alone
++0:  bsr     usb_attach_wd
+     | The producer runs only while the host asks for the stream (usbaudio_alt,
+     | the SET_INTERFACE request, so from the block after it). His build idled
+     | until alt 1 and had 127 underruns at startup on hardware, which is why
 diff --git a/modules/usb/usbaudio_in.s b/modules/usb/usbaudio_in.s
 index 4b1d16ff..61315bb0 100644
 --- a/modules/usb/usbaudio_in.s

@@ -52,7 +52,7 @@ MODULE = Module(
              " had cursory testing on Sam's MKII (owner report, 16 Oct 2026)"),),
     doc="A plate reverb for rooms to halls, after the reverb stage of Mutable Instruments Clouds (Emilie Gillet; Griesinger topology), with a desk-style gate: time, diffusion, gate, high-pass, low-pass, mix; type, size, predelay, modulation depth and rate, input gain. One FX2 slot per instance.",
     menu=MenuEntry(fx2_id=0x1a, donor_desc=0x400d5594,
-                   abbr=b"VRBN", fullname=b"Verberation", build_tag=False),
+                   abbr=b"VRBN", fullname=b"VERBERATION", build_tag=False),
     # Page 1 and the defaults are PLATE's view (TYPE 1), laid out as the stock reverbs are: TIME DIFF GATE over
     # HP LP MIX (PLATE REV's TIME DAMP GATE / HP LP MIX). Page 2 in slots 6-11: TYPE (slot 6, as on every
     # effect), SIZE, PRE on the top row; MOD, RATE, GAIN below.

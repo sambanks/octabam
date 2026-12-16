@@ -62,12 +62,14 @@
         .global ml_rows, fm_row
         .global ml_reset, ml_kindof, ml_became | 2.12: the machine change's init (poly.s: the marker route)
         .global ml_guard, ml_limits      | 2.15: the selection guard and its limits (machine_limits.inc)
+        .global fm_admit                 | HOOKS' paste guard (modules/hooks)
         .global fm_page_store, fm_track_undo, fm_track_paste, fm_part_undo, fm_part_paste, fm_preview | 2.15: the paste guards
         .include "remix.inc"             | 2.11: HAVE_SYDRUM and the shared equates (engine_abi.inc; manifest.py)
 
+        .global fm_type                  | HOOKS machine_ui asks it, even alone
         .if     HK_MACHINE_ROWS          | beside other machines (modules/hooks, machine_rows): our
         .set    FM_ROW, MC_ROW           | place in the list, after theirs; their hooks are the head's,
-        .global fm_main_commit_hk, fm_publish, fm_name, fm_type | which chain into ours for any row not theirs
+        .global fm_main_commit_hk, fm_publish, fm_name | which chain into ours for any row not theirs
         .else
         .set    FM_ROW, 5                | the sixth row, the first after the stock five: CX OSC
         .endif
@@ -663,7 +665,7 @@ fm_sc_refuse:
 | choice is allowed, else the message that refuses it; tst.l done. A stock row, or the row
 | of the machine the track has already, is allowed; a row's machine is refused when the
 | Part's other seven audio tracks hold (by their signatures, ml_sigkind):
-|   CX OSC: ML_FM_MAX CX OSC tracks already ("CX OSC: N MAX"), or more than
+|   CX OSC: ML_FM_MAX CX OSC tracks already ("MACHINE LIMIT"), or more than
 |             ML_SY_WITH_FM SY DRUM tracks ("FM+SY DRUM: LIMIT");
 |   SY DRUM:  ML_SY_MAX SY DRUM tracks already ("SY DRUM: 2 MAX"), or an CX OSC
 |             track and ML_SY_WITH_FM SY DRUM tracks ("FM+SY DRUM: LIMIT").
@@ -680,8 +682,8 @@ ml_guard:
         tst.l   %d0
         rts
 ml_guard_p:
-        lea     -28(%sp),%sp
-        movem.l %d1-%d5/%a0-%a1,(%sp)
+        lea     -32(%sp),%sp
+        movem.l %d1-%d6/%a0-%a1,(%sp)
         movea.l %a0,%a1                  | a1 = the Part
         move.l  %d1,%d0
         subq.l  #FM_ROW,%d0
@@ -695,6 +697,9 @@ ml_guard_p:
         bsr     ml_sigkind
         cmp.l   %d5,%d0
         beq     ml_gd_ok                 | the track's own machine again: always
+ml_gd_count:
+        moveq   #0,%d6                   | the pass: 0 the Part now, 1 once CLYPS' waiting loads land
+ml_gd_recount:
         moveq   #0,%d3                   | CX OSC tracks among the other seven
         moveq   #0,%d4                   | SY DRUM tracks among them
         moveq   #0,%d1
@@ -702,7 +707,13 @@ ml_gd_track:
         cmp.l   %d2,%d1
         beq     ml_gd_next               | the track being changed
         move.l  %d1,%d0
+        tst.l   %d6
+        bne     ml_gd_after
         bsr     ml_sigkind
+        bra     ml_gd_kind
+ml_gd_after:
+        bsr     ml_kindafter
+ml_gd_kind:
         cmpi.l  #1,%d0
         bne     ml_gd_sy1
         addq.l  #1,%d3
@@ -723,16 +734,36 @@ ml_gd_next:
         mvz.b   LIM_SYFM(%a0),%d0
         cmp.l   %d0,%d4
         bhi     ml_gd_both               | more SY DRUM tracks than CX OSC allows beside it
-        bra     ml_gd_ok
+        bra     ml_gd_fits
 ml_gd_sy:
         mvz.b   LIM_SY(%a0),%d0          | SY DRUM chosen
         cmp.l   %d0,%d4
         bcc     ml_gd_symax              | as many SY DRUM tracks as allowed already
         tst.l   %d3
-        beq     ml_gd_ok                 | no CX OSC track
+        beq     ml_gd_fits               | no CX OSC track
         mvz.b   LIM_SYFM(%a0),%d0
         cmp.l   %d0,%d4
         bcc     ml_gd_both               | as many as CX OSC allows beside it already
+| The Part now fits: the Part once CLYPS' waiting loads land must fit too (cl_mc_after, a weak
+| entry: a0 = Part', d0 = a track -> -1 when no waiting load writes the track, 0 when one does
+| and the track will not be a machine, else the signature it lands with, three bytes then 0).
+| Not without CLYPS, and not when a waiting load writes the track itself: it replaces the pick,
+| and CLYPS keeps the Part it lands in within the limits.
+ml_gd_fits:
+        tst.l   %d6
+        bne     ml_gd_ok                 | the second pass fits as well
+        move.l  #cl_mc_after,%d0
+        beq     ml_gd_ok                 | no CLYPS
+        movea.l %a1,%a0
+        adda.l  #PART_OFF,%a0
+        move.l  %d2,%d0
+        jsr     cl_mc_after
+        moveq   #-1,%d1
+        cmp.l   %d1,%d0
+        bne     ml_gd_ok                 | a load waits for the track itself
+        moveq   #1,%d6
+        movea.l %a1,%a0                  | a0 = the Part
+        bra     ml_gd_recount
 ml_gd_ok:
         moveq   #0,%d0
         bra     ml_gd_out
@@ -747,8 +778,81 @@ ml_gd_both:
 ml_gd_msg:
         move.l  %a0,%d0
 ml_gd_out:
-        movem.l (%sp),%d1-%d5/%a0-%a1
-        lea     28(%sp),%sp
+        movem.l (%sp),%d1-%d6/%a0-%a1
+        lea     32(%sp),%sp
+        tst.l   %d0
+        rts
+| ml_guard_x: ml_guard_p without "the track's own machine again": the other seven tracks
+| alone decide (a Part paste checks each signed track of the Part pasted).
+ml_guard_x:
+        lea     -32(%sp),%sp
+        movem.l %d1-%d6/%a0-%a1,(%sp)
+        movea.l %a0,%a1                  | a1 = the Part
+        move.l  %d1,%d0
+        subq.l  #FM_ROW,%d0
+        cmpi.l  #ML_COUNT,%d0
+        bcc     ml_gd_ok                 | (unsigned) a stock row: always
+        lea     ml_rows(%pc),%a0
+        movea.l (%a0,%d0.l*4),%a0
+        mvz.b   RD_KIND(%a0),%d5         | the machine placed
+        movea.l %a1,%a0                  | a0 = the Part
+        bra     ml_gd_count
+| fm_admit: a0 = Part' (a Part + PART_OFF), d0 = a track, a1 = a signature's place (3 bytes)
+| -> d0 = 0 when it is not a row's signature, or when the Part's other seven tracks leave
+| room for that row's machine (ml_guard_x); else the message that refuses it; tst.l done.
+| Preserves every other register. HOOKS' paste guard asks this of every machine before a
+| paste or an undo puts a signed FLEX track into a Part, in place of the guards below.
+fm_admit:
+        lea     -12(%sp),%sp
+        movem.l %d1-%d2/%a0,(%sp)
+        move.l  %d0,%d2                  | the track
+        movea.l %a1,%a0
+        bsr     ml_sigrow
+        bmi     fm_ad_none               | no row's signature
+        move.l  %d0,%d1
+        addq.l  #FM_ROW,%d1              | its row
+        movea.l 8(%sp),%a0
+        suba.l  #PART_OFF,%a0            | the Part
+        bsr     ml_guard_x
+        bra     fm_ad_out
+fm_ad_none:
+        moveq   #0,%d0
+fm_ad_out:
+        movem.l (%sp),%d1-%d2/%a0
+        lea     12(%sp),%sp
+        tst.l   %d0
+        rts
+| ml_kindafter: ml_sigkind for the track once CLYPS' waiting loads land: a waiting load's
+| signature (cl_mc_after), else the track as it is. Preserves every other register.
+        .weak   cl_mc_after
+ml_kindafter:
+        lea     -12(%sp),%sp
+        movem.l %d1/%a0,(%sp)
+        move.l  %d0,%d1                  | the track
+        adda.l  #PART_OFF,%a0
+        jsr     cl_mc_after
+        suba.l  #PART_OFF,%a0
+        cmpi.l  #-1,%d0
+        bne     ml_ka_wait
+        move.l  %d1,%d0                  | no waiting load: the track as it is
+        bsr     ml_sigkind
+        bra     ml_ka_out
+ml_ka_wait:
+        tst.l   %d0
+        beq     ml_ka_out                | it will not be a machine
+        move.l  %d0,8(%sp)
+        lea     8(%sp),%a0               | the signature it lands with
+        bsr     ml_sigrow
+        bmi     ml_ka_none
+        lea     ml_rows(%pc),%a0
+        movea.l (%a0,%d0.l*4),%a0
+        mvz.b   RD_KIND(%a0),%d0
+        bra     ml_ka_out
+ml_ka_none:
+        moveq   #0,%d0
+ml_ka_out:
+        movem.l (%sp),%d1/%a0
+        lea     12(%sp),%sp
         tst.l   %d0
         rts
 | ml_sigkind: a0 = a Part, d0 = a track -> d0 = the machine its signature names: the row's
@@ -1526,10 +1630,8 @@ fm_stock_validate:
 | drawn at all (the stock routine draws nothing for a line wider than its box).
 ml_limits:
         .byte   ML_FM_MAX, ML_SY_MAX, ML_SY_WITH_FM, 0
-ml_msg_fm:
-        .ascii  "CX OSC: "
-        .byte   '0' + ML_FM_MAX
-        .asciz  " MAX"
+ml_msg_fm:                               | every machine's limit says this (modules/hooks)
+        .asciz  "MACHINE LIMIT"
 ml_msg_sy:
         .ascii  "SY DRUM: "
         .byte   '0' + ML_SY_MAX

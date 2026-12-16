@@ -45,6 +45,18 @@ def stock_fx1_default() -> tuple[str, ...]:
     return tuple(by_id[i] for i in stock.fx1_order() if i in by_id)
 
 
+def fold_fx2(order: list[str], fx2: tuple[str, ...]) -> list[str]:
+    """`order` with Remix.fx2 folded in. The remixer keeps ONE order, the
+    chooser's, so the places in `order` that hold fx2's keys take them in
+    fx2's sequence and every other key keeps its place. A remix saved from
+    the remixer then writes that order into `modules` and no fx2: its rows
+    are the same, and its code may be placed in another order."""
+    if not fx2:
+        return order
+    rows = iter(fx2)
+    return [next(rows) if k in fx2 else k for k in order]
+
+
 def fx1_hazard(mod) -> str | None:
     """Why this module must not take an FX1 row, or None if it may.
 
@@ -135,7 +147,7 @@ class State:
             return
         r = registry.remix(name)
         self.sel = set(r.modules)
-        self.order = list(r.modules)
+        self.order = fold_fx2(list(r.modules), r.fx2)
         # `fx1=()` means "stock's, unchanged" -- so the pane shows stock's
         # ten rather than an empty list, and saving it back writes `()` again.
         self.fx1 = list(r.fx1) or list(stock_fx1_default())

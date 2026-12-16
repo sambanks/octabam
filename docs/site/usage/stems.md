@@ -21,8 +21,8 @@ into the recording.
 
 Hold **UP** and press **REC** (press UP first) to open STEMS, and press the
 same chord again to close it. Pressing REC alone still toggles stock grid
-recording, and MAIN MENU is unchanged. This module is not included in the
-standard remixes; build the `stems` remix to use it.
+recording, and MAIN MENU is unchanged. Octabam, Octabam Verbs and Octabam Bus
+include STEMS.
 
 ## Operation
 

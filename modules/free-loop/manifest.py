@@ -33,6 +33,11 @@ Detours (INVESTIGATION.md):
                modes, clears, loop ends, toasts
   fl_rec_stub  the recorder routine's setup pointer 0x40006d1a (`adda.l
                #0x80000cf4,%a4`): a free take records with RLEN MAX
+  fl_reckey_stub the key dispatcher's call of stock's manual sampling
+               0x4006291e (`jsr 0x40083544`): a FREE / GRID track's REC keys
+               (AB, CD, SRC3) are its REC, a free take from the key's source
+  fl_trkrec_stub the same in the routine TRACK + REC reaches, 0x400836d8,
+               at the head of its loop over the tracks 0x40083702
   fl_glyph,    the track status icon renderer 0x4004bee2 / 0x4004c00c:
   fl_draw      a ring while armed, a dot while overdubbing
 and the [TRACK]-held key layer's table pointer 0x400d164e (MORPH's site),
@@ -68,6 +73,10 @@ GLYPH = 0x4004bee2
 GLYPH_STOCK = H("41f9400c0cb8")                 # lea 0x400c0cb8,%a0 (the edge renderer's state cache)
 DRAW = 0x4004c00c
 DRAW_STOCK = H("7003b08c6618")                  # moveq #3,%d0 ; cmpl %a4,%d0 ; bnes 0x4004c02a
+RECKEY = 0x4006291e
+RECKEY_STOCK = H("4eb940083544")                # jsr 0x40083544 (track, phase): a REC key's manual sampling
+TRKREC = 0x40083702
+TRKREC_STOCK = H("227946c82456")                # movea.l 0x46c82456,%a1 (TRACK + REC's loop over the tracks)
 KEYS_FIELD = 0x400D164E                       # the [TRACK]-held layer's keys pointer
 KEYS_STOCK = 0x400D1594
 
@@ -115,6 +124,10 @@ MODULE = Module(
         Detour(TRIG, TRIG_STOCK, "fl", "fl_trig_stub",
                "record builder's machine-trig test: a PLAY STOP track's trigs dropped (a stock empty step)",
                pad_to=8),
+        Detour(RECKEY, RECKEY_STOCK, "fl", "fl_reckey_stub",
+               "key dispatcher: a FREE / GRID track's REC keys (AB, CD, SRC3) are its REC pedal", kind="jsr"),
+        Detour(TRKREC, TRKREC_STOCK, "fl", "fl_trkrec_stub",
+               "TRACK + REC's loop over the tracks: a FREE / GRID track's REC keys are its REC pedal", kind="jsr"),
         Detour(GLYPH, GLYPH_STOCK, "fl", "fl_glyph",
                "edge renderer: armed / overdubbing folded into the cached state", kind="jsr"),
         Detour(DRAW, DRAW_STOCK, "fl", "fl_draw",

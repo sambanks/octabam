@@ -205,6 +205,19 @@ def main():
             print(("PASS " if ok2 else "FAIL ") + f"{name}: the tone ends between trigs (quietest 5 % of the envelope {lo:.5f}, "
                   f"loudest {hi:.4f})")
             fails += not ok2
+            # every trig's note ends before the next trig, not only some: a note after a silent stretch read HOLD as INF
+            # (the silent path wrote HOLD INF into the record before the START frame's last call read it) and held until
+            # the next trig, so every other note held while the 5 % test above still passed on the notes between
+            # (that note's trig and the next sounded as one onset). The capture holds three trigs: three onsets, each note
+            # gone before the next.
+            up = list(np.nonzero((env[1:] >= 0.5 * hi) & (env[:-1] < 0.5 * hi))[0] + 1)
+            if env[0] >= 0.5 * hi:
+                up.insert(0, 0)                 # the first note, from the capture's first sound
+            gaps = [float(env[a:b].min()) for a, b in zip(up, up[1:])]
+            ok5 = len(up) >= 3 and all(g < 0.05 * hi for g in gaps)
+            print(("PASS " if ok5 else "FAIL ") + f"{name}: {len(up)} notes (3 trigs), each gone before the next (quietest "
+                  f"between onsets {[round(g / hi, 3) for g in gaps]} of the loudest)")
+            fails += not ok5
             # and it comes back without a step: an AMP ATK of 0 stepped the tone 900x a clean sine's second difference
             d2 = np.abs(x[2:] - 2 * x[1:-1] + x[:-2])
             clean = float(np.max(np.abs(x))) * (2 * np.pi * 130.8 / sr) ** 2

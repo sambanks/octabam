@@ -1,27 +1,50 @@
-SCALES gives a MIDI track 52 scales, a chooser to pick them, and a
-CHROMATIC keyboard that lights the scale. Other modules can use the same
-scales and the same chooser.
+SCALES gives each Part one scale, the **Part scale**, from 52 scales. Every
+track follows it: the MIDI tracks' notes, the audio tracks' PTCH knob and
+CHROMATIC keys (with [Scale Quantizer](quantizer.md)), the synth machines'
+keys, and [CHORDS FACTORY](chords.md)'s chords. A MIDI track can have a scale
+of its own instead. The CHROMATIC keyboard lights the scale.
 
-## Choosing a scale
+## The Part scale
 
-Select a MIDI track and open MIDI ARP SETUP with **FUNC + AMP**. Encoder
-**F** is KEY:
+Hold **FUNC** and press and release encoder **F**, on any track. The PART
+SCALE window opens. Its title shows the tonic, for example **PART D**.
 
-- **Turn F** to choose the tonic: OFF, then C through B. The selected scale
-  stays unchanged.
-- **Press and release F** to open the SCALES window. It lists the scale
-  families; move with UP / DOWN and open a family with **RIGHT** (or **YES**).
-  Press **LEFT** to return to the families list. Pressing **YES** on a scale
-  selects it and closes the window; pressing **NO** closes the window without
-  changing the scale. The active scale shows its short name on its family's
-  row and a ticked box on its own row.
+- **Turn F** to choose the tonic, C through B.
+- The first row is **OFF**. Below it are the scale families. Move with UP /
+  DOWN and open a family with **RIGHT** (or **YES**). Press **LEFT** to return
+  to the families.
+- **YES** on a scale selects it and closes the window. **YES** on OFF turns
+  the Part scale off. **NO** closes the window without changing the scale.
+
+The active scale shows its short name on its family's row and a ticked box
+on its own row.
+
+Each Part of each bank has its own Part scale. Changing Part or bank changes
+the scale. A [Kit](kits.md) carries its Part scale: loading a Kit sets it.
+
+Notes are quantized to the nearest note in the scale, rounding down on a
+tie.
+
+## A MIDI track's own scale
+
+A MIDI track follows the Part scale until it is given its own. Select the
+MIDI track and open MIDI ARP SETUP with **FUNC + AMP**. Encoder **F** is KEY.
+It shows **PART** while the track follows the Part scale.
+
+- **Turn F** to give the track its own scale, starting from the Part scale's,
+  and choose its tonic: OFF, then C through B.
+- **Press and release F** to open the track's scale window. Its first row is
+  **FOLLOW PART**, which puts the track back on the Part scale. The other rows
+  work as in the PART SCALE window.
 
 The KEY field then shows the tonic and the scale's short name, for example
-**C#** and **PHRD** for C# Phrygian Dominant. Notes from the sequencer and the
-arpeggiator are quantized to the nearest note in the scale (rounding down on a
-tie). When CHORDS FACTORY is included in the remix, any step containing a
-chord (NOT2, NOT3, or NOT4 set) plays as written regardless of KEY so the
-chord keeps its voicing.
+**C#** and **PHRD** for C# Phrygian Dominant. KEY OFF on a track with its own
+scale plays the notes as written, for a drum track for example.
+
+Notes from the sequencer and the arpeggiator are quantized to the track's
+scale. When CHORDS FACTORY is included in the remix, any step containing a
+chord (NOT2, NOT3, or NOT4 set) plays as written so the chord keeps its
+voicing.
 
 | family | scales |
 | --- | --- |
@@ -35,25 +58,23 @@ chord keeps its voicing.
 | JAPANESE | Hirajoshi, In-Sen, Iwato, Kumoi, Pelog |
 | SYMMETRIC | Whole Tone, Diminished W-H, Diminished H-W, Augmented, Chromatic |
 
-The scale is saved with the Part, like the KEY. A project made with
-[MIDI Scales](midi-scales.md) keeps its modes.
+The scales are saved with the project. A project made with
+[MIDI Scales](midi-scales.md) keeps its modes. In a project saved before the
+Part scale, a MIDI track with a KEY keeps it as its own scale, and every
+Part takes Scale Quantizer's SCALE and ROOT as its Part scale.
 
 ## The CHROMATIC keyboard
 
 Hold the track key and choose **CHROMATIC** in the trig-mode list to light the
 trig keys according to the track's scale. The tonic is lit yellow, other notes
-in the scale are red, and notes outside the scale stay unlit, matching the
-stock colours for C major. On a MIDI track, key 1 is always C, just as on the
-stock keyboard.
+in the scale are red, and notes outside the scale stay unlit. On a MIDI track,
+key 1 is always C.
 
-On an audio track, when [Scale Quantizer](quantizer.md) is included in the
-remix, the keys light its **SCALE** on its **ROOT** (under PROJECT > CONTROL >
-SEQUENCER). Because Scale Quantizer's keyboard maps ROOT to key 1, keys 1 and
-13 stay yellow.
+On an audio track the keys light the Part scale. Key 1 plays the tonic, so
+keys 1 and 13 are yellow.
 
-The lit keys update immediately if you change KEY, SCALE, or ROOT while
-CHROMATIC mode is active. When KEY or SCALE is set to OFF, the keyboard falls
-back to the stock C major layout.
+The lit keys update immediately when the scale changes while CHROMATIC mode
+is active. When the scale is OFF, the keyboard shows C major.
 
 Other modules can also light the trig keys using this same keyboard layout
 starting from any note (via the `sc_keyboard` service) and mark their own
@@ -67,7 +88,7 @@ MIDI Scales), while any other scale falls back to Major or Minor on the KEY
 tonic. The original scale returns when you reopen the project with SCALES,
 provided the bank was not re-saved on stock firmware with a different choice.
 
-SCALES stores each track and Part's scale in `scales.work` inside the project
-folder whenever you save. Any scale selection that has not been saved is lost
+SCALES stores the Part scales and each track's scale in `scales.work` inside
+the project folder whenever you save. Any scale selection that has not been saved is lost
 on power-off, and the track reverts to Major or Minor on its KEY until you
 select the scale again.

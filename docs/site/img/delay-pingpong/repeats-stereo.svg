@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1122 390" role="img">
+  <title>Where a stereo source's repeats land</title>
+  <rect width="1122" height="390" fill="#fff"/>
+
+  <style>
+    .t { font: 13px ui-monospace, Menlo, Consolas, monospace; fill:#111; }
+    .t-cap { font: bold 13px ui-monospace, Menlo, Consolas, monospace; fill:#111; }
+    .t-sm { font: 11px ui-monospace, Menlo, Consolas, monospace; fill:#333; }
+    .lane { fill:none; stroke:#bbb; stroke-width:1.5; }
+  </style>
+  <defs>
+    <linearGradient id="g00" gradientUnits="userSpaceOnUse" x1="212.7" y1="0" x2="131.3" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g01" gradientUnits="userSpaceOnUse" x1="132.6" y1="0" x2="211.4" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g02" gradientUnits="userSpaceOnUse" x1="210.2" y1="0" x2="133.8" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g03" gradientUnits="userSpaceOnUse" x1="135.0" y1="0" x2="209.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g10" gradientUnits="userSpaceOnUse" x1="314.5" y1="0" x2="249.5" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g11" gradientUnits="userSpaceOnUse" x1="256.8" y1="0" x2="307.2" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g12" gradientUnits="userSpaceOnUse" x1="301.5" y1="0" x2="262.5" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g13" gradientUnits="userSpaceOnUse" x1="266.8" y1="0" x2="297.2" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g30" gradientUnits="userSpaceOnUse" x1="469.2" y1="0" x2="534.8" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g31" gradientUnits="userSpaceOnUse" x1="476.3" y1="0" x2="527.7" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g32" gradientUnits="userSpaceOnUse" x1="481.9" y1="0" x2="522.1" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g33" gradientUnits="userSpaceOnUse" x1="486.3" y1="0" x2="517.7" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g40" gradientUnits="userSpaceOnUse" x1="570.0" y1="0" x2="654.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g41" gradientUnits="userSpaceOnUse" x1="570.0" y1="0" x2="654.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g42" gradientUnits="userSpaceOnUse" x1="570.0" y1="0" x2="654.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g43" gradientUnits="userSpaceOnUse" x1="570.0" y1="0" x2="654.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g50" gradientUnits="userSpaceOnUse" x1="764.0" y1="0" x2="680.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g51" gradientUnits="userSpaceOnUse" x1="680.0" y1="0" x2="764.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g52" gradientUnits="userSpaceOnUse" x1="764.0" y1="0" x2="680.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g53" gradientUnits="userSpaceOnUse" x1="680.0" y1="0" x2="764.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g60" gradientUnits="userSpaceOnUse" x1="862.4" y1="0" x2="790.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g61" gradientUnits="userSpaceOnUse" x1="801.6" y1="0" x2="874.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g62" gradientUnits="userSpaceOnUse" x1="862.4" y1="0" x2="790.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g63" gradientUnits="userSpaceOnUse" x1="801.6" y1="0" x2="874.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g70" gradientUnits="userSpaceOnUse" x1="932.7" y1="0" x2="900.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g71" gradientUnits="userSpaceOnUse" x1="951.3" y1="0" x2="984.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g72" gradientUnits="userSpaceOnUse" x1="932.7" y1="0" x2="900.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="g73" gradientUnits="userSpaceOnUse" x1="951.3" y1="0" x2="984.0" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+    <linearGradient id="src" gradientUnits="userSpaceOnUse" x1="130" y1="0" x2="214" y2="0"><stop offset="0" stop-color="#d4d4d4"/><stop offset="1" stop-color="#2a2a2a"/></linearGradient>
+  </defs>
+  <text class="t-cap" x="20" y="22">stereo source</text>
+  <g transform="translate(0 18)">
+
+  <!-- one column per X value; each cell runs from hard left (x-42) to hard right (x+42); read down a column -->
+  <text class="t" x="172" y="28" text-anchor="middle">X −64</text>
+  <text class="t-sm" x="130" y="74" text-anchor="middle">L</text><text class="t-sm" x="214" y="74" text-anchor="middle">R</text>
+  <line class="lane" x1="127" y1="100" x2="217" y2="100"/>
+  <rect x="131.3" y="94" width="81.4" height="12" rx="2" fill="url(#g00)" stroke="#111" stroke-width="1" opacity="1.0"/>
+  <line class="lane" x1="127" y1="150" x2="217" y2="150"/>
+  <rect x="132.6" y="144" width="78.8" height="12" rx="2" fill="url(#g01)" stroke="#111" stroke-width="1" opacity="0.82"/>
+  <line class="lane" x1="127" y1="200" x2="217" y2="200"/>
+  <rect x="133.8" y="194" width="76.4" height="12" rx="2" fill="url(#g02)" stroke="#111" stroke-width="1" opacity="0.66"/>
+  <line class="lane" x1="127" y1="250" x2="217" y2="250"/>
+  <rect x="135.0" y="244" width="74.0" height="12" rx="2" fill="url(#g03)" stroke="#111" stroke-width="1" opacity="0.52"/>
+  <text class="t" x="282" y="28" text-anchor="middle">X −36</text>
+  <text class="t-sm" x="240" y="74" text-anchor="middle">L</text><text class="t-sm" x="324" y="74" text-anchor="middle">R</text>
+  <line class="lane" x1="237" y1="100" x2="327" y2="100"/>
+  <rect x="249.5" y="94" width="65.1" height="12" rx="2" fill="url(#g10)" stroke="#111" stroke-width="1" opacity="1.0"/>
+  <line class="lane" x1="237" y1="150" x2="327" y2="150"/>
+  <rect x="256.8" y="144" width="50.5" height="12" rx="2" fill="url(#g11)" stroke="#111" stroke-width="1" opacity="0.82"/>
+  <line class="lane" x1="237" y1="200" x2="327" y2="200"/>
+  <rect x="262.5" y="194" width="39.1" height="12" rx="2" fill="url(#g12)" stroke="#111" stroke-width="1" opacity="0.66"/>
+  <line class="lane" x1="237" y1="250" x2="327" y2="250"/>
+  <rect x="266.8" y="244" width="30.3" height="12" rx="2" fill="url(#g13)" stroke="#111" stroke-width="1" opacity="0.52"/>
+  <text class="t" x="392" y="28" text-anchor="middle">X −32</text>
+  <text class="t-sm" x="392" y="44" text-anchor="middle">mono</text>
+  <text class="t-sm" x="350" y="74" text-anchor="middle">L</text><text class="t-sm" x="434" y="74" text-anchor="middle">R</text>
+  <line class="lane" x1="347" y1="100" x2="437" y2="100"/>
+  <rect x="387.0" y="94" width="10" height="12" rx="2" fill="#7f7f7f" stroke="#111" stroke-width="1" opacity="1.0"/>
+  <line class="lane" x1="347" y1="150" x2="437" y2="150"/>
+  <rect x="387.0" y="144" width="10" height="12" rx="2" fill="#7f7f7f" stroke="#111" stroke-width="1" opacity="0.82"/>
+  <line class="lane" x1="347" y1="200" x2="437" y2="200"/>
+  <rect x="387.0" y="194" width="10" height="12" rx="2" fill="#7f7f7f" stroke="#111" stroke-width="1" opacity="0.66"/>
+  <line class="lane" x1="347" y1="250" x2="437" y2="250"/>
+  <rect x="387.0" y="244" width="10" height="12" rx="2" fill="#7f7f7f" stroke="#111" stroke-width="1" opacity="0.52"/>
+  <text class="t" x="502" y="28" text-anchor="middle">X −28</text>
+  <text class="t-sm" x="460" y="74" text-anchor="middle">L</text><text class="t-sm" x="544" y="74" text-anchor="middle">R</text>
+  <line class="lane" x1="457" y1="100" x2="547" y2="100"/>
+  <rect x="469.2" y="94" width="65.7" height="12" rx="2" fill="url(#g30)" stroke="#111" stroke-width="1" opacity="1.0"/>
+  <line class="lane" x1="457" y1="150" x2="547" y2="150"/>
+  <rect x="476.3" y="144" width="51.3" height="12" rx="2" fill="url(#g31)" stroke="#111" stroke-width="1" opacity="0.82"/>
+  <line class="lane" x1="457" y1="200" x2="547" y2="200"/>
+  <rect x="481.9" y="194" width="40.1" height="12" rx="2" fill="url(#g32)" stroke="#111" stroke-width="1" opacity="0.66"/>
+  <line class="lane" x1="457" y1="250" x2="547" y2="250"/>
+  <rect x="486.3" y="244" width="31.4" height="12" rx="2" fill="url(#g33)" stroke="#111" stroke-width="1" opacity="0.52"/>
+  <text class="t" x="612" y="28" text-anchor="middle">X 0</text>
+  <text class="t-sm" x="612" y="44" text-anchor="middle">stock OFF</text>
+  <text class="t-sm" x="570" y="74" text-anchor="middle">L</text><text class="t-sm" x="654" y="74" text-anchor="middle">R</text>
+  <line class="lane" x1="567" y1="100" x2="657" y2="100"/>
+  <rect x="570.0" y="94" width="84.0" height="12" rx="2" fill="url(#g40)" stroke="#111" stroke-width="1" opacity="1.0"/>
+  <line class="lane" x1="567" y1="150" x2="657" y2="150"/>
+  <rect x="570.0" y="144" width="84.0" height="12" rx="2" fill="url(#g41)" stroke="#111" stroke-width="1" opacity="0.82"/>
+  <line class="lane" x1="567" y1="200" x2="657" y2="200"/>
+  <rect x="570.0" y="194" width="84.0" height="12" rx="2" fill="url(#g42)" stroke="#111" stroke-width="1" opacity="0.66"/>
+  <line class="lane" x1="567" y1="250" x2="657" y2="250"/>
+  <rect x="570.0" y="244" width="84.0" height="12" rx="2" fill="url(#g43)" stroke="#111" stroke-width="1" opacity="0.52"/>
+  <text class="t" x="722" y="28" text-anchor="middle">X 1</text>
+  <text class="t-sm" x="722" y="44" text-anchor="middle">stock ON</text>
+  <text class="t-sm" x="680" y="74" text-anchor="middle">L</text><text class="t-sm" x="764" y="74" text-anchor="middle">R</text>
+  <line class="lane" x1="677" y1="100" x2="767" y2="100"/>
+  <rect x="680.0" y="94" width="84.0" height="12" rx="2" fill="url(#g50)" stroke="#111" stroke-width="1" opacity="1.0"/>
+  <line class="lane" x1="677" y1="150" x2="767" y2="150"/>
+  <rect x="680.0" y="144" width="84.0" height="12" rx="2" fill="url(#g51)" stroke="#111" stroke-width="1" opacity="0.82"/>
+  <line class="lane" x1="677" y1="200" x2="767" y2="200"/>
+  <rect x="680.0" y="194" width="84.0" height="12" rx="2" fill="url(#g52)" stroke="#111" stroke-width="1" opacity="0.66"/>
+  <line class="lane" x1="677" y1="250" x2="767" y2="250"/>
+  <rect x="680.0" y="244" width="84.0" height="12" rx="2" fill="url(#g53)" stroke="#111" stroke-width="1" opacity="0.52"/>
+  <text class="t" x="832" y="28" text-anchor="middle">X 16</text>
+  <text class="t-sm" x="790" y="74" text-anchor="middle">L</text><text class="t-sm" x="874" y="74" text-anchor="middle">R</text>
+  <line class="lane" x1="787" y1="100" x2="877" y2="100"/>
+  <rect x="790.0" y="94" width="72.4" height="12" rx="2" fill="url(#g60)" stroke="#111" stroke-width="1" opacity="1.0"/>
+  <line class="lane" x1="787" y1="150" x2="877" y2="150"/>
+  <rect x="801.6" y="144" width="72.4" height="12" rx="2" fill="url(#g61)" stroke="#111" stroke-width="1" opacity="0.82"/>
+  <line class="lane" x1="787" y1="200" x2="877" y2="200"/>
+  <rect x="790.0" y="194" width="72.4" height="12" rx="2" fill="url(#g62)" stroke="#111" stroke-width="1" opacity="0.66"/>
+  <line class="lane" x1="787" y1="250" x2="877" y2="250"/>
+  <rect x="801.6" y="244" width="72.4" height="12" rx="2" fill="url(#g63)" stroke="#111" stroke-width="1" opacity="0.52"/>
+  <text class="t" x="942" y="28" text-anchor="middle">X 48</text>
+  <text class="t-sm" x="900" y="74" text-anchor="middle">L</text><text class="t-sm" x="984" y="74" text-anchor="middle">R</text>
+  <line class="lane" x1="897" y1="100" x2="987" y2="100"/>
+  <rect x="900.0" y="94" width="32.7" height="12" rx="2" fill="url(#g70)" stroke="#111" stroke-width="1" opacity="1.0"/>
+  <line class="lane" x1="897" y1="150" x2="987" y2="150"/>
+  <rect x="951.3" y="144" width="32.7" height="12" rx="2" fill="url(#g71)" stroke="#111" stroke-width="1" opacity="0.82"/>
+  <line class="lane" x1="897" y1="200" x2="987" y2="200"/>
+  <rect x="900.0" y="194" width="32.7" height="12" rx="2" fill="url(#g72)" stroke="#111" stroke-width="1" opacity="0.66"/>
+  <line class="lane" x1="897" y1="250" x2="987" y2="250"/>
+  <rect x="951.3" y="244" width="32.7" height="12" rx="2" fill="url(#g73)" stroke="#111" stroke-width="1" opacity="0.52"/>
+  <text class="t" x="1052" y="28" text-anchor="middle">X 63</text>
+  <text class="t-sm" x="1010" y="74" text-anchor="middle">L</text><text class="t-sm" x="1094" y="74" text-anchor="middle">R</text>
+  <line class="lane" x1="1007" y1="100" x2="1097" y2="100"/>
+  <rect x="1005.0" y="94" width="10" height="12" rx="2" fill="#7f7f7f" stroke="#111" stroke-width="1" opacity="1.0"/>
+  <line class="lane" x1="1007" y1="150" x2="1097" y2="150"/>
+  <rect x="1089.0" y="144" width="10" height="12" rx="2" fill="#7f7f7f" stroke="#111" stroke-width="1" opacity="0.82"/>
+  <line class="lane" x1="1007" y1="200" x2="1097" y2="200"/>
+  <rect x="1005.0" y="194" width="10" height="12" rx="2" fill="#7f7f7f" stroke="#111" stroke-width="1" opacity="0.66"/>
+  <line class="lane" x1="1007" y1="250" x2="1097" y2="250"/>
+  <rect x="1089.0" y="244" width="10" height="12" rx="2" fill="#7f7f7f" stroke="#111" stroke-width="1" opacity="0.52"/>
+  <text class="t" x="20" y="104">repeat 1</text>
+  <text class="t" x="20" y="154">repeat 2</text>
+  <text class="t" x="20" y="204">repeat 3</text>
+  <text class="t" x="20" y="254">repeat 4</text>
+
+  <text class="t" x="20" y="324">source</text>
+  <rect x="130" y="314" width="84" height="12" rx="2" fill="url(#src)" stroke="#111" stroke-width="1"/>
+  <text class="t-sm" x="228" y="324">light = its left content, dark = its right content</text>
+  <rect x="614" y="314" width="10" height="12" rx="2" fill="#7f7f7f" stroke="#111" stroke-width="1"/>
+  <text class="t-sm" x="632" y="324">both summed</text>
+  <text class="t-sm" x="561" y="352" text-anchor="middle">a bar spans the stereo field each repeat fills</text>
+  </g>
+</svg>

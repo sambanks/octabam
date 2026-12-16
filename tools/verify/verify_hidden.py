@@ -33,6 +33,7 @@ host draws an empty page rather than a stale one. That is the flash's.
 """
 import os
 import pathlib
+import tempfile
 import subprocess
 import sys
 
@@ -56,8 +57,7 @@ def main():
     FX2_IDS, ID2POS = idspace.fx2_ids(remix), idspace.id2pos(remix)   # a 64-id image moves them
     hidden = [k for k in remix.modules
               if mods[k].menu is not None and k in remix.hidden]
-    listed = [k for k in remix.modules
-              if mods[k].menu is not None and k not in remix.hidden]
+    listed = registry.fx2_order(remix, mods)        # the rows, in panel order (Remix.fx2)
     if not hidden:
         print(f"  [ -- ] {name} hides nothing -- nothing to check")
         return 0
@@ -247,7 +247,9 @@ def main():
 
     # ---- 4. the code -----------------------------------------------------
     import send_probe
-    mem = "out/dsp/mem_dev_A.mem"
+    # payload A of the image this gate booted: out/dsp/mem_dev_A.mem is a DEV build's dump, and another step of
+    # make check can leave one from a different build there
+    mem = str(send_probe.dump_mem(str(IMAGE), pathlib.Path(tempfile.mkdtemp(prefix="hidden_")) / "A.mem", "A"))
     if pathlib.Path(mem).exists():
         ent = send_probe.entry_points(mem, hid_id)
         fb = send_probe.entry_points(mem, fb_id)

@@ -15,8 +15,12 @@ compare fails, so it reports a new note. The DSP re-primes the voice: a
 chirp, then hash at 140 % of the signal for about 300 samples.
 
 **Fix.** `seekbind.s`, hooked at `0x4000f8cc`: when slot, type and
-generation match, the bind takes the same-sample path, and the DSP seeks the
-running voice.
+generation match and the recorder has re-armed since the voice's last bind,
+the bind takes the same-sample path, and the DSP seeks the running voice.
+The bind reads the recorder's last arm sample (`0x46c7fa84[slot-128]`) and
+keeps the arm the voice saw at `+0x58`. A re-trig with no new arm, such as
+a buffer recorded once and played again, goes through stock's own compare,
+so a voice that has played to END starts again.
 
 ## 2. The read pointer resets
 
@@ -24,8 +28,9 @@ running voice.
 counter (`+0x90`). The frame builder reads that as a new voice and resets
 the read pointer: a ±1.5-sample seam at the loop point.
 
-**Fix.** `seekbind_ctr.s`, hooked at `0x4000f834`: on a same-sample re-bind
-the counter is left alone.
+**Fix.** `seekbind_ctr.s`, hooked at `0x4000f834`: the counter is left
+alone in exactly the case where `seekbind.s` continues the voice. Every
+other bind increments it, as stock does.
 
 ## 3. One input sample is lost on alternate passes
 

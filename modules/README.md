@@ -19,9 +19,11 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 
 | module | author | what it does |
 |---|---|---|
+| [**ATOMIZER**](atomizer/README.md) | [MaMarko](https://github.com/braikomarko-hub) | Granular delay after the Red Panda Particle V1: 8 modes, freeze, recycle/post/ping/repeat feedback; FX2. |
 | [**BBD**](bbd/README.md) | [JamCones](https://github.com/JamCones) | Clocked BBD delay: compander, clock/3 filters, bucket noise, freeze, governor; FX2. |
 | [**CHARACTER**](character/README.md) | [Sam Banks](https://github.com/sambanks) | Channel strip: fold, saturation, tilt, compressor and width. |
 | [**CHARACTER TXTR**](character-txtr/README.md) | [Sam Banks](https://github.com/sambanks) | Character plus TXTR (Airwindows Pockey2): fold, texture, saturation, tilt, compressor, width. |
+| [**DELAY PINGPONG**](delay-pingpong/README.md) | [arkaneshiro](https://github.com/arkaneshiro) | Stock DELAY with X as a signed knob: 0 and 1 stock OFF and ON, 2..63 the input slides right, -1..-64 a cross blend. |
 | [**DEVILISH**](devilish/README.md) | [MaMarko](https://github.com/braikomarko-hub) | The Devil Fish mods (Robin Whittle) for an OCTA303 track: twelve knobs read by the 303 voice; the DSP passes the audio through. |
 | [**DISTORX**](distorx/README.md) | [MaMarko](https://github.com/braikomarko-hub) | SD-1 + RAT + Turbo RAT in one insert: MODE picks the pedal (OFF first), a 3 ms fade between them. |
 | [**DLPROBE**](dlprobe/README.md) | [Sam Banks](https://github.com/sambanks) | Measurement instrument: the demand loader's per-effect counters, in the track's audio. |
@@ -31,6 +33,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**LOFI2**](lofi2/README.md) | [Bryan T](https://github.com/bryantysinger) | Ring mod or frequency shifter, then sample-rate and bit reduction. |
 | [**MINIVERB**](miniverb/README.md) | [repeat98](https://github.com/repeat98) | Modulated diffused FDN reverb; independent FX2 buffers, smoothed controls. |
 | [**MODULATION**](modulation/README.md) | [Sam Banks](https://github.com/sambanks) | Modulation pedal: Juno chorus, Dimension, flanger, phaser and comb. |
+| [**MU-SHRM**](mushrm/README.md) | [MaMarko](https://github.com/braikomarko-hub) | The Mu-Tron III's photocell on two dirty Sherman-style filters: auto-wah, two resonances, side-chain KEY from any track, GATE. |
 | [**PEXT PROBE**](pextprobe/README.md) | [Sam Banks](https://github.com/sambanks) | Measurement instrument: tests P memory above P:0x2000 and code in the shared window, and reports it in the track's audio. |
 | [**RESONATOR**](resonator/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | Four pitched resonant band-pass filters in the style of the Torso S-4's RING, with decay and a limiter. FX1 only. |
 | [**SHATTER**](shatter/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | Crush insert: fold, clip, crush, chaotic FDBK, stereo peak limiter after MIX. |
@@ -57,6 +60,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**ANALOG BD**](analog-bassdrum/README.md) | [repeat98](https://github.com/repeat98) | Analog BD track machine: switchable 808/909 circuit-informed synthesis. |
 | [**BAR LED**](bar-led/README.md) | [nathangroth](https://github.com/nathangroth) | The tempo LED flashes green on the pattern's 1 while playing; the other beats stay red. |
 | [**BLACKPYRAMIDS_303**](blackpyramids-303/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | BLKPYRAMD: a TB-303 voice (adapted from Open303, recalibrated on the TB-303 circuit) as a track machine, one per DSP core, played by the sequencer, the chromatic keys and MIDI. |
+| [**CLYPS**](clyps/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | A clip launcher: load any pattern's sequence for one track (with its sound or alone) while the pattern plays, and put back originals, temp saves, the card's copy or the last load. [PTN]+[BANK] opens it; DIRECT JUMP KYOTI comes with it. |
 | [**CX OSC**](cxosc/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | Buchla-style complex oscillator as a machine: FM, a wavefolder, waveform morphs and feedback. |
 | [**DIRECT JUMP**](direct-jump/README.md) | [timhastie](https://github.com/timhastie) | CHAIN AFTER: DIRECT (its unused value 1) -- a pattern change lands at the next step, the step count continuing (A4/Rytm direct jump). |
 | [**DIRECT_JUMP_KYOTI**](direct-jump-kyoti/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | Clock-locked DIRECT JUMP ([PTN]+[YES]): a cued pattern lands on the next step exactly where it would be had it played since PLAY or the last pattern change. |
@@ -67,8 +71,9 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**MUTE_MODES**](mute-modes/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | PERSONALIZE -> MUTE MODE: OT (stock) / OTFX / OTFX-T / DT-T -- dry cut with FX tails, trig suppression, or a Digitakt-style sequencer mute. |
 | [**OCTA303**](octa303/README.md) | [MaMarko](https://github.com/braikomarko-hub) | A TB-303 voice: the OCTA-303 machine. Accent is an ACC lock, slide a trigless PTCH lock; dEVILish on FX1 or FX2 adds the Devil Fish mods. With OCTA303 SEAM in the remix, the voice after the VCO runs on the DSP. |
 | [**OCTA303 SEAM**](octa303-seam/README.md) | [MaMarko](https://github.com/braikomarko-hub) | The hybrid OCTA-303: the voice's filter, FM, VCA, MUFF, DIST and output stage (DRIV) run on the DSP at the track's source, the rest on the ColdFire. |
+| [**ONEHANDFILL**](onehandfill/README.md) | [24piccolidemoni](https://github.com/24piccolidemoni) | PAGE alone holds FILL while pressed (as UP + PAGE), in the TRACKS and QUICK MUTE trig modes outside GRID RECORDING; every other PAGE gesture is stock's. |
 | [**PAGE LOOP**](page-loop/README.md) | [Hteah](https://github.com/Hteah) | GRID REC: PAGE + trig 1-4 loops that page of the current track, in time; again to stop. |
-| [**PATTERN MUTE**](pattern-mute/README.md) | [Sam Banks](https://github.com/sambanks) | Double-press FUNC: mute edits go to a PATTERN layer kept per pattern, beside the GLOBAL layer (Digitakt II PATTERN MUTE / GLOBAL MUTE). |
+| [**PATTERN MUTE**](pattern-mute/README.md) | [Sam Banks](https://github.com/sambanks) | Double-press FUNC: mute edits go to a PATTERN layer kept per pattern, beside the GLOBAL layer (Digitakt II PATTERN MUTE / GLOBAL MUTE). Off until BRAIN > SETTINGS > PATTERN MUTE > ENABLED is on. |
 | [**PLOCKS P2**](plocks-p2/README.md) | [Sam Banks](https://github.com/sambanks) | Parameter locks on FX1/FX2 page 2 (hold trigs, turn a knob on the SETUP page). |
 | [**QUANTIZE_LIVE_REC_TOGGLE**](quantize-live-rec-toggle/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | QUANTIZE LIVE REC from the front panel: hold [REC], tap [PLAY] to see it, tap again while the toast is up to invert it. |
 | [**SCALE QUANTIZER**](quantizer/README.md) | [timhastie](https://github.com/timhastie) | PROJECT > CONTROL > SEQUENCER > SCALE: the PTCH knob and CHROMATIC trig keys quantize to a scale (24 scales, OFF = stock); > ROOT: the note the scale is built on (C..B; key 1 of the CHROMATIC keyboard sounds it); > GLIDE: the synth's glide time (OFF, 1..127; the legato switch is the synth track's LEG setting); polyphonic chromatic keys on a synth track whose VOIC is 2..4; on a synth track PTCH is semitones (-64..+63) and the CHROMATIC octave runs -4..+4. |
@@ -76,6 +81,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**REC_TRIG_MUTE**](rec-trig-mute/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | [TRACK]+[REC] mutes/unmutes the held tracks' recorder trigs; MIDI CC 80; '..' beside a muted track's tab letter. |
 | [**RELOAD_FROM_PROJECT**](reload-from-project/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | Reload from the card without stopping the transport: [PTN]+[TRACK n] a track's sequence, [BANK]+[TRACK n] with its machine and effects too, [PTN]+[BANK]+trig a whole pattern (then the OT goes to it). |
 | [**RLEN PLEN**](rlen-plen/README.md) | [Sam Banks](https://github.com/sambanks) | Adds PLEN to RLEN: a recording lasts one loop of the track's pattern, so TRIG ONE with QREC PLEN records the next pass and stops. |
+| [**SAWWW**](sawww/README.md) | [MaMarko](https://github.com/braikomarko-hub) | SAWWW: a super saw machine, a row of the track's machine list. Seven detuned saws a note (DETN, MIX), CHRD one of 16 chords of up to three notes, a filter that follows the note (FILT, FTYP), SPRD, glide, octave, vibrato and a pitch envelope. The voice runs on the DSP at the track's source; the Octatrack's AMP page and FX follow. |
 | [**SEQ**](seq/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | TRACK + PAGE opens SEQ: Euclidean rhythms, lock rhythms, and generated melodies and chords, for audio and MIDI tracks. |
 | [**SLOW LFO**](slow-lfo/README.md) | [nathangroth](https://github.com/nathangroth) | LFO MULT gains 1/2X, 1/4X and 1/8X on audio and MIDI tracks: LFOs up to eight times slower. |
 | [**STEM REC**](stems/README.md) | [yvesrosius](https://github.com/yvesrosius) | Multitrack recording to the card: each track (after its fader), MAIN, CUE and the inputs as separate WAV files, 16 or 24 bits, up to 60 minutes. UP + REC opens STEMS. |
@@ -104,6 +110,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 
 | module | author | what it does |
 |---|---|---|
+| [**AUDIOMIDIOUT**](audiomidiout/README.md) | [24piccolidemoni](https://github.com/24piccolidemoni) | PATTERN SETTINGS > T1..T8 > MIDI OUT (OFF, 1-16, per pattern): the track's trigs as notes on the DIN MIDI OUT, the note from PTCH (0 = C4, 60), velocity 100, a fixed gate. |
 | [**CC FEEDBACK**](cc-feedback/README.md) | [Sam Banks](https://github.com/sambanks) | Every knob value change is transmitted as its CC (page 1: 16-45; page 2: CC MAP's 102-111, 14, 15), so a controller's encoders follow the unit. |
 | [**CC MAP**](cc-map/README.md) | [Sam Banks](https://github.com/sambanks) | MIDI CC 102-107 drive the FX2 engine's page-2 slots 6-11; CC 108-111, 14 and 15 the FX1 station's. |
 | [**CHORDS FACTORY**](chords/README.md) | [djib](https://github.com/Djibdjib) | Chord progressions for a MIDI track: sixteen slots per bank on the trig keys, each chord built (root, type, inversion, spread, octave), typed on the trig keys (FUNC) or voiced from the slot before by voice leading (the smoothest first, then the next ones); a voice moved by hand (FUNC + A-D); the bass free or the root; the scale's chords from SCALES (FUNC + F). Heard on the track's channel while a trig key is held. Saved in chords.work (a STORE client). The page: SRC again on MIDI NOTE (a PAGES client). CHORDS is also a MIDI trig mode (FUNC + DOWN): the trig keys play the slots, green, through stock's CHROMATIC note (the arpeggiator follows); live recording or TRIG + UP (a chooser window) puts a chord on a trig. |
@@ -112,7 +119,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**MIDI LOOPBACK**](midi-loopback/README.md) | [radiohagen](https://github.com/radiohagen) | Press CHAN for per-Part EXT/INT/BOTH routing of MIDI-track notes and controls. |
 | [**MIDI LOOPBACK SCENES**](midi-loopback-scenes/README.md) | [radiohagen](https://github.com/radiohagen) | Compose MIDI Loopback destinations with MIDI Scenes CC output and USB MIDI. |
 | [**MIDI SCALES**](midi-scales/README.md) | [radiohagen](https://github.com/radiohagen) | Stock MIDI ARP SETUP KEY: OFF plus all 12 keys in seven diatonic modes, stored in the Part. |
-| [**SCALES**](scales/README.md) | [djib](https://github.com/Djibdjib) | One catalogue of 52 scales in 9 families for every module; ARP SETUP's KEY turns the tonic and, pressed, opens the scale chooser (the families, then their scales); the sequencer and the arpeggiator play the scale; the CHROMATIC trig keys light it (SCALE QUANTIZER's on audio tracks). |
+| [**SCALES**](scales/README.md) | [djib](https://github.com/Djibdjib) | One catalogue of 52 scales in 9 families; a scale per Part (FUNC + push encoder F) that every track follows -- SCALE QUANTIZER's snaps, the MIDI tracks, CHORDS FACTORY; a MIDI track's own scale on ARP SETUP's KEY (turn: the tonic; push: the chooser, FOLLOW PART puts it back); the CHROMATIC trig keys light the scale. |
 | [**SCREEN**](screen/README.md) | [Sam Banks](https://github.com/sambanks) | Answers the Elektron screenshot SysEx request on MIDI OUT with the 128x64 screen, windows and popups included. |
 | [**USB**](usb/README.md) | [markandrus](https://github.com/markandrus), [Sam Banks](https://github.com/sambanks), [Bryan T](https://github.com/bryantysinger) | USB MIDI in and out, and USB audio to and from a computer, on the Octatrack's own USB port, with its channels set in BRAIN (built on markandrus/octemu; bryantysinger's input path and crossbar; allmyfriendsaresynths's post-fader stems). |
 | [**USB MIDI TRACKS**](usb-midi-tracks/README.md) | [siddely](https://github.com/siddely) | Audio-track trigs out over USB MIDI only, on each track's TRIG CHANNEL, when BRAIN's SEND is on: the trig page as CC 16-21 with the crossfader morph in them, note per sample slot, fixed gate. |
@@ -125,10 +132,13 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**ATA WRITE GUARD**](ata-write-guard/README.md) | [Sam Banks](https://github.com/sambanks) | Keeps the first PIO card sector and its pointer/count update atomic against interrupts; restores the caller's interrupt mask before returning. |
 | [**BATCH_BUGFIXES**](batch-bugfixes/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | Three stock 1.40C bug fixes in one module: MIDI Plays-Free trig, empty-pattern LED, and Part-change carryover. |
 | [**BROWSE PATH GUARD**](browse-path-guard/README.md) | [Sam Banks](https://github.com/sambanks) | The sample browser no longer breaks on a file whose path is longer than the card allows: the file shows ERR and the browser keeps working. |
+| [**DELAY REST**](delay-rest/README.md) | [Sam Banks](https://github.com/sambanks) | Tracks whose stock DELAY is silent skip the delay's ring transfers: less ColdFire time every frame. |
 | [**FRAME GUARD**](frame-guard/README.md) | [Sam Banks](https://github.com/sambanks) | A late frame interrupt waits out the window in which the DSP's frame exchange stalls at START and at a program change. |
 | [**LOFI AMF FIX**](lofi-amf-fix/README.md) | [Bryan T](https://github.com/bryantysinger) | Fixes stock LO-FI's AMF knob. Ported from bryantysinger/octa-bt-pt. |
+| [**PART SRAM**](part-sram/README.md) | [Sam Banks](https://github.com/sambanks) | The frame interrupt's 16 per-track recorder calls read the current Part from SRAM, not CS1: less ColdFire time every frame. |
 | [**REC CS1 SKIP**](rec-cs1-skip/README.md) | [Bryan T](https://github.com/bryantysinger) | The recorder's per-frame control-record update without its redundant CS1 writes: less ColdFire time per recording track. |
 | [**RECORDER LOOP FIX**](recorder-loop-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Fixes the recorder's loop click: a re-bound sample keeps its place, a take is exactly the arm spacing, and sound-on-sound no longer plays a zero at the seam. |
+| [**USB RESET FIX**](usb-reset-fix/README.md) | [xynta](https://github.com/xynta) | Fixes stock's USB bus reset leaving the last mass-storage transfer slot active, which hung the unit when a computer reset it with a reply unread (a Mac waking from sleep). |
 
 ## Settings
 
@@ -160,11 +170,15 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | module | author | what it does |
 |---|---|---|
 | [**BOOT TRACE**](boot-trace/) | [sanderlegit](https://github.com/sanderlegit) | Probe: a MIDI note on MIDI OUT at each boot stage, the DSP upload's record echoes and any stall, for finding where a boot hangs. |
+| [**CF CALIB**](cf-calib/README.md) | [Sam Banks](https://github.com/sambanks) | Times ten ColdFire kernels (ALU, branch, cache hit/miss, uncached, SRAM) on the unit, read over USB (measurement only). |
+| [**CF CALIB FLEX**](cf-calib-flex/README.md) | [Sam Banks](https://github.com/sambanks) | CF CALIB's kernels timed inside the FLEX renderer's first call each frame, read over USB (measurement only). |
+| [**CF STOPWATCH**](cf-stopwatch/README.md) | [Sam Banks](https://github.com/sambanks) | Times five calls of the frame interrupt on the unit, read over USB (measurement only). |
 | [**CF METER**](cfmeter/README.md) | [Sam Banks](https://github.com/sambanks) | Probe: frame-interrupt duration and (with CF METER IDLE) idle time, plus core 0's frame spin count, ESAI underrun/overrun frames and frame period, printed as audio on T8's FX2. |
 | [**CF METER IDLE**](cfmeter-idle/README.md) | [Sam Banks](https://github.com/sambanks) | Probe: main's idle loop timed, for CF METER's idle-time slot. |
 | [**DLCOPY**](dlcopy/README.md) | [Sam Banks](https://github.com/sambanks) | Frame hook on payload B: copies a staged block into the shared window (demand loader). |
 | [**DLPUMP**](dlpump/README.md) | [Sam Banks](https://github.com/sambanks) | Host-writes a staged block to a DSP core, a chunk per frame interrupt (demand loader). |
 | [**DRUMMER PROBE**](drummer-probe/) | [djib](https://github.com/Djibdjib) | DRUMMER phase 2 probe: trigs added and moved after the step builder, the FLEX start's slice forced (measurement only). |
+| [**FRAME RECOVERY**](frame-recovery/README.md) | [Sam Banks](https://github.com/sambanks) | Skip the audio join of a bank the ColdFire did not refill after a missed frame, so it plays a repeated frame instead of a full-scale one. |
 | [**KEYBUS**](keybus/README.md) | [Sam Banks](https://github.com/sambanks) | Every track's key level (block peak of \|mono\| and block mean square) each block, in shared words for DSP readers on either core. |
 | [**LOAD METER**](load-meter/README.md) | [Sam Banks](https://github.com/sambanks) | The frame interrupt's share of the ColdFire, each DSP core's busy time per frame and each effect call's cost, for BRAIN's OTOP screen. |
 | [**REMOTE**](remote/README.md) | [Sam Banks](https://github.com/sambanks) | Project loads, saves, transport, pattern changes and screen redraws as timestamped records a host reads over USB. |

@@ -49,6 +49,7 @@ namespace ot
 		// Payload A's bank-id write, `000073: movep r3,x:<<M_HOTX` in
 		// out/dsp/payload_A.asm (O9b). A payload that moves it moves this.
 		constexpr uint32_t g_bankIdPc = 0x73;
+		constexpr uint32_t g_mixdownStartPc = 0x238, g_cueDonePc = 0x35a;
 		// Payload A's DSR2 poll (P:0x4b..0x53: movep DSR2, cmp/beq x2, add #<$1,b, bra): the
 		// head, and its length in instructions (rtWorker's poll fast-forward).
 		constexpr uint32_t g_dsr2PollPc = 0x4b, g_dsr2PollLen = 7;
@@ -472,6 +473,14 @@ namespace ot
 					// bank-B mixdown; 1 = 0x8080-0x80ff, bank A) and the sample
 					// (group & 15) whose stems the tap staged for it.
 					const int group = static_cast<int>(((dsr2 - 9 + ((2 - rot) & 7)) & 0xff) >> 3);
+					if(m_frameTraceOn && (group & 15) == 0)
+					{
+						// The CUE slot can land in the next callback when the slots rotate.
+						const int cueGroup = ((dsr2 - 9 + ((4 - rot) & 7)) & 0xff) >> 3;
+						const auto sample = static_cast<unsigned long long>(c.txFrames.load(std::memory_order_relaxed) - 1);
+						std::fprintf(stderr, "ftrout bank=%d main=%llu cue=%llu\n",
+							group >> 4, sample, sample + ((group - cueGroup) & 31));
+					}
 					if(m_rt)
 					{
 						// O17: the pipe's ring is filled on this core's thread and
@@ -816,7 +825,7 @@ namespace ot
 		// bank-word write: a volatile P address is never linked as a child
 		// block and every block stops before it (the vendored patch's
 		// Jit::addVolatileP), so P:0x73 is always entered from rtWorker.
-		if(m_fence)
+		if(m_fence || m_frameTraceOn)
 			m_cores[0]->dsp->getJit().addVolatileP(g_bankIdPc);
 		// ... and at the head of its DSR2 poll (P:0x4b): the poll fast-forward
 		// must fire at the head, before the `movep DSR2` read -- an idle step
@@ -838,9 +847,9 @@ namespace ot
 		m_cores[0]->dsp->getJit().addVolatileP(g_stemTapPc);
 		if(m_frameTraceOn)
 		{
-			// O17c diagnostic: the output stage's head and tail as block entries, so the frame trace sees them
-			m_cores[0]->dsp->getJit().addVolatileP(0x1cb);
-			m_cores[0]->dsp->getJit().addVolatileP(0x205);
+			// Keep the bank selection and output markers visible at block entry.
+			for(const auto pc : {0x54u, 0x64u, 0xe8u, 0xeeu, 0x1cbu, 0x205u, g_mixdownStartPc, g_cueDonePc})
+				m_cores[0]->dsp->getJit().addVolatileP(pc);
 		}
 
 		// 3. THE THREADS. Each waits for its boot ROM to finish (sendWord says
@@ -1263,7 +1272,7 @@ namespace ot
 				m_rtTrace.emplace_back(line);
 			}
 			if(m_frameTraceOn)
-				frameTraceLine(c, pc, ctr + off, static_cast<double>(dueNow));
+				frameTraceLine(c, pc, dsp.getInstructionCounter() + off, static_cast<double>(dueNow));
 			// O23: THE STEM TAP -- P:0x2d5 is a volatile P address on core 0 (rtSetup),
 			// so the block after the mixdown is always entered here; once per
 			// arrival (the counter moves between two arrivals, never within one)
@@ -1957,6 +1966,11 @@ namespace ot
 	void DspPair::frameHandled()
 	{
 		++m_frameHandledN;
+		if(m_frameTraceOn)
+		{
+			m_ftrHandled.store(m_frameHandledN, std::memory_order_relaxed);
+			std::fprintf(stderr, "ftrhost handled due=%.4f handled=%llu\n", m_due / g_dspIps, static_cast<unsigned long long>(m_frameHandledN));
+		}
 		if(m_fenceTrace)
 			std::fprintf(stderr, "ftrace %.3f handled n=%llu\n", m_due / g_dspIps, static_cast<unsigned long long>(m_frameHandledN));
 		if(!m_rt)
@@ -2264,6 +2278,7 @@ namespace ot
 			}
 			else if(!m_pulling.load(std::memory_order_relaxed) && c.bankWriteAt)
 			{
+				bankTake = m_sel == 0;
 				const auto lat = c.executed - c.bankWriteAt;
 				++c.bankTakes; c.bankTakeSum += lat;
 				if(lat > c.bankTakeMax) { c.bankTakeMax = lat; c.bankTakeMaxAt = c.bankTakes; }
@@ -2277,6 +2292,8 @@ namespace ot
 			c.lastRx = h.readTX();
 			++c.wordsOut;
 			note(m_pulling ? "rxp" : "rx", c.lastRx);
+			if(m_frameTraceOn && bankTake)
+				std::fprintf(stderr, "ftrhost take due=%.4f bank=%u handled=%llu\n", m_due / g_dspIps, c.lastRx, static_cast<unsigned long long>(m_frameHandledN));
 			if(m_rt && !m_pulling.load(std::memory_order_relaxed))
 			{
 				// O17b: the take of a bank word: the core polls HTDE at P:0x97, which its own peripheral service sets -- a core idle at its poll bound gets that service now (rtService)
@@ -2970,7 +2987,11 @@ namespace ot
 		if(!c.timerEnabledAt && (c.px->getTimers().readTCSR(0) & 1))
 			timerCapture(c);
 		if(m_instrumented)
+		{
+			if(m_frameTraceOn)
+				frameTraceLine(c, pc, c.executed + skipped, m_due);
 			instrumentBefore(c, i, pc);
+		}
 		++m_stats.interp[i];
 		c.dsp->execInterpreter();
 		// doLoopEnd's first test is SR_LF (0x008000): with no hardware DO loop
@@ -3045,11 +3066,10 @@ namespace ot
 		}
 	}
 
-	// The stopwatch and the PC watch, in that order, before the instruction.
 	// O17c diagnostic (dsp.h m_frameTraceOn): the marker PCs of payload A's frame on core 0.
 	// P:0x73 the bank word (after the fence), P:0x99 the take seen (the HTDE poll passed),
-	// P:0xa5 core 1's mailbox reply seen, P:0x1cb the output stage (the ring write), P:0x4b
-	// the return to the DSR2 poll (the frame's work done; printed once per return).
+	// P:0xa5 core 1's mailbox reply seen, P:0x238/0x2d5 the MAIN mixdown,
+	// P:0x35a the CUE mix complete, P:0x4b the return to the DSR2 poll.
 	// Core 1 (payload B): P:0x57 its wait for the bank id, 0x59 the id consumed, 0x8d its wait for
 	// core 0's second word, 0x8f that word consumed.
 	void DspPair::frameTraceLine(Core& c, const uint32_t pc, const uint64_t exec, const double due)
@@ -3066,19 +3086,58 @@ namespace ot
 				static_cast<unsigned long long>(c.dsp->getInstructionCounter()));
 			return;
 		}
-		if(pc != 0x73 && pc != 0x99 && pc != 0xa5 && pc != 0x1cb && pc != 0x205 && pc != 0x4b && pc != 0x54 && pc != 0x64)
+		// The join overwrites 512 incoming halfwords with 256 samples in place.
+		// If a bank repeats, check whether it contains the previous result.
+		if(pc == 0xe8 || pc == 0xee)
+		{
+			const auto* x = c.mem->getMemAreaPtr(dsp56k::MemArea_X);
+			const uint32_t base = x[0x204] & 0xffffff;
+			if(base != 0x2400 && base != 0x4400)
+				return;
+			if(pc == 0xee)
+			{
+				m_ftrJoinedBase = base;
+				std::copy_n(x + base, 256, m_ftrJoined);
+			}
+			else if(base == m_ftrJoinedBase)
+			{
+				unsigned changed = 0, active = 0;
+				for(unsigned i = 0; i < 256; ++i)
+				{
+					changed += ((x[base+i] ^ m_ftrJoined[i]) & 0xffffff) != 0;
+					active += (m_ftrJoined[i] & 0xffffff) != 0;
+				}
+				std::fprintf(stderr, "ftrjoin frame=%llu base=%06x active=%u changed=%u\n",
+					static_cast<unsigned long long>(m_ftrFrame), base, active, changed);
+			}
 			return;
-		if(pc == 0x4b && m_ftrLast == 0x4b)
+		}
+		if(pc != g_bankIdPc && pc != 0x99 && pc != 0xa5 && pc != 0x1cb && pc != 0x205
+			&& pc != g_dsr2PollPc && pc != 0x54 && pc != 0x64
+			&& pc != g_mixdownStartPc && pc != g_stemTapPc && pc != g_cueDonePc)
+			return;
+		if(pc == g_dsr2PollPc && m_ftrLast == g_dsr2PollPc)
 			return;
 		m_ftrLast = pc;
-		std::fprintf(stderr, "ftr pc=%03x exec=%.4f due=%.4f dsr2=%06x ctr=%llu\n", pc, static_cast<double>(exec) / g_dspIps, due / g_dspIps,
-			c.px->read(0xffffe7, dsp56k::Nop) & 0xffffff, static_cast<unsigned long long>(c.dsp->getInstructionCounter()));
+		if(pc == g_bankIdPc)
+		{
+			m_ftrBank = c.dsp->regs().r[3].var & 1;
+			++m_ftrFrame;
+		}
+		const bool selecting = pc == 0x54 || pc == 0x64;
+		const int bank = selecting ? (pc == 0x54 ? 1 : 0) : m_ftrBank;
+		const bool skip = m_rt ? m_skipArmed.load(std::memory_order_relaxed) : m_inSamples;
+		std::fprintf(stderr, "ftr pc=%03x exec=%.4f due=%.4f dsr2=%06x ctr=%llu tx=%llu bank=%d frame=%llu handled=%llu idle=%d\n",
+			pc, static_cast<double>(exec) / g_dspIps, due / g_dspIps,
+			c.px->read(0xffffe7, dsp56k::Nop) & 0xffffff, static_cast<unsigned long long>(c.dsp->getInstructionCounter()),
+			static_cast<unsigned long long>(c.txFrames.load(std::memory_order_relaxed)), bank,
+			static_cast<unsigned long long>(m_ftrFrame + selecting),
+			static_cast<unsigned long long>(m_ftrHandled.load(std::memory_order_relaxed)), static_cast<int>(skip));
 	}
 
+	// The stopwatch and the PC watch, in that order, before the instruction.
 	void DspPair::instrumentBefore(Core& c, const int i, const uint32_t pc)
 	{
-		if(m_frameTraceOn)
-			frameTraceLine(c, pc, c.executed, m_due);
 		if(m_sw.core == i)
 		{
 			if(pc == m_sw.start) { m_sw.t0 = c.executed; m_sw.armed = true; }

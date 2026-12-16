@@ -82,7 +82,7 @@ MODULE = Module(
         fx2_id=0x0e,
         donor_desc=0x400d58b8,        # DARK REV: 12 active slots, selects 7/9/11
         abbr=b"MODU",
-        fullname=b"Modulation",
+        fullname=b"MODULATION",
         build_tag=True,
     ),
     params=(
@@ -154,7 +154,8 @@ MODULE = Module(
     # The stop kill (STOP, STOP): kill.s marks MODE 127 in the frame's DSP record
     # and the DSP goes dry and clears its lines. Its site is the kill-mask test
     # just before BBD's and VERBERATION's (0x40004d0c), so it shares a remix with
-    # either.
+    # either. ATOMIZER detours the same site; beside it, HOOKS's stop_kill bridge
+    # keeps ATOMIZER's detour and overrides this one, and atm_stop jumps to mo_kill.
     linked=(Linked("mo_kill", "modules/modulation/kill.s", include=id_inc),),
     detours=(Detour(0x40004d04, bytes.fromhex("242f003209026722"), "mo_kill", "mo_kill",
                     "the stop kill's mask test: MODULATION's ids mark MODE 127", pad_to=8),),

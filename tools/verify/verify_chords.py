@@ -52,6 +52,14 @@ back at the end.
   locks VEL 90, LEN none); the chooser closed, both layers popped once the
   trig is let go. Then trig 3 held and UP again: the window opens with G7
   marked (the step's chord), and NO leaves the locks as they were.
+- box / boxnone: Dm7 and G7 in slots 1 and 2 (poked), CHORDS chosen,
+  trig 1 played (Dm7, the chord last played), GRID RECORDING; with the
+  chooser G7 on step 3, then Dm7 on step 1 (Dm7 last placed); then box
+  holds trig 3: the CHORDS box on the screen shows step 3's chord, a name
+  drawn right of the octave column; boxnone holds trig 2 (a step with no
+  chord): no name.
+- octave: Dm7 in slot 1 (poked), CHORDS, FUNC + RIGHT (the keys' octave,
+  as CHROMATIC's), trig 1: Dm7 an octave above as built, 62 65 69 72.
 - power: the mode run's CS1 holds "CHRD" (leave's, ending on CHROMATIC,
   zeros); booted again with that CS1 and the firmware's own power-up load
   (a power cycle), the trig mode is CHORDS (2) again: stock keeps it in
@@ -91,6 +99,7 @@ import emu_card  # noqa: E402
 import midi_fixture  # noqa: E402
 import page_port as vt  # noqa: E402
 from panel_link import PanelLink  # noqa: E402
+import lcd_view  # noqa: E402
 
 FUNC, SRC, REC = 0x2d, 0x22, 0x29
 PROJECT = "CHORDS"                         # the card's project
@@ -149,11 +158,21 @@ RUNS["leave"] = (chords() + enc(3400, 1, 4) + enc(3700, 0, 2) + tap(4200, SRC) +
 RUNS["live"] = ([(2600, f"key {FUNC:#x} down")] + tap(2800, 0x20) + tap(3100, 0x20) + tap(3400, 0x20)
                 + [(3800, f"key {FUNC:#x} up"), (4500, "key 0x29 down")] + tap(4700, 0x28)
                 + [(5000, "key 0x29 up"), (5600, "key 0x00 down"), (5900, "key 0x00 up"), (16000, "wait")])
+# CHORDS, FUNC + RIGHT (the MIDI keys' octave 4 -> 5), trig 1: Dm7 an octave up
+RUNS["octave"] = ([(2600, f"key {FUNC:#x} down")] + tap(2800, 0x20) + tap(3100, 0x20) + tap(3400, 0x20)
+                  + [(3800, f"key {FUNC:#x} up"), (4400, f"key {FUNC:#x} down")] + tap(4600, 0x21)
+                  + [(4900, f"key {FUNC:#x} up")] + tap(5600, 0x00) + [(6600, "wait")])
 MIDI_TRACK1 = BANK_RAM + 0x48d0                    # pattern 1's MIDI track 1 (STEP_LOCKS.md)
 CS1_TRACK1 = 0x1001614e + 0x48d0                   # its battery-backed copy
 RUNS["pick"] = (tap(2600, 0x29) + [(3200, "key 0x02 down")] + tap(3600, 0x33) + tap(4200, 0x20) + tap(4600, 0x31)
                 + [(5200, "key 0x02 up"), (6000, "key 0x02 down")] + tap(6400, 0x33) + tap(6900, 0x32)
                 + [(7400, "key 0x02 up")])
+BOX = ([(2600, f"key {FUNC:#x} down")] + tap(2800, 0x20) + tap(3100, 0x20) + tap(3400, 0x20)
+       + [(3800, f"key {FUNC:#x} up")] + tap(4200, 0x00) + tap(4800, REC)
+       + [(5400, "key 0x02 down")] + tap(5800, 0x33) + tap(6300, 0x20) + tap(6700, 0x31) + [(7300, "key 0x02 up")]
+       + [(8000, "key 0x00 down")] + tap(8400, 0x33) + tap(8900, 0x33) + tap(9300, 0x31) + [(9900, "key 0x00 up")])
+RUNS["box"] = BOX + [(10600, "key 0x02 down"), (12000, "wait")]      # step 3: G7
+RUNS["boxnone"] = BOX + [(10600, "key 0x01 down"), (12000, "wait")]  # step 2: no chord
 EXTRA = {"mode": ("--serial-out", "mode-panel")}
 TRIG_MODE = 0x460d16f0
 CS1_MODE = 0x100f859c                       # adapter.c: "CHRD" while MIDI's trig mode is CHORDS
@@ -174,7 +193,7 @@ def run(out, image, sym, name, script_lines, card=None, extra=()):
         dumps.append(f"0x10000000,0x100000={out}/{name}.cs1all")      # the power cycle's CS1 (power())
     if name == "leave":
         dumps.append(f"{CS1_MODE:#x},4={out}/{name}.cs1mode")
-    if name == "pick":
+    if name == "pick" or name.startswith("box"):
         b = sym["ch_bank"]
         pk = [f"{b:#x}=4"] + [f"{b + 1 + i:#x}={n}" for i, n in enumerate((50, 53, 57, 60))] + [f"{b + 11:#x}={MODE_EDIT}"]
         pk += [f"{b + SLOT:#x}=4"] + [f"{b + SLOT + 1 + i:#x}={n}" for i, n in enumerate((50, 53, 55, 59))]
@@ -182,9 +201,11 @@ def run(out, image, sym, name, script_lines, card=None, extra=()):
         extra = ("--poke", ";".join(pk))
         dumps.append(f"{MIDI_TRACK1:#x},{0x30 + 64 * 32}={out}/{name}.trk")
         dumps.append(f"{CS1_TRACK1:#x},{0x30 + 64 * 32}={out}/{name}.cs1")
+        if name != "pick":
+            extra += ("--lcd", str(out / f"{name}.lcd"))
         for k in ("ch_pk_win", "ch_up_pushed", "ch_pk_pushed"):
             dumps.append(f"{sym[k]:#x},1={out}/{name}.{k}")
-    if name in ("live",):
+    if name in ("live", "octave"):
         b = sym["ch_bank"]                          # slot 1 of bank 1: Dm7, EDIT
         extra = ("--poke", ";".join([f"{b:#x}=4"] + [f"{b + 1 + i:#x}={n}" for i, n in enumerate((50, 53, 57, 60))]
                                     + [f"{b + 11:#x}={MODE_EDIT}"]))
@@ -460,6 +481,16 @@ def main():
             left = {k: (out / f"pick.{k}").read_bytes()[0] for k in ("ch_pk_win", "ch_up_pushed", "ch_pk_pushed")}
             if any(left.values()):
                 bad.append(f"after the trig was let go: {left}; want the chooser closed and both layers popped")
+        if name.startswith("box"):
+            trk = (out / f"{name}.trk").read_bytes()
+            locks = [[trk[0x30 + 32 * s]] + list(trk[0x30 + 32 * s + 3:0x30 + 32 * s + 6]) for s in (0, 2)]
+            if locks != [[50, 67, 71, 74], [50, 67, 69, 73]]:
+                bad.append(f"steps 1 and 3 locks (NOTE, NOT2-4) {locks}; want Dm7 then G7 placed by the chooser")
+            rows = lcd_view.screen((out / f"{name}.lcd").read_bytes())
+            named = any(rows[y][x] for y in range(63 - 20, 63 - 9) for x in range(80, 117))   # right of the octave column
+            if named != (name == "box"):
+                bad.append(f"the box: a chord name drawn {named}; want {name == 'box'} (the held step's chord, "
+                           f"not the last played)")
         if name == "live":
             trk = (out / "live.trk").read_bytes()
             steps = [s for s in range(64) if trk[0x30 + 32 * s] == 50]
@@ -473,6 +504,10 @@ def main():
                 bad.append(f"the recorded steps {steps}, locks {locks}; want one step NOTE 50, NOT2-4 67 71 74")
             if len(replays) < 2:
                 bad.append(f"D F A heard together {len(replays)} time(s); want the played one and a replay")
+        if name == "octave":
+            ons = sorted(n for _f, k, c, n in notes if k == "on" and c == 1)
+            if ons != [62, 65, 69, 72]:
+                bad.append(f"trig 1 after FUNC + RIGHT sent {ons}; want Dm7 an octave up, 62 65 69 72")
         if name == "collide":
             ons = sorted(n for _f, k, c, n in notes if k == "on" and c == 1)
             offs = sorted(n for _f, k, c, n in notes if k == "off" and c == 1)

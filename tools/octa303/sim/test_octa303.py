@@ -220,12 +220,12 @@ rig = Rig(); rig.path(4, '/AUDIO/TB303.WAV'); rig.voice(2, True, 4); rig.machine
 rig.cpu.mem.w(RS + 4, 'l', 7)
 pos0 = rig.positions(2); w = W(5, 90, 100); rig.seen.clear()
 rig.call(2, w, 0, 16, True, SILENCE)
-# v8.7: the last call of a START frame still runs the stock renderer, neutralised (vFable's hybrid)
+# the last call of a START frame skips the stock renderer too: the machine change resets the track
 m = rig.cpu.mem
-_, words_seen = rig.seen[-1]
-check('start_frame_keeps_the_stock_call', rig.stock_called)
-check('neutral_ptch_rate_for_the_stock_call', words_seen[0] == 0x4000 and words_seen[3] == 0x7f00, '%04x %04x' % (words_seen[0], words_seen[3]))
-check('ptch_rate_restored_after', [rig.cpu.mem.r(FRAME + 2 * i, 'w') for i in range(6)] == w)
+check('start_frame_skips_the_stock_call', not rig.seen and not rig.stock_called)
+check('start_header_as_stock_writes_it', [m.r(CUR + 4 * i, 'l') for i in range(4)] == [16, 0, 0x04000000, 0]
+      and m.r(CURSOR, 'l') == CUR + 16 + 8 * 16, '%08x %08x' % (m.r(CUR, 'l'), m.r(CURSOR, 'l')))
+check('start_record_untouched', [m.r(FRAME + 2 * i, 'w') for i in range(6)] == w)
 check('carrier_positions_pinned', rig.positions(2) == pos0)
 check('retrig_count_cleared_at_303_start', rig.cpu.mem.r(RS + 4, 'l') == 0)
 rig.seen.clear()
@@ -843,17 +843,20 @@ def swrite(t, flag, pre=None, part=1, cur=None):
     kept = (c.a[0], c.d[0], c.d[1], c.d[2], c.a[1], c.a[7]) == (P, t, flag, 0x55, 0x66, STACK)
     g = lambda a, n: bytes(m.r(a + i, 'b') for i in range(n))
     swrite.lane = (g(CURVALS + 72 * t, 6), g(CURVALS + 72 * t + 0x20, 6), g(CURVALS + 72 * t + 6, 26))
+    swrite.p1 = g(P + 0x11a + 24 * t, 12)               # the machine change's init: LFO and AMP page 1
+    swrite.flex = g(0x400d320c, 12)                      # FLEX's twelve defaults (the descriptor's)
     return [(g(b + 0x3c + 30 * t, 3), g(b + 0x30 + 30 * t, 6), g(b + 0x1e0 + 30 * t, 6)) for b in (P, sh)], kept
 _w, _k = swrite(4, 1)
 _d1, _d2 = bytes([64, 64, 64, 64, 64, 0]), bytes(T.SETUP_NEUTRAL)
 check('sigwrite_new_machine_defaults', _k and all(x == (b'TB\x01', _d1, _d2) for x in _w), str(_w))
-check('sigwrite_current_part_lane', swrite.lane == (_d1, _d2, b'\xdd' * 26), str(swrite.lane))
+check('sigwrite_current_part_lane', swrite.lane == (_d1, _d2, swrite.p1 + b'\xdd' * 14), str(swrite.lane))
 _w, _k = swrite(4, 1, cur=0)
 check('sigwrite_other_part_no_lane', _k and swrite.lane == (b'\xdd' * 6, b'\xdd' * 6, b'\xdd' * 26) and all(x[0] == b'TB\x01' for x in _w))
 _w, _k = swrite(4, 1, pre=((4, b'TB\x01'),))
 check('sigwrite_reselect_keeps_the_knobs', _k and all(x == (b'TB\x01', bytes(range(0x11, 0x17)), bytes(range(0x21, 0x27))) for x in _w))
 _w, _k = swrite(4, 0, pre=((4, b'TB\x01'),), part=3)
-check('sigwrite_other_machine_unsigns', _k and all(x[0] == b'\0\0\0' and x[1] == bytes(range(0x11, 0x17)) for x in _w))
+check('sigwrite_other_machine_unsigns', _k and all(x[0] == b'\0\0\0' and x[1] + x[2] == swrite.flex for x in _w),
+      'the signature cleared, FLEX\'s own defaults in its twelve bytes')
 _w, _k = swrite(4, 0, pre=((4, b'AB\x01'),))
 check('sigwrite_leaves_analog_bd_alone', _k and all(x[0] == b'AB\x01' for x in _w))
 def validate():
@@ -1063,5 +1066,21 @@ check('wave_labels_fit_their_field', all(_lw[6 * i:6 * i + 6] == l.encode().ljus
       and all(len(l) <= 5 for l in T.WAVE_LABELS), 'v7.9: 8 labels, each in its 6-byte field with its NUL (trap-name-nul)')
 check('fmt_fine_signed', [x[0] for x in _ff] == [(0x81000000, 0x400b465d, -64), (0x81000000, 0x400b465d, 0), (0x81000000, c0.consts['o3_f_plus'], 63)]
       and all(x[1] for x in _ff))
+
+# v10.1: a note that dies closes below AMP_FLOOR, reaches its fixed point and goes silent (S_DORM): its frames
+# run only the gate's bookkeeping; the next note wakes it, and the whole run stays bit-exact against ref303
+_ddf = (25, 0, 0, 0, 0, 50, 0, 0, 1, 0, 0, 0)                          # VDEC 0: a short decay
+_dw, _dw2 = W(0, 64, 64, 64, 0, 0), W(7, 90, 100, 64, 30, 127)
+_d1 = [(_dw, 0, 'TB303.WAV', True, _ddf, 1)] + [(_dw, None, 'TB303.WAV', True, _ddf, 1)] * 299
+_d2 = [(_dw2, 5, 'TB303.WAV', True, _ddf, 1)] + [(_dw2, None, 'TB303.WAV', True, _ddf, 1)] * 99
+_rig = Rig(); _c = _rig.cpu; _st0 = _c.consts['o3_state']
+_A, _B, _mm = run(_d1, rig=_rig)
+_ic = _c.icount; _rig.call(0, _dw, 0, 16, False, SILENCE, _ddf, 1); _ic = _c.icount - _ic
+check('dormant_after_the_note_dies', _mm is None and _c.mem.r(_st0 + 496, 'l') == 1 and _c.mem.r(_st0 + 56, 'l') == 0
+      and _ic < 400 and _rig.stops == [0], '%d instructions a silent frame, stock voice stopped %s' % (_ic, _rig.stops))
+_rig = Rig(); _c = _rig.cpu
+_A, _B, _mm = run(_d1 + _d2, rig=_rig)
+check('dormant_wakes_bit_exact', _mm is None and _c.mem.r(_st0 + 496, 'l') == 0 and any(_A[300 * 16:]),
+      '%d samples' % len(_A) if _mm is None else 'mismatch @%s' % _mm)
 
 n = sum(results); print('\n%d/%d PASS' % (n, len(results))); sys.exit(0 if n == len(results) else 1)

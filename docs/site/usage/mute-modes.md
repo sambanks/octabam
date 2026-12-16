@@ -31,7 +31,9 @@ included, so a DT-T tail keeps the pitch of the last step it played.
 ## Notes
 
 - A muted track used as a COMPRESSOR KEY continues feeding the compressor as
-  on stock firmware, including SIDECHAIN COMPRESSOR when installed. Such a
+  on stock firmware, including SIDECHAIN COMPRESSOR when installed, unless its
+  [MUTE STOPS](sidechain-compressor.md#a-muted-key-track-mute-stops) setting
+  is on. Such a
   track, or a NEIGHBOR chain with one in it, mutes with OT's cut in every mode,
   so its FX tails stop with it.
 - If a track is already muted when you switch MUTE MODE away from OT, it keeps

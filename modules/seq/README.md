@@ -118,7 +118,11 @@ plock LED bitmap is rebuilt (`0x400339d8`).
 *which* steps are on. Changing **PULS** leaves free mode and returns to
 Euclidean. PULS / ROT / CUE with sample trigs already present open stock
 **ARE YOU SURE?** only when LANE is TRIG. Dialog YES unlocks knobs/CUE
-only; writing the pattern is a separate YES.
+only; writing the pattern is a separate YES. Trigs that are still exactly
+SEQ's last TRIG fill of that track (`ef_own`: mask address, bank and the
+eight mask bytes, audio and MIDI; DRAM only, cleared at boot) do not open the dialog, so
+re-filling a track SEQ wrote never asks; a hand-placed or removed trig
+brings it back.
 
 **DEST** matches LFO SETUP PMTR targets. **0..29** page-1 lock flats
 (**AMP XVOL** skipped). On **CX OSC**, **30..34** SETUP knobs stack in DRAM.

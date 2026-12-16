@@ -3,7 +3,8 @@
 octabam is a remixer for the Octatrack's OS: it composes modules, each
 credited to its author, into one image built from the user's own 1.40C.
 `README.md` is the front door; `modules/README.md` lists every module and
-`remixes/README.md` every remix; `CHANGELOG.md` records each release. The musicians' manual,
+`remixes/README.md` every remix; `CHANGELOG.md` records each release, and
+`changelog.d/` holds the entries main carries that no image has yet. The musicians' manual,
 [sambanks.github.io/octabam](https://sambanks.github.io/octabam/), is built from
 `docs/site/` by `tools/site/` (its README) for the release in
 `tools/site/release.py`, with the web builder. `docs/README.md` lists every doc
@@ -97,6 +98,12 @@ set `image_name` (at most 12) when the name is longer. The manual's
 Community Remixes page is generated from `remix.py` (its `doc` line and
 modules), so write a good `doc` and a `README.md` and edit nothing under
 `docs/site/`. `CONTRIBUTING.md` "Remixes" is the rule.
+
+**A change's changelog entry is a file of its own, `changelog.d/<topic>.md`,
+never an edit to `CHANGELOG.md`** (`changelog.d/README.md`): every PR editing
+`## Unreleased` conflicted with every other. A module pin bump gets one too.
+`python3 tools/changelog.py fold` moves them into `CHANGELOG.md` when an
+image's entry is written.
 
 **A change that alters what a remix does — its modules, effects, menus
 or costs — updates the hand-written manual site pages under
@@ -262,6 +269,7 @@ moment it costs real work, and add its line here.
 - [A stock call returns with a0, a1, d0 and d1 changed](docs/contributing/TRAPS.md#trap-stock-scratch-regs) — MIDI SCENES kept `scn_snap` in a1 across the CC sender; reload scratch registers after every stock `jsr`.
 - [A held scene replaces every encoder's handler](docs/contributing/TRAPS.md#trap-scene-encoders) — `0x40053498` over the SETUP editors; a panel gesture's gate drives the panel.
 - [A byte read from a long track index selects T1](docs/contributing/TRAPS.md#trap-seq-fx-context) — SEQ reads the full track index and passes the bank and Part separately.
+- [A gate told the sequencer from a key preview by the port's task tag](docs/contributing/TRAPS.md#trap-task-tag) — the tag is the task the write interrupted; count from the script's clock or by pc.
 - [A held scene's input layer goes over a window's](docs/contributing/TRAPS.md#trap-scene-layer) — the scene key's sub-map is pushed on top before its press runs; TEMPO BUS re-pushes its layer from its own scene-key record.
 
 - [A key record in a window's layer is not reached while FUNC is held](docs/contributing/TRAPS.md#trap-func-layer) — FUNC's sub-maps go above the window and a FUNC record there is never chosen; give FUNC's record a sub-map layer of your own (TEMPO BUS `TB_FLAYER`).

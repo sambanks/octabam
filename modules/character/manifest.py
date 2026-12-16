@@ -67,7 +67,7 @@ MODULE = Module(
         fx2_id=0x17,
         donor_desc=0x400d58b8,        # DARK REV: 12 active slots, selects 7/9/11
         abbr=b"CHAR",
-        fullname=b"Character",
+        fullname=b"CHARACTER",
         build_tag=True,
     ),
     params=(

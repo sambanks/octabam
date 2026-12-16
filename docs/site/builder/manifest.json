@@ -1,45 +1,55 @@
 {
- "version": "v0.6.3",
- "commit": "ea089875fafa29dfe8c722de0698deb2ab86d830",
+ "version": "v0.6.4",
+ "commit": "03d2eacc6d2e06b24158c02ed04326838486b2d3",
  "dev": false,
- "build": "63",
- "date": "2026-12-02",
+ "build": "64",
+ "date": "2026-12-12",
  "remixes": [
   {
    "name": "octabam",
    "title": "octabam",
-   "version": "OCTABAM63",
-   "imageName": "OCTABAM 63",
+   "version": "OCTABAM64",
+   "imageName": "OCTABAM 64",
    "patch": "patches/octabam.obp",
-   "patchBytes": 301176,
-   "sha256": "6d87fb0029a593dd5ea45f40df45ba668bb8aec67ce64605312417393e0be03d"
+   "patchBytes": 353210,
+   "sha256": "3482025584487b4459cd8d16943466d96adc6d893682e0debbd9b76b90522b0c"
   },
   {
    "name": "octabam-verbs",
    "title": "octabam-verbs",
-   "version": "OCTABAM63",
-   "imageName": "OCTABAM-VRB 63",
+   "version": "OCTABAM64",
+   "imageName": "OCTABAM-VRB 64",
    "patch": "patches/octabam-verbs.obp",
-   "patchBytes": 289687,
-   "sha256": "8dfde9fd45f4d92dc5b168d28b35635656683bff493a0dfd30dfc06ec7f4375a"
+   "patchBytes": 341219,
+   "sha256": "965890c0b922ac3b8fe8b4cf3af4557e7331e41ac36fb89e7e1a95465a512f27"
   },
   {
    "name": "octabam-bus",
    "title": "octabam-bus",
-   "version": "OCTABAM63",
-   "imageName": "OCTABAM-BUS 63",
+   "version": "OCTABAM64",
+   "imageName": "OCTABAM-BUS 64",
    "patch": "patches/octabam-bus.obp",
-   "patchBytes": 215819,
-   "sha256": "9169e48fe9f364aca436e81594f95abde174e9d7621450de53a85043d3d4ac1e"
+   "patchBytes": 267474,
+   "sha256": "8f28c9d487da60c1d397870912089e6637456bf6700bb6574fb6f4097b01528e"
+  },
+  {
+   "name": "acidtrack",
+   "title": "acidtrack",
+   "version": "OCTABAM64",
+   "imageName": "ACIDTRACK 64",
+   "patch": "patches/acidtrack.obp",
+   "patchBytes": 219284,
+   "sha256": "c24fe890e9cf23938a5d53d1810346e96c6df7dba9c9af82bb06ec21ed4a29a7",
+   "community": true
   },
   {
    "name": "cxosc-core",
    "title": "cxosc-core",
-   "version": "OCTABAM05",
-   "imageName": "CXOSC-CORE 05",
+   "version": "OCTABAM64",
+   "imageName": "CXOSC-CORE 64",
    "patch": "patches/cxosc-core.obp",
-   "patchBytes": 116423,
-   "sha256": "97d236f5eddb97cdd17bb47afa3e3de6ea81d3a46a72d9f800ab6456b443353b",
+   "patchBytes": 119818,
+   "sha256": "1fdf149e4c321fffe440a1abdc3f633bc07a3643f5992c7f0599da06a5ec9caa",
    "community": true
   }
  ]

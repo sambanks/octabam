@@ -6,7 +6,7 @@ Octabam adds community-built features to the Elektron Octatrack's operating
 system (OS 1.40C), including Kits, templates, expanded scenes and parameter
 locks, USB audio and MIDI, and new effects. You build it in your browser from
 your own copy of OS 1.40C and install it from a CF card or over MIDI. This site
-covers **version 0.6.3** and its three remixes: [Octabam](remix-octabam.md),
+covers **version 0.6.4** and its three remixes: [Octabam](remix-octabam.md),
 [Octabam Verbs](remix-octabam-verbs.md), and
 [Octabam Bus](remix-octabam-bus.md). Octabam is unofficial community software;
 see [About](about.md).
@@ -23,6 +23,8 @@ damage to your Octatrack.
 1. Choose a remix: [Octabam](remix-octabam.md) keeps all stock effects and adds
    new ones, [Octabam Verbs](remix-octabam-verbs.md) replaces the stock reverbs,
    and [Octabam Bus](remix-octabam-bus.md) adds a shared delay and reverb bus.
+   Contributors also share their own selections as
+   [Community Remixes](reference/community.md).
 2. [Build and install](web-builder.md) the image.
 3. Read the [Octabam Manual](reference/manual/index.md), which covers all three
    remixes and notes which remixes include each feature.

@@ -100,7 +100,10 @@ MODULE = Module(
     category=Category.MACHINES, author="yvesrosius", author_url="https://github.com/yvesrosius",
     evidence=(Evidence(Level.UNIT, unit="MKII", who="Yves", date="2026-09-30",
         note="STEMS1 (30 Sep 2026), T1-T8 for about two minutes; STEMS3 (6 Oct 2026), T1-T8 after the fader, MAIN "
-             "and AB at 16 and 24 bits"),),
+             "and AB at 16 and 24 bits"),
+              Evidence(Level.UNIT, unit="MKII", who="Yves", date="2026-12-02",
+        note="the author's report to Sam: stable on his MKII after his ColdFire changes, including a long jam "
+             "recorded with STEM REC; the image and build were not stated"),),
     doc="Multitrack recording to the card: each track (after its fader), MAIN, CUE and the "
         "inputs as separate WAV files, 16 or 24 bits, up to 60 minutes. UP + REC opens STEMS.",
     linked=(Linked("stems", "modules/stems/stems.s", dram=True, include=gtab_inc),),

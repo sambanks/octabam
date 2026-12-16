@@ -15,7 +15,9 @@ use it.
 ## Operation
 
 - The toast displays TRIG MUTED; repeating the combo displays TRIG UNMUTED.
-  Holding multiple step keys toggles all of them together.
+  Holding multiple step keys toggles all of them together. The toggle happens
+  on FUNC release, so holding a step + FUNC and turning a knob still runs
+  FUNC + knob lock edits (including PLOCKS P2 lock removal) without muting the trig.
 - A muted trig's red LED blinks.
 - Holding an empty step and pressing FUNC places a muted trig.
 - The trig's condition still displays and edits normally.

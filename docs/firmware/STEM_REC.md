@@ -7514,7 +7514,12 @@ sample, which the take checks of 18.9 prove again.
 - **The mirror's idle path.** Per-sample gains only while a take is
   armed, recording or saving, or the sequencer is stopped; two states
   used in turn instead of a copy; the EMAC entered only when a target
-  changes.
+  changes. IDLE while playing, a page equal to the last one does nothing
+  at all once that page left every slot's new increment 0: each slot is
+  then at its fixed point (the same page moves no gain), so the mirror
+  compares the page's eight slots and returns (`stems_gfix`, `stems_gpage`;
+  about 300 instructions a frame less on a playing project at rest). A new
+  MAIN level clears `stems_gfix`.
 - **The limit only when it can act.** With 0 ≤ g ≤ 0x200000, lim(floor(g·x
   / 2^21)) never limits at either width; the mirror stores each slot's
   bound (the largest end of the ramp's three linear parts, unsigned) and

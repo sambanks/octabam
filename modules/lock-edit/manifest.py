@@ -19,11 +19,11 @@ BANK_PRESS_SLOTS, BANK_PRESS = (0x400C00A4, 0x400C0688), 0x4007AF80
 # hold longs at +2/+6/+10 all stock 0x40060ce0; the key task calls +10 with
 # event 2 (0x400316e0), referenced by nothing else). Held long enough on a
 # step with a sample lock, the hold event opens the lock popup, whose window
-# shuts the editor [TRIG]+[BANK] just opened (measured under the port,
-# 11 Nov 2026). le_trighold keeps a trig's hold from opening that popup while
-# the editor is up, but clears stock's 0x460d1a9e release-toggle word, so
-# re-holding the step to audition it does not delete its trig on release
-# (measured under the port, 17 Nov 2026); every other hold goes to stock's.
+# shuts the editor (measured under the port, 11 Nov 2026). le_trighold suppresses
+# that popup in grid recording whenever the editor is up (including when opened
+# via [TRACK]+[BANK] or [AED]), clearing only this key's release-toggle bit in
+# 0x460d1a9e so re-holding a step to audition does not delete its trig on
+# release while leaving any other held trig's bit intact.
 TRIG_HOLD_SLOTS, TRIG_HOLD = tuple(0x400BFD96 + 26 * k + 10 for k in range(16)), 0x40060CE0
 
 MODULE = Module(
@@ -32,8 +32,8 @@ MODULE = Module(
     kind=Kind.CF_PATCH,
     category=Category.UTILITIES, author="8thmyth", author_url="https://github.com/8thmyth",
     proof=Proof.HARDWARE,
-    proof_note="8thmyth's MKI, image OCTABAMHC (remix test/octabam-lazy-chop), 14 Nov 2026: STRT locks with SLIC on and off, "
-               "sample locks on FLEX and STATIC tracks; verify_lock_edit under the port",
+    proof_note="8thmyth's MKI, image OCTABAMHC (14 Nov 2026) and METALFNGRZ 02 (7 Dec 2026: 2-trig hold "
+               "single-bit clear and [TRACK]+[BANK] editor scope); verify_lock_edit under the port",
     doc="[TRIG]+[BANK] in grid recording opens the audio editor on the step's sample, its slice selected and in view.",
     linked=(Linked("lockedit", "modules/lock-edit/lockedit.s", dram=True),),
     symbol_refs=(

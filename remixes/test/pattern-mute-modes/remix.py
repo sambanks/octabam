@@ -10,4 +10,5 @@ REMIX = Remix(
     modules=("PATTERN MUTE", "MUTE_MODES", "STORE",
              *stock.EFFECTS),
     fallback="NONE",
+    settings={("octabam.pattern-mute", "ENABLED"): 1},   # no BRAIN here: built in, on
 )

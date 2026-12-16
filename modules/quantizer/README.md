@@ -32,6 +32,16 @@ survive a power cycle like the stock project settings; ROOT is saved as
 `#SEQUENCER_ROOT` after the SCALE line. `upstream/quantizer/README.md` is
 the full description, with what was measured and what was inferred.
 
+## Beside SCALES
+
+With [SCALES](../scales/README.md) in the remix, the scale is SCALES' Part
+scale. The wrapper leaves out the `SCALE_AT` stub unit (`qzs`), whose site
+SCALES detours to `sc_part_mask`, and keeps one SEQUENCER row (GLIDE): the
+table holds GLIDE's entry alone and the poke at `0x40065c7c` makes the
+page's row count 4 (3 stock rows + GLIDE). SCALES keeps SCALE (`0x100b14ec`)
+and ROOT (`0x100b14ee`) equal to the Part scale, which the quantizer's own
+code reads as on / off and as key 1, and its project.work lines save.
+
 ## How it is built
 
 The wrapper shortens the octave-number detour at `0x400449b8` to six

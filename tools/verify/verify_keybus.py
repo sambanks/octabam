@@ -21,6 +21,7 @@ import math
 import pathlib
 import re
 import struct
+import functools
 import subprocess
 import sys
 
@@ -90,9 +91,9 @@ def tap_of(recs, tag):
     return None, f"jsr P:0x{w1:05x} reaches no tap"
 
 
-def run(memfile, init, proc, tag):
+def run_(memfile, init, proc, tag, ctx=()):
     out = TMP / f"{tag}.raw"
-    cmd = [HOST, "-mem", str(memfile), "-init", f"{init:x}", "-proc", f"{proc:x}", "-inst", "1", "-r7", "1",
+    cmd = [HOST, *ctx, "-mem", str(memfile), "-init", f"{init:x}", "-proc", f"{proc:x}", "-inst", "1", "-r7", "1",
            "-alloc", "0", "-audio", "0", "-inmask", "1", "-frames", str(FRAMES), "-blocks", str(BLOCKS),
            "-in", str(TMP / "in.raw"), "-out", str(out),
            "-peekx", ",".join(f"{a:x}" for a in list(range(0x20)) + [KEY_WORDS + i for i in range(16)])]
@@ -114,6 +115,9 @@ CELL = 0x37F5F                          # a planted track index, read in place o
 REMIX = sys.argv[1] if len(sys.argv) > 1 else "test/keybus"
 IMAGE = dlbuild.build(REMIX, "keybus")
 OWN = {"A": 4, "B": 0}                  # the track dsp_host's setup leaves in x:$420: each core's first
+# OCTA303 SEAM hooks the source seam (A P:$39c, B P:$1a2), the `move a,x:$20e` dsp_host's frame setup ends at:
+# where it is hooked, the setup is given by hand, as verify_dirty_state does
+SEAM = {"A": (0x39C, ["-ctx", "372,39b,53e"]), "B": (0x1A2, ["-ctx", "17a,1a1,333"])}
 
 
 def judge(words, peak, t, what):
@@ -143,6 +147,10 @@ for amp, name in ((0.4, "tone"), (0.0, "silence")):
         if tap is None:
             continue
         init_n, _ = send_probe.entry_points(mem, 0x08)          # the stock null stub's init
+        ctx = SEAM[tag][1] if p_word(recs, SEAM[tag][0]) not in (None, 0x567000) else []
+        if ctx and name == "tone":
+            print(f"  payload {tag}: the source seam is hooked: dsp_host's frame setup given by hand ({ctx[1]})")
+        run = functools.partial(run_, ctx=ctx)
         m = TMP / f"{tag}.own.mem"
         write_records(m, recs + [(1, KEY_WORDS, [0] * 16)])
         words, peak, msw, ms = run(m, init_n, tap, f"{name}{tag}own")

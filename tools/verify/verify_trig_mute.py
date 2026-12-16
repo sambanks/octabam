@@ -11,14 +11,18 @@ condition is the low 7 bits of TRAC + 0x89a + 2 * 4 + 1; muted = cond + 65.
   mute      tap step 5 (a trig), hold it + FUNC: condition 65 in the bank and
             its battery copy, the trig and its locks unchanged.
   unmute    ... + FUNC again: condition 0, trig kept.
+  plock     hold step 5 + FUNC + turn knob A: FUNC stays held for stock's
+            snapped lock (and PLOCKS P2's lock removal), and FUNC release does
+            not mute the trig (condition 0).
   empty     hold an empty step 5 + FUNC: a muted trig (stock places it at
             the press).
   cond      hold step 5, RIGHT (the trig popup), LEVEL +3 (stock condition
             edit: 3), FUNC (68), LEVEL
             +1 while held: 69 (the trig's own 4, still muted); FUNC: 4.
-  play_*    steps 1 and 5, step 5 muted or not, PLAY ~4 s: the sequencer's
-            trig events (code 29 at 0x46c7a810, task main or engine -- a key's preview
-            runs in sys) are two a loop unmuted, one muted.
+  play_*    steps 1 and 5, step 5 muted or not, PLAY ~6 s: the sequencer's
+            trig events (code 29 at 0x46c7a810, from the first in task main or engine
+            on -- a key's preview runs in sys, before PLAY) are two a loop unmuted,
+            one muted.
   blink     step 5 muted: its red LED (id 8) is inverted by the overlay
             0x460ba9ae again and again; unmuted (control): never.
   save      (MKII, FUNC + PROJ) the muted step saved; reload: still 65
@@ -106,9 +110,12 @@ def scenario(tag):
         s.mute()
     if tag == "unmute":
         s.mute()
+    if tag == "plock":
+        s.down(T5); s.down(FUNC, 100); s.send("enc 0 1", 200)
+        s.up(FUNC, 150); s.up(T5, 400)
     if tag.startswith("play"):
         s.tap(REC)                                  # grid off
-        s.tap(PLAY, 4000)
+        s.tap(PLAY, 6000)
     if tag.startswith("blink"):
         s.t += 2000
     if tag == "save":
@@ -157,10 +164,13 @@ def state(work, name):
 
 
 def played(log):
-    """Sample-trig events from the sequencer (a step key's preview runs in sys). The port names the
-    task the write interrupted: main, or engine when the frame work shifts (ACCLOOP28's monitor
-    hook, 7 Nov 2026: the same events at the same samples, two now read "in engine")."""
-    return len(re.findall(rf"\] \[{EVENT:#x}\] <- 0x1d \(4\) at pc \S+ in (?:main|engine)", log))
+    """Sample-trig events from the sequencer: every event from the first one in main or engine on.
+    A step key's preview runs in sys, and the play scenarios press no key after PLAY. The port names
+    the task the write interrupted, so a sequencer trig can read main, engine or sys depending on
+    which task the frame work interrupted."""
+    tasks = re.findall(rf"\] \[{EVENT:#x}\] <- 0x1d \(4\) at pc \S+ in (\w+)", log)
+    first = next((i for i, t in enumerate(tasks) if t in ("main", "engine")), len(tasks))
+    return len(tasks) - first
 
 
 def writes(log, addr):
@@ -185,7 +195,7 @@ def main():
     image = OUT / "mainos.bin"
     shutil.copy2(ROOT / "out/mainos_bus.bin", image)
 
-    tags = ("mute", "unmute", "empty", "cond", "play_muted", "play_open", "blink", "blink_open")
+    tags = ("mute", "unmute", "plock", "empty", "cond", "play_muted", "play_open", "blink", "blink_open")
     work = {t: OUT / t for t in tags + ("save",)}
     cards = {t: stage(work[t]) for t in work}
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -224,6 +234,9 @@ def main():
           f"(trig={trig} cond={c} mirror={m})")
     trig, c, m, _ = st_("unmute")
     check(trig and c is not None and c & 0x7F == 0 and m == c, f"unmute: FUNC again -> condition 0 (cond={c})")
+    trig, c, m, locks = st_("plock")
+    check(trig and c is not None and c & 0x7F == 0 and isinstance(locks, bytes) and locks[0] != 0xFF,
+          f"plock: hold step 5 + FUNC + turn knob A -> FUNC lock stored, not muted (trig={trig} cond={c} lock0={locks[0] if isinstance(locks, bytes) else locks})")
     trig, c, m, _ = st_("empty")
     check(trig and c is not None and c & 0x7F == 65, f"empty: an empty step + FUNC -> a muted trig (cond={c})")
     trig, c, m, _ = st_("cond")
@@ -231,7 +244,7 @@ def main():
           f"cond: LEVEL +3 = 3, FUNC = 68, LEVEL +1 while muted = 69 (cond={c})")
     fired_m, fired_o = played(res["play_muted"][1]), played(res["play_open"][1])
     check(fired_m >= 2 and fired_o >= fired_m + 2,
-          f"play: sequencer trig events over ~4 s, steps 1 + 5: {fired_o}; step 5 muted: {fired_m}")
+          f"play: sequencer trig events over ~6 s, steps 1 + 5: {fired_o}; step 5 muted: {fired_m}")
     inv_m = sum(v & 1 for v in writes(res["blink"][1], OVERLAY + 1))       # red id 8 = byte 1, bit 0
     inv_o = sum(v & 1 for v in writes(res["blink_open"][1], OVERLAY + 1))
     check(inv_m >= 3 and inv_o == 0, f"blink: step 5's red LED inverted {inv_m} times muted, {inv_o} unmuted")

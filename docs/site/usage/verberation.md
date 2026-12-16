@@ -31,9 +31,9 @@ maps to PLATE mode, SPRING REV maps to ROOM mode, and DARK REV maps to HALL
 mode, each loaded with that mode's default knob settings. A Part converts when
 it is loaded or played, and saving the project keeps the converted settings.
 
-![FX2 SETUP with Verberation selected: TYPE (here PLAT), SIZE, PRE, MOD, RATE and GAIN on its page 2.](../../img/verberation/setup.png)
+![FX2 SETUP with VERBERATION selected: TYPE (here PLAT), SIZE, PRE, MOD, RATE and GAIN on its page 2.](../../img/verberation/setup.png)
 
-*FX2 SETUP with Verberation selected: TYPE (here PLAT), SIZE, PRE, MOD, RATE and GAIN on its page 2.*
+*FX2 SETUP with VERBERATION selected: TYPE (here PLAT), SIZE, PRE, MOD, RATE and GAIN on its page 2.*
 
 ## Operation
 

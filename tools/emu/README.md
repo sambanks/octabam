@@ -66,6 +66,35 @@ out/emu/ot_emu --image out/mainos_bus.bin --card out/card.img --set OCTABAM --pr
     [--poke-trig 2] [--audio-in tone.wav] [--block-dump F] [--audio-out PREFIX] [--ata-latency SAMPLES]
 ```
 
+- **One late interrupt.** With a sounding project and FRAME GUARD, prefix
+  the command above with `OT_FRAME_DELAY=96:145 OT_DSP_FRAMETRACE=1`
+  and add `--audio-out out/late 2>out/late.trace`. The first number is the
+  interrupt to delay, counting from 1 when the frame clock starts, including
+  pre-roll. Choose interrupt 2 or later. The second is the delay in µs
+  (1–362). Try 230 for the second guard band. Use lockstep `--dsp` with
+  the DSP bank clock. The real-time fence can stop the output clock.
+  This delays delivery to the ColdFire while the DSP runs. A long interrupt
+  on hardware can also leave the previous transfer in progress.
+- **Reading the gap.** Run
+  `python3 tools/harness/guard_audio.py out/late_core0.wav --trace out/late.trace`.
+  The three blocks start at the output bank associated with the delayed
+  request. `ftrout` gives zero-based MAIN and CUE offsets in the full WAV.
+  Compare with a capture without the delay. The same ring half played
+  32 samples earlier. Silence or a periodic match alone cannot establish
+  that old samples played again.
+- **Timing.** `ftrdelay` gives the ColdFire edge and release in sample
+  units. In the DSP trace, compare `tx` at bank announcement (073), host
+  acknowledgement (099), MAIN mix start and end (238, 2d5) and CUE completion
+  (35a). `tx` counts completed output samples. `idle` marks an emulator
+  idle skip. Check `fg_late` and `fg_waits` with `--watch-mem` at the
+  addresses from `m68k-elf-nm out/platform/runtime/runtime.elf`. A guard
+  wait and a missed DSP bank are separate observations.
+- **Repeat bank.** Core 0 joins the incoming high and low words into
+  256 samples in place. If consecutive joins use the same bank, `ftrjoin`
+  compares those 256 locations immediately after the first join and just
+  before the next one. `active` counts nonzero results of the first join.
+  `changed` counts locations that differ. Zero changes with active audio
+  means the next join sees the previous result in those locations.
 - **Banks.** The project's `[STATES] BANK=` is the bank that plays.
   `--bank N` selects a bank live, but the transport start re-applies the
   saved bank's part over the live lane, so write a fixture into the saved
@@ -299,7 +328,7 @@ What the firmware does with it:
 out/emu/ot_emu --image out/mainos_bus.bin --usb-host /tmp/ot-usb.sock &
 tools/harness/usb_host.py /tmp/ot-usb.sock msc        # reset, enumerate, INQUIRY, TEST UNIT READY
 tools/harness/usb_host.py /tmp/ot-usb.sock midi-send 903c64
-tools/harness/usb_host.py /tmp/ot-usb.sock audio 3 2.0 capture.pcm 4
+tools/harness/usb_host.py /tmp/ot-usb.sock audio 3 2.0 capture.pcm 2
 ```
 
 - **The socket protocol** is octemu's (`setup`/`in`/`out`/`reset`/`speed`;
@@ -364,7 +393,8 @@ commands' reply formats are the header comment of `main.cpp`
     `stop=` in its reply is `time`, `gate`, `fault`, `illegal` or `wall`.
   - `key <row> <mask>`, `knob <row> <delta>` (two bytes into UART A's
     receive queue), `midi <hex>...` (UART0), `tx` (UART A's transmit bytes
-    since the last `tx`), `peek`/`poke` (≤ 4096 bytes; unmapped answers
+    since the last `tx`), `miditx` (UART0's transmit bytes, MIDI OUT,
+    since the last `miditx`), `peek`/`poke` (≤ 4096 bytes; unmapped answers
     `err`), `frame on|off`, `status`, `quit`.
   - `pace on [rate]` / `pace off` / `pacestatus`: while stdin is empty the
     port advances in 10 ms slices to track wall clock × rate, sleeping
@@ -597,6 +627,14 @@ that third.
   (with `--coverage`, every instruction from the transport start).
   `tools/build/cf_scan.py profile` names the module that owns each one
   ([`docs/contributing/CF_SCAN.md`](../../docs/contributing/CF_SCAN.md)).
+- `--cf-cost FILE` (the `ot_emu_cost` build: `cmake --build out/emu --target
+  ot_emu_cost`; the hooks would slow the ordinary port) estimates the unit's ColdFire time from the end of the
+  load: caches and memory classes priced by the CF CALIB kernels, with the
+  memory-to-memory DMA the port completes at once counted
+  ([`docs/firmware/CHIP.md`](../../docs/firmware/CHIP.md) "ColdFire memory
+  classes, priced"). `tools/emu/cf_cost.py FILE` prints it per interrupt
+  mask; `--cf-cost-pcs` adds the mask-5 PCs that paid each class; `OT_COST_RR=1`
+  replaces lines round-robin instead of LRU.
 - Where stock ColdFire time goes per frame: [`docs/firmware/ARCHITECTURE.md`
   section 6](../../docs/firmware/ARCHITECTURE.md).
 

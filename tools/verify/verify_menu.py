@@ -70,9 +70,9 @@ NO_WIDGET = 0x4005692e          # build_bus.NO_WIDGET: a stock rts, past a host 
 # so it is not in the order the list, the positions or the row count are
 # checked against. Its own gate is tools/verify/verify_hidden.py, which checks the
 # things this file would otherwise have to invert: no row, blank names, and
-# the writer still reaching it.
-_ORDER = [k for k in REMIX.modules
-          if _MODS[k].menu is not None and k not in REMIX.hidden]
+# the writer still reaching it. The rows are in panel order: Remix.fx2 when
+# the remix sets it, else the order of `modules`.
+_ORDER = _reg.fx2_order(REMIX, _MODS)
 EXPECT = {k: (_MODS[k].menu.fx2_id, i) for i, k in enumerate(_ORDER)}
 # WITH NO FALLBACK the firmware's own NONE goes back at row 0, as a stock
 # unit has it, so the list is one longer than the modules and every position
@@ -578,9 +578,14 @@ def main():
             check(False, f"{name}: its id resolves to no descriptor")
             continue
         want_name = mod.menu.fullname.decode("latin1")
-        check(got["name"].startswith(want_name),
-              f"{name}: the panel prints {got['name']!r}, which starts with "
-              f"the declared {want_name!r} (the build tag follows it)")
+        if _reg.name_tag(REMIX):
+            check(got["name"].startswith(want_name),
+                  f"{name}: the panel prints {got['name']!r}, which starts with "
+                  f"the declared {want_name!r} (the build tag follows it)")
+        else:
+            check(got["name"] == want_name,
+                  f"{name}: the panel prints {got['name']!r} == the declared "
+                  f"{want_name!r} (Remix.name_tag is off: no build number)")
         check(got["abbr"] == mod.menu.abbr.decode("latin1"),
               f"{name}: its abbreviation is "
               f"{got['abbr']!r} == {mod.menu.abbr.decode('latin1')!r}")

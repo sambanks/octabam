@@ -23,6 +23,7 @@ import tables
 _EXP2, _TC = tables.exp2_tab(), tables.tc_tab()
 _LFO, _COMP, _GLIDE = tables.lfo_tab(), tables.comp_tab(), tables.glide_tab()
 _AMP_ATK, _AMP_REL, _AMP_HOLD = tables.AMP_ATK_STEP, tables.AMP_REL_K, tables.AMP_HOLD128
+_RCP = [0, 0x7fffffff] + [(1 << 31) // k for k in range(2, 17)]   # 1 / n, Q31 (engine.c rcp)
 _GAIN_N = [0, 1717986918, 858993459, 572662306, 429496730]
 
 NV, FLEN, NFR, BLOCK, SR = 4, 1024, 8, 16, 44100
@@ -178,6 +179,14 @@ class Engine:
         self.glide = _GLIDE[glid]
 
     def render(self, n):
+        """n samples as engine.c plays them: calls of at most 16."""
+        out = []
+        while n > 0:
+            out += self.render_call(min(n, 16))
+            n -= 16
+        return out
+
+    def render_call(self, n):
         out = []
         pmul = 1 << 30
         if self.lfo_amp:
@@ -199,43 +208,57 @@ class Engine:
         if tgt != ag:
             q = abs(tgt - ag) // n
             dg = -q if tgt < ag else q
-        for _ in range(n):
+        for _ in range(n):                                # the position slews a sample at a time; the call plays at its end
             self.pos += (self.pos_tgt - self.pos) >> POS_SLEW
-            idx = self.pos >> 16
-            fa = (self.pos & 0xffff) << 15
-            cur, nxt = idx * FLEN, (idx + 1) * FLEN
-            t = self.table
-            total = 0
-            for v in self.v:
-                g = v["gate"]
-                if g and not v["gate_prev"]:
-                    v["mode"] = ATTACK
-                elif not g and v["gate_prev"]:
-                    v["mode"] = RELEASE
-                v["gate_prev"] = g
-                env = v["env"]
+        idx = self.pos >> 16
+        fa = (self.pos & 0xffff) << 15
+        cur, nxt = idx * FLEN, (idx + 1) * FLEN
+        t = self.table
+        acc = [0] * n
+        for v in self.v:
+            g = v["gate"]                                  # the gate only changes between calls: its edges are a call's
+            if g and not v["gate_prev"]:
+                v["mode"] = ATTACK
+            elif not g and v["gate_prev"]:
+                v["mode"] = RELEASE
+            v["gate_prev"] = g
+            if v["mode"] == IDLE:
+                continue
+            env0 = env = v["env"]
+            for _ in range(n):
                 if v["mode"] == ATTACK:
                     env += mul(self.atk, ATK_TGT_Q27 - env)
                     if env > ONE27:
                         env, v["mode"] = ONE27, SUSTAIN
+                        break
                 elif v["mode"] == RELEASE:
                     env += mul(self.rel, REL_TARGET - env)
                     if env < 0:
                         env, v["mode"] = 0, IDLE
-                v["env"] = env
-                if v["mode"] == IDLE:
-                    continue
-                ph = v["phase"]
+                        break
+                else:
+                    break
+            v["env"] = env
+            ge0 = s32(mul(v["gain"], env0) << 4)           # gain x envelope, ramped across the call
+            ge1 = s32(mul(v["gain"], env) << 4)
+            dge, ge = mul(s32(ge1 - ge0), _RCP[n]), ge0
+            ph, inc = v["phase"], v["incm"]
+            for k in range(n):
                 i = ph >> 22
                 fr = (ph >> 8) & 0x3fff
                 j = (i + 1) & (FLEN - 1)
-                a1, a2, b1, b2 = t[cur + i], t[cur + j], t[nxt + i], t[nxt + j]
-                a = (a1 << 12) + ((fr * (a2 - a1)) >> 2)
-                b = (b1 << 12) + ((fr * (b2 - b1)) >> 2)
-                s = a + mul(b - a, fa)
-                v["phase"] = (ph + v["incm"]) & 0xffffffff
-                total += s32(mul(mul(s, v["gain"]), env) << 4)
-            total = s32(total)
+                a1, a2 = t[cur + i], t[cur + j]
+                s = (a1 << 12) + ((fr * (a2 - a1)) >> 2)
+                if fa:
+                    b1, b2 = t[nxt + i], t[nxt + j]
+                    b = (b1 << 12) + ((fr * (b2 - b1)) >> 2)
+                    s = s + mul(b - s, fa)
+                ph = (ph + inc) & 0xffffffff
+                ge = s32(ge + dge)
+                acc[k] = s32(acc[k] + mul(s, ge))
+            v["phase"] = ph
+        for k in range(n):
+            total = acc[k]
             if self.drive:
                 tt = mul(total, self.drive)
                 tt = max(-(1 << 22), min(1 << 22, tt))

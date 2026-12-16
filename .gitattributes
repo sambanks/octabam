@@ -1,0 +1,6 @@
+# A pull request adds its changelog entry as a file in changelog.d/ (see
+# changelog.d/README.md), so it never edits CHANGELOG.md. For a branch that
+# still does, a union merge keeps both sides' lines: `git merge origin/main`
+# and `git rebase origin/main` take both entries without a conflict. Union
+# keeps both versions when two branches edit the SAME line, so check those.
+CHANGELOG.md merge=union

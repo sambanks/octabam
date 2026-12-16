@@ -48,6 +48,7 @@
         .set    PAT_STRIDE,     0x8ed8          | bank blob + pattern * 0x8ed8 (STEP_LOCKS.md 1)
         .set    TRK_STRIDE,     0x91a           | + track * 0x91a: the track record (masks at +0, +8, +16; length +0x50)
         .set    LANE_HOLD,      13              | the live lane's AMP HOLD (lock slot 13, PARAM_PAGES.md 5a')
+        .include "modules/machines/trkinit.inc"
         .include "remix.inc"            | DEVIL_ID: dEVILish's FX id, or 0x100 (never a byte) without it
         .if     HK_MACHINE_ROWS         | beside other machines (modules/hooks, machine_rows): the
         .if     MC_HAS_RENDER           | next renderer in the FLEX kind entry's chain
@@ -82,6 +83,9 @@
         .set    TRANSPORT,0x800065b8            | 1 = the sequencer is running
         .set    KILLMASK,0x8000184b             | stock's kill mask: stop-and-rewind (0x400a10fc) sets all eight, a trig clears its own
         .set    S_ENG,48
+        .set    S_WTSTR,504                     | the record's TSTR byte (28), held while the stock renderer runs
+        .set    S_DORM,508                      | 1 = silent until the next START (wc_render's fast exit)
+        .set    VOICE_STOP,0x40006820           | stock's voice stop (track): the frame routine's own (0x4000d45a)
         .set    ST_SHIFT,9
         .set    ST_SIZE,512
 
@@ -136,7 +140,7 @@
 
 
         .global wc_pgdesc, wc_page, wc_retrig, wc_chrom, wc_render
-        .global eng_init, eng_adsr, eng_pos, eng_on, eng_off, eng_setup, eng_render, wcf_note, wcf_init, wcf_knobs, wcf_scale, wcf_setup, wcf_amp, wcf_clock, wcf_kill
+        .global eng_init, eng_adsr, eng_pos, eng_on, eng_off, eng_setup, eng_render, wcf_note, wcf_init, wcf_knobs, wcf_scale, wcf_setup, wcf_amp, wcf_clock, wcf_kill, wcf_silent, wcf_wake
         .global wcf_table
 
         .align  4
@@ -163,7 +167,7 @@ wc_render:
         add.l   %d1,%a0
         moveq   #16,%d1                 | here, between the add and the load: no address-use stall
         tst.l   S_LATCHED(%a0)
-        bne     .Lfull                  | latched: the full path
+        bne     .Llat                   | latched: the full path (or the silent one)
         cmp.l   16(%sp),%d1             | the frame's last call?
         bne     .Lfast
         lea     NIBBLE,%a0
@@ -172,6 +176,50 @@ wc_render:
         bne     .Lfull
 .Lfast:
         jmp     STOCK_RENDER
+.Llat:
+        tst.l   S_DORM(%a0)             | silent until the next START (as OCTA303's): no register frame, no knobs,
+        beq     .Lfull                  | no engine; the header stock would write, silent pairs, and the DSP's AMP
+        lea     NIBBLE,%a1              | held as wc_amp holds it.  Every call of a frame with a START takes the full
+        add.l   %d0,%a1                 | path: the last wakes the track, and an earlier call here would overwrite
+        btst    #4,(%a1)                | the AMP page's ATK / HOLD / REL in the record before wc_amp reads them for
+        bne     .Lfull                  | the new note (HOLD read as INF: the note held until the next trig)
+.Ldm1:
+        move.l  PINGW,%d1               | the DSP: ATK 0, HOLD INF, REL INF (VREC + ping * 0x200 + 64 * track)
+        lsl.l   #8,%d1
+        add.l   %d1,%d1
+        lsl.l   #6,%d0
+        add.l   %d0,%d1
+        lea     VREC,%a1
+        add.l   %d1,%a1
+        clr.w   (%a1)
+        move.w  #0x7f00,2(%a1)
+        move.w  #0x7f00,4(%a1)
+        move.l  CURSOR,%a1
+        move.l  16(%sp),%d0
+        sub.l   12(%sp),%d0             | the count
+        move.l  %d0,(%a1)+
+        move.l  12(%sp),%d0
+        move.l  %d0,(%a1)+              | the start
+        move.l  #0x04000000,%d0
+        move.l  %d0,(%a1)+              | rate 1.0
+        move.l  12(%sp),%d0
+        lsl.l   #8,%d0
+        lsl.l   #8,%d0
+        lsl.l   #8,%d0
+        lsl.l   #2,%d0
+        move.l  %d0,(%a1)+              | the ring word
+        move.l  16(%sp),%d0
+        sub.l   12(%sp),%d0
+        add.l   %d0,%d0
+        beq     .Ldm3
+.Ldm2:
+        clr.l   (%a1)+
+        subq.l  #1,%d0
+        bne     .Ldm2
+.Ldm3:
+        move.l  %a1,CURSOR
+        moveq   #0,%d0
+        rts
 .Lfull:
         lea     -48(%sp),%sp
         movem.l %d2-%d7/%a2-%a6,(%sp)
@@ -198,6 +246,13 @@ wc_render:
         bsr     wc_sigcur_lim
         move.l  %d0,S_MACH(%a3)
         beq     .Lnot
+        tst.l   S_DORM(%a3)             | a START after silence: the step clock slept with the track
+        beq     .Lwk
+        clr.l   S_DORM(%a3)
+        pea     S_ENG(%a3)
+        jsr     wcf_wake
+        addq.l  #4,%sp
+.Lwk:
         bsr     wc_start                | the engine, the knobs and the note
         moveq   #1,%d0
         move.l  %d0,S_LATCHED(%a3)
@@ -206,6 +261,7 @@ wc_render:
         bra     .Lison
 .Lnot:
         clr.l   S_LATCHED(%a3)          | not ours: stock from here on
+        clr.l   S_DORM(%a3)
 .Lison:
         tst.l   S_LATCHED(%a3)
         beq     .Lstock
@@ -219,6 +275,9 @@ wc_render:
         move.w  %d0,(%a4)
         move.l  #NEUTRAL_RATE,%d0
         move.w  %d0,6(%a4)
+        move.b  28(%a4),%d0             | TSTR OFF for the call: the byte is WAVE's COMP, and the renderer
+        move.b  %d0,S_WTSTR+3(%a3)      | resolves any nonzero value to a timestretch path (docs/firmware/
+        clr.b   28(%a4)                 | REPITCH.md) on a voice whose positions are pinned
         lea     S_POS(%a3),%a1          | (before the call, which keeps a1: no address-use stall)
         bsr     wc_voice                | a0 = the voice's position fields
         move.l  (%a0)+,(%a1)+
@@ -228,6 +287,43 @@ wc_render:
         move.l  (%a0)+,(%a1)+
         moveq   #1,%d4
 .Lstock:
+        moveq   #NTRACKS-1,%d0          | one of OUR tracks (latched): no stock call, as OCTA303's v8.6.  The
+        cmp.l   %d0,%d2                 | stock renderer would play the slot's sample under the engine every
+        bhi     .Lstockcall             | frame (the carrier, its positions pinned: it never ends); its time is
+        tst.l   S_LATCHED(%a3)          | a FLEX voice's.  The LAST call of a frame with a START still runs it,
+        beq     .Lstockcall             | neutralised as before (OCTA303 v8.7: a track set back to FLEX must
+        moveq   #16,%d0                 | play).  A START is ~1 frame in 280: the skip keeps nearly all its saving.
+        cmp.l   64(%sp),%d0
+        bne     .Lnatskip
+        lea     NIBBLE,%a0
+        add.l   %d2,%a0
+        btst    #4,(%a0)
+        bne     .Lstockcall
+.Lnatskip:
+        move.l  64(%sp),%d0             | write what stock would -- the count, the start, rate 1.0, the ring
+        sub.l   60(%sp),%d0             | word -- and silent pairs; the engine overwrites the pairs below
+        move.l  %d0,(%a2)
+        move.l  60(%sp),4(%a2)
+        move.l  #0x04000000,%d1
+        move.l  %d1,8(%a2)
+        move.l  60(%sp),%d1
+        lsl.l   #8,%d1
+        lsl.l   #8,%d1
+        lsl.l   #8,%d1
+        lsl.l   #2,%d1
+        move.l  %d1,12(%a2)
+        lea     16(%a2),%a0
+        add.l   %d0,%d0
+        beq     .Lnatend
+.Lnatclr:
+        clr.l   (%a0)+
+        subq.l  #1,%d0
+        bne     .Lnatclr
+.Lnatend:
+        move.l  %a0,CURSOR
+        clr.l   44(%sp)                 | the return value: 0
+        bra     .Lcalled
+.Lstockcall:
         move.l  64(%sp),-(%sp)          | end
         move.l  64(%sp),-(%sp)          | start
         move.l  64(%sp),-(%sp)          | ping
@@ -235,6 +331,7 @@ wc_render:
         jsr     STOCK_RENDER
         move.l  %d0,60(%sp)             | the stock return value, handed back (44(%sp) after the pop);
         lea     16(%sp),%sp             | stored before the pop and the moveq between: no sp stall
+.Lcalled:
         moveq   #NTRACKS-1,%d0
         move.l  52(%sp),%d2
         cmp.l   %d0,%d2
@@ -245,6 +342,8 @@ wc_render:
         move.w  %d0,(%a4)
         move.w  S_WRATE+2(%a3),%d0
         move.w  %d0,6(%a4)
+        move.b  S_WTSTR+3(%a3),%d0      | and COMP
+        move.b  %d0,28(%a4)
         lea     S_POS(%a3),%a1          | (before the call, which keeps a1: no address-use stall)
         bsr     wc_voice                | pin the carrier: the positions as they were before the call
         move.l  (%a1)+,(%a0)+
@@ -294,6 +393,35 @@ wc_render:
         bne     .Lout
         lea     64(%sp),%sp
 .Ldone:
+        moveq   #NTRACKS-1,%d0          | a latched track whose AMP has closed and will not open before a START
+        cmp.l   52(%sp),%d0             | goes silent (S_DORM): its calls take the fast exit above
+        bcs     .Ldsx
+        tst.l   S_LATCHED(%a3)
+        beq     .Ldsx
+        tst.l   S_DORM(%a3)
+        bne     .Ldsx
+        move.l  52(%sp),%d0             | not on a frame with a START for the track (its new voice must live)
+        lea     NIBBLE,%a0
+        add.l   %d0,%a0
+        btst    #4,(%a0)
+        bne     .Ldsx
+        pea     S_ENG(%a3)
+        jsr     wcf_silent
+        addq.l  #4,%sp
+        tst.l   %d0
+        beq     .Ldsx
+        moveq   #1,%d0
+        move.l  %d0,S_DORM(%a3)
+        move.l  52(%sp),%d0             | and end a live stock voice under it (its positions pinned, it never ends)
+        move.l  #VOICE_STRIDE,%d1
+        muls.l  %d0,%d1
+        lea     VOICE_BASE,%a0
+        tst.b   (%a0,%d1.l)
+        beq     .Ldsx
+        move.l  %d0,-(%sp)
+        jsr     VOICE_STOP
+        addq.l  #4,%sp
+.Ldsx:
         move.l  44(%sp),%d0
         movem.l (%sp),%d2-%d7/%a2-%a6
         lea     48(%sp),%sp
@@ -688,9 +816,10 @@ wc_pword:
 .Lpw2:
         rts
 
+        .global wc_type                 | HOOKS machine_ui asks it, even alone
         .if     HK_MACHINE_ROWS
         .set    WC_ROW,         MC_ROW          | beside other machines: our place in the chain (modules/hooks)
-        .global wc_type, wc_title, wc_publish
+        .global wc_title, wc_publish
         .else
         .set    WC_ROW,         5               | the machine's row and UI type
         .endif
@@ -827,8 +956,96 @@ wc_sigtab:
         .endm
         .endif
 
-| ---- wc_nsigned: a0 = Part', d0 = a track -> d0 = the signed tracks of the Part other than that one.  Saves all else.
+| ---- wc_nsigned: a0 = Part', d0 = a track -> d0 = the signed tracks of the Part other than that one,
+|      the larger of the Part now and the Part once CLYPS' waiting loads land (wc_nafter).  Saves all else.
 wc_nsigned:
+        lea     -8(%sp),%sp
+        movem.l %d1-%d2,(%sp)
+        move.l  %d0,%d1
+        bsr     wc_nnow
+        move.l  %d0,%d2
+        move.l  %d1,%d0
+        bsr     wc_nafter
+        cmp.l   %d2,%d0
+        bcc     .Lcla_mx                | (unsigned) the Part once they land holds more
+        move.l  %d2,%d0
+.Lcla_mx:
+        movem.l (%sp),%d1-%d2
+        lea     8(%sp),%sp
+        rts
+
+| ---- wc_nafter: a0 = Part', d0 = a track -> d0 = the machine tracks other than that one once CLYPS'
+|      waiting loads land (cl_mc_after, a weak entry: a0 = Part', d0 = a track -> -1 when no waiting load
+|      writes the track, 0 when one does and the track will not be a machine, else the signature it lands
+|      with, three bytes then 0).  0 without CLYPS, and when a waiting load writes that track: it replaces
+|      the pick, and CLYPS keeps the Part it lands in within the limit.  Saves all else.
+        .weak   cl_mc_after
+wc_nafter:
+        lea     -20(%sp),%sp
+        movem.l %d1-%d4/%a1,(%sp)
+        move.l  %d0,%d3                 | the track
+        moveq   #0,%d2
+        move.l  #cl_mc_after,%d1
+        beq     .Lcla_x                 | no CLYPS
+        jsr     cl_mc_after
+        moveq   #-1,%d1
+        cmp.l   %d1,%d0
+        bne     .Lcla_x                 | a load waits for the track itself
+        moveq   #7,%d4
+.Lcla_l:
+        cmp.l   %d3,%d4
+        beq     .Lcla_n
+        move.l  %d4,%d0
+        jsr     cl_mc_after
+        moveq   #-1,%d1
+        cmp.l   %d1,%d0
+        bne     .Lcla_w
+        move.l  %d4,%d0                 | no waiting load: the track as it is
+        WC_ANYSIG
+        bra     .Lcla_a
+.Lcla_w:
+        bsr     wc_ismach              | the signature a waiting load brings
+.Lcla_a:
+        add.l   %d0,%d2
+.Lcla_n:
+        subq.l  #1,%d4
+        bpl     .Lcla_l
+.Lcla_x:
+        move.l  %d2,%d0
+        movem.l (%sp),%d1-%d4/%a1
+        lea     20(%sp),%sp
+        rts
+
+| ---- wc_ismach: d0 = a signature (three bytes, then 0) -> d0 = 1 when the limit counts it (as WC_ANYSIG:
+|      every machine on the list beside others, else ours), else 0.  Clobbers d1.
+wc_ismach:
+        lsr.l   #8,%d0
+        beq     .Lism_no
+        .if     HK_MACHINE_ROWS
+        move.l  %a0,-(%sp)
+        lea     wc_sigtab,%a0
+.Lism_l:
+        move.l  (%a0)+,%d1
+        beq     .Lism_n
+        cmp.l   %d1,%d0
+        bne     .Lism_l
+        movea.l (%sp)+,%a0
+        moveq   #1,%d0
+        rts
+.Lism_n:
+        movea.l (%sp)+,%a0
+        .else
+        cmp.l   #0x575601,%d0
+        bne     .Lism_no
+        moveq   #1,%d0
+        rts
+        .endif
+.Lism_no:
+        moveq   #0,%d0
+        rts
+
+| ---- wc_nnow: a0 = Part', d0 = a track -> d0 = the signed tracks of the Part now, other than that one.
+wc_nnow:
         lea     -16(%sp),%sp
         movem.l %d1-%d4,(%sp)
         move.l  %d0,%d3
@@ -846,6 +1063,35 @@ wc_nsigned:
         move.l  %d2,%d0
         movem.l (%sp),%d1-%d4
         lea     16(%sp),%sp
+        rts
+
+| ---- wc_admit: a0 = Part', d0 = a track, a1 = a signature's place (3 bytes) -> d0 = 0 when
+|      the signature is not WAVE CF's, or when the Part's other tracks hold fewer than WC_MAX machines;
+|      else the message that refuses it (tst.l done).  Saves all else.  HOOKS' paste guard asks this
+|      of every machine before a paste or an undo puts a signed FLEX track into a Part (modules/hooks).
+        .global wc_admit
+wc_admit:
+        move.l  %d1,-(%sp)
+        mvz.b   (%a1),%d1
+        cmp.l   #0x57,%d1
+        bne     .Lad_no
+        mvz.b   1(%a1),%d1
+        cmp.l   #0x56,%d1
+        bne     .Lad_no
+        mvz.b   2(%a1),%d1
+        cmp.l   #1,%d1
+        bne     .Lad_no
+        bsr     wc_nsigned
+        moveq   #WC_MAX,%d1
+        cmp.l   %d1,%d0
+        bcs     .Lad_no                 | (unsigned) room for one more
+        move.l  #wc_maxmsg,%d0
+        bra     .Lad_x
+.Lad_no:
+        moveq   #0,%d0
+.Lad_x:
+        move.l  (%sp)+,%d1
+        tst.l   %d0
         rts
 
 | ---- wc_sigcur_lim: d0 = track -> d0 = 1 when it is a signed track among the first WC_MAX of the current Part
@@ -920,12 +1166,16 @@ wc_type:
         rts
 
 | ---- wc_sigwrite (ab_sig_write): a0 = Part' (in the bank blob), d0 = track, d1 = 1 sign / 0 unsign,
-|      in the Part and its shadow.  Signing an unsigned copy first writes the machine's twelve defaults
-|      (wc_mdefs) into its FLEX PLAYBACK and SETUP bytes; unsigning clears our signature only.  A
-|      signed track of the current part gets its twelve bytes into the live lane too.  Everything kept.
+|      in the Part and its shadow.  Signing an unsigned copy writes the machine's twelve defaults
+|      (wc_mdefs) into its FLEX PLAYBACK and SETUP bytes; unsigning a signed copy clears the signature and
+|      writes FLEX's twelve defaults (the FLEX descriptor's) there.  Either change also gives the track
+|      the stock new-track AMP, AMP SETUP, LFO and LFO SETUP (wc_trkinit, modules/machines/trkinit.inc),
+|      as CX OSC's machine change does: no machine inherits the last one's parameters; signing then seeds
+|      the machine's own ATK / HOLD / REL.  FX1 / FX2 and the locks are kept.  A signed track of the
+|      current part gets its twelve bytes and the AMP seeds into the live lane too.  Everything kept.
 wc_sigwrite:
-        lea     -20(%sp),%sp
-        movem.l %d0-%d2/%a0-%a1,(%sp)
+        lea     -24(%sp),%sp
+        movem.l %d0-%d3/%a0-%a1,(%sp)
         tst.l   %d1
         beq     .Lsw_ok                 | unsigning is never refused
         bsr     wc_nsigned              | signing: a third machine in the Part is refused (the callers store FLEX)
@@ -935,8 +1185,8 @@ wc_sigwrite:
         pea     wc_maxmsg
         jsr     NOTIFY
         addq.l  #8,%sp
-        movem.l (%sp),%d0-%d2/%a0-%a1
-        lea     20(%sp),%sp
+        movem.l (%sp),%d0-%d3/%a0-%a1
+        lea     24(%sp),%sp
         rts
 .Lsw_ok:
         move.l  (%sp),%d0
@@ -946,15 +1196,42 @@ wc_sigwrite:
         add.l   %d0,%a1
         lea     SIG_OFF(%a1),%a1
         bsr     .Lsw_one
+        move.l  %d0,%d3                 | 1: the Part's copy changed machine
         move.l  %a1,%d2                 | the shadow: Part' - BANK - PART_OFF + SRAM_PART
         sub.l   BANK_PTR,%d2
         sub.l   #PART_OFF,%d2
         add.l   #SRAM_PART,%d2
         move.l  %d2,%a1
         bsr     .Lsw_one
+        tst.l   %d3
+        beq     .Lsw_lane
+        move.l  16(%sp),%a0             | Part'
+        move.l  (%sp),%d0               | the track
+        bsr     wc_trkinit
+        tst.l   %d1
+        beq     .Lsw_lane
+        moveq   #24,%d2                 | signed: the machine's ATK / HOLD / REL, in the Part and its shadow
+        muls.l  %d0,%d2
+        lea     AMP_PAGE(%a0),%a0
+        adda.l  %d2,%a0
+        move.l  %a0,%d2
+        sub.l   BANK_PTR,%d2
+        sub.l   #PART_OFF,%d2
+        add.l   #SRAM_PART,%d2
+        move.l  %d2,%a1
+        moveq   #AMP_ATK,%d2
+        move.b  %d2,(%a0)
+        move.b  %d2,(%a1)
+        moveq   #AMP_HOLD,%d2
+        move.b  %d2,1(%a0)
+        move.b  %d2,1(%a1)
+        moveq   #AMP_REL,%d2
+        move.b  %d2,2(%a0)
+        move.b  %d2,2(%a1)
+.Lsw_lane:
         tst.l   %d1                     | signed, in the current part: the live lane now, as the Part
         beq     .Lsw_done               | (the frame builder refreshes it only at the next trig or edit)
-        move.l  12(%sp),%a1             | Part'
+        move.l  16(%sp),%a1             | Part'
         bsr     wc_curpart
         tst.l   %d1
         beq     .Lsw_done
@@ -977,7 +1254,7 @@ wc_sigwrite:
         move.b  %d2,(%a0)+
         subq.l  #1,%d0
         bne     .Lsw_l
-        move.l  12(%sp),%a1             | Part': the AMP bytes (seeded above, or the author's) into the lane's slots 12..14
+        move.l  16(%sp),%a1             | Part': the AMP bytes (seeded above, or the author's) into the lane's slots 12..14
         move.l  (%sp),%d0
         moveq   #24,%d2
         muls.l  %d0,%d2
@@ -989,11 +1266,26 @@ wc_sigwrite:
         move.b  %d2,7(%a0)
         move.b  2(%a1),%d2
         move.b  %d2,8(%a0)
+        lsl.l   #6,%d0                  | ... and their value words (byte << 8)
+        add.l   #TI_CV_WORDS+24,%d0
+        move.l  %d0,%a0
+        moveq   #0,%d2
+        move.b  (%a1),%d2
+        lsl.l   #8,%d2
+        move.w  %d2,(%a0)
+        moveq   #0,%d2
+        move.b  1(%a1),%d2
+        lsl.l   #8,%d2
+        move.w  %d2,2(%a0)
+        moveq   #0,%d2
+        move.b  2(%a1),%d2
+        lsl.l   #8,%d2
+        move.w  %d2,4(%a0)
 .Lsw_done:
-        movem.l (%sp),%d0-%d2/%a0-%a1
-        lea     20(%sp),%sp
+        movem.l (%sp),%d0-%d3/%a0-%a1
+        lea     24(%sp),%sp
         rts
-.Lsw_one:                               | a1 = a copy's signature; clobbers d0, d2, a0
+.Lsw_one:                               | a1 = a copy's signature -> d0 = 1 when it changed; clobbers d2, a0
         moveq   #0,%d0                  | d0 = 1: this copy is signed
         moveq   #0,%d2
         move.b  (%a1),%d2
@@ -1010,9 +1302,33 @@ wc_sigwrite:
         tst.l   %d1
         beq     .Lsw_clr
         tst.l   %d0
-        bne     .Lsw_x                  | signed already: the author's knobs stand
+        bne     .Lsw_same                  | signed already: the author's knobs stand
         lea     wc_mdefs,%a0
-        lea     -12(%a1),%a1            | the FLEX PLAYBACK bytes (Part' + 0x30 + 30*track)
+        bsr     .Lsw_12
+        moveq   #0x57,%d2
+        move.b  %d2,(%a1)
+        moveq   #0x56,%d2
+        move.b  %d2,1(%a1)
+        moveq   #1,%d2
+        move.b  %d2,2(%a1)
+        moveq   #1,%d0
+        rts
+.Lsw_clr:
+        tst.l   %d0
+        beq     .Lsw_x                  | not ours: nothing written (d0 0)
+        clr.b   (%a1)
+        clr.b   1(%a1)
+        clr.b   2(%a1)
+        lea     STOCK_DEFS,%a0          | leaving the machine: FLEX's own twelve defaults, as a FLEX
+        bsr     .Lsw_12                 |   chosen afresh, so FLEX never reads our knobs as its own
+        moveq   #1,%d0
+        rts
+.Lsw_same:
+        moveq   #0,%d0
+.Lsw_x:
+        rts
+.Lsw_12:                                | a0 = twelve bytes (PLAYBACK, SETUP), a1 = the signature -> the FLEX
+        lea     -12(%a1),%a1            |   PLAYBACK and SETUP bytes written; a1 kept; clobbers d0, d2, a0
         moveq   #6,%d0
 .Lsw_d:
         move.b  6(%a0),%d2
@@ -1022,34 +1338,11 @@ wc_sigwrite:
         subq.l  #1,%d0
         bne     .Lsw_d
         lea     6(%a1),%a1
-        move.l  4(%sp),%d2              | the track (the caller's saved d0, below the return address)
-        move.l  %d2,%d0
-        add.l   %d0,%d0
-        add.l   %d2,%d0
-        add.l   %d0,%d0                 | 6 * track
-        lea     AMP_PAGE-SIG_OFF(%a1),%a0
-        suba.l  %d0,%a0                 | Part' + AMP_PAGE + 24 * track: a1 = Part' + SIG_OFF + 30 * track
-        moveq   #AMP_ATK,%d2
-        move.b  %d2,(%a0)
-        moveq   #AMP_HOLD,%d2
-        move.b  %d2,1(%a0)
-        moveq   #AMP_REL,%d2
-        move.b  %d2,2(%a0)
-        moveq   #0x57,%d2
-        move.b  %d2,(%a1)
-        moveq   #0x56,%d2
-        move.b  %d2,1(%a1)
-        moveq   #1,%d2
-        move.b  %d2,2(%a1)
         rts
-.Lsw_clr:
-        tst.l   %d0
-        beq     .Lsw_x
-        clr.b   (%a1)
-        clr.b   1(%a1)
-        clr.b   2(%a1)
-.Lsw_x:
-        rts
+
+| ---- wc_trkinit: a0 = Part', d0 = track -> the stock new-track AMP, AMP SETUP, LFO and LFO SETUP, and the
+|      live lane (modules/machines/trkinit.inc).  Preserves every register.
+        TRKINIT wc_trkinit
 
 | ---- wc_mdesc: d0 = the machine's record (built once).  Clobbers d0, d1, a0, a1.
 wc_mdesc:
@@ -1620,8 +1913,8 @@ wc_fmt_lbl:                             | a1 = labels, 6 bytes each, d1 = the la
 wc_notes:                               | wc_fmt_tune's names, two bytes each
         .ascii  "C C#D D#E F F#G G#A A#B "
         .align  4
-wc_maxmsg:
-        .asciz  "MAX 2 MACHINES"
+wc_maxmsg:                              | every machine's limit says this (modules/hooks)
+        .asciz  "MACHINE LIMIT"
         .align  4
 wc_chords:                              | tables.py CHORD_NAMES, eight bytes each
         .ascii  "UNI"
@@ -1704,6 +1997,559 @@ wc_built:
 	.file	"<stdin>"
 	.text
 	.align	2
+	.type	render, @function
+render:
+	lea (-116,%sp),%sp
+	movem.l #31996,(%sp)
+	move.l 120(%sp),%a4
+	move.l 128(%sp),%d1
+	move.l 172(%a4),%a0
+	tst.l %a0
+	jne .L54
+	move.l 192(%a4),%d4
+	move.l %a4,%d3
+	move.l #1073741824,%a1
+	add.l #148,%d3
+	lea (4,%a4),%a0
+.L4:
+	move.l (%a0),%d2
+	move.l 4(%a0),%d0
+	sub.l %d2,%d0
+#APP
+| 10 "fx.h" 1
+	mac.l %d0,%d4,%acc0
+	movclr.l %acc0,%d0
+| 0 "" 2
+#NO_APP
+	add.l %d2,%d0
+	move.l %d0,(%a0)
+	cmp.l #1073741824,%a1
+	jeq .L3
+#APP
+| 10 "fx.h" 1
+	mac.l %d0,%a1,%acc0
+	movclr.l %acc0,%d0
+| 0 "" 2
+#NO_APP
+	add.l %d0,%d0
+.L3:
+	lea (36,%a0),%a0
+	move.l %d0,-28(%a0)
+	cmp.l %d3,%a0
+	jne .L4
+	move.l 216(%a4),%d0
+	move.l 212(%a4),%a5
+	move.l %d0,88(%sp)
+	tst.l %a5
+	jne .L5
+	tst.l %d0
+	jeq .L55
+.L6:
+	move.l 88(%sp),%d0
+	sub.l %a5,%d0
+	move.l %d0,%d2
+	sub.l %a6,%a6
+	divs.l %d1,%d2
+	move.l 152(%a4),%a0
+	move.l %d2,112(%sp)
+	move.l 148(%a4),%d2
+.L10:
+	move.l %a0,%d0
+	sub.l %d2,%d0
+	asr.l #8,%d0
+	move.l %a6,%a1
+	addq.l #1,%a6
+	add.l %d0,%d2
+	cmp.l %d1,%a6
+	jne .L10
+	move.l %d2,%d0
+	moveq #15,%d1
+	swap %d0
+	ext.l %d0
+	move.l %d2,%d3
+	lsl.l %d1,%d3
+	mvz.w %a6,%d1
+	move.l 124(%sp),%a2
+	lea rcp,%a0
+	move.l (%a0,%a6.l*4),%a0
+	lea (%a2,%d1.l*4),%a2
+	moveq #11,%d1
+	lsl.l %d1,%d0
+	move.l %a0,92(%sp)
+	and.l #2147450880,%d3
+	move.l 124(%sp),%a3
+	move.l %a3,%a0
+	move.l %d2,148(%a4)
+	move.l %a2,96(%sp)
+	add.l 144(%a4),%d0
+	move.l %d3,68(%sp)
+	move.l %d0,84(%sp)
+	move.l %a2,%d0
+.L11:
+	clr.l (%a0)+
+	cmp.l %d0,%a0
+	jne .L11
+	lea (144,%a4),%a0
+	move.l %a0,80(%sp)
+	move.l %a5,104(%sp)
+	move.l 84(%sp),%a0
+	move.l %a4,44(%sp)
+	move.l %a6,48(%sp)
+	lea (2048,%a0),%a0
+	move.l %a0,76(%sp)
+	move.l %a3,108(%sp)
+	move.l %a1,56(%sp)
+	move.l %a4,100(%sp)
+.L24:
+	move.l 44(%sp),%a1
+	move.l 28(%a1),%d1
+	move.l 32(%a1),%d0
+	tst.l %d1
+	jeq .L12
+	tst.l %d0
+	jeq .L13
+	move.l 24(%a1),%a1
+.L14:
+	move.l 44(%sp),%a2
+	move.l %d1,32(%a2)
+	tst.l %a1
+	jeq .L18
+	move.l 20(%a2),%d1
+	moveq #1,%d0
+	cmp.l %a1,%d0
+	jeq .L56
+	move.l %d1,%d0
+	moveq #3,%d2
+	cmp.l %a1,%d2
+	jeq .L17
+.L20:
+	move.l 44(%sp),%a2
+	move.l 16(%a2),%a0
+	move.l %d1,20(%a2)
+	move.l %a1,24(%a2)
+#APP
+| 10 "fx.h" 1
+	mac.l %a0,%d0,%acc0
+	movclr.l %acc0,%d0
+| 0 "" 2
+#NO_APP
+	lsl.l #4,%d0
+#APP
+| 10 "fx.h" 1
+	mac.l %a0,%d1,%acc0
+	movclr.l %acc0,%d1
+| 0 "" 2
+#NO_APP
+	lsl.l #4,%d1
+	move.l 92(%sp),%a3
+	move.l %d1,%a1
+	sub.l %d0,%a1
+#APP
+| 10 "fx.h" 1
+	mac.l %a1,%a3,%acc0
+	movclr.l %acc0,%a1
+| 0 "" 2
+#NO_APP
+	move.l 12(%a2),%d3
+	move.l 48(%sp),%d2
+	move.l (%a2),%d1
+	muls.l %d3,%d2
+	add.l %d1,%d2
+	move.l %d2,(%a2)
+	tst.l 68(%sp)
+	jne .L23
+	move.l 84(%sp),%a0
+	move.l %a1,%d2
+	move.l 124(%sp),%a4
+	move.l 48(%sp),%d4
+#APP
+| 91 "engine.c" 1
+	1:
+	move.l  %d1,%d5
+	moveq   #22,%d6
+	lsr.l   %d6,%d5
+	move.l  %d1,%d7
+	lsr.l   #8,%d7
+	and.l   #0x3fff,%d7
+	mvs.w   (%a0,%d5.l*2),%d6
+	addq.l  #1,%d5
+	and.l   #1023,%d5
+	mvs.w   (%a0,%d5.l*2),%d5
+	sub.l   %d6,%d5
+	muls.l  %d7,%d5
+	moveq   #12,%d7
+	asl.l   %d7,%d6
+	asr.l   #2,%d5
+	add.l   %d6,%d5
+	add.l   %d2,%d0
+	mac.l   %d5,%d0,%acc0
+	add.l   %d3,%d1
+	movclr.l %acc0,%d5
+	add.l   %d5,(%a4)+
+	subq.l  #1,%d4
+	bne     1b
+	
+| 0 "" 2
+#NO_APP
+.L18:
+	move.l 80(%sp),%d1
+	moveq #36,%d0
+	add.l %d0,44(%sp)
+	cmp.l 44(%sp),%d1
+	jne .L24
+.L57:
+	move.l 104(%sp),%a5
+	move.l #715827883,%a0
+	move.l 108(%sp),%a3
+	move.l 100(%sp),%a4
+	move.l 112(%sp),%a1
+	move.l 96(%sp),%d2
+.L28:
+	move.l 176(%a4),%d1
+	move.l (%a3)+,%d0
+	tst.l %d1
+	jeq .L25
+#APP
+| 10 "fx.h" 1
+	mac.l %d0,%d1,%acc0
+	movclr.l %acc0,%d0
+| 0 "" 2
+#NO_APP
+	cmp.l #-4194305,%d0
+	jgt .L26
+	move.l #-4194304,%d0
+.L27:
+	lsl.l #8,%d0
+#APP
+| 10 "fx.h" 1
+	mac.l %d0,%d0,%acc0
+	movclr.l %acc0,%d1
+| 0 "" 2
+| 10 "fx.h" 1
+	mac.l %d1,%d0,%acc0
+	movclr.l %acc0,%d1
+| 0 "" 2
+| 10 "fx.h" 1
+	mac.l %d1,%a0,%acc0
+	movclr.l %acc0,%d1
+| 0 "" 2
+#NO_APP
+	lsl.l #2,%d1
+	move.l 180(%a4),%d3
+	sub.l %d1,%d0
+#APP
+| 10 "fx.h" 1
+	mac.l %d0,%d3,%acc0
+	movclr.l %acc0,%d0
+| 0 "" 2
+#NO_APP
+.L25:
+	add.l %a1,%a5
+#APP
+| 10 "fx.h" 1
+	mac.l %d0,%a5,%acc0
+	movclr.l %acc0,%d0
+| 0 "" 2
+#NO_APP
+	add.l %d0,%d0
+	move.l %d0,-4(%a3)
+	cmp.l %d2,%a3
+	jne .L28
+	move.l 88(%sp),212(%a4)
+.L1:
+	movem.l (%sp),#31996
+	lea (116,%sp),%sp
+	rts
+.L26:
+	cmp.l #4194304,%d0
+	jle .L27
+	moveq #64,%d0
+	swap %d0
+	lsl.l #8,%d0
+#APP
+| 10 "fx.h" 1
+	mac.l %d0,%d0,%acc0
+	movclr.l %acc0,%d1
+| 0 "" 2
+| 10 "fx.h" 1
+	mac.l %d1,%d0,%acc0
+	movclr.l %acc0,%d1
+| 0 "" 2
+| 10 "fx.h" 1
+	mac.l %d1,%a0,%acc0
+	movclr.l %acc0,%d1
+| 0 "" 2
+#NO_APP
+	lsl.l #2,%d1
+	move.l 180(%a4),%d3
+	sub.l %d1,%d0
+#APP
+| 10 "fx.h" 1
+	mac.l %d0,%d3,%acc0
+	movclr.l %acc0,%d0
+| 0 "" 2
+#NO_APP
+	jra .L25
+.L12:
+	tst.l %d0
+	jne .L16
+	move.l 44(%sp),%a2
+	move.l 24(%a2),%a1
+	jra .L14
+.L23:
+	move.l 84(%sp),%a4
+	move.l %d3,%a6
+	move.l 124(%sp),%a5
+	move.l 48(%sp),%d2
+	move.l 68(%sp),%a2
+	move.l 76(%sp),%a3
+	move.l %a4,64(%sp)
+	move.l %a5,60(%sp)
+	move.l %d3,72(%sp)
+	move.l %a1,52(%sp)
+#APP
+| 124 "engine.c" 1
+	1:
+	move.l  %d1,%d5
+	moveq   #22,%d6
+	lsr.l   %d6,%d5
+	move.l  %d5,%a0
+	addq.l  #1,%d5
+	and.l   #1023,%d5
+	move.l  %d1,%d7
+	lsr.l   #8,%d7
+	and.l   #0x3fff,%d7
+	mvs.w   (%a4,%a0.l*2),%d6
+	mvs.w   (%a4,%d5.l*2),%d4
+	sub.l   %d6,%d4
+	muls.l  %d7,%d4
+	asr.l   #2,%d4
+	moveq   #12,%d3
+	asl.l   %d3,%d6
+	add.l   %d6,%d4
+	mvs.w   (%a3,%a0.l*2),%d6
+	mvs.w   (%a3,%d5.l*2),%d5
+	sub.l   %d6,%d5
+	muls.l  %d7,%d5
+	asr.l   #2,%d5
+	asl.l   %d3,%d6
+	add.l   %d6,%d5
+	sub.l   %d4,%d5
+	mac.l   %d5,%a2,%acc0
+	add.l   %a1,%d0
+	add.l   %a6,%d1
+	movclr.l %acc0,%d5
+	add.l   %d5,%d4
+	mac.l   %d4,%d0,%acc0
+	subq.l  #1,%d2
+	movclr.l %acc0,%d5
+	add.l   %d5,(%a5)+
+	tst.l   %d2
+	bne     1b
+	
+| 0 "" 2
+#NO_APP
+	moveq #36,%d0
+	move.l 80(%sp),%d1
+	add.l %d0,44(%sp)
+	cmp.l 44(%sp),%d1
+	jne .L24
+	jra .L57
+.L13:
+	move.l 44(%sp),%a3
+	moveq #1,%d2
+	move.l 100(%sp),%a1
+	move.l 44(%sp),%a2
+	move.l %d1,32(%a3)
+	move.l 20(%a3),%d0
+	move.l %d0,%d1
+	move.l %d2,24(%a3)
+	move.l 56(%sp),%a3
+	move.l 48(%sp),%a6
+	move.l 156(%a1),%d2
+	sub.l %a1,%a1
+.L21:
+	move.l #135559905,%a0
+	sub.l %d1,%a0
+#APP
+| 10 "fx.h" 1
+	mac.l %d2,%a0,%acc0
+	movclr.l %acc0,%a0
+| 0 "" 2
+#NO_APP
+	add.l %a0,%d1
+	cmp.l #134217728,%d1
+	jgt .L31
+.L59:
+	cmp.l %a3,%a1
+	jeq .L58
+	move.l #135559905,%a0
+	addq.l #1,%a1
+	sub.l %d1,%a0
+#APP
+| 10 "fx.h" 1
+	mac.l %d2,%a0,%acc0
+	movclr.l %acc0,%a0
+| 0 "" 2
+#NO_APP
+	add.l %a0,%d1
+	cmp.l #134217728,%d1
+	jle .L59
+.L31:
+	move.w #2,%a1
+	move.l %a3,56(%sp)
+	move.l #134217728,%d1
+	move.l %a2,44(%sp)
+	move.l %a6,48(%sp)
+	jra .L20
+.L16:
+	move.l 44(%sp),%a3
+	moveq #3,%d1
+	move.l 20(%a3),%d0
+	move.l %d1,24(%a3)
+	clr.l 32(%a3)
+.L17:
+	move.l 100(%sp),%a1
+	move.l #-1342177,%a0
+	move.l %d0,%d1
+	sub.l %d1,%a0
+	move.l 160(%a1),%d2
+	sub.l %a1,%a1
+	move.l 56(%sp),%a3
+	move.l 44(%sp),%a2
+	move.l 48(%sp),%a6
+#APP
+| 10 "fx.h" 1
+	mac.l %d2,%a0,%acc0
+	movclr.l %acc0,%a0
+| 0 "" 2
+#NO_APP
+	add.l %a0,%d1
+	tst.l %d1
+	jlt .L34
+.L61:
+	cmp.l %a3,%a1
+	jeq .L60
+	move.l #-1342177,%a0
+	addq.l #1,%a1
+	sub.l %d1,%a0
+#APP
+| 10 "fx.h" 1
+	mac.l %d2,%a0,%acc0
+	movclr.l %acc0,%a0
+| 0 "" 2
+#NO_APP
+	add.l %a0,%d1
+	tst.l %d1
+	jge .L61
+.L34:
+	move.l %a3,56(%sp)
+	move.l %a2,44(%sp)
+	move.l %a6,48(%sp)
+	clr.l %d1
+	sub.l %a1,%a1
+	jra .L20
+.L5:
+	cmp.l 88(%sp),%a5
+	jne .L6
+	move.l 148(%a4),%d2
+	sub.l %a6,%a6
+	move.l 152(%a4),%a0
+	clr.l 112(%sp)
+	jra .L10
+.L54:
+	move.l 164(%a4),%d3
+	move.l %d3,%d2
+	add.l #-2147483648,%d2
+	move.l %d2,%d0
+	add.l %d0,%d0
+	subx.l %d0,%d0
+	eor.l %d2,%d0
+	add.l #-1073741824,%d0
+#APP
+| 10 "fx.h" 1
+	mac.l %d0,%a0,%acc0
+	movclr.l %acc0,%d0
+| 0 "" 2
+#NO_APP
+	move.l #357913941,%a0
+#APP
+| 10 "fx.h" 1
+	mac.l %d0,%a0,%acc0
+	movclr.l %acc0,%d0
+| 0 "" 2
+#NO_APP
+	move.l #1488522236,%a0
+#APP
+| 10 "fx.h" 1
+	mac.l %d0,%a0,%acc0
+	movclr.l %acc0,%d0
+| 0 "" 2
+| 10 "fx.h" 1
+	mac.l %d0,%d0,%acc0
+	movclr.l %acc0,%d2
+| 0 "" 2
+| 10 "fx.h" 1
+	mac.l %d2,%d0,%acc0
+	movclr.l %acc0,%a0
+| 0 "" 2
+#NO_APP
+	move.l #1431655765,%a1
+#APP
+| 10 "fx.h" 1
+	mac.l %a0,%a1,%acc0
+	movclr.l %acc0,%a0
+| 0 "" 2
+#NO_APP
+	move.l %d0,%a1
+	add.l #1073741824,%a1
+	move.l 168(%a4),%d0
+	add.l %d2,%a1
+	add.l %a0,%a1
+	move.l 192(%a4),%d4
+	muls.l %d1,%d0
+	lea (4,%a4),%a0
+	add.l %d3,%d0
+	move.l %a4,%d3
+	add.l #148,%d3
+	move.l %d0,164(%a4)
+	jra .L4
+.L55:
+	mvz.w %d1,%d1
+	move.l 124(%sp),%a0
+	lea (%a0,%d1.l*4),%a1
+.L7:
+	clr.l (%a0)+
+	cmp.l %a1,%a0
+	jeq .L1
+	clr.l (%a0)+
+	cmp.l %a1,%a0
+	jne .L7
+	jra .L1
+.L58:
+	move.w #1,%a1
+	move.l %a3,56(%sp)
+	move.l %a2,44(%sp)
+	move.l %a6,48(%sp)
+	jra .L20
+.L60:
+	move.w #3,%a1
+	move.l %a3,56(%sp)
+	move.l %a2,44(%sp)
+	move.l %a6,48(%sp)
+	jra .L20
+.L56:
+	move.l 100(%sp),%a1
+	move.l %d1,%d0
+	move.l 56(%sp),%a3
+	move.l %d0,%d1
+	move.l 44(%sp),%a2
+	move.l 156(%a1),%d2
+	sub.l %a1,%a1
+	move.l 48(%sp),%a6
+	jra .L21
+	.size	render, .-render
+	.align	2
 	.type	snap.part.0, @function
 snap.part.0:
 	lea (-24,%sp),%sp
@@ -1719,7 +2565,7 @@ snap.part.0:
 	move.l %d6,%a0
 	subq.l #7,%d7
 	move.l %d6,%d1
-.L8:
+.L69:
 	move.l %d1,%d3
 	moveq #1,%d4
 	add.l #12,%d3
@@ -1730,33 +2576,33 @@ snap.part.0:
 	lsl.l %d1,%d0
 	sub.l %d1,%a1
 	tst.l %d1
-	jlt .L12
+	jlt .L73
 	and.l %d5,%d0
 	tst.l %d0
-	jne .L6
+	jne .L67
 	moveq #11,%d0
 	cmp.l %a0,%d0
-	jge .L5
+	jge .L66
 	add.l #-12,%d3
-.L5:
+.L66:
 	moveq #1,%d0
 	subq.l #1,%d1
 	lsl.l %d3,%d0
 	addq.l #1,%a0
 	and.l %d5,%d0
 	tst.l %d0
-	jne .L13
+	jne .L74
 	cmp.l %d1,%d7
-	jne .L8
+	jne .L69
 	movem.l (%sp),#252
 	move.l 28(%sp),%d0
 	lea (24,%sp),%sp
 	rts
-.L12:
+.L73:
 	and.l %d5,%d4
 	tst.l %d4
-	jeq .L5
-.L6:
+	jeq .L66
+.L67:
 	mvs.w %a1,%d0
 	movem.l (%sp),#252
 	lsl.l #8,%d0
@@ -1764,7 +2610,7 @@ snap.part.0:
 	move.l 28(%sp),%d0
 	lea (24,%sp),%sp
 	rts
-.L13:
+.L74:
 	mvs.w %a1,%d0
 	movem.l (%sp),#252
 	lsl.l #8,%d0
@@ -1781,10 +2627,10 @@ eng_init:
 	move.l %a1,%d0
 	move.l %a1,%a0
 	add.l #244,%d0
-.L15:
+.L76:
 	clr.l (%a0)+
 	cmp.l %a0,%d0
-	jne .L15
+	jne .L76
 	move.l #268435456,%d0
 	move.l %d0,192(%a1)
 	move.l #345,%d0
@@ -1824,16 +2670,16 @@ eng_setup:
 eng_pos:
 	move.l 8(%sp),%d0
 	cmp.l #458752,%d0
-	jle .L24
+	jle .L85
 	moveq #7,%d0
 	swap %d0
-.L25:
+.L86:
 	move.l 4(%sp),%a0
 	move.l %d0,152(%a0)
 	rts
-.L24:
+.L85:
 	tst.l %d0
-	jge .L25
+	jge .L86
 	move.l 4(%sp),%a0
 	clr.l %d0
 	move.l %d0,152(%a0)
@@ -1850,9 +2696,9 @@ eng_on:
 	move.l 12(%sp),%d1
 	move.l %d1,8(%a0,%d0.l)
 	tst.l 24(%a0,%d0.l)
-	jne .L29
+	jne .L90
 	move.l %d1,4(%a0,%d0.l)
-.L29:
+.L90:
 	move.l 4(%sp),%a0
 	add.l %d0,%a0
 	moveq #1,%d0
@@ -1876,447 +2722,50 @@ eng_off:
 	.globl	eng_render
 	.type	eng_render, @function
 eng_render:
-	lea (-64,%sp),%sp
-	movem.l #31996,(%sp)
-	move.l 68(%sp),%a2
-	move.l 172(%a2),%d1
-	tst.l %d1
-	jne .L82
-	move.l 192(%a2),%d3
-	move.l %a2,%d2
-	move.l #1073741824,%d1
-	add.l #148,%d2
-	lea (4,%a2),%a0
-.L37:
-	move.l (%a0),%a1
-	move.l 4(%a0),%d0
-	sub.l %a1,%d0
-#APP
-| 10 "fx.h" 1
-	mac.l %d0,%d3,%acc0
-	movclr.l %acc0,%d0
-| 0 "" 2
-#NO_APP
-	add.l %a1,%d0
-	move.l %d0,(%a0)
-	cmp.l #1073741824,%d1
-	jeq .L36
-#APP
-| 10 "fx.h" 1
-	mac.l %d0,%d1,%acc0
-	movclr.l %acc0,%d0
-| 0 "" 2
-#NO_APP
-	add.l %d0,%d0
-.L36:
-	lea (36,%a0),%a0
-	move.l %d0,-28(%a0)
-	cmp.l %d2,%a0
-	jne .L37
-	move.l 212(%a2),%d0
-	move.l 216(%a2),%d1
-	move.l %d0,48(%sp)
-	move.l %d1,60(%sp)
-	tst.l %d0
-	jne .L38
-	tst.l %d1
-	jeq .L83
-.L39:
-	move.l 60(%sp),%d0
-	move.l 76(%sp),%d1
-	sub.l 48(%sp),%d0
-	move.l %d0,%d7
-	divs.l %d1,%d7
-	move.l %d7,52(%sp)
-.L42:
-	tst.l 76(%sp)
-	jle .L60
-	move.l 144(%a2),%d3
-	lea (144,%a2),%a0
-	move.l %a0,44(%sp)
-	move.l %d3,56(%sp)
-.L59:
-	move.l 148(%a2),%d0
-	moveq #15,%d2
-	move.l 152(%a2),%d1
-	sub.l %d0,%d1
-	asr.l #8,%d1
-	moveq #11,%d3
-	clr.l %d4
-	move.l 56(%sp),%a3
-	move.l %a2,%a0
-	add.l %d1,%d0
+	lea (-24,%sp),%sp
+	moveq #16,%d0
+	movem.l #7196,(%sp)
+	move.l 36(%sp),%a3
+	move.l 28(%sp),%d4
+	move.l 32(%sp),%a4
+	cmp.l %a3,%d0
+	jge .L96
+	move.l %a3,%d3
+	move.l %a4,%d2
+	lea render,%a2
+.L97:
+	pea 16.w
+	move.l %d2,-(%sp)
+	move.l %d4,-(%sp)
+	jsr (%a2)
+	add.l #-16,%d3
+	add.l #64,%d2
+	lea (12,%sp),%sp
+	moveq #16,%d0
+	cmp.l %d3,%d0
+	jlt .L97
+	move.l %a3,%d0
+	add.l #-17,%d0
+	lsr.l #4,%d0
 	move.l %d0,%d1
-	move.l %d0,%d7
-	swap %d1
-	ext.l %d1
-	lsl.l %d2,%d7
-	move.l %d0,148(%a2)
-	lsl.l %d3,%d1
-	and.l #2147450880,%d7
-	add.l %d1,%a3
-	lea (2048,%a3),%a4
-	move.l %d7,%a6
-.L55:
-	move.l 28(%a0),%d0
-	move.l 32(%a0),%d1
-	tst.l %d0
-	jeq .L43
-	tst.l %d1
-	jne .L77
-	move.l 20(%a0),%a1
-	moveq #1,%d7
-	move.l %d7,24(%a0)
-	move.l %d0,32(%a0)
-.L46:
-	move.l #135559905,%d1
-	move.l 156(%a2),%d0
-	sub.l %a1,%d1
-#APP
-| 10 "fx.h" 1
-	mac.l %d0,%d1,%acc0
-	movclr.l %acc0,%d0
-| 0 "" 2
-#NO_APP
-	add.l %d0,%a1
-	cmp.l #134217728,%a1
-	jle .L50
-	moveq #2,%d3
-	move.l #134217728,%a1
-	move.l %d3,24(%a0)
-	move.l %a1,20(%a0)
-.L51:
-	moveq #22,%d0
-	move.l (%a0),%d2
-	move.l %d2,%d1
-	lsr.l %d0,%d1
-	move.l %d2,%d3
-	lsr.l #8,%d3
-	move.l %d1,%d0
-	addq.l #1,%d1
-	add.l %d0,%d0
-	and.l #1023,%d1
-	and.l #16383,%d3
-	mvs.w (%a3,%d0.l),%d6
-	mvs.w (%a4,%d0.l),%d5
-	moveq #12,%d0
-	move.l %d6,%d7
-	lsl.l %d0,%d7
-	add.l %d1,%d1
-	move.l %d7,%a5
-	move.l %d5,%d7
-	lsl.l %d0,%d7
-	mvs.w (%a3,%d1.l),%d0
-	mvs.w (%a4,%d1.l),%d1
-	sub.l %d6,%d0
-	muls.l %d3,%d0
-	sub.l %d5,%d1
-	muls.l %d3,%d1
-	asr.l #2,%d0
-	asr.l #2,%d1
-	add.l %a5,%d0
-	add.l %d7,%d1
-	sub.l %d0,%d1
-#APP
-| 10 "fx.h" 1
-	mac.l %d1,%a6,%acc0
-	movclr.l %acc0,%d1
-| 0 "" 2
-#NO_APP
-	add.l 12(%a0),%d2
-	add.l %d1,%d0
-	move.l 16(%a0),%d1
-	move.l %d2,(%a0)
-#APP
-| 10 "fx.h" 1
-	mac.l %d0,%d1,%acc0
-	movclr.l %acc0,%d0
-| 0 "" 2
-| 10 "fx.h" 1
-	mac.l %d0,%a1,%acc0
-	movclr.l %acc0,%d0
-| 0 "" 2
-#NO_APP
-	lsl.l #4,%d0
-	add.l %d0,%d4
-.L53:
-	lea (36,%a0),%a0
-	cmp.l 44(%sp),%a0
-	jne .L55
-.L84:
-	move.l 176(%a2),%d0
-	tst.l %d0
-	jeq .L56
-#APP
-| 10 "fx.h" 1
-	mac.l %d4,%d0,%acc0
-	movclr.l %acc0,%d0
-| 0 "" 2
-#NO_APP
-	cmp.l #-4194305,%d0
-	jgt .L57
-	move.l #-4194304,%d0
-.L58:
-	lsl.l #8,%d0
-#APP
-| 10 "fx.h" 1
-	mac.l %d0,%d0,%acc0
-	movclr.l %acc0,%d1
-| 0 "" 2
-| 10 "fx.h" 1
-	mac.l %d1,%d0,%acc0
-	movclr.l %acc0,%d1
-| 0 "" 2
-#NO_APP
-	move.l #715827883,%d2
-#APP
-| 10 "fx.h" 1
-	mac.l %d1,%d2,%acc0
-	movclr.l %acc0,%d1
-| 0 "" 2
-#NO_APP
-	lsl.l #2,%d1
-	move.l 180(%a2),%d4
-	sub.l %d1,%d0
-#APP
-| 10 "fx.h" 1
-	mac.l %d0,%d4,%acc0
-	movclr.l %acc0,%d4
-| 0 "" 2
-#NO_APP
-.L56:
-	move.l 52(%sp),%d3
-	add.l %d3,48(%sp)
-	move.l 48(%sp),%d7
-#APP
-| 10 "fx.h" 1
-	mac.l %d4,%d7,%acc0
-	movclr.l %acc0,%d4
-| 0 "" 2
-#NO_APP
-	add.l %d4,%d4
-	move.l 72(%sp),%a0
-	subq.l #1,76(%sp)
-	addq.l #4,72(%sp)
-	move.l %d4,(%a0)+
-	tst.l 76(%sp)
-	jne .L59
-.L60:
-	move.l 60(%sp),212(%a2)
-.L34:
-	movem.l (%sp),#31996
-	lea (64,%sp),%sp
+	lsl.l #4,%d1
+	lsl.l #6,%d0
+	neg.l %d1
+	lea 64(%a4,%d0.l),%a4
+	lea -16(%a3,%d1.l),%a3
+.L96:
+	tst.l %a3
+	jgt .L102
+	movem.l (%sp),#7196
+	lea (24,%sp),%sp
 	rts
-.L77:
-	move.l 24(%a0),%d1
-	moveq #1,%d2
-	move.l 20(%a0),%a1
-	move.l %d0,32(%a0)
-	cmp.l %d1,%d2
-	jeq .L46
-	moveq #3,%d7
-	cmp.l %d1,%d7
-	jeq .L48
-	tst.l %d1
-	jne .L51
-	lea (36,%a0),%a0
-	cmp.l 44(%sp),%a0
-	jne .L55
-	jra .L84
-.L43:
-	tst.l %d1
-	jeq .L77
-	move.l 20(%a0),%a1
-	moveq #3,%d0
-	move.l %d0,24(%a0)
-	clr.l 32(%a0)
-.L48:
-	move.l #-1342177,%d1
-	move.l 160(%a2),%d0
-	sub.l %a1,%d1
-#APP
-| 10 "fx.h" 1
-	mac.l %d0,%d1,%acc0
-	movclr.l %acc0,%d0
-| 0 "" 2
-#NO_APP
-	add.l %d0,%a1
-	tst.l %a1
-	jlt .L85
-.L50:
-	moveq #22,%d0
-	move.l (%a0),%d2
-	move.l %d2,%d1
-	lsr.l %d0,%d1
-	move.l %d2,%d3
-	lsr.l #8,%d3
-	move.l %a1,20(%a0)
-	move.l %d1,%d0
-	addq.l #1,%d1
-	add.l %d0,%d0
-	and.l #1023,%d1
-	and.l #16383,%d3
-	mvs.w (%a3,%d0.l),%d6
-	mvs.w (%a4,%d0.l),%d5
-	moveq #12,%d0
-	move.l %d6,%d7
-	lsl.l %d0,%d7
-	add.l %d1,%d1
-	move.l %d7,%a5
-	move.l %d5,%d7
-	lsl.l %d0,%d7
-	mvs.w (%a3,%d1.l),%d0
-	mvs.w (%a4,%d1.l),%d1
-	sub.l %d6,%d0
-	muls.l %d3,%d0
-	sub.l %d5,%d1
-	muls.l %d3,%d1
-	asr.l #2,%d0
-	asr.l #2,%d1
-	add.l %a5,%d0
-	add.l %d7,%d1
-	sub.l %d0,%d1
-#APP
-| 10 "fx.h" 1
-	mac.l %d1,%a6,%acc0
-	movclr.l %acc0,%d1
-| 0 "" 2
-#NO_APP
-	add.l 12(%a0),%d2
-	add.l %d1,%d0
-	move.l 16(%a0),%d1
-	move.l %d2,(%a0)
-#APP
-| 10 "fx.h" 1
-	mac.l %d0,%d1,%acc0
-	movclr.l %acc0,%d0
-| 0 "" 2
-| 10 "fx.h" 1
-	mac.l %d0,%a1,%acc0
-	movclr.l %acc0,%d0
-| 0 "" 2
-#NO_APP
-	lsl.l #4,%d0
-	add.l %d0,%d4
-	jra .L53
-.L85:
-	clr.l 24(%a0)
-	clr.l 20(%a0)
-	lea (36,%a0),%a0
-	cmp.l 44(%sp),%a0
-	jne .L55
-	jra .L84
-.L57:
-	cmp.l #4194304,%d0
-	jle .L58
-	moveq #64,%d0
-	swap %d0
-	lsl.l #8,%d0
-#APP
-| 10 "fx.h" 1
-	mac.l %d0,%d0,%acc0
-	movclr.l %acc0,%d1
-| 0 "" 2
-| 10 "fx.h" 1
-	mac.l %d1,%d0,%acc0
-	movclr.l %acc0,%d1
-| 0 "" 2
-#NO_APP
-	move.l #715827883,%d2
-#APP
-| 10 "fx.h" 1
-	mac.l %d1,%d2,%acc0
-	movclr.l %acc0,%d1
-| 0 "" 2
-#NO_APP
-	lsl.l #2,%d1
-	move.l 180(%a2),%d4
-	sub.l %d1,%d0
-#APP
-| 10 "fx.h" 1
-	mac.l %d0,%d4,%acc0
-	movclr.l %acc0,%d4
-| 0 "" 2
-#NO_APP
-	jra .L56
-.L38:
-	move.l 60(%sp),%d3
-	cmp.l 48(%sp),%d3
-	jne .L39
-	clr.l 52(%sp)
-	jra .L42
-.L82:
-	move.l 164(%a2),%d2
-	move.l %d2,%d3
-	add.l #-2147483648,%d3
-	move.l %d3,%d0
-	add.l %d0,%d0
-	subx.l %d0,%d0
-	eor.l %d3,%d0
-	add.l #-1073741824,%d0
-#APP
-| 10 "fx.h" 1
-	mac.l %d0,%d1,%acc0
-	movclr.l %acc0,%d0
-| 0 "" 2
-#NO_APP
-	move.l #357913941,%d1
-#APP
-| 10 "fx.h" 1
-	mac.l %d0,%d1,%acc0
-	movclr.l %acc0,%d0
-| 0 "" 2
-#NO_APP
-	move.l #1488522236,%d1
-#APP
-| 10 "fx.h" 1
-	mac.l %d0,%d1,%acc0
-	movclr.l %acc0,%d0
-| 0 "" 2
-| 10 "fx.h" 1
-	mac.l %d0,%d0,%acc0
-	movclr.l %acc0,%a1
-| 0 "" 2
-| 10 "fx.h" 1
-	mac.l %a1,%d0,%acc0
-	movclr.l %acc0,%a0
-| 0 "" 2
-#NO_APP
-	move.l #1431655765,%d1
-#APP
-| 10 "fx.h" 1
-	mac.l %a0,%d1,%acc0
-	movclr.l %acc0,%a0
-| 0 "" 2
-#NO_APP
-	move.l %d0,%d1
-	add.l #1073741824,%d1
-	move.l 76(%sp),%d0
-	add.l %a1,%d1
-	lea (168,%a2),%a3
-	add.l %a0,%d1
-	move.l 192(%a2),%d3
-	muls.l (%a3),%d0
-	lea (4,%a2),%a0
-	add.l %d2,%d0
-	move.l %a2,%d2
-	add.l #148,%d2
-	move.l %d0,164(%a2)
-	jra .L37
-.L83:
-	tst.l 76(%sp)
-	jle .L34
-	move.l 72(%sp),%a0
-	move.l 76(%sp),%d2
-	lea (%a0,%d2.l*4),%a1
-.L41:
-	clr.l (%a0)+
-	cmp.l %a1,%a0
-	jeq .L34
-	clr.l (%a0)+
-	cmp.l %a1,%a0
-	jne .L41
-	jra .L34
+.L102:
+	move.l %a3,36(%sp)
+	move.l %a4,32(%sp)
+	move.l %d4,28(%sp)
+	movem.l (%sp),#7196
+	lea (24,%sp),%sp
+	jra render
 	.size	eng_render, .-eng_render
 	.align	2
 	.globl	wcf_scale
@@ -2336,9 +2785,9 @@ wcf_inc:
 	move.l %d2,-(%sp)
 	move.l 12(%sp),%d0
 	cmp.l #12288,%d0
-	jle .L89
+	jle .L106
 	move.l #12288,%d0
-.L90:
+.L107:
 	move.l %d0,%d1
 	asr.l #3,%d1
 	moveq #7,%d2
@@ -2365,15 +2814,15 @@ wcf_inc:
 #NO_APP
 	asr.l #4,%d0
 	tst.l %d2
-	jlt .L91
-.L95:
+	jlt .L108
+.L112:
 	lsl.l %d2,%d0
 	move.l (%sp)+,%d2
 	move.l (%sp)+,%d3
 	rts
-.L89:
+.L106:
 	cmp.l #-12288,%d0
-	jge .L90
+	jge .L107
 	move.l #-12288,%d0
 	moveq #7,%d2
 	move.l %d0,%d1
@@ -2401,8 +2850,8 @@ wcf_inc:
 #NO_APP
 	asr.l #4,%d0
 	tst.l %d2
-	jge .L95
-.L91:
+	jge .L112
+.L108:
 	moveq #8,%d2
 	sub.l %d1,%d2
 	lsr.l %d2,%d0
@@ -2421,13 +2870,13 @@ wcf_note:
 	move.l %d4,%d3
 	move.l 40(%sp),%a3
 	cmp.l %d4,%d0
-	jge .L97
+	jge .L114
 	moveq #4,%d3
-.L98:
+.L115:
 	move.l 196(%a3),%d2
 	tst.l %d2
-	jne .L124
-.L99:
+	jne .L141
+.L116:
 	moveq #31,%d0
 	moveq #1,%d5
 	and.l 48(%sp),%d0
@@ -2443,20 +2892,20 @@ wcf_note:
 	move.l %d0,%a4
 	add.l #wcf_chord,%a4
 	mvs.b (%a4),%d0
-.L105:
+.L122:
 	lsl.l #8,%d0
 	move.l 44(%sp),%a0
 	move.l 184(%a3),%d1
 	add.l 204(%a3),%a0
 	add.l %d0,%a0
 	tst.l %d1
-	jeq .L107
+	jeq .L124
 	move.l %d1,-(%sp)
 	move.l %a0,-(%sp)
 	jsr (snap.part.0)
 	addq.l #8,%sp
 	move.l %d0,%a0
-.L107:
+.L124:
 	move.l 208(%a3),%d0
 	moveq #11,%d1
 	muls.l %d5,%d0
@@ -2467,9 +2916,9 @@ wcf_note:
 	addq.l #4,%sp
 	move.l %d0,4(%a2)
 	tst.l 20(%a2)
-	jne .L108
+	jne .L125
 	move.l %d0,(%a2)
-.L108:
+.L125:
 	moveq #1,%d0
 	addq.l #1,%d2
 	move.l %d0,24(%a2)
@@ -2479,56 +2928,56 @@ wcf_note:
 	lea (36,%a2),%a2
 	addq.l #2,%d5
 	cmp.l %d2,%d1
-	jeq .L110
-.L125:
+	jeq .L127
+.L142:
 	mvs.b (%a4,%d2.l),%d0
 	cmp.l %d4,%d2
-	jgt .L112
+	jgt .L129
 	add.l #12,%d0
-.L112:
+.L129:
 	cmp.l %d2,%d3
-	jgt .L105
+	jgt .L122
 	clr.l 24(%a2)
 	moveq #4,%d1
 	addq.l #1,%d2
 	lea (36,%a2),%a2
 	addq.l #2,%d5
 	cmp.l %d2,%d1
-	jne .L125
-.L110:
+	jne .L142
+.L127:
 	clr.l 200(%a3)
-.L96:
+.L113:
 	movem.l (%sp),#15420
 	lea (36,%sp),%sp
 	rts
-.L97:
+.L114:
 	tst.l %d4
-	jgt .L98
+	jgt .L115
 	move.l 196(%a3),%d2
 	moveq #1,%d3
 	tst.l %d2
-	jeq .L99
-.L124:
+	jeq .L116
+.L141:
 	move.l 200(%a3),%d2
 	cmp.l %d2,%d3
-	jgt .L126
+	jgt .L143
 	move.w #1,%a2
 	sub.l %a4,%a4
 	clr.l %d2
-.L100:
+.L117:
 	lea gain_n,%a0
 	move.l (%a0,%d3.l*4),%d5
 	move.l 44(%sp),%a0
 	move.l 184(%a3),%d0
 	add.l 204(%a3),%a0
 	tst.l %d0
-	jeq .L101
+	jeq .L118
 	move.l %d0,-(%sp)
 	move.l %a0,-(%sp)
 	jsr (snap.part.0)
 	addq.l #8,%sp
 	move.l %d0,%a0
-.L101:
+.L118:
 	move.l %d3,%d0
 	subq.l #1,%d0
 	lea (208,%a3),%a1
@@ -2545,9 +2994,9 @@ wcf_note:
 	muls.l %d1,%d2
 	move.l %d0,8(%a3,%d2.l)
 	tst.l 24(%a3,%d2.l)
-	jne .L102
+	jne .L119
 	move.l %d0,4(%a3,%d2.l)
-.L102:
+.L119:
 	moveq #1,%d0
 	moveq #3,%d1
 	move.l %d5,16(%a3,%d2.l)
@@ -2555,28 +3004,28 @@ wcf_note:
 	clr.l 32(%a3,%d2.l)
 	move.l %a2,200(%a3)
 	cmp.l %d4,%d1
-	jlt .L96
+	jlt .L113
 	mulu.w #36,%d3
 	move.l %a3,%d0
 	add.l #172,%d0
 	lea 28(%a3,%d3.l),%a0
-.L104:
+.L121:
 	clr.l (%a0)
 	lea (36,%a0),%a0
 	cmp.l %d0,%a0
-	jeq .L96
+	jeq .L113
 	clr.l (%a0)
 	lea (36,%a0),%a0
 	cmp.l %d0,%a0
-	jne .L104
-	jra .L96
-.L126:
+	jne .L121
+	jra .L113
+.L143:
 	move.l %d2,%d1
 	move.l %d2,%a2
 	add.l %d1,%d1
 	addq.l #1,%a2
 	move.l %d1,%a4
-	jra .L100
+	jra .L117
 	.size	wcf_note, .-wcf_note
 	.align	2
 	.globl	wcf_init
@@ -2586,10 +3035,10 @@ wcf_init:
 	move.l %a1,%d0
 	move.l %a1,%a0
 	add.l #244,%d0
-.L128:
+.L145:
 	clr.l (%a0)+
 	cmp.l %a0,%d0
-	jne .L128
+	jne .L145
 	move.l #32721410,%d0
 	move.l %d0,156(%a1)
 	move.l #3776253,%d0
@@ -2612,39 +3061,39 @@ wcf_knobs:
 	move.l 12(%sp),%d0
 	move.l 8(%sp),%a0
 	cmp.l %d0,%d1
-	jge .L133
+	jge .L150
 	moveq #127,%d0
-.L133:
+.L150:
 	moveq #7,%d2
 	swap %d2
 	muls.l %d2,%d0
 	moveq #127,%d2
 	divs.l %d2,%d0
 	tst.l %d0
-	jlt .L139
-.L134:
+	jlt .L156
+.L151:
 	move.l %d0,152(%a0)
 	moveq #127,%d1
 	move.l 16(%sp),%d0
 	cmp.l %d0,%d1
-	jge .L135
+	jge .L152
 	moveq #127,%d0
-.L135:
+.L152:
 	move.l %d0,188(%a0)
 	moveq #127,%d2
 	move.l 20(%sp),%d0
 	cmp.l %d0,%d2
-	jge .L136
+	jge .L153
 	moveq #127,%d0
-.L136:
+.L153:
 	lea wcf_glide,%a1
 	lea (%a1,%d0.l*4),%a1
 	move.l (%sp)+,%d2
 	move.l (%a1),192(%a0)
 	rts
-.L139:
+.L156:
 	clr.l %d0
-	jra .L134
+	jra .L151
 	.size	wcf_knobs, .-wcf_knobs
 	.align	2
 	.globl	wcf_setup
@@ -2656,15 +3105,15 @@ wcf_setup:
 	movem.l #3076,(%sp)
 	move.l 20(%sp),%a0
 	cmp.l %d0,%d1
-	jge .L141
+	jge .L158
 	moveq #127,%d0
-.L141:
+.L158:
 	move.l 36(%sp),%d1
 	moveq #127,%d2
 	cmp.l %d1,%d2
-	jge .L142
+	jge .L159
 	moveq #127,%d1
-.L142:
+.L159:
 	lea wcf_comp_makeup,%a1
 	lea wcf_comp_drive,%a2
 	move.l (%a1,%d0.l*4),%a1
@@ -2673,18 +3122,18 @@ wcf_setup:
 	move.l %d1,208(%a0)
 	moveq #127,%d1
 	cmp.l %d0,%d1
-	jge .L143
+	jge .L160
 	moveq #127,%d0
-.L143:
+.L160:
 	lea wcf_lfo,%a3
 	moveq #127,%d1
 	move.l (%a3,%d0.l*4),%d0
 	move.l %d0,12(%sp)
 	move.l 24(%sp),%d0
 	cmp.l %d0,%d1
-	jge .L144
+	jge .L161
 	moveq #127,%d0
-.L144:
+.L161:
 	tst.l 44(%sp)
 	sne %d1
 	move.l #16909320,%d2
@@ -2699,9 +3148,9 @@ wcf_setup:
 	move.l %d1,196(%a0)
 	moveq #2,%d1
 	cmp.l %d0,%d1
-	jge .L145
+	jge .L162
 	moveq #2,%d0
-.L145:
+.L162:
 	subq.l #1,%d0
 	move.l #3072,%d2
 	muls.l %d0,%d2
@@ -2718,19 +3167,48 @@ wcf_kill:
 	move.l %a1,%d0
 	add.l #164,%d0
 	lea (20,%a1),%a0
-.L149:
+.L166:
 	clr.l 8(%a0)
 	clr.l 12(%a0)
 	clr.l (%a0)
 	lea (36,%a0),%a0
 	cmp.l %a0,%d0
-	jne .L149
+	jne .L166
 	clr.l 216(%a1)
 	clr.l 212(%a1)
 	clr.l 220(%a1)
 	clr.l 224(%a1)
 	rts
 	.size	wcf_kill, .-wcf_kill
+	.align	2
+	.globl	wcf_silent
+	.type	wcf_silent, @function
+wcf_silent:
+	move.l 4(%sp),%a0
+	move.l 212(%a0),%d0
+	tst.l %d0
+	jne .L172
+	tst.l 216(%a0)
+	jne .L170
+	tst.l 220(%a0)
+	seq %d0
+	mvs.b %d0,%d0
+	neg.l %d0
+.L170:
+	rts
+.L172:
+	clr.l %d0
+	rts
+	.size	wcf_silent, .-wcf_silent
+	.align	2
+	.globl	wcf_wake
+	.type	wcf_wake, @function
+wcf_wake:
+	move.l 4(%sp),%a0
+	moveq #-1,%d0
+	move.l %d0,236(%a0)
+	rts
+	.size	wcf_wake, .-wcf_wake
 	.align	2
 	.globl	wcf_clock
 	.type	wcf_clock, @function
@@ -2742,18 +3220,18 @@ wcf_clock:
 	addq.l #1,%d0
 	move.l %d0,228(%a0)
 	cmp.l 12(%sp),%d1
-	jeq .L153
+	jeq .L177
 	move.l 232(%a0),%a1
 	move.l 12(%sp),236(%a0)
 	move.l %d0,232(%a0)
 	tst.l %d1
-	jlt .L153
+	jlt .L177
 	sub.l %a1,%d0
 	moveq #15,%d1
 	cmp.l %d0,%d1
-	jge .L153
+	jge .L177
 	move.l %d0,240(%a0)
-.L153:
+.L177:
 	move.l (%sp)+,%d2
 	rts
 	.size	wcf_clock, .-wcf_clock
@@ -2766,12 +3244,12 @@ wcf_amp:
 	move.l 12(%sp),%a0
 	move.l 212(%a0),%d0
 	tst.l 28(%sp)
-	jeq .L158
+	jeq .L182
 	moveq #1,%d1
 	moveq #126,%d2
 	move.l %d1,220(%a0)
 	cmp.l 20(%sp),%d2
-	jlt .L159
+	jlt .L183
 	move.l 20(%sp),%d2
 	lea wcf_amp_hold,%a1
 	lea (240,%a0),%a2
@@ -2784,39 +3262,39 @@ wcf_amp:
 	move.l %a1,224(%a0)
 	subq.l #1,%d1
 	tst.l %d1
-	jeq .L179
-.L161:
+	jeq .L203
+.L185:
 	cmp.l #1073741823,%d0
-	jgt .L166
+	jgt .L190
 	moveq #127,%d2
 	move.l 16(%sp),%d1
 	cmp.l %d1,%d2
-	jlt .L180
+	jlt .L204
 	lea wcf_amp_atk,%a1
 	moveq #15,%d2
 	move.l (%a1,%d1.l*4),%d1
 	lsl.l %d2,%d1
 	add.l %d1,%d0
 	cmp.l #1073741824,%d0
-	jgt .L181
-.L166:
+	jgt .L205
+.L190:
 	move.l (%sp)+,%d2
 	move.l %d0,216(%a0)
 	move.l (%sp)+,%a2
 	rts
-.L158:
+.L182:
 	tst.l 220(%a0)
-	jne .L182
+	jne .L206
 	move.l 24(%sp),%d1
 	moveq #127,%d2
 	cmp.l %d1,%d2
-	jlt .L183
-.L163:
+	jlt .L207
+.L187:
 	lea wcf_amp_rel,%a1
 	move.l (%a1,%d1.l*4),%d1
 	tst.l %d1
-	jeq .L166
-.L185:
+	jeq .L190
+.L209:
 	moveq #15,%d2
 	lsl.l %d2,%d1
 #APP
@@ -2826,40 +3304,40 @@ wcf_amp:
 | 0 "" 2
 #NO_APP
 	cmp.l #32768,%d1
-	jlt .L184
+	jlt .L208
 	sub.l %d1,%d0
 	cmp.l #2097152,%d0
-	jgt .L166
-.L170:
+	jgt .L190
+.L194:
 	move.l (%sp)+,%d2
 	clr.l %d0
 	move.l %d0,216(%a0)
 	move.l (%sp)+,%a2
 	rts
-.L183:
+.L207:
 	moveq #127,%d1
 	lea wcf_amp_rel,%a1
 	move.l (%a1,%d1.l*4),%d1
 	tst.l %d1
-	jeq .L166
-	jra .L185
-.L159:
+	jeq .L190
+	jra .L209
+.L183:
 	clr.l 224(%a0)
-	jra .L161
-.L184:
+	jra .L185
+.L208:
 	move.l #32768,%d1
 	sub.l %d1,%d0
 	cmp.l #2097152,%d0
-	jle .L170
-	jra .L166
-.L179:
+	jle .L194
+	jra .L190
+.L203:
 	move.l 24(%sp),%d1
 	moveq #127,%d2
 	clr.l 220(%a0)
 	cmp.l %d1,%d2
-	jge .L163
-	jra .L183
-.L180:
+	jge .L187
+	jra .L207
+.L204:
 	moveq #127,%d1
 	moveq #15,%d2
 	lea wcf_amp_atk,%a1
@@ -2867,24 +3345,24 @@ wcf_amp:
 	lsl.l %d2,%d1
 	add.l %d1,%d0
 	cmp.l #1073741824,%d0
-	jle .L166
-.L181:
+	jle .L190
+.L205:
 	move.l (%sp)+,%d2
 	move.l #1073741824,%d0
 	move.l %d0,216(%a0)
 	move.l (%sp)+,%a2
 	rts
-.L182:
+.L206:
 	move.l 224(%a0),%d1
 	tst.l %d1
-	jeq .L161
+	jeq .L185
 	move.l %d1,%a1
 	subq.l #1,%a1
 	move.l %a1,224(%a0)
 	subq.l #1,%d1
 	tst.l %d1
-	jne .L161
-	jra .L179
+	jne .L185
+	jra .L203
 	.size	wcf_amp, .-wcf_amp
 	.globl	wcf_amp_hold
 	.section	.rodata
@@ -4392,6 +4870,27 @@ gain_n:
 	.long	858993459
 	.long	572662306
 	.long	429496730
+	.align	2
+	.type	rcp, @object
+	.size	rcp, 68
+rcp:
+	.long	0
+	.long	2147483647
+	.long	1073741824
+	.long	715827882
+	.long	536870912
+	.long	429496729
+	.long	357913941
+	.long	306783378
+	.long	268435456
+	.long	238609294
+	.long	214748364
+	.long	195225786
+	.long	178956970
+	.long	165191049
+	.long	153391689
+	.long	143165576
+	.long	134217728
 
 | Generated by modules/wavecf/tables.py: eight 1,024-sample frames of int16 (big-endian words),
 | then frame 7 again.  Do not edit.

@@ -2605,7 +2605,12 @@ tloop:  btst    %d2,%d7
         bne.w   ef_midi_fill
         bsr.w   ef_write_mask
         lea     %sp@(16),%sp
-        bsr.w   ef_dep_save             | applied depth for this track×DEST
+        tstl    ef_lane
+        bne.s   7f                      | PLOCK leaves trigs as they were
+        moveal  %a3,%a0                 | mask 0 = sample trigs
+        movel   %d2,%d0
+        bsr.w   ef_own_rec              | these trigs are SEQ's own now
+7:      bsr.w   ef_dep_save             | applied depth for this track×DEST
         bsr.w   ef_plk_save             | applied plock rhythm for DEST
         | battery mirror: masks 0..2 + DEST lock bytes on rewritten steps
         moveq   #0,%d0
@@ -2647,6 +2652,20 @@ ef_midi_fill:
         bsr.w   ef_write_midi_mask
         bsr.w   ef_write_midi_locks
         bsr.w   ef_dep_save
+        moveal  DBPTR,%a0               | note mask: as ef_trk_baked reads it
+        moveq   #0,%d0
+        moveb   UI_PTN,%d0
+        movel   #PTN_STR,%d1
+        mulu.l  %d1,%d0
+        adda.l  %d0,%a0
+        movel   %d2,%d0
+        movel   #0x8b0,%d1
+        mulu.l  %d1,%d0
+        adda.l  %d0,%a0
+        lea     %a0@(0x48d0),%a0
+        movel   %d2,%d0
+        addql   #8,%d0                  | MIDI slots follow the audio eight
+        bsr.w   ef_own_rec
         bra.w   tnext
 ef_midi_plk_fill:
         bsr.w   ef_write_midi_plocks
@@ -4816,12 +4835,19 @@ eda_nudge:
 eda_rts: rts
 
 | ef_trk_baked: d0 := 1 if focus track has any sample trig (mask 0) on
-| steps 0..STEPS-1, else 0. Caller must ef_sync_len first. Clobbers
-| d1-d3/a0-a2.
+| steps 0..STEPS-1 that SEQ did not write itself, else 0. Trigs that are
+| still exactly SEQ's last fill of this track (ef_own) count as unbaked,
+| so ARE YOU SURE? guards only trigs placed some other way. Caller must
+| ef_sync_len first. Clobbers d1-d3/a0-a2.
 ef_trk_baked:
         tstl    ef_tone_midi
         bne.w   bkd_midi
         bsr.w   ef_trac_focus           | a2 = TRAC, d3 = n
+        moveal  %a2,%a0
+        movel   ef_focus,%d0
+        bsr.w   ef_own_match
+        tstl    %d0
+        bne.s   bkd0                    | SEQ's own trigs: no prompt
         moveq   #0,%d2
 bkdlp:  cmpl    %d3,%d2
         bcc.s   bkd0
@@ -4848,6 +4874,12 @@ bkd_midi:
         mulu.l  %d1,%d0
         adda.l  %d0,%a2
         lea     %a2@(0x48d0),%a2
+        moveal  %a2,%a0
+        movel   ef_focus,%d0
+        addql   #8,%d0
+        bsr.w   ef_own_match
+        tstl    %d0
+        bne.s   bkd_midi_no             | SEQ's own note trigs: no prompt
         moveq   #0,%d2
 bkd_midi_loop:
         cmpl    ef_steps,%d2
@@ -4870,6 +4902,48 @@ bkd_midi_no:
         rts
 bkd_midi_yes:
         moveq   #1,%d0
+        rts
+
+| ef_own: per track, the trigs SEQ's last TRIG-lane fill left behind.
+| Slot d0 = track (0..7 audio, 8..15 MIDI); 16 B = mask address, bank,
+| the eight mask bytes. Runtime only: a reload asks once more.
+| ef_own_rec: a0 = the track's 8-byte trig mask. Clobbers d0/d1/a1.
+ef_own_rec:
+        lsll    #4,%d0
+        lea     ef_own,%a1
+        adda.l  %d0,%a1
+        movel   %a0,%a1@
+        moveq   #0,%d1
+        moveb   CUR_BANK,%d1
+        movel   %d1,%a1@(4)
+        moveq   #7,%d0
+1:      moveb   %a0@(0,%d0:l),%d1
+        moveb   %d1,%a1@(8,%d0:l)
+        subql   #1,%d0
+        bpl.s   1b
+        rts
+
+| ef_own_match: d0 := 1 if a0's mask (slot d0) is still SEQ's last fill,
+| byte for byte, in the same bank. Clobbers d0/d1/a1.
+ef_own_match:
+        lsll    #4,%d0
+        lea     ef_own,%a1
+        adda.l  %d0,%a1
+        cmpa.l  %a1@,%a0
+        bne.s   2f
+        moveq   #0,%d1
+        moveb   CUR_BANK,%d1
+        cmpl    %a1@(4),%d1
+        bne.s   2f
+        moveq   #7,%d0
+1:      moveb   %a0@(0,%d0:l),%d1
+        cmp.b   %a1@(8,%d0:l),%d1
+        bne.s   2f
+        subql   #1,%d0
+        bpl.s   1b
+        moveq   #1,%d0
+        rts
+2:      moveq   #0,%d0
         rts
 
 | ef_trac_focus: a2 := focus track's TRAC in the bank blob (DBPTR)  - 
@@ -6520,3 +6594,5 @@ ef_hdr:     .space 16                   | magic, ver, len, crc
 ef_ctx:     .space 4120                 | STORE_CTX
 ef_path:    .space 260
 ef_psrc:    .space 260
+        .balign 4
+ef_own:     .space 16*16                | SEQ's last fill per track (ef_own_rec)

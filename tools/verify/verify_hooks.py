@@ -75,8 +75,17 @@ def selection():
     check(bridged({RTM, THR, FL}) == ("status_icon", "rec_gate"), "all three: status_icon and rec_gate")
     check(bridged({RL, FL}) == ("ui_tick",), "RELOAD_FROM_PROJECT + FREE LOOP: ui_tick only")
     check(bridged({RL}) == () and bridged({RL, RTM, THR}) == (), "RELOAD_FROM_PROJECT without FREE LOOP: no bridge")
-    check(bridged({"OCTA303", "WAVE CF"}) == ("chrom_pitch", "machine_rows"), "OCTA303 + WAVE CF: chrom_pitch and machine_rows")
+    check(bridged({"OCTA303", "WAVE CF"}) == ("chrom_pitch", "machine_rows", "paste_guard", "machine_ui"),
+          "OCTA303 + WAVE CF: chrom_pitch, machine_rows, paste_guard and machine_ui")
+    check(bridged({"OCTA303"}) == ("paste_guard", "machine_ui")
+          and bridged({"WAVE CF"}) == ("paste_guard", "machine_ui"),
+          "OCTA303 or WAVE CF alone: paste_guard (no other guard keeps their limit on a paste) and machine_ui")
+    check(bridged({"CX OSC"}) == ("machine_ui",),
+          "CX OSC alone keeps its own paste guards; machine_ui (its tab letter, its double-tap)")
     check(bridged({"ANALOG BD", "DRUMMER"}) == (), "ANALOG BD + DRUMMER: no bridge (MACHINES holds their rows)")
+    check(bridged({"ATOMIZER", "MODULATION"}) == ("stop_kill",), "ATOMIZER + MODULATION: stop_kill only")
+    check(bridged({"ATOMIZER"}) == () and bridged({"MODULATION"}) == (),
+          "ATOMIZER or MODULATION alone: no bridge (its own detour at the stop kill)")
     check(bridged({"SCOPE"}) == (), "SCOPE alone keeps its own site handlers")
     check(bridged({"SCOPE", "TUNER"}) == ("scope_tuner",), "SCOPE + TUNER share TEMPO, frame and UI through HOOKS")
     check(DECL["select"](set()) == {"linked": (), "detours": (), "symbol_refs": (), "overrides": (), "pokes": ()},
@@ -91,7 +100,9 @@ def selection():
             continue
         check(has == want, f"remix {name}: HOOKS {'appended' if want else 'not appended'}")
     for sel in ((THR, FL, "STORE", "RLEN PLEN"), (RTM, FL, "STORE", "RLEN PLEN"), (RL, FL, "STORE", "RLEN PLEN"),
-                ("OCTA303", "WAVE CF")):   # FREE LOOP requires STORE and RLEN PLEN
+                ("OCTA303", "WAVE CF"),   # FREE LOOP requires STORE and RLEN PLEN
+                ("ATOMIZER", "MODULATION"),   # stop_kill
+                ("CLYPS", "DIRECT_JUMP_KYOTI", "BATCH_BUGFIXES", "STORE", "MORPH")):   # track_key
         bad = ledger.check(m(*sel))
         check(any(p.startswith("hooks:") for p in bad), f"{' + '.join(sel)} without HOOKS is refused")
         check(ledger.check(m(*sel, "HOOKS")) == [], f"{' + '.join(sel)} with HOOKS is clean")
@@ -116,16 +127,25 @@ def selection():
         except ValueError:
             check(True, f"refused: {why}")
     DECL["track_key_records"].__globals__["TRACK_KEY"] = tk
+    stock_keys = {c: (p_, r_) for c, p_, r_ in DECL["STOCK_KEYS"]}
+    recs = DECL["track_key_records"]({"CLYPS", "MORPH"})
+    want = [(c, *stock_keys[c]) for c, _p, _r in DECL["STOCK_KEYS"]]
+    want = [(c, "cl_tsy", "cl_tsy") if c == 0x31 else (c, "cl_tsn", "cl_tsn") if c == 0x32 else (c, p_, r_)
+            for c, p_, r_ in want] + [(0x33, "morph_up", 0), (0x20, "morph_down", 0)]
+    check(recs == want, "CLYPS + MORPH: stock's six records with YES / NO -> cl_tsy / cl_tsn, then MORPH's UP / DOWN")
 
 
 @contextlib.contextmanager
 def standin_track_key():
-    """track_key has one real participant (MORPH). The table is built and linked
-    with REC_TRIG_MUTE standing in as a second one: it replaces YES with rtm_dots
-    and NO with rtm_trel, routines its source defines."""
+    """track_key's participants are MORPH and CLYPS; this link carries MORPH and not
+    CLYPS (a DRAM unit of its own, with DIRECT_JUMP_KYOTI's symbols), so the table is
+    built and linked with REC_TRIG_MUTE standing in for CLYPS: it replaces YES with
+    rtm_dots and NO with rtm_trel, routines its source defines. The CLYPS table itself
+    is checked in its installed image (hooks-clyps)."""
     g = DECL["track_key_records"].__globals__
     real = g["TRACK_KEY"]
-    both = (("REC_TRIG_MUTE", ((0x31, "rtm_dots", "rtm_dots"), (0x32, "rtm_trel", "rtm_trel")), (), False),) + real
+    both = (("REC_TRIG_MUTE", ((0x31, "rtm_dots", "rtm_dots"), (0x32, "rtm_trel", "rtm_trel")), (), False),) + \
+        tuple(r for r in real if r[0] != "CLYPS")
     g["TRACK_KEY"] = DECL["BRIDGES"]["track_key"] = both
     try:
         yield
@@ -405,6 +425,21 @@ def _uc(segs):
     return u
 
 
+def _o3_snap(raw, mask):
+    """An OCTA-303 key's TUNE raw (64 = C3) on a scale's pitch-class mask: the nearest degree, ties
+    downward, folded into C1..C5 (raw 40..88)."""
+    st = raw - 64
+    for d in range(12):
+        if mask >> ((st - d) % 12) & 1:
+            st -= d
+            break
+        if mask >> ((st + d) % 12) & 1:
+            st += d
+            break
+    st = st + 12 if st < -24 else st - 12 if st > 24 else st
+    return st + 64
+
+
 def chromatic():
     """chrom_pitch and chromatic, under Unicorn: on a track a participant owns,
     the bridged path equals that participant alone; on any other track it
@@ -465,14 +500,21 @@ def chromatic():
                 got = run(ub, sym["o3_chrom"], DONE, d2=2, a2=idx, stack=(DONE,))
                 if kind in ("tb303", "sig-tb"):
                     want = run(ua, sym1["o3_chrom"], DONE, d2=2, a2=idx, stack=(DONE,))
+                    if scale and kind == "sig-tb":   # the key snapped to MAJOR on ROOT C, ties downward
+                        want = want[:3] + (_o3_snap(want[3], 0xab5),) + want[4:]
                 else:
                     track(ub, 2, kind)
                     ub.mem_write(sym["qz_scale"], bytes([scale]))
                     want = run(ub, sym["qz_chrom"], DONE, d2=2, a2=idx, stack=(DONE,))
                 n += 1
-                bad += got[3] != want[3] or got[1] != want[1] or got[4] != want[4]
+                if got[3] != want[3] or got[1] != want[1] or got[4] != want[4]:
+                    bad += 1
+                    if bad <= 3:
+                        print(f"      {kind} scale {scale} index {idx}: a2 {got[3]} d0 {got[1]:#x} sp {got[4]}, "
+                              f"want {want[3]} {want[1]:#x} {want[4]}")
     check(bad == 0, f"chrom_pitch: {n} cases -- a 303 track (its sample or its signature) as OCTA303 alone, "
-                    f"every other track (static, sample, synth; scale off and on) as SCALE QUANTIZER's qz_chrom")
+                    f"its key snapped to the scale when one is on; every other track (static, sample, synth; "
+                    f"scale off and on) as SCALE QUANTIZER's qz_chrom")
     track(ub, 2, "sample")
     ub.mem_write(sym["qz_scale"], b"\x00")
     check(run(ub, sym["o3_chrom"], DONE, d2=2, a2=7, stack=(DONE,))[3] == 5 * 7 + 4,
@@ -521,8 +563,8 @@ def chromatic():
                     f"BLACKPYRAMIDS's sanitize then SCALE QUANTIZER's, stack and continuations as the sites expect")
 
 
-SIGS = {"OCTA303": b"TB\x01", "CX OSC": b"CX\x01", "WAVE CF": b"WV\x01"}
-TITLES = {"OCTA303": "o3_title", "CX OSC": "fm_name", "WAVE CF": "wc_title"}
+SIGS = {"OCTA303": b"TB\x01", "CX OSC": b"CX\x01", "WAVE CF": b"WV\x01", "SAWWW": b"SW\x01"}
+TITLES = {"OCTA303": "o3_title", "CX OSC": "fm_name", "WAVE CF": "wc_title", "SAWWW": "sw_title"}
 
 
 def _machine_units(k):
@@ -653,6 +695,153 @@ def machines(on=("OCTA303", "WAVE CF")):
                    f"and its shadow, from every starting machine{f' ({bad})' if bad else ''}")
 
 
+def machine_ui(on):
+    """machine_ui, under Unicorn: the side column's tab letter and the [TRACK]
+    double-tap's focus, for the machines `on` (row order), linked as the
+    platform links them. A signed track pushes its machine's glyph and gives
+    its row; STATIC, FLEX and a MASTER-less FLEX keep stock's."""
+    from unicorn import m68k_const as mc
+    keys = set(on) | {"HOOKS"}
+    units = [(k, u) for k in on for u in _machine_units(k)]
+    units += [("HOOKS", hu) for hu in DECL["select"](keys)["linked"]]
+    with tempfile.TemporaryDirectory(prefix="octabam-hooks-mu-") as td:
+        segs, sym = _link_units(Path(td), keys, units)
+    u = _uc(segs)
+    u.mem_map(0x80000000, 0x100000)
+    BANK, PARTX = 0x42000000, 0x42000000 + 0x8ED80
+    STACK, FP, A2, D3 = 0x47008000, 0x47009000, 0x30, 0x4444
+    regs = [getattr(mc, f"UC_M68K_REG_D{i}") for i in range(8)] + [getattr(mc, f"UC_M68K_REG_A{i}") for i in range(7)]
+    rd = lambda a: int.from_bytes(u.mem_read(a, 4), "big")                      # noqa: E731
+    stock = [0x50000000 + i for i in range(6)]                                  # the drawer's glyph table at fp-24
+    u.mem_write(FP - 24, b"".join(v.to_bytes(4, "big") for v in stock))
+    u.mem_write(0x46C82456, BANK.to_bytes(4, "big"))
+    sigs = {"static": bytes(3), "flex": bytes(3), "other": b"ZZ\x01", **{k: SIGS[k] for k in SIGS}}
+
+    def track(t, kind):
+        u.mem_write(PARTX, bytes(0x18B2))
+        u.mem_write(0x80000003, b"\x00")
+        u.mem_write(0x100B14CF, b"\x00")
+        u.mem_write(PARTX + 0x22 + t, b"\x00" if kind == "static" else b"\x01")
+        u.mem_write(PARTX + 0x3C + 30 * t, sigs[kind])
+
+    def run(entry, stop, r):
+        for x in regs:
+            u.reg_write(x, 0)
+        for i, v in r.items():
+            u.reg_write(regs[i], v)
+        u.reg_write(mc.UC_M68K_REG_SR, 0x2000)
+        u.reg_write(mc.UC_M68K_REG_A6, FP)
+        u.reg_write(mc.UC_M68K_REG_A7, STACK)
+        u.emu_start(entry, stop, count=100000)
+        return u.reg_read(mc.UC_M68K_REG_PC), u.reg_read(mc.UC_M68K_REG_A7)
+
+    name = " + ".join(on)
+    kinds = ("static", "flex", "other", *SIGS)
+    bad = []
+    for t in (0, 3, 7):
+        for kind in kinds:
+            track(t, kind)
+            typ = 0 if kind == "static" else 1
+            pc, sp = run(sym["hk_mu_glyph"], 0x4004013C, {3: D3, 4: t, 10: A2, 12: typ})
+            args = [rd(sp + 4 * i) for i in range(4)]
+            if kind in on:
+                rec = args[0]
+                ink = [rd(rd(rec + 12) + 4 * i) for i in range(3)]
+                c = DECL["MACHINE_GLYPHS"][kind]
+                ok = ([rd(rec + 4 * i) for i in (0, 1, 2, 4, 5)] == [3, 4, 1, 0x400C51AE, 3]
+                      and ink == [x << 28 for x in c])
+            else:
+                ok = args[0] == stock[typ]
+            if pc != 0x4004013C or sp != STACK - 16 or args[1:] != [0x400BF10A, D3, A2 + 1] or not ok:
+                bad.append((t, kind, hex(pc), [hex(a) for a in args]))
+    check(not bad, f"[{name}] hk_mu_glyph: each machine's track its own letter, every other track stock's, "
+                   f"stock's three arguments below it{f' ({bad})' if bad else ''}")
+
+    rows = {k: 5 + i for i, k in enumerate(on)}
+    # stock's own test follows at 0x400788ca: a stand-in `blt.s` past `moveq #1,d3` (d3 = 0: the machine list)
+    u.mem_write(0x400788CA, bytes.fromhex("6d02" "7601" "4e71"))
+    bad = []
+    for kind in kinds:
+        track(2, kind)
+        typ = 0 if kind == "static" else 1
+        u.mem_write(PARTX + 0x22 + 2, bytes([typ]))
+        pc, _sp = run(sym["hk_mu_level"], 0x400788CE, {8: PARTX + 0x22 + 2})
+        d0, d2 = u.reg_read(regs[0]), u.reg_read(regs[2])
+        want = rows.get(kind, typ)
+        lt = u.reg_read(regs[3]) == 0
+        if pc != 0x400788CE or d0 != want or d2 != 1 or lt != (want > 1):
+            bad.append((kind, hex(pc), d0, d2, lt))
+    check(not bad, f"[{name}] hk_mu_level: a machine's track its row (the machine list), STATIC and FLEX "
+                   f"stock's{f' ({bad})' if bad else ''}")
+
+
+def clyps_after(on):
+    """The machines' limits with loads waiting in CLYPS, under Unicorn: each machine's admit routine
+    (the count its list pick and HOOKS' paste guard use) against a stand-in cl_mc_after that answers
+    from a table, for the Part' it is asked about and -1 for any other. A pick is refused when the
+    Part now or the Part once the loads land goes past the limit; a load waiting for the picked
+    track replaces the pick, so the Part now alone decides."""
+    from unicorn import m68k_const as mc
+    keys = set(on) | {"HOOKS"}
+    BANK, PARTX, STUB, TABLE, KEY = 0x42000000, 0x42000000 + 0x8ED80, 0x4700E000, 0x4700E100, 0x4700E0F0
+    units = [(k, u) for k in on for u in _machine_units(k)]
+    with tempfile.TemporaryDirectory(prefix="octabam-hooks-cla-") as td:
+        segs, sym = _link_units(Path(td), keys, units, defs=(("cl_mc_after", STUB),))
+    u = _uc(segs)
+    u.mem_map(0x80000000, 0x100000)
+    # cmpa.l (KEY).l,a0; bne.s other; move.l a1,-(sp); lea TABLE,a1; move.l (a1,d0.l*4),d0;
+    # movea.l (sp)+,a1; rts; other: moveq #-1,d0; rts  (KEY: the Part' the loads land in)
+    u.mem_write(STUB, bytes.fromhex("b1f9" + f"{KEY:08x}" + "6610" "2f09" "43f9" + f"{TABLE:08x}"
+                                    + "2031" "0c00" "225f" "4e75" "70ff" "4e75"))
+    regs = [getattr(mc, f"UC_M68K_REG_D{i}") for i in range(8)] + [getattr(mc, f"UC_M68K_REG_A{i}") for i in range(7)]
+    STACK, DONE, SIGP = 0x47008000, 0x4700FFF0, 0x4700F800
+    u.mem_write(DONE, b"\x4e\x71")
+    admit = {"OCTA303": "o3_admit", "WAVE CF": "wc_admit", "CX OSC": "fm_admit", "SAWWW": "sw_admit"}
+    limit = 6 if on == ("CX OSC",) else 2
+    kinds = (on if limit == 2 else ("CX OSC",))
+
+    def ask(now, wait, track, sig, key=PARTX):
+        u.mem_write(KEY, key.to_bytes(4, "big"))
+        u.mem_write(PARTX, bytes(0x18B2))
+        u.mem_write(0x46C82456, BANK.to_bytes(4, "big"))
+        for t, k in now.items():
+            u.mem_write(PARTX + 0x22 + t, b"\x01")
+            u.mem_write(PARTX + 0x3C + 30 * t, SIGS[k])
+        u.mem_write(TABLE, b"".join(
+            (0 if wait.get(t) == "FLEX" else int.from_bytes(SIGS[wait[t]] + bytes(1), "big") if t in wait
+             else 0xFFFFFFFF).to_bytes(4, "big") for t in range(8)))
+        u.mem_write(SIGP, SIGS[sig])
+        for x in regs:
+            u.reg_write(x, 0)
+        u.reg_write(mc.UC_M68K_REG_SR, 0x2000)
+        u.reg_write(regs[0], track)
+        u.reg_write(regs[8], PARTX)
+        u.reg_write(regs[9], SIGP)
+        u.reg_write(mc.UC_M68K_REG_A7, STACK - 4)
+        u.mem_write(STACK - 4, DONE.to_bytes(4, "big"))
+        u.emu_start(sym[admit[sig]], DONE, count=200000)
+        return u.reg_read(regs[0]) != 0
+
+    a, b = kinds[0], kinds[-1]           # the pick is a's; b waits beside it (another kind with all three)
+    full = {t: a for t in range(limit - 1)}             # one short of the limit now
+    w1, w2 = limit - 1, limit                       # two tracks past the Part now; the pick is T8
+    cases = [
+        ("the Part now at the limit, a FULL load of FLEX waiting on one of them", {**full, w1: b},
+         {w1: "FLEX"}, 7, a, True),
+        ("one short now, two machines waiting on other tracks", full, {w1: a, w2: b}, 7, a, True),
+        ("the same, the pick on a track a machine load waits for", full, {w1: a, w2: b}, w1, a, False),
+        ("one short now, a FULL load of FLEX waiting on another track", full, {w1: "FLEX"}, 7, a, False),
+        ("one short now, no load waiting", full, {}, 7, a, False),
+    ]
+    bad = [(what, refused) for what, now, wait, t, sig, want in cases
+           if (refused := ask(now, wait, t, sig)) != want]
+    other = ask(full, {w1: a, w2: b}, 7, a, key=PARTX + 6322)
+    if other:
+        bad.append(("loads waiting for another Part' do not count", other))
+    check(not bad, f"[{'+'.join(on)}] admit with CLYPS loads waiting: the Part now and once they land, "
+                   f"limit {limit}{f' ({bad})' if bad else ''}")
+
+
 def free_loop():
     """rec_gate (codeless), under Unicorn: FREE LOOP built with HK_REC_GATE
     (its select) and REC_TRIG_MUTE, linked as the platform links them. The
@@ -770,6 +959,74 @@ def ui_tick():
                     f"countdown at 0x40056c2e; a tick that showed FREE LOOP's toast returns to the task loop")
 
 
+def stop_kill():
+    """stop_kill (codeless), under Unicorn: ATOMIZER built with HK_STOP_KILL (its
+    id_inc) and MODULATION, linked as the platform links them, entered as at
+    0x40004d04 for every case of the kill mask, the transport and the track's two
+    ids. AtoMizer's FREZ and MIX and MODULATION's MODE marks are each as alone,
+    and the exit is the stock test's: 0x40004d0c in the mask, 0x40004d2e out."""
+    from unicorn import m68k_const as mc
+    from remix.schema import apply_select
+    known = registry.modules()
+    keys = {"ATOMIZER", "MODULATION", "HOOKS"}
+    mods = {k: known[k] for k in keys}
+    atm, mod = known["ATOMIZER"].menu.fx2_id, known["MODULATION"].menu.fx2_id
+    check(atm != mod, f"stop_kill: distinct ids for the test (ATOMIZER {atm:#x}, MODULATION {mod:#x})")
+    units = [(k, u) for k in ("ATOMIZER", "MODULATION") for u in apply_select(known[k], keys).linked]
+    with tempfile.TemporaryDirectory(prefix="octabam-hooks-sk-") as td:
+        segs, sym = _link_units(Path(td), mods, units)
+    at = next(d for a, d in segs if a == 0x400D7000)
+    off = sym["atm_stop"] - 0x400D7000
+    check(at[off:off + 0x80].count(b"\x4e\xf9" + sym["mo_kill"].to_bytes(4, "big")) == 2,
+          "atm_stop (HK_STOP_KILL): both exits jump to mo_kill")
+    u = _uc(segs)
+    u.mem_map(0x80000000, 0x100000)
+    STACK, REC, TRANSPORT, IN, OUT = 0x47008000, 0x80000190, 0x800065B8, 0x40004D0C, 0x40004D2E
+    for stop in (IN, OUT):
+        u.mem_write(stop, b"\x4e\x71")
+    bad = n = 0
+    for track in (0, 5):
+        for in_mask in (0, 1):
+            for transport in (0, 1, 2):
+                for fx1 in (mod, 3):
+                    for fx2 in (atm, mod, 4):
+                        rec = bytearray(b"\x55" * 64)
+                        rec[54:56] = fx1.to_bytes(2, "big")
+                        rec[56:58] = fx2.to_bytes(2, "big")
+                        u.mem_write(REC, bytes(rec))
+                        u.mem_write(TRANSPORT, transport.to_bytes(4, "big"))
+                        u.mem_write(STACK + 50, ((1 << track) if in_mask else 0).to_bytes(4, "big"))
+                        for i in range(8):
+                            u.reg_write(getattr(mc, f"UC_M68K_REG_D{i}"), 0)
+                        u.reg_write(mc.UC_M68K_REG_D4, track)
+                        u.reg_write(mc.UC_M68K_REG_A2, REC)
+                        u.reg_write(mc.UC_M68K_REG_SR, 0x2000)       # supervisor first: it swaps a7
+                        u.reg_write(mc.UC_M68K_REG_A7, STACK)
+                        want = IN if in_mask else OUT
+                        pc = None
+                        for stop in (want, OUT if want == IN else IN):
+                            try:
+                                u.emu_start(sym["atm_stop"], stop, count=2000)
+                            except Exception:
+                                break
+                            if u.reg_read(mc.UC_M68K_REG_PC) == stop:
+                                pc = stop
+                                break
+                        exp = bytearray(rec)
+                        if fx2 == atm and (transport != 1 or in_mask):
+                            exp[32:34] = b"\0\0"                    # FREZ 0
+                        if fx2 == atm and in_mask:
+                            exp[34:36] = b"\0\0"                    # MIX 0
+                        if in_mask and fx1 == mod:
+                            exp[36] = 0x7F                           # FX1 MODE 127
+                        if in_mask and fx2 == mod:
+                            exp[48] = 0x7F                           # FX2 MODE 127
+                        n += 1
+                        bad += pc != want or bytes(u.mem_read(REC, 64)) != bytes(exp)
+    check(bad == 0, f"stop_kill: {n} cases -- AtoMizer's FREZ and MIX, MODULATION's MODE marks on FX1 and FX2, "
+                    f"and the stock test's exit, each as the module alone")
+
+
 def installed(name):
     img_path = ROOT / "out/mainos_bus.bin"
     raw = ROOT / "out/raw/section_3_MAIN_OS.bin"
@@ -869,6 +1126,16 @@ def installed(name):
         for k in on[1:]:
             pub = DECL["MACHINES"][k]["publish"]
             check(b"\x4e\xb9" + sym[pub].to_bytes(4, "big") in text, f"{head}'s tick publishes {k}'s record ({pub})")
+    if "track_key" in DECL["bridged"](set(sel)):
+        # the table the keys field points at, decoded from the linked runtime: each record's code,
+        # press and release at their real addresses, zero padding, stock's terminator
+        recs = DECL["track_key_records"](set(sel))
+        at = sym["hk_track_keys"] - base
+        res = lambda v: v if isinstance(v, int) else sym[v]   # noqa: E731
+        dec = [(rt[at + i * 0x1A], int.from_bytes(rt[at + i * 0x1A + 2:at + i * 0x1A + 6], "big"),
+                int.from_bytes(rt[at + i * 0x1A + 6:at + i * 0x1A + 10], "big")) for i in range(len(recs))]
+        check(dec == [(c, res(p_), res(r_)) for c, p_, r_ in recs] and rt[at + len(recs) * 0x1A] == 0xFF,
+              f"hk_track_keys: {len(recs)} records as track_key_records, stock's terminator after them")
     stubs = {"status_icon": ("hk_status_icon", 0), "frame_tail": ("hk_frame_tail", 0),
              "frame_entry": ("hk_frame_entry", 8), "boot": ("hk_boot", 0)}
     on = DECL["bridged"](set(sel))
@@ -900,10 +1167,18 @@ def main():
     # ANALOG BD and DRUMMER are MACHINES clients (modules/machines/verify.py)
     for on in (("OCTA303", "CX OSC"), ("OCTA303", "WAVE CF"), ("OCTA303", "WAVE CF", "CX OSC")):
         machines(on)
+    print("verify_hooks: machine tab letters and double-tap under Unicorn")
+    for on in (("OCTA303",), ("WAVE CF",), ("CX OSC",), ("OCTA303", "WAVE CF", "CX OSC")):
+        machine_ui(on)
+    print("verify_hooks: machine limits with CLYPS loads waiting, under Unicorn")
+    for on in (("OCTA303",), ("WAVE CF",), ("CX OSC",), ("OCTA303", "WAVE CF", "CX OSC")):
+        clyps_after(on)
     print("verify_hooks: FREE LOOP beside REC_TRIG_MUTE under Unicorn")
     free_loop()
     print("verify_hooks: FREE LOOP beside RELOAD_FROM_PROJECT under Unicorn")
     ui_tick()
+    print("verify_hooks: ATOMIZER beside MODULATION at the stop kill under Unicorn")
+    stop_kill()
     print(f"verify_hooks: installed ({name})")
     installed(name)
     print(f"verify_hooks: {'all passed' if not fails else f'{fails} failed'}")

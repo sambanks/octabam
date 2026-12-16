@@ -137,6 +137,16 @@ target_link_libraries(ot_machine PUBLIC 68kEmu dsp56kEmu)
 add_executable(ot_emu main.cpp)
 target_link_libraries(ot_emu PRIVATE ot_machine)
 
+# CF COST (--cf-cost, cfcost.h): the same port with the unit-time estimate's hooks compiled in. Built on demand
+# (`cmake --build out/emu --target ot_emu_cost`): the hooks cost the port about 10 % even when off.
+add_library(ot_machine_cost STATIC EXCLUDE_FROM_ALL machine.cpp machine.h v4e.cpp v4e.h periph.cpp periph.h card.cpp card.h rtos.cpp rtos.h dsp.cpp dsp.h usb.cpp usb.h)
+target_include_directories(ot_machine_cost PUBLIC "${OT_VENDOR}" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(ot_machine_cost PUBLIC "${OT_VENDOR}/dsp56300/source")
+target_compile_definitions(ot_machine_cost PUBLIC OT_CF_COST=1)
+target_link_libraries(ot_machine_cost PUBLIC 68kEmu dsp56kEmu)
+add_executable(ot_emu_cost EXCLUDE_FROM_ALL main.cpp)
+target_link_libraries(ot_emu_cost PRIVATE ot_machine_cost)
+
 # THE GATE. `docs/history/RTOS_FORK.md` section 10.16: three defects in Unicorn's EMAC
 # cost a week, each producing a confident wrong finding. Nothing this emulator
 # computes is trustworthy until this passes.
@@ -150,6 +160,11 @@ add_test(NAME emac COMMAND ot_emac_test)
 add_executable(ot_periph_test test_periph.cpp)
 target_link_libraries(ot_periph_test PRIVATE ot_machine)
 add_test(NAME periph COMMAND ot_periph_test)
+
+# --frame-profile's per-mask counter and its rows (tools/build/cf_frames.py reads them).
+add_executable(ot_frameprof_test test_frameprof.cpp)
+target_link_libraries(ot_frameprof_test PRIVATE ot_machine)
+add_test(NAME frameprof COMMAND ot_frameprof_test)
 
 # The run loop: route A's M6a gate (every task created and run once),
 # self-contained. Runs from the repo root so it
@@ -189,3 +204,9 @@ target_compile_definitions(ot_tapeecho_cpu_test PRIVATE TE_HOST=1)
 # -fwrapv makes the oracle wrap the way the target does.
 target_compile_options(ot_tapeecho_cpu_test PRIVATE -fwrapv)
 target_link_libraries(ot_tapeecho_cpu_test PRIVATE ot_machine)
+
+add_executable(ot_delay_pingpong_test ../../harness/delay_pingpong_probe.cpp)
+target_link_libraries(ot_delay_pingpong_test PRIVATE ot_machine)
+
+add_executable(ot_delay_rest_test ../../harness/delay_rest_probe.cpp)
+target_link_libraries(ot_delay_rest_test PRIVATE ot_machine)

@@ -219,3 +219,269 @@ hk_mc_box:
         jmp     (0x400786d4).l
 1:      jmp     (0x400786fc).l
         .endif
+
+        .if     hk_paste_guard
+| copy / paste and undo (modules/hooks paste_guard). Each guard is entered at
+| its store's start as CX OSC's own guards were (modules/cxosc machine.s) and
+| replays the displaced code. A store that would put a signed FLEX track into
+| a Part past a machine's limit (its admit routine says so: a0 = Part', d0 =
+| the track, a1 = the signature's place -> d0 = 0 or the message) is refused:
+| nothing stored, the message shown, stock's own "nothing stored" exit.
+        .set    PG_BANK, 0x46c82456      | the bank blob's pointer
+        .set    PG_PART_OFF, 0x8ed80     | a Part' in the blob: + part * 6322
+        .set    PG_PART_SIZE, 6322
+        .set    PG_MACH, 0x22            | Part' + track: the machine byte (FLEX 1)
+        .set    PG_SIG, 0x3c             | Part' + 30 * track: the signature's place
+        .set    PG_FLEX, 1
+        .set    PG_CLIP, 0x460c8122      | stock's clipboard: what COPY took
+        .set    PG_UNDO, 0x460bf218      | stock's undo buffer: what a paste replaced
+        .set    PG_TS_MACH, 2334         | a whole track's clip: the machine byte ...
+        .set    PG_TS_SIG, 2353          | ... and the signature's place
+        .set    PG_PATTERN, 36568        | a pattern in the blob ...
+        .set    PG_PAT_PART, 36439       | ... and its Part (a signed byte)
+        .set    PG_NOTIFY, 0x4005a2b8    | the popup (message, time)
+        .global hk_pg_page, hk_pg_track_paste, hk_pg_track_undo, hk_pg_part_paste, hk_pg_part_undo
+
+| .hk_pg_admit: a0 = Part', d0 = a track, a1 = a signature's place -> d0 = 0
+| when every machine admits it, else the first refusal's message; tst.l done.
+| Keeps every other register.
+.hk_pg_admit:
+        lea     -12(%sp),%sp
+        movem.l %d2/%a2-%a3,(%sp)
+        move.l  %d0,%d2
+        lea     .hk_pg_tab(%pc),%a2
+1:      move.l  (%a2)+,%d0
+        beq.s   2f                       | every machine asked: admitted
+        movea.l %d0,%a3
+        move.l  %d2,%d0
+        jsr     (%a3)
+        beq.s   1b
+2:      movem.l (%sp),%d2/%a2-%a3
+        lea     12(%sp),%sp
+        tst.l   %d0
+        rts
+| .hk_pg_part: a0 = a whole Part (Part') -> d0 = 0 when every machine admits
+| each of its signed FLEX tracks beside the other seven, else the message.
+| Keeps every other register.
+.hk_pg_part:
+        lea     -12(%sp),%sp
+        movem.l %d1-%d2/%a1,(%sp)
+        moveq   #0,%d2
+3:      moveq   #0,%d0
+        move.b  PG_MACH(%a0,%d2.l),%d0
+        moveq   #PG_FLEX,%d1
+        cmp.l   %d1,%d0
+        bne.s   4f                       | another machine: no signature
+        moveq   #30,%d1
+        muls.l  %d2,%d1
+        lea     PG_SIG(%a0,%d1.l),%a1
+        move.l  %d2,%d0
+        bsr.w   .hk_pg_admit
+        bne.s   5f
+4:      addq.l  #1,%d2
+        moveq   #8,%d0
+        cmp.l   %d0,%d2
+        bne.s   3b
+        moveq   #0,%d0
+5:      movem.l (%sp),%d1-%d2/%a1
+        lea     12(%sp),%sp
+        tst.l   %d0
+        rts
+| .hk_pg_toast: d0 = a message -> shown (d0, d1, a0, a1 changed, as by any stock call)
+.hk_pg_toast:
+        pea     (48).w
+        move.l  %d0,-(%sp)
+        jsr     (PG_NOTIFY).l
+        addq.l  #8,%sp
+        rts
+
+| 0x40027e98: the SRC page's store (d4 = the Part, d5 = the track, a2 = the
+| clipboard, or the undo buffer for an undo): displaced `move.b 19(%a2),%d3;
+| mvs.b %d3,%d6; move.b 18(%a2),%d7` (the machine and its slot). FLEX pasted
+| over a track whose signature's place holds a machine's signature makes that
+| machine (this store does not write the signature): asked. Keeps every
+| register when it stores.
+hk_pg_page:
+        move.b  19(%a2),%d3              | displaced: the machine pasted
+        mvs.b   %d3,%d6                  | displaced
+        move.b  18(%a2),%d7              | displaced: its slot
+        cmpi.l  #PG_FLEX,%d6
+        bne.s   7f                       | another machine: no machine's signature
+        lea     -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
+        move.l  %d4,%d0
+        move.l  #PG_PART_SIZE,%d1
+        muls.l  %d1,%d0
+        movea.l (PG_BANK).l,%a0
+        adda.l  %d0,%a0
+        adda.l  #PG_PART_OFF,%a0         | the Part' pasted into
+        moveq   #30,%d1
+        muls.l  %d5,%d1
+        lea     PG_SIG(%a0,%d1.l),%a1    | the track's signature's place
+        move.l  %d5,%d0
+        bsr.w   .hk_pg_admit
+        bne.s   6f
+        movem.l (%sp),%d0-%d1/%a0-%a1
+        lea     16(%sp),%sp
+7:      jmp     (0x40027ea2).l           | on after the three loads
+6:      lea     16(%sp),%sp              | refused
+        bsr.w   .hk_pg_toast
+        jmp     (0x40028f2e).l           | the store's "nothing stored" exit (d0 := 0)
+
+| 0x4002b99e / 0x4002b962: the whole track's paste and its undo call the
+| store: displaced `pea CLIP / UNDO; jsr %pc@(0x4002b654)`; its other two
+| arguments are on the stack (0(sp) the pattern, 4(sp) the track). d0, d1,
+| a0 and a1 are free (the store is a call).
+hk_pg_track_paste:
+        lea     (PG_CLIP).l,%a1
+        bsr.w   .hk_pg_track
+        bne.s   1f
+        pea     (PG_CLIP).l              | displaced
+        jsr     (0x4002b654).l           | displaced
+        jmp     (0x4002b9a8).l
+1:      bsr.w   .hk_pg_toast
+        addq.l  #8,%sp                   | the store's two arguments
+        moveq   #0,%d0                   | nothing pasted (the paste's own answer)
+        rts
+hk_pg_track_undo:
+        lea     (PG_UNDO).l,%a1
+        bsr.w   .hk_pg_track
+        bne.s   1f
+        pea     (PG_UNDO).l              | displaced
+        jsr     (0x4002b654).l           | displaced
+        jmp     (0x4002b96c).l
+1:      bsr.w   .hk_pg_toast
+        addq.l  #8,%sp                   | the store's two arguments
+        jmp     (0x4002b980).l           | the undo's "nothing restored" exit (d0 := 0)
+| .hk_pg_track: a1 = a whole track's clip, 4(sp) the pattern, 8(sp) the track
+| (the caller's store arguments) -> d0 = 0 or the message; tst.l done.
+| Changes d0, d1, a0, a1.
+.hk_pg_track:
+        moveq   #0,%d0
+        move.b  PG_TS_MACH(%a1),%d0
+        moveq   #PG_FLEX,%d1
+        cmp.l   %d1,%d0
+        bne.s   1f                       | another machine: no signature
+        move.l  4(%sp),%d0               | the pattern
+        move.l  #PG_PATTERN,%d1
+        muls.l  %d1,%d0
+        movea.l (PG_BANK).l,%a0
+        adda.l  %d0,%a0
+        adda.l  #PG_PAT_PART,%a0
+        move.b  (%a0),%d0
+        extb.l  %d0                      | its Part: the one the store writes
+        move.l  #PG_PART_SIZE,%d1
+        muls.l  %d1,%d0
+        movea.l (PG_BANK).l,%a0
+        adda.l  %d0,%a0
+        adda.l  #PG_PART_OFF,%a0         | its Part'
+        lea     PG_TS_SIG(%a1),%a1       | the signature pasted
+        move.l  8(%sp),%d0               | the track
+        bra.w   .hk_pg_admit
+1:      moveq   #0,%d0
+        rts
+
+| 0x40029b8a / 0x40029b54: the Part's paste and its undo call the store:
+| displaced `pea CLIP / UNDO; jsr %pc@(0x40029a4c)`; the Part's index is on
+| the stack. The buffer holds a whole Part from its Part'.
+hk_pg_part_paste:
+        lea     (PG_CLIP).l,%a0
+        bsr.w   .hk_pg_part
+        bne.s   1f
+        pea     (PG_CLIP).l              | displaced
+        jsr     (0x40029a4c).l           | displaced
+        jmp     (0x40029b94).l
+1:      bsr.w   .hk_pg_toast
+        addq.l  #4,%sp                   | the store's other argument
+        moveq   #0,%d0                   | nothing pasted (the paste's own answer)
+        rts
+hk_pg_part_undo:
+        lea     (PG_UNDO).l,%a0
+        bsr.w   .hk_pg_part
+        bne.s   1f
+        pea     (PG_UNDO).l              | displaced
+        jsr     (0x40029a4c).l           | displaced
+        jmp     (0x40029b5e).l
+1:      bsr.w   .hk_pg_toast
+        addq.l  #4,%sp                   | the store's other argument
+        jmp     (0x40029b70).l           | the undo's "nothing restored" exit (d0 := 0)
+
+        .balign 4
+.hk_pg_tab:                              | every present machine's admit routine
+        hk_admit_table
+        .long   0
+        .endif
+
+        .if     hk_machine_ui
+| the machine tracks' own screens (modules/hooks machine_ui). A machine track
+| is stored as FLEX, so stock drew its tab letter F and a [TRACK] double-tap
+| opened the FLEX slot list. d0, d1, a0, a1 are scratch at both sites.
+        .set    MU_BANK, 0x46c82456      | the bank blob's pointer
+        .set    MU_PART, 0x80000003      | the playing Part (a byte)
+        .set    MU_PART_OFF, 0x8ed80     | a Part' in the blob: + part * 6322
+        .set    MU_SIG, 0x3c             | Part' + 30 * track: the signature's place
+        .set    MU_F_MASK, 0x400c51ae    | stock F's mask: three columns, every row
+        .global hk_mu_glyph, hk_mu_glyph_own, hk_mu_level
+
+| 0x4004012c, the side column's letter for track d4, a4 its stored type:
+| displaced `pea 1(a2); move.l d3,-(sp); pea 0x400bf10a; move.l
+| -24(fp,a4*4),-(sp)`; a FLEX track signed by a machine pushes its glyph.
+hk_mu_glyph:
+        pea     1(%a2)                   | displaced
+        move.l  %d3,-(%sp)               | displaced
+        pea     (0x400bf10a).l           | displaced
+        moveq   #1,%d0
+        cmp.l   %a4,%d0
+        bne.s   2f                       | not FLEX: stock's letter
+        movea.l (MU_BANK).l,%a0
+        mvz.b   (MU_PART).l,%d0
+        muls.w  #6322,%d0
+        adda.l  %d0,%a0
+        adda.l  #MU_PART_OFF+MU_SIG,%a0
+        move.l  %d4,%d0
+        muls.w  #30,%d0
+        adda.l  %d0,%a0                  | the track's signature
+        moveq   #0,%d1
+        move.b  (%a0)+,%d1
+        lsl.l   #8,%d1
+        move.b  (%a0)+,%d1
+        lsl.l   #8,%d1
+        move.b  (%a0),%d1
+        lsl.l   #8,%d1                   | the signature's three bytes, then 0
+        lea     .hk_mu_tab(%pc),%a0
+1:      move.l  (%a0)+,%d0
+        beq.s   2f                       | no machine's: stock's letter
+        cmp.l   %d1,%d0
+        beq.s   3f
+        lea     36(%a0),%a0              | the next entry
+        bra.s   1b
+2:      move.l  (-24,%fp,%a4.l*4),-(%sp) | displaced: stock's glyph
+        jmp     (0x4004013c).l
+3:
+hk_mu_glyph_own:                         | (a label for the gates: a machine's own letter drawn)
+        move.l  %a0,-(%sp)               | the machine's glyph
+        jmp     (0x4004013c).l
+
+| 0x400788c4, the machine window's focus, a0 the UI track's type byte:
+| displaced `mvs.b (a0),d0; moveq #1,d2; cmp.l d0,d2`, with d0 the track's
+| row (5+) when a machine signed it, so its double-tap opens the machine list.
+hk_mu_level:
+        mvs.b   (%a0),%d0
+        hk_mc_type
+        moveq   #1,%d2
+        cmp.l   %d0,%d2
+        jmp     (0x400788ca).l
+
+| An entry: the signature (three bytes, then 0), then a stock glyph record
+| {3 columns, 4 rows, 1, the ink, stock F's mask, 3} and its three ink columns.
+        .macro  HKGLYPH sig, c0, c1, c2
+        .long   \sig
+        .long   3, 4, 1, .Lmu_ink\@, MU_F_MASK, 3
+.Lmu_ink\@:
+        .long   \c0, \c1, \c2
+        .endm
+        .balign 4
+.hk_mu_tab:
+        hk_mu_glyphs
+        .long   0
+        .endif

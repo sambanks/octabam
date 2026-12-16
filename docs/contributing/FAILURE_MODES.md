@@ -23,7 +23,9 @@ whose code has been removed is deleted.
   buffer on a track with no loop yet, and says REC: FREE LOOP ONLY. Under
   the port, `REC_POST(T1, 0x9010)` after the load records for the whole run
   without the guard and is stopped within a tick, R1 empty, with it.
-  `verify_free_loop stray` covers a stock T1 + REC AB on a looping T1.
+  `verify_free_loop stray` covers a start written to a looping T1's recorder
+  mailbox. The panel's REC keys are not strays: on a FREE or GRID track they
+  are the track's REC.
 - **Open:** the source of the staged start. It would also hit a track
   FREE LOOP does not run (ROLE OFF), which the guard leaves alone; a probe
   of `0x800018be` / `0x800018de` at boot on the unit is the next step.
@@ -244,6 +246,12 @@ sequencer and not the tempo", "A ten-character page-2 label faults the unit", "E
 - **Symptom:** After the switch's reset the logo stays; builds 11-12 got to the UI and hung on play.
 - **Cause:** the soft reset restarts the ColdFire, not the DSP. (1) The next OS's upload assumes the cores in their boot ROM; they ran the old payload on. (2) Two stale words sat in core 0's host-side receive register. (3) The payload's start sets HPCR bit 7, in which the ColdFire read every record echo as `0x010101`; the record sender abandons the upload silently.
 - **Fix:** before the reset each core is sent a host command into a park (`modules/remix-switch/dsp_park.asm`, in stock's dead vectors): DMA and ESAI stopped, HPCR bit 7 cleared, a boot-ROM-style loader; the ColdFire drains each receive register. Build 14 on the unit: uploads complete, audio and play work.
+
+## REMIX SWITCH: a switch stops on the boot screen, or the next power-on refuses the saved choice with HASH
+
+- **Symptom:** after a switch to another image the unit stays on the boot screen and needs a power-cycle. Switches between different images stop far more often than a switch to the running image's own file. After the power-cycle the flashed image's automatic switch is refused, and the mailbox's STATUS reads `HASH`.
+- **Cause (probable, not confirmed):** a card read that returns wrong bytes without an error. The hash is taken over what was read, so a bad read is hashed and booted; the `HASH` refusal is the same file read badly on the next attempt. Neither the target's own boot with the previous image's DRAM left in place nor random DRAM hangs it under the port.
+- **Fix:** the switcher reads the file a second time and compares it with the stage, retrying up to three times and refusing with `LAST SWITCH: CARD READ`; the chainloader arms the core watchdog for a target that disarms it in its boot post, so a hung boot resets itself and BRAIN > REMIXES shows `LAST SWITCH: HUNG` (`modules/remix-switch/README.md`). After a hang, read the mailbox (`tools/hw/ot_card.py mailbox`) before anything else reboots the unit, then compare the stage with the file (`ot_card.py stage FILE`). **Check:** `verify_remix_switch` (`hung`, `self` arms, `already` disarms).
 
 ## STEM REC: RING FULL ends a 24-bit take on a busy project
 
@@ -675,7 +683,7 @@ Entries from here to the end of the file were recorded in other documents first;
   a stock fallback (`fb_init` unbound) as soon as a registry module was left
   out, so no image with one had reached a unit.
 
-## CX OSC in the image: the DSP frame loop stops when a host reads the USB audio, with a continuous clock and a program change before START
+## CX OSC in the image: the DSP frame loop stops when a host reads the USB audio, with a continuous clock and a program change before START 🟡 cause isolated, mechanism open; back in `octabam` after #1276, recipe not re-run
 
 - **Symptom:** `ot_matrix.py run` on `OCTABAMS1` (octabam at `5f8e779f` with MODULATION, SPECTRUM,
   CHARACTER, TRANSIENT, DISTORX and SIDECHAIN_COMPRESSOR demand-loaded, and the 14 extra ColdFire modules), `SFX_01`
@@ -707,8 +715,11 @@ Entries from here to the end of the file were recorded in other documents first;
   clean. TRANSIENT, DISTORX and SIDECHAIN_COMPRESSOR are not implicated.
 - **Not established:** the mechanism (CX OSC chains its machine row with OCTA303 on DRAM, `HOOKS machine_rows`); whether
   CX OSC alone stalls (`Q2` had both); why the host's audio capture, the continuous clock and a changed program are
-  all needed.
-- **Fix:** CX OSC is out of `octabam` ([the 0.1 scope](../../remixes/octabam/README.md)).
+  all needed. Cost was not shown to be the cause.
+- **Status:** CX OSC is back in `octabam`, `octabam-verbs` and `octabam-bus` after #1276 (mono renderer cost roughly
+  halved under MOD/CAR morph and PWM; PLACE=DRAM beside OCTA303). The 1 Nov recipe has not been re-run on a tip that
+  carries that renderer. Close this entry only after `dsp-watch` / the table above is clean on a shipping image; until
+  then treat the combination (host USB audio + continuous clock + program change before START) as unproven.
 
 ## Interface locked while the audio keeps playing; four or more OCTA-303 machines
 
@@ -757,7 +768,9 @@ Entries from here to the end of the file were recorded in other documents first;
 - **Inferred:** at that lateness the transfer chain is still sending when the DSP starts its next frame (a core A log
   from a STALL PROBE build reported a 513th word in the 512-word block).
 - **Fix:** FRAME GUARD (`modules/frame-guard/README.md`), in `octabam`, `octabam-bus` and `octabam-verbs`: 32 first
-  STARTs and 192 program changes at 20 channels without a stall. **Gate:** `verify_frame_guard`.
+  STARTs and 192 program changes at 20 channels without a stall. Its second band (190 to 330 µs late) holds the
+  entry after an `octabam-verbs` START frame of 570 to 615 µs with OCTA-303 or CX OSC playing, which stalled 210 to
+  250 µs late. **Gate:** `verify_frame_guard`.
 - **Open:** on the test image with 60 µs added and 20 channels (frame interrupt 91 % of the ColdFire), 1 of 16 first
   STARTs stalled with the next entry 209 µs late, and 7 of 16 froze the whole unit 8.2 s after START at the pattern's
   wrap; not seen without the added delay. `octabam-bus` and `octabam-verbs` not run with the guard. The whole-unit

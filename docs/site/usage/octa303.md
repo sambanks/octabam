@@ -7,11 +7,16 @@ TB-303s (Din Sync's x0xb0x reference set, tinyloops' accents, rolandclan's one-s
 
 A Part supports at most two OCTA-303 tracks (or two tracks total across
 OCTA-303 and [WAVE](wavecf.md) when both are installed). Choosing OCTA-303 for
-a third track displays `MAX 2 OCTA-303` (or `MAX 2 MACHINES` when WAVE is
-present) and assigns FLEX instead. If a loaded project has more than two, the
-extra tracks load as FLEX. Each playing voice uses a large share of the CPU,
+a third track displays `MACHINE LIMIT` and assigns FLEX instead. Pasting a
+track, a Part or a FLEX SRC page (or undoing a paste) that would bring a third
+is refused the same way: nothing is pasted and the clipboard is kept. If a
+loaded project has more than two, the extra tracks load as FLEX. Each playing voice uses a large share of the CPU,
 and running more than two causes the front panel to stop responding while
 audio keeps playing.
+
+On an image without OCTA-303, an OCTA-303 track plays as FLEX. If that image
+has VARISPEED, a track with DRIV at 4 opens on VARI and its TUNE is reset
+([VARISPEED](varispeed.md#notes)).
 
 ## Access
 
@@ -19,8 +24,15 @@ Double-tap [TRACK] to open the machine list, select **OCTA-303** (below
 PICKUP, or below ANALOG BD when [Analog BD](analog-bassdrum.md) is also
 installed, with the list scrolling to it), and press [YES]. [FUNC] + [SRC]
 opens the same list; on a track with a sample it opens the sample list first,
-and pressing [LEFT] switches to the machine list. A new OCTA-303 track starts
+and pressing [LEFT] switches to the machine list. Double-tapping [TRACK] on an
+OCTA-303 track opens the machine list on OCTA-303, not the FLEX slot list, and
+the side columns mark the track **O** where a FLEX track shows F. A new
+OCTA-303 track starts
 with TUNE at C3, CUT/RES/ENV/DEC at 64, and ACC at 0.
+
+Changing a track to or from OCTA-303 starts it fresh, as a new track: its SRC, SRC SETUP, AMP, AMP
+SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps OCTA-303's
+knob values. FX1, FX2 and trig locks are kept. Choosing OCTA-303 again on a OCTA-303 track keeps its settings.
 
 ![SRC SETUP with OCTA-303: WAVE, GATE, FINE, SLID, DRIV, ACCV.](../../img/octa303/setup.png)
 
@@ -63,5 +75,6 @@ with TUNE at C3, CUT/RES/ENV/DEC at 64, and ACC at 0.
   (TUNE, CUT, RES, ENV, DEC, ACC).
 - The chromatic keys play semitones, and AMP, FX1, FX2, LFOs, scenes, and
   p-locks work as on any track.
-- When SCALE QUANTIZER is also installed, an OCTA-303 track's chromatic keys
-  remain semitones while other tracks follow the selected scale.
+- When SCALE QUANTIZER is also installed and a scale is on, the chromatic keys
+  snap to the scale (the nearest note, rounding down on a tie) and key 1 plays
+  the root. With [SCALES](scales.md), the scale is the Part scale.

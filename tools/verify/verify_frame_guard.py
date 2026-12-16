@@ -7,7 +7,7 @@ instructions run. Checked per entry: whether it waited, how late the entry was w
 the alone build the prologue's frame and the jump to 0x4000aad8.
 
 This proves the decision and the wait's length. It does not model the DSP: that an entry 190 us late makes the DSP
-skip a frame, and that the window 110-190 us holds the stall, are measurements on a unit (guard.s's header).
+skip a frame, and that the windows 110-190 and 190-330 us hold the stall, are measurements on a unit (guard.s's header).
 """
 import pathlib
 import struct
@@ -33,7 +33,7 @@ DTCN3 = 0xFC07C00C
 US = 132                        # timer counts a microsecond
 TICK = 12                       # counts an instruction in the model (0.09 us)
 FRAME = 362.8
-LLO, LHI = 110, 190
+LLO, LHI, LHI2 = 110, 190, 330
 
 # (interval before this entry in us, waits?) from a quiet start; lateness accumulates as guard.s computes it
 CASES = (
@@ -43,7 +43,10 @@ CASES = (
     ("149 us late (a logged stall's entry): waits", [(FRAME, False), (FRAME + 149, True)]),
     ("155 us late (the other): waits", [(FRAME, False), (FRAME + 155, True)]),
     ("189 us late: waits", [(FRAME, False), (FRAME + 189, True)]),
-    ("195 us late: past the window", [(FRAME, False), (FRAME + 195, False)]),
+    ("195 us late: the second band, waits", [(FRAME, False), (FRAME + 195, True)]),
+    ("229 us late (a logged verbs stall's entry): waits", [(FRAME, False), (FRAME + 229, True)]),
+    ("329 us late: waits", [(FRAME, False), (FRAME + 329, True)]),
+    ("335 us late: past both bands", [(FRAME, False), (FRAME + 335, False)]),
     ("after a guarded entry the skipped frame's successor is on the grid",
      [(FRAME, False), (FRAME + 149, True), (2 * FRAME - 149, False), (FRAME, False)]),
     ("two late entries in a row: lateness carries", [(FRAME, False), (FRAME + 60, False), (FRAME + 60, True)]),
@@ -51,8 +54,10 @@ CASES = (
     # the lateness after a skipped frame must not decay into the window (13 Nov 2026: it did, 0.12 s later)
     ("800 on-grid entries after a guarded entry and its skipped frame",
      [(FRAME, False), (FRAME + 149, True), (2 * FRAME - 149, False)] + [(FRAME, False)] * 800),
-    ("800 on-grid entries after an entry 250 us late and its skipped frame",
-     [(FRAME, False), (FRAME + 250, False), (2 * FRAME - 250, False)] + [(FRAME, False)] * 800),
+    ("800 on-grid entries after an entry 250 us late, guarded, and its skipped frame",
+     [(FRAME, False), (FRAME + 250, True), (2 * FRAME - 250, False)] + [(FRAME, False)] * 800),
+    ("800 on-grid entries after an entry 335 us late and its skipped frame",
+     [(FRAME, False), (FRAME + 335, False), (2 * FRAME - 335, False)] + [(FRAME, False)] * 800),
 )
 
 
@@ -133,7 +138,8 @@ def check(bridged):
             spent = (left - t) / US
             ok = waited == (1 if waits else 0)
             if waits:
-                ok = ok and LHI - 0.5 <= late + spent <= LHI + 1.5      # left when the entry was LHI late
+                edge = LHI if late < LHI else LHI2
+                ok = ok and edge - 0.5 <= late + spent <= edge + 1.5    # left when the entry was LHI (LHI2) late
             else:
                 ok = ok and spent < 5                                    # straight through
             ok = ok and moved == (-4 if bridged else 252)               # rts popped / the prologue's frame
@@ -143,7 +149,7 @@ def check(bridged):
                 print(f"  [FAIL] {'bridged' if bridged else 'alone'}: {name}: entry {late:.1f} us late, "
                       f"waited {waited}, spent {spent:.1f} us, sp moved {moved}")
     print(f"  [{'FAIL' if bad else ' OK '}] FRAME GUARD {'bridged by HOOKS' if bridged else 'alone'}: "
-          f"{len(CASES)} entry sequences, window {LLO}-{LHI} us")
+          f"{len(CASES)} entry sequences, windows {LLO}-{LHI} and {LHI}-{LHI2} us")
     return bad
 
 

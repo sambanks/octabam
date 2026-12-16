@@ -1,0 +1,64 @@
+# Daily rollup of web-builder build counts (tools/web/counter). Reads the
+# Worker's Analytics Engine dataset, merges it into builds.csv on the `stats`
+# branch, and writes day / week / month / year / total to the job summary.
+# Needs the CF_ANALYTICS_TOKEN secret (Account Analytics: Read) and the
+# CF_ACCOUNT_ID variable.
+name: 📈 Build stats
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Complete days to re-fetch (first run: 90)"
+        default: "7"
+permissions:
+  contents: write
+concurrency:
+  group: build-stats
+  cancel-in-progress: false
+jobs:
+  stats:
+    name: roll up build counts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/web/counter
+      - name: fetch the ledger branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          mkdir ledger
+          cd ledger
+          git init -q
+          git remote add origin "$url"
+          if git fetch -q --depth 1 origin stats; then
+            git checkout -q -b stats FETCH_HEAD
+          else
+            git checkout -q --orphan stats
+          fi
+      - name: roll up
+        env:
+          CF_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
+          CF_ANALYTICS_TOKEN: ${{ secrets.CF_ANALYTICS_TOKEN }}
+          DAYS: ${{ inputs.days || '7' }}
+        run: |
+          python3 -I tools/web/counter/rollup.py ledger/builds.csv > summary.md
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: commit the ledger
+        run: |
+          set -eu
+          cd ledger
+          git add builds.csv
+          if git diff --cached --quiet; then
+            echo "ledger unchanged"
+            exit 0
+          fi
+          git -c user.name="github-actions" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "build counts $(date -u +%F)"
+          git push -q origin stats

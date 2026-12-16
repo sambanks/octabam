@@ -101,7 +101,13 @@ oh04o:
         move    b,r0
         tst     a
         beq     oh06f
-        clr     b
+        move    x:(r4+1),b
+        and     #>$2,b
+        move    b1,y1
+        move    y1,b
+        move    x:(r7+29),y1
+        tst     b
+        tne     y1,b
         do      a,oh07f
         move    b,x:(r3)+
 oh07f:
@@ -854,6 +860,7 @@ oh25v:
         asl     #8,a,a
         move    a,x:(r3)+
         move    a,x:(r3)+
+        move    a,x:(r7+29)
 oh12x:
         rts
 oh30s:

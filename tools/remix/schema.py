@@ -1605,7 +1605,7 @@ class Override:
     module: str
 
 
-SELECTABLE = frozenset({"linked", "detours", "symbol_refs", "overrides", "pokes", "claims", "gates"})
+SELECTABLE = frozenset({"linked", "detours", "symbol_refs", "overrides", "pokes", "tables", "claims", "gates"})
 
 
 def apply_select(m, keys):
@@ -1762,7 +1762,7 @@ class Module:
     # chosen code without asking (modules/usb is the first).
     variant: object | None = None
     # Optional build-time subscription selection: select(frozenset(module keys))
-    # returns linked, detours, symbol_refs, overrides, pokes, claims and gates (SELECTABLE).
+    # returns linked, detours, symbol_refs, overrides, pokes, tables, claims and gates (SELECTABLE).
     # registry.bound applies it after settings, and ledger.check applies it to
     # any selection it is given, so claims, linking, installation, image gates,
     # the matrix and the remixer all see the same subset. It must be
@@ -2313,6 +2313,17 @@ class Remix:
     # offsets have no such exact identity.
     grains: int = 4
     fx1: tuple[str, ...] = ()
+    # THE FX2 CHOOSER, in its own row order. Empty: the order of `modules`
+    # (its menu modules, the hidden ones left out). Set, it lists every
+    # visible FX2 row exactly once (registry.fx2_order refuses anything else)
+    # and moves only the rows: `modules` still decides where code is placed,
+    # so a remix can reorder its chooser without moving a byte of code.
+    fx2: tuple[str, ...] = ()
+    # THE BUILD NUMBER ON NAMES. True appends BUILD to every name whose
+    # MenuEntry asks for it (`build_tag`), so the unit shows which build is
+    # running; False leaves the names as the manifests spell them. NAMETAG=1
+    # in the environment puts the number back on any build (registry.name_tag).
+    name_tag: bool = True
     # The FX id space: 32 is stock's. 64 grows the DSP dispatch tables and
     # the FX2 id tables (tools/build/idspace.py); a module in `fx1` keeps an
     # id below 32 because FX1's own tables stay at 32 entries.
@@ -2400,3 +2411,15 @@ class Remix:
         # registry is in scope: build_bus.py refuses, selftest pins it.
         if len(set(self.fx1)) != len(self.fx1):
             raise ValueError(f"remix {self.name!r}: duplicate fx1 keys")
+        # Unlike fx1, every fx2 key is a module of this remix: FX2's rows are
+        # the remix's own menu modules. Whether the list holds each row is
+        # registry.fx2_order's question, which needs the modules' menus.
+        if len(set(self.fx2)) != len(self.fx2):
+            raise ValueError(f"remix {self.name!r}: duplicate fx2 keys")
+        bad = [k for k in self.fx2 if k not in self.modules]
+        if bad:
+            raise ValueError(f"remix {self.name!r}: fx2={bad} are not in the remix")
+        bad = [k for k in self.fx2 if k in self.hidden]
+        if bad:
+            raise ValueError(f"remix {self.name!r}: fx2={bad} are hidden, and a "
+                             f"hidden module has no chooser row")

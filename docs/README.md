@@ -53,6 +53,7 @@ Individual modules, remixes, and tools also have their own READMEs at
 | [contributing/HARDWARE_SUITE.md](contributing/HARDWARE_SUITE.md) | the `octabam` remix's automated hardware suite |
 | [contributing/HARDWARE_MANUAL.md](contributing/HARDWARE_MANUAL.md) | the checks done by hand: panel gestures, listening, the card, MIDI controllers |
 | [contributing/HARDWARE_V06.md](contributing/HARDWARE_V06.md) | the v0.6 unit checks: what ran over the cable, and a checklist for the rest |
+| [contributing/HARDWARE_V07.md](contributing/HARDWARE_V07.md) | the v0.7 unit checks: what changed since v0.6 and has not run on a unit |
 
 ## Specs
 
@@ -110,4 +111,5 @@ Technical notes on how stock OS 1.40C works. Start with
 
 See [proposals/remixes/](proposals/remixes/README.md) for proposed remixes.
 
-Release history is recorded in [../CHANGELOG.md](../CHANGELOG.md).
+Release history is recorded in [../CHANGELOG.md](../CHANGELOG.md); entries not yet
+in an image are in [../changelog.d/](../changelog.d/README.md).

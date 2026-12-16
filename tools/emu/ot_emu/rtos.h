@@ -496,6 +496,9 @@ namespace ot
 		uint64_t dtimFired(size_t _n) const { return m_dtim[_n & 3].fired(); }
 		uint64_t dtim1Fired() const { return m_dtim[1].fired(); }	// the UI tick (#424)
 		uint64_t frameCount() const { return m_frameCount; }
+		// Called as the CPU takes each frame interrupt (vector 0x41), with the new frame count: --frame-profile's rows
+		// and --coverage-frames' window are cut here.
+		void setFrameHook(std::function<void(uint64_t)> _fn) { m_frameHook = std::move(_fn); }
 		bool framePending() const { return m_framePending; }
 		const Intc& intc0() const { return m_intc0; }
 		const Intc& intc1() const { return m_intc1; }
@@ -767,7 +770,11 @@ namespace ot
 		bool m_frameFromDsp = false;
 		bool m_dspEdgeLatched = false;	// the DSP wrote its bank id while the frame clock was off (it waits at P:0x97 for the host to take it)
 		double m_nextFrame = g_framePeriod;
+		// OT_FRAME_DELAY=frame:us postpones one DSP interrupt, never the DSP or DMA clock.
+		uint64_t m_delayFrame = 0;
+		double m_delaySamples = 0, m_delayedEdge = 0;
 		uint64_t m_frameCount = 0;
+		std::function<void(uint64_t)> m_frameHook;
 		size_t m_seeded = 0;
 		std::string m_why;
 		Quirks m_quirks;
