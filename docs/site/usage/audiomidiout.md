@@ -1,5 +1,5 @@
-AUDIO MIDI OUT sends a MIDI note on the DIN MIDI OUT for each trig of an
-audio track. You choose the channel per pattern and per track. A track set to
+AUDIO MIDI OUT sends a MIDI note on the DIN MIDI OUT, and on USB MIDI in a remix with
+USB, for each trig of an audio track. You choose the channel per pattern and per track. A track set to
 OFF, the default, sends nothing.
 
 ## Access
@@ -7,6 +7,8 @@ OFF, the default, sends nothing.
 On an MKI, press **[FUNC]** + **[BANK]** to open PATTERN SETTINGS, then choose
 a track tab T1..T8. `MIDI OUT` is the seventh row, below TRIG QUANT; scroll
 down to reach it.
+
+![](../../img/audiomidiout/row-off.png)
 
 ## Operation
 
@@ -18,6 +20,8 @@ down to reach it.
 Turn the encoder to change the value, or press the row's key to step to the
 next one (`16` wraps to `OFF`). The value belongs to the pattern shown in the
 window.
+
+![](../../img/audiomidiout/channel.png)
 
 The channels are written to the card when you close PATTERN SETTINGS, so they
 survive a power-off with or without SAVE PROJECT. SAVE PROJECT also keeps them
