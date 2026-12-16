@@ -3,7 +3,8 @@
 octabam is a remixer for the Octatrack's OS: it composes modules, each
 credited to its author, into one image built from the user's own 1.40C.
 `README.md` is the front door; `modules/README.md` lists every module and
-`remixes/README.md` every remix; `CHANGELOG.md` records each release. The musicians' manual,
+`remixes/README.md` every remix; `CHANGELOG.md` records each release, and
+`changelog.d/` holds the entries main carries that no image has yet. The musicians' manual,
 [sambanks.github.io/octabam](https://sambanks.github.io/octabam/), is built from
 `docs/site/` by `tools/site/` (its README) for the release in
 `tools/site/release.py`, with the web builder. `docs/README.md` lists every doc
@@ -97,6 +98,12 @@ set `image_name` (at most 12) when the name is longer. The manual's
 Community Remixes page is generated from `remix.py` (its `doc` line and
 modules), so write a good `doc` and a `README.md` and edit nothing under
 `docs/site/`. `CONTRIBUTING.md` "Remixes" is the rule.
+
+**A change's changelog entry is a file of its own, `changelog.d/<topic>.md`,
+never an edit to `CHANGELOG.md`** (`changelog.d/README.md`): every PR editing
+`## Unreleased` conflicted with every other. A module pin bump gets one too.
+`python3 tools/changelog.py fold` moves them into `CHANGELOG.md` when an
+image's entry is written.
 
 **A change that alters what a remix does — its modules, effects, menus
 or costs — updates the hand-written manual site pages under

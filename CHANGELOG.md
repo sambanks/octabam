@@ -1,7 +1,10 @@
 # Changelog
 
-One entry per image that reached a unit, newest first; `Unreleased` is what
-main carries that no flashed image has yet. The version the panel shows is
+One entry per image that reached a unit, newest first; `Unreleased` and the
+files in `changelog.d/` are what main carries that no flashed image has yet.
+A pull request adds its entry as a file in `changelog.d/` and does not edit
+this file (`changelog.d/README.md`); `python3 tools/changelog.py fold` moves
+the files under `Unreleased` when an image's entry is written. The version the panel shows is
 `BUILD` (`make image BUILD=N`); git tags exist for images 28, 29, 38, 42
 and 43 (`OCTABAM<N>`, the commit the image was built from). Image numbers
 repeat: 43 has two entries (21 Sep `OCTABAM43`; 25 Sep `padfix`), 94 has two
