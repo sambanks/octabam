@@ -6,7 +6,7 @@ they share one funnel) whose track has a channel in the playing pattern, it
 sends a note-on whose number follows the track's PTCH (PTCH 0 = C4, 60;
 the whole semitones the PTCH display shows), velocity 100, and a note-off 160 frames (about
 58 ms) later; each retrig repeat is the same again. The frame interrupt only
-queues; the engine task sends through stock's MIDI OUT entry 0x40010bc8. With
+queues; the sys task sends (job 21) through stock's MIDI OUT entry 0x40010bc8. With
 USB in the remix, USB's detour at that entry also queues each message for USB
 MIDI while a host has the interface configured, then lets it on to DIN
 unchanged: the notes go out on both, nothing is filtered.
@@ -81,8 +81,8 @@ MODULE = Module(
                             "cycle (CS1 kept)"),
               Evidence(Level.UNIT, unit="MKI", who="24piccolidemoni", date="2026-12-14",
                        note="the seven-row list and its scroll, AUDIOMIDI.WORK saved, notes on DIN, "
-                            "the pattern change; the pitch then followed 72 + rounded semitones, since moved to "
-                            "60 + the semitones PTCH shows (that change under the port only)"),),
+                            "the pattern change; the pitch rule, 60 + the semitones PTCH shows, "
+                            "is checked under the port only"),),
     doc="PATTERN SETTINGS > T1..T8 > MIDI OUT (OFF, 1-16, per pattern): the track's trigs as notes on the DIN "
         "MIDI OUT, the note from PTCH (0 = C4, 60), velocity 100, a fixed gate.",
     requires=("STORE",),

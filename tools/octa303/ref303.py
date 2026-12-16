@@ -22,6 +22,10 @@ PEAK = {}
 AMP_FLOOR = 64     # v10.1: a VCA target (Q14) above 0 and below this is 0 (~-54 dB; octa303.s AMP_FLOOR)
 SEAM_SLEEP = 16384 # v10.2 (O3 SEAM): closed this many samples in a row, the hybrid voice sleeps (octa303.s SEAM_SLEEP)
 
+# v11 (lean, 15 Dec 2026): the ColdFire-only render (octa303.s without O3_SEAM) trades bit-exactness with v10 for
+# cycles: OTA_IN folded into the level compensation, the pin-6 and DRIV curves without interpolation.  The SEAM
+# models (seam/, and a seam voice: the DSP half keeps the old gain path) compare against the v10 chain, so the default stays False; tools/octa303/sim/harness.py sets it.
+LEAN = False
 def s32(x): x &= M32; return x - (1 << 32) if x & 0x80000000 else x
 def chk(x, tag=''):
     if CHECK:
@@ -64,7 +68,7 @@ FIELDS = ('latched', 'wave', 'dist', 'fab', 'phase', 'inc', 'pcur', 'cs', 'meg',
           'dc', 'tone', 'c1', 'b', 'k', 'gcomp', 'ptgt', 'cut', 'res', 'env', 'dec',
           'gin', 'vegd', 'vsus', 'trkhz', 'fmq', 'sctrl', 'kmul', 'ovca', 'ocomp', 'ogain',
           'slide', 'swp', 'adec', 'satk', 'vatt', 'spd', 'muff', 'mlo', 'cutx', 'envx', 'ginq15', 'nz',
-          'gmode', 'gate', 'glvl', 'gstep', 'lstep', 'ltick', 'idle', 'kmax', 'tps', 'gnew', 'gel', 'gend', 'sqi', 'ud', 'sqk', 'accvg', 'osin', 'oslim', 'fine', 'cutb', 'envs', 'smok', 'setsl', 'gsel', 'fcnt', 'fpt', 'fseen', 'gelf', 'mach', 'clg', 'cli', 'cll', 'fskip', 'stopd', 'vp1', 'vp2', 'w2', 'sql', 'flp')
+          'gmode', 'gate', 'glvl', 'gstep', 'lstep', 'ltick', 'idle', 'kmax', 'tps', 'gnew', 'gel', 'gend', 'sqi', 'ud', 'sqk', 'accvg', 'osin', 'oslim', 'fine', 'cutb', 'envs', 'smok', 'setsl', 'gsel', 'fcnt', 'fpt', 'fseen', 'gelf', 'mach', 'clg', 'cli', 'cll', 'fskip', 'stopd', 'vp1', 'vp2', 'w2', 'sql', 'flp', 'gci')
 class Track:
     def __init__(self):
         for k in FIELDS: setattr(self, k, 0)
@@ -226,6 +230,7 @@ def ctrl(st):
     g0 = T.TB_GCOMP[0]
     st.gcomp = ((g0 + (((T.TB_GCOMP[res] - g0) * st.ocomp) >> 12)) * st.ogain) >> 12   # OVDR comp
     st.gcomp = (st.gcomp * T.LG[i]) >> 12                             # v6.7: LG, the level by frequency
+    st.gci = (st.gcomp * T.OTA_IN) >> 12                              # v11 (lean): the OTA's input gain folded in
     st.w2 = (T.VP_W2[res] * st.ocomp) >> 12                            # v7.4: the VCA pair's RES path (OVDR swamps it)
     v = st.veg if st.vatt >= T.ONE30 else mul30(st.veg, st.vatt)        # SATK (none: v6.1 exactly)
     tgt = (v >> 16) + ((vin * st.accvg) >> 6)                          # Q14; v7.8: + I27 / I_Q31 (pin 1); ACCV
@@ -284,11 +289,15 @@ def sample(st):
     st.vp1 += fm(fb - st.vp1, T.VP_HP1, 4, 11, 'vp1')
     st.vp2 += fm(fb - st.vp2, T.VP_HP2, 4, 11, 'vp2')
     x = (fb - st.vp1) + ((((fb - st.vp2) >> 6) * st.w2) >> 6)
-    o = fm(x, st.gcomp, 6, 6, 'gc')
     # v7.6: the VCA is an OTA (IC15 BA6110); its input sees ~3 % of the filter (220k || 100k into R124 2.2k), in the
     # pair's tanh region: OTA_V * softclip(o / OTA_V), the engine's soft clip
-    o = clamp(o, -T.OTA_LIM, T.OTA_LIM)
-    o = fm(softclip(fm(o, T.OTA_IN, 4, 8, 'otai')), T.OTA_OUT, 4, 11, 'otao')
+    if LEAN and not st.seam:                         # v11 (lean): the input gain OTA_IN folded into the level
+        o = softclip(fm(x, st.gci, 7, 5, 'gc'))      # compensation (gci, at the control step); softclip's own clamp
+    else:                                            # is the OTA's limit
+        o = fm(x, st.gcomp, 6, 6, 'gc')
+        o = clamp(o, -T.OTA_LIM, T.OTA_LIM)
+        o = softclip(fm(o, T.OTA_IN, 4, 8, 'otai'))
+    o = fm(o, T.OTA_OUT, 4, 11, 'otao')
     o = clamp(o, -T.VCA_LIM, T.VCA_LIM)              # v6.9: the VCA multiply never wraps
     a = st.amp + st.ampstep                          # v8.2 P11 (octa303.s): a closed VCA whose chain after it
     if a > 0:                                        # stands still (DC, MLO, TONE as the sample before, which was

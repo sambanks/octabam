@@ -133,10 +133,42 @@ idle:
         move.l  %a0@+,%a1@(52)
         move.l  %a0@+,%a1@(56)
         move.l  %a0@+,%a1@(60)
+        | A pass whose inputs are the last quiet pass's changes nothing: it would queue no toast, count
+        | no debounce or grace, and arm nothing (dl_qend). Its inputs are the 16 live ids and the four
+        | words below, which nothing but this pass and arm writes.
+        tst.l   dl_quiet
+        beq.w   5f
+        lea     LIVE,%a0
+        lea     dl_snap,%a1
+        move.l  %a0@+,%d0
+        cmp.l   %a1@+,%d0
+        bne.w   5f
+        move.l  %a0@+,%d0
+        cmp.l   %a1@+,%d0
+        bne.w   5f
+        move.l  %a0@+,%d0
+        cmp.l   %a1@+,%d0
+        bne.w   5f
+        move.l  %a0@,%d0
+        cmp.l   %a1@+,%d0
+        bne.w   5f
+        move.l  dl_loaded,%d0
+        cmp.l   %a1@+,%d0
+        bne.w   5f
+        move.l  dl_busy,%d0
+        cmp.l   %a1@+,%d0
+        bne.w   5f
+        move.l  dl_ta,%d0
+        cmp.l   %a1@+,%d0
+        bne.w   5f
+        move.l  dl_tb,%d0
+        cmp.l   %a1@,%d0
+        beq.w   9b                              | the same inputs as a quiet pass: the same nothing
+5:      clr.l   dl_quiet
         lea     dl_tab,%a2
         moveq   #0,%d6                          | the effect's index
 3:      cmp.l   #DL_N,%d6
-        bcc.w   9b
+        bcc.w   dl_qend
         move.l  %a2@,%d2                        | its id
         bsr.w   dl_used                         | d3: used by a track
         move.l  dl_loaded,%d0
@@ -371,6 +403,35 @@ dl_ishome:
         move.l  %sp@+,%d3
         rts
 
+| The pass ran to its end without arming: it is quiet when no effect is counting toward a load
+| (dl_seen) or a withdrawal (dl_gone). Its inputs are kept, so the next pass on the same ones is skipped.
+dl_qend:
+        lea     dl_seen,%a0
+        moveq   #DL_N-1,%d1
+1:      tst.l   %a0@+
+        bne.w   9f
+        subq.l  #1,%d1
+        bpl.s   1b
+        lea     dl_gone,%a0
+        moveq   #DL_N-1,%d1
+1:      tst.l   %a0@+
+        bne.w   9f
+        subq.l  #1,%d1
+        bpl.s   1b
+        lea     LIVE,%a0
+        lea     dl_snap,%a1
+        move.l  %a0@+,%a1@+
+        move.l  %a0@+,%a1@+
+        move.l  %a0@+,%a1@+
+        move.l  %a0@,%a1@+
+        move.l  dl_loaded,%a1@+
+        move.l  dl_busy,%a1@+
+        move.l  dl_ta,%a1@+
+        move.l  dl_tb,%a1@
+        moveq   #1,%d0
+        move.l  %d0,dl_quiet
+9:      rts
+
 arm:    move.l  %d0,dl_loaded
         move.l  %d1,dl_src
         move.l  %d2,dl_left
@@ -588,6 +649,8 @@ dl_rlen:  .long 0
 dl_ta:    .long 0                       | bit k: the NEEDS toast for effect k has been queued for this collision
 dl_tb:    .long 0                       | the same for HOLDS
 dl_pend:  .long 0                       | the message waiting for a page key (0: none)
+dl_quiet: .long 0                       | 1: the last idle pass changed nothing, and dl_snap holds its inputs
+dl_snap:  .long 0, 0, 0, 0, 0, 0, 0, 0  | the 16 live ids, dl_loaded, dl_busy, dl_ta, dl_tb
         .globl  dl_dg, DL_DIAG
 dl_dg:                                          | DL_DIAG: read over USB (0xc0/0x57, block 3), 16 longs
 DL_DIAG:

@@ -32,6 +32,11 @@ Each note has:
 - **velocity:** 100.
 - **length:** about 58 ms.
 
+A muted track sends no new notes: it does not matter whether you muted it with
+the stock mute, with PATTERN MUTE, or by soloing another track. A note already
+sounding when you mute the track still ends at its normal length. Unmute the
+track and its next trig sends notes again.
+
 A retrig sends the note again for each repeat. A new trig on the track, a
 pattern change, or a machine, Part or project change ends the note at once.
 In a remix with USB, the same notes also go out on USB MIDI while a computer

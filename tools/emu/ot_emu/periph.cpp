@@ -1,3 +1,4 @@
+#include "cfcost.h"
 #include "periph.h"
 #include <cstdio>
 #include <cstdlib>
@@ -325,6 +326,10 @@ namespace ot
 			m_onKick(_ch);
 		setCsr(_ch, static_cast<uint16_t>(csr(_ch) & ~DONE));
 		++m_started;
+#ifdef OT_CF_COST
+		if(g_cfCost && !paced(_ch))
+			g_cfCost->dma(tcdField(_ch, 8, 4) * minorLoops(_ch));
+#endif
 		static const bool s_trace = [] { const char* e = std::getenv("OT_FENCE_TRACE"); return e && *e && *e != '0'; }();	// O17c diagnostic
 		if(_paced && m_busPaced && m_canComplete)
 		{

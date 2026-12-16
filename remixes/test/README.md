@@ -20,6 +20,9 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`bus`](bus/README.md) | The plain two-server image: BusVerb + BusDelay + send bus + tempo sync. |
 | [`bus-notempo`](bus-notempo/README.md) | bus with TEMPO SYNC's CAVE pinned OFF (diagnostic). |
 | [`bus-tempo-replay`](bus-tempo-replay/README.md) | bus with TEMPO SYNC's CAVE pinned REPLAY (diagnostic). |
+| [`cfm-cal`](cfm-cal/README.md) | LOAD METER + USB + CF CALIB with the stock effects except PHASER. |
+| [`cfm-calf`](cfm-calf/README.md) | LOAD METER + USB + CF CALIB FLEX, with REMIX SWITCH and REMOTE so the unit tools reach it, and the stock effects except PHASER. |
+| [`cfm-swf`](cfm-swf/README.md) | LOAD METER + USB + CF STOPWATCH, with REMIX SWITCH and REMOTE so the unit tools reach it, and the stock effects except PHASER. |
 | [`cfmeter`](cfmeter/README.md) | octatrick (less TUNER and the USB input) + CF METER on T8's FX2: ColdFire idle time and frame-interrupt duration, over USB. |
 | [`cfmeter-port`](cfmeter-port/README.md) | cfmeter without the idle loop: the port gate for the readout chain and the interrupt timing. |
 | [`cfmeter-post`](cfmeter-post/README.md) | octatrick (less TUNER and the USB input) + CF METER on T8's FX2, with USB TRACKS POST in place of TRACKS MAIN CUE: POST's ColdFire cost, over USB. |
@@ -107,6 +110,8 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`rig`](rig/README.md) | octabam-bus's delay and reverb bus and FX1 stations, without USB, Octakit or the scene modules: the fixture of the CC MAP, Character and one-aux gates. |
 | [`rnd-name`](rnd-name/README.md) | smoke: RND NAME alone |
 | [`rs64`](rs64/README.md) | remix-switch with id_space=64 and BBD on FX2 id 0x25 in the shared window: the gate for REMIX SWITCH's DSP upload in a grown image. |
+| [`sawww`](sawww/README.md) | the SAWWW machine (a super saw: seven detuned saws a note, chords, on the DSP at the track's source) with the stock effects but DJ EQ and LO-FI. |
+| [`sawww-octa303`](sawww-octa303/README.md) | SAWWW and OCTA303 (the ColdFire voice) in one image: HOOKS gives the track's machine list seven rows, OCTA-303 on row 5 and SAWWW on row 6; a Part holds two machines of either kind. |
 | [`scales`](scales/README.md) | SCALES alone, on the 14 stock effects: ARP SETUP's KEY, the chooser, the snapped notes and the CHROMATIC keys. |
 | [`scales-quantizer`](scales-quantizer/README.md) | SCALES beside SCALE QUANTIZER: the audio tracks' CHROMATIC keys light SCALE on ROOT. |
 | [`scenes-midisc`](scenes-midisc/README.md) | MIDI SCENES + KITS + page-2 scene locks (SCENES P2) + page-2 parameter locks (PLOCKS P2), stock effects. |

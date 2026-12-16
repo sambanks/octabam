@@ -1071,6 +1071,9 @@ def main():
                                   "cxosc", "cxosc-core",
                                   "screen", "screen-usb")},  # CX OSC (+ CORE handoff); ColdFire, no DSP words
              "v06-rig": ("PLATE REV",),   # the stock effects but PLATE REV
+             "cfm-cal": ("PHASER",),   # CF CALIB beside LOAD METER: PHASER's words hold the meter
+             "cfm-calf": ("PHASER",),   # the same with CF CALIB FLEX
+             "cfm-swf": ("PHASER",),
              "trackpatterns": (),   # pgstath's ColdFire module on the stock effects, no DSP words
              "trackpatterns-core": (),   # TRACK PATTERNS on the core modules and the 14 stock effects, which gives up nothing
              "free-loop": (),   # FREE LOOP: ColdFire, no DSP words, on the 14 stock effects
@@ -1138,6 +1141,8 @@ def main():
              # give up their words to the seam, dEVILish, DISTORX, VCA160, FET76, MODULATION and KEYBUS
              "acidtrack": ("FILTER", "SPATIALIZER", "EQUALIZER", "PHASER", "FLANGER", "CHORUS",
                            "PLATE REV", "SPRING REV", "DARK REV", "COMPRESSOR", "LO-FI", "DJ EQ", "COMB FILTER"),
+             "sawww": ("LO-FI", "DJ EQ"),   # SAWWW's 336 words in LO-FI's run; its tables in the curve bank (DJ EQ out)
+             "sawww-octa303": ("LO-FI", "DJ EQ"),   # the same, with OCTA303 on the ColdFire
              "rig": _rig,
              "character-txtr": _rig,   # octabam-bus with the TXTR station
              "octabam-bus": _rig,   # FX1 lists only the three stations: the 13 stock effects give up their DSP code (FX2 is locked, so no row for the reverbs)

@@ -26,7 +26,12 @@ One boot of out/mainos_bus.bin under --interactive on the MKI panel, no card:
             chromatic keys 72 and 96 (PTCH -12, +12) send notes 48 and 72
   closing   a START, then 12 ms into its gate the playing pattern
             (0x800065be) changes: the note-off comes at once, not a gate later
-  off       MIDI OUT = OFF: a START sends no note
+  overlap   two STARTs of T1 18 ms apart, in both pitch orders: the second closes
+            the first at once and sounds a full gate; neither is dropped
+  off       MIDI OUT = OFF: a START sends no note, and amo_render's fast exit
+            (no note pending, nothing queued, the playing pattern's eight bytes
+            OFF) takes every second call: amo_dbg+0 does not move; with a
+            channel set it does
 
 With USB MIDI TRACKS in the remix (audiomidiout-usb):
 
@@ -106,6 +111,9 @@ GATE_TOL_MS = 12                                # the 2 ms run step and the defe
 STEP_MS = 2
 KEYS = {"no": (38, 2), "yes": (38, 1), "func": (37, 5), "bank": (37, 7), "down": (36, 0), "right": (36, 1),
         "up": (38, 3), "proj": (35, 4)}
+
+
+MUTE_WORD = 0x80000008                      # bits 0-7 solo, 8-15 mute (stock; PATTERN MUTE republishes it)
 
 
 def symbols():
@@ -355,7 +363,10 @@ def main():
         check(f"din: note-on 60 vel 100 and its note-off {GATE_MS:.0f} ms later on channels {okc[:1]}..{okc[-1:]}"
               f" ({len(okc)} of 16)", len(okc) == 16, str([c for c in chans if not isinstance(c, int)][:3]))
         p.poke(slot, [5])
+        dbg0 = p.long(sym["amo_dbg"])
         lo, hi = start(72), start(96)
+        check(f"fast exit: with a channel set the second calls take the slow path (amo_dbg+0 {dbg0} -> "
+              f"{p.long(sym['amo_dbg'])})", p.long(sym["amo_dbg"]) > dbg0)
         check(f"din: chromatic keys 72 and 96 (PTCH -12, +12) -> {lo[:1]} {hi[:1]}",
               lo[:1] and lo[0][1:4] == ("on", 5, 48) and hi[:1] and hi[0][1:4] == ("on", 5, 72))
 
@@ -368,10 +379,76 @@ def main():
         check(f"closing: a pattern change 12 ms into the gate -> {got}",
               len(on) == 1 and len(off) == 1 and off[0][2:4] == on[0][2:4] and off[0][0] - on[0][0] < 12 + 8)
 
+        # ---- overlap -------------------------------------------------------------------------------------
+        # Two STARTs of T1 18 ms apart, as a sequencer trig and a key played by hand in CHROMATIC mode (one
+        # funnel, so a MIDI IN note stands for either). The track is one voice: the second START closes the
+        # first note at once and sounds its own for a whole gate. Neither is dropped, in either order.
+        def two_starts(k1, k2):
+            p.poke(slot, [5]); p.drain(); p.midi = []
+            p.cmd(f"midi {0x90 | TRIG_CH:02x} {k1:02x} 64"); p.run(STEP_MS); t0 = p.ms
+            while p.ms - t0 < 16:
+                p.run(STEP_MS); p.drain()
+            p.cmd(f"midi {0x90 | TRIG_CH:02x} {k2:02x} 64"); p.run(STEP_MS)
+            while p.ms - t0 < 110:
+                p.run(STEP_MS); p.drain()
+            p.cmd(f"midi {0x80 | TRIG_CH:02x} {k1:02x} 00"); p.cmd(f"midi {0x80 | TRIG_CH:02x} {k2:02x} 00")
+            p.run(100); p.drain()
+            return [(round(ms - t0, 1), *n) for ms, *n in notes_timed(p.midi)]
+        for k1, k2, n1, n2 in ((84, 86, 60, 62), (86, 84, 62, 60)):
+            got = two_starts(k1, k2)
+            kinds = [(g[1], g[3]) for g in got]
+            ok = (kinds == [("on", n1), ("off", n1), ("on", n2), ("off", n2)]
+                  and abs(got[1][0] - got[2][0]) <= 1 and 14 <= got[1][0] - got[0][0] <= 30
+                  and abs(got[3][0] - got[2][0] - GATE_MS) <= GATE_TOL_MS)
+            check(f"overlap: STARTs {n1} then {n2}, 18 ms apart -> the first closed at the second START, "
+                  f"the second a full gate: {got}", ok)
+        p.poke(slot, [0]); p.run(100); p.drain()
+
+        # ---- mute ----------------------------------------------------------------------------------------
+        # The silenced state is stock's mute/solo word (PATTERN MUTE republishes GLOBAL or PATTERN into it, MUTE
+        # MODES reads it), so poking it stands for every way to mute: bit 8 + t muted, bit t soloed. A silenced
+        # track sends no note-on; a note already sounding still closes at its gate; unmuted, it plays again.
+        mw = p.long(MUTE_WORD)
+
+        def put_mute(v):
+            p.poke(MUTE_WORD, struct.pack(">I", v))
+
+        def kinds(got):
+            return [(g[1], g[3]) for g in got]
+        p.poke(slot, [5]); p.drain()
+        put_mute(mw | 1 << 8)
+        got = start()
+        check(f"mute: T1 muted -> no note-on, no note-off ({got})", got == [])
+        put_mute(mw | 1 << 9)
+        got = start()
+        check(f"mute: only T2 muted -> T1 still plays ({kinds(got)})", kinds(got) == [("on", 60), ("off", 60)])
+        put_mute(mw | 1 << 1)
+        got = start()
+        check(f"mute: T2 soloed -> T1 is soloed out, no note ({got})", got == [])
+        put_mute(mw | 1 << 0)
+        got = start()
+        check(f"mute: T1 soloed -> it plays ({kinds(got)})", kinds(got) == [("on", 60), ("off", 60)])
+        put_mute(mw)
+        got = start(at=(12, lambda: put_mute(mw | 1 << 8)))
+        on = [n for n in got if n[1] == "on"]
+        off = [n for n in got if n[1] == "off"]
+        check(f"mute: muted 12 ms into the gate -> the note-off still comes at the gate's end ({got})",
+              len(on) == 1 and len(off) == 1 and abs(off[0][0] - on[0][0] - GATE_MS) <= GATE_TOL_MS)
+        got = start()
+        check(f"mute: still muted -> the next START sends nothing ({got})", got == [])
+        put_mute(mw)
+        got = start()
+        check(f"mute: unmuted -> the next START plays again ({kinds(got)})", kinds(got) == [("on", 60), ("off", 60)])
+        put_mute(mw); p.poke(slot, [0]); p.run(100); p.drain()
+
         # ---- off -----------------------------------------------------------------------------------------
         p.poke(slot, [0])
+        p.run(100)                              # a pending note, if any, closes and drains
+        dbg0 = p.long(sym["amo_dbg"])
         got = start()
-        check(f"off: MIDI OUT = OFF sends no note ({got})", got == [])
+        n_fast = p.long(sym["amo_dbg"]) - dbg0
+        check(f"off: MIDI OUT = OFF sends no note ({got}), and the fast exit took every second call "
+              f"(amo_dbg+0 moved by {n_fast})", got == [] and n_fast == 0)
         dbg = [p.long(sym["amo_dbg"] + 4 * i) for i in range(9)]
         check(f"din: nothing dropped from the ring (amo_dbg {dbg})", dbg[6] == 0)
 

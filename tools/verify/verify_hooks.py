@@ -563,8 +563,8 @@ def chromatic():
                     f"BLACKPYRAMIDS's sanitize then SCALE QUANTIZER's, stack and continuations as the sites expect")
 
 
-SIGS = {"OCTA303": b"TB\x01", "CX OSC": b"CX\x01", "WAVE CF": b"WV\x01"}
-TITLES = {"OCTA303": "o3_title", "CX OSC": "fm_name", "WAVE CF": "wc_title"}
+SIGS = {"OCTA303": b"TB\x01", "CX OSC": b"CX\x01", "WAVE CF": b"WV\x01", "SAWWW": b"SW\x01"}
+TITLES = {"OCTA303": "o3_title", "CX OSC": "fm_name", "WAVE CF": "wc_title", "SAWWW": "sw_title"}
 
 
 def _machine_units(k):
@@ -796,7 +796,7 @@ def clyps_after(on):
     regs = [getattr(mc, f"UC_M68K_REG_D{i}") for i in range(8)] + [getattr(mc, f"UC_M68K_REG_A{i}") for i in range(7)]
     STACK, DONE, SIGP = 0x47008000, 0x4700FFF0, 0x4700F800
     u.mem_write(DONE, b"\x4e\x71")
-    admit = {"OCTA303": "o3_admit", "WAVE CF": "wc_admit", "CX OSC": "fm_admit"}
+    admit = {"OCTA303": "o3_admit", "WAVE CF": "wc_admit", "CX OSC": "fm_admit", "SAWWW": "sw_admit"}
     limit = 6 if on == ("CX OSC",) else 2
     kinds = (on if limit == 2 else ("CX OSC",))
 

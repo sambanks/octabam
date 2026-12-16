@@ -149,14 +149,38 @@ drest_seam:
 .Lrest:
         moveq   #1,%d2
         move.b  %d2,TOOK(%a1,%d1.l)
-        movea.l %d0,%a0                 /* stock's own two moves at 0x4000363e */
-        move.l  %d0,SCRATCH
-        movea.l %d0,%a2
-        bsr.w   .Lzero                  /* the wet buffer the mix reads */
+        move.l  %d0,SCRATCH             /* stock's own store at 0x40003640 */
         movea.l FILTER,%a2              /* the next track's filter record; this one keeps its state */
         lea     68(%a2),%a2
         move.l  %a2,FILTER
-        jmp     0x40003704              /* the mix's setup, past the filter and its state store */
+/*
+ * The dry half of stock's mix loop (0x40003704..0x40003778), which is all a resting track's mix is.
+ * Stock's loop sums, per sample and channel, the dry word times the dry gain and the wet word times
+ * the level gain into the output accumulator (acc2 left, acc3 right), and the ring's input into acc0
+ * and acc1. Resting, the wet words are zero and nothing is written to the ring, so the output is the
+ * first product alone: the same `mac.l d3,d0` into the same accumulator, cleared by the same
+ * `movclr.l`, at the same MACSR, with the dry gain d3 stepped by the same (target - start) >> 4. The
+ * other three gains, the wet buffer and acc0/acc1 are not read or written; every accumulator is zero
+ * on the way in and out, as each of stock's loops leaves it. The ring write is skipped as before
+ * (drest_write's TOOK branch), so the loop rejoins at the track loop's tail.
+ */
+        movea.l 96(%sp),%a1             /* the track's read-back block, 16 stereo words, out in place */
+        move.l  56(%sp),%d3             /* the dry gain the last frame left: the ramp's start */
+        sub.l   %d3,%d7
+        asr.l   #4,%d7                  /* its step a sample, as stock's 0x40003724/0x4000372c */
+        moveq   #16,%d2
+1:      move.l  (%a1)+,%d0
+        .word   0xa003, 0x0810          /* mac.l %d3,%d0,%acc2 -- stock's 0x40003738 */
+        move.l  (%a1)+,%d0
+        .word   0xa083, 0x0810          /* mac.l %d3,%d0,%acc3 -- stock's 0x4000374a */
+        .word   0xa5c1                  /* movclr.l %acc2,%d1 */
+        move.l  %d1,-8(%a1)
+        .word   0xa7c1                  /* movclr.l %acc3,%d1 */
+        move.l  %d1,-4(%a1)
+        add.l   %d7,%d3
+        subq.l  #1,%d2
+        bne.s   1b
+        jmp     0x400037e0              /* the loop's tail: the ring write is left out */
 
 /* a2 = words, d2 = how many. Returns Z set when every word lies within FLOOR of zero. Uses d2, d3, a2. */
 .Lsilent:

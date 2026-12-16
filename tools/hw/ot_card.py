@@ -5,7 +5,7 @@
     python3 tools/hw/ot_card.py image                                # the running image's name, read from memory
     python3 tools/hw/ot_card.py stage "<NAME>.RMX"                  # the staged image against its file: the bytes a HASH refusal found changed
     python3 tools/hw/ot_card.py mailbox                              # REMIX SWITCH's mailbox: why the last switch fell back or hung
-    python3 tools/hw/ot_card.py load  <project-dir> [--name NAME]    # put a project on the card, leave DISK MODE
+    python3 tools/hw/ot_card.py load  <project-dir> [--name NAME] [--audio DIR]   # put a project (and samples) on the card, leave DISK MODE
     python3 tools/hw/ot_card.py boot  "<NAME>.RMX"                   # switch image through REMIX SWITCH
     python3 tools/hw/ot_card.py copy  <file> [<file> ...]            # files into /BRAIN/REMIXES/, then rescan
 
@@ -270,6 +270,15 @@ def cmd_load(a):
     os.rename(new, dst)
     if os.path.isdir(old):
         shutil.rmtree(old)
+    if a.audio:                     # samples the project names as ../AUDIO/<file>: into the set's AUDIO folder
+        adst = os.path.join(CARD, "PRESETS", "AUDIO")
+        os.makedirs(adst, exist_ok=True)
+        for f in sorted(os.listdir(a.audio)):
+            shutil.copy2(os.path.join(a.audio, f), os.path.join(adst, f))
+            if os.path.getsize(os.path.join(adst, f)) != os.path.getsize(os.path.join(a.audio, f)):
+                sys.exit(f"the copy of {f} to PRESETS/AUDIO failed; the unit is still in DISK MODE")
+        subprocess.run(["dot_clean", "-m", adst], check=True)
+        print(f"card: PRESETS/AUDIO has {', '.join(sorted(os.listdir(a.audio)))}")
     subprocess.run(["sync"], check=True)
     print(f"card: PRESETS/{a.name} equals {src}")
     leave_disk(u)
@@ -539,6 +548,7 @@ def main():
     p = sub.add_parser("load")
     p.add_argument("project")
     p.add_argument("--name", default=DEFAULT_NAME)
+    p.add_argument("--audio", default="", help="a folder whose files go to the set's AUDIO folder too")
     p.add_argument("--wait", type=float, default=90.0)
     p = sub.add_parser("copy")
     p.add_argument("files", nargs="*", help="none: only rescan the list")

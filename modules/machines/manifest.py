@@ -174,6 +174,7 @@ MODULE = Module(
         ("OCTA303", "both own the machine list's sites (HOOKS machine_rows) until OCTA303 is a MACHINES client"),
         ("CX OSC", "both own the machine list's sites (HOOKS machine_rows) until CX OSC is a MACHINES client"),
         ("WAVE CF", "both own the machine list's sites (HOOKS machine_rows) until WAVE CF is a MACHINES client"),
+        ("SAWWW", "both own the machine list's sites (HOOKS machine_rows) until SAWWW is a MACHINES client; ANALOG BD's glue and SAWWW's voice hook the same source seam"),
         ("BLACKPYRAMIDS_303", "both own the machine list's sites; the port is not a MACHINES client"),
         ("SYNTH MACHINE", "both own SRC SETUP's sites; the port is not a MACHINES client"),
     ),
