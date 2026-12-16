@@ -5,7 +5,9 @@
 ; two frames before, and joining them again plays a full-scale frame. Each
 ; bank's 512 words are summed after the CUE mix (fr_keep). If the bank
 ; still has that sum here, one join iteration goes to scratch at X:$37f82
-; instead, so the bank's earlier samples play once more.
+; instead, so the bank's earlier samples play once more. A sum of 0 takes
+; the stock join: a silent bank the ColdFire refilled sums to 0 as well, and
+; skipping its join held a constant offset in MAIN.
 ; Sums: X:$37f3a for the bank at $2400, X:$37f3c for the bank at $4400.
 ; A, B and x0 are scratch before the join. Both branches after it reload
 ; r0, r1 and n0 before using them. r0 and r1 are linear here.
@@ -25,6 +27,8 @@ fr_sum:
         move    x:(r1),a
         cmp     x0,a
         bne     fr_stock
+        tst     a
+        beq     fr_stock
         move    x:>$204,r0
         move    #>$37f82,r1
         move    #>$1,n0

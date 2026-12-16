@@ -73,11 +73,14 @@ def main():
         tmp = pathlib.Path(directory)
         code = assemble(tmp)
         for base in BANKS:
-            cases = [("unrefilled (sum kept)", total, True), ("refilled (sum differs)", total ^ 1, False),
-                     ("first use (cell 0)", 0, False)]
-            for label, cell, skip in cases:
+            silence = [0] * WORDS
+            cases = [("unrefilled (sum kept)", total, current, True),
+                     ("refilled (sum differs)", total ^ 1, current, False),
+                     ("first use (cell 0)", 0, current, False),
+                     ("refilled with silence (sums 0 and 0)", 0, silence, False)]
+            for label, cell, words, skip in cases:
                 expected = (base, SCRATCH, 1) if skip else (base, base, 256)
-                actual = run(tmp, code, base, cell, current)
+                actual = run(tmp, code, base, cell, words)
                 passed = actual == expected
                 failures += not passed
                 print(f"  [{'PASS' if passed else 'FAIL'}] X:{base:04x} {label}: r0, r1, n0 = "

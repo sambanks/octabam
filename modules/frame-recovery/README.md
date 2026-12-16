@@ -14,7 +14,9 @@ After the CUE mix, the module sums the bank's 512 words and keeps the sum
 for that bank. Before the next join from the same bank, it sums the words
 again. If the sum is unchanged, the stock join runs one iteration into
 scratch at X:$37f82 instead, so the bank's earlier samples play again. A
-missed frame then sounds as one repeated 16-sample frame.
+missed frame then sounds as one repeated 16-sample frame. A sum of 0 always
+takes the stock join: a silent bank the ColdFire refilled sums to 0 too, and
+skipping its join held a constant offset in MAIN.
 
 The two sums cost about 2,000 DSP instructions on core A every frame. The
 ColdFire interrupt and sequencer are unchanged.
