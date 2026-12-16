@@ -1,0 +1,1 @@
+- **LOCKS and NEIGHBOR LINK** — `modules/locks/` adds sixteen playable audio parameter snapshots with CUE editing, clipboard, live recording and STORE/KITS persistence. `modules/neighbour-link/` adds an optional LINK switch to stock NEIGHBOR, sharing trigs while retaining independent track locks.

@@ -12,6 +12,9 @@ beside the bank files. docs/firmware/PARTS.md says what of stock this reads.
 from remix.schema import Category, Claims, Detour, Gate, Kind, Linked, Module, Evidence, Level
 
 H = bytes.fromhex
+from pathlib import Path
+import runpy
+_CLIENT_API=runpy.run_path(str(Path(__file__).with_name('clients.py')))
 
 
 def kits_inc(modules, remix):
@@ -19,7 +22,7 @@ def kits_inc(modules, remix):
     lock table and kits.work is version 2. SCKIT: 1 with SCALES: a Kit record's
     reserved bytes carry the Part scale (scales.s sc_kit_put / sc_kit_get)."""
     return (f"        .set    MSCKIT, {1 if 'MIDI SCENES' in modules else 0}\n"
-            f"        .set    SCKIT, {1 if 'SCALES' in modules else 0}\n")
+            f"        .set    SCKIT, {1 if 'SCALES' in modules else 0}\n" + _CLIENT_API["client_inc"](modules))
 
 
 MODULE = Module(

@@ -411,6 +411,7 @@ kits_st_partsaved:
         bsr.w   others_refresh
         moveq   #1,%d0
         movel   %d0,KDIRTY
+        KITS_CLIENT_SAVE
 9:      rts
 
 | partclear: the stock Part Clear's entry; it ends in Part Save.
@@ -642,6 +643,7 @@ kits_lcopy:
         tstl    %d0
         beq.s   4f                      | nothing to copy: the old copy stays
         movel   %d1,KCLIP
+        KITS_CLIENT_CLIP
         moveq   #1,%d0
         movel   %d0,KCLIP_SET
         clrl    KUNDO_OP                | a new copy: the next paste pastes
@@ -723,6 +725,7 @@ list_op:
         movel   %d0,KUNDO_VALID
         movel   %d5,KUNDO_OP
         movel   %d4,KUNDO_K
+        KITS_CLIENT_EDIT
         cmpil   #1,%d5
         bne.s   4f
         movel   %d4,%d0                 | paste: the snapshot -> the target
@@ -959,6 +962,7 @@ clip_kit:
 
 | kit_undo: KUNDOREC and the Kit KUNDO_K trade places.
 kit_undo:
+        KITS_CLIENT_UNDO
         lea     %sp@(-12),%sp
         movem.l %d2-%d3/%a2,%sp@
         movel   KUNDO_K,%d2
@@ -1040,7 +1044,9 @@ next_free:
         rts
 
 | cpkit: d0 = from, d1 = to: the whole record (name, Part), valid.
-cpkit:  lea     %sp@(-8),%sp
+cpkit:
+        KITS_CLIENT_CLONE
+        lea     %sp@(-8),%sp
         movem.l %d2/%a2,%sp@
         movel   %d1,%d2
         bsr.w   kit_at
@@ -1639,6 +1645,7 @@ st_point:
         bsr.w   set_pbyte
         addql   #1,CNT_REPOINT
 st_touch:
+        KITS_CLIENT_STAGE
         addql   #1,STAMP
         movel   %d4,%d0
         lsll    #2,%d0
@@ -2623,6 +2630,7 @@ kits_load_current:
         moveq   #1,%d0
         movel   %d0,KDIRTY
         bsr.w   cs1_save
+        KITS_CLIENT_RELOAD
         movem.l %sp@,%d2-%d7/%a2-%a6
         lea     %sp@(44),%sp
         rts
@@ -4616,3 +4624,5 @@ PSRC:   .space  260
         .align  4
 IOB:    .space  IOB_LEN
 V3BUF:  .space  V3_REC
+
+        KITS_CLIENT_LOOKUP

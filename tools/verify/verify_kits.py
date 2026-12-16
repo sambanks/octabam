@@ -212,7 +212,7 @@ from remix import registry  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 EMU = ROOT / "out/emu/ot_emu"
 PY = ROOT / ".venv/bin/python3"
-OUT = ROOT / "out/kitsverify"
+OUT = pathlib.Path(os.environ.get("KITS_VERIFY_OUT", str(ROOT / "out/kitsverify")))
 BLOB, BSTRIDE, PSTRIDE, PARTSZ = 0x400e21e0, 0x9b340, 0x8ed8, 0x18b2
 WORK, SAVED, PNAMES, PBYTE = 0x8ed80, 0x9504a, 0x9b316, 0x8e57
 REC, O_ASSIGN, O_VALID, O_RESID, O_LIB = 6338, 64, 320, 352, 416
@@ -452,7 +452,9 @@ def main():
         # reads the engine failed (sambanks/octabam#1125). The copy loads on bank 3 whatever the project saved.
         pw = d / "project.work"
         if pw.is_file():
-            pw.write_bytes(ot_fresh.stamp_settings(pw.read_bytes(), {"BANK": BANK}))
+            # MIDI scenarios require the same receiver setup as ot_fresh's
+            # standard gate project; never inherit a user's disabled inputs.
+            pw.write_bytes(ot_fresh.stamp_settings(pw.read_bytes(), {"BANK": BANK, **ot_fresh.STAMP}))
         # The migration gives a pattern its Part's Kit only when stock's content test (HASCONT) finds content; a
         # generated project's patterns are empty, so bank 3's ASSIGN stayed 0xff (#1125). A trig on track 1 step 1
         # of patterns 1-13: content, and nothing the scenarios read. Patterns 14-16 stay empty: fright's
