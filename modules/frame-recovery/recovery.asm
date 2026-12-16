@@ -19,7 +19,7 @@ fr_sum:
         move    x:>$204,b
         lsr     #$d,b
         and     #>$3,b
-        lsl     #$1,b
+        asl     b
         add     #>$37f38,b
         move    b1,r1
         move    x:(r1),a
@@ -48,7 +48,7 @@ fk_sum:
         move    x:>$204,a
         lsr     #$d,a
         and     #>$3,a
-        lsl     #$1,a
+        asl     a
         add     #>$37f38,a
         move    a1,r1
         move    x0,x:(r1)

@@ -3,7 +3,7 @@ from remix.schema import Category, Claims, DspHook, DspRange, DspSection, Eviden
 
 MODULE = Module(
     name="frame-recovery", key="FRAME RECOVERY", kind=Kind.HYBRID,
-    category=Category.REFERENCE, author="sambanks", author_url="https://github.com/sambanks", bench_only=True,
+    category=Category.REFERENCE, author="sambanks", author_url="https://github.com/sambanks",
     evidence=(Evidence(Level.EMULATOR, ref="tools/verify/verify_frame_recovery.py"),),
     doc="Skip the audio join of a bank the ColdFire did not refill after a missed frame, so it plays a repeated frame instead of a full-scale one.",
     claims=Claims(dsp_ranges=(
