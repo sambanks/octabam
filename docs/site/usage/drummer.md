@@ -40,6 +40,9 @@ the eight tracks can be a DRUMMER track, each with its own kit.
 
    ![The machine list, DRUMMER the last row](../../img/drummer/machines.png)
 
+   Changing a track to or from DRUMMER starts it fresh, as a new track: its SRC, SRC SETUP, AMP, AMP SETUP,
+   LFO and LFO SETUP values go to their defaults. FX1, FX2 and trig locks are kept.
+
 3. Press **NO** to close the machine list. DRUMMER prompts you to build a kit.
    Press **YES** to analyse and sort every slice into drum roles (kick, snare,
    hats, and so on); a toast reports how many slices were sorted. Pressing
