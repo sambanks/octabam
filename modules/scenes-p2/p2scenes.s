@@ -443,13 +443,17 @@ ecommit:
         movel   %d0,EDIT_B
         bsr.w   setup_refresh          | the SETUP window draws only on its own
         bra.s   edone
-efull:  pea     0x30                   | eight locks: say so (stock's toast, as a machine's
-        pea     p2s_fullmsg            | limit does), then the turn is dropped as before
-        jsr     NOTIFY
-        addql   #8,%sp
+efull:  bsr.w   p2s_full               | eight locks: say so (stock's toast, as a machine's
+                                       | limit does), then the turn is dropped as before
 edone:  moveq   #0,%d0
         movem.l %sp@,%d2-%d7/%a2-%a6
         lea     %sp@(44),%sp
+        rts
+p2s_full:
+        pea     0x30
+        pea     p2s_fullmsg
+        jsr     NOTIFY
+        addql   #8,%sp
         rts
 p2s_fullmsg:
         .asciz  "8 PAGE-2 LOCKS"
@@ -549,7 +553,8 @@ cehit:  moveal  %a0,%a5
 | In: d1 = op (0 read, 1 set, 2 clear), d0 = the value (set), d2 = slot2
 | (0..5), d4 = track, d5 = part; the held scene from SCENE_HELD.
 | Out: d0 = the lock's value or -1 (read); 0, or -1 when the scene's eight
-| cells are full (set); 0 (clear). Every other register is kept.
+| cells are full (set: shows 8 PAGE-2 LOCKS); 0 (clear). Every other
+| register is kept.
         .globl  p2s_op
 p2s_op: lea     %sp@(-56),%sp
         movem.l %d1-%d7/%a0-%a6,%sp@
@@ -592,9 +597,8 @@ p2s_op: lea     %sp@(-56),%sp
         movel   %a5,%d1                | set
         bne.s   3f
         bsr.w   cempty                 | -> a5 = a free cell or 0
-        moveq   #-1,%d0
         movel   %a5,%d1
-        beq.s   pdone                  | eight locks: refused
+        beq.s   pfull                  | eight locks: say so and refuse
         moveb   %d3,%a5@(1)            | the value, then the key (the frame
         movel   %a6,%d1                | ISR reads the key first)
         moveb   %d1,%a5@
@@ -602,6 +606,9 @@ p2s_op: lea     %sp@(-56),%sp
 3:      moveb   %d3,%a5@(1)
 5:      bsr.w   ccommit
         moveq   #0,%d0
+        bra.s   pdone
+pfull:  bsr.w   p2s_full
+        moveq   #-1,%d0
         bra.s   pdone
 4:      moveq   #0,%d0                 | clear
         movel   %a5,%d1

@@ -43,7 +43,9 @@ You can open the window before or after pressing the scene key.
 
 Page-2 parameters (MODE, TIME, TONE, and the rest of slots 6–11) use the
 [page-2 scene locks](scenes-p2.md), which hold up to eight locks per scene
-across all tracks.
+across all tracks. Once all eight slots in a scene are full, turning
+another page-2 parameter shows `8 PAGE-2 LOCKS` and leaves the existing
+locks unchanged.
 
 The header displays the tempo as `TEMPO 121.2`, or `PTN 121.2` while pattern
 tempo is active.
