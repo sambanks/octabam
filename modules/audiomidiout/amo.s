@@ -83,6 +83,7 @@
         .set    NOTE_BASE,   60             | PTCH 0 (raw 64) -> C4
         .set    FP_PTR,      0x800062a8     | the packer's per-track parameter record
         .set    NIBBLE,      0x46104d0c     | [t] bit 4: a voice starts this frame
+        .set    MUTE_WORD,   0x80000008     | long: bits 0-7 solo, 8-15 mute, 16-23 cue (track t = bit t)
         .set    PLAY_BANK,   0x800065bd     | byte: the playing pattern's bank
         .set    PLAY_PTN,    0x800065be     | byte: the playing pattern
         .set    RENDER_BODY, 0x40004010     | the stock renderer past its displaced prologue
@@ -270,12 +271,28 @@ amo_sweep:
         rts
 
 | amo_on: queue the note-on of track d4 on its channel in the playing
-| pattern and arm the gate; nothing when that channel is OFF.
+| pattern and arm the gate; nothing when that channel is OFF, or when the
+| track is silenced: muted (bit 8 + t of MUTE_WORD, which PATTERN MUTE
+| republishes as GLOBAL or PATTERN) or soloed out (some solo bit set and not
+| this track's). MUTE MODES changes what a silenced track sounds like, not
+| this word. Only the note-on is withheld: the note still pending closes at
+| its gate, a new START or a pattern change as before (amo_off, amo_sweep).
 | In: a3 = state, d4 = track. Clobbers d0-d3, a0, a2.
 amo_on:
         bsr     amo_chan                | d0 = 0 OFF, 1..16
         tst.l   %d0
         beq.s   9f
+        move.l  MUTE_WORD,%d1
+        move.l  %d4,%d2
+        addq.l  #8,%d2
+        btst    %d2,%d1                 | muted
+        bne.s   9f
+        move.l  %d1,%d3
+        andi.l  #0xff,%d3
+        beq.s   1f                      | nothing soloed
+        btst    %d4,%d1
+        beq.s   9f                      | soloed out
+1:
         subq.l  #1,%d0
         move.b  %d0,1(%a3)              | the note-off goes out on this channel
         movea.l FP_PTR,%a2

@@ -113,6 +113,9 @@ KEYS = {"no": (38, 2), "yes": (38, 1), "func": (37, 5), "bank": (37, 7), "down":
         "up": (38, 3), "proj": (35, 4)}
 
 
+MUTE_WORD = 0x80000008                      # bits 0-7 solo, 8-15 mute (stock; PATTERN MUTE republishes it)
+
+
 def symbols():
     nm = shutil.which("m68k-elf-nm") or shutil.which("m68k-linux-gnu-nm")
     out = subprocess.run([nm, str(ELF)], capture_output=True, text=True).stdout
@@ -400,6 +403,43 @@ def main():
             check(f"overlap: STARTs {n1} then {n2}, 18 ms apart -> the first closed at the second START, "
                   f"the second a full gate: {got}", ok)
         p.poke(slot, [0]); p.run(100); p.drain()
+
+        # ---- mute ----------------------------------------------------------------------------------------
+        # The silenced state is stock's mute/solo word (PATTERN MUTE republishes GLOBAL or PATTERN into it, MUTE
+        # MODES reads it), so poking it stands for every way to mute: bit 8 + t muted, bit t soloed. A silenced
+        # track sends no note-on; a note already sounding still closes at its gate; unmuted, it plays again.
+        mw = p.long(MUTE_WORD)
+
+        def put_mute(v):
+            p.poke(MUTE_WORD, struct.pack(">I", v))
+
+        def kinds(got):
+            return [(g[1], g[3]) for g in got]
+        p.poke(slot, [5]); p.drain()
+        put_mute(mw | 1 << 8)
+        got = start()
+        check(f"mute: T1 muted -> no note-on, no note-off ({got})", got == [])
+        put_mute(mw | 1 << 9)
+        got = start()
+        check(f"mute: only T2 muted -> T1 still plays ({kinds(got)})", kinds(got) == [("on", 60), ("off", 60)])
+        put_mute(mw | 1 << 1)
+        got = start()
+        check(f"mute: T2 soloed -> T1 is soloed out, no note ({got})", got == [])
+        put_mute(mw | 1 << 0)
+        got = start()
+        check(f"mute: T1 soloed -> it plays ({kinds(got)})", kinds(got) == [("on", 60), ("off", 60)])
+        put_mute(mw)
+        got = start(at=(12, lambda: put_mute(mw | 1 << 8)))
+        on = [n for n in got if n[1] == "on"]
+        off = [n for n in got if n[1] == "off"]
+        check(f"mute: muted 12 ms into the gate -> the note-off still comes at the gate's end ({got})",
+              len(on) == 1 and len(off) == 1 and abs(off[0][0] - on[0][0] - GATE_MS) <= GATE_TOL_MS)
+        got = start()
+        check(f"mute: still muted -> the next START sends nothing ({got})", got == [])
+        put_mute(mw)
+        got = start()
+        check(f"mute: unmuted -> the next START plays again ({kinds(got)})", kinds(got) == [("on", 60), ("off", 60)])
+        put_mute(mw); p.poke(slot, [0]); p.run(100); p.drain()
 
         # ---- off -----------------------------------------------------------------------------------------
         p.poke(slot, [0])
