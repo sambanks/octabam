@@ -110,4 +110,5 @@ Technical notes on how stock OS 1.40C works. Start with
 
 See [proposals/remixes/](proposals/remixes/README.md) for proposed remixes.
 
-Release history is recorded in [../CHANGELOG.md](../CHANGELOG.md).
+Release history is recorded in [../CHANGELOG.md](../CHANGELOG.md); entries not yet
+in an image are in [../changelog.d/](../changelog.d/README.md).
