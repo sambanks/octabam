@@ -197,8 +197,11 @@ lm_pub:
         bsr     lm_three
         move    x:(r1+$a),a             ; core 1's period
         bsr     lm_three
-        lua     (r0+4),r0               ; bytes 14 and 15 stay zero (the pack's shift
-        move    b,a                     ;   left them so); their zeros add nothing
+        move    x:(r1+$2e),a            ; DIAGNOSTIC H7: byte 14 = FRAME RECOVERY's same-bank count
+        bsr     lm_low
+        move    x:(r1+$2f),a            ; byte 15 = the last same-bank frame's differing words / 2
+        bsr     lm_low
+        move    b,a
         bsr     lm_low                  ;   to the sum, and byte 16 follows
 ; OTOP's record: $b4, the slot (0..15: this frame's count mod 16), its cost's
 ; three bytes, the sum of those five mod 256. The cost cell is $37F40 + slot (core

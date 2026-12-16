@@ -9,6 +9,7 @@ MODULE = Module(
     claims=Claims(dsp_ranges=(
         DspRange("x", 0x3BE00, 512, "late frame's joined audio"),
         DspRange("x", 0x37F80, 3, "saved bank and scratch for a one-sample join"),
+        DspRange("x", 0x37F3E, 2, "H7 counters, published by LOAD METER"),
     )),
     gates=(Gate("tools/verify/verify_frame_recovery.py", remix_arg=False),),
     dsp=DspSection(

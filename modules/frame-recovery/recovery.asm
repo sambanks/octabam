@@ -9,15 +9,24 @@ fr_check:
         move    x:>$204,x0
         cmp     x0,a
         bne     fr_stock
+; DIAGNOSTIC H7: count same-bank frames (X:$37f3e) and the words that differ / 2 (X:$37f3f)
+        move    x:>$37f3e,a
+        add     #>$1,a
+        move    a1,x:>$37f3e
         move    #>$3be00,r1
+        move    x1,x:>$37f3f
+        move    #>$1,x1
         clr     b
         do      #$200,>fr_diff
         move    x:(r0)+,a
         move    x:(r1)+,x0
         sub     x0,a
-        abs     a
-        max     a,b
+        tne     x1,a
+        add     a,b
 fr_diff:
+        move    x:>$37f3f,x1
+        asr     b
+        move    b1,x:>$37f3f
         move    x:>$204,r0
         move    r0,r1
         tst     b
