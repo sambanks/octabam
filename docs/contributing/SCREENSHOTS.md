@@ -19,6 +19,29 @@ A screen that goes in the manual is a step in `capture_manual.py`, whose
 **read**
 = from the source of the tool, not run for this document.
 
+## New modules
+
+Include a capture of each new musician-facing screen in the same PR, including
+a setting added to a stock menu. A test remix is fine. Add a repeatable step to
+`tools/site/capture_manual.py` and commit the PNGs and `docs/site/screenshots.json`
+entries under the module directory name. Check that the controls are legible.
+
+For a module with no visible LCD change, put a reason on its own line in
+`modules/<name>/README.md`, for example:
+
+```markdown
+<!-- no-screen: The audio renderer skips silent voices without adding controls. -->
+```
+
+The PR docs job checks added manifests for at least one recorded emulator
+capture with a caption, remix, firmware hash and PNG, or the no-screen
+reason. Reviewers check the reason, coverage of each screen and existing
+screens affected by the change. Run the check locally after committing:
+
+```bash
+python3 tools/verify/verify_new_screenshots.py origin/main
+```
+
 ## When to re-capture
 
 Re-capture in the same PR when the diff changes anything a shot shows:

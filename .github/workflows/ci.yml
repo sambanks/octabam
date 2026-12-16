@@ -518,6 +518,12 @@ jobs:
       - name: 📝 Generate Pages
         run: python3 tools/site/gen_pages.py
 
+      - name: Check new module screenshots
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 tools/verify/verify_new_screenshots.py "$PR_BASE"
+
       - name: 🔗 Verify Docs
         run: make verify-docs
 

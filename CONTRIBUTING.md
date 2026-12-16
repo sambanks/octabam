@@ -307,6 +307,9 @@ when editing them:
   includes.
 - Write for musicians: omit CLI commands, source filenames, and test status.
 
+New modules include captures of each new screen or a no-screen reason in the
+module README. See [the screenshot rules](docs/contributing/SCREENSHOTS.md#new-modules).
+
 Screenshots are captured from the emulator's LCD output using
 `tools/site/capture_manual.py` (with probe scripts in `tools/emu/live_shots.py`
 and `tools/site/shots/`). If your change alters any captured screen—or if you
