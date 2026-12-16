@@ -42,8 +42,9 @@ stock words on each, and core 0's publish on payload A alone):
 The figures live in the shared window at `X:$37F10-$37F2F` (`Claims.dsp_ranges`;
 inside payload A's bank-track-4 FX2 slot past where any stock effect
 writes, and in the range payload B's boot loop zeroes): core 0's block at
-`$37F10`, core 1's at `$37F18`, so core 0 reads core 1's figures. The core
-switch is the per-payload base literal (`YBase.ALWAYS`); no modifier
+`$37F10`, core 1's at `$37F18`, so core 0 reads core 1's figures. Each hook
+has an entry per core that loads that core's block and falls into the code
+both cores share, so one copy in the shared window serves both; no modifier
 register is written (the address registers used are ones the stock code
 right after each hook relies on being linear).
 

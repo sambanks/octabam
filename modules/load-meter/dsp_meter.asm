@@ -36,9 +36,9 @@
 ;   17-22 OTOP's record (below): $b4, the slot, its cost's three bytes, the
 ;   sum of those five mod 256
 ;
-; The core: the two `move #>...,a` before `cmp #>$38000,a` load the build's
-; per-payload base (YBase.ALWAYS): payload A's half on core 0, B's ($38000)
-; on core 1.
+; The core: every hook has an entry per core, which loads that core's block
+; ($37F10 on core 0, $37F18 on core 1) and falls into the code both share, so
+; one copy in the window serves both cores.
 ;
 ; Registers. Start hooks: a, x0, x1 and r1 are dead (each written before it
 ; is read in the stock code that follows: r1 at A P:$a8, B P:$7c); b is live
@@ -48,7 +48,8 @@
 ; are dead; r6 is the block and linear there (the stock copy right after runs
 ; `move x:(r6)+,x0 / move x0,x:(r7)+`; r7 is set by stock's next instruction),
 ; and r6 takes the displaced `#>$421` last. No modifier register is written.
-; Every hook finds its core's block through lm_blk (a only).
+; Every hook's entry for a core loads that core's block into a register the
+; hook has dead: a at the start and end hooks, r2 at OTOP's.
 ;
 ; OTOP, the cost of each effect call (a second record, below): four more
 ; hooks on the dispatcher, a start and an end around each FX1 and FX2 slot's
@@ -83,10 +84,15 @@
 ; register-move class 21xxxx; move b,x0 has 29 sites in A). Both are
 ; gate-checked by verify_load_meter.
 
+qsa:                                    ; core 0
+        move    #>$37f10,a
+        bra     qsc
+qsb:                                    ; core 1
+        move    #>$37f18,a
+qsc:
 lm_start:
         move    r5,x:>$206              ; the displaced instruction
         move    x:>$ffff8c,x1           ; TCR0 now
-        bsr     lm_blk
         move    a,r1                    ; this core's block
         add     #<$30,a                 ; OTOP: this frame's first cost cell, the block + $30
         move    a1,x:(r1+4)             ;   (core 0 $37F40, core 1 $37F48), the next cost cell
@@ -112,10 +118,15 @@ lms_t:
         move    x1,x:(r1+0)
         rts
 
+qea:                                    ; core 0
+        move    #>$37f10,a
+        bra     qec
+qeb:                                    ; core 1
+        move    #>$37f18,a
+qec:
 lm_end:
 ; LM_BURN
         move    x:>$ffff8c,x1           ; TCR0 now
-        bsr     lm_blk
         move    a,r6                    ; this core's block
         move    x:(r6+0),x0             ; busy = now - this frame's start
         move    x1,a
@@ -126,17 +137,19 @@ lm_end:
 
 ; OTOP start, the displaced `move a,x:>$20a` (A P:$4b2 FX1, $4e8 FX2; B P:$2a7,
 ; $2dd): the call's start stamp. The displaced store runs first, which keeps
-; a in x:$20a; a is reloaded last. b and r2 are dead (reloaded below the
-; site, A P:$4b8 and $4ba, B's the same) and nothing else is touched.
-otop_s1:
-otop_s2:
+; a in x:$20a. b and r2 are dead (reloaded below the site, A P:$4b8 and
+; $4ba, B's the same) and nothing else is touched. One entry per core serves
+; the FX1 and FX2 sites.
+qta:                                    ; core 0
+        move    #>$37f10,r2
+        bra     qtc
+qtb:                                    ; core 1
+        move    #>$37f18,r2
+qtc:
         move    a,x:>$20a               ; the displaced instruction
 ; OT_S
         move    x:>$ffff8c,b            ; TCR0 now (no address update: m2 may be modulo)
-        bsr     lm_blk
-        move    a,r2
         move    b,x:(r2+3)              ; the start stamp
-        move    x:>$20a,a
         rts
 
 ; OTOP end, after the displaced `move x:>$213,b` (A P:$4d8, B $2cd) for FX1 and
@@ -144,20 +157,30 @@ otop_s2:
 ; the next cost cell. a, b, r2 and r3 are dead after both sites (each is
 ; written before it is read by the stock code that follows), x0 is left alone
 ; (the call at A P:$514 may read it), no modifier register is used.
+qxa:                                    ; core 0
+        move    #>$37f10,r2
+        bra     qxc
+qxb:                                    ; core 1
+        move    #>$37f18,r2
+qxc:
 otop_e1:
 ; OT_E1
         bsr     otop_end
         move    x:>$213,b               ; the displaced instruction
         rts
+qya:                                    ; core 0
+        move    #>$37f10,r2
+        bra     qyc
+qyb:                                    ; core 1
+        move    #>$37f18,r2
+qyc:
 otop_e2:
 ; OT_E2
         bsr     otop_end
         move    x:>$206,r0              ; the displaced instruction
         rts
 otop_end:
-        move    x:>$ffff8c,b            ; now
-        bsr     lm_blk
-        move    a,r2
+        move    x:>$ffff8c,b            ; now (r2: this core's block)
         move    x:(r2+3),a              ; the start stamp
         sub     a,b                     ; b1: the advance mod 2^24
         move    x:(r2+4),a              ; the next cost cell
@@ -245,13 +268,4 @@ lm_byte:
         add     x0,a                    ;   can reach the sample's bits (x0 is 0..255)
         move    a1,x:(r0+1)             ; a1: no limiting
         lua     (r0+2),r0
-        rts
-
-; this core's figures block in a: $37F10 on core 0, $37F18 on core 1. The per-payload base
-; literal (A's half of the window, B's half) has bit 15 set on B only. Only a is touched.
-lm_blk:
-        move    #>$30000,a
-        and     #>$8000,a
-        lsr     #$c,a                   ; 0 on core 0, 8 on core 1
-        add     #>$37f10,a
         rts
