@@ -52,6 +52,18 @@ namespace ot
 	{
 		if(const char* const e = std::getenv("OT_FENCE_TRACE"); e && std::atoi(e) != 0)
 			m_fenceTrace = true;
+		if(const char* const e = std::getenv("OT_FRAME_DELAY"))
+		{
+			unsigned frame, us;
+			char extra;
+			if(std::sscanf(e, "%u:%u%c", &frame, &us, &extra) == 2 && frame > 1 && us > 0 && us <= 362)
+			{
+				m_delayFrame = frame;
+				m_delaySamples = us * g_sampleHz / 1e6;
+			}
+			else
+				std::fprintf(stderr, "Ignoring OT_FRAME_DELAY: expected frame:us (frame >= 2, us 1..362)\n");
+		}
 		// INTC1 source 43 = PIT0 (vector 171, the scheduler); 44 = PIT1 (the
 		// storage layer's delay timer). INTC0 source 1 is the DSP frame clock
 		// and 27/28 the serial blocks -- both are later milestones, and their
@@ -691,6 +703,21 @@ namespace ot
 			}
 		else if(m_frameFromDsp)
 		{
+			// A bank word can arrive inside tickSamples, before the idle skip
+			// advances m_sample. Start the delay here, when the edge is visible.
+			if(m_framePending && m_delayFrame == m_frameCount + 1)
+			{
+				m_framePending = false;
+				m_delayedEdge = m_sample + m_delaySamples;
+				std::fprintf(stderr, "ftrdelay irq=%llu edge=%.4f release=%.4f\n",
+					static_cast<unsigned long long>(m_delayFrame), m_sample, m_delayedEdge);
+				m_delayFrame = 0;
+			}
+			if(m_delayedEdge && m_sample >= m_delayedEdge)
+			{
+				m_framePending = true;
+				m_delayedEdge = 0;
+			}
 			// The DSP's first bank id has been waiting since the load (it
 			// blocks at P:0x97 until the host takes it). Deliver it where
 			// route A fires ITS first frame -- one period after the frame
@@ -782,6 +809,8 @@ namespace ot
 	double Rtos::nextEvent() const
 	{
 		double best = (m_frame || m_frameFromDsp) ? m_nextFrame : 1e300;
+		if(m_delayedEdge)
+			best = std::min(best, m_delayedEdge);
 		m_horizonSrc = 0;
 		if(m_ataIrqDue != 0.0 && m_ataIrqDue < best)
 		{
@@ -832,7 +861,7 @@ namespace ot
 		double best = 0.0;
 		if(m_frame)
 		{
-			best = m_nextFrame;
+			best = m_delayedEdge ? std::min(m_nextFrame, m_delayedEdge) : m_nextFrame;
 			any = true;
 		}
 		if(m_ataIrqDue != 0.0 && (!any || m_ataIrqDue < best))

@@ -770,6 +770,9 @@ namespace ot
 		bool m_frameFromDsp = false;
 		bool m_dspEdgeLatched = false;	// the DSP wrote its bank id while the frame clock was off (it waits at P:0x97 for the host to take it)
 		double m_nextFrame = g_framePeriod;
+		// OT_FRAME_DELAY=frame:us postpones one DSP interrupt, never the DSP or DMA clock.
+		uint64_t m_delayFrame = 0;
+		double m_delaySamples = 0, m_delayedEdge = 0;
 		uint64_t m_frameCount = 0;
 		std::function<void(uint64_t)> m_frameHook;
 		size_t m_seeded = 0;
