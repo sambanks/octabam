@@ -1,6 +1,6 @@
 # FRAME RECOVERY
 
-This bench module stops a missed frame from playing as a full-scale burst.
+This module stops a missed frame from playing as a full-scale burst.
 It works alongside [FRAME GUARD](../frame-guard/README.md) in the
 [frame-recovery test remix](../../remixes/test/frame-recovery/README.md).
 
