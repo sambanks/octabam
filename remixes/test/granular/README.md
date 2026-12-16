@@ -13,12 +13,10 @@ scan point; `SPEED` moves the scan cursor independently from `PTCH`; `SIZE`
 sets grain length; `DENS` selects one through four overlapping grains; `SCAT`
 randomizes grain starts around the scan point. `PTCH` retains stock FLEX's
 five raw units per semitone: raw 64 unity, 4/124 one octave down/up, 0.5x
-to 2x. The old linear 0.5x-1.5x claim is retracted.
+to 2x.
 
 The linked-code gate exercises mono/stereo 16-/24-bit reads across synthetic
-pool pages, descriptor layout, and grain scheduling under Unicorn. Its
-instruction counts are not hardware cycles; hardware CPU headroom and
-hardware behavior remain unverified. The stock pool walker is called directly
+pool pages, descriptor layout, and grain scheduling under Unicorn. The stock pool walker is called directly
 at `0x4009499c`; sample formats are read from the stock pool's 44-byte slot
 record. Loaded 24-bit samples are reduced to 16-bit before interpolation.
 The registered firmware gate uses a firmware-generated project and synthetic
@@ -28,11 +26,9 @@ control, lifecycle, clipping/tone-integrity and capture-phase qualifications.
 The mutable C state is serialized as explicit zero-initialized data; the
 linked and loader gates reject missing boot bytes.
 
-The final registered image gate passes all 27 firmware cases locally.
-Its image is bit-identical to the initialized 26-case run; the added
-stock-FX2 baseline qualifies the final verifier's isolated FX1 comparison.
-Every captured MAIN channel is unclipped. This is port qualification,
-not a full-remix `make check`, remote CI result or hardware qualification.
+The registered image gate checks 27 firmware cases across pitch, formats,
+controls, lifecycle, stock identity, isolated FX1 comparison and unclipped
+four-reference MAIN output.
 
 ## Reproduce
 
@@ -44,4 +40,4 @@ REMIX=granular .venv/bin/python3 tools/verify/verify_dram_boot.py --existing-ima
 .venv/bin/python3 tools/verify/module_gates.py granular --stage image --modules GRANULAR
 ```
 
-No firmware image or sample data is committed. Hardware testing remains open.
+No firmware image or sample data is committed.

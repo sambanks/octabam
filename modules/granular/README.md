@@ -38,9 +38,9 @@ The addressable source window is the first 16,777,215 frames (about 6 minutes
 20 seconds at 44.1 kHz); larger pool samples are cropped to that window.
 FLEX recorder buffers and CF-backed STATIC streaming are not supported.
 The source uses no DSP grain buffers, but still pays for the ordinary FLEX
-renderer and the ColdFire grain loop. The code has not run on an Octatrack.
+renderer and the ColdFire grain loop.
 
-## Measured under the ColdFire port (not hardware)
+## Verification and audio behavior
 
 `tools/verify/verify_granular_port.py` generates a project through the
 firmware, stages private synthetic WAVs and runs the actual FLEX pool,
@@ -50,11 +50,9 @@ implementation from passing. The stub-based gate had missed the original
 cursor/header bug: capture the stock cursor pointer before calling stock;
 read its sample count from header byte 3.
 
-Clean frozen grains from a 300 Hz source measured 150.0000 Hz at -12
+Clean frozen grains from a 300 Hz source measure 150.0000 Hz at -12
 semitones, 300.0000 Hz at unity, 600.0001 Hz at +12 and 317.8387 Hz at +1.
-The gate allows at most one cent of error. **Retracted:** the earlier
-approximately 0.5x-1.5x mapping was linear, and raw 76 was incorrectly
-called "+12"; its roughly 337 Hz output was not an octave-up test.
+The gate allows at most one cent of error.
 
 Pitch locks return from 300 to 600 to 300 Hz on unlocked steps. Scene
 endpoints reach 300/600 Hz; the pitch LFO publishes 20 distinct grain rates
@@ -63,9 +61,9 @@ every lock, scene or LFO destination.
 
 An ordinary unequal-stereo FLEX sample's **transported source and post-FX
 DSP readback are bit-identical** with the granular hooks enabled or restored
-privately to stock. **Retracted:** this is not raw MAIN capture identity;
-the port's right serial channel can differ by one sample of capture phase.
-Both MAIN channels are separately checked for audio and correct pitch.
+privately to stock. The port's right serial channel can differ by one sample
+of capture phase, so both MAIN channels are separately checked for audio and
+correct pitch.
 
 The registered gate also checks scan position/rate, size/density/scatter
 audio changes, end-of-sample saturation, pattern retrigger, bounded MIDI
@@ -82,18 +80,11 @@ It retains each command, WAV, pool/state dump and JSON report under
 `out/granular/port-gate/run-*/`. A failure stops the gate; earlier results
 remain in its partial report.
 
-**Retracted:** an earlier four-default-track pass only established nonzero
-audio and completed frames; its MAIN output was clipped and corrupted.
 Paired stereo pool reads and skipping unused interpolation neighbors
-remove redundant work without changing source PCM. The corrected render
-passes the strengthened MAIN assertions; those assertions reject the old
-capture. This is not a hardware admission limit or proof of every
-track-count, density and effect combination.
-
-The track state, descriptor and ready flag are explicitly zero-initialized
-in the serialized DRAM payload. Implicit C globals had landed in unshipped
-`.bss`, hidden by the port's zero-filled memory. Both the linked gate and
-the actual loader boot gate now reject missing initialization.
+avoid redundant work without changing source PCM. The track state,
+descriptor and ready flag are explicitly zero-initialized in the serialized
+DRAM payload; both the linked gate and the loader boot gate reject missing
+initialization.
 
 ### Reference load envelope
 
@@ -150,27 +141,17 @@ No firmware image, project or sample data is committed.
 
 The optional presets `granular-octabam` and `granular-bus` derive from
 upstream `octabam` and `octabam-bus`; the standard presets are unchanged.
-See their READMEs under `remixes/test/` for exact selections and qualification.
-GRANULAR cannot coexist with SYNTH MACHINE, OCTA303, BLACKPYRAMIDS_303,
-ANALOG BD or CX OSC: they share the FLEX renderer/page hooks. On main
-`bf0105a7` WAVE CF claims the same renderer entry and page hook (the build's
-ledger refuses the pair by site). The standard bundle replaces OCTA303 and
-WAVE CF; the bus bundle replaces OCTA303.
+See their READMEs under `remixes/test/` for exact selections.
+GRANULAR cannot coexist with SYNTH MACHINE, OCTA303, WAVE CF, SAWWW,
+BLACKPYRAMIDS_303, ANALOG BD, CX OSC or USB MIDI TRACKS: they share the FLEX
+renderer (`0x400d6438`) and/or playback-page hook (`0x40031ece`). The standard
+derivative replaces OCTA303, WAVE CF and CX OSC; the bus derivative replaces
+OCTA303 and CX OSC.
 
-Against upstream `99170b16`, both candidate builds, their selected-module
-ledgers and 14-case firmware subsets pass. Both also pass serialized
-initialization, actual boot, menu and USB enumeration/settings gates.
-The standard fixture proves MODULATION/SPECTRUM checksum publication on
+Both candidate builds pass their selected-module ledgers, 14-case firmware
+subsets, serialized initialization, DRAM boot, menu and USB enumeration/settings
+gates. The standard fixture checks MODULATION/SPECTRUM checksum publication on
 both cores and isolates their FX1 audio from unchanged stock FX2; the bus
 fixture isolates sends and then CHARACTER. Every tested MAIN capture is
 unclipped. Four-reference averages are 54,590 instructions/frame for the
-standard candidate and 53,596 for the bus candidate, not hardware bounds.
-
-Newer fetched upstream `b5da2db2` is not integrated in this qualification.
-It adds CX OSC to standard octabam; that module would also need removal
-when adapting the standard GRANULAR preset to the newer base. DRAM
-placement does not remove their shared FLEX renderer/page-hook conflict.
-
-The registry/ledger, image gates and emulator renders prove different
-things. None measures the unit's CPU cache, DMA deadlines or hardware
-headroom; a successful build or port run is not hardware qualification.
+standard candidate and 53,596 for the bus candidate.

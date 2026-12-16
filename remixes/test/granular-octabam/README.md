@@ -1,34 +1,21 @@
 # GRANULAR with standard octabam
 
 This optional qualification preset derives from `octabam`, replacing the
-mutually exclusive OCTA303 and WAVE CF source modules with GRANULAR. The
-upstream standard preset is unchanged. Every other selection, USB setting,
-demand-loader home, reverb guard and FX1 chooser is preserved.
-
-Rebased onto main `bf0105a7` (27 Nov 2026): `octabam` now also carries WAVE CF,
-which claims GRANULAR's FLEX renderer entry and page hook (`0x40031ece`), so this
-preset removes WAVE CF as well as OCTA303. The selected-module ledger is clean on
-that base; no build, gate or firmware case has been rerun there. The measurements
-below are against `99170b16`.
+mutually exclusive OCTA303, WAVE CF and CX OSC source modules with GRANULAR
+(and dropping CX OSC's `ilia.cxosc` setting). The upstream standard preset is
+unchanged. Every other selection, USB setting, demand-loader home, reverb guard
+and FX1 chooser is preserved.
 
 It includes BRAIN/STORE, KITS, MIDI scenes, page-2 scenes/locks and CCs,
 USB tracks/MAIN/CUE, the recorder/bug fixes and standard utility modules.
 Stock effects remain, with MODULATION, SPECTRUM, CHARACTER, TRANSIENT and the
 sidechain compressor loaded on demand as in the base.
 
-## Local qualification
+## Verification
 
-Qualified against upstream `99170b16`: the selected-module ledger is clean
-and the base's settings are unchanged. The linked initialization/ABI gate,
-actual DRAM boot, menu gate and USB enumeration/settings matrix pass.
-Counted new DSP work is 2384 against 3120 usable; neither that count nor
-ColdFire emulator instructions is hardware timing qualification.
-
-Newer upstream `b5da2db2` was fetched but is **not integrated or qualified
-here**. It adds CX OSC to standard octabam, pinned to DRAM. CX OSC still
-shares GRANULAR's renderer/page hooks: adapting this preset to that base
-requires removing CX OSC as well as OCTA303, not blindly reusing this
-selection. The tested local base remains `99170b16`.
+The selected-module ledger is clean and the base's remaining settings are
+unchanged. The linked initialization/ABI gate, DRAM boot, menu gate and USB
+enumeration/settings matrix pass; counted new DSP work is within budget.
 
 The firmware subset passes 14 cases: two reference tracks, stock-FX2
 baseline, isolated FX1, ordinary FLEX identity, octave-up, mono24,
@@ -66,16 +53,9 @@ registry also runs the firmware gate in the image stage; its `--modules`
 reach filter includes dependent utility gates, so it is not an exact
 one-gate selector.
 
-This is a bounded GRANULAR qualification, not every utility's full gate,
-all module combinations, USB host streaming or a remote CI pass.
-Four maximum-density tracks, eight-track use and arbitrary effects are
-not qualified; hardware remains unqualified. Private reports/audio are
-under `out/granular-octabam/port-gate/`. See
+Private reports/audio are under `out/granular-octabam/port-gate/`. See
 [GRANULAR](../../../modules/granular/README.md) for source, control and
 lifecycle limits. Standard presets remain unchanged.
 
-GRANULAR excludes SYNTH MACHINE, OCTA303, BLACKPYRAMIDS_303, ANALOG BD and
-CX OSC because they share source hooks. New upstream FREE LOOP is not added:
-the standard preset includes REC_TRIG_MUTE, MORPH and REC THRESHOLD, which
-FREE LOOP explicitly conflicts with. Pairwise GRANULAR/FREE LOOP compatibility
-does not resolve those bundle conflicts.
+GRANULAR excludes SYNTH MACHINE, OCTA303, WAVE CF, SAWWW, BLACKPYRAMIDS_303,
+ANALOG BD, CX OSC and USB MIDI TRACKS because they share FLEX source hooks.

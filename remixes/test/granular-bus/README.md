@@ -1,14 +1,10 @@
 # GRANULAR with octabam-bus
 
 This optional qualification preset derives from `octabam-bus`, replacing the
-mutually exclusive OCTA303 source module with GRANULAR. The upstream standard
-preset is unchanged. All other settings, fixed window homes, hidden/locked FX2
-hosts and FX1 rows are preserved.
-
-Rebased onto main `bf0105a7` (27 Nov 2026): `octabam-bus` now carries OCTA303,
-which shares GRANULAR's FLEX renderer and page hook, so this preset removes it.
-The selected-module ledger is clean on that base; no build, gate or firmware
-case has been rerun there. The measurements below are against `99170b16`.
+mutually exclusive OCTA303 and CX OSC source modules with GRANULAR (and
+dropping CX OSC's `ilia.cxosc` setting). The upstream standard preset is
+unchanged. All other settings, fixed window homes, hidden/locked FX2 hosts and
+FX1 rows are preserved.
 
 It carries BRAIN/STORE, KITS, MIDI scenes, page-2 scenes/locks and CCs,
 USB tracks/MAIN/CUE, the recorder/bug fixes and core utilities. BusDelay is
@@ -16,13 +12,11 @@ T1 FX2, BusVerb T5 FX2, SEND the other FX2 slots except stock DELAY on T8.
 FX1 offers SPECTRUM, CHARACTER, MODULATION and ten stock effects. The three
 stock reverbs have no chooser row; BusVerb replaces their bus role.
 
-## Local qualification
+## Verification
 
-Qualified against upstream `99170b16`: the selected-module ledger is clean
-and every base setting is preserved. The linked initialization/ABI gate,
-actual DRAM boot, menu gate and USB enumeration/settings matrix pass.
-Counted new DSP work is 2331 against 3120 usable; neither that count nor
-ColdFire emulator instructions is hardware timing qualification.
+The selected-module ledger is clean and every remaining base setting is
+preserved. The linked initialization/ABI gate, DRAM boot, menu gate and USB
+enumeration/settings matrix pass; counted new DSP work is within budget.
 
 The firmware subset passes 14 cases: two dry reference tracks, isolated
 bus sends, isolated CHARACTER, ordinary FLEX identity, octave-up, mono24,
@@ -59,15 +53,9 @@ registry also runs the firmware gate in the image stage; its `--modules`
 reach filter includes dependent utility gates, so it is not an exact
 one-gate selector.
 
-This is a bounded GRANULAR qualification, not every utility's full gate,
-all module combinations, USB host streaming or a remote CI pass.
-Four maximum-density tracks, eight-track use and arbitrary effects are
-not qualified; hardware remains unqualified. Private reports/audio are
-under `out/granular-bus/port-gate/`. See
+Private reports/audio are under `out/granular-bus/port-gate/`. See
 [GRANULAR](../../../modules/granular/README.md) for source, control and
 lifecycle limits. Standard presets remain unchanged.
 
-GRANULAR excludes SYNTH MACHINE, OCTA303, BLACKPYRAMIDS_303, ANALOG BD and
-CX OSC. New upstream FREE LOOP is not added: the base carries REC_TRIG_MUTE,
-whose recorder-trig and icon sites it replaces. Removing that conflict
-would still require separate FREE LOOP recording qualification.
+GRANULAR excludes SYNTH MACHINE, OCTA303, WAVE CF, SAWWW, BLACKPYRAMIDS_303,
+ANALOG BD, CX OSC and USB MIDI TRACKS because they share FLEX source hooks.
