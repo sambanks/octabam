@@ -62,6 +62,9 @@ Groups and what each captures, from the `shot(...)` calls:
 | `machines` | `analog-bassdrum`, `octatrick`, `blackpyramids-303`, `octa303`, `cxosc` | analog-bassdrum, synth, direct-jump, blackpyramids-303, octa303, cxosc |
 | `octa303` | `octa303` (test remix) | octa303 alone (its two pages), without re-capturing the other machines |
 | `cxosc` | `cxosc` (test remix) | cxosc alone (PLAYBACK + SRC SETUP), without re-capturing the other machines |
+| `sawww` | `test/sawww` | sawww alone (PLAYBACK + SRC SETUP) |
+| `mushrm` | `test/mushrm`, MU-SHRM on track 2 FX1 | MU-SHRM setup and main pages |
+| `atomizer` | `test/atomizer`, ATOMIZER on track 2 FX2 | ATOMIZER setup and main pages |
 | `void` | `test/void` | VOID FX2 setup and main pages on track 2 |
 | `morph` | `morph` (test remix) | morph: the window on T1 armed, then STEPS 8 and x 2 |
 | `midi-loopback` | `midi-loopback` | midi-loopback (EXT/INT/BOTH windows and CHAN indicators) |
