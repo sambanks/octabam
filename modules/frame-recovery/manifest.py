@@ -3,12 +3,12 @@ from remix.schema import Category, Claims, DspHook, DspRange, DspSection, Eviden
 
 MODULE = Module(
     name="frame-recovery", key="FRAME RECOVERY", kind=Kind.HYBRID,
-    category=Category.REFERENCE, author="sambanks", author_url="https://github.com/sambanks", bench_only=True,
+    category=Category.REFERENCE, author="sambanks", author_url="https://github.com/sambanks",
     evidence=(Evidence(Level.EMULATOR, ref="tools/verify/verify_frame_recovery.py"),),
-    doc="Preserve already unpacked track audio if a late frame leaves the same bank in place.",
+    doc="Skip the audio join of a bank the ColdFire did not refill after a missed frame, so it plays a repeated frame instead of a full-scale one.",
     claims=Claims(dsp_ranges=(
-        DspRange("x", 0x33E00, 512, "late frame's joined audio"),
-        DspRange("x", 0x37F80, 3, "saved bank and scratch for a one-sample join"),
+        DspRange("x", 0x37F3A, 4, "each bank's sum after the CUE mix"),
+        DspRange("x", 0x37F80, 3, "scratch for a one-sample join"),
     )),
     gates=(Gate("tools/verify/verify_frame_recovery.py", remix_arg=False),),
     dsp=DspSection(

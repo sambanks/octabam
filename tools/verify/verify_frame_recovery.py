@@ -11,7 +11,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 BIN = ROOT / "vendor/dsp56300/build/source/dsp_host"
 SOURCE = ROOT / "modules/frame-recovery/recovery.asm"
 INIT, PROC = 0x30100, 0x30101
-BASE_PTR, SNAPSHOT, TAG, SCRATCH = 0x204, 0x33E00, 0x37F80, 0x37F82
+BASE_PTR, SCRATCH = 0x204, 0x37F82
+CELL = {0x2400: 0x37F3A, 0x4400: 0x37F3C}
 WORDS = 512
 PARK = 0x6F00
 BANKS = (0x2400, 0x4400)
@@ -41,7 +42,7 @@ def record(space, address, words):
     return struct.pack(f"<BII{len(words)}I", space, address, len(words), *words)
 
 
-def run(tmp, code, base, tag, snapshot, current):
+def run(tmp, code, base, cell, current):
     mem, out = tmp / "check.mem", tmp / "check.bin"
     out.unlink(missing_ok=True)
     # Seed the one-block count and give dsp_host an empty setup range.
@@ -50,8 +51,7 @@ def run(tmp, code, base, tag, snapshot, current):
         record(1, BASE_PTR, [base]),
         record(1, 0x20D, [16]),
         record(1, base, current),
-        record(1, SNAPSHOT, snapshot),
-        record(1, TAG, [tag]),
+        record(1, CELL[base], [cell]),
         record(0xFF, 0, []),
     )))
     result = subprocess.run(
@@ -66,31 +66,25 @@ def run(tmp, code, base, tag, snapshot, current):
 
 
 def main():
-    # Distinct 24-bit words make a bad pointer or truncated comparison visible.
-    snapshot = [(0x56A92D + i * 0x19B3D5) & 0xFFFFFF for i in range(WORDS)]
+    current = [(0x56A92D + i * 0x19B3D5) & 0xFFFFFF for i in range(WORDS)]
+    total = sum(current) & 0xFFFFFF
     failures = 0
     with tempfile.TemporaryDirectory(prefix="frame-recovery-") as directory:
         tmp = pathlib.Path(directory)
         code = assemble(tmp)
-        for base, other in (BANKS, BANKS[::-1]):
-            cases = [
-                ("unchanged", base, snapshot, True),
-                ("different bank", other, snapshot, False),
-                ("invalid tag", 0, snapshot, False),
-            ]
-            for index in (0, WORDS // 2, WORDS - 1):
-                changed = snapshot.copy()
-                changed[index] ^= 1
-                cases.append((f"changed word {index}", base, changed, False))
-            for label, tag, current, repeated in cases:
-                expected = (base, SCRATCH, 1) if repeated else (base, base, 256)
-                actual = run(tmp, code, base, tag, snapshot, current)
+        for base in BANKS:
+            silence = [0] * WORDS
+            cases = [("unrefilled (sum kept)", total, current, True),
+                     ("refilled (sum differs)", total ^ 1, current, False),
+                     ("first use (cell 0)", 0, current, False),
+                     ("refilled with silence (sums 0 and 0)", 0, silence, False)]
+            for label, cell, words, skip in cases:
+                expected = (base, SCRATCH, 1) if skip else (base, base, 256)
+                actual = run(tmp, code, base, cell, words)
                 passed = actual == expected
                 failures += not passed
-                got = ", ".join(f"{value:#x}" for value in actual)
-                want = ", ".join(f"{value:#x}" for value in expected)
-                print(f"  [{'PASS' if passed else 'FAIL'}] X:{base:04x} {label}: r0, r1, n0 = {got}"
-                      + (f" (expected {want})" if not passed else ""))
+                print(f"  [{'PASS' if passed else 'FAIL'}] X:{base:04x} {label}: r0, r1, n0 = "
+                      + ", ".join(f"{v:#x}" for v in actual) + ("" if passed else f" (expected {expected})"))
     print("PASS" if not failures else f"{failures} FAIL")
     return bool(failures)
 
