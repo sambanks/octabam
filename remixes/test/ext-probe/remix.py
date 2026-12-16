@@ -21,7 +21,7 @@ REMIX = Remix(
     doc="octabam's core and stock effects (EQUALIZER's id is the probe's) with EXTPROBE on FX1: the highest window word a reverb writes.",
     modules=CORE + ("LOFI AMF FIX", "MODE DEFAULTS") + STOCK13 + ("EXTPROBE",),
     fx1=("EXTPROBE", *stock.fx1_effects("EQUALIZER")),
-    window=(("EXTPROBE", 0x33DA3), ("LOAD METER", 0x37DA3), ("LOAD METER:B", 0x37E50)),
+    window=(("EXTPROBE", 0x33DA3), ("LOAD METER", 0x37DA3),),
     fallback="NONE",
     settings={("octabam.usb", "TRACKS"): "PRE", ("octabam.usb", "MAIN"): 1,
               ("octabam.usb", "CUE"): 1, ("octabam.usb", "MASTER"): 0,

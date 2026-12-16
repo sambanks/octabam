@@ -19,7 +19,7 @@ REMIX = Remix(
     # the ids the author's saved projects use
     ids={"VCA160": 0x1b, "DISTORX": 0x06},
     # LOAD METER's DSP half in the gap below 0x37F00 (KEYBUS's words at X:0x37F60..0x37F6F)
-    window=(("LOAD METER", 0x37DA3), ("LOAD METER:B", 0x37E50)),
+    window=(("LOAD METER", 0x37DA3),),
     hidden=("VERB PLATE", "VERB ROOM", "VERB HALL"),
     fallback='NONE',
     settings={("octabam.usb", "TRACKS"): "OFF", ("octabam.usb", "MAIN"): 0,
