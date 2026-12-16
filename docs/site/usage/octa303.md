@@ -30,6 +30,10 @@ the side columns mark the track **O** where a FLEX track shows F. A new
 OCTA-303 track starts
 with TUNE at C3, CUT/RES/ENV/DEC at 64, and ACC at 0.
 
+Changing a track to or from OCTA-303 starts it fresh, as a new track: its SRC, SRC SETUP, AMP, AMP
+SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps OCTA-303's
+knob values. FX1, FX2 and trig locks are kept. Choosing OCTA-303 again on a OCTA-303 track keeps its settings.
+
 ![SRC SETUP with OCTA-303: WAVE, GATE, FINE, SLID, DRIV, ACCV.](../../img/octa303/setup.png)
 
 ## Controls

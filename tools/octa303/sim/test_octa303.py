@@ -843,17 +843,20 @@ def swrite(t, flag, pre=None, part=1, cur=None):
     kept = (c.a[0], c.d[0], c.d[1], c.d[2], c.a[1], c.a[7]) == (P, t, flag, 0x55, 0x66, STACK)
     g = lambda a, n: bytes(m.r(a + i, 'b') for i in range(n))
     swrite.lane = (g(CURVALS + 72 * t, 6), g(CURVALS + 72 * t + 0x20, 6), g(CURVALS + 72 * t + 6, 26))
+    swrite.p1 = g(P + 0x11a + 24 * t, 12)               # the machine change's init: LFO and AMP page 1
+    swrite.flex = g(0x400d320c, 12)                      # FLEX's twelve defaults (the descriptor's)
     return [(g(b + 0x3c + 30 * t, 3), g(b + 0x30 + 30 * t, 6), g(b + 0x1e0 + 30 * t, 6)) for b in (P, sh)], kept
 _w, _k = swrite(4, 1)
 _d1, _d2 = bytes([64, 64, 64, 64, 64, 0]), bytes(T.SETUP_NEUTRAL)
 check('sigwrite_new_machine_defaults', _k and all(x == (b'TB\x01', _d1, _d2) for x in _w), str(_w))
-check('sigwrite_current_part_lane', swrite.lane == (_d1, _d2, b'\xdd' * 26), str(swrite.lane))
+check('sigwrite_current_part_lane', swrite.lane == (_d1, _d2, swrite.p1 + b'\xdd' * 14), str(swrite.lane))
 _w, _k = swrite(4, 1, cur=0)
 check('sigwrite_other_part_no_lane', _k and swrite.lane == (b'\xdd' * 6, b'\xdd' * 6, b'\xdd' * 26) and all(x[0] == b'TB\x01' for x in _w))
 _w, _k = swrite(4, 1, pre=((4, b'TB\x01'),))
 check('sigwrite_reselect_keeps_the_knobs', _k and all(x == (b'TB\x01', bytes(range(0x11, 0x17)), bytes(range(0x21, 0x27))) for x in _w))
 _w, _k = swrite(4, 0, pre=((4, b'TB\x01'),), part=3)
-check('sigwrite_other_machine_unsigns', _k and all(x[0] == b'\0\0\0' and x[1] == bytes(range(0x11, 0x17)) for x in _w))
+check('sigwrite_other_machine_unsigns', _k and all(x[0] == b'\0\0\0' and x[1] + x[2] == swrite.flex for x in _w),
+      'the signature cleared, FLEX\'s own defaults in its twelve bytes')
 _w, _k = swrite(4, 0, pre=((4, b'AB\x01'),))
 check('sigwrite_leaves_analog_bd_alone', _k and all(x[0] == b'AB\x01' for x in _w))
 def validate():

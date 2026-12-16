@@ -5911,6 +5911,7 @@ po_assign:
         move.l  20(%sp),%d2              | the track
         move.l  %a3,%d1                  | the new machine
         bsr     po_became
+        jsr     ml_became                | a CX OSC track given a STATIC slot: the machine change's init (machine.s)
         movem.l (%sp),%d1-%d4
         lea     16(%sp),%sp
         jmp     ASSIGN_RET

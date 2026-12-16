@@ -120,16 +120,88 @@ static void sign_one(volatile uint8_t *s, int i)
     s[2] = (uint8_t)(mc_sigs[i] >> 8);
 }
 
+/* The machine change's init (CX OSC's rule, Tim, 10 Oct 2026: "all the parameters, including any LFO
+ * settings, should be set to init"; modules/machines/trkinit.inc is the same for the HOOKS machines):
+ * track t's AMP, AMP SETUP, LFO page and LFO SETUP at the stock new-track values, in the Part at p and its
+ * battery copy at c, read from the stock descriptors as the stock Part initialiser (0x40005638) writes
+ * them. FX1 / FX2 and the locks are kept. In the playing Part the live lane gets them too, with FLEX's
+ * knob bytes, their value words (byte << 8) and the slew counters cleared: the frame builder refreshes
+ * the lane from the Part only at a trig from another bank or Part. */
+enum {
+    LFO_DEFS = 0x400d37f6u + 0x5eu,     /* the stock LFO page descriptor's twelve defaults */
+    AMP_DEFS = 0x400d3988u + 0x5eu,     /* the stock AMP page descriptor's */
+    PAGE1 = 0x11au,                     /* Part + 24 * track: LFO (6), AMP (6), FX1 (6), FX2 (6) */
+    PAGE2 = 0x2f2u,                     /* Part + 30 * track: PMTR / WAVE (6), AMP SETUP (6), FX SETUP (12), MULT / TRIG (6) */
+    CURVALS = 0x80000810u, CV_STRIDE = 72u, CV_SETUP = 0x20u, CV_LFO = 6u, CV_P2 = 38u, CV_MT = 62u,
+    CV_WORDS = 0x80000a50u,             /* + 64 * track */
+    CV_SLEW = 0x80000db4u,              /* + 32 * track: a long per four lane bytes */
+};
+
+static void trk_init(volatile uint8_t *p, volatile uint8_t *c, unsigned t)
+{
+    const volatile uint8_t *lfo = ADDR(LFO_DEFS), *amp = ADDR(AMP_DEFS);
+    volatile uint8_t *lane = 0;
+    volatile uint16_t *words = 0;
+    unsigned k;
+    uint8_t v;
+    if (bank_ok() && p == part_base()) {
+        lane = ADDR(CURVALS + CV_STRIDE * t);
+        words = (volatile uint16_t *)ADDR(CV_WORDS + 64u * t);
+    }
+    for (k = 0; k < 12; ++k) {              /* page 1: SPD1..3 DEP1..3, then ATK HOLD REL VOL BAL XVOL */
+        v = k < 6 ? lfo[k] : amp[k - 6];
+        p[PAGE1 + 24u * t + k] = c[PAGE1 + 24u * t + k] = v;
+        if (lane) {
+            lane[CV_LFO + k] = v;
+            words[CV_LFO + k] = (uint16_t)(v << 8);
+        }
+    }
+    for (k = 0; k < 30; ++k) {              /* page 2: PMTR / WAVE, AMP SETUP, MULT / TRIG (FX SETUP kept) */
+        if (k >= 12 && k < 24)
+            continue;
+        v = k < 6 ? lfo[6 + (k & 1u)] : k < 12 ? amp[k] : lfo[8 + (k & 1u)];
+        p[PAGE2 + 30u * t + k] = c[PAGE2 + 30u * t + k] = v;
+        if (lane)
+            lane[k < 24 ? CV_P2 + k : CV_MT + k - 24u] = v;
+    }
+    if (lane) {
+        for (k = 0; k < 6; ++k) {
+            lane[k] = p[KNOBS1 + 30u * t + k];
+            words[k] = (uint16_t)(p[KNOBS1 + 30u * t + k] << 8);
+            lane[CV_SETUP + k] = p[KNOBS2 + 30u * t + k];
+        }
+        for (k = 0; k < 5; ++k)
+            U32(CV_SLEW + 32u * t + 4u * k) = 0;
+    }
+}
+
 /* A commit of row `row` on track t of a Part: signs the track for a client's
  * row and returns the machine to store (the client's base), else clears a
- * client's signature and returns the row. */
+ * client's signature and returns the row. A change to or from a client gives
+ * the track the new machine's init: the client's knob defaults (FLEX's when
+ * it leaves for a stock machine) and trk_init. The same client again keeps
+ * the patch. */
 unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
 {
     int i = row >= ROW0 && row - ROW0 < mc_count ? (int)(row - ROW0) : -1;
     uintptr_t off = (uintptr_t)part - U32(BANK_PTR) - PART_OFF;
     if (t < TRACKS) {
+        volatile uint8_t *c = ADDR(PART_CS1 + off);
+        int was = mc_client(part, t);
+        unsigned k;
         sign_one(part + SIG + 30u * t, i);
-        sign_one(ADDR(PART_CS1 + off + SIG + 30u * t), i);
+        sign_one(c + SIG + 30u * t, i);
+        if (was != i) {
+            if (i < 0 && was >= 0) {        /* leaving for a stock machine: FLEX starts clean */
+                const volatile uint8_t *d = ADDR(FLEX_DEFAULTS);
+                for (k = 0; k < 6; ++k) {
+                    part[KNOBS1 + 30u * t + k] = c[KNOBS1 + 30u * t + k] = d[k];
+                    part[KNOBS2 + 30u * t + k] = c[KNOBS2 + 30u * t + k] = d[6 + k];
+                }
+            }
+            if (i >= 0 || was >= 0)
+                trk_init(part, c, t);
+        }
     }
     return i >= 0 ? base_of((unsigned)i) : row;
 }

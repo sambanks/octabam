@@ -35,6 +35,10 @@ while the sequencer plays ends every WAVE note immediately regardless of the AMP
 settings. A note played from a key with the sequencer stopped keeps to its AMP
 settings; [STOP] [STOP] ends it.
 
+Changing a track to or from WAVE starts it fresh, as a new track: its SRC, SRC SETUP, AMP, AMP
+SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps WAVE's
+knob values. FX1, FX2 and trig locks are kept. Choosing WAVE again on a WAVE track keeps its settings.
+
 ## Controls
 
 | Page | Knob | What it does |
