@@ -30,6 +30,21 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 const here = (p) => new URL(p, import.meta.url);
 
+async function fetchAsset(url, label) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${label} request failed (HTTP ${response.status})`);
+  return response;
+}
+
+async function fetchManifest() {
+  const response = await fetchAsset(here("manifest.json"), "Builder manifest");
+  try {
+    return await response.json();
+  } catch {
+    throw new Error("Builder manifest is not valid JSON. Reload the page; if this keeps happening, the published site files are out of sync.");
+  }
+}
+
 let buildWorker = null;
 let buildSeq = 0;
 
@@ -268,7 +283,7 @@ function remixDropdown(rows, onChange) {
 }
 
 async function main() {
-  const manifest = await (await fetch(here("manifest.json"))).json();
+  const manifest = await fetchManifest();
   const rows = manifest.remixes || [];
   if (!rows.length) throw new Error("manifest has no remixes");
 
@@ -355,7 +370,8 @@ async function main() {
     try {
       status.textContent = "starting...";
       const bytes = new Uint8Array(await file.files[0].arrayBuffer());
-      const patch = new Uint8Array(await (await fetch(here(meta.patch))).arrayBuffer());
+      const patchResponse = await fetchAsset(here(meta.patch), `Patch for ${meta.title || meta.name}`);
+      const patch = new Uint8Array(await patchResponse.arrayBuffer());
       await new Promise((r) => setTimeout(r, 0));
       const r = await runBuild({
         file: bytes,
