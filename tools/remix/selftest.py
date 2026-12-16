@@ -1091,6 +1091,7 @@ def main():
              "slow-lfo": (),   # SLOW LFO: ColdFire, no DSP words, on the 14 stock effects
              "bar-led": (),   # BAR LED: ColdFire, no DSP words, on the 14 stock effects
              "xfcurve": (), "xfcurve-scurve": (),   # XF CURVE: ColdFire, no DSP words, on the 14 stock effects
+             "microtuning": (),   # MICROTUNING: ColdFire, no DSP words, on the 14 stock effects
              # the twelve io remixes: the IN module's RX inject is placed in SPATIALIZER's words
              **{f"usb-io-{o}-{i}": ("SPATIALIZER",) for o in ("tracks", "tracks-main-cue", "main-cue", "main") for i in ("ab", "cd", "abcd")},
              "usb-midi-tracks-hw": ("SPATIALIZER",), "usb-midi-tracks-hw-off": ("SPATIALIZER",),   # unit-test images: SPATIALIZER's DSP words go to LOAD METER
