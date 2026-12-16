@@ -3,7 +3,7 @@ from remix.schema import Category, Claims, DspHook, DspRange, DspSection, Eviden
 
 MODULE = Module(
     name="frame-recovery", key="FRAME RECOVERY", kind=Kind.HYBRID,
-    category=Category.REFERENCE, author="sambanks", bench_only=True,
+    category=Category.REFERENCE, author="sambanks", author_url="https://github.com/sambanks", bench_only=True,
     evidence=(Evidence(Level.EMULATOR, ref="tools/verify/verify_frame_recovery.py"),),
     doc="Preserve already unpacked track audio if a late frame leaves the same bank in place.",
     claims=Claims(dsp_ranges=(
