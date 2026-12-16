@@ -14,7 +14,12 @@ The contract: [docs/specs/MACHINES.md](../../docs/specs/MACHINES.md).
 A musician sees no MACHINES of its own: every added machine in the remix
 appears after stock's five on the track's machine list and in SRC SETUP.
 Choosing one makes the track a FLEX track signed by that machine. Choosing
-FLEX or any stock machine again clears the signature. On a machine that plays
+FLEX or any stock machine again clears the signature. A change to or from an added machine
+starts the track fresh, as CX OSC does: the new machine's knob defaults (FLEX's
+when it leaves for a stock machine) and the stock new-track AMP, AMP SETUP, LFO
+and LFO SETUP, in the Part, its battery copy and the live lane. FX1, FX2 and the
+locks are kept. The HOOKS machines (OCTA303, WAVE CF, SAWWW) do the same through
+`trkinit.inc`. On a machine that plays
 FLEX's sample slot (DRUMMER), RIGHT on its row in SRC SETUP opens FLEX's slot
 list, and LEFT returns to the row. While the list is open, FLEX's SETUP knobs
 show the machine's; closing SRC SETUP from the list (NO, FUNC + SRC) gives

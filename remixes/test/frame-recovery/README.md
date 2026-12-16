@@ -2,7 +2,7 @@
 
 This remix pairs [FRAME RECOVERY](../../../modules/frame-recovery/README.md)
 with FRAME GUARD. It leaves PLATE REV, SPRING REV and DARK REV out of the
-selection to make room for the probe.
+selection.
 
 Run `python3 tools/verify/verify_frame_recovery.py` to check both banks.
 Build with `make bus REMIX=frame-recovery` and follow the

@@ -48,6 +48,7 @@
         .set    PAT_STRIDE,     0x8ed8          | bank blob + pattern * 0x8ed8 (STEP_LOCKS.md 1)
         .set    TRK_STRIDE,     0x91a           | + track * 0x91a: the track record (masks at +0, +8, +16; length +0x50)
         .set    LANE_HOLD,      13              | the live lane's AMP HOLD (lock slot 13, PARAM_PAGES.md 5a')
+        .include "modules/machines/trkinit.inc"
         .include "remix.inc"            | DEVIL_ID: dEVILish's FX id, or 0x100 (never a byte) without it
         .if     HK_MACHINE_ROWS         | beside other machines (modules/hooks, machine_rows): the
         .if     MC_HAS_RENDER           | next renderer in the FLEX kind entry's chain
@@ -1165,12 +1166,16 @@ wc_type:
         rts
 
 | ---- wc_sigwrite (ab_sig_write): a0 = Part' (in the bank blob), d0 = track, d1 = 1 sign / 0 unsign,
-|      in the Part and its shadow.  Signing an unsigned copy first writes the machine's twelve defaults
-|      (wc_mdefs) into its FLEX PLAYBACK and SETUP bytes; unsigning clears our signature only.  A
-|      signed track of the current part gets its twelve bytes into the live lane too.  Everything kept.
+|      in the Part and its shadow.  Signing an unsigned copy writes the machine's twelve defaults
+|      (wc_mdefs) into its FLEX PLAYBACK and SETUP bytes; unsigning a signed copy clears the signature and
+|      writes FLEX's twelve defaults (the FLEX descriptor's) there.  Either change also gives the track
+|      the stock new-track AMP, AMP SETUP, LFO and LFO SETUP (wc_trkinit, modules/machines/trkinit.inc),
+|      as CX OSC's machine change does: no machine inherits the last one's parameters; signing then seeds
+|      the machine's own ATK / HOLD / REL.  FX1 / FX2 and the locks are kept.  A signed track of the
+|      current part gets its twelve bytes and the AMP seeds into the live lane too.  Everything kept.
 wc_sigwrite:
-        lea     -20(%sp),%sp
-        movem.l %d0-%d2/%a0-%a1,(%sp)
+        lea     -24(%sp),%sp
+        movem.l %d0-%d3/%a0-%a1,(%sp)
         tst.l   %d1
         beq     .Lsw_ok                 | unsigning is never refused
         bsr     wc_nsigned              | signing: a third machine in the Part is refused (the callers store FLEX)
@@ -1180,8 +1185,8 @@ wc_sigwrite:
         pea     wc_maxmsg
         jsr     NOTIFY
         addq.l  #8,%sp
-        movem.l (%sp),%d0-%d2/%a0-%a1
-        lea     20(%sp),%sp
+        movem.l (%sp),%d0-%d3/%a0-%a1
+        lea     24(%sp),%sp
         rts
 .Lsw_ok:
         move.l  (%sp),%d0
@@ -1191,15 +1196,42 @@ wc_sigwrite:
         add.l   %d0,%a1
         lea     SIG_OFF(%a1),%a1
         bsr     .Lsw_one
+        move.l  %d0,%d3                 | 1: the Part's copy changed machine
         move.l  %a1,%d2                 | the shadow: Part' - BANK - PART_OFF + SRAM_PART
         sub.l   BANK_PTR,%d2
         sub.l   #PART_OFF,%d2
         add.l   #SRAM_PART,%d2
         move.l  %d2,%a1
         bsr     .Lsw_one
+        tst.l   %d3
+        beq     .Lsw_lane
+        move.l  16(%sp),%a0             | Part'
+        move.l  (%sp),%d0               | the track
+        bsr     wc_trkinit
+        tst.l   %d1
+        beq     .Lsw_lane
+        moveq   #24,%d2                 | signed: the machine's ATK / HOLD / REL, in the Part and its shadow
+        muls.l  %d0,%d2
+        lea     AMP_PAGE(%a0),%a0
+        adda.l  %d2,%a0
+        move.l  %a0,%d2
+        sub.l   BANK_PTR,%d2
+        sub.l   #PART_OFF,%d2
+        add.l   #SRAM_PART,%d2
+        move.l  %d2,%a1
+        moveq   #AMP_ATK,%d2
+        move.b  %d2,(%a0)
+        move.b  %d2,(%a1)
+        moveq   #AMP_HOLD,%d2
+        move.b  %d2,1(%a0)
+        move.b  %d2,1(%a1)
+        moveq   #AMP_REL,%d2
+        move.b  %d2,2(%a0)
+        move.b  %d2,2(%a1)
+.Lsw_lane:
         tst.l   %d1                     | signed, in the current part: the live lane now, as the Part
         beq     .Lsw_done               | (the frame builder refreshes it only at the next trig or edit)
-        move.l  12(%sp),%a1             | Part'
+        move.l  16(%sp),%a1             | Part'
         bsr     wc_curpart
         tst.l   %d1
         beq     .Lsw_done
@@ -1222,7 +1254,7 @@ wc_sigwrite:
         move.b  %d2,(%a0)+
         subq.l  #1,%d0
         bne     .Lsw_l
-        move.l  12(%sp),%a1             | Part': the AMP bytes (seeded above, or the author's) into the lane's slots 12..14
+        move.l  16(%sp),%a1             | Part': the AMP bytes (seeded above, or the author's) into the lane's slots 12..14
         move.l  (%sp),%d0
         moveq   #24,%d2
         muls.l  %d0,%d2
@@ -1234,11 +1266,26 @@ wc_sigwrite:
         move.b  %d2,7(%a0)
         move.b  2(%a1),%d2
         move.b  %d2,8(%a0)
+        lsl.l   #6,%d0                  | ... and their value words (byte << 8)
+        add.l   #TI_CV_WORDS+24,%d0
+        move.l  %d0,%a0
+        moveq   #0,%d2
+        move.b  (%a1),%d2
+        lsl.l   #8,%d2
+        move.w  %d2,(%a0)
+        moveq   #0,%d2
+        move.b  1(%a1),%d2
+        lsl.l   #8,%d2
+        move.w  %d2,2(%a0)
+        moveq   #0,%d2
+        move.b  2(%a1),%d2
+        lsl.l   #8,%d2
+        move.w  %d2,4(%a0)
 .Lsw_done:
-        movem.l (%sp),%d0-%d2/%a0-%a1
-        lea     20(%sp),%sp
+        movem.l (%sp),%d0-%d3/%a0-%a1
+        lea     24(%sp),%sp
         rts
-.Lsw_one:                               | a1 = a copy's signature; clobbers d0, d2, a0
+.Lsw_one:                               | a1 = a copy's signature -> d0 = 1 when it changed; clobbers d2, a0
         moveq   #0,%d0                  | d0 = 1: this copy is signed
         moveq   #0,%d2
         move.b  (%a1),%d2
@@ -1255,9 +1302,33 @@ wc_sigwrite:
         tst.l   %d1
         beq     .Lsw_clr
         tst.l   %d0
-        bne     .Lsw_x                  | signed already: the author's knobs stand
+        bne     .Lsw_same                  | signed already: the author's knobs stand
         lea     wc_mdefs,%a0
-        lea     -12(%a1),%a1            | the FLEX PLAYBACK bytes (Part' + 0x30 + 30*track)
+        bsr     .Lsw_12
+        moveq   #0x57,%d2
+        move.b  %d2,(%a1)
+        moveq   #0x56,%d2
+        move.b  %d2,1(%a1)
+        moveq   #1,%d2
+        move.b  %d2,2(%a1)
+        moveq   #1,%d0
+        rts
+.Lsw_clr:
+        tst.l   %d0
+        beq     .Lsw_x                  | not ours: nothing written (d0 0)
+        clr.b   (%a1)
+        clr.b   1(%a1)
+        clr.b   2(%a1)
+        lea     STOCK_DEFS,%a0          | leaving the machine: FLEX's own twelve defaults, as a FLEX
+        bsr     .Lsw_12                 |   chosen afresh, so FLEX never reads our knobs as its own
+        moveq   #1,%d0
+        rts
+.Lsw_same:
+        moveq   #0,%d0
+.Lsw_x:
+        rts
+.Lsw_12:                                | a0 = twelve bytes (PLAYBACK, SETUP), a1 = the signature -> the FLEX
+        lea     -12(%a1),%a1            |   PLAYBACK and SETUP bytes written; a1 kept; clobbers d0, d2, a0
         moveq   #6,%d0
 .Lsw_d:
         move.b  6(%a0),%d2
@@ -1267,34 +1338,11 @@ wc_sigwrite:
         subq.l  #1,%d0
         bne     .Lsw_d
         lea     6(%a1),%a1
-        move.l  4(%sp),%d2              | the track (the caller's saved d0, below the return address)
-        move.l  %d2,%d0
-        add.l   %d0,%d0
-        add.l   %d2,%d0
-        add.l   %d0,%d0                 | 6 * track
-        lea     AMP_PAGE-SIG_OFF(%a1),%a0
-        suba.l  %d0,%a0                 | Part' + AMP_PAGE + 24 * track: a1 = Part' + SIG_OFF + 30 * track
-        moveq   #AMP_ATK,%d2
-        move.b  %d2,(%a0)
-        moveq   #AMP_HOLD,%d2
-        move.b  %d2,1(%a0)
-        moveq   #AMP_REL,%d2
-        move.b  %d2,2(%a0)
-        moveq   #0x57,%d2
-        move.b  %d2,(%a1)
-        moveq   #0x56,%d2
-        move.b  %d2,1(%a1)
-        moveq   #1,%d2
-        move.b  %d2,2(%a1)
         rts
-.Lsw_clr:
-        tst.l   %d0
-        beq     .Lsw_x
-        clr.b   (%a1)
-        clr.b   1(%a1)
-        clr.b   2(%a1)
-.Lsw_x:
-        rts
+
+| ---- wc_trkinit: a0 = Part', d0 = track -> the stock new-track AMP, AMP SETUP, LFO and LFO SETUP, and the
+|      live lane (modules/machines/trkinit.inc).  Preserves every register.
+        TRKINIT wc_trkinit
 
 | ---- wc_mdesc: d0 = the machine's record (built once).  Clobbers d0, d1, a0, a1.
 wc_mdesc:

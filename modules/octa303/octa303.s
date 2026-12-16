@@ -80,6 +80,7 @@
         .set    PAT_STRIDE,     0x8ed8          | bank blob + pattern * 0x8ed8 (STEP_LOCKS.md 1)
         .set    TRK_STRIDE,     0x91a           | + track * 0x91a: the track record (masks at +0, +8, +16; length +0x50)
         .set    LANE_HOLD,      13              | the live lane's AMP HOLD (lock slot 13, PARAM_PAGES.md 5a')
+        .include "modules/machines/trkinit.inc"
         .include "remix.inc"            | DEVIL_ID: dEVILish's FX id, or 0x100 (never a byte) without it
         .if     HK_MACHINE_ROWS         | beside other machines (modules/hooks, machine_rows): the
         .if     MC_HAS_RENDER           | next renderer in the FLEX kind entry's chain
@@ -715,13 +716,10 @@ sy_render:
         bhi     .Lstockcall             | (the carrier, its positions pinned: it never ends) -- ~14 us of PRE
         tst.l   S_LATCHED(%a3)          | on a track whose slot holds a sample (13 Nov 2026, machine).  As CX
         beq     .Lstockcall             | OSC's sy_call (sam/modules/cxosc/poly.s, PR #906): write what stock
-        moveq   #16,%d0                 | v8.7 (vFable's hybrid, f0898424): the LAST call of a frame with a
-        cmp.l   64(%sp),%d0             | START still runs the stock renderer, neutralised as before v8.6.
-        bne     .Lnatskip               | v8.6 skipped it too, and a track set back from OCTA-303 to FLEX
-        lea     NIBBLE,%a0              | stayed silent on the unit (Marko, 15 Nov, T5 and T6); ACIDF04,
-        add.l   %d2,%a0                 | which keeps this call, plays the FLEX (its test 8).  A START is
-        btst    #4,(%a0)                | ~1 frame in 280: the skip keeps nearly all of its saving.
-        bne     .Lstockcall
+                                        | A START frame skips it too.  v8.7 kept a neutralised stock call
+                                        | there because a track set back to FLEX stayed silent (Marko, 15 Nov);
+                                        | the machine change now resets the track (trkinit.inc), so FLEX plays.
+                                        | The call was most of step 1's frame cost: its I-cache misses.
 .Lnatskip:
         move.l  64(%sp),%d0             | would -- the count, the start, rate 1.0, the ring word -- and silent
         sub.l   60(%sp),%d0             | pairs; the 303 overwrites the pairs below.
@@ -2803,11 +2801,14 @@ o3_type:
 
 | ---- o3_sigwrite (ab_sig_write): a0 = Part' (in the bank blob), d0 = track, d1 = 1 sign / 0 unsign,
 |      in the Part and its shadow.  Signing an unsigned copy first writes the machine's twelve defaults
-|      (o3_mdefs) into its FLEX PLAYBACK and SETUP bytes; unsigning clears our signature only.  A
-|      signed track of the current part gets its twelve bytes into the live lane too.  Everything kept.
+|      (o3_mdefs) into its FLEX PLAYBACK and SETUP bytes; unsigning a signed copy clears the signature and
+|      writes FLEX's twelve defaults (the FLEX descriptor's) there.  Either change also gives the track
+|      the stock new-track AMP, AMP SETUP, LFO and LFO SETUP (o3_trkinit), as CX OSC's machine change
+|      does: no machine inherits the last one's parameters.  FX1 / FX2 and the locks are kept.  A signed
+|      track of the current part gets its twelve bytes into the live lane too.  Everything kept.
 o3_sigwrite:
-        lea     -20(%sp),%sp
-        movem.l %d0-%d2/%a0-%a1,(%sp)
+        lea     -24(%sp),%sp
+        movem.l %d0-%d3/%a0-%a1,(%sp)
         tst.l   %d1
         beq     .Lsw_ok                 | unsigning is never refused
         bsr     o3_nsigned              | signing: a third machine in the Part is refused (the callers store FLEX)
@@ -2817,8 +2818,8 @@ o3_sigwrite:
         pea     o3_maxmsg
         jsr     NOTIFY
         addq.l  #8,%sp
-        movem.l (%sp),%d0-%d2/%a0-%a1
-        lea     20(%sp),%sp
+        movem.l (%sp),%d0-%d3/%a0-%a1
+        lea     24(%sp),%sp
         rts
 .Lsw_ok:
         move.l  (%sp),%d0
@@ -2828,15 +2829,22 @@ o3_sigwrite:
         add.l   %d0,%a1
         lea     SIG_OFF(%a1),%a1
         bsr     .Lsw_one
+        move.l  %d0,%d3                 | 1: the Part's copy changed machine
         move.l  %a1,%d2                 | the shadow: Part' - BANK - PART_OFF + SRAM_PART
         sub.l   BANK_PTR,%d2
         sub.l   #PART_OFF,%d2
         add.l   #SRAM_PART,%d2
         move.l  %d2,%a1
         bsr     .Lsw_one
+        tst.l   %d3
+        beq     .Lsw_lane
+        move.l  16(%sp),%a0             | Part'
+        move.l  (%sp),%d0               | the track
+        bsr     o3_trkinit
+.Lsw_lane:
         tst.l   %d1                     | signed, in the current part: the live lane now, as the Part
         beq     .Lsw_done               | (the frame builder refreshes it only at the next trig or edit)
-        move.l  12(%sp),%a1             | Part'
+        move.l  16(%sp),%a1             | Part'
         bsr     o3_curpart
         tst.l   %d1
         beq     .Lsw_done
@@ -2860,10 +2868,10 @@ o3_sigwrite:
         subq.l  #1,%d0
         bne     .Lsw_l
 .Lsw_done:
-        movem.l (%sp),%d0-%d2/%a0-%a1
-        lea     20(%sp),%sp
+        movem.l (%sp),%d0-%d3/%a0-%a1
+        lea     24(%sp),%sp
         rts
-.Lsw_one:                               | a1 = a copy's signature; clobbers d0, d2, a0
+.Lsw_one:                               | a1 = a copy's signature -> d0 = 1 when it changed; clobbers d2, a0
         moveq   #0,%d0                  | d0 = 1: this copy is signed
         moveq   #0,%d2
         move.b  (%a1),%d2
@@ -2880,7 +2888,7 @@ o3_sigwrite:
         tst.l   %d1
         beq     .Lsw_clr
         tst.l   %d0
-        bne     .Lsw_x                  | signed already: the author's knobs stand
+        bne     .Lsw_same               | signed already: the author's knobs stand
         lea     o3_mdefs,%a0
         lea     -12(%a1),%a1            | the FLEX PLAYBACK bytes (Part' + 0x30 + 30*track)
         moveq   #6,%d0
@@ -2898,15 +2906,35 @@ o3_sigwrite:
         move.b  %d2,1(%a1)
         moveq   #1,%d2
         move.b  %d2,2(%a1)
+        moveq   #1,%d0
         rts
 .Lsw_clr:
         tst.l   %d0
-        beq     .Lsw_x
+        beq     .Lsw_x                  | not ours: nothing written (d0 0)
         clr.b   (%a1)
         clr.b   1(%a1)
         clr.b   2(%a1)
+        lea     STOCK_DEFS,%a0          | leaving the machine: FLEX's own twelve defaults, as a FLEX
+        lea     -12(%a1),%a1            |   chosen afresh, so FLEX never reads our knobs as its own
+        moveq   #6,%d0
+.Lsw_f:
+        move.b  6(%a0),%d2
+        move.b  %d2,PAGE2_GAP(%a1)      | SETUP
+        move.b  (%a0)+,%d2
+        move.b  %d2,(%a1)+              | PLAYBACK
+        subq.l  #1,%d0
+        bne     .Lsw_f
+        lea     6(%a1),%a1              | a1 back at the signature
+        moveq   #1,%d0
+        rts
+.Lsw_same:
+        moveq   #0,%d0
 .Lsw_x:
         rts
+
+| ---- o3_trkinit: a0 = Part', d0 = track -> the stock new-track AMP, AMP SETUP, LFO and LFO SETUP, and the
+|      live lane (modules/machines/trkinit.inc).  Preserves every register.
+        TRKINIT o3_trkinit
 
 | ---- o3_mdesc: d0 = the machine's record (built once).  Clobbers d0, d1, a0, a1.
 o3_mdesc:

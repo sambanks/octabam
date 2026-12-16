@@ -2690,7 +2690,11 @@ mkgo:""",
                 # (LOAD METER, LOAD METER:B) gets a stub per payload.
                 _ovr = DSP_OVR.get((_t, _h.site_on(_t)))
                 _one = _br and _ovr in WINDOW_KEYS and f"{_ovr}:B" not in WINDOW
-                _groups.setdefault(("bridge", _ovr if _one else _t) if _br
+                # ... unless its hook at this site names a different entry on each payload (LOAD
+                # METER's per-core entries): then each payload's stub jumps to its own entry
+                _oe = _br and next((_oh.label for _oh in _MODS[_ovr].dsp.hooks
+                                    if _oh.on(_t) and _oh.site_on(_t) == _h.site_on(_t)), None)
+                _groups.setdefault(("bridge", (_ovr, _oe) if _one else _t) if _br
                                    else ("plain", tuple(_h.stock_on(_t))), []).append(_t)
             for (_kind, _), _ts in _groups.items():
                 _n = BRIDGE_WORDS if _kind == "bridge" else STUB_WORDS

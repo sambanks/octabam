@@ -82,8 +82,8 @@ A new OCTA-303 track starts at TUNE C3, CUT RES ENV DEC 64, ACC 0.
 - **Audio.** The FLEX entry of the renderer kind table (`0x400d6438`) points at `sy_render`. On an
   OCTA303 track it writes the header the stock renderer would (the count, the start, rate 1.0, the
   ring word) and the 303's samples into it, without calling the stock renderer (a sample left in the
-  track's slot is not rendered under the 303). The last call of a frame with a START still runs the
-  stock renderer, neutralised, so a track set back to FLEX plays. A call that cannot be an OCTA303
+  track's slot is not rendered under the 303), on a START frame too: the machine change resets the
+  track, so a track set back to FLEX plays. A call that cannot be an OCTA303
   track's goes to the stock renderer before the register frame. Every other track is stock. AMP, FX1
   and FX2 stay stock, after the voice.
 - **A note that has died costs almost nothing.** A VCA level target below 64 (Q14, about −54 dB) is taken as 0,

@@ -7,7 +7,7 @@ CORE = ("BRAIN", "STORE", "KITS", "MIDI SCENES", "SCENES P2", "PLOCKS P2",
         "QUANTIZE_LIVE_REC_TOGGLE", "REC_TRIG_MUTE", "MUTE_MODES", "PATTERN MUTE",
         "SCALE QUANTIZER", "TUNER", "SCOPE", "DIRECT_JUMP_KYOTI", "RELOAD_FROM_PROJECT", "RLEN PLEN",
         "ATA WRITE GUARD", "ARR ROW CAP", "BROWSE PATH GUARD", "USB RESET FIX", "EVENTS",
-        "LOAD METER", "FRAME GUARD", "PART SRAM", "DELAY REST", "REMOTE")
+        "LOAD METER", "FRAME GUARD", "FRAME RECOVERY", "PART SRAM", "DELAY REST", "REMOTE")
 # COMPRESSOR's row is SIDECHAIN_COMPRESSOR's: stock COMPRESSOR with a side-chain KEY on page 2, its DSP
 # loaded on demand while a track uses COMPRESSOR (docs/contributing/DEMAND_LOADER.md). Out 1 Nov 2026 (433e22e)
 # with TRANSIENT and DISTORX, back 4 Nov 2026: KEY reads "--" while the side-chain is not loaded (#934).
@@ -79,7 +79,7 @@ REMIX = Remix(
     # The window words no stock effect writes (docs/contributing/DEMAND_LOADER.md): the top of each FX2
     # slot from 0x3da3 up, and below 0x37f00, where payload B's boot zero loop starts. DLCOPY is the
     # lowest upload; the stub and the reverb guards follow it (window_loader); LOAD METER's DSP half
-    # fills the next gap. The three effects sit at offset 0x3820 of three of the four slots (core A tracks 7
+    # (one copy for both cores) and FRAME RECOVERY fill the next gap. The three effects sit at offset 0x3820 of three of the four slots (core A tracks 7
     # and 8, core B tracks 3 and 4) and are not uploaded: PLATE REV writes up to offset 0x37ff and SPRING REV up to 0xfff,
     # so only DARK REV (0x3da2) reaches the code. SIDECHAIN_COMPRESSOR's one copy (the shared form: code, its two
     # tables, then its key window and counters as zero words, 1,712 words) has one home, the fourth block's top,
@@ -92,7 +92,7 @@ REMIX = Remix(
                      "DELAY", "PLATE REV", "SPRING REV", "DARK REV", "SHATTER"),
     name_tag=False,   # names as the manifests spell them; NAMETAG=1 puts the build number back
     # DLCOPY follows the five demand entries (x:$33da3 + 8 k, k = 0..4).
-    window=(("DLCOPY", 0x33DCB), ("KEYBUS", 0x33E55), ("LOAD METER", 0x37DA3), ("LOAD METER:B", 0x37E50),
+    window=(("DLCOPY", 0x33DCB), ("KEYBUS", 0x33E55), ("LOAD METER", 0x37DA3), ("FRAME RECOVERY", 0x37E60),
             ("SPECTRUM", 0x33820), ("CHARACTER", 0x37820), ("MODULATION", 0x3B820),
             ("SIDECHAIN_COMPRESSOR", 0x3F820), ("SHATTER", 0x3BE00)),
     # DLPUMP loads in this order, and the first free home wins: SIDECHAIN_COMPRESSOR has one home, the fourth
