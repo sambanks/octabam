@@ -7,7 +7,7 @@ MODULE = Module(
     evidence=(Evidence(Level.EMULATOR, ref="tools/verify/verify_frame_recovery.py"),),
     doc="Preserve already unpacked track audio if a late frame leaves the same bank in place.",
     claims=Claims(dsp_ranges=(
-        DspRange("x", 0x33E00, 512, "late frame's joined audio"),
+        DspRange("x", 0x3BE00, 512, "late frame's joined audio"),
         DspRange("x", 0x37F80, 3, "saved bank and scratch for a one-sample join"),
     )),
     gates=(Gate("tools/verify/verify_frame_recovery.py", remix_arg=False),),
