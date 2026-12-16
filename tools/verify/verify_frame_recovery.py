@@ -11,7 +11,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 BIN = ROOT / "vendor/dsp56300/build/source/dsp_host"
 SOURCE = ROOT / "modules/frame-recovery/recovery.asm"
 INIT, PROC = 0x30100, 0x30101
-BASE_PTR, SNAPSHOT, TAG, SCRATCH = 0x204, 0x3BE00, 0x37F80, 0x37F82
+BASE_PTR, SCRATCH = 0x204, 0x37F82
+CELL = {0x2400: 0x37F3A, 0x4400: 0x37F3C}
 WORDS = 512
 PARK = 0x6F00
 BANKS = (0x2400, 0x4400)
@@ -25,6 +26,8 @@ WRAPPER = f"""        rts
         move    r0,y:>${PARK:x}
         move    r1,y:>${PARK + 1:x}
         move    n0,y:>${PARK + 2:x}
+        move    x:>$37f3e,x0
+        move    x0,y:>${PARK + 3:x}
         rts
 """
 
@@ -41,7 +44,7 @@ def record(space, address, words):
     return struct.pack(f"<BII{len(words)}I", space, address, len(words), *words)
 
 
-def run(tmp, code, base, tag, snapshot, current):
+def run(tmp, code, base, cell, current):
     mem, out = tmp / "check.mem", tmp / "check.bin"
     out.unlink(missing_ok=True)
     # Seed the one-block count and give dsp_host an empty setup range.
@@ -50,47 +53,37 @@ def run(tmp, code, base, tag, snapshot, current):
         record(1, BASE_PTR, [base]),
         record(1, 0x20D, [16]),
         record(1, base, current),
-        record(1, SNAPSHOT, snapshot),
-        record(1, TAG, [tag]),
+        record(1, CELL[base], [cell]),
         record(0xFF, 0, []),
     )))
     result = subprocess.run(
         [BIN / "dsp_host", "-mem", mem, "-init", f"{INIT:x}", "-proc", f"{PROC:x}",
          "-ctx", "100,100,100", "-frames", "16", "-blocks", "1", "-inst", "1", "-noctl",
-         "-dumpy", f"{PARK:x},{PARK + 3:x},{out}"],
+         "-dumpy", f"{PARK:x},{PARK + 4:x},{out}"],
         capture_output=True, text=True, timeout=15,
     )
     if result.returncode or not out.exists():
         raise RuntimeError(f"dsp_host failed ({result.returncode})\n{result.stdout}\n{result.stderr}")
-    return struct.unpack("<3I", out.read_bytes())
+    return struct.unpack("<4I", out.read_bytes())
 
 
 def main():
-    # Distinct 24-bit words make a bad pointer or truncated comparison visible.
-    snapshot = [(0x56A92D + i * 0x19B3D5) & 0xFFFFFF for i in range(WORDS)]
+    current = [(0x56A92D + i * 0x19B3D5) & 0xFFFFFF for i in range(WORDS)]
+    total = sum(current) & 0xFFFFFF
     failures = 0
     with tempfile.TemporaryDirectory(prefix="frame-recovery-") as directory:
         tmp = pathlib.Path(directory)
         code = assemble(tmp)
-        for base, other in (BANKS, BANKS[::-1]):
-            cases = [
-                ("unchanged", base, snapshot, True),
-                ("different bank", other, snapshot, False),
-                ("invalid tag", 0, snapshot, False),
-            ]
-            for index in (0, WORDS // 2, WORDS - 1):
-                changed = snapshot.copy()
-                changed[index] ^= 1
-                cases.append((f"changed word {index}", base, changed, False))
-            for label, tag, current, repeated in cases:
-                expected = (base, SCRATCH, 1) if repeated else (base, base, 256)
-                actual = run(tmp, code, base, tag, snapshot, current)
+        for base in BANKS:
+            cases = [("unrefilled (sum kept)", total, True), ("refilled (sum differs)", total ^ 1, False),
+                     ("first use (cell 0)", 0, False)]
+            for label, cell, skip in cases:
+                expected = (base, SCRATCH, 1, 1) if skip else (base, base, 256, 0)
+                actual = run(tmp, code, base, cell, current)
                 passed = actual == expected
                 failures += not passed
-                got = ", ".join(f"{value:#x}" for value in actual)
-                want = ", ".join(f"{value:#x}" for value in expected)
-                print(f"  [{'PASS' if passed else 'FAIL'}] X:{base:04x} {label}: r0, r1, n0 = {got}"
-                      + (f" (expected {want})" if not passed else ""))
+                print(f"  [{'PASS' if passed else 'FAIL'}] X:{base:04x} {label}: r0, r1, n0, count = "
+                      + ", ".join(f"{v:#x}" for v in actual) + ("" if passed else f" (expected {expected})"))
     print("PASS" if not failures else f"{failures} FAIL")
     return bool(failures)
 
