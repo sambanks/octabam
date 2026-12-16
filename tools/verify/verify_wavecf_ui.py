@@ -175,7 +175,40 @@ def main():
     part, shadow = rd("part.bin"), rd("shadow.bin")
     assert part[0x3C:0x3F] == bytes(3) and shadow[0x3C:0x3F] == bytes(3), \
         ("signature not cleared", part[0x3C:0x3F], shadow[0x3C:0x3F])
-    print("PASS unsign: choosing another machine clears the signature in both copies")
+    flex = image.read_bytes()[0x400D320C - 0x40000400:][:12]   # the FLEX descriptor's defaults: PLAYBACK, SETUP
+    for nm, p in (("part", part), ("shadow", shadow)):
+        assert p[0x30:0x36] == flex[:6] and p[0x1E0:0x1E6] == flex[6:], \
+            (nm, "FLEX bytes after leaving", list(p[0x30:0x36]), list(p[0x1E0:0x1E6]), "want", list(flex))
+    print("PASS unsign: choosing another machine clears the signature in both copies and gives FLEX its defaults")
+
+    # 2b. select, then FLEX itself (the second row: STATIC is the top, machine 0), with T1's LFO and AMP
+    #     moved off their defaults first: FLEX gets its own defaults, not WAVE CF's knobs, and each
+    #     machine change gives the track the stock new-track AMP, AMP SETUP, LFO and LFO SETUP (CX OSC's
+    #     rule) and keeps FX1 / FX2
+    img = image.read_bytes()
+    dflt = lambda a, n: img[a - 0x40000400:a - 0x40000400 + n]
+    lfo, amp = dflt(0x400D37F6 + 0x5E, 12), dflt(0x400D3988 + 0x5E, 12)
+    want_p1 = lfo[:6] + amp[:6]
+    want_p2 = bytes(lfo[6 + (i & 1)] for i in range(6)) + amp[6:12]
+    want_mt = bytes(lfo[8 + (i & 1)] for i in range(6))
+    moved = []
+    for base in (PART, SHADOW):
+        moved += [f"{base + 0x11A + 0:#x}={want_p1[0] ^ 0x11}", f"{base + 0x11A + 9:#x}={want_p1[9] ^ 0x20}",
+                  f"{base + 0x11A + 12:#x}=55", f"{base + 0x2F2 + 0:#x}={want_p2[0] ^ 0x05}",
+                  f"{base + 0x2F2 + 7:#x}={want_p2[7] ^ 0x01}", f"{base + 0x2F2 + 26:#x}={want_mt[2] ^ 0x03}"]
+    rd, log, _ = run("toflex", card, image, [(1.0, "poke " + ";".join(moved))] + SELECT + key(0x32) + FUNC_SRC +
+                     [e for _ in range(rows + 2) for e in key(0x33, 0.25, 0.25)] + key(0x20, 0.25, 0.06) + key(0x31))
+    part, shadow = rd("part.bin"), rd("shadow.bin")
+    for nm, p in (("part", part), ("shadow", shadow)):
+        assert p[0x22] == 1 and p[0x3C:0x3F] == bytes(3), (nm, "machine / signature", p[0x22], p[0x3C:0x3F])
+        assert p[0x30:0x36] == flex[:6] and p[0x1E0:0x1E6] == flex[6:], \
+            (nm, "FLEX bytes", list(p[0x30:0x36]), list(p[0x1E0:0x1E6]), "want", list(flex))
+        assert p[0x11A:0x126] == want_p1, (nm, "LFO / AMP page", list(p[0x11A:0x126]), "want", list(want_p1))
+        assert p[0x2F2:0x2FE] == want_p2 and p[0x30A:0x310] == want_mt, \
+            (nm, "LFO SETUP / AMP SETUP", list(p[0x2F2:0x2FE]), list(p[0x30A:0x310]))
+        assert p[0x11A + 12] == 55, (nm, "FX1 page 1 kept", p[0x11A + 12])
+    print("PASS to-FLEX: WAVE CF then FLEX leaves FLEX's own defaults and the stock new-track AMP, AMP SETUP, "
+          "LFO and LFO SETUP in both copies; FX1 kept")
 
     # 3. the Part validator
     P = PART
