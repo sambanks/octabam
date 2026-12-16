@@ -393,12 +393,15 @@ def capture_bus(p,r):
 
 
 def capture_usb(p,r):
-    # PROJ > BRAIN > SETTINGS; the list is BRAIN, APPLY DEFAULTS, then the USB group
+    # PROJ > BRAIN > SETTINGS. The cursor skips the group headings: APPLY DFLTS, EVENT LOG, MIDI LOG (BRAIN),
+    # LIVE CHOP, ZERO SNAP (LAZY CHOP), ENABLED (PATTERN MUTE), MIDI = SRC3 (SRC3 KEY), then the USB group
     # (CUE, IN, MAIN, MASTER, MIDI, TRACKS). YES changes the selected value.
     p.open_menu();press(p,'up',5);press(p,'down',4);press(p,'right');press(p,'down',2);press(p,'yes')
     press(p,'down',3)
+    shot(p,'pattern-mute','setting','BRAIN > SETTINGS: PATTERN MUTE > ENABLED, off by default. Turn it on to use pattern mutes.',r)
+    press(p,'down',4)
     shot(p,'usb','settings','BRAIN > SETTINGS, the USB group: CUE, IN and MAIN. A change to a value that takes effect at the next boot shows a popup when SETTINGS is left.',r)
-    press(p,'down',7)
+    press(p,'down',3)
     shot(p,'usb','settings-end','The end of the USB group: TRACKS.',r)
     press(p,'yes');press(p,'no')
     shot(p,'usb','reboot-popup','Leaving SETTINGS after TRACKS was changed: the popup says to reboot.',r)

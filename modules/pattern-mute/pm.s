@@ -13,6 +13,11 @@
 | layer being edited, then republish the OR and store the GLOBAL layer in
 | the mirror, so power-off never folds pattern mutes into the global state.
 |
+| The BRAIN setting ENABLED (get_on, remix.inc) gates all of it. Off: a
+| double FUNC goes straight to stock, every edit is the GLOBAL layer, and
+| the PATTERN layer is read as empty (pm_tab and pmute.work keep it). A
+| change of the setting is picked up by pm_ui_tick, which republishes.
+|
 | Layer select: a double press of FUNC (two presses within 300 ms). The layer is
 | bit 0 of the battery SRAM byte 0x100b14dd, so it survives power-off.
 | Stock does nothing on a lone FUNC press. The layer applies to the next
@@ -118,11 +123,14 @@
         move.l  %d0,%d3
         and.l   %d1,%d3                     | d3 = new values of the changed bits
         .if     !\force
+        get_on  %d1                         | off: every edit is the GLOBAL layer
+        tst.l   %d1
+        beq.s   4f
         mvz.b   LAYER_B,%d1
         btst    #0,%d1
         bne.s   2f
         .endif
-        move.l  \gl,%d1
+4:      move.l  \gl,%d1
         and.l   %d2,%d1
         or.l    %d3,%d1
         move.l  %d1,\gl
@@ -184,6 +192,9 @@ pm_save_m:
 | the effective words.
 pm_pat_commit:
         move.b  %d0,0x80000003              | the displaced store
+| pm_republish: the PATTERN layer of the current pattern (empty with the
+| setting off) and the effective words. Keeps every register.
+pm_republish:
         lea     -36(%sp),%sp
         movem.l %d0-%d6/%a0-%a1,(%sp)
         bsr     pm_slot                     | a0 = this pattern's two bytes in pm_tab
@@ -191,6 +202,13 @@ pm_pat_commit:
         lsl.l   #8,%d5                      | audio pattern layer, bits 8-15
         mvz.b   1(%a0),%d6
         lsl.l   #8,%d6                      | MIDI pattern layer
+        get_on  %d0
+        move.b  %d0,pm_on_seen              | the value this republish used
+        tst.l   %d0
+        bne.s   0f
+        moveq   #0,%d5                      | off: the PATTERN layer is not applied
+        moveq   #0,%d6
+0:
         move.w  %sr,%d4
         move.w  #0x2700,%sr
         move.l  %d5,pm_pa
@@ -661,7 +679,13 @@ pm_others:
 | layer (sambanks/octabam#1143). Every call continues to stock's handler,
 | which sets the FUNC-held flag.
 pm_func_press:
-        moveq   #1,%d0
+        get_on  %d0                         | off: stock's FUNC, no pair
+        tst.l   %d0
+        bne.s   5f
+        clr.l   %d1
+        move.b  %d1,pm_tap
+        jmp     FUNC_STOCK
+5:      moveq   #1,%d0
         cmp.l   8(%sp),%d0
         bne.s   9f
         bsr     pm_others
@@ -714,7 +738,19 @@ pm_ui_tick:
         beq.s   1f
         clr.l   %d0
         move.b  %d0,pm_tap
-1:      mvz.b   LAYER_B,%d0
+1:      get_on  %d0                         | the setting changed: republish
+        mvz.b   pm_on_seen,%d1
+        cmp.l   %d1,%d0
+        beq.s   3f
+        tst.b   pm_rdy_a                    | before the first mute write of the boot:
+        bne.s   2f                          | only note it (pm_pat_commit applies it)
+        move.b  %d0,pm_on_seen
+        bra.s   3f
+2:      bsr     pm_republish
+3:      get_on  %d0
+        tst.l   %d0
+        beq.s   9f                          | off: no second colour
+        mvz.b   LAYER_B,%d0
         btst    #0,%d0
         beq.s   9f
         mvz.b   CUR_TRACK,%d0
@@ -747,6 +783,7 @@ pm_ef_m:        .long   0
 pm_rdy_a:       .byte   0
 pm_rdy_m:       .byte   0
 pm_tap:         .byte   0                   | 1 when pm_tap_t holds a FUNC press
+pm_on_seen:     .byte   0                   | the setting as the last republish applied it
         .balign 4
 pm_tap_t:       .long   0
 pm_txt_glob:    .asciz  "GLOBAL MUTE"

@@ -279,6 +279,9 @@ stems_lvskip:    .long   0          | test seam: page-index steps other than +1 
 stems_gw29:      .long   -1         | the MAIN level the cached targets were computed with
 stems_gm2:       .long   0          | its square
 stems_gcache:    .space  8*8        | per slot: w1 << 16 | w2, then its target
+stems_gfix:      .long   0          | 1: the last page left every slot's state where the same page leaves it
+stems_gfixn:     .long   0          | the page in hand: 0 once a slot's new increment is non-zero
+stems_gpage:     .space  64         | that page's eight slots (its bytes 2..65), while stems_gfix is 1
         .global stems_gsel
 stems_gsel:      .long   0          | 0 or 96: stems_gstate + stems_gsel is the current state
 stems_gstate:    .space  2*8*12     | two states, used in turn: per slot split, increment, gain
@@ -1977,6 +1980,7 @@ stems_mirror:
         move.l  #0x7fffff,%d0               | core 0's limited 1.0
 .Lg_m2ok:
         move.l  %d0,stems_gm2
+        clr.l   stems_gfix                  | new targets: no fixed point to skip to
         lea     stems_gcache,%a1            | every target is stale
         moveq   #-1,%d2
         moveq   #8,%d1
@@ -1991,7 +1995,46 @@ stems_mirror:
         bne.s   .Lg_q                       | armed, recording or saving: the gains
         moveq   #TRANSPORT_RUNNING,%d0
         cmp.l   TRANSPORT,%d0
-        beq.s   .Lg_noq                     | IDLE while the sequencer plays: the state only
+        bne.s   .Lg_q                       | stopped: the gains (the frame before a take's first has them)
+.Lg_idlep:                                  | IDLE while the sequencer plays: the state only, and
+        tst.l   stems_gfix                  | none at all when the page is the one that left every
+        beq.s   .Lg_noq                     | slot at its fixed point (stems_gfix)
+        movem.l 2(%a0),%d0-%d7
+        lea     stems_gpage,%a1
+        cmp.l   (%a1)+,%d0
+        bne.s   .Lg_noq
+        cmp.l   (%a1)+,%d1
+        bne.s   .Lg_noq
+        cmp.l   (%a1)+,%d2
+        bne.s   .Lg_noq
+        cmp.l   (%a1)+,%d3
+        bne.s   .Lg_noq
+        cmp.l   (%a1)+,%d4
+        bne.s   .Lg_noq
+        cmp.l   (%a1)+,%d5
+        bne.s   .Lg_noq
+        cmp.l   (%a1)+,%d6
+        bne.s   .Lg_noq
+        cmp.l   (%a1)+,%d7
+        bne.s   .Lg_noq
+        movem.l 34(%a0),%d0-%d7
+        cmp.l   (%a1)+,%d0
+        bne.s   .Lg_noq
+        cmp.l   (%a1)+,%d1
+        bne.s   .Lg_noq
+        cmp.l   (%a1)+,%d2
+        bne.s   .Lg_noq
+        cmp.l   (%a1)+,%d3
+        bne.s   .Lg_noq
+        cmp.l   (%a1)+,%d4
+        bne.s   .Lg_noq
+        cmp.l   (%a1)+,%d5
+        bne.s   .Lg_noq
+        cmp.l   (%a1)+,%d6
+        bne.s   .Lg_noq
+        cmp.l   (%a1)+,%d7
+        bne.s   .Lg_noq
+        bra.w   .Lg_idle                    | the same page: the state stays as it is
 .Lg_q:                                      | (stopped, the frame before a take's first has them)
         move.l  stems_gqn,%d0
         moveq   #GQ_N-1,%d1
@@ -2001,6 +2044,8 @@ stems_mirror:
         movea.l %d0,%a4
         adda.l  #stems_gq,%a4
 .Lg_noq:
+        moveq   #1,%d0
+        move.l  %d0,stems_gfixn
         move.l  stems_gsel,%d0              | a2: the state now, a1: the one this page makes
         lea     stems_gstate,%a2
         adda.l  %d0,%a2
@@ -2168,6 +2213,10 @@ stems_mirror:
         muls.l  %d4,%d2
         add.l   %d2,%d5                     | gain += (16 - s) * the new increment
 .Lg_store:
+        tst.l   %d4
+        beq.s   .Lg_inc0
+        clr.l   stems_gfixn                 | a slope: the next page moves this slot
+.Lg_inc0:
         movem.l %d3-%d5,(%a1)               | split, increment, gain
         lea     12(%a1),%a1
         lea     12(%a2),%a2
@@ -2178,6 +2227,15 @@ stems_mirror:
         move.l  stems_gsel,%d0
         eori.l  #96,%d0
         move.l  %d0,stems_gsel              | the state this page made is the current one
+        move.l  stems_gfixn,%d0
+        move.l  %d0,stems_gfix
+        beq.s   .Lg_nofix                   | every new increment 0: the same page again
+        movem.l 2(%a0),%d0-%d7              | changes nothing, so keep this one to compare
+        lea     stems_gpage,%a1
+        movem.l %d0-%d7,(%a1)
+        movem.l 34(%a0),%d0-%d7
+        movem.l %d0-%d7,32(%a1)
+.Lg_nofix:
         move.l  %a4,%d0
         beq.s   .Lg_idle
         addq.l  #1,stems_gqn

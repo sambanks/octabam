@@ -1,4 +1,4 @@
-# Octabam v0.6.3
+# Octabam v0.6.4
 
 ![BRAIN in the main menu, added by Octabam](img/brain/pane.png)
 
@@ -76,8 +76,11 @@ prevents selecting both at once and shows a warning message.
   with chords. A Part can hold up to two OCTA-303 or WAVE machines in total.
 - [SEQ](reference/manual/sequencer/seq.md) (**[TRACK]** + **[PAGE]**):
   Euclidean rhythm, parameter-lock, and melody generator.
+- [One hand fill](reference/manual/sequencer/onehandfill.md): hold **[PAGE]**
+  alone to play FILL, as **[UP]** + **[PAGE]** does.
 - [Pattern mute](reference/manual/sequencer/pattern-mute.md): double-press FUNC
-  to toggle between global mutes and per-pattern mutes.
+  to toggle between global mutes and per-pattern mutes. Off until you turn on
+  BRAIN > SETTINGS > PATTERN MUTE > ENABLED.
 - [Scales](reference/manual/midi-usb/scales.md) and
   [Chords factory](reference/manual/midi-usb/chords.md): 52 scales for MIDI
   tracks and the scale quantizer, plus chord progressions for MIDI tracks.

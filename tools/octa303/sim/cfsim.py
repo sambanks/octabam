@@ -9,8 +9,9 @@ Executes the TEXT of a .s file (not a binary) and LINTS it against ColdFire enco
   * move #imm -> d16(An)/indexed/abs and indexed/abs memory-to-memory moves are refused (conservative)
   * movem only to/from (An) or d16(An)
 It is a correctness model, not a timing model, and it is NOT an assembler: `make check` is.
-Supports .macro/.endm (\\arg, \\@), .set/.equ, .long/.short/.byte/.space/.zero/.align/.balign, .text/.bss/.data.
+Supports .include (from the repository root), .macro/.endm (\\arg, \\@), .set/.equ, .long/.short/.byte/.space/.zero/.align/.balign, .text/.bss/.data.
 """
+import pathlib
 import re
 
 M32 = 0xFFFFFFFF
@@ -52,6 +53,10 @@ class CPU:
             raw = lines[i]; i += 1
             line = raw.split('|')[0].rstrip()
             st = line.strip()
+            if st.startswith('.include'):       # a shared source by its path from the repository root, as the build's -I
+                path = pathlib.Path(__file__).resolve().parents[3] / st.split('"')[1]
+                lines = lines[:i] + path.read_text().splitlines() + lines[i:]
+                continue
             if st.startswith('.macro'):
                 parts = re.split(r'[\s,]+', st[6:].strip()); name, args = parts[0], [p for p in parts[1:] if p]
                 body = []
@@ -105,6 +110,10 @@ class CPU:
                 if d in ('.set', '.equ'):
                     k, v = [x.strip() for x in arg.split(',', 1)]; self.consts[k] = self.ev(v); continue
                 if d in ('.global', '.globl', '.type', '.size', '.section'): continue
+                if d == '.weak':                # undefined at the link: 0, as ld resolves a weak reference
+                    for k in (x.strip() for x in arg.split(',')):
+                        self.consts.setdefault(k, 0)
+                    continue
                 if d in ('.align', '.balign', '.p2align'):
                     n = self.ev(arg.split(',')[0]); n = (1 << n) if d == '.p2align' else n
                     ptr[sec] = (ptr[sec] + n - 1) // n * n

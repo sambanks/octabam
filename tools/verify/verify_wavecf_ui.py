@@ -54,7 +54,7 @@ def run(name, card, image, script, steps=(), extra=()):
     d = OUT / name
     d.mkdir(parents=True, exist_ok=True)
     spans = (f"{PART:#x},6322={d}/part.bin;{SHADOW:#x},6322={d}/shadow.bin;0x46c82456,4={d}/bank.bin;"
-             f"{LANE:#x},600={d}/lane.bin;{PB_TABLE5:#x},4={d}/page.bin")
+             f"{LANE:#x},600={d}/lane.bin;{PB_TABLE5:#x},4={d}/page.bin;0x460e738e,16={d}/nav.bin")
     cmd = [os.environ.get("WCF_EMU", str(ROOT / "out/emu/ot_emu")), "--image", str(image), "--card", str(card),
            "--set", "OCTABAM", "--project", "RIG", "--load-ms", "20000", "--dsp", "--mem-dump", spans,
            "--lcd", str(d / "lcd.bin"), *extra]
@@ -145,13 +145,70 @@ def main():
     assert rec in ret, ("srcpage: the resolver never returned WAVE's record", hex(rec), sorted({hex(x) for x in ret})[:6])
     print(f"PASS srcpage: pressing SRC on the WAVE track, the page resolver returns WAVE's record ({ret.count(rec)} of {len(ret)} calls)")
 
+    # 1c. HOOKS machine_ui: the side column draws WAVE's own letter for T1, and a [TRACK] double-tap
+    #     opens the machine list on WAVE's row (stock's focus opened the FLEX slot list: type 1)
+    if "hk_mu_glyph_own" in sym:
+        tap = [(0.6, "key 0x10 down"), (0.06, "key 0x10 up"), (0.15, "key 0x10 down"), (0.06, "key 0x10 up")]
+        rd, log, d = run("doubletap", card, image, SELECT + key(0x32) + tap + [(0.8, "poke 0x100b14cf=0")],
+                         extra=("--watch-pc", f"{sym['hk_mu_glyph_own']:#x}"))
+        assert "ended on quit" in log, "doubletap: the script did not finish"
+        hits = [l for l in log.splitlines() if l.startswith("watch-pc") and "hit(s)" in l]
+        n = int(hits[0].split(":")[1].split()[0]) if hits else 0
+        assert n > 0, "doubletap: the side column never drew a machine's own letter"
+        navb = rd("nav.bin")              # the machine window's cursor (0x460e738e): row, ..., column
+        assert int.from_bytes(navb[:4], "big") == o3_row and int.from_bytes(navb[12:16], "big") == 0, \
+            ("doubletap: the machine list did not open on WAVE's row", navb.hex())
+        print(f"PASS doubletap: WAVE's letter drawn ({n}x); [TRACK] twice opens the machine list on row {o3_row}")
+        # the control: T1's signature cleared before the taps, a FLEX track; stock's focus, not WAVE's row
+        clear = ";".join(f"{b + 0x3C + i:#x}=0" for b in (PART, SHADOW) for i in range(3))
+        rd, log, d = run("doubletap-control", card, image, SELECT + key(0x32) + [(0.5, f"poke {clear}")] + tap
+                         + [(0.8, "poke 0x100b14cf=0")])
+        assert "ended on quit" in log, "doubletap-control: the script did not finish"
+        navb = rd("nav.bin")
+        assert not (int.from_bytes(navb[:4], "big") == o3_row and int.from_bytes(navb[12:16], "big") == 0), \
+            ("doubletap-control: a FLEX track's double-tap reached WAVE's row: the check above proves nothing", navb.hex())
+        print(f"PASS doubletap-control: a FLEX track's double-tap keeps stock's focus ({navb.hex()})")
+
     # 2. select, then another machine
     rd, log, _ = run("unsign", card, image, SELECT + key(0x32) + FUNC_SRC +
                      [e for _ in range(4) for e in key(0x33, 0.25, 0.25)] + key(0x31))
     part, shadow = rd("part.bin"), rd("shadow.bin")
     assert part[0x3C:0x3F] == bytes(3) and shadow[0x3C:0x3F] == bytes(3), \
         ("signature not cleared", part[0x3C:0x3F], shadow[0x3C:0x3F])
-    print("PASS unsign: choosing another machine clears the signature in both copies")
+    flex = image.read_bytes()[0x400D320C - 0x40000400:][:12]   # the FLEX descriptor's defaults: PLAYBACK, SETUP
+    for nm, p in (("part", part), ("shadow", shadow)):
+        assert p[0x30:0x36] == flex[:6] and p[0x1E0:0x1E6] == flex[6:], \
+            (nm, "FLEX bytes after leaving", list(p[0x30:0x36]), list(p[0x1E0:0x1E6]), "want", list(flex))
+    print("PASS unsign: choosing another machine clears the signature in both copies and gives FLEX its defaults")
+
+    # 2b. select, then FLEX itself (the second row: STATIC is the top, machine 0), with T1's LFO and AMP
+    #     moved off their defaults first: FLEX gets its own defaults, not WAVE CF's knobs, and each
+    #     machine change gives the track the stock new-track AMP, AMP SETUP, LFO and LFO SETUP (CX OSC's
+    #     rule) and keeps FX1 / FX2
+    img = image.read_bytes()
+    dflt = lambda a, n: img[a - 0x40000400:a - 0x40000400 + n]
+    lfo, amp = dflt(0x400D37F6 + 0x5E, 12), dflt(0x400D3988 + 0x5E, 12)
+    want_p1 = lfo[:6] + amp[:6]
+    want_p2 = bytes(lfo[6 + (i & 1)] for i in range(6)) + amp[6:12]
+    want_mt = bytes(lfo[8 + (i & 1)] for i in range(6))
+    moved = []
+    for base in (PART, SHADOW):
+        moved += [f"{base + 0x11A + 0:#x}={want_p1[0] ^ 0x11}", f"{base + 0x11A + 9:#x}={want_p1[9] ^ 0x20}",
+                  f"{base + 0x11A + 12:#x}=55", f"{base + 0x2F2 + 0:#x}={want_p2[0] ^ 0x05}",
+                  f"{base + 0x2F2 + 7:#x}={want_p2[7] ^ 0x01}", f"{base + 0x2F2 + 26:#x}={want_mt[2] ^ 0x03}"]
+    rd, log, _ = run("toflex", card, image, [(1.0, "poke " + ";".join(moved))] + SELECT + key(0x32) + FUNC_SRC +
+                     [e for _ in range(rows + 2) for e in key(0x33, 0.25, 0.25)] + key(0x20, 0.25, 0.06) + key(0x31))
+    part, shadow = rd("part.bin"), rd("shadow.bin")
+    for nm, p in (("part", part), ("shadow", shadow)):
+        assert p[0x22] == 1 and p[0x3C:0x3F] == bytes(3), (nm, "machine / signature", p[0x22], p[0x3C:0x3F])
+        assert p[0x30:0x36] == flex[:6] and p[0x1E0:0x1E6] == flex[6:], \
+            (nm, "FLEX bytes", list(p[0x30:0x36]), list(p[0x1E0:0x1E6]), "want", list(flex))
+        assert p[0x11A:0x126] == want_p1, (nm, "LFO / AMP page", list(p[0x11A:0x126]), "want", list(want_p1))
+        assert p[0x2F2:0x2FE] == want_p2 and p[0x30A:0x310] == want_mt, \
+            (nm, "LFO SETUP / AMP SETUP", list(p[0x2F2:0x2FE]), list(p[0x30A:0x310]))
+        assert p[0x11A + 12] == 55, (nm, "FX1 page 1 kept", p[0x11A + 12])
+    print("PASS to-FLEX: WAVE CF then FLEX leaves FLEX's own defaults and the stock new-track AMP, AMP SETUP, "
+          "LFO and LFO SETUP in both copies; FX1 kept")
 
     # 3. the Part validator
     P = PART

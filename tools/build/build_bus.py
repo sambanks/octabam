@@ -610,6 +610,7 @@ _RT_SYMS = {
     "hsr_hrdf": "0", "hsr_htde": "1", "hsr_hcp": "2", "hsr_hf0": "3", "hsr_hf1": "4", "hsr_dma": "7",
     "hpcr_hen": "6",
     "hcr_hrie": "0", "hcr_htie": "1", "hcr_hcie": "2", "hcr_hf2": "3", "hcr_hf3": "4",
+    "m_dsr2": "$ffffe7",
     "m_dcr0": "$ffffec", "m_dcr1": "$ffffe8", "m_dcr2": "$ffffe4",
     "m_dcr3": "$ffffe0", "m_dcr4": "$ffffdc", "m_dcr5": "$ffffd8",
     "m_tcr": "$ffffb5", "m_rcr": "$ffffb7", "m_tcr_1": "$ffff95", "m_rcr_1": "$ffff97",
@@ -2689,7 +2690,11 @@ mkgo:""",
                 # (LOAD METER, LOAD METER:B) gets a stub per payload.
                 _ovr = DSP_OVR.get((_t, _h.site_on(_t)))
                 _one = _br and _ovr in WINDOW_KEYS and f"{_ovr}:B" not in WINDOW
-                _groups.setdefault(("bridge", _ovr if _one else _t) if _br
+                # ... unless its hook at this site names a different entry on each payload (LOAD
+                # METER's per-core entries): then each payload's stub jumps to its own entry
+                _oe = _br and next((_oh.label for _oh in _MODS[_ovr].dsp.hooks
+                                    if _oh.on(_t) and _oh.site_on(_t) == _h.site_on(_t)), None)
+                _groups.setdefault(("bridge", (_ovr, _oe) if _one else _t) if _br
                                    else ("plain", tuple(_h.stock_on(_t))), []).append(_t)
             for (_kind, _), _ts in _groups.items():
                 _n = BRIDGE_WORDS if _kind == "bridge" else STUB_WORDS

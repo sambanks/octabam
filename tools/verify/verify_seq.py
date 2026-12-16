@@ -871,6 +871,21 @@ def check_ui(src: str) -> None:
     yes = _block(src, "ef_yes:", "ef_no:")
     check("explicit fill relocks rhythm editing before writing the pattern",
           yes.index("clrl    ef_unlocked") < yes.index("bsr.w   ef_fill"))
+    fill = _block(src, "ef_fill:", "fout:")
+    baked = _block(src, "ef_trk_baked:", "ef_own_rec:")
+    check("TRIG fill records SEQ's own trigs (audio after write, MIDI after note mask)",
+          fill.count("bsr.w   ef_own_rec") == 2
+          and fill.index("bsr.w   ef_write_mask") < fill.index("bsr.w   ef_own_rec")
+          and "tstl    ef_lane" in fill[fill.index("bsr.w   ef_write_mask"):
+                                       fill.index("bsr.w   ef_own_rec")]
+          and fill.index("bsr.w   ef_write_midi_mask") < fill.rindex("bsr.w   ef_own_rec"))
+    check("ARE YOU SURE? skips trigs that are still SEQ's own fill (audio and MIDI)",
+          baked.count("bsr.w   ef_own_match") == 2
+          and baked.index("bsr.w   ef_own_match") < baked.index("bkdlp:")
+          and baked.rindex("bsr.w   ef_own_match") < baked.index("bkd_midi_loop:"))
+    own = _block(src, "ef_own_match:", "ef_trac_focus:")
+    check("own-fill match keys on mask address and bank, then all 8 mask bytes",
+          "cmpa.l  %a1@,%a0" in own and "CUR_BANK" in own and "moveq   #7,%d0" in own)
     check("PLCK miss clears DEST on note trigs (overwrites TRIG bake, no PTCH carry)",
           "ef_ptch_carry" not in src
           and _block(src, "wm_plock:", "wm_dest_clr:").count("wm_dest_clr") >= 2

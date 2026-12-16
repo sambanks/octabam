@@ -2,7 +2,7 @@
 
 255 Kits per project. A Kit is a saved Part; each pattern plays the Kit
 assigned to it, through the stock Part slots. `Kind.CF_PATCH`: one DRAM
-unit (`kits.s`), 17 detours and STORE's events, nothing on the DSP. The firmware facts it
+unit (`kits.s`), 18 detours and STORE's events, nothing on the DSP. The firmware facts it
 stands on are [`docs/firmware/PARTS.md`](../../docs/firmware/PARTS.md).
 
 Credit: Em ([emuyia](https://github.com/emuyia)) designed Kits on the
@@ -116,8 +116,14 @@ which is not what an MD or MnM Kit holds.
   every edit pool entry goes into its Kit (the Part, with MIDI SCENES its
   lock table), and other slots holding the Kit unedited get it, as a SAVE
   KIT does. `ALL KITS SAVED`.
-- The stock list has no title, so the two lists look alike: each shows
-  its name (`LOAD KIT`, `SAVE KIT`) as a message when it opens. FUNC+YES
+- Each list has a title bar, `LOAD KIT` or `SAVE KIT`, above its rows.
+  The stock list (`0x4006d94c`) has none, so KITS opens the same list in a
+  titled window (`k_open`: window style 1 and its title, `0x4005829c`,
+  `0x400570b8`, as the stock sample pool's) 10 pixels taller, and draws
+  its rows below the title (`kits_ldraw` at the list's draw `0x4006d784`;
+  any other list is stock's). UP, DOWN, YES and NO are the stock list's.
+  ANALOG BD draws its engine list at the same site and cannot share a
+  remix with KITS. FUNC+YES
   is the quick save in SAVE KIT only; in LOAD KIT it shows `LOAD KIT: NO
   SAVE` and nothing else (until 1 Nov 2026 it fell through to stock's
   FUNC+YES, which arms every track and shows `ARM ALL`: a field report).
@@ -132,8 +138,10 @@ which is not what an MD or MnM Kit holds.
   the same Kit undoes it. A copy is a snapshot of the Part: for the
   current pattern's Kit (or the current slot's) it is the live Part, edits
   included; EMPTY KIT when there is nothing to copy, and the earlier copy
-  stays. A paste may land on the Kit it was copied from. A clear wipes
-  the whole record. A paste, clear or undo on the current pattern's Kit
+  stays. A paste may land on the Kit it was copied from. A clear empties
+  the Kit and its name; its Part stays in the record, out of the list, so
+  a slot that still holds it unedited stays free (below). A paste, clear
+  or undo on the current pattern's Kit
   applies at once: the Kit is loaded, or the Part cleared as the stock
   Part Clear does.
 - With a KITS list open, a pattern change moves its cursor to that
@@ -169,17 +177,39 @@ which is not what an MD or MnM Kit holds.
   with no scene lock: until 12 Oct 2026 a NEW PROJECT's patterns all
   shared slot 1, and a playing switch to another Kit found no free slot
   and played the Kit already there.
+- **Kits are clamped as Parts are.** Stock's Part validator (`0x40002318`)
+  pulls every page byte of a loaded Part inside its parameter's range, but
+  it never sees the library. KITS runs every Kit through it after the
+  project load, and each Kit or pool entry again just before it is copied
+  into a slot. A Kit saved under other parameter ranges (an older image,
+  another remix) therefore reaches the engine with its bytes clamped, and
+  its resident slot still equals it, so the slot stays free.
+- **Unknown slots get a Kit.** RESID can lose a slot: a bank reloaded
+  from its file, or a slot edited after another copy of its Kit was saved.
+  An unknown slot that a pattern names and that is not the default Part is
+  never overwritten, so a bank whose slots were all like that loaded no Kit
+  again. When a switch finds no free slot and none can spill, `st_adopt`
+  first looks for a Kit each unknown slot (not playing, not queued) holds
+  byte for byte, and records it. Failing that it saves one (the pattern's
+  own slot, else the one used longest ago) as a new Kit named `RESCUED` in
+  the first empty number: its saved copy when it has one, so its unsaved
+  edits then spill to the pool, else its working Part. Then the switch looks
+  again, starting with the pattern's own slot. With every Kit number taken
+  the request is counted as before (CNT_NOSLOT). CNT_ADOPT and CNT_RESCUE
+  count the two (`verify_kits` adopt, rescue, clearfree).
 - **The edit pool.** With no free slot, a slot nothing names whose Kit
   is known (the pattern's own first, else the one used longest ago) has
   its working Part, edits included, copied into a pool under that Kit
   (64 entries in RAM; with MIDI SCENES the lock table too), and the Kit
   is staged there. When the pooled Kit is staged again, the pool's Part
   becomes the slot's working Part, unsaved; the library Kit changes only
-  on SAVE KIT or SAVE ALL KITS (Octakit's spill, `runtime/manager.S`). The pool is cleared
-  at a project load and dropped for a Kit that is written, cleared or
-  loaded with LOAD KIT; it is not written to the card. Until 13 Oct 2026
-  a bank whose slots all held edits played the resident Part instead
-  (`verify_kits` editfull, editback).
+  on SAVE KIT or SAVE ALL KITS (Octakit's spill, `runtime/manager.S`). The pool is
+  dropped for a Kit that is written, cleared or loaded with LOAD KIT. It
+  is kept on the card in `kitsedit.work` (below), so its edits survive a
+  project load, a power cycle and SAVE PROJECT / RELOAD as the slots'
+  unsaved edits do. Until 13 Oct 2026 a bank whose slots all held edits
+  played the resident Part instead (`verify_kits` editfull, editback,
+  poolsave, poolboot, poolpower).
 - **Unassigned patterns keep their Kit.** A pattern with no Kit plays
   whatever its slot holds; before a Kit is copied over a slot, every such
   pattern naming the slot is assigned the Kit the slot held (`verify_kits`
@@ -211,6 +241,18 @@ which is not what an MD or MnM Kit holds.
   (`0x4008ee74`) and back by the project reload (`0x4008f180`). A
   `kits.work` that fails its CRC is never overwritten; the project then
   plays its Parts as stock.
+- **The edit pool's file.** `kitsedit.work` and `kitsedit.strd` beside
+  them: 16 bytes of header (`KTED`, version 1, the record size, CRC-32 of
+  the rest), the pool's 64 entry bytes (Kit + 1, 0 free), then the record
+  of each entry in use, in entry order (6,338 B, 10,434 B with MIDI
+  SCENES). Written after the bank writer when the pool changed, and by the
+  project store whether or not it did, then copied to `.strd`. Read after
+  a `kits.work` that was accepted, at the project load and the power-up;
+  the project reload copies `kitsedit.strd` back and reads it (none: the
+  pool empty, written). A missing file leaves the pool empty; a file whose
+  header, record size or CRC does not hold leaves it empty and counts
+  CNT_BADFILE, so a project moved between a remix with MIDI SCENES and one
+  without loses only the pooled edits.
 - **First load of a project.** With no `kits.work`: Em's `kits3a.work`
   and `kits3b.work`, when present, are imported (per Kit the newest
   record whose CRC-32 holds, ASSIGN from the newest manifest); each slot
@@ -263,9 +305,11 @@ which is not what an MD or MnM Kit holds.
 
 ## Calls another module can take
 
-KITS has no callout today. A module that follows Kit changes (BRAIN's
-per-Kit knob names, for one) would take these routines in `kits.s` 📖
-(read 7 Oct 2026):
+With SCALES in the remix (`SCKIT`), a Kit record's reserved bytes +12..+15
+carry the Part scale: `sc_kit_put` after the Part is copied into a Kit
+(`kits_st_partsaved`, `ed_spill`), `sc_kit_get` after a Kit is copied into a
+slot (`load_into`, `ed_restore`). A module that follows Kit changes (BRAIN's
+per-Kit knob names, for one) would take these routines in `kits.s`:
 
 | event | routine | covers |
 |---|---|---|

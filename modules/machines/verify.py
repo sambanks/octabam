@@ -134,6 +134,13 @@ def unicorn(clients):
         u.mem_write(stub, b"\x4e\x75")
     u.mem_write(0x40002320, validator)
     u.mem_write(FLEX_DEFAULTS, bytes(range(0x40, 0x4C)))
+    u.mem_map(0x80000000, 0x2000)                                                # the live lane, its words and slews
+    LFO_D, AMP_D = bytes(range(0x60, 0x6C)), bytes(range(0x70, 0x7C))
+    u.mem_write(0x400D37F6 + 0x5E, LFO_D)                                       # the LFO and AMP descriptors' defaults
+    u.mem_write(0x400D3988 + 0x5E, AMP_D)
+    INIT_P1 = LFO_D[:6] + AMP_D[:6]
+    INIT_P2 = bytes(LFO_D[6 + (k & 1)] for k in range(6)) + AMP_D[6:12] + bytes(12) + \
+        bytes(LFO_D[8 + (k & 1)] for k in range(6))
     stock_pages = [0x400D301C, 0x400D31AE, 0x400D3340, 0x400D34D2, 0x400D3664, 0x400D34D2, 0x400D34D2, 0]
     n = len(clients)
     name = " + ".join(c[0] for c in clients)
@@ -257,16 +264,26 @@ def unicorn(clients):
             client = clients[row - 5] if row >= 5 else None
             sig = client[2] if client else bytes(3)
             first = client is not None and start != client[0]
+            left = client is None and start in rows                       # a client's track to a stock machine
             knobs = rb(PARTX + 0x30 + 120, 6) + rb(PARTX + 0x1E0 + 120, 6)
-            want_knobs = DEFAULTS[client[0]] if first else b"\x55" + bytes(11)
+            want_knobs = DEFAULTS[client[0]] if first else bytes(range(0x40, 0x4C)) if left else b"\x55" + bytes(11)
+            init = first or left                                           # the machine change's init
+            pages = [rb(a + 0x11A + 96, 24) + rb(a + 0x2F2 + 120, 30) for a in (PARTX, SRAM)]
+            want_pages = INIT_P1 + bytes(12) + INIT_P2 if init else bytes(54)
+            lane = rb(0x80000810 + 72 * 4 + 6, 12)
             ok = (pc == 0x40079822 and rb(PARTX + 0x22 + 4)[0] == (FLEX if client else row)
                   and rb(PARTX + 0x3C + 120, 3) == sig and rb(SRAM + 0x3C + 120, 3) == sig
-                  and knobs == want_knobs)
+                  and knobs == want_knobs and pages[0] == want_pages and pages[1] == want_pages
+                  and (not init or lane == INIT_P1))
             res += 1
             if not ok:
-                bad.append((row, start, rb(PARTX + 0x22 + 4)[0], rb(PARTX + 0x3C + 120, 3), knobs.hex()))
+                bad.append((row, start, rb(PARTX + 0x22 + 4)[0], rb(PARTX + 0x3C + 120, 3), knobs.hex(),
+                            pages[0].hex(), lane.hex()))
+            u.mem_write(0x80000810, bytes(0x800))
     check(not bad, f"[{name}] mc_main_commit: {res} cases -- a client's row stores FLEX and signs the Part and its "
-                   f"battery copy, its defaults on a first signing only; any other row clears it"
+                   f"battery copy, its defaults on a first signing only; any other row clears it, FLEX's defaults "
+                   f"when it leaves a client; a change to or from a client gives the stock new-track AMP, AMP "
+                   f"SETUP, LFO and LFO SETUP in both copies and the live lane, FX kept"
                    f"{f' {bad}' if bad else ''}")
 
     # 5. SRC SETUP: the commit, and RIGHT on TA's row picking FLEX's slot list

@@ -86,6 +86,7 @@
         .globl  sc_st_loadall_pre, sc_st_loadmask_pre, sc_st_newproj, sc_st_bankw_post
         .globl  sc_st_pstore_pre, sc_st_pstore_post, sc_st_preload_post, sc_st_partclear
         .globl  sc_st_answer
+        .globl  sc_part, sc_part_mask, sc_follows, sc_kit_put, sc_kit_get
         .balign 2
 
         .equ    SC_COUNT,  52
@@ -119,6 +120,13 @@
         .equ    LIB_B,     512          | 16 banks x 4 Parts x 8 tracks, an ID each
         .equ    LIB_A,     128          | 16 banks x 4 Parts, an audio scale each: ID byte, tonic byte
         .equ    LIB_T,     640          | sc_lib then sc_alib: what scales.work version 2 holds
+        .equ    LIB_O,     128          | 16 banks x 4 Parts, a word each: sc_own
+        .equ    LIB_T3,    768          | sc_lib, sc_alib, sc_own: what scales.work version 3 holds
+        .equ    TRACKS_SET, 15          | sc_own: the low byte says which tracks have their own scale
+        .equ    PART_SET,  14           | sc_own: sc_alib holds the Part scale
+        .equ    BOTH_SET,  0xc000
+        .equ    NV_SCALE,  0x100b14ec   | SCALE QUANTIZER: SCALE, 0 OFF, 1..24
+        .equ    FUNC_HELD, 0x46c7dd26   | long: nonzero while FUNC is held
         .equ    BANK_RAM,  0x46c82456   | long: the current bank's RAM
         .equ    PART_SETUP, 0x8f262     | + bank RAM + 0x18b2 * p + 0x24 * t: the Part's setup record
         .equ    CS1_SETUP, 0x100a53b0   | + 0x18b2 * p + 0x24 * t: its CS1 mirror
@@ -369,9 +377,17 @@ sc_track:
                                         | on into sc_track_ctx
 
 | d0 MIDI track 0..7, d1 a STORE context (bank * 4 + Part, -1 none) -> d0 =
-| ID << 4 | tonic, -1 for KEY OFF: that Part's KEY (the live one without a
-| context) and the ID sc_lib keeps for it. Clobbers d1 and a0.
+| ID << 4 | tonic, -1 for OFF: the Part scale for a track that follows it;
+| else that Part's KEY (the live one without a context) and the ID sc_lib
+| keeps for it. Clobbers d1 and a0.
 sc_track_ctx:
+        move.l  %d0,-(%sp)
+        bsr.w   sc_follows
+        tst.l   %d0
+        beq.s   1f
+        addq.l  #4,%sp
+        bra.w   sc_part
+1:      move.l  (%sp)+,%d0
         lea     -8(%sp),%sp
         movem.l %d2-%d3,(%sp)
         move.l  %d0,%d2
@@ -544,6 +560,265 @@ sc_audio_set:
 3:      moveq   #-1,%d0
         rts
 
+
+| ==== the Part scale =========================================================
+| The Part scale is a context's sc_alib entry once PART_SET is in its sc_own
+| word. A context read from a scales.work older than version 3, or from
+| none, has no Part scale yet: it answers SCALE QUANTIZER's project SCALE
+| and ROOT (NV_SCALE, NV_ROOT), which SCALE QUANTIZER's loader sets from
+| project.work after the banks are read. sc_migrate writes that answer into
+| every such context before a Part scale is written (sc_part_set) and at
+| SAVE PROJECT, so one context's Part scale never moves another's. A MIDI track follows the Part scale unless
+| its bit in sc_own is set; a context without TRACKS_SET gives a track its
+| own scale when its KEY is not OFF (what it played before version 3).
+
+| sc_part: d1 a context -> d0 = ID << 4 | tonic, -1 for OFF. Clobbers d1, a0.
+sc_part:
+        cmpi.l  #63,%d1
+        bhi.s   8f
+        lea     sc_own,%a0
+        move.w  (%a0,%d1.l*2),%d0
+        btst    #PART_SET,%d0
+        bne.w   sc_audio
+        .if     HAVE_SCALE_QUANTIZER
+        bra.s   sc_nv
+        .else
+        bra.w   sc_audio
+        .endif
+8:      moveq   #-1,%d0
+        rts
+
+| sc_nv: -> d0 = SCALE QUANTIZER's SCALE as an ID << 4 | its ROOT, -1 for
+| OFF. Clobbers d1, a0.
+sc_nv:
+        mvz.b   NV_SCALE,%d0
+        beq.s   8f
+        cmpi.l  #24,%d0
+        bhi.s   8f
+        lea     sc_qz_ids-1,%a0
+        mvz.b   (%a0,%d0.l),%d0
+        mvz.b   NV_ROOT,%d1
+        cmpi.l  #11,%d1
+        bls.s   1f
+        moveq   #0,%d1
+1:      lsl.l   #4,%d0
+        or.l    %d1,%d0
+        rts
+8:      moveq   #-1,%d0
+        rts
+
+| sc_rot: d0 = ID << 4 | tonic -> d0 = the scale's pitch classes on the
+| tonic (bit k = pitch class k from C). Clobbers d1, a0.
+sc_rot:
+        move.l  %d0,%d1
+        lsr.l   #4,%d0
+        bsr.w   sc_mask                 | the scale on C (keeps d1)
+        andi.l  #15,%d1
+        lsl.l   %d1,%d0                 | on the tonic: bits 0..22 ...
+        move.l  %d0,%d1
+        lsr.l   #8,%d1
+        lsr.l   #4,%d1
+        or.l    %d1,%d0                 | ... the ones past B back at the bottom
+        andi.l  #0xfff,%d0
+        rts
+
+| SCALE QUANTIZER's accessor (SCALE_AT jumps here when SCALES is in the
+| remix): d0 := the pitch classes of the Part scale of the Part the UI
+| edits, 0 OFF. Keeps every register but d0 and a0. kl_tick sets NV_SCALE
+| from the same answer once a tick; until it has, a SCALE still on gets
+| every pitch class rather than none.
+sc_part_mask:
+        lea     -8(%sp),%sp
+        movem.l %d1/%a1,(%sp)
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        bmi.s   1f
+        bsr.w   sc_part
+        tst.l   %d0
+        bmi.s   1f
+        bsr.w   sc_rot
+        bra.s   2f
+1:      moveq   #0,%d0
+2:
+        .if     HAVE_SCALE_QUANTIZER
+        tst.l   %d0
+        bne.s   3f
+        tst.b   NV_SCALE
+        beq.s   3f
+        move.l  #0xfff,%d0
+3:
+        .endif
+        movem.l (%sp),%d1/%a1
+        lea     8(%sp),%sp
+        rts
+
+| sc_follows: d0 MIDI track, d1 a context -> d0 = 1 when the track follows
+| the Part scale, 0 when it has its own (and 0 without a context). Keeps
+| d1; clobbers a0.
+sc_follows:
+        tst.l   %d1
+        bmi.s   8f
+        cmpi.l  #63,%d1
+        bhi.s   8f
+        move.l  %d2,-(%sp)
+        move.l  %d0,%d2
+        andi.l  #7,%d2
+        lea     sc_own,%a0
+        move.w  (%a0,%d1.l*2),%d0
+        btst    #TRACKS_SET,%d0
+        beq.s   3f
+        btst    %d2,%d0
+        bne.s   6f
+5:      moveq   #1,%d0
+        bra.s   7f
+3:      move.l  %d2,%d0
+        bsr.w   sc_key_of
+        tst.l   %d0
+        beq.s   5b                      | KEY OFF before version 3: the Part's
+6:      moveq   #0,%d0
+7:      move.l  (%sp)+,%d2
+        rts
+8:      moveq   #0,%d0
+        rts
+
+| sc_own_set: d0 MIDI track, d1 a context, d2 = 1 its own scale / 0 the
+| Part's -> sc_own, scales.work due. A context without TRACKS_SET first
+| takes every track's state from its KEY. Clobbers d0, a0.
+sc_own_set:
+        cmpi.l  #63,%d1
+        bhi.s   9f
+        lea     -12(%sp),%sp
+        movem.l %d3-%d5,(%sp)
+        move.l  %d0,%d4
+        andi.l  #7,%d4
+        lea     sc_own,%a0
+        move.w  (%a0,%d1.l*2),%d3
+        btst    #TRACKS_SET,%d3
+        bne.s   2f
+        moveq   #0,%d5
+1:      move.l  %d5,%d0
+        bsr.w   sc_key_of
+        tst.l   %d0
+        beq.s   11f
+        bset    %d5,%d3
+11:     addq.l  #1,%d5
+        cmpi.l  #8,%d5
+        bne.s   1b
+        bset    #TRACKS_SET,%d3
+2:      bclr    %d4,%d3
+        tst.l   %d2
+        beq.s   3f
+        bset    %d4,%d3
+3:      lea     sc_own,%a0
+        move.w  %d3,(%a0,%d1.l*2)
+        moveq   #1,%d0
+        move.l  %d0,sc_dirty
+        movem.l (%sp),%d3-%d5
+        lea     12(%sp),%sp
+9:      rts
+
+| sc_part_set: d0 = ID << 4 | tonic (ID 0: OFF, the tonic kept for the
+| next scale), d1 a context -> the Part scale, scales.work due. Clobbers
+| d0, a0.
+sc_part_set:
+        cmpi.l  #63,%d1
+        bhi.s   9f
+        lea     -16(%sp),%sp
+        movem.l %d0-%d2/%a1,(%sp)
+        bsr.w   sc_migrate
+        movem.l (%sp),%d0-%d2/%a1
+        lea     16(%sp),%sp
+sc_part_put:                            | sc_part_set without the migration
+        lea     sc_alib,%a0
+        move.l  %d0,-(%sp)
+        andi.l  #15,%d0
+        move.b  %d0,1(%a0,%d1.l*2)
+        move.l  (%sp)+,%d0
+        lsr.l   #4,%d0
+        move.b  %d0,(%a0,%d1.l*2)
+        lea     sc_own,%a0
+        move.w  (%a0,%d1.l*2),%d0
+        bset    #PART_SET,%d0
+        move.w  %d0,(%a0,%d1.l*2)
+        moveq   #1,%d0
+        move.l  %d0,sc_dirty
+9:      rts
+
+| sc_migrate: every context without a Part scale takes sc_part's answer
+| (SCALE QUANTIZER's project scale, or OFF). Clobbers d0-d2, a0; a1 kept.
+sc_migrate:
+        moveq   #0,%d2
+1:      lea     sc_own,%a0
+        move.w  (%a0,%d2.l*2),%d0
+        btst    #PART_SET,%d0
+        bne.s   3f
+        move.l  %d2,%d1
+        bsr.w   sc_part
+        tst.l   %d0
+        bpl.s   2f
+        moveq   #0,%d0
+2:      move.l  %d2,%d1
+        bsr.w   sc_part_put
+3:      addq.l  #1,%d2
+        cmpi.l  #64,%d2
+        bne.s   1b
+        rts
+
+| ==== a Kit's Part scale (KITS) ==============================================
+| A Kit record's reserved bytes +12..+15 (modules/kits/kits.s REC1): 'S', the
+| ID (0 OFF), the tonic, 0. A Kit saved without SCALES has no 'S' there and
+| leaves the Part scale as it is when loaded. Both keep every register.
+
+| sc_kit_put: a0 the record, d1 a context -> the context's Part scale in it.
+sc_kit_put:
+        lea     -20(%sp),%sp
+        movem.l %d0-%d2/%a0-%a1,(%sp)
+        andi.l  #63,%d1
+        move.l  %d1,%d2                 | the context
+        bsr.w   sc_ptonic
+        move.l  %d0,%a1                 | the tonic
+        move.l  %d2,%d1
+        bsr.w   sc_part
+        moveq   #0,%d1                  | OFF: ID 0
+        tst.l   %d0
+        bmi.s   1f
+        move.l  %d0,%d1
+        lsr.l   #4,%d1                  | the ID
+1:      movea.l 12(%sp),%a0             | the record
+        moveq   #0x53,%d0
+        move.b  %d0,12(%a0)
+        move.b  %d1,13(%a0)
+        move.l  %a1,%d0
+        move.b  %d0,14(%a0)
+        clr.b   15(%a0)
+        movem.l (%sp),%d0-%d2/%a0-%a1
+        lea     20(%sp),%sp
+        rts
+
+| sc_kit_get: a0 the record, d1 a context -> the record's Part scale, when it
+| has one, is the context's.
+sc_kit_get:
+        lea     -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
+        move.l  %d1,%a1                 | the context
+        mvz.b   12(%a0),%d0
+        cmpi.l  #0x53,%d0
+        bne.s   9f
+        mvz.b   14(%a0),%d1
+        cmpi.l  #11,%d1
+        bhi.s   9f
+        mvz.b   13(%a0),%d0
+        cmpi.l  #SC_COUNT,%d0
+        bhi.s   9f
+        lsl.l   #4,%d0
+        or.l    %d1,%d0
+        move.l  %a1,%d1
+        andi.l  #63,%d1
+        bsr.w   sc_part_set
+9:      movem.l (%sp),%d0-%d1/%a0-%a1
+        lea     16(%sp),%sp
+        rts
+
 | ==== the chooser ==========================================================
 | A window of MAIN MENU's size, drawn as MAIN MENU draws SYSTEM >
 | PERSONALIZE (STEMS's recipe, docs/firmware/MAINMENU.md section 5): the
@@ -555,15 +830,26 @@ sc_audio_set:
 | its short name on its family's row, a ticked box on its own row.
 
 | sc_pick: d0 the ID shown first, a0 the routine the chosen ID goes to.
+| sc_pick_mode: the same, d1 the mode: 0 the families alone; 1 the Part
+| scale's window (an OFF row first, encoder F turns the tonic, the title
+| PART and the tonic); 2 a MIDI track's (a FOLLOW PART row first). The extra
+| row gives the client ID 0, and is marked when the ID shown is 0.
 sc_pick:
+        moveq   #0,%d1
+sc_pick_mode:
         tst.l   sc_win
         bne.s   9f                      | open already
+        move.l  %d1,sc_mode
         move.l  %a0,sc_client
         move.l  %d0,sc_shown
         bsr.w   sc_family
         tst.l   %d0
-        bpl.s   1f
-        moveq   #0,%d0
+        bpl.s   2f
+        moveq   #0,%d0                  | none: the first row
+        bra.s   1f
+2:      tst.l   sc_mode
+        beq.s   1f
+        addq.l  #1,%d0                  | under the extra row
 1:      clr.l   sc_level
         move.l  %d0,sc_sel
         bsr.w   sc_scroll
@@ -601,8 +887,12 @@ sc_rows:
         moveq   #0,%d1
         moveq   #SC_FAMILIES,%d0
         tst.l   sc_level
+        bne.s   1f
+        tst.l   sc_mode
         beq.s   9f
-        move.l  sc_fam,%d0
+        addq.l  #1,%d0                  | the extra row
+        bra.s   9f
+1:      move.l  sc_fam,%d0
         lea     sc_fam_first,%a0
         mvz.b   (%a0,%d0.l),%d1
         mvz.b   1(%a0,%d0.l),%d0
@@ -646,9 +936,17 @@ sc_key_ud:
 sc_key_right:
         tst.l   sc_level
         bne.s   9f
+        tst.l   sc_mode
+        beq.s   sc_enter
+        tst.l   sc_sel
+        beq.s   9f                      | the extra row has no scales
 sc_enter:
         move.l  sc_sel,%d0
-        move.l  %d0,sc_fam
+        tst.l   sc_mode
+        beq.s   15f
+        subq.l  #1,%d0
+        bmi.w   sc_extra_pick           | YES on the extra row
+15:     move.l  %d0,sc_fam
         moveq   #1,%d0
         move.l  %d0,sc_level
         bsr.w   sc_rows
@@ -677,7 +975,10 @@ sc_key_left:
         beq.s   9f
         clr.l   sc_level
         move.l  sc_fam,%d0
-        move.l  %d0,sc_sel
+        tst.l   sc_mode
+        beq.s   1f
+        addq.l  #1,%d0                  | under the extra row
+1:      move.l  %d0,sc_sel
         clr.l   sc_top
         bsr.w   sc_scroll
         bra.w   sc_draw
@@ -694,6 +995,7 @@ sc_key_yes:
         add.l   sc_sel,%d2
         lea     sc_order,%a0
         mvz.b   (%a0,%d2.l),%d2         | the ID picked
+sc_give:
         bsr.w   sc_close
         move.l  %d2,%d0
         move.l  sc_client,%d1
@@ -702,6 +1004,129 @@ sc_key_yes:
         jsr     (%a0)
 2:      movem.l (%sp),%d2-%d7
         lea     24(%sp),%sp
+        rts
+
+| YES on the extra row: ID 0 to the client.
+sc_extra_pick:
+        lea     -24(%sp),%sp
+        movem.l %d2-%d7,(%sp)
+        moveq   #0,%d2
+        bra.s   sc_give
+
+| The Part window's encoder F (a C call: the encoder, its movement): the
+| tonic, C .. B, one a detent; the scale kept.
+sc_enc:
+        moveq   #1,%d0
+        cmp.l   sc_mode,%d0
+        bne.w   9f
+        moveq   #5,%d0
+        cmp.l   4(%sp),%d0
+        bne.w   9f
+        move.l  8(%sp),%d1
+        cmpi.l  #4,%d1
+        ble.s   1f
+        moveq   #4,%d1
+1:      cmpi.l  #-4,%d1
+        bge.s   2f
+        moveq   #-4,%d1
+2:      pea     1024
+        move.l  %d1,-(%sp)
+        pea     5
+        jsr     UI_DELTA
+        lea     12(%sp),%sp
+        tst.l   %d0
+        beq.s   9f
+        lea     -8(%sp),%sp
+        movem.l %d2-%d3,(%sp)
+        move.l  %d0,%d2                 | the detents
+        jsr     store_part_ui_context
+        move.l  %d0,%d3
+        bmi.s   8f
+        move.l  %d3,%d1
+        bsr.w   sc_ptonic
+        add.l   %d0,%d2
+        bpl.s   3f
+        moveq   #0,%d2
+3:      cmpi.l  #11,%d2
+        ble.s   4f
+        moveq   #11,%d2
+4:      move.l  %d3,%d1
+        bsr.w   sc_part
+        moveq   #0,%d1                  | OFF: ID 0, the tonic kept
+        tst.l   %d0
+        bmi.s   5f
+        move.l  %d0,%d1
+        lsr.l   #4,%d1
+5:      lsl.l   #4,%d1
+        or.l    %d2,%d1
+        move.l  %d1,%d0
+        move.l  %d3,%d1
+        bsr.w   sc_part_set
+        bsr.w   sc_draw
+8:      movem.l (%sp),%d2-%d3
+        lea     8(%sp),%sp
+9:      rts
+
+| sc_ptonic: d1 a context -> d0 = its Part scale's tonic, kept while OFF.
+| Clobbers a0.
+sc_ptonic:
+        lea     sc_own,%a0
+        move.w  (%a0,%d1.l*2),%d0
+        btst    #PART_SET,%d0
+        beq.s   1f
+        lea     sc_alib,%a0
+        mvz.b   1(%a0,%d1.l*2),%d0
+        bra.s   2f
+1:      moveq   #0,%d0
+        .if     HAVE_SCALE_QUANTIZER
+        mvz.b   NV_ROOT,%d0
+        .endif
+2:      cmpi.l  #11,%d0
+        bls.s   3f
+        moveq   #0,%d0
+3:      rts
+
+| The Part window's client: d0 the chosen ID, 0 OFF -> the Part scale of
+| the Part the UI edits, its tonic kept.
+sc_part_chosen:
+        lea     -8(%sp),%sp
+        movem.l %d2-%d3,(%sp)
+        move.l  %d0,%d2
+        jsr     store_part_ui_context
+        move.l  %d0,%d3
+        bmi.s   9f
+        move.l  %d3,%d1
+        bsr.w   sc_ptonic
+        lsl.l   #4,%d2
+        or.l    %d0,%d2
+        move.l  %d2,%d0
+        move.l  %d3,%d1
+        bsr.w   sc_part_set
+        tst.l   ARP_WINDOW
+        beq.s   9f
+        jsr     ARP_DRAW
+9:      movem.l (%sp),%d2-%d3
+        lea     8(%sp),%sp
+        rts
+
+| The Part window's title: PART and the tonic, in sc_title.
+sc_part_title:
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        moveq   #0,%d0
+        tst.l   %d1
+        bmi.s   1f
+        bsr.w   sc_ptonic
+1:      lea     sc_tonics,%a1
+        lea     (%a1,%d0.l*2),%a1
+        lea     sc_title,%a0
+        move.l  #0x50415254,%d1         | "PART"
+        move.l  %d1,(%a0)
+        moveq   #0x20,%d1
+        move.b  %d1,4(%a0)
+        move.b  (%a1)+,5(%a0)
+        move.b  (%a1),6(%a0)
+        clr.b   7(%a0)
         rts
 
 | d0 x, d1 y, a0 the string; a5 the surface.
@@ -752,12 +1177,18 @@ sc_draw:
         move.l  (%a5),%d7               | d7: w
         move.l  4(%a5),%d6
         subi.l  #20,%d6                 | d6: h - 20
-        lea     t_scales,%a2            | the title: SCALES, or the family
+        lea     t_scales,%a2            | the title: SCALES (PART and the tonic), or the family
         tst.l   sc_level
-        beq.s   1f
+        beq.s   13f
         move.l  sc_fam,%d0
         lea     sc_fam_labels,%a0
         move.l  (%a0,%d0.l*4),%a2
+        bra.s   1f
+13:     moveq   #1,%d0
+        cmp.l   sc_mode,%d0
+        bne.s   1f
+        bsr.w   sc_part_title
+        lea     sc_title,%a2
 1:      move.l  %a2,-(%sp)
         pea     -1
         pea     FONT
@@ -816,12 +1247,27 @@ sc_draw:
         bge.w   7f
         tst.l   sc_level
         bne.s   5f
-        lea     sc_fam_labels,%a0       | a family: its name; the shown scale's short
-        move.l  (%a0,%d5.l*4),%a2       | name on its row
+        move.l  %d5,%d2                 | d2: the family
+        tst.l   sc_mode
+        beq.s   51f
+        subq.l  #1,%d2
+        bpl.s   51f
+        lea     t_off,%a2               | the extra row: OFF or FOLLOW PART, ticked when shown
+        moveq   #1,%d0
+        cmp.l   sc_mode,%d0
+        beq.s   52f
+        lea     t_follow,%a2
+52:     suba.l  %a3,%a3
+        tst.l   sc_shown
+        bne.s   6f
+        lea     box_on,%a3
+        bra.s   6f
+51:     lea     sc_fam_labels,%a0       | a family: its name; the shown scale's short
+        move.l  (%a0,%d2.l*4),%a2       | name on its row
         suba.l  %a3,%a3
         move.l  sc_shown,%d0
         bsr.w   sc_family
-        cmp.l   %d5,%d0
+        cmp.l   %d2,%d0
         bne.s   6f
         move.l  sc_shown,%d0
         bsr.w   sc_short
@@ -921,9 +1367,25 @@ sc_setup_write:
         rts
 
 | The chooser's client for ARP SETUP: d0 the chosen ID -> the KEY (the
-| tonic kept, C when it was OFF) and sc_lib, scales.work due.
+| tonic kept, C when it was OFF) and sc_lib, the track's own scale from
+| now; ID 0 (FOLLOW PART) -> the track follows the Part scale. scales.work
+| due.
 sc_key_chosen:
-        lea     -12(%sp),%sp
+        tst.l   %d0
+        bne.s   10f
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        bmi.s   12f
+        move.l  %d2,-(%sp)
+        moveq   #0,%d2
+        mvz.b   UI_TRACK,%d0
+        bsr.w   sc_own_set
+        move.l  (%sp)+,%d2
+        tst.l   ARP_WINDOW
+        beq.s   12f
+        jsr     ARP_DRAW
+12:     rts
+10:     lea     -12(%sp),%sp
         movem.l %d2-%d4,(%sp)
         move.l  %d0,%d2                 | the ID
         mvz.b   UI_TRACK,%d0
@@ -954,12 +1416,55 @@ sc_key_chosen:
         mvz.b   UI_TRACK,%d0
         bsr.w   sc_slot
         move.b  %d3,(%a0)
-        moveq   #1,%d0
-        move.l  %d0,sc_dirty
+        mvz.b   UI_TRACK,%d0
+        moveq   #1,%d2
+        bsr.w   sc_own_set              | its own scale from now
         tst.l   ARP_WINDOW
         beq.s   3f
         jsr     ARP_DRAW
 3:      movem.l (%sp),%d2-%d4
+        lea     12(%sp),%sp
+        rts
+
+| sc_make_own: d1 the UI context -> the UI track's own scale, the Part
+| scale's (its KEY, its sc_lib ID; KEY OFF when the Part scale is OFF).
+| Clobbers d0-d1, a0-a1.
+sc_make_own:
+        lea     -12(%sp),%sp
+        movem.l %d2-%d4,(%sp)
+        move.l  %d1,%d4
+        bsr.w   sc_part
+        move.l  %d0,%d2                 | ID << 4 | tonic, -1 OFF
+        moveq   #0,%d1                  | KEY OFF
+        tst.l   %d0
+        bmi.s   1f
+        lsr.l   #4,%d0
+        bsr.w   sc_key_mode
+        lsl.l   #4,%d0
+        move.l  %d2,%d1
+        andi.l  #15,%d1
+        or.l    %d1,%d0
+        bsr.w   sc_key_encode
+        move.l  %d0,%d1
+1:      moveq   #KEY,%d0
+        bsr.w   sc_setup_write
+        moveq   #0,%d3                  | sc_lib: 0 the KEY's own
+        tst.l   %d2
+        bmi.s   2f
+        move.l  %d2,%d3
+        lsr.l   #4,%d3
+        cmpi.l  #DIATONIC,%d3
+        bhi.s   2f
+        moveq   #0,%d3
+2:      mvz.b   UI_TRACK,%d0
+        move.l  %d4,%d1
+        bsr.w   sc_slot
+        move.b  %d3,(%a0)
+        mvz.b   UI_TRACK,%d0
+        move.l  %d4,%d1
+        moveq   #1,%d2
+        bsr.w   sc_own_set
+        movem.l (%sp),%d2-%d4
         lea     12(%sp),%sp
         rts
 
@@ -976,6 +1481,13 @@ sc_encoder:
         moveq   #1,%d0
         move.l  %d0,sc_turned           | a turn while pushed is no press
         jsr     store_part_ui_context
+        move.l  %d0,%d1
+        mvz.b   UI_TRACK,%d0
+        bsr.w   sc_follows
+        tst.l   %d0
+        beq.s   20f
+        bsr.w   sc_make_own             | following: its own scale from the Part's, then the turn
+20:     jsr     store_part_ui_context
         move.l  %d0,%d1
         mvz.b   UI_TRACK,%d0
         bsr.w   sc_ext
@@ -1063,7 +1575,23 @@ sc_output:
         move.l  %d7,%d0
         jsr     store_part_midi_context | the Part the MIDI engine plays
         move.l  %d0,%d1
-        move.l  %d1,-(%sp)
+        move.l  %d7,%d0
+        bsr.w   sc_follows
+        tst.l   %d0
+        beq.s   10f
+        move.l  %d7,%d0                 | following: the Part scale, OFF as written
+        bsr.w   sc_track_ctx
+        tst.l   %d0
+        bmi.s   11f
+        move.l  %d0,%d1
+        moveq   #0,%d0
+        move.b  (%a2),%d0
+        bsr.w   sc_snap
+        move.b  %d0,(%a2)
+11:     movem.l (%sp),%d0-%d1/%a0
+        lea     12(%sp),%sp
+        jmp     OUT_DONE
+10:     move.l  %d1,-(%sp)
         move.l  %d7,%d0
         bsr.w   sc_ext
         move.l  %d0,-(%sp)
@@ -1108,7 +1636,15 @@ sc_format:
         clr.l   (%a2)
         clr.l   4(%a2)
         clr.w   8(%a2)
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
         mvz.b   UI_TRACK,%d0
+        bsr.w   sc_follows
+        tst.l   %d0
+        beq.s   3f
+        move.l  #0x50415254,(%a2)       | "PART"
+        bra.s   2f
+3:      mvz.b   UI_TRACK,%d0
         bsr.w   sc_track
         tst.l   %d0
         bmi.s   1f
@@ -1253,46 +1789,96 @@ kl_stock:
         lea     SET_LEVEL,%a3
         jmp     STOCK_LOOP
 
-| The per-tick routine. ARP SETUP open on a MIDI track: encoder F pushed
-| and released with no turn between opens the chooser. CHROMATIC: the
-| current answer against the one the keyboard shows; a difference asks the
-| dispatcher for the trig LEDs (the pass, then kl_chromatic, records the
-| new one). Outside CHROMATIC the record is cleared, so entering it draws
-| as stock does, unprompted.
+| The per-tick routine. Encoder F pushed and released with no turn between:
+| with FUNC held at the push, the Part scale's window, from any track; else,
+| ARP SETUP open on a MIDI track, that track's. SCALE QUANTIZER's SCALE and
+| ROOT follow the UI's Part scale. CHROMATIC: the current answer against
+| the one the keyboard shows; a difference asks the dispatcher for the trig
+| LEDs (the pass, then kl_chromatic, records the new one). Outside
+| CHROMATIC the record is cleared, so entering it draws as stock does,
+| unprompted.
 kl_tick:
-        tst.l   ARP_WINDOW
-        beq.s   4f
-        tst.l   MIDI_MODE
-        beq.s   4f
         tst.l   PUSH_F
         beq.s   5f
         tst.l   sc_pushed
-        bne.s   6f
+        bne.w   6f
         moveq   #1,%d0                  | pushed now
         move.l  %d0,sc_pushed
         clr.l   sc_turned
-        bra.s   6f
+        clr.l   sc_pfunc
+        tst.l   FUNC_HELD
+        beq.w   6f
+        move.l  %d0,sc_pfunc
+        bra.w   6f
 5:      tst.l   sc_pushed
-        beq.s   6f
+        beq.w   6f
         clr.l   sc_pushed               | released
         tst.l   sc_turned
-        bne.s   6f
+        bne.w   6f
         tst.l   sc_win
-        bne.s   6f
+        bne.w   6f
         tst.l   LIST_OPEN
-        bne.s   6f
+        bne.w   6f
         tst.l   DIALOG_OPEN
-        bne.s   6f
+        bne.w   6f
         tst.l   TEXT_OPEN
-        bne.s   6f
+        bne.w   6f
+        tst.l   sc_pfunc
+        bne.s   7f
+        tst.l   ARP_WINDOW
+        beq.w   6f
+        tst.l   MIDI_MODE
+        beq.w   6f
+        jsr     store_part_ui_context   | the track's window
+        move.l  %d0,%d1
         mvz.b   UI_TRACK,%d0
+        bsr.w   sc_follows
+        tst.l   %d0
+        beq.s   3f
+        moveq   #0,%d0                  | following: FOLLOW PART ticked
+        bra.s   4f
+3:      mvz.b   UI_TRACK,%d0
         bsr.w   sc_track
         lsr.l   #4,%d0                  | the ID shown first (OFF: none)
+4:      moveq   #2,%d1
         lea     sc_key_chosen,%a0
-        bsr.w   sc_pick
+        bsr.w   sc_pick_mode
         bra.s   6f
-4:      clr.l   sc_pushed
-6:      moveq   #1,%d0
+7:      jsr     store_part_ui_context   | the Part's window
+        move.l  %d0,%d1
+        bmi.s   6f
+        bsr.w   sc_part
+        tst.l   %d0
+        bpl.s   8f
+        moveq   #0,%d0                  | OFF ticked
+8:      lsr.l   #4,%d0
+        moveq   #1,%d1
+        lea     sc_part_chosen,%a0
+        bsr.w   sc_pick_mode
+6:
+        .if     HAVE_SCALE_QUANTIZER
+        jsr     store_part_ui_context   | SCALE and ROOT: the Part scale's
+        move.l  %d0,%d1
+        bmi.s   16f
+        lea     sc_own,%a0
+        move.w  (%a0,%d1.l*2),%d0
+        btst    #PART_SET,%d0
+        beq.s   16f                     | not yet: the project's, until the load ends
+        bsr.w   sc_audio
+        tst.l   %d0
+        bpl.s   14f
+        clr.b   NV_SCALE
+        bra.s   16f
+14:     move.l  %d0,%d1
+        andi.l  #15,%d1
+        move.b  %d1,NV_ROOT
+        lsr.l   #4,%d0
+        lea     sc_qz_of,%a0
+        move.b  (%a0,%d0.l),%d0
+        move.b  %d0,NV_SCALE
+16:
+        .endif
+        moveq   #1,%d0
         cmp.l   TRIG_MODE,%d0
         bne.s   2f
         bsr.w   kl_current
@@ -1323,39 +1909,22 @@ kl_current:
 kl_source:
         tst.l   %d1
         bne.s   kl_midi
-        .if     HAVE_SCALE_QUANTIZER
-        jsr     SCALE_AT                | the SCALE's pitch classes on ROOT
-        tst.l   %d0
-        beq.s   kl_none                 | SCALE OFF: stock's keyboard
-        mvz.b   NV_ROOT,%d1
-        lsl.l   #8,%d0
-        or.l    %d1,%d0                 | tonic = ROOT
-        lsl.l   #4,%d1
-        or.l    %d1,%d0                 | key 1 sounds ROOT
-        rts
-        .else
         jsr     store_part_ui_context   | the Part the UI edits
         move.l  %d0,%d1
         bmi.w   kl_none
-        bsr.w   sc_audio                | ID << 4 | tonic, -1 for OFF
+        bsr.w   sc_part                 | ID << 4 | tonic, -1 for OFF
         tst.l   %d0
         bmi.w   kl_none                 | OFF: stock's keyboard
-        move.l  %d0,%d1
-        andi.l  #15,%d1                 | the tonic
-        lsr.l   #4,%d0
-        bsr.w   sc_mask                 | the scale on C (keeps d1)
-        lsl.l   %d1,%d0                 | on the tonic ...
-        move.l  %d0,-(%sp)
-        lsr.l   #8,%d0
-        lsr.l   #4,%d0
-        or.l    (%sp)+,%d0              | ... the ones past B back at the bottom
-        andi.l  #0xfff,%d0
+        moveq   #15,%d1
+        and.l   %d0,%d1                 | the tonic
+        move.l  %d1,-(%sp)
+        bsr.w   sc_rot
+        move.l  (%sp)+,%d1
         lsl.l   #8,%d0
         or.l    %d1,%d0                 | tonic
         lsl.l   #4,%d1
         or.l    %d1,%d0                 | key 1 sounds it
         rts
-        .endif
 kl_midi:
         bsr.w   sc_track
         tst.l   %d0
@@ -1430,6 +1999,14 @@ sc_shorts:
         .ascii  "HIRAINSNIWATKUMOPELG"
         .ascii  "WHOLDWH\0DHW\0AUG\0CHRM"
 
+| SCALE QUANTIZER's SCALE 1..24 -> its ID.
+sc_qz_ids:
+        .byte   1,2,3,4,5,6,7,40,36,8,15,48,41,19,49,50,32,43,44,45,47,29,14,11
+| An ID 0..52 -> SCALE QUANTIZER's SCALE: its own, MAJOR (1) where it has none.
+sc_qz_of:
+        .byte   0,1,2,3,4,5,6,7,10,1,1,24,1,1,23,11,1,1,1,14,1,1,1,1,1,1,1
+        .byte   1,1,22,1,1,17,1,1,1,9,1,1,1,8,13,1,18,19,20,1,21,12,15,16,1,1
+        .balign 2
 sc_tonics:
         .ascii  "C\0C#D\0D#E\0F\0F#G\0G#A\0A#B\0"
 
@@ -1470,6 +2047,8 @@ sc_keys:
         .long   0, 0, 0, 0, 0
         .word   0, 0
 sc_encs:
+        .byte   5, 0                    | F: the Part window's tonic
+        .long   sc_enc, 0, 0, 0, 0
         .byte   0xff, 0
         .long   0, 0, 0, 0, 0
         .balign 4
@@ -1487,6 +2066,8 @@ sc_icon_p1:
         .long   0xff800000
         .endr
 t_scales: .asciz "SCALES"
+t_off:    .asciz "OFF"
+t_follow: .asciz "FOLLOW PART"
 box_on:   .byte  0x16, 0                | the small UI font's ticked box, as PERSONALIZE's
 f_maj:  .asciz  "MAJOR"
 f_mel:  .asciz  "MELODIC MINOR"
@@ -1563,6 +2144,9 @@ sc_level:   .long 0                     | 0 the families, 1 a family's scales
 sc_fam:     .long 0                     | the family shown at level 1
 sc_sel:     .long 0                     | the cursor's row
 sc_top:     .long 0                     | the first row shown
+sc_mode:    .long 0                     | 0 the families, 1 the Part window, 2 a track's (sc_pick_mode)
+sc_pfunc:   .long 0                     | FUNC was held when encoder F was pushed
+sc_title:   .space 8                    | PART and the tonic
 sc_band:    .space 64                   | the title band: <set>/<project>
 sc_dirty:   .long 0                     | scales.work is due
 sc_nowrite: .long 0                     | scales.work was refused: never overwritten
@@ -1576,20 +2160,22 @@ MODE_W:     .asciz "w"
         .section .bss
         .balign 4
 sc_lib:     .space LIB_B                | bank * 32 + Part * 8 + track: the ID, 0 the KEY's own
-sc_alib:    .space LIB_A                | (bank * 4 + Part) * 2: the audio scale's ID (0 OFF), its tonic 0..11; sc_lib's neighbour, so one CRC covers both
-sc_stage:   .space LIB_T                | scales.work read here before it is applied
-sc_hdr:     .space 16                   | 'SCLS', version 2 (1: no audio scales), LIB_T, CRC-32 of sc_lib and sc_alib
+sc_alib:    .space LIB_A                | (bank * 4 + Part) * 2: the Part scale's ID (0 OFF), its tonic 0..11
+sc_own:     .space LIB_O                | (bank * 4 + Part) * 2: bit t MIDI track t has its own scale; TRACKS_SET, PART_SET
+sc_stage:   .space LIB_T3               | scales.work read here before it is applied
+sc_hdr:     .space 16                   | 'SCLS', version 3, LIB_T3, CRC-32 of sc_lib, sc_alib and sc_own
 sc_ctx:     .space 4120                 | STORE_CTX
 sc_path:    .space 260
 sc_psrc:    .space 260
 
 | ==== scales.work: STORE's handlers (modules/store) ========================
-| scales.work beside the bank files: the header, then sc_lib, then sc_alib
-| (version 2; a version 1 file is sc_lib alone, reads with every audio scale
-| OFF, and the next write makes it version 2). Written at the
+| scales.work beside the bank files: the header, then sc_lib, sc_alib and
+| sc_own (version 3; version 1 is sc_lib alone, version 2 sc_lib and
+| sc_alib; what an older file does not hold reads 0, and the next write
+| makes it version 3). Written at the
 | bank writer and before the project store when an ID changed; scales.strd
 | is its copy at the project store, copied back at a project reload. No
-| file: no scale past the KEY's own. A file that is not version 1 or 2, or
+| file: no scale past the KEY's own. A file that is not version 1, 2 or 3, or
 | fails its CRC, is refused (STORE's prompt) and never written over. Handlers may
 | clobber every register.
 
@@ -1613,7 +2199,13 @@ sc_clear:
         lsl.l   #3,%d0
         lea     sc_alib,%a0
         adda.l  %d0,%a0
-        clr.l   (%a0)+                  | the bank's four audio scales
+        clr.l   (%a0)+                  | the bank's four Part scales
+        clr.l   (%a0)
+        move.l  %d2,%d0
+        lsl.l   #3,%d0
+        lea     sc_own,%a0
+        adda.l  %d0,%a0
+        clr.l   (%a0)+                  | ... and their sc_own words
         clr.l   (%a0)
 3:      addq.l  #1,%d2
         cmpi.l  #16,%d2
@@ -1638,7 +2230,7 @@ sc_copy_file:
         lea     12(%sp),%sp
         rts
 
-| sc_write -> d0 = 0 when scales.work holds sc_lib and sc_alib.
+| sc_write -> d0 = 0 when scales.work holds sc_lib, sc_alib and sc_own.
 sc_write:
         move.l  %d2,-(%sp)
         tst.l   sc_backup
@@ -1648,15 +2240,15 @@ sc_write:
         lea     FMT_BAK,%a1
         bsr.w   sc_copy_file
 1:      lea     sc_lib,%a0
-        move.l  #LIB_T,%d0
+        move.l  #LIB_T3,%d0
         moveq   #0,%d1
         jsr     store_crc32
         move.l  %d0,sc_hdr+12
         move.l  #FMAGIC,%d0
         move.l  %d0,sc_hdr
-        moveq   #2,%d0
+        moveq   #3,%d0
         move.l  %d0,sc_hdr+4
-        move.l  #LIB_T,%d0
+        move.l  #LIB_T3,%d0
         move.l  %d0,sc_hdr+8
         lea     FMT_WORK,%a0
         lea     sc_path,%a1
@@ -1673,7 +2265,7 @@ sc_write:
         jsr     store_fwrite
         move.l  %d0,%d2
         lea     sc_lib,%a0
-        move.l  #LIB_T,%d0
+        move.l  #LIB_T3,%d0
         jsr     store_fwrite
         subq.l  #1,%d0
         bne.w   7f
@@ -1699,9 +2291,8 @@ sc_write_due:
 1:      rts
 
 | sc_read: d1 = a bank mask -> d0 = 0 the masked banks read, 1 no file, 2 a
-| file that is not scales.work version 1 or 2 or fails its CRC (sc_lib and
-| sc_alib are not touched then). A version 1 file has no audio scales: they
-| read OFF.
+| file that is not scales.work version 1, 2 or 3 or fails its CRC (nothing
+| is touched then).
 sc_read:
         lea     -8(%sp),%sp
         movem.l %d2-%d3,(%sp)
@@ -1728,7 +2319,10 @@ sc_read:
         cmpi.l  #FMAGIC,%d0
         bne.w   7f
         move.l  4(%a0),%d0              | the version
-        move.l  #LIB_T,%d2
+        move.l  #LIB_T3,%d2
+        cmpi.l  #3,%d0
+        beq.w   5f
+        move.l  #LIB_T,%d2              | version 2: no sc_own
         cmpi.l  #2,%d0
         beq.w   5f
         move.l  #LIB_B,%d2              | version 1: sc_lib alone
@@ -1737,8 +2331,8 @@ sc_read:
 5:      move.l  8(%a0),%d0
         cmp.l   %d2,%d0
         bne.w   7f
-        lea     sc_stage+LIB_B,%a0      | what the file does not hold reads OFF
-        moveq   #LIB_A>>2,%d0
+        lea     sc_stage+LIB_B,%a0      | what the file does not hold reads 0
+        moveq   #(LIB_A+LIB_O)>>2,%d0
 8:      clr.l   (%a0)+
         subq.l  #1,%d0
         bne.w   8b
@@ -1772,6 +2366,12 @@ sc_read:
         lea     sc_stage+LIB_B,%a0
         adda.l  %d0,%a0
         lea     sc_alib,%a1
+        adda.l  %d0,%a1
+        move.l  (%a0)+,(%a1)+
+        move.l  (%a0),(%a1)
+        lea     sc_stage+LIB_T,%a0
+        adda.l  %d0,%a0
+        lea     sc_own,%a1
         adda.l  %d0,%a1
         move.l  (%a0)+,(%a1)+
         move.l  (%a0),(%a1)
@@ -1814,15 +2414,27 @@ sc_st_loadall_pre:
 sc_st_loadmask_pre:                     | d1 = the mask
         bra.w   sc_load
 
+
 sc_st_newproj:
         move.l  #0xffff,%d1
         bsr.w   sc_clear
+        lea     sc_own,%a0              | every track following the Part scale, which is
+        moveq   #64,%d0                 | SCALE QUANTIZER's SCALE / ROOT until one is set
+1:      move.w  #0x8000,(%a0)+
+        subq.l  #1,%d0
+        bne.s   1b
         clr.l   sc_nowrite
         clr.l   sc_dirty
         rts
 
-sc_st_bankw_post:
+| SAVE PROJECT writes the contexts still on SCALE QUANTIZER's scale into
+| their Part scales. The bank writer does not: stock writes the banks in the
+| background after a load, before SCALE QUANTIZER reads project.work.
 sc_st_pstore_pre:
+        move.l  %d2,-(%sp)
+        bsr.w   sc_migrate
+        move.l  (%sp)+,%d2
+sc_st_bankw_post:
         bra.w   sc_write_due
 
 sc_st_pstore_post:
@@ -1857,8 +2469,16 @@ sc_st_partclear:                        | d0 = the Part
         andi.l  #15,%d1
         lsl.l   #2,%d1
         add.l   %d1,%d0                 | the context: bank * 4 + Part
+        move.l  %d2,-(%sp)
+        move.l  %d0,-(%sp)
+        bsr.w   sc_migrate              | the other contexts keep their scale
+        move.l  (%sp)+,%d0
+        move.l  (%sp)+,%d2
         lea     sc_alib,%a0
-        clr.w   (%a0,%d0.l*2)           | the Part's audio scale OFF
+        clr.w   (%a0,%d0.l*2)           | the Part scale OFF
+        lea     sc_own,%a0
+        move.l  #BOTH_SET,%d1
+        move.w  %d1,(%a0,%d0.l*2)       | every track following it
         lsl.l   #3,%d0
         lea     sc_lib,%a0
         adda.l  %d0,%a0

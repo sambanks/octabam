@@ -24,8 +24,9 @@ Markers as in `CHIP.md`: ✅ measured, 🟡 inferred.
 
 ## Limit: two machines in a Part
 
-A Part holds at most **two** OCTA-303 tracks. Choosing OCTA-303 for a third shows `MAX 2 OCTA-303` and the
-track becomes plain FLEX. A Part loaded with more has its first two signed tracks (by track number) kept and
+A Part holds at most **two** OCTA-303 tracks. Choosing OCTA-303 for a third shows `MACHINE LIMIT` and the
+track becomes plain FLEX. A paste or an undo that would bring a third (a whole track, a Part, a FLEX SRC page
+onto a signed track) is refused with the same message by HOOKS' paste guard, which asks `o3_admit`. With CLYPS, the count (`o3_nsigned`) also covers the loads waiting for the pattern change: a choice or a paste is refused when the Part now, or the Part once those loads land, would go past the limit. A load waiting for the chosen track itself replaces the choice when it lands, so there the Part now alone decides. CLYPS answers through a weak entry, `cl_mc_after` (a0 = Part', d0 = a track → −1 when no waiting load writes the track, 0 when one does and the track will not be a machine, else the signature it lands with: three bytes, then 0); without it the count is the Part now. A Part loaded with more has its first two signed tracks (by track number) kept and
 the rest unsigned by the Part validator, so they are FLEX in the Part and on the screen (a file saved
 afterwards no longer has those signatures); the render path counts the same way. Measured on one MKII (2 Nov 2026, meter only, fresh start): nothing playing
 25.3 % of the ColdFire frame interrupt, 2 machines playing 65.5 %, 4 machines 83.2 %; the model fitted to those
@@ -81,14 +82,23 @@ A new OCTA-303 track starts at TUNE C3, CUT RES ENV DEC 64, ACC 0.
 - **Audio.** The FLEX entry of the renderer kind table (`0x400d6438`) points at `sy_render`. On an
   OCTA303 track it writes the header the stock renderer would (the count, the start, rate 1.0, the
   ring word) and the 303's samples into it, without calling the stock renderer (a sample left in the
-  track's slot is not rendered under the 303). The last call of a frame with a START still runs the
-  stock renderer, neutralised, so a track set back to FLEX plays. A call that cannot be an OCTA303
+  track's slot is not rendered under the 303), on a START frame too: the machine change resets the
+  track, so a track set back to FLEX plays. A call that cannot be an OCTA303
   track's goes to the stock renderer before the register frame. Every other track is stock. AMP, FX1
   and FX2 stay stock, after the voice.
+- **A note that has died costs almost nothing.** A VCA level target below 64 (Q14, about −54 dB) is taken as 0,
+  so a decaying note closes instead of stalling about 40 dB down. Once the VCA is closed and the chain after it
+  has reached its fixed point, the track goes silent (`S_DORM`) and a live stock voice under it is stopped. Its
+  calls write the header and that fixed word before the register frame, about 80 instructions instead of about
+  3,900. The next note wakes it, and the gate takes that note's move as a PLAY, since its tick count slept with the
+  voice. The knobs are not read while it is silent, so raising VDEC's final level does not bring a dead note back;
+  the next note uses it.
 - **The hybrid.** With [OCTA303 SEAM](../octa303-seam/README.md) in the remix, the ColdFire keeps the knobs, the
   sequencer, the envelopes, the accent, the slide and the VCO, and sends the rest of each frame's work as a record
   in the track's source slot; the DSP renders FM, the loop, the ladder, the VCA, pin 6, MUFF, DIST, the output
-  coupling and DRIV at the per-track source seam. The samples are the ColdFire voice's, bit for bit.
+  coupling and DRIV at the per-track source seam. The samples are the ColdFire voice's, bit for bit, while the
+  note sounds. A dead note goes silent differently there: about 0.37 s after its VCA closed rather than at the fixed
+  point (OCTA303 SEAM's README, "Asleep").
 - **The engine** (per sample, Q-format integer): PolyBLEP saw, the square from Q8's circuit, 4-pole
   diode ladder with the 303's unequal first stage, one high-pass after it shared by the feedback and
   the output (the circuit's), resonance law `k = K(f) × law(RES) − decay(RES) × KD(f)` solved

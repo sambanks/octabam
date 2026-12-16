@@ -19,7 +19,10 @@
 | fg_late is this entry's lateness against the DSP's frame grid: the
 | previous lateness plus the interval between entries less a frame (TGRID,
 | 0.5 us over the nominal so an error decays), floored at 0 and taken modulo
-| a frame. An entry between LLO and LHI late waits until it is LHI late.
+| a frame. An entry between LLO and LHI late waits until it is LHI late;
+| one between LHI and LHI2 waits until it is LHI2 late. LHI2 is 330 us: a START frame of
+| 570-615 us (octabam-verbs with OCTA303 or CX OSC) puts the next entry 210-250 us late,
+| and an entry left there stopped the exchange four frames later (FG_LHI2 overrides it).
 | LLO is 110 us. A build may define FG_LLO, in timer counts (132 a us), to move it: a lower edge
 | waits on entries that would have run on, and each wait is a click; a higher one lets through an
 | entry that stalls (an MKII's was 135.6 us late). See the README, "The lower edge".
@@ -37,12 +40,19 @@
         .equ    BODY,   0x4000aad8              | the handler after its displaced prologue
         .equ    TGRID,  47960                   | a frame + 0.5 us
         .equ    TNEAR,  TGRID-2640              | a frame less 20 us
-        .equ    LHI,    25080                   | 190 us
         .include "remix.inc"                    | HK_FRAME_ENTRY (modules/hooks)
         .ifndef FG_LLO
         .equ    FG_LLO, 14520                   | 110 us
         .endif
         .equ    LLO,    FG_LLO
+        .ifndef FG_LHI
+        .equ    FG_LHI, 25080                   | 190 us
+        .endif
+        .equ    LHI,    FG_LHI
+        .ifndef FG_LHI2
+        .equ    FG_LHI2, 43560                  | 330 us
+        .endif
+        .equ    LHI2,   FG_LHI2
 
         .text
         .globl  fg_in
@@ -69,10 +79,13 @@ fg_in:
 4:      move.l  %d1,fg_late
         cmp.l   #LLO,%d1
         bls.s   6f
-        cmp.l   #LHI,%d1
-        bcc.s   6f
         move.l  #LHI,%d2
-        sub.l   %d1,%d2                         | counts to wait
+        cmp.l   %d2,%d1
+        bcs.s   7f                              | LLO..LHI: wait until LHI late
+        move.l  #LHI2,%d2
+        cmp.l   %d2,%d1
+        bcc.s   6f                              | LHI2 or later: straight through
+7:      sub.l   %d1,%d2                         | LHI..LHI2: wait until LHI2 late; d2 = counts to wait
 5:      move.l  DTCN3,%d3
         sub.l   %d0,%d3
         cmp.l   %d2,%d3

@@ -70,6 +70,8 @@
         .set    FMT_D,          0x400b465d      | its "%d"
         .set    BANK_PTR,       0x46c82456      | the bank blob pointer (quantizer.s qz_is_synth)
         .set    PART_IDX,       0x100b14cf      | the current part
+        .set    O3_SCALE_AT,    0x400d2ca8      | SCALE QUANTIZER's accessor (with SCALES, the Part scale): d0 := the mask, clobbers a0
+        .set    O3_NV_ROOT,     0x100b14ee      | SCALE QUANTIZER's ROOT (with SCALES, the Part scale's tonic)
         .set    MACH_OFF,       0x8eda2         | Part + 0x8eda2 + track: the machine (1 = FLEX)
         .set    STEPW,          0x800065b2      | v6.5: the sequencer's step word (u16; Euclacid's LIVE, poly.s po_clock)
         .set    TICKB,          0x800065b6      | its tick byte (0..5 a step at 1x)
@@ -78,6 +80,7 @@
         .set    PAT_STRIDE,     0x8ed8          | bank blob + pattern * 0x8ed8 (STEP_LOCKS.md 1)
         .set    TRK_STRIDE,     0x91a           | + track * 0x91a: the track record (masks at +0, +8, +16; length +0x50)
         .set    LANE_HOLD,      13              | the live lane's AMP HOLD (lock slot 13, PARAM_PAGES.md 5a')
+        .include "modules/machines/trkinit.inc"
         .include "remix.inc"            | DEVIL_ID: dEVILish's FX id, or 0x100 (never a byte) without it
         .if     HK_MACHINE_ROWS         | beside other machines (modules/hooks, machine_rows): the
         .if     MC_HAS_RENDER           | next renderer in the FLEX kind entry's chain
@@ -224,6 +227,21 @@
         .set    S_P2DA,488                      | and page 1's source address
 | v9.1: FM's source, the VCA's word through a one-pole (1/4 a sample)
         .set    S_FLP,492
+| v10.1: 1 = the voice is silent and stays so until the next note: a frame runs only the gate's bookkeeping
+        .set    S_DORM,496
+| v10.2 (O3 SEAM): the samples the hybrid voice has ended closed (level 0, not rising) in a row; at SEAM_SLEEP it
+| sleeps (S_DORM) as the ColdFire voice does at P11, which the hybrid never reaches (ref303 Track.sclose)
+        .set    S_SCLOSE,500
+        .set    SEAM_SLEEP,16384
+| v10.2 (O3 SEAM): 1 = the voice woke this frame: its record carries HOLD (w1 bit 1), the samples before the note
+        .set    S_HOLD,504
+| v11 (lean): S_GCOMP * OTA_IN >> 12, the ColdFire-only render's level compensation and OTA input gain in one
+        .set    S_GCI,508
+| v10.1: a VCA target above 0 and below this (Q14, ~-54 dB) is 0, so a dying note's level closes (its
+| decay's tail stalled at the truncation, ~-40 dB, and the voice never reached its fixed point)
+        .set    AMP_FLOOR,64
+| v10.1: stock's voice stop (track): voice byte 0 = 0, its render slot cleared (0x4000d45a calls it per track)
+        .set    VOICE_STOP,0x40006820
 | v9.0 the hybrid (O3 SEAM): the track's block in o3_hyb
         .set    H_U,0                           | u of each sample of the frame, 16 longs
         .set    H_P,64                          | three pieces, 13 longs each: n c1 b k clg cli cll w2 gcomp amp step
@@ -540,7 +558,7 @@ sy_render:
         add.l   %d1,%a0
         moveq   #16,%d1                 | here, between the add and the load: no address-use stall
         tst.l   S_LATCHED(%a0)
-        bne     .Lfull                  | latched: the full path
+        bne     .Llat                   | latched: the full path (or v10.1's silent one)
         cmp.l   16(%sp),%d1             | the frame's last call?
         bne     .Lfast
         lea     NIBBLE,%a0
@@ -549,6 +567,67 @@ sy_render:
         bne     .Lfull
 .Lfast:
         jmp     STOCK_RENDER
+.Llat:
+        tst.l   S_DORM(%a0)             | v10.1: silent until the next note: no register frame, no knobs, no gate;
+        beq     .Lfull                  | the header stock would write and the fixed point's word in every pair.
+        cmp.l   16(%sp),%d1             | The last call of a frame with a START takes the full path (the note
+        bne     .Ldm1                   | wakes the voice there)
+        lea     NIBBLE,%a1
+        add.l   %d0,%a1
+        btst    #4,(%a1)
+        bne     .Lfull
+.Ldm1:
+        move.l  S_P11OUT(%a0),%d1
+        move.l  CURSOR,%a1
+        move.l  16(%sp),%d0
+        sub.l   12(%sp),%d0             | the count
+        move.l  %d0,(%a1)+
+        move.l  12(%sp),%d0
+        move.l  %d0,(%a1)+              | the start
+        move.l  #0x04000000,%d0
+        move.l  %d0,(%a1)+              | rate 1.0
+        move.l  12(%sp),%d0
+        lsl.l   #8,%d0
+        lsl.l   #8,%d0
+        lsl.l   #8,%d0
+        lsl.l   #2,%d0
+        move.l  %d0,(%a1)+              | the ring word
+        move.l  16(%sp),%d0
+        sub.l   12(%sp),%d0
+        beq     .Ldm3
+.Ldm2:
+        move.l  %d1,(%a1)+
+        move.l  %d1,(%a1)+
+        subq.l  #1,%d0
+        bne     .Ldm2
+.Ldm3:
+        move.l  %a1,CURSOR
+        .if     O3_SEAM
+        moveq   #16,%d0                 | v10.2: the hybrid asleep: at the frame's last call its record is the
+        cmp.l   16(%sp),%d0             | sleep record (start 16, no pieces, HOLD): o3h.asm repeats the chain's
+        bne     .Ldm4                   | last word and the stock source does not run (hyb.Frame.words)
+        move.l  4(%sp),%d0              | 0x80001c90 + (ping & 1) * 0xa80 + 336 * track (ab_render's slot)
+        move.l  #336,%d1
+        muls.l  %d1,%d0
+        add.l   #0x80001c90,%d0
+        moveq   #1,%d1
+        and.l   8(%sp),%d1
+        beq     .Ldm5
+        add.l   #0xa80,%d0
+.Ldm5:
+        move.l  %d0,%a1
+        move.l  #0xA303,%d0
+        move.w  %d0,(%a1)+              | w0 the signature
+        moveq   #2,%d0
+        move.w  %d0,(%a1)+              | w1 HOLD
+        move.l  #0x0303,%d0
+        move.w  %d0,(%a1)+              | w2 the signature
+        moveq   #16,%d0
+        move.w  %d0,(%a1)+              | w3 start 16, no pieces
+.Ldm4:
+        .endif
+        moveq   #0,%d0                  | the return value: 0, as .Lnatskip's
+        rts
 .Lfull:
         lea     -48(%sp),%sp
         movem.l %d2-%d7/%a2-%a6,(%sp)
@@ -590,11 +669,26 @@ sy_render:
         bsr     o3_note_on
         moveq   #1,%d0
         move.l  %d0,S_LATCHED(%a3)
+        tst.l   S_DORM(%a3)             | v10.1: a note wakes the voice.  The gate's bookkeeping slept with it:
+        beq     .Lwk                    | take this move as a PLAY (STOPD: its frame count is no tick) and
+        moveq   #1,%d0                  | leave the ticks a step as they were (KMAX 0)
+        move.l  %d0,S_STOPD(%a3)
+        clr.l   S_KMAX(%a3)
+        clr.l   S_DORM(%a3)
+        .if     O3_SEAM
+        move.l  %d0,S_HOLD(%a3)         | v10.2: the record of this frame holds the sleep's word before the note
+        .endif
+.Lwk:
         move.l  RS_PTR,%a0
         clr.l   4(%a0)                  | the retrig count the packer latched: no stock retrigs
         bra     .Lison
 .Lnot:
         clr.l   S_LATCHED(%a3)          | not ours: stock from here on
+        clr.l   S_DORM(%a3)
+        .if     O3_SEAM
+        clr.l   S_HOLD(%a3)
+        clr.l   S_SCLOSE(%a3)
+        .endif
 .Lison:
         tst.l   S_LATCHED(%a3)
         beq     .Lstock
@@ -622,13 +716,10 @@ sy_render:
         bhi     .Lstockcall             | (the carrier, its positions pinned: it never ends) -- ~14 us of PRE
         tst.l   S_LATCHED(%a3)          | on a track whose slot holds a sample (13 Nov 2026, machine).  As CX
         beq     .Lstockcall             | OSC's sy_call (sam/modules/cxosc/poly.s, PR #906): write what stock
-        moveq   #16,%d0                 | v8.7 (vFable's hybrid, f0898424): the LAST call of a frame with a
-        cmp.l   64(%sp),%d0             | START still runs the stock renderer, neutralised as before v8.6.
-        bne     .Lnatskip               | v8.6 skipped it too, and a track set back from OCTA-303 to FLEX
-        lea     NIBBLE,%a0              | stayed silent on the unit (Marko, 15 Nov, T5 and T6); ACIDF04,
-        add.l   %d2,%a0                 | which keeps this call, plays the FLEX (its test 8).  A START is
-        btst    #4,(%a0)                | ~1 frame in 280: the skip keeps nearly all of its saving.
-        bne     .Lstockcall
+                                        | A START frame skips it too.  v8.7 kept a neutralised stock call
+                                        | there because a track set back to FLEX stayed silent (Marko, 15 Nov);
+                                        | the machine change now resets the track (trkinit.inc), so FLEX plays.
+                                        | The call was most of step 1's frame cost: its I-cache misses.
 .Lnatskip:
         move.l  64(%sp),%d0             | would -- the count, the start, rate 1.0, the ring word -- and silent
         sub.l   60(%sp),%d0             | pairs; the 303 overwrites the pairs below.
@@ -1008,12 +1099,9 @@ sy_render:
         move.l  %d3,S_AMP(%a3)
         clr.l   S_P11(%a3)
 .Lamp0:
-        FM66    %d6,S_GCOMP(%a3)        | level compensation, VCA (ramped per sample)
-        CLAMP   %d6,-OTA_LIM,OTA_LIM    | v7.6: the VCA is an OTA (IC15 BA6110): OTA_V * softclip(o / OTA_V)
-        asr.l   #4,%d6
-        move.l  #OTA_IN,%d1
-        muls.l  %d1,%d6
-        asr.l   #8,%d6
+        asr.l   #7,%d6                  | v11 (lean): level compensation with the OTA's input gain folded in
+        muls.l  S_GCI(%a3),%d6          | (S_GCI, the control step); softclip's clamp is the OTA's limit.
+        asr.l   #5,%d6                  | v7.6: the VCA is an OTA (IC15 BA6110): OTA_V * softclip(o / OTA_V)
         SOFTCLIP %d6
         asr.l   #4,%d6
         move.l  #OTA_OUT,%d1
@@ -1314,12 +1402,9 @@ sy_render:
         move.l  %d3,S_AMP(%a3)
         clr.l   S_P11(%a3)
 .LFamp0:
-        FM66    %d6,S_GCOMP(%a3)        | level compensation, VCA (ramped per sample)
-        CLAMP   %d6,-OTA_LIM,OTA_LIM    | v7.6: the VCA is an OTA (IC15 BA6110): OTA_V * softclip(o / OTA_V)
-        asr.l   #4,%d6
-        move.l  #OTA_IN,%d1
-        muls.l  %d1,%d6
-        asr.l   #8,%d6
+        asr.l   #7,%d6                  | v11 (lean): level compensation with the OTA's input gain folded in
+        muls.l  S_GCI(%a3),%d6          | (S_GCI, the control step); softclip's clamp is the OTA's limit.
+        asr.l   #5,%d6                  | v7.6: the VCA is an OTA (IC15 BA6110): OTA_V * softclip(o / OTA_V)
         SOFTCLIP %d6
         asr.l   #4,%d6
         move.l  #OTA_OUT,%d1
@@ -1541,6 +1626,16 @@ sy_render:
         cmpa.l  %a6,%a1
         bne     .LHloop
         bsr     .LHclose
+        tst.l   S_AMP(%a3)              | v10.2: closed at the call's end (level 0, not rising): count the samples;
+        bne     .LHsc0                  | else start again (ref303.render_call's sclose)
+        tst.l   S_AMPSTEP(%a3)
+        bgt     .LHsc0
+        move.l  o3_pn,%d0
+        add.l   %d0,S_SCLOSE(%a3)
+        bra     .LHsc1
+.LHsc0:
+        clr.l   S_SCLOSE(%a3)
+.LHsc1:
         moveq   #16,%d0
         cmp.l   64(%sp),%d0             | the frame's last call: the record
         bne     .Ldone
@@ -1562,6 +1657,11 @@ sy_render:
         beq     .LHr1
         moveq   #0,%d0
 .LHr1:
+        tst.l   S_HOLD(%a3)             | v10.2: HOLD, the frame woke the voice: the samples before the note
+        beq     .LHr4                   | repeat the sleep's word
+        addq.l  #2,%d0
+        clr.l   S_HOLD(%a3)
+.LHr4:
         move.w  %d0,(%a0)+
         move.l  #0x0303,%d0
         move.w  %d0,(%a0)+              | w2 the signature
@@ -1694,6 +1794,45 @@ sy_render:
         rts
         .endif
 .Ldone:
+        moveq   #NTRACKS-1,%d0          | v10.1: a latched voice that ended its call closed (level 0, not
+        cmp.l   52(%sp),%d0             | rising) at its fixed point stays silent until the next note
+        bcs     .Ldsx
+        tst.l   S_LATCHED(%a3)
+        beq     .Ldsx
+        .if     O3_SEAM
+        moveq   #16,%d0                 | v10.2: only at the frame's last call, which has just written the record
+        cmp.l   64(%sp),%d0             | (a frame is split at the packer's held nibble even without a START:
+        bne     .Ldsx                   | a sleep after its first call would leave that call's piece stale)
+        move.l  S_SCLOSE(%a3),%d1       | v10.2: the hybrid has no P11 (its DSP half holds the chain after the
+        cmp.l   #SEAM_SLEEP,%d1         | VCA): it sleeps after SEAM_SLEEP samples closed in a row.  Asleep, its
+        blt     .Ldsx                   | calls write the silent pairs (.Ldm1, S_P11OUT 0) and the sleep record:
+                                        | the DSP holds the chain's last word and its state for the next note
+        .else
+        tst.l   S_P11(%a3)
+        ble     .Ldsx
+        .endif
+        tst.l   S_AMP(%a3)
+        bne     .Ldsx
+        tst.l   S_AMPSTEP(%a3)
+        bgt     .Ldsx
+        tst.l   S_DORM(%a3)
+        bne     .Ldsx
+        move.l  52(%sp),%d0             | not on a frame with a START for the track: the stock trig ran before
+        lea     NIBBLE,%a0              | this call and its new voice must live
+        add.l   %d0,%a0
+        btst    #4,(%a0)
+        bne     .Ldsx
+        moveq   #1,%d1
+        move.l  %d1,S_DORM(%a3)
+        move.l  #VOICE_STRIDE,%d1       | v10.1: and end a live stock voice under it (its positions pinned, it
+        muls.l  %d0,%d1                 | never ends; stock keeps working on a live voice every frame) with the
+        lea     VOICE_BASE,%a0          | frame routine's own stop (0x4000d45a); the next trig starts it again
+        tst.b   (%a0,%d1.l)
+        beq     .Ldsx
+        move.l  %d0,-(%sp)
+        jsr     VOICE_STOP
+        addq.l  #4,%sp
+.Ldsx:
         tst.l   o3_pflag                | stopwatch: a call that ran the sample loop adds its times to its track's row
         beq     .Lpf_x
         clr.l   o3_pflag
@@ -2172,6 +2311,46 @@ o3_chrom:
         tst.l   %d0
         beq     .Lch_stock
         lea     64-12(%a2),%a2          | a 303: raw = 64 + (idx - 12) = 52 + idx (semitones)
+        mvz.w   O3_SCALE_AT,%d0         | the quantizer's scale accessor is there (a `jmp`; zeros without it)
+        cmpi.l  #0x4ef9,%d0
+        bne     .Lch_out
+        jsr     O3_SCALE_AT             | d0 = the scale's pitch classes from C, 0 OFF (clobbers a0)
+        tst.l   %d0
+        beq     .Lch_out
+        move.l  %d2,-(%sp)
+        move.l  %d3,-(%sp)
+        move.l  %d0,%d3                 | the mask
+        mvz.b   O3_NV_ROOT,%d0
+        adda.l  %d0,%a2                 | key 1 sounds ROOT, as on the quantizer's tracks
+        move.l  %a2,%d2
+        subi.l  #64,%d2                 | semitones from C3 (TUNE 0)
+        moveq   #0,%d1                  | the distance: the nearest degree, ties downward
+1:      move.l  %d2,%d0
+        sub.l   %d1,%d0
+        bsr     o3_inscale
+        bne     2f
+        move.l  %d2,%d0
+        add.l   %d1,%d0
+        bsr     o3_inscale
+        bne     6f
+        addq.l  #1,%d1
+        cmpi.l  #12,%d1
+        blt     1b
+2:      move.l  %d2,%d0                 | below (o3_inscale took d0)
+        sub.l   %d1,%d0
+        bra     3f
+6:      move.l  %d2,%d0                 | above
+        add.l   %d1,%d0
+3:      cmpi.l  #-24,%d0                | TUNE's C1..C5
+        bge     4f
+        addi.l  #12,%d0
+4:      cmpi.l  #24,%d0
+        ble     5f
+        subi.l  #12,%d0
+5:      addi.l  #64,%d0
+        move.l  %d0,%a2
+        move.l  (%sp)+,%d3
+        move.l  (%sp)+,%d2
         bra     .Lch_out
 .Lch_stock:
         .if     HK_CHROM_PITCH          | beside SCALE QUANTIZER / WAVE CF (modules/hooks, chrom_pitch):
@@ -2185,6 +2364,17 @@ o3_chrom:
         .endif
 .Lch_out:
         mvz.b   PART_IDX,%d0            | displaced: the part
+        rts
+
+| o3_inscale: d0 = semitones from C, d3 = a pitch-class mask -> Z clear when the note is in it.
+| Clobbers d0.
+o3_inscale:
+        addi.l  #120,%d0
+1:      cmpi.l  #12,%d0
+        blt     2f
+        subi.l  #12,%d0
+        bra     1b
+2:      btst    %d0,%d3
         rts
 
 | ---- o3_pword: d0 = PTCH frame word -> d0 = p (Q8 semitones).  Clobbers d1.
@@ -2258,9 +2448,10 @@ o3_setup:
 | lane +0x20).  The stock validator sees FLEX's defaults in a signed track's twelve bytes (o3_validate).
 | Part' = BANK + PART_OFF + part * PART_SIZE (the machine bytes at +0x22, ANALOG BD's form).
 | ============================================================================
+        .global o3_type                 | HOOKS machine_ui asks it, even alone
         .if     HK_MACHINE_ROWS
         .set    O3_ROW,         MC_ROW          | beside other machines: our place in the chain (modules/hooks)
-        .global o3_type, o3_title, o3_publish
+        .global o3_title, o3_publish
         .else
         .set    O3_ROW,         5               | the machine's row and UI type
         .endif
@@ -2399,8 +2590,96 @@ o3_sigtab:
         .endm
         .endif
 
-| ---- o3_nsigned: a0 = Part', d0 = a track -> d0 = the signed tracks of the Part other than that one.  Saves all else.
+| ---- o3_nsigned: a0 = Part', d0 = a track -> d0 = the signed tracks of the Part other than that one,
+|      the larger of the Part now and the Part once CLYPS' waiting loads land (o3_nafter).  Saves all else.
 o3_nsigned:
+        lea     -8(%sp),%sp
+        movem.l %d1-%d2,(%sp)
+        move.l  %d0,%d1
+        bsr     o3_nnow
+        move.l  %d0,%d2
+        move.l  %d1,%d0
+        bsr     o3_nafter
+        cmp.l   %d2,%d0
+        bcc     .Lcla_mx                | (unsigned) the Part once they land holds more
+        move.l  %d2,%d0
+.Lcla_mx:
+        movem.l (%sp),%d1-%d2
+        lea     8(%sp),%sp
+        rts
+
+| ---- o3_nafter: a0 = Part', d0 = a track -> d0 = the machine tracks other than that one once CLYPS'
+|      waiting loads land (cl_mc_after, a weak entry: a0 = Part', d0 = a track -> -1 when no waiting load
+|      writes the track, 0 when one does and the track will not be a machine, else the signature it lands
+|      with, three bytes then 0).  0 without CLYPS, and when a waiting load writes that track: it replaces
+|      the pick, and CLYPS keeps the Part it lands in within the limit.  Saves all else.
+        .weak   cl_mc_after
+o3_nafter:
+        lea     -20(%sp),%sp
+        movem.l %d1-%d4/%a1,(%sp)
+        move.l  %d0,%d3                 | the track
+        moveq   #0,%d2
+        move.l  #cl_mc_after,%d1
+        beq     .Lcla_x                 | no CLYPS
+        jsr     cl_mc_after
+        moveq   #-1,%d1
+        cmp.l   %d1,%d0
+        bne     .Lcla_x                 | a load waits for the track itself
+        moveq   #7,%d4
+.Lcla_l:
+        cmp.l   %d3,%d4
+        beq     .Lcla_n
+        move.l  %d4,%d0
+        jsr     cl_mc_after
+        moveq   #-1,%d1
+        cmp.l   %d1,%d0
+        bne     .Lcla_w
+        move.l  %d4,%d0                 | no waiting load: the track as it is
+        O3_ANYSIG
+        bra     .Lcla_a
+.Lcla_w:
+        bsr     o3_ismach              | the signature a waiting load brings
+.Lcla_a:
+        add.l   %d0,%d2
+.Lcla_n:
+        subq.l  #1,%d4
+        bpl     .Lcla_l
+.Lcla_x:
+        move.l  %d2,%d0
+        movem.l (%sp),%d1-%d4/%a1
+        lea     20(%sp),%sp
+        rts
+
+| ---- o3_ismach: d0 = a signature (three bytes, then 0) -> d0 = 1 when the limit counts it (as O3_ANYSIG:
+|      every machine on the list beside others, else ours), else 0.  Clobbers d1.
+o3_ismach:
+        lsr.l   #8,%d0
+        beq     .Lism_no
+        .if     HK_MACHINE_ROWS
+        move.l  %a0,-(%sp)
+        lea     o3_sigtab,%a0
+.Lism_l:
+        move.l  (%a0)+,%d1
+        beq     .Lism_n
+        cmp.l   %d1,%d0
+        bne     .Lism_l
+        movea.l (%sp)+,%a0
+        moveq   #1,%d0
+        rts
+.Lism_n:
+        movea.l (%sp)+,%a0
+        .else
+        cmp.l   #0x544201,%d0
+        bne     .Lism_no
+        moveq   #1,%d0
+        rts
+        .endif
+.Lism_no:
+        moveq   #0,%d0
+        rts
+
+| ---- o3_nnow: a0 = Part', d0 = a track -> d0 = the signed tracks of the Part now, other than that one.
+o3_nnow:
         lea     -16(%sp),%sp
         movem.l %d1-%d4,(%sp)
         move.l  %d0,%d3
@@ -2418,6 +2697,35 @@ o3_nsigned:
         move.l  %d2,%d0
         movem.l (%sp),%d1-%d4
         lea     16(%sp),%sp
+        rts
+
+| ---- o3_admit: a0 = Part', d0 = a track, a1 = a signature's place (3 bytes) -> d0 = 0 when
+|      the signature is not OCTA303's, or when the Part's other tracks hold fewer than O3_MAX machines;
+|      else the message that refuses it (tst.l done).  Saves all else.  HOOKS' paste guard asks this
+|      of every machine before a paste or an undo puts a signed FLEX track into a Part (modules/hooks).
+        .global o3_admit
+o3_admit:
+        move.l  %d1,-(%sp)
+        mvz.b   (%a1),%d1
+        cmp.l   #0x54,%d1
+        bne     .Lad_no
+        mvz.b   1(%a1),%d1
+        cmp.l   #0x42,%d1
+        bne     .Lad_no
+        mvz.b   2(%a1),%d1
+        cmp.l   #1,%d1
+        bne     .Lad_no
+        bsr     o3_nsigned
+        moveq   #O3_MAX,%d1
+        cmp.l   %d1,%d0
+        bcs     .Lad_no                 | (unsigned) room for one more
+        move.l  #o3_maxmsg,%d0
+        bra     .Lad_x
+.Lad_no:
+        moveq   #0,%d0
+.Lad_x:
+        move.l  (%sp)+,%d1
+        tst.l   %d0
         rts
 
 | ---- o3_sigcur_lim: d0 = track -> d0 = 1 when it is a signed track among the first O3_MAX of the current Part
@@ -2493,11 +2801,14 @@ o3_type:
 
 | ---- o3_sigwrite (ab_sig_write): a0 = Part' (in the bank blob), d0 = track, d1 = 1 sign / 0 unsign,
 |      in the Part and its shadow.  Signing an unsigned copy first writes the machine's twelve defaults
-|      (o3_mdefs) into its FLEX PLAYBACK and SETUP bytes; unsigning clears our signature only.  A
-|      signed track of the current part gets its twelve bytes into the live lane too.  Everything kept.
+|      (o3_mdefs) into its FLEX PLAYBACK and SETUP bytes; unsigning a signed copy clears the signature and
+|      writes FLEX's twelve defaults (the FLEX descriptor's) there.  Either change also gives the track
+|      the stock new-track AMP, AMP SETUP, LFO and LFO SETUP (o3_trkinit), as CX OSC's machine change
+|      does: no machine inherits the last one's parameters.  FX1 / FX2 and the locks are kept.  A signed
+|      track of the current part gets its twelve bytes into the live lane too.  Everything kept.
 o3_sigwrite:
-        lea     -20(%sp),%sp
-        movem.l %d0-%d2/%a0-%a1,(%sp)
+        lea     -24(%sp),%sp
+        movem.l %d0-%d3/%a0-%a1,(%sp)
         tst.l   %d1
         beq     .Lsw_ok                 | unsigning is never refused
         bsr     o3_nsigned              | signing: a third machine in the Part is refused (the callers store FLEX)
@@ -2507,8 +2818,8 @@ o3_sigwrite:
         pea     o3_maxmsg
         jsr     NOTIFY
         addq.l  #8,%sp
-        movem.l (%sp),%d0-%d2/%a0-%a1
-        lea     20(%sp),%sp
+        movem.l (%sp),%d0-%d3/%a0-%a1
+        lea     24(%sp),%sp
         rts
 .Lsw_ok:
         move.l  (%sp),%d0
@@ -2518,15 +2829,22 @@ o3_sigwrite:
         add.l   %d0,%a1
         lea     SIG_OFF(%a1),%a1
         bsr     .Lsw_one
+        move.l  %d0,%d3                 | 1: the Part's copy changed machine
         move.l  %a1,%d2                 | the shadow: Part' - BANK - PART_OFF + SRAM_PART
         sub.l   BANK_PTR,%d2
         sub.l   #PART_OFF,%d2
         add.l   #SRAM_PART,%d2
         move.l  %d2,%a1
         bsr     .Lsw_one
+        tst.l   %d3
+        beq     .Lsw_lane
+        move.l  16(%sp),%a0             | Part'
+        move.l  (%sp),%d0               | the track
+        bsr     o3_trkinit
+.Lsw_lane:
         tst.l   %d1                     | signed, in the current part: the live lane now, as the Part
         beq     .Lsw_done               | (the frame builder refreshes it only at the next trig or edit)
-        move.l  12(%sp),%a1             | Part'
+        move.l  16(%sp),%a1             | Part'
         bsr     o3_curpart
         tst.l   %d1
         beq     .Lsw_done
@@ -2550,10 +2868,10 @@ o3_sigwrite:
         subq.l  #1,%d0
         bne     .Lsw_l
 .Lsw_done:
-        movem.l (%sp),%d0-%d2/%a0-%a1
-        lea     20(%sp),%sp
+        movem.l (%sp),%d0-%d3/%a0-%a1
+        lea     24(%sp),%sp
         rts
-.Lsw_one:                               | a1 = a copy's signature; clobbers d0, d2, a0
+.Lsw_one:                               | a1 = a copy's signature -> d0 = 1 when it changed; clobbers d2, a0
         moveq   #0,%d0                  | d0 = 1: this copy is signed
         moveq   #0,%d2
         move.b  (%a1),%d2
@@ -2570,7 +2888,7 @@ o3_sigwrite:
         tst.l   %d1
         beq     .Lsw_clr
         tst.l   %d0
-        bne     .Lsw_x                  | signed already: the author's knobs stand
+        bne     .Lsw_same               | signed already: the author's knobs stand
         lea     o3_mdefs,%a0
         lea     -12(%a1),%a1            | the FLEX PLAYBACK bytes (Part' + 0x30 + 30*track)
         moveq   #6,%d0
@@ -2588,15 +2906,35 @@ o3_sigwrite:
         move.b  %d2,1(%a1)
         moveq   #1,%d2
         move.b  %d2,2(%a1)
+        moveq   #1,%d0
         rts
 .Lsw_clr:
         tst.l   %d0
-        beq     .Lsw_x
+        beq     .Lsw_x                  | not ours: nothing written (d0 0)
         clr.b   (%a1)
         clr.b   1(%a1)
         clr.b   2(%a1)
+        lea     STOCK_DEFS,%a0          | leaving the machine: FLEX's own twelve defaults, as a FLEX
+        lea     -12(%a1),%a1            |   chosen afresh, so FLEX never reads our knobs as its own
+        moveq   #6,%d0
+.Lsw_f:
+        move.b  6(%a0),%d2
+        move.b  %d2,PAGE2_GAP(%a1)      | SETUP
+        move.b  (%a0)+,%d2
+        move.b  %d2,(%a1)+              | PLAYBACK
+        subq.l  #1,%d0
+        bne     .Lsw_f
+        lea     6(%a1),%a1              | a1 back at the signature
+        moveq   #1,%d0
+        rts
+.Lsw_same:
+        moveq   #0,%d0
 .Lsw_x:
         rts
+
+| ---- o3_trkinit: a0 = Part', d0 = track -> the stock new-track AMP, AMP SETUP, LFO and LFO SETUP, and the
+|      live lane (modules/machines/trkinit.inc).  Preserves every register.
+        TRKINIT o3_trkinit
 
 | ---- o3_mdesc: d0 = the machine's record (built once).  Clobbers d0, d1, a0, a1.
 o3_mdesc:
@@ -3902,6 +4240,9 @@ o3_params:
 
 | ---- o3_note_on: d5 = (fab<<2)|(dist<<1)|wave (v7.9: fab = WAVE's R).  Clobbers d0-d1, d4.
 o3_note_on:
+        .if     O3_SEAM
+        clr.l   S_SCLOSE(%a3)           | v10.2: the closed count starts again (ref303.note_on)
+        .endif
         moveq   #1,%d0
         and.l   %d5,%d0
         move.l  %d0,S_WAVE(%a3)
@@ -4246,6 +4587,11 @@ o3_ctrl:
         asr.l   #4,%d0
         lea     O3_VP_W2,%a0            | v7.4: the VCA pair's RES path, OVDR swamping it
         move.l  %d0,S_GCOMP(%a3)
+        move.l  #OTA_IN,%d1             | v11 (lean): S_GCI = S_GCOMP * OTA_IN >> 12, the sample loop's one multiply
+        muls.l  %d1,%d0
+        asr.l   #8,%d0
+        asr.l   #4,%d0
+        move.l  %d0,S_GCI(%a3)
         move.l  (%a0,%d5.l*4),%d0
         muls.l  S_OCOMP(%a3),%d0
         asr.l   #8,%d0
@@ -4280,6 +4626,13 @@ o3_ctrl:
         move.l  %d6,%d0                 | v7.8: exact (the target can pass 2^16)
         MULQ15  %d0,%d1,%d3
 .Lc_ng:
+        tst.l   %d0                     | v10.1: 0 < target < AMP_FLOOR: 0 (ref303.ctrl)
+        ble     .Lc_fl
+        moveq   #AMP_FLOOR,%d1
+        cmp.l   %d1,%d0
+        bge     .Lc_fl
+        moveq   #0,%d0
+.Lc_fl:
         sub.l   S_AMP(%a3),%d0
         asr.l   #4,%d0
         move.l  %d0,S_AMPSTEP(%a3)
@@ -7214,12 +7567,8 @@ o3_f_plus:
 o3_notes:                               | v7.0: o3_fmt_tune's names, two bytes each
         .ascii  "C C#D D#E F F#G G#A A#B "
         .align  4
-o3_maxmsg:
-        .if     HK_MACHINE_ROWS
-        .asciz  "MAX 2 MACHINES"         | one limit for every kind of machine (modules/hooks MC_LIMIT)
-        .else
-        .asciz  "MAX 2 OCTA-303"
-        .endif
+o3_maxmsg:                              | every machine's limit says this (modules/hooks MC_LIMIT)
+        .asciz  "MACHINE LIMIT"
         .align  4
 o3_obuf:                                | v7.1: o3_octave's toast
         .space  16

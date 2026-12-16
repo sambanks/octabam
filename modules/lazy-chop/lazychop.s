@@ -654,7 +654,106 @@ lc_snaptog:
 | written); lc_unaud puts both bytes and entry 0 back. Clobbers d0-d1/a0-a1.
         .equ    LIVE_LANE,  0x80000810
         .equ    LIVE_STRT,  1
+        .equ    LIVE_LEN,   2
         .equ    LIVE_SLIC,  0x21
+        .equ    LIVE_LENM,  0x22        | 0 = SLICE, 1 = TIME (with SLIC ON)
+        .equ    BASE_WORDS, 0x80000a50
+        .equ    BASE_STRT,  2
+        .equ    BASE_LEN,   4
+        .equ    TP_LANE,    0x80000510  | 48 bytes/track: +2 STRT word, +4 LEN word
+        .equ    PLOCK_MASK, 0x80001538  | 4 bytes/track: active p-lock bits (bit k restores LIVE[k] & LIVE[k+32] on next trig)
+
+| prepare the track's live/base/engine STRT (and SLIC when d0 != 0, and LEN
+| when SLIC is ON in SLICE-length mode) so CMD_PLAY starts voice->slice = 0
+| (entry 0, the whole take or auditioned slice) regardless of the track's STRT
+| or LEN. Clears p-lock bits 1/2 in PLOCK_MASK instead of posting PEND_LOCKS,
+| because a PEND_LOCKS write on STRT sets bit 1 and makes the next trig's
+| 0x4000c14e restore LIVE_LANE[0x21] (LIVE_SLIC) from the Part. Saved once in
+| lc_tmod (bit 0 STRT, bit 1 SLIC, bit 2 LEN) and put back by lc_unaud on exit.
+| Clobbers d0-d1/a0-a1.
+lc_playprep:
+        lea     -16(%sp),%sp
+        movem.l %d2-%d3/%a2-%a3,(%sp)
+        move.l  %d0,%d3                 | force_slic flag
+        move.l  lc_track,%d0
+        moveq   #72,%d1
+        mulu.l  %d1,%d0
+        add.l   #LIVE_LANE,%d0
+        move.l  %d0,%a1                 | a1 = LIVE_LANE + 72t
+        move.l  lc_track,%d0
+        lsl.l   #6,%d0
+        add.l   #BASE_WORDS,%d0
+        move.l  %d0,%a0                 | a0 = BASE_WORDS + 64t
+        move.l  lc_track,%d0
+        moveq   #48,%d1
+        mulu.l  %d1,%d0
+        add.l   #TP_LANE,%d0
+        move.l  %d0,%a2                 | a2 = TP_LANE + 48t
+        move.l  lc_track,%d0
+        lsl.l   #2,%d0
+        add.l   #PLOCK_MASK,%d0
+        move.l  %d0,%a3                 | a3 = PLOCK_MASK + 4t
+        move.w  %sr,%d2
+        move.w  #0x2700,%sr
+        move.l  lc_tmod,%d1
+        btst    #0,%d1
+        bne     1f
+        moveq   #0,%d0
+        move.b  LIVE_STRT(%a1),%d0
+        move.l  %d0,lc_stsave
+        or.l    #1,%d1
+1:      clr.b   LIVE_STRT(%a1)
+        clr.w   BASE_STRT(%a0)
+        clr.w   BASE_STRT(%a2)
+        move.l  (%a3),%d0
+        and.l   #~2,%d0                 | clear bit 1 so 0x4000c134 does not reload Part STRT/SLIC
+        move.l  %d0,(%a3)
+        tst.l   %d3
+        beq     2f
+        btst    #1,%d1
+        bne     3f
+        moveq   #0,%d0
+        move.b  LIVE_SLIC(%a1),%d0
+        move.l  %d0,lc_slsave
+        or.l    #2,%d1
+3:      move.b  #1,LIVE_SLIC(%a1)
+2:      tst.b   LIVE_SLIC(%a1)
+        beq     4f
+        tst.b   LIVE_LENM(%a1)          | SLICE length mode (0): LEN > 0 spans past entry 0 into slice 1..k
+        bne     4f
+        btst    #2,%d1
+        bne     5f
+        moveq   #0,%d0
+        move.b  LIVE_LEN(%a1),%d0
+        move.l  %d0,lc_lnsave
+        or.l    #4,%d1
+5:      clr.b   LIVE_LEN(%a1)
+        clr.w   BASE_LEN(%a0)
+        clr.w   BASE_LEN(%a2)
+        move.l  (%a3),%d0
+        and.l   #~4,%d0                 | clear bit 2 so 0x4000c134 does not reload Part LEN/LENM
+        move.l  %d0,(%a3)
+4:      move.l  %d1,lc_tmod
+        move.w  %d2,%sr
+        movem.l (%sp),%d2-%d3/%a2-%a3
+        lea     16(%sp),%sp
+        rts
+
+| restore entry 0 to the whole take (without putting back STRT/SLIC/LEN while
+| chopping continues). Clobbers d0-d1/a0.
+lc_entry0:
+        tst.l   lc_tmod
+        beq     9f
+        move.l  lc_rec,%a0
+        move.w  %sr,%d1
+        move.w  #0x2700,%sr
+        bsr     lc_s0
+        move.l  %d0,REC_SLICES(%a0)
+        move.l  REC_TRIM_E(%a0),%d0
+        move.l  %d0,REC_SLICES+4(%a0)
+        move.w  %d1,%sr
+9:      rts
+
 lc_range:
         move.l  %d2,-(%sp)
         move.l  lc_rec,%a0
@@ -662,63 +761,59 @@ lc_range:
         move.w  #0x2700,%sr
         move.l  %d0,REC_SLICES(%a0)
         move.l  %d1,REC_SLICES+4(%a0)
-        move.l  lc_track,%d0            | the live lane of the track
-        moveq   #72,%d1
-        mulu.l  %d1,%d0
-        add.l   #LIVE_LANE,%d0
-        move.l  %d0,%a1
-        tst.l   lc_tmod
-        bne     1f
-        moveq   #0,%d0
-        move.b  LIVE_SLIC(%a1),%d0
-        move.l  %d0,lc_slsave
-        move.b  LIVE_STRT(%a1),%d0
-        move.l  %d0,lc_stsave
-        moveq   #1,%d0
-        move.l  %d0,lc_tmod
-1:      move.b  #1,LIVE_SLIC(%a1)
-        clr.b   LIVE_STRT(%a1)
         move.w  %d2,%sr
         move.l  (%sp)+,%d2
+        moveq   #1,%d0                  | force SLIC ON + STRT 0 (+ slice LEN 0)
+        bsr     lc_playprep
         moveq   #CMD_PLAY,%d0
         bra     lc_cmd                  | tail call
 
-| entry 0 back to the whole take and the live SLIC and STRT back (after
-| lc_range); a SLIC or STRT the player turned meanwhile stays. Clobbers d0/a0.
+| entry 0 back to the whole take and the live/base SLIC, STRT and LEN back;
+| a parameter the player turned meanwhile stays. Clobbers d0-d1/a0-a1.
 lc_unaud:
         tst.l   lc_tmod
         beq     9f
-        move.l  %d1,-(%sp)
-        move.l  lc_rec,%a0
-        move.w  %sr,%d0
-        move.w  #0x2700,%sr
-        move.l  %d0,-(%sp)              | (lc_s0 clobbers d0: the SR word kept meanwhile)
-        bsr     lc_s0
-        move.l  %d0,%d1
-        move.l  (%sp)+,%d0
-        move.l  %d1,REC_SLICES(%a0)
-        move.l  REC_TRIM_E(%a0),%d1
-        move.l  %d1,REC_SLICES+4(%a0)
-        move.l  %d0,-(%sp)
+        move.l  %d2,-(%sp)
+        bsr     lc_entry0
         move.l  lc_track,%d0
         moveq   #72,%d1
         mulu.l  %d1,%d0
         add.l   #LIVE_LANE,%d0
-        move.l  %d0,%a0
-        moveq   #0,%d1                  | each byte back only if it still holds the audition's
-        move.b  LIVE_SLIC(%a0),%d1      | own value: a SLIC or STRT turned during the audition
-        subq.l  #1,%d1                  | is kept (the audition wrote SLIC ON = 1, STRT 0)
+        move.l  %d0,%a0                 | a0 = LIVE_LANE + 72t
+        move.l  lc_track,%d0
+        lsl.l   #6,%d0
+        add.l   #BASE_WORDS,%d0
+        move.l  %d0,%a1                 | a1 = BASE_WORDS + 64t
+        move.w  %sr,%d2
+        move.w  #0x2700,%sr
+        move.l  lc_tmod,%d0
+        btst    #1,%d0
+        beq     1f
+        moveq   #0,%d1                  | restore SLIC only if still 1 (audition's value)
+        move.b  LIVE_SLIC(%a0),%d1
+        subq.l  #1,%d1
         bne     1f
         move.l  lc_slsave,%d1
         move.b  %d1,LIVE_SLIC(%a0)
-1:      tst.b   LIVE_STRT(%a0)
+1:      btst    #0,%d0
+        beq     2f
+        tst.b   LIVE_STRT(%a0)          | restore STRT (live + base word) only if still 0
         bne     2f
         move.l  lc_stsave,%d1
         move.b  %d1,LIVE_STRT(%a0)
-2:      move.l  (%sp)+,%d0
-        clr.l   lc_tmod
-        move.w  %d0,%sr
-        move.l  (%sp)+,%d1
+        lsl.l   #8,%d1
+        move.w  %d1,BASE_STRT(%a1)
+2:      btst    #2,%d0
+        beq     3f
+        tst.b   LIVE_LEN(%a0)           | restore LEN (live + base word) only if still 0
+        bne     3f
+        move.l  lc_lnsave,%d1
+        move.b  %d1,LIVE_LEN(%a0)
+        lsl.l   #8,%d1
+        move.w  %d1,BASE_LEN(%a1)
+3:      clr.l   lc_tmod
+        move.w  %d2,%sr
+        move.l  (%sp)+,%d2
 9:      rts
 
 | a trig key's release after a hold of HOLD_TICKS or more:
@@ -748,7 +843,7 @@ lc_trigup:
         move.l  lc_next,%d3             | the last slice's key: slice n
 1:      move.l  %d3,%d2                 | d2: the slice reported; keep d3 - 1 slices
         subq.l  #1,%d3
-        bsr     lc_unaud
+        bsr     lc_entry0
 2:      move.l  lc_next,%d0
         cmp.l   %d3,%d0
         ble     3f
@@ -1200,6 +1295,8 @@ lc_trig:
         move.w  %d2,%sr
         moveq   #1,%d0
         move.l  %d0,lc_next
+        moveq   #0,%d0                  | keep SLIC as set, force STRT 0 (+ slice LEN 0 if SLIC ON)
+        bsr     lc_playprep
         moveq   #CMD_PLAY,%d0
         bsr     lc_cmd
         moveq   #ST_CHOP,%d0
@@ -1303,8 +1400,7 @@ lc_trig:
         beq     1f
         addq.l  #4,%sp
         bra     .Lret
-1:      bsr     lc_unaud
-        move.l  (%sp)+,%d0
+1:      move.l  (%sp)+,%d0
         bsr     lc_slice                | a1 = &entry[slice]
         move.l  (%a1),%d0
         move.l  4(%a1),%d1
@@ -1344,9 +1440,8 @@ lc_trig:
         bra     .Lcut
 2:      tst.l   lc_aud
         bne     .Lresume
-        bsr     lc_unaud                | after a resume: entry 0 the whole take again before
-                                        | the refresh sorts the table (the voice plays on: the
-                                        | range ended at the trim end too)
+        bsr     lc_entry0               | after a resume: entry 0 the whole take again before
+                                        | the refresh sorts the table (STRT/LEN stay 0 until exit)
         bsr     lc_voice
         tst.b   (%a0)
         beq     .Lresume                | the take has played out
@@ -1412,7 +1507,6 @@ lc_trig:
         bra     lc_finish
 
 .Lresume:                               | play on from the last marker; the next press cuts
-        bsr     lc_unaud
         clr.l   lc_aud
         move.l  lc_next,%d0
         bsr     lc_slice                | the open slice
@@ -1587,9 +1681,10 @@ lc_hkey:        .long   0               | key + 1 of a held last-slice key, 0 if
 lc_hgreen:      .long   0               | the slices before a page-start TRIG 1 press, or 0
         .global lc_aud
 lc_aud:         .long   0               | an audition stopped the take
-lc_tmod:        .long   0               | lc_range's entry 0 and live SLIC/STRT are in place
-lc_slsave:      .long   0               | the live SLIC and STRT they replaced
-lc_stsave:      .long   0
+lc_tmod:        .long   0               | bit 0: STRT saved/zeroed; bit 1: SLIC forced ON; bit 2: LEN zeroed
+lc_slsave:      .long   0               | the live SLIC they replaced
+lc_stsave:      .long   0               | the live STRT they replaced
+lc_lnsave:      .long   0               | the live LEN they replaced
         .global lc_snap
 lc_snap:        .long   0               | ZERO SNAP now (from the setting at each open)
         .global lc_live, lc_ltk

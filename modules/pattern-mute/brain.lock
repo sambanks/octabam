@@ -1,0 +1,17 @@
+{
+ "params": {},
+ "retired": {
+  "params": [],
+  "settings": []
+ },
+ "settings": {
+  "1": {
+   "name": "ENABLED",
+   "type": "binary"
+  }
+ },
+ "store": {
+  "id": "octabam.pattern-mute",
+  "major": 1
+ }
+}

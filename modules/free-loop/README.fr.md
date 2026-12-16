@@ -30,7 +30,9 @@ pédales, sur son canal MIDI :
   le **tempo** qui en fait un nombre entier de mesures, règle la longueur du
   pattern et **lance le séquenceur**, la boucle sur le pas 1. Ensuite, REC
   **arme un overdub**, qui démarre au prochain début de boucle, et le
-  **coupe**.
+  **coupe**. Les touches REC de la façade font pareil : **TRACK + REC AB, CD
+  ou SRC3** sur une piste FREE ou GRID, c'est le REC de cette piste, et une
+  prise libre lancée par une touche enregistre la source de cette touche.
 - **PLAY/STOP** (CC 91) : lance, coupe et rétablit le son de la boucle.
 - **UNDO** (CC 92) : retire le dernier overdub, et le remet (REDO).
 - **END** (CC 93) : arrête la boucle à sa fin, ou la fait revenir à son

@@ -4339,7 +4339,7 @@ static int same_image(const char *a, const char *b)
 static void build_rmx(void)
 {
 	extern const char brain_img_name[];
-	for (u32 i = 0; i < brain_rmx_n && i < 36; i++) {
+	for (u32 i = 0; i < brain_rmx_n && i < 100; i++) {	/* brain_rmx_rows: REMIX SWITCH NMAX + 4 */
 		const struct mrow *m = &brain_rmx_rows[i];
 		struct srow *r = add(m->action == NOOP ? K_TEXT : K_ITEM, m->label, rmx_pick, i);
 		if (r->kind == K_ITEM && same_image(m->label, brain_img_name)) {

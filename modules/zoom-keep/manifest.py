@@ -14,7 +14,8 @@ MODULE = Module(
     kind=Kind.CF_PATCH,
     category=Category.UTILITIES, author="8thmyth", author_url="https://github.com/8thmyth",
     proof=Proof.HARDWARE,
-    proof_note="8thmyth's MKI, image OCTABAMHC (remix test/octabam-lazy-chop), 14 Nov 2026; verify_zoom_keep under the port",
+    proof_note="8thmyth's MKI: slice audition (OCTABAMHC, 14 Nov 2026), TRIM/EDIT across tracks (T9), "
+               "and sliced SLICE across tracks via 0x40071b10 (METALFNGRZ 02, 7 Dec 2026); verify_zoom_keep under the port",
     doc="The audio editor keeps its zoom when a slice is auditioned (SLICES trig mode; the slice start scrolls into view), and every page (TRIM, SLICE, EDIT) keeps its own zoom and place in time across tracks.",
     linked=(Linked("zoomkeep", "modules/zoom-keep/zoomkeep.s", dram=True),),
     detours=(
@@ -25,8 +26,10 @@ MODULE = Module(
         # zoom and place in time across tracks instead. jsr 0x40077138 at each, read from 1.40C; measured under the port.
         Detour(0x4006F87C, bytes.fromhex("4eb940077138"), "zoomkeep", "zk_loadkeep",
                "editor sample load, TRIM view 0x400ce724: zoom and place kept across tracks", kind="jsr"),
+        Detour(0x40071B10, bytes.fromhex("4eb940077138"), "zoomkeep", "zk_loadkeep",
+               "editor sample load, SLICE view 0x400ceb14 (sliced sample): zoom kept across tracks", kind="jsr"),
         Detour(0x40071B38, bytes.fromhex("4eb940077138"), "zoomkeep", "zk_loadkeep",
-               "editor sample load, SLICE view 0x400ceb14: zoom and place kept across tracks", kind="jsr"),
+               "editor sample load, SLICE view 0x400ceb14 (unsliced sample): zoom and place kept across tracks", kind="jsr"),
         Detour(0x40074110, bytes.fromhex("4eb940077138"), "zoomkeep", "zk_loadkeep",
                "editor sample load, EDIT view 0x400cef60: zoom and place kept across tracks", kind="jsr"),
         Detour(0x40074216, bytes.fromhex("4eb940077138"), "zoomkeep", "zk_loadkeep",

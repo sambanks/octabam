@@ -1,6 +1,6 @@
 """stock effects with PAGE LOOP: loop one page of one track, in time; TRACK PATTERNS and
 DIRECT_JUMP_KYOTI (with BATCH_BUGFIXES, which it requires) for verify_page_loop's tp_other,
-tp_self and dj scenarios."""
+tp_self, tp_short, tp_partial and dj scenarios."""
 
 from remix.schema import Proof, Remix
 from remix import stock

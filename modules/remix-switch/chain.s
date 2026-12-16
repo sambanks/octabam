@@ -19,6 +19,10 @@
         .include "remix.inc"
 
         .text
+        | The staged image's own gate is found through its detour at
+        | 0x40000412; the long before it says that image disarms the hang
+        | watchdog at its boot post (osw_body arms it only then).
+        .long   OSW_WDMARK
         .global osw_chain
 osw_chain:
         .if     TRACE
@@ -34,9 +38,13 @@ osw_chain:
         lea     (OSW_MBOX).l,%a1
         | The bootstrap clears its key byte on an ordinary boot. EXIT
         | from its startup menu leaves 0x10; capture it before the OS runs.
-        moveq   #0,%d0
+        | Byte 3 only: byte 1 is the switcher's re-read count.
         move.b  (0x80000200).l,%d0
-        move.l  %d0,(MB_ESCAPE,%a1)
+        move.b  %d0,(MB_ESCAPE+3,%a1)
+        | The reset status beside it, for reading on the unit: POR 0x08,
+        | SOFT 0x20, WDRCORE 0x02 (byte 2)
+        move.b  (RSR).l,%d0
+        move.b  %d0,(MB_ESCAPE+2,%a1)
         move.l  (MB_MAGIC,%a1),%d0
         cmpi.l  #OSW_MAGIC,%d0
         bne.s   nombox
@@ -58,10 +66,29 @@ badbody:
         move.l  #ST_HASH,%d0
         bra.s   2f
 nombox:
+        | A core watchdog reset: the staged image the chainloader handed
+        | over to hung before its boot post. Record it; the boot then stays
+        | on this image (boot_try switches only from NONE).
+        move.b  (RSR).l,%d1
+        btst    #1,%d1
+        bne.s   4f
+        | A power-on (RSR POR) that finds "BOOT": the chainloader handed
+        | over and the unit was switched off before the staged image's
+        | gate ran, so that image hung on its way up. Every handover is
+        | inside one soft reset, so a real one never reads POR here. The
+        | rest of the mailbox may have decayed while the power was off.
+        btst    #3,%d1
+        beq.s   3f
+        move.l  (MB_STATUS,%a1),%d1
+        move.l  #ST_NONE,%d0
+        cmpi.l  #ST_BOOT,%d1
+        bne.s   2f
+4:      move.l  #ST_HUNG,%d0
+        bra.s   2f
         | "BOOT" in the status means the chainloader handed over on this
         | boot and this image is the one it handed to (a staged image that
         | carries REMIX SWITCH runs this cave too): keep that as "RUN ".
-        move.l  (MB_STATUS,%a1),%d1
+3:      move.l  (MB_STATUS,%a1),%d1
         move.l  #ST_NONE,%d0
         cmpi.l  #ST_BOOT,%d1
         bne.s   2f

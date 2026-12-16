@@ -28,12 +28,12 @@ STATE = 0x7C00                         # four voice blocks of 64 words (x:$418 *
 NSTATE, CB, NCTL = 32, 32, 30       # block at +CB (all of it by r7: the (r7+N) forms are stock's own)
 # state X:(r7+n): 24-bit words, the ladder's four 32-bit (low 24 bits here, the high byte at +8)
 (S_FB, S_Y1, S_Y2, S_Y3, S_Y4, S_VP1, S_VP2, S_DC, S_AMP, S_FBV, S_Y0V, S_OV, S_Y1H, S_Y2H, S_Y3H, S_Y4H,
- S_FLP, S_MLO, S_TONE, S_OVC, S_KC1, S_KB, S_KK, S_KCLG, S_KCLI, S_KCLL, S_KCLN, S_T1, S_T2) = range(29)
+ S_FLP, S_MLO, S_TONE, S_OVC, S_KC1, S_KB, S_KK, S_KCLG, S_KCLI, S_KCLL, S_KCLN, S_T1, S_T2, S_LAST) = range(30)
 HI = {S_Y1: S_Y1H, S_Y2: S_Y2H, S_Y3: S_Y3H, S_Y4: S_Y4H}
 # control block X:(r6+n): P_N..P_OSIN decoded from the piece by the glue (its 15 halves in order), the rest derived
 (P_N, P_C1, P_B, P_K, P_CLG, P_CLI, P_CLL, P_CLN, P_W2, P_GC, P_AMP0, P_STEP, P_FLG, P_OSIN,
  P_SCT, P_KM, P_UD, P_FMQ, P_FMF, P_MUF, P_DIS, P_ACI, P_DRV, P_TB, P_FMT, P_CLT, P_DRT, P_DRC, P_ANY, P_TBP) = range(30)
-assert NCTL == 30 and S_T2 < NSTATE
+assert NCTL == 30 and S_LAST < NSTATE
 W_U, W_PC, PIECE = 52, 4, 15
 PTAB = '$fab1e0'                       # schema.DspSection.ptable: the tables below, one block
 # FM's table: per ladder index i the four words LB LK KF KD (kfb's inputs and the ladder's b); the clip's: per j = i -
@@ -183,7 +183,16 @@ e('add     x1,b')
 e('move    b,r0')
 e('tst     a')
 e('beq     oh06f')
-e('clr     b')
+# v10.2: w1 bit 1, HOLD: the silent samples repeat the voice's last output word (S_LAST) instead of 0.  The ColdFire
+# sets it on the records of a sleeping voice (start 16, no pieces) and on the frame that wakes it, so the chain's
+# last word stands while it sleeps (the chain after the VCA settles a few LSB off 0, and a jump to 0 would click)
+e('move    x:(r4+1),b')
+e('and     #>$2,b')
+e('move    b1,y1')
+e('move    y1,b')                      # (and leaves b2: the half's untrusted bits; reloaded clean)
+e('move    x:(r7+%d),y1' % S_LAST)
+e('tst     b')
+e('tne     y1,b')                      # HOLD: b = the last word; else b = 0
 e('do      a,oh07f')
 e('move    b,x:(r3)+')
 lab('oh07f')
@@ -666,6 +675,7 @@ clamp_a('#>32767', '#>%d' % neg24(32767))
 e('asl     #8,a,a')
 e('move    a,x:(r3)+')                 # L and R: v << 8
 e('move    a,x:(r3)+')
+e('move    a,x:(r7+%d)' % S_LAST)       # v10.2: the last word, for HOLD
 lab('oh12x')
 e('rts')
 # ================================================================== softclip: a -> a

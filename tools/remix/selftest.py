@@ -1072,6 +1072,9 @@ def main():
                                   "cxosc", "cxosc-core",
                                   "screen", "screen-usb")},  # CX OSC (+ CORE handoff); ColdFire, no DSP words
              "v06-rig": ("PLATE REV",),   # the stock effects but PLATE REV
+             "cfm-cal": ("PHASER",),   # CF CALIB beside LOAD METER: PHASER's words hold the meter
+             "cfm-calf": ("PHASER",),   # the same with CF CALIB FLEX
+             "cfm-swf": ("PHASER",),
              "trackpatterns": (),   # pgstath's ColdFire module on the stock effects, no DSP words
              "trackpatterns-core": (),   # TRACK PATTERNS on the core modules and the 14 stock effects, which gives up nothing
              "free-loop": (),   # FREE LOOP: ColdFire, no DSP words, on the 14 stock effects
@@ -1082,6 +1085,7 @@ def main():
              "track-trig-mode": (), "page-loop": (), "trig-mute": (),   # TRACK TRIG MODE, PAGE LOOP and TRIG MUTE (Hteah): ColdFire, no DSP words, on the 14 stock effects
              # octabam-lazy-chop: octabam-verbs + LAZY CHOP, so the three stock reverbs (CONSUMED), as octabam-verbs
              "rec-cs1-skip": (),   # REC CS1 SKIP: ColdFire, no DSP words, on the 14 stock effects
+             "part-sram": (), "delay-rest": (),   # PART SRAM, DELAY REST: ColdFire, no DSP words, on the 14 stock effects
              "arr-row-cap": (),   # ARR ROW CAP: ColdFire, no DSP words, on the 14 stock effects
              "browse-path-guard": (),   # BROWSE PATH GUARD: ColdFire, no DSP words, on the 14 stock effects
              "usb-reset-fix": (),   # USB RESET FIX: ColdFire, two pokes, on the 14 stock effects
@@ -1095,6 +1099,7 @@ def main():
              "pext-probe": ("EQUALIZER", "PLATE REV", "SPRING REV"),   # the probe takes EQUALIZER's id and the two reverbs' words
              "window-mod": ("CHORUS", "PLATE REV", "SPRING REV", "DARK REV"), "window-ctl": ("CHORUS", "PLATE REV", "SPRING REV", "DARK REV"),   # MODULATION takes CHORUS's id; the reverbs' words hold LOAD METER and CORE
              "octabam": (),   # all 14 stock effects stay; ours, SC and LOAD METER run from the window
+             "atomizer": ("PLATE REV", "SPRING REV", "DARK REV"),   # AtoMizer resident in the three reverbs' words
              "dlspike": (),   # all 14 stock effects stay; MODULATION is loaded on demand
              "dl-probe": ("EQUALIZER",), "dl-probe-any": ("EQUALIZER",),   # DLPROBE takes EQUALIZER's id
              "ext-probe": ("EQUALIZER",),   # EXTPROBE takes EQUALIZER's id
@@ -1116,6 +1121,7 @@ def main():
              "stuttr": ("PLATE REV",),   # STUTTR runs in its words; the other 13 stay
              "vca160": ("PLATE REV",),   # VCA160 on its own id runs in its words; the other 13 stay
              "vca160-meter": ("SPATIALIZER", "PLATE REV"),   # stock-meter-b + VCA160 in PLATE REV's words
+             "mushrm": ("LO-FI", "DJ EQ"),   # MU-SHRM on its own id in their words, its table in DJ EQ's curve bank
              "devilish": ("PHASER",),   # dEVILish is on PHASER's id; its pass-through runs in PHASER's words
              "ids64": ("PLATE REV", "SPRING REV"),   # the bbd remix with id_space=64 and BBD pinned to 0x25
              "testgen": ("PLATE REV",),     # TESTGEN runs in its words; the other 13 stay
@@ -1132,6 +1138,12 @@ def main():
              "midi-follow-events": ("SPATIALIZER", "EQUALIZER", "PHASER", "FLANGER", "CHORUS",
                                      "SPRING REV", "DARK REV", "LO-FI", "DJ EQ", "COMB FILTER"),
              "euclid": ("SPATIALIZER", "FLANGER", "CHORUS", "COMB FILTER"),
+             # community acidtrack: DELAY stays, VERBERATION and its rows take the three reverbs; the other
+             # give up their words to the seam, dEVILish, DISTORX, VCA160, FET76, MODULATION and KEYBUS
+             "acidtrack": ("FILTER", "SPATIALIZER", "EQUALIZER", "PHASER", "FLANGER", "CHORUS",
+                           "PLATE REV", "SPRING REV", "DARK REV", "COMPRESSOR", "LO-FI", "DJ EQ", "COMB FILTER"),
+             "sawww": ("LO-FI", "DJ EQ"),   # SAWWW's 336 words in LO-FI's run; its tables in the curve bank (DJ EQ out)
+             "sawww-octa303": ("LO-FI", "DJ EQ"),   # the same, with OCTA303 on the ColdFire
              "rig": _rig,
              "character-txtr": _rig,   # octabam-bus with the TXTR station
              "octabam-bus": _rig,   # FX1 lists only the three stations: the 13 stock effects give up their DSP code (FX2 is locked, so no row for the reverbs)

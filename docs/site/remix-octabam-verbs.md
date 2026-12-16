@@ -1,10 +1,13 @@
-# Octabam Verbs v0.6.3
+# Octabam Verbs v0.6.4
 
 Octabam Verbs is based on [Octabam](remix-octabam.md), replacing the three stock
 reverbs with VERBERATION and using the reclaimed DSP space for three additional
 resident effects. Every feature is documented in the
 [Octabam Manual](reference/manual/index.md); this page summarizes what differs
 from the standard Octabam remix.
+
+SCOPE is included by default. Hold **[DOWN]** and press **[TEMPO]** to open
+OSC, XY, or ALL views of track audio.
 
 ## The reverbs
 

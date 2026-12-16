@@ -14,7 +14,7 @@ import dataclasses
 import pathlib
 import runpy
 
-from remix.schema import Category, Gate, Keep, Evidence, Level
+from remix.schema import Category, Gate, Keep, Evidence, Level, Poke
 
 _HERE = pathlib.Path(__file__).resolve().parent
 _UPSTREAM = _HERE / "upstream" / "quantizer" / "manifest.py"
@@ -164,13 +164,37 @@ def _adapt_unit(_unit):
     return dataclasses.replace(_unit, **kwargs) if kwargs else _unit
 
 
+def _glide_only(t):
+    """A SEQUENCER TableGrow with GLIDE alone: its last symbol."""
+    return dataclasses.replace(t, symbols=t.symbols[-1:])
+
+
+def _select(keys):
+    """Beside SCALES, the Part scale is the scale: SCALE_AT is SCALES' detour
+    (sc_part_mask), so the scale.s stub is left out, and the SEQUENCER window
+    keeps GLIDE alone (4 rows)."""
+    if "SCALES" not in keys:
+        return {}
+    return {
+        "linked": tuple(u for u in _LINKED if u.label != "qzs"),
+        "tables": tuple(_glide_only(t) for t in MODULE.tables),
+        "pokes": tuple(dataclasses.replace(p, write=bytes.fromhex("48780004"),
+                                           note="SEQUENCER window: 3 -> 4 rows (GLIDE)")
+                       if p.addr == 0x40065C7C else p for p in MODULE.pokes),
+    }
+
+
+_LINKED = tuple(_adapt_unit(_u) for _u in MODULE.linked)
+
+
 # The MIDI branch at 0x400449b6 enters the final word of the author's
 # eight-byte audio hook: `movel d0,sp@-`. Keep that shared instruction.
 # qz_octnum already pushes the audio value and resumes at 0x400449c0, so
 # the six-byte jump needs only the preceding audio-only load. #741.
 MODULE = dataclasses.replace(
     MODULE,
-    linked=tuple(_adapt_unit(_u) for _u in MODULE.linked),
+    linked=_LINKED,
+    select=_select,
     detours=tuple(
         dataclasses.replace(d, expect=d.expect[:6], pad_to=6)
         if d.site == 0x400449B8 else d for d in MODULE.detours),

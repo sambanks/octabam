@@ -16,7 +16,8 @@ Markers as in `CHIP.md`: ✅ measured, 🟡 inferred.
 ## Limit: two machines in a Part
 
 One limit covers every machine: a Part holds at most **two** machines of any kind (OCTA-303 and WAVE together).
-Choosing a third shows `MAX 2 MACHINES` and the track becomes plain FLEX. A Part loaded with more has its first
+Choosing a third shows `MACHINE LIMIT` and the track becomes plain FLEX; a paste or an undo that
+would bring a third is refused with it by HOOKS' paste guard (`wc_admit`). With CLYPS, the count (`wc_nsigned`) also covers the loads waiting for the pattern change: a choice or a paste is refused when the Part now, or the Part once those loads land, would go past the limit. A load waiting for the chosen track itself replaces the choice when it lands, so there the Part now alone decides. CLYPS answers through a weak entry, `cl_mc_after` (a0 = Part', d0 = a track → −1 when no waiting load writes the track, 0 when one does and the track will not be a machine, else the signature it lands with: three bytes, then 0); without it the count is the Part now. A Part loaded with more has its first
 two signed tracks kept and the rest unsigned by the Part validator. The count is HOOKS's (`MC_LIMIT`,
 `mc_sig_table`: every present machine's three signature bytes). ANALOG BD and CX OSC are counted by it, but their
 own choose-a-machine code is a submodule's and does not enforce it.
@@ -67,8 +68,9 @@ like any PLAYBACK parameter.
 
 Defaults VIBR 0, VRAT 40, OCT 0, DETN 0, COMP 0, MODE CHORD. COMP and the others sit in the bytes where FLEX keeps
 LOOP SLIC LEN RATE TSTR TSNS (OCTA-303 does the same with FINE SLID DRIV); the Part validator's clamp is undone for
-a signed track. 🟡 COMP is in FLEX's TSTR byte: values 1..3 are stock time-stretch modes and 4 is VARISPEED's on a
-track that has one; OCTA-303's DRIV is in the same place and has not been seen to matter.
+a signed track. COMP is in FLEX's TSTR byte, which the stock renderer resolves to its timestretch path for any value
+but 0 (and VARISPEED to VARI for 4), so the renderer's calls on a WAVE track see TSTR OFF and the byte is put back after
+them. OCTA-303's DRIV is in the same place.
 
 CHOMPI's global pitch is not carried over as a fine tune (the OCTATRACK's LFO moves TUNE by fractions of a semitone). CHOMPI controls not carried over: the filter (cutoff, resonance, filter LFO), gain and pan (the AMP page's VOL and
 BAL), the delay / reverb macro (DELAY and the reverbs), table select (one generated table).
@@ -76,11 +78,19 @@ BAL), the delay / reverb macro (DELAY and the reverbs), table select (one genera
 ## How it works
 
 - **Audio.** The FLEX entry of the renderer kind table (`0x400d6438`) points at `wc_render`. On a WAVE track it
-  lets the stock renderer write the header (PTCH / RATE neutralised, the carrier's positions pinned) and then
-  writes the engine's samples into it (`modules/octa303/octa303.s` has the call's contract); every other track
-  is stock.
+  writes the header the stock renderer would (the count, the start, rate 1.0, the ring word) and the engine's
+  samples into it, without calling the stock renderer, as OCTA303 does (`modules/octa303/octa303.s` has the
+  call's contract). The last call of a frame with a START still runs the stock renderer, neutralised, so a track
+  set back to FLEX plays. Every other track is stock.
 - **The engine** (`engine.c`): 4 voices, 1,024-sample frames, linear interpolation in the frame and between
   two neighbouring frames, an attack / release one-pole per voice. Q27 samples, the EMAC's fractional multiply.
+  The engine renders a voice at a time over the call's samples (at most 16), and works out at control rate what does
+  not need audio rate: the frame position holds for a call, at the point its per-sample slew reaches by the call's
+  end, and a voice's envelope is stepped through the call and played as a linear ramp of gain x envelope. On a
+  position that sits on a frame (FRAM 0 and 127) only that frame is read. The two sample loops are hand-written
+  ColdFire (`run1`, `run2`), with a C twin for the host build; `test_wavecf.py` holds the model, the host build and
+  the ColdFire build to the same samples. Against the per-sample engine this cuts its instructions by about 40 % to
+  55 %.
 - **The note layer** (`wcf.c`): pitch from a 2^(k/384) table (1/32 semitone) with interpolation, the chord shapes,
   the knob laws. `tables.py` generates `tables.s` (the frames) and `wcf_data.c`.
 - **The machine row** is the scaffold of `octa303`, copied (`wavecf.s`; signature `'W','V',1` in the Part,
@@ -93,7 +103,12 @@ BAL), the delay / reverb macro (DELAY and the reverbs), table select (one genera
 - Not flashed. The load with two machines playing, and with a stream open, is not measured.
 - CHROMATIC keys on a WAVE track follow OCTA303's law (`raw = 52 + key index`); not exercised under the port.
 - No LFO-destination names and no UP / DOWN octave. A note's own hold is the AMP page's: the engine's voices are not gated
-  by it, so a WAVE track keeps the engine running (its cost) after the note has faded.
+  by it.
+- **A silent track costs almost nothing.** Once the track's AMP level has closed and nothing will open it before a
+  START (`wcf_silent`), the track goes silent (`S_DORM`): its calls write the header, silent pairs and the DSP's held
+  AMP before the register frame, and a live stock voice under it is stopped. Every call of a frame with a START
+  takes the full path, so the held AMP never overwrites the AMP page the new note reads. The next START wakes it, and the step
+  clock that times HOLD takes its first step change as a first (`wcf_wake`).
 - Clicks on key presses and on SRC, reported on the unit with the first build (W1): not explained. With W1 the SETUP
   page was FLEX's (TSTR AUTO) and AMP held forever.
 

@@ -11,6 +11,9 @@ condition is the low 7 bits of TRAC + 0x89a + 2 * 4 + 1; muted = cond + 65.
   mute      tap step 5 (a trig), hold it + FUNC: condition 65 in the bank and
             its battery copy, the trig and its locks unchanged.
   unmute    ... + FUNC again: condition 0, trig kept.
+  plock     hold step 5 + FUNC + turn knob A: FUNC stays held for stock's
+            snapped lock (and PLOCKS P2's lock removal), and FUNC release does
+            not mute the trig (condition 0).
   empty     hold an empty step 5 + FUNC: a muted trig (stock places it at
             the press).
   cond      hold step 5, RIGHT (the trig popup), LEVEL +3 (stock condition
@@ -107,6 +110,9 @@ def scenario(tag):
         s.mute()
     if tag == "unmute":
         s.mute()
+    if tag == "plock":
+        s.down(T5); s.down(FUNC, 100); s.send("enc 0 1", 200)
+        s.up(FUNC, 150); s.up(T5, 400)
     if tag.startswith("play"):
         s.tap(REC)                                  # grid off
         s.tap(PLAY, 6000)
@@ -189,7 +195,7 @@ def main():
     image = OUT / "mainos.bin"
     shutil.copy2(ROOT / "out/mainos_bus.bin", image)
 
-    tags = ("mute", "unmute", "empty", "cond", "play_muted", "play_open", "blink", "blink_open")
+    tags = ("mute", "unmute", "plock", "empty", "cond", "play_muted", "play_open", "blink", "blink_open")
     work = {t: OUT / t for t in tags + ("save",)}
     cards = {t: stage(work[t]) for t in work}
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -228,6 +234,9 @@ def main():
           f"(trig={trig} cond={c} mirror={m})")
     trig, c, m, _ = st_("unmute")
     check(trig and c is not None and c & 0x7F == 0 and m == c, f"unmute: FUNC again -> condition 0 (cond={c})")
+    trig, c, m, locks = st_("plock")
+    check(trig and c is not None and c & 0x7F == 0 and isinstance(locks, bytes) and locks[0] != 0xFF,
+          f"plock: hold step 5 + FUNC + turn knob A -> FUNC lock stored, not muted (trig={trig} cond={c} lock0={locks[0] if isinstance(locks, bytes) else locks})")
     trig, c, m, _ = st_("empty")
     check(trig and c is not None and c & 0x7F == 65, f"empty: an empty step + FUNC -> a muted trig (cond={c})")
     trig, c, m, _ = st_("cond")

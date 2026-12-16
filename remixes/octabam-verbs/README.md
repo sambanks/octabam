@@ -1,7 +1,8 @@
 # octabam-verbs
 
 [`octabam`](../octabam/README.md) with [VERBERATION](../../modules/verberation/README.md) in place of the three
-stock reverbs. Everything else is octabam's: the core ColdFire modules, every other ColdFire module that fits,
+stock reverbs. Everything else is octabam's: the core ColdFire modules, including [SCOPE](../../modules/scope/README.md)
+(**DOWN + TEMPO** opens OSC / XY / ALL), every other ColdFire module that fits,
 the 11 other stock effects, and SPECTRUM, CHARACTER, MODULATION, SHATTER and COMPRESSOR's side-chain loaded on
 demand into the DSP's shared window. VIBRATO, TRANSIENT and RESONATOR are resident in the reverbs' words. Where octabam promises that every stock effect stays and works as stock,
 this remix does not.

@@ -24,6 +24,14 @@ pattern records:
   save        pattern, then SAVE PROJECT   PMUTE.WORK carries the PATTERN bit, the bank file keeps the
                                            one-shots, project.work's TRACK_MUTE_MASK stays the GLOBAL byte
 
+The setting ENABLED is on in every scenario above: BRAIN/card.work holds it where the remix has BRAIN, and the
+test remixes build it in. With BRAIN, three more turn it off in the value table with a live-script poke:
+
+  off         setting off, double FUNC,    stock: the layer does not flip, T8's mute goes to the GLOBAL layer
+              FUNC+T8                      and the mirror, the key holds no second colour
+  hide        pattern, then setting off    the word drops A01's PATTERN mute; pm_tab keeps it
+  show        hide, then setting on        A01's PATTERN mute is applied again
+
 SKIPs without the port or a project.
 """
 from __future__ import annotations
@@ -145,8 +153,28 @@ def sc_save(s):
     s.tap(PROJ, 1000); s.tap(RIGHT, 700); s.tap(DOWN, 500); s.tap(YES, 1100); s.tap(YES, 30000)
 
 
+SETTING = None                                  # the ENABLED value's address in BRAIN's table (None: built in)
+
+
+def set_on(s, on):
+    s.send(f"poke {SETTING + 3:#x}={int(on)}", 300)
+
+
+def sc_off(s):
+    start(s); set_on(s, False); double_func(s); s.tap(T8, 200); s.up(FUNC, 600)
+
+
+def sc_hide(s):
+    sc_pattern(s); set_on(s, False)
+
+
+def sc_show(s):
+    sc_hide(s); set_on(s, True)
+
+
 SCENARIOS = {"global": sc_global, "layer": sc_layer, "combo": sc_combo, "pattern": sc_pattern, "away": sc_away,
              "back": sc_back, "midi": sc_midi, "save": sc_save}
+SETTING_SCENARIOS = {"off": sc_off, "hide": sc_hide, "show": sc_show}
 
 
 def build(remix):
@@ -217,21 +245,35 @@ def main():
             for step in (1, 2):
                 for mask in (0x00, ONESHOT):
                     ot_project.set_pattern_trig(proj, bank + 1, ptn, trk, step, mask, guard=False)
+    # the setting ENABLED on: in BRAIN's card store where the remix has BRAIN (the test remixes build it in)
+    from remix import brain, brainfile
+    roots = []
+    if brain.has_brain(registry.remix(a.remix)):
+        work = OUT / "card.work"
+        work.write_bytes(brainfile.File(brainfile.CARD_WORK, [brainfile.Record(
+            brainfile.SETTINGS, "octabam.pattern-mute",
+            payload=brainfile.Value(1, brainfile.BINARY, b"\x01").encode())]).encode())
+        roots = ["--root-file", f"{work}:BRAIN/card.work"]
     r = subprocess.run([str(PY), str(ROOT / "tools/emu/ot_emu/stage_card.py"), str(proj), "OCTABAM", "SCN",
-                        "--tree", str(OUT / "tree"), "--out", str(OUT / "card.img")],
+                        "--tree", str(OUT / "tree"), "--out", str(OUT / "card.img"), *roots],
                        cwd=ROOT, capture_output=True, text=True)
     if r.returncode:
         sys.exit(f"verify_pattern_mute: stage_card failed:\n{r.stdout[-800:]}{r.stderr[-800:]}")
     sym = symbols()
+    global SETTING
+    SETTING = sym.get("brain_v_octabam_pattern_mute_1")
+    runs = dict(SCENARIOS, **(SETTING_SCENARIOS if SETTING is not None else {}))
     ram0, ram1 = record_dump(base)
     cs0, cs1 = record_dump(CS1_PAT)
     scen = []
-    for tag, fn in SCENARIOS.items():
+    for tag, fn in runs.items():
         s = Script(); fn(s)
         (OUT / f"{tag}.script").write_text(s.text())
         dumps = {f"w{i}": w for i, w in enumerate(WORDS)}
         dumps.update({n: (sym[n], 4) for n in SYMS})
         dumps.update({"layer": (LAYER_B, 1), "trk": (CUR_TRACK, 1), "ledcd": (LED_CD, 4 * 80), "ledbm": (LED_BM, 17)})
+        if SETTING is not None:
+            dumps["on"] = (SETTING, 4)
         if tag == "save":
             dumps["sram"] = (0x10000000, 0x100000)
         dumps.update({"ram0": ram0, "ram1": ram1, "cs0": cs0, "cs1": cs1,
@@ -327,6 +369,24 @@ def main():
     check(f"midi: GLOBAL then PATTERN on the MIDI word: word {s['wm']:#x}, GLOBAL {s['pm_gl_m']:#x}, PATTERN {s['pm_pm']:#x}, "
           f"mirror {s['mm']:#x}, pm_tab MIDI byte {r0!r}" if s["wm"] is not None else "midi: no dump",
           s["wm"] == M0 and s["pm_gl_m"] == 0xFE00 and s["pm_pm"] == 0x0100 and s["mm"] == 0xFE00 and r0 == 0x01)
+
+    if SETTING is None:
+        print("  [ -- ] off, hide, show: the setting is built in (no BRAIN in this remix)")
+    else:
+        check(f"the card's BRAIN/card.work turned ENABLED on: {u32('global', 'on')!r}", u32("global", "on") == 1)
+        s = state("off")
+        cd, bit = led("off")
+        check(f"off: double FUNC, FUNC+T8 -> layer {s['pm_layer']!r}, word {s['wa']!r}, GLOBAL {s['pm_gl_a']!r}, "
+              f"PATTERN {s['pm_pa']!r}, mirror {s['ma']!r}, key countdown {cd}",
+              u32("off", "on") == 0 and s["pm_layer"] == 0 and s["wa"] == 0xFF00 and s["pm_gl_a"] == 0xFF00
+              and s["pm_pa"] == 0 and s["ma"] == 0xFF00 and cd == 0)
+        s = state("hide")
+        t0 = u8("hide", "tab", bank * 32)
+        check(f"hide: off after a PATTERN mute -> word {s['wa']!r}, PATTERN {s['pm_pa']!r}, pm_tab A01 {t0!r}",
+              s["wa"] == G0 and s["pm_gl_a"] == G0 and s["pm_pa"] == 0 and t0 == 0x80)
+        s = state("show")
+        check(f"show: on again -> word {s['wa']!r}, PATTERN {s['pm_pa']!r}",
+              s["wa"] == 0xFF00 and s["pm_pa"] == 0x8000 and s["ma"] == G0)
 
     img = OUT / "save.img"
     if img.is_file():

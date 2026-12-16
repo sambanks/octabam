@@ -31,6 +31,14 @@ Remix.window_demand (k):
   pick / pick-blocked  T2's chooser (FX1, else FX2; NONE, DOWN to its row, YES) picks effect 0; with the block's track on DARK REV
              the chooser leaves T2's FX1 as it was
 
+`--section core|guard|pick|pick-move|pick-stuck|runs[,..]` runs those scenarios only (the CI units,
+reach.SPLIT_GATE_SECTIONS), each part from its own load: `core` is used, withdrawn, grace, unused and the toast text;
+`guard` the reverb guard's load and move scenarios (or, with no guard, the stock reverb ids) with `used` for its
+no-toast check; `pick` the effect's chooser scenarios (pick, pick-blocked, pick-both-blocked); `pick-move` the reverb
+picks that move the effect (pick-reverb, pick-reverb-t4); `pick-stuck` the reverb picks where it cannot move
+(pick-reverb-stuck, pick-reverb-unused); `runs` the runs-* and two-* scenarios. None runs them all. The pick
+sections hold at most three scenarios each, so each runs as one wave of OCTABAM_GATE_JOBS (default 3).
+
 Cannot see: the hardware's host-write timing, other projects' use of X:0x2840..0x3fff.
 """
 import argparse, json, os, pathlib, re, shutil, subprocess, sys, time
@@ -76,6 +84,7 @@ def main():
     ap.add_argument("--set-name", default="BRAINSET")
     ap.add_argument("--name", default="BRAINPRJ")
     ap.add_argument("--ms", type=int, default=7000)
+    ap.add_argument("--section", default="", help="comma-separated parts to run: core, guard, pick, runs (default all)")
     a = ap.parse_args()
     project = a.project
     if not project and pathlib.Path("~/.octabam_project").expanduser().is_file():
@@ -188,6 +197,26 @@ def main():
     for tag, (tracks, core, _) in TWO.items():
         scenarios[tag] = (";".join(poke(FX1_LIVE, FX1_PART, t, rec["id"]) for t in tracks), [])
         watch[tag] = f"{core}:{rec['proc']:x}"
+    # --section: the scenarios of the parts asked for (the checks below read only theirs)
+    parts = ("core", "guard", "pick", "pick-move", "pick-stuck", "runs")
+    want = set(x for x in a.section.split(",") if x) or set(parts)
+    if want - set(parts):
+        sys.exit(f"verify_dlload: no section {', '.join(sorted(want - set(parts)))} (have {', '.join(parts)})")
+    def part(tag):
+        if tag.startswith(("runs-", "two-")):
+            return {"runs"}
+        if tag in ("pick-reverb", "pick-reverb-t4"):
+            return {"pick-move"}
+        if tag in ("pick-reverb-stuck", "pick-reverb-unused"):
+            return {"pick-stuck"}
+        if tag.startswith("pick"):
+            return {"pick"}
+        if tag == "used":
+            return {"core", "guard"}
+        if tag in ("withdrawn", "grace", "unused"):
+            return {"core"}
+        return {"guard"}
+    scenarios = {t: v for t, v in scenarios.items() if part(t) & want}
     # ONE LOAD, the scenarios forked from it (ot_emu --scenario). Until 16 Nov 2026 every scenario was a boot and a
     # load of its own: measured on octabam with a generated project, 4 CPUs, three at a time, a run took about 270 s
     # of which the 7 s script took about 65 (a 13.5 s script took 61 s more) -- the boot and the 18.75 s load were
@@ -269,6 +298,41 @@ def main():
         m = re.search(rf"core {core} {space}:0x0*{addr:x}:([^\n]*)", texts[tag])
         return [int(t, 16) for t in m.group(1).split()] if m else []
 
+    if "core" in want:
+        core_checks(texts, peek, recs, used)
+    def toasts(tag):
+        m = re.search(r"watch-pc[^\n]*?(\d+) hit", texts[tag])
+        return int(m.group(1)) if m else -1
+
+    if "guard" in want and GUARDED:
+        guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track)
+    if want & {"pick", "pick-move", "pick-stuck"} and GUARDED:
+        pick_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, chooser, slot, mod_id, OUT, want)
+    if "guard" in want and not GUARDED:
+        print("no guard (the stock reverbs are gone):")
+        for tag, what in (("dark-id-ok", "DARK REV's id on its block's FX2"), ("dark-id-both-ok", "DARK REV's id on every home's FX2"),
+                          ("verb-ok", "VERBERATION on its block's FX2")):
+            if tag not in texts:
+                continue
+            entry = peek(tag, 1, "X", 0x33DA3)
+            check(f"{recs[0]['key']} loads in its first home with {what}, and no toast is shown",
+                  entry[:1] == [0xB0A5ED] and entry[3] == rec["addr"] and toasts(tag) == 0,
+                  f"{[hex(w) for w in entry[:8]]}, toast calls {toasts(tag)}")
+        check("no toast when nothing collides", toasts("used") == 0, f"toast calls: used {toasts('used')}")
+    if "pick" in want and not GUARDED:
+        print("pick:")
+        ids = (OUT / "pick_ids.bin").read_bytes()
+        check(f"T2's {chooser.upper()} chooser picks {recs[0]['key']}", ids[slot + 1] == mod_id, f"{chooser} of T2 = 0x{ids[slot + 1]:02x}")
+        check("no toast for a pick when nothing collides", toasts("pick") == 0, f"toast calls: pick {toasts('pick')}")
+    if "runs" in want:
+        runs_checks(texts, recs, rec, TWO)
+    if "core" in want:
+        toast_text_checks(order)
+    print("PASS" if not FAILS else "FAIL")
+    return 1 if FAILS else 0
+
+
+def core_checks(texts, peek, recs, used):
     print("used:")
     for k, r in enumerate(used):
         n = len(r["words"])
@@ -299,27 +363,9 @@ def main():
     print("unused:")
     for k, r in enumerate(recs):
         check(f"{r['key']} was never bound", peek("unused", 1, "X", 0x33DA3 + 8 * k)[:1] == [0])
-    def toasts(tag):
-        m = re.search(r"watch-pc[^\n]*?(\d+) hit", texts[tag])
-        return int(m.group(1)) if m else -1
 
-    if GUARDED:
-        guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, chooser, slot, mod_id, OUT)
-    else:
-        print("no guard (the stock reverbs are gone):")
-        for tag, what in (("dark-id-ok", "DARK REV's id on its block's FX2"), ("dark-id-both-ok", "DARK REV's id on every home's FX2"),
-                          ("verb-ok", "VERBERATION on its block's FX2")):
-            if tag not in texts:
-                continue
-            entry = peek(tag, 1, "X", 0x33DA3)
-            check(f"{recs[0]['key']} loads in its first home with {what}, and no toast is shown",
-                  entry[:1] == [0xB0A5ED] and entry[3] == rec["addr"] and toasts(tag) == 0,
-                  f"{[hex(w) for w in entry[:8]]}, toast calls {toasts(tag)}")
-        print("pick:")
-        ids = (OUT / "pick_ids.bin").read_bytes()
-        check(f"T2's {chooser.upper()} chooser picks {recs[0]['key']}", ids[slot + 1] == mod_id, f"{chooser} of T2 = 0x{ids[slot + 1]:02x}")
-        check("no toast when nothing collides", toasts("used") == 0 and toasts("pick") == 0,
-              f"toast calls: used {toasts('used')}, pick {toasts('pick')}")
+
+def runs_checks(texts, recs, rec, TWO):
     print("runs:")
     for k, r in enumerate(recs):
         for tag, core in ((f"runs-b{k}", 1), (f"runs-a{k}", 0)):
@@ -334,6 +380,10 @@ def main():
         bases = sorted({int(f[16], 16) for f in rows if len(f) > 16})
         check(f"{rec['key']} on tracks {[t + 1 for t in tracks]}: core {core} runs {want} instance(s), each with its own r7",
               len(bases) == want, f"{len(rows)} arrivals, r7 = {[hex(b) for b in bases]}")
+
+
+def toast_text_checks(order):
+    from remix import registry
     print("toast text:")
     inc = max((ROOT / "out/platform/runtime").glob("*_dlpump.inc/remix.inc"), key=lambda f: f.stat().st_mtime)
     text = inc.read_text()
@@ -351,12 +401,11 @@ def main():
         check(f"{key}: its toasts name its block's track T{track}{' (soft: nothing is refused)' if soft else ''}",
               need == want_need and hold == want_hold, f"{need!r}, {hold!r}")
         check(f"{key}: its table row's soft flag is {int(soft)}", rows[k][7] == str(int(soft)), f"{rows[k][7]!r}")
-    print("PASS" if not FAILS else "FAIL")
-    return 1 if FAILS else 0
 
 
-def guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, chooser, slot, mod_id, OUT):
-    """The reverb guard's scenarios: a remix with Remix.window_guard (the stock reverbs run beside loaded code)."""
+def guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track):
+    """The reverb guard's load and move scenarios: a remix with Remix.window_guard (the stock reverbs run beside
+    loaded code)."""
     print("reverb-late:")
     entry = peek("reverb-late", 1, "X", 0x33DA3)
     check(f"{recs[0]['key']} moves to its second home when a stock reverb that reaches its code arrives on its block "
@@ -380,16 +429,6 @@ def guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, ch
     entry = peek("race", 1, "X", 0x33DA3)
     check(f"{recs[0]['key']} is not loaded when reverbs arrive on every home 60 ms after it (a project load writes the ids over a stretch of frames)",
           entry[:1] == [0] and entry[5:6] == [0], f"{[hex(w) for w in entry]}")
-    print("pick:")
-    ids = {t: (OUT / f"{t}_ids.bin").read_bytes() for t in ("pick", "pick-blocked", "pick-both-blocked")}
-    check(f"T2's {chooser.upper()} chooser picks {recs[0]['key']} when it can be loaded", ids["pick"][slot + 1] == mod_id, f"{chooser} of T2 = 0x{ids['pick'][slot + 1]:02x}")
-    check("and picks it when only its first home is under a reverb that reaches it (it loads into the second)",
-          ids["pick-blocked"][slot + 1] == mod_id, f"{chooser} of T2 = 0x{ids['pick-blocked'][slot + 1]:02x}")
-    check("and leaves T2's effect as it was when every home is", ids["pick-both-blocked"][slot + 1] == 0,
-          f"{chooser} of T2 = 0x{ids['pick-both-blocked'][slot + 1]:02x}")
-    check("a refused pick shows a toast, an allowed one does not",
-          toasts("pick-both-blocked") >= 1 and toasts("pick") == 0 and toasts("pick-blocked") == 0,
-          f"toast calls: pick {toasts('pick')}, pick-blocked {toasts('pick-blocked')}, pick-both-blocked {toasts('pick-both-blocked')}")
     check("an effect with no home free says so at the next page key, and one that loads in its second home does not",
           toasts("both-blocked") >= 1 and toasts("blocked") == 0, f"toast calls: both-blocked {toasts('both-blocked')}, blocked {toasts('blocked')}")
     check("a reverb that reaches a loaded effect that cannot move (and runs dry) says so at the next page key; a move shows none",
@@ -400,6 +439,37 @@ def guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, ch
         entry = peek(tag, 1, "X", 0x33DA3)
         check(f"{recs[0]['key']} loads with {rname} on its block's FX2 (the reverb's buffer ends below the code), and no toast is shown",
               entry[:1] == [0xB0A5ED] and toasts(tag) == 0, f"{[hex(w) for w in entry[:8]]}, toast calls {toasts(tag)}")
+    print("reverb-takes:")
+    entry = peek("reverb-takes", 1, "X", 0x33DA3)
+    check(f"a reverb arriving on an unused loaded effect's block takes it at once: {recs[0]['key']} is unbound 0.9 s later, inside the grace",
+          entry[:1] == [0], f"{[hex(w) for w in entry]}")
+
+
+
+def pick_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, chooser, slot, mod_id, OUT, want):
+    """The reverb guard's chooser scenarios (pick*): the panel's picks of the effect and of a reverb on its block."""
+    if "pick" in want:
+        pick_effect_checks(toasts, recs, chooser, slot, mod_id, OUT)
+    if "pick-move" in want:
+        pick_move_checks(peek, toasts, recs, rec, ALT, block_track, alt_track, OUT)
+    if "pick-stuck" in want:
+        pick_stuck_checks(peek, toasts, recs, block_track, OUT)
+
+
+def pick_effect_checks(toasts, recs, chooser, slot, mod_id, OUT):
+    print("pick:")
+    ids = {t: (OUT / f"{t}_ids.bin").read_bytes() for t in ("pick", "pick-blocked", "pick-both-blocked")}
+    check(f"T2's {chooser.upper()} chooser picks {recs[0]['key']} when it can be loaded", ids["pick"][slot + 1] == mod_id, f"{chooser} of T2 = 0x{ids['pick'][slot + 1]:02x}")
+    check("and picks it when only its first home is under a reverb that reaches it (it loads into the second)",
+          ids["pick-blocked"][slot + 1] == mod_id, f"{chooser} of T2 = 0x{ids['pick-blocked'][slot + 1]:02x}")
+    check("and leaves T2's effect as it was when every home is", ids["pick-both-blocked"][slot + 1] == 0,
+          f"{chooser} of T2 = 0x{ids['pick-both-blocked'][slot + 1]:02x}")
+    check("a refused pick shows a toast, an allowed one does not",
+          toasts("pick-both-blocked") >= 1 and toasts("pick") == 0 and toasts("pick-blocked") == 0,
+          f"toast calls: pick {toasts('pick')}, pick-blocked {toasts('pick-blocked')}, pick-both-blocked {toasts('pick-both-blocked')}")
+
+
+def pick_move_checks(peek, toasts, recs, rec, ALT, block_track, alt_track, OUT):
     print("pick-reverb:")
     rv = (OUT / "pick-reverb_ids.bin").read_bytes()
     check(f"a stock reverb chosen on the FX2 slot of {recs[0]['key']}'s block is accepted while the effect has another home to move to",
@@ -414,6 +484,9 @@ def guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, ch
           f"FX2 of track {alt_track + 1} = 0x{rv[8 + alt_track]:02x}, toast calls {toasts('pick-reverb-t4')}")
     entry = peek("pick-reverb-t4", 1, "X", 0x33DA3)
     check(f"and the effect moves back: it is bound in its first home", entry[0] == 0xB0A5ED and entry[3] == rec["addr"], f"{[hex(w) for w in entry]}")
+
+
+def pick_stuck_checks(peek, toasts, recs, block_track, OUT):
     print("pick-reverb-stuck:")
     rv = (OUT / "pick-reverb-stuck_ids.bin").read_bytes()
     check(f"a stock reverb chosen there is refused when the other home is taken",
@@ -426,11 +499,6 @@ def guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track, ch
           f"FX2 of track {block_track + 1} = 0x{rv[8 + block_track]:02x}, toast calls {toasts('pick-reverb-unused')}")
     check(f"and {recs[0]['key']} is withdrawn for it",
           peek("pick-reverb-unused", 1, "X", 0x33DA3)[:1] == [0])
-    print("reverb-takes:")
-    entry = peek("reverb-takes", 1, "X", 0x33DA3)
-    check(f"a reverb arriving on an unused loaded effect's block takes it at once: {recs[0]['key']} is unbound 0.9 s later, inside the grace",
-          entry[:1] == [0], f"{[hex(w) for w in entry]}")
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -124,6 +124,19 @@ void wcf_kill(Engine *e)
     e->amp_htim = 0;
 }
 
+/* 1: the track is silent until its next START: the AMP closed and not opening (the engine then renders zeros and
+ * leaves its voices as they are) */
+int wcf_silent(const Engine *e)
+{
+    return !e->amp_cur && !e->amp_tgt && !e->amp_on;
+}
+
+/* a START after silence: the step clock slept, so its next step change is a first (fps stays) */
+void wcf_wake(Engine *e)
+{
+    e->last_step = -1;
+}
+
 void wcf_clock(Engine *e, int step)
 {
     e->frames++;

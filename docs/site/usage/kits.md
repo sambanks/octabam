@@ -39,10 +39,13 @@ Kit.
   it holds, with its name, and shows `ALL KITS SAVED`. A Part that holds no
   Kit gets a plain Part save, as with stock SAVE ALL. It also saves the
   unsaved edits KITS set aside for Kits whose Part slot another Kit took.
-  Those are otherwise lost at the next project load. Because SAVE KIT opens
-  on this row, FUNC+PART, YES saves a checkpoint.
-- Each list displays its title (`LOAD KIT` or `SAVE KIT`) when opened.
-  FUNC+YES performs a quick save in SAVE KIT; in LOAD KIT it saves nothing and
+  Those edits are kept with the project like any unsaved Part edit: they
+  come back after a project load or a power cycle, and RELOAD returns them
+  to how they were at the last SAVE PROJECT. Because SAVE KIT opens on this
+  row, FUNC+PART, YES saves a checkpoint.
+- Each list shows its name, `LOAD KIT` or `SAVE KIT`, in a title bar above
+  the Kits.
+- FUNC+YES performs a quick save in SAVE KIT; in LOAD KIT it saves nothing and
   shows `LOAD KIT: NO SAVE`.
 - In either list, turning LEVEL moves the cursor one row per detent, and
   seven rows per detent with FUNC held or with LEVEL pushed. UP and DOWN move
@@ -65,3 +68,12 @@ Kit.
   installed, SAVE TO NEW copies the Kits file into the new project.
 - When MIDI SCENES is installed, each Kit also includes the Part's MIDI scene
   locks.
+- A pattern change needs a Part slot in its bank that KITS may load the Kit
+  into. If every slot holds a Part that no Kit matches (after Kits were
+  cleared, or the bank was reloaded from its file), KITS saves one of those
+  Parts as a new Kit named `RESCUED` and then loads the Kit you asked for.
+  Nothing is lost. Delete a `RESCUED` Kit you do not need with FUNC+PLAY in
+  either list.
+- A Kit saved on another image or remix can hold a setting outside the range
+  its effect has now. KITS brings it inside the range when the Kit loads, as
+  the OS does for a Part.

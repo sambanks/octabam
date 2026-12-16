@@ -24,11 +24,13 @@ zk_fitkeep:
 
 | ---- every page keeps its zoom across tracks (8thmyth, 16 Nov 2026) --------
 | Loading a sample into the editor (opening it, or a track key inside it)
-| re-fits every page's view to the whole sample with the fit
-| 0x40077138(view, start, end, force): TRIM's view 0x400ce724 (jsr at
-| 0x4006f87c), SLICE's 0x400ceb14 (0x40071b38) and EDIT's 0x400cef60
-| (0x40074110, 0x40074216); measured under the port on the T8 image. None of
-| the four callers reads the result. zk_loadkeep stands in for those calls:
+| re-fits every page's view with 0x40077138(view, start, end, force): TRIM's
+| view 0x400ce724 (jsr at 0x4006f87c), SLICE's 0x400ceb14 (0x40071b10 when
+| the sample has slices, fitting the selected slice; 0x40071b38 when unsliced,
+| fitting trim_start..trim_end), and EDIT's 0x400cef60 (0x40074110,
+| 0x40074216). None of the five callers reads the result. Stock's 0x40077138
+| (0x40077138..0x400771b2) writes only +0x10 and +0x18 on the view struct.
+| zk_loadkeep stands in for those five calls:
 | a view that has been fitted once since power-on (frames a pixel, +0x10,
 | not 0) keeps its zoom and its first frame (+0x18), the same place in time;
 | only a first frame that would leave the screen past the sample's end, or

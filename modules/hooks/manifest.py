@@ -78,6 +78,16 @@ docs/specs/SHARED_SITES.md says how HOOKS relates to STORE, EVENTS and Override.
     OCTA303's detour stays and its every-other-track path is built
     (HK_CHROM_PITCH) to tail-jump into qz_chrom instead of the stock lea;
     SCALE QUANTIZER's detour is overridden. HOOKS has no code here.
+  * stop_kill -- the stop kill's mask test 0x40004d04 in the frame's DSP-record
+    pass (`move.l 50(%sp),%d2 ; btst %d4,%d2 ; beq.s 0x40004d2e`). ATOMIZER
+    (atm_stop: on its id, FREZ 0 while stopped, MIX 0 too on STOP + STOP) and
+    MODULATION (mo_kill: MODE 127 on its ids in the mask) are both jmp detours
+    of the same 8 bytes, each replaying the test. Bridged, ATOMIZER's detour
+    stays and, built with HK_STOP_KILL (its remix.inc, id_inc), hands every
+    track on to mo_kill where it went to stock; MODULATION's detour is
+    overridden and its bytes do not move. mo_kill replays the test and goes on
+    to 0x40004d0c, so BBD's or VERBERATION's kill.s still follows. HOOKS has no
+    code here.
   * chromatic -- the CHROMATIC octave keys 0x40045918, key index 0x40050254
     and keyboard picture 0x40044968: BLACKPYRAMIDS_303 (Zac Kyoti's submodule,
     not edited: four octaves on its track, and on any other track an octave
@@ -92,7 +102,7 @@ docs/specs/SHARED_SITES.md says how HOOKS relates to STORE, EVENTS and Override.
     detour spans SCALE QUANTIZER's 8 bytes, so stock's `bne` at 0x40044970,
     which SCALE QUANTIZER's handler returns to, stays in place.
   * machine_rows -- the track's machine list, SRC SETUP and the machine
-    hooks behind them, for OCTA303, WAVE CF and CX OSC (in that row order):
+    hooks behind them, for OCTA303, WAVE CF, SAWWW and CX OSC (in that row order):
     each is a sixth row (row 5) alone, signing a FLEX track in the same three
     Part bytes. Bridged, the first present (the head) keeps every shared
     site; built with HK_MACHINE_ROWS, each machine's not-ours paths hand the
@@ -102,6 +112,20 @@ docs/specs/SHARED_SITES.md says how HOOKS relates to STORE, EVENTS and Override.
     clients (modules/machines), which owns these sites once for any number
     of machines; MACHINES conflicts with this chain until each of its
     machines is a client.
+  * paste_guard -- copy / paste and undo of the SRC page, the whole track
+    and the Part (0x40027e98, 0x4002b99e, 0x4002b962, 0x40029b8a,
+    0x40029b54), for OCTA303, WAVE CF and CX OSC. On with OCTA303 or WAVE
+    CF, even one alone (their limit has no other guard there): HOOKS asks
+    each machine's admit routine for every signed FLEX track the store
+    would put into the Part, and refuses the store with the machine's
+    message when one says no. CX OSC's own five guards are overridden; CX
+    OSC alone keeps them.
+  * machine_ui -- the side columns' tab letter (0x4004012c) and the machine
+    window's focus on a [TRACK] double-tap (0x400788c4), for OCTA303, WAVE CF
+    and CX OSC, on with any one of them: a machine track is stored as FLEX,
+    so stock drew F and opened the FLEX slot list. The letter is the
+    machine's own (O, W, C: MACHINE_GLYPHS), found by the track's signature;
+    the double-tap asks the head's type routine, so it opens the machine list.
 """
 
 import os
@@ -172,6 +196,14 @@ REC_GATE = (("FREE LOOP", "fl_gate_stub"), ("REC_TRIG_MUTE", "rtm_gate"))
 UI_TICK_SITE = 0x40056C28
 UI_TICK = (("FREE LOOP", "fl_ui_stub"), ("RELOAD_FROM_PROJECT", "rl_uitick"))
 
+# ---- stop_kill (codeless) ---------------------------------------------------
+# The stop kill's mask test 0x40004d04, which ATOMIZER and MODULATION both detour
+# (jmp, 8 bytes, each replaying the test). MODULATION's bytes are the proven ones,
+# so it goes last: ATOMIZER's detour stays and, built with HK_STOP_KILL, jumps to
+# mo_kill where it went to stock (0x40004d0c or 0x40004d2e).
+STOP_KILL_SITE = 0x40004D04
+STOP_KILL = (("ATOMIZER", "atm_stop"), ("MODULATION", "mo_kill"))
+
 
 # ---- frame_tail, frame_entry, boot -----------------------------------------
 TAIL_SITE = 0x4000D9A6
@@ -203,6 +235,7 @@ PITCH_SITE = 0x4004FC58
 CHROM_PITCH = (
     ("OCTA303", "o3_chrom"),            # first: a 303 track's own; every other track ->
     ("WAVE CF", "wc_chrom"),            # a WAVE track's own; every other track ->
+    ("SAWWW", "sw_chrom"),              # a SAWWW track's own; every other track ->
     ("SCALE QUANTIZER", "qz_chrom"),
 )
 CHROMATIC_SITES = (                     # (site, stock bytes, HOOKS's routine)
@@ -225,6 +258,7 @@ CHROMATIC = (
 MACHINE_ROWS = (
     ("OCTA303", "o3_type"),
     ("WAVE CF", "wc_type"),
+    ("SAWWW", "sw_type"),
     ("CX OSC", "fm_type"),          # last: its routines hand on only the render chain
 )
 # PB_TABLE (0x400d5f38) has slots 0..6 and a spare zero word at 0x400d5f54 that
@@ -237,7 +271,7 @@ MC_MAX = 3
 MC_LIMIT = 2
 # What each machine signs a FLEX track with: Part' + 0x3c + 30 * track, three bytes
 # (OCTA303 'T' 'B' 1; ANALOG BD 'A' 'B' 1; CX OSC 'C' 'X' 1, page.s SIG_OFF 0x8edbc = PART_OFF + 0x3c).
-MACHINE_SIGS = {"OCTA303": b"TB\x01", "CX OSC": b"CX\x01", "WAVE CF": b"WV\x01"}
+MACHINE_SIGS = {"OCTA303": b"TB\x01", "CX OSC": b"CX\x01", "WAVE CF": b"WV\x01", "SAWWW": b"SW\x01"}
 for _k, _sig in MACHINE_SIGS.items():
     if machine_signature_error(_sig):
         raise ValueError(f"HOOKS MACHINE_SIGS {_k!r}: {machine_signature_error(_sig)}")
@@ -260,6 +294,11 @@ MACHINES = {
                     SRC_COMMIT="wc_src_commit", SRC_COMMIT2="wc_src_commit2",
                     VALIDATE="wc_validate", RENDER="wc_render", PAGE="wc_page", RETRIG="wc_retrig",
                     LFO_NAME=None, publish="wc_publish", title="wc_title"),
+    # SAWWW's machine-list code is WAVE CF's, copied (modules/sawww)
+    "SAWWW": dict(TYPE="sw_type", NAME="sw_machine_name", MAIN_COMMIT="sw_main_commit",
+                  SRC_COMMIT="sw_src_commit", SRC_COMMIT2="sw_src_commit2",
+                  VALIDATE="sw_validate", RENDER="sw_render", PAGE="sw_page", RETRIG="sw_retrig",
+                  LFO_NAME="sw_lfo_name", publish="sw_publish", title="sw_title"),
 }
 # The hooks whose chain is not the row order. CX OSC heads the render chain:
 # its page code and SCALE QUANTIZER find its records in the words before the
@@ -270,14 +309,14 @@ MACHINES = {
 # TB303* sample's settings record (o3_marker), and stock renders the rest.
 # LFO_NAME: OCTA303 then CX OSC at 0x4003bff0 — each names its own track's
 # PMTRs and hands every other track on (Sam #1068).
-MC_ORDER = {"RENDER": ("CX OSC", "OCTA303", "WAVE CF"),
-            "PAGE": ("OCTA303", "WAVE CF", "CX OSC"), "RETRIG": ("OCTA303", "WAVE CF", "CX OSC"),
-            "LFO_NAME": ("OCTA303", "CX OSC")}
+MC_ORDER = {"RENDER": ("CX OSC", "OCTA303", "WAVE CF", "SAWWW"),
+            "PAGE": ("OCTA303", "WAVE CF", "SAWWW", "CX OSC"), "RETRIG": ("OCTA303", "WAVE CF", "SAWWW", "CX OSC"),
+            "LFO_NAME": ("OCTA303", "CX OSC", "SAWWW")}
 MC_CHAINED = ("TYPE", "NAME", "MAIN_COMMIT", "SRC_COMMIT", "SRC_COMMIT2", "VALIDATE",
               "RENDER", "PAGE", "RETRIG", "LFO_NAME")
 # The row chain's head-owned sites, and the machines that claim each (CX OSC
 # has no second name lookup and commits at 0x40079816).
-_ALL3, _AO = ("OCTA303", "CX OSC", "WAVE CF"), ("OCTA303", "WAVE CF")
+_ALL3, _AO = ("OCTA303", "CX OSC", "WAVE CF", "SAWWW"), ("OCTA303", "WAVE CF", "SAWWW")
 MC_HEAD_SITES = {
     0x400334D8: _ALL3, 0x4003C928: _ALL3, 0x4003D718: _ALL3, 0x4004C36A: _AO,
     0x4003C980: _ALL3, 0x400585DC: _ALL3, 0x4005221E: _ALL3, 0x40078886: _ALL3,
@@ -315,6 +354,50 @@ def mc_pokes(n):
         # stock's last row, which is why one added machine fitted without them
         Poke(at + off, H(f"{op}05"), H(f"{op}{last:02x}"), f"the machine list's cursor reaches row {last}")
         for at in MC_CLAMPS for off, op in ((0, "72"), (6, "70")))
+
+
+# ---- paste_guard ------------------------------------------------------------
+# Stock's copy and paste, and its undo, write a track's machine byte and its
+# PLAYBACK bytes (the signature) without asking a machine: the SRC page, the
+# whole track and the Part. HOOKS guards each store where it starts and asks
+# every machine's ADMIT routine (a0 = Part', d0 = the track, a1 = the
+# signature's place -> d0 = 0 or the message that refuses it) for each signed
+# FLEX track the store would put into the Part; a refusal stores nothing,
+# keeps the clipboard, takes stock's own "nothing stored" exit and shows the
+# message (MACHINE LIMIT). On with OCTA303 or WAVE CF, even one alone; CX
+# OSC alone keeps its own guards at the same sites (modules/cxosc machine.s).
+PASTE_GUARD = (
+    ("OCTA303", "o3_admit"),
+    ("WAVE CF", "wc_admit"),
+    ("SAWWW", "sw_admit"),
+    ("CX OSC", "fm_admit"),
+)
+PASTE_GUARD_ON = ("OCTA303", "WAVE CF", "SAWWW")     # the machines whose limit only this guard keeps
+PG_SITES = (                                # (site, stock bytes, HOOKS's routine)
+    (0x40027E98, H("162a00137d031e2a0012"), "hk_pg_page"),         # the SRC page's store
+    (0x4002B99E, H("4879460c81224ebafcae"), "hk_pg_track_paste"),  # the whole track's paste
+    (0x4002B962, H("4879460bf2184ebafcea"), "hk_pg_track_undo"),   # ... its undo
+    (0x40029B8A, H("4879460c81224ebafeba"), "hk_pg_part_paste"),   # the Part's paste
+    (0x40029B54, H("4879460bf2184ebafef0"), "hk_pg_part_undo"),    # ... its undo
+)
+
+
+# ---- machine_ui -------------------------------------------------------------
+# A machine track is stored as FLEX, so two stock screens treat it as one: the
+# side columns' tab letter (a glyph per stored type: F) and the machine
+# window's focus on a [TRACK] double-tap (type < 2: the FLEX slot list).
+# HOOKS takes both sites whenever OCTA303, WAVE CF or CX OSC is present, even
+# one alone: the letter is the machine's own (by the track's signature), and
+# the double-tap opens the machine list (the head's type routine, hk_mc_type).
+MACHINE_UI = tuple((k, MACHINES[k]["TYPE"]) for k, _t in MACHINE_ROWS)
+# Each machine's tab letter: three columns of four pixels, a nibble each,
+# bit 31 the bottom row and bit 28 the top (stock's F is f,5,1 and M f,2,f).
+MACHINE_GLYPHS = {"OCTA303": (0xF, 0x9, 0xF),    # O
+                  "WAVE CF": (0xF, 0xC, 0xF),    # W
+                  "SAWWW": (0xB, 0xF, 0xD),      # S
+                  "CX OSC": (0xF, 0x9, 0x9)}     # C
+MU_GLYPH = (0x4004012C, H("486a00012f034879400bf10a2f36cce8"))   # pea 1(a2); move.l d3,-(sp); pea; the glyph
+MU_LEVEL = (0x400788C4, H("71907401b480"))                        # mvs.b (a0),d0; moveq #1,d2; cmp.l d0,d2
 
 
 def machines(modules):
@@ -377,7 +460,8 @@ def _mc_overrides(modules):
 BRIDGES = {"track_key": TRACK_KEY, "status_icon": STATUS_ICON, "frame_tail": FRAME_TAIL,
            "frame_entry": FRAME_ENTRY, "boot": BOOT, "chrom_pitch": CHROM_PITCH,
            "chromatic": CHROMATIC, "machine_rows": MACHINE_ROWS,
-           "rec_gate": REC_GATE, "ui_tick": UI_TICK}
+           "rec_gate": REC_GATE, "ui_tick": UI_TICK, "paste_guard": PASTE_GUARD,
+           "machine_ui": MACHINE_UI, "stop_kill": STOP_KILL}
 # SCOPE and TUNER have independent implementations but share TEMPO, frame
 # tail, and UI loop sites. HOOKS owns those sites only when both are present.
 SCOPE_TUNER = ("SCOPE", "TUNER")
@@ -389,7 +473,7 @@ BRIDGES["scope_tuner"] = tuple((key, sym) for key, sym in (
 FLAGS = {"frame_tail": "HK_FRAME_TAIL", "frame_entry": "HK_FRAME_ENTRY", "boot": "HK_BOOT",
          "chrom_pitch": "HK_CHROM_PITCH", "machine_rows": "HK_MACHINE_ROWS"}
 # Bridges that need no code of HOOKS's own: a participant's flagged build does it.
-CODELESS = {"chrom_pitch", "rec_gate", "ui_tick"}
+CODELESS = {"chrom_pitch", "rec_gate", "ui_tick", "stop_kill"}
 
 
 _STORE_PARTS = runpy.run_path(str(Path(__file__).resolve().parents[1] / "store" / "parts.py"))
@@ -403,10 +487,14 @@ def _present(participants, modules):
 
 def bridged(modules) -> tuple[str, ...]:
     """The bridges a selection of module keys needs: those with two or more
-    participants in it."""
+    participants in it (paste_guard: OCTA303 or WAVE CF, even alone; machine_ui:
+    any one machine)."""
     return tuple(b for b, parts in BRIDGES.items()
                  if (b == "scope_tuner" and set(SCOPE_TUNER) <= set(modules))
-                 or (b != "scope_tuner" and len(_present(parts, modules)) >= 2))
+                 or (b == "paste_guard" and any(k in modules for k in PASTE_GUARD_ON))
+                 or (b == "machine_ui" and len(_present(parts, modules)) >= 1)
+                 or (b not in ("scope_tuner", "paste_guard", "machine_ui")
+                     and len(_present(parts, modules)) >= 2))
 
 
 def flags_inc(key, modules) -> str:
@@ -503,10 +591,23 @@ def hooks_inc(modules, remix=None):
     out += [f".set HK_ALL_N, {len(sigs)}", ".macro hk_all_sigs"]
     out += [f"    .long 0x{int.from_bytes(sig + bytes(1), 'big'):08x}" for sig in sigs]
     out += [".endm"]
-    # the machine list's row box: the head's type routine answers every machine's row
+    # the paste guard: every present machine's admit routine, then 0
+    out += [".macro hk_admit_table"]
+    if "paste_guard" in on:
+        out += [f"    .long {sym}" for _key, sym in _present(PASTE_GUARD, modules)]
+    out += [".endm"]
+    # the head's type routine answers every machine's row (machine_rows' box, machine_ui's double-tap)
     out += [".macro hk_mc_type"]
-    if "machine_rows" in on:
+    if "machine_rows" in on or "machine_ui" in on:
         out += [f"    jsr {MACHINES[machines(modules)[0]]['TYPE']}"]
+    out += [".endm"]
+    # machine_ui's tab letters: each present machine's signature (three bytes, then 0), its glyph's columns
+    out += [".macro hk_mu_glyphs"]
+    if "machine_ui" in on:
+        for k in machines(modules):
+            c = MACHINE_GLYPHS[k]
+            out += [f"    HKGLYPH 0x{int.from_bytes(MACHINE_SIGS[k] + bytes(1), 'big'):08x}, "
+                    f"0x{c[0]:x}0000000, 0x{c[1]:x}0000000, 0x{c[2]:x}0000000"]
     out += [".endm"]
     return "\n".join(out) + "\n"
 
@@ -577,6 +678,8 @@ def select(modules):
         overrides.append(Override(REC_GATE_SITE, "REC_TRIG_MUTE"))  # FREE LOOP's detour stays
     if "ui_tick" in on:
         overrides.append(Override(UI_TICK_SITE, "RELOAD_FROM_PROJECT"))  # FREE LOOP's detour stays
+    if "stop_kill" in on:
+        overrides.append(Override(STOP_KILL_SITE, "MODULATION"))  # ATOMIZER's detour stays
     if "chromatic" in on:
         for site, stock, sym in CHROMATIC_SITES:
             detours.append(Detour(site, stock, "hooks", sym,
@@ -590,6 +693,18 @@ def select(modules):
                                   kind="jmp", pad_to=pad))
         pokes += mc_pokes(len(machines(modules)))
         overrides += _mc_overrides(modules)
+    if "paste_guard" in on:
+        for site, stock, sym in PG_SITES:
+            detours.append(Detour(site, stock, "hooks", sym,
+                                  "copy / paste and undo: every machine admits each signed track stored",
+                                  kind="jmp", pad_to=10))
+        if "CX OSC" in modules:
+            overrides += [Override(site, "CX OSC") for site, _s, _y in PG_SITES]
+    if "machine_ui" in on:
+        detours += [Detour(*MU_GLYPH, "hooks", "hk_mu_glyph",
+                           "the tab letter: a machine track its machine's, not FLEX's F", kind="jmp", pad_to=16),
+                    Detour(*MU_LEVEL, "hooks", "hk_mu_level",
+                           "[TRACK] double-tap: a machine track opens the machine list", kind="jmp", pad_to=6)]
     coded = [b for b in on if b not in CODELESS]
     return {"linked": (_unit(modules),) if coded else (), "detours": tuple(detours),
             "symbol_refs": tuple(refs), "overrides": tuple(overrides), "pokes": tuple(pokes)}

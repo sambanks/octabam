@@ -8,7 +8,8 @@ events, then the Part, its shadow, the live lane, the published page record and 
    signed 'T','B',1 in the Part and its shadow, with OCTA-303's defaults (PLAYBACK 64 64 64 64 64 0,
    SETUP 0 0 64 0 0 64) then the edits (FINE 74, ACCV 44) in the Part, the shadow and the live lane;
    UI type 5's record (0x400d5f4c) is OCTA303's machine record, named OCTA-303, with SETUP's names.
-2. The same selection, then another machine (four rows up): the signature is cleared in both copies.
+2. The same selection, then another machine (four rows up), and then FLEX: the signature is cleared in
+   both copies and the twelve bytes hold FLEX's own defaults, not OCTA-303's knobs.
 3. The Part validator (0x40002318) on a Part with a signed track keeps its SETUP bytes
    (FINE/SLID/DRIV 100/90/120); on the unsigned track next to it the same bytes clamp to FLEX's.
 
@@ -131,7 +132,40 @@ def main():
     part, shadow = rd("part.bin"), rd("shadow.bin")
     assert part[0x3C:0x3F] == bytes(3) and shadow[0x3C:0x3F] == bytes(3), \
         ("signature not cleared", part[0x3C:0x3F], shadow[0x3C:0x3F])
-    print("PASS unsign: choosing another machine clears the signature in both copies")
+    flex = image.read_bytes()[0x400D320C - 0x40000400:][:12]   # the FLEX descriptor's defaults: PLAYBACK, SETUP
+    for nm, p in (("part", part), ("shadow", shadow)):
+        assert p[0x30:0x36] == flex[:6] and p[0x1E0:0x1E6] == flex[6:], \
+            (nm, "FLEX bytes after leaving", list(p[0x30:0x36]), list(p[0x1E0:0x1E6]), "want", list(flex))
+    print("PASS unsign: choosing another machine clears the signature in both copies and gives FLEX its defaults")
+
+    # 2b. select, then FLEX itself (the second row: STATIC is the top, machine 0), with T1's LFO and AMP
+    #     moved off their defaults first: FLEX gets its own defaults, not OCTA-303's knobs, and each
+    #     machine change gives the track the stock new-track AMP, AMP SETUP, LFO and LFO SETUP (CX OSC's
+    #     rule) and keeps FX1 / FX2
+    img = image.read_bytes()
+    dflt = lambda a, n: img[a - 0x40000400:a - 0x40000400 + n]
+    lfo, amp = dflt(0x400D37F6 + 0x5E, 12), dflt(0x400D3988 + 0x5E, 12)
+    want_p1 = lfo[:6] + amp[:6]
+    want_p2 = bytes(lfo[6 + (i & 1)] for i in range(6)) + amp[6:12]
+    want_mt = bytes(lfo[8 + (i & 1)] for i in range(6))
+    moved = []
+    for base in (PART, SHADOW):
+        moved += [f"{base + 0x11A + 0:#x}={want_p1[0] ^ 0x11}", f"{base + 0x11A + 9:#x}={want_p1[9] ^ 0x20}",
+                  f"{base + 0x11A + 12:#x}=55", f"{base + 0x2F2 + 0:#x}={want_p2[0] ^ 0x05}",
+                  f"{base + 0x2F2 + 7:#x}={want_p2[7] ^ 0x01}", f"{base + 0x2F2 + 26:#x}={want_mt[2] ^ 0x03}"]
+    rd, log, _ = run("toflex", card, image, [(1.0, "poke " + ";".join(moved))] + SELECT + key(0x32) + FUNC_SRC +
+                     [e for _ in range(rows + 2) for e in key(0x33, 0.25, 0.25)] + key(0x20, 0.25, 0.06) + key(0x31))
+    part, shadow = rd("part.bin"), rd("shadow.bin")
+    for nm, p in (("part", part), ("shadow", shadow)):
+        assert p[0x22] == 1 and p[0x3C:0x3F] == bytes(3), (nm, "machine / signature", p[0x22], p[0x3C:0x3F])
+        assert p[0x30:0x36] == flex[:6] and p[0x1E0:0x1E6] == flex[6:], \
+            (nm, "FLEX bytes", list(p[0x30:0x36]), list(p[0x1E0:0x1E6]), "want", list(flex))
+        assert p[0x11A:0x126] == want_p1, (nm, "LFO / AMP page", list(p[0x11A:0x126]), "want", list(want_p1))
+        assert p[0x2F2:0x2FE] == want_p2 and p[0x30A:0x310] == want_mt, \
+            (nm, "LFO SETUP / AMP SETUP", list(p[0x2F2:0x2FE]), list(p[0x30A:0x310]))
+        assert p[0x11A + 12] == 55, (nm, "FX1 page 1 kept", p[0x11A + 12])
+    print("PASS to-FLEX: OCTA-303 then FLEX leaves FLEX's own defaults and the stock new-track AMP, AMP SETUP, "
+          "LFO and LFO SETUP in both copies; FX1 kept")
 
     # 3. the Part validator
     P = PART
@@ -182,9 +216,12 @@ def main():
     print("PASS limit-validate: the Part validator keeps the first two signed tracks and unsigns the third")
 
     # 6. beside another machine the limit counts every kind (modules/hooks MC_LIMIT, mc_sig_table):
-    #    T1 signed by ANALOG BD ('A','B',1) and T2 by OCTA303, so a third pick is refused; with T1 alone it is not
+    #    T1 signed by the other machine on the list (WAVE 'W','V',1, else CX OSC 'C','X',1) and T2 by OCTA303,
+    #    so a third pick is refused; with T1 alone it is not. Only the remix's own machines count: a signature
+    #    of a machine the remix lacks plays as FLEX (ANALOG BD is a MACHINES client, not on this list).
     if rows - 5 >= 2:
-        absig = lambda base, t: [f"{base + 0x3C + 30 * t + i:#x}={v:#x}" for i, v in enumerate((0x41, 0x42, 1))]
+        other, oname = ((0x57, 0x56, 1), "WAVE") if "wc_type" in sym else ((0x43, 0x58, 1), "CX OSC")
+        absig = lambda base, t: [f"{base + 0x3C + 30 * t + i:#x}={v:#x}" for i, v in enumerate(other)]
         for name, ours in (("limit-mixed", (1,)), ("limit-mixed-control", ())):
             pokes = ";".join(x for base in (PART, SHADOW) for x in absig(base, 0) + [y for t in ours for y in sig(base, t)])
             rd, log, d = run(name, card, image, [(0.5, f"poke {pokes}")] + pick_t3, extra=("--watch-pc", f"{NOTIFY:#x}"))
@@ -196,18 +233,18 @@ def main():
             if ours:
                 assert t3 == (bytes(3), bytes(3)), (name, "T3 was signed past the limit", t3)
                 assert n > 0, (name, "no toast: NOTIFY was not called")
-                print(f"PASS {name}: T1 ANALOG BD and T2 OCTA-303, T3 refused, toast called {n}x")
+                print(f"PASS {name}: T1 {oname} and T2 OCTA-303, T3 refused, toast called {n}x")
             else:
-                assert t3 == (b"TB\x01", b"TB\x01"), (name, "control: T3 should be signed beside one ANALOG BD track", t3)
-                print(f"PASS {name}: T1 ANALOG BD alone, T3 is signed")
+                assert t3 == (b"TB\x01", b"TB\x01"), (name, f"control: T3 should be signed beside one {oname} track", t3)
+                print(f"PASS {name}: T1 {oname} alone, T3 is signed")
         pk = [x for t in (0, 1, 2) for x in (absig(PART, t) if t == 0 else sig(PART, t))]
         rd, log, _ = run("limit-mixed-validate", card, image, None,
                          (f"-:poke:{';'.join(pk)}", f"-:call:0x40002318,{PART:#x}", f"-:dump:{PART:#x},6322={OUT}/limit-mixed-validate/after.bin"))
         after = rd("after.bin")
-        assert after[0x3C:0x3F] == b"AB\x01", ("limit-mixed-validate", "T1 lost its signature", after[0x3C:0x3F])
+        assert after[0x3C:0x3F] == bytes(other), ("limit-mixed-validate", "T1 lost its signature", after[0x3C:0x3F])
         assert after[0x3C + 30:0x3F + 30] == b"TB\x01", ("limit-mixed-validate", "T2 lost its signature")
         assert after[0x3C + 60:0x3F + 60] == bytes(3), ("limit-mixed-validate", "T3 still signed", after[0x3C + 60:0x3F + 60])
-        print("PASS limit-mixed-validate: T1 ANALOG BD and T2 OCTA-303 kept, a third OCTA-303 track unsigned")
+        print(f"PASS limit-mixed-validate: T1 {oname} and T2 OCTA-303 kept, a third OCTA-303 track unsigned")
 
 
 if __name__ == "__main__":

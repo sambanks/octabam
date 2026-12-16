@@ -1,6 +1,6 @@
 CX OSC is a **Buchla-style complex oscillator** implemented as an Octatrack track machine. It provides two FM operators, a post-FM sine wavefolder, modulator feedback, and continuous **sine → saw → square** waveform morphs on each operator (**SRC SETUP** **PWM** controls sine lean, saw phase-skew, or square duty cycle without changing the **CAR**/**MOD** icons). Timbre is shaped primarily through wavefolding and FM index.
 
-You can run up to **six** CX OSC tracks per Part when every track's **MOD** morph is set to **0**. When the waveform morphs, **PWM**, **FDBK**, **INDX**, **DEC**, and **FOLD** are all active, limit playback to **four** CX OSC tracks; the Part still lets you assign six, but extra tracks will overload the audio processor.
+You can run up to **six** CX OSC tracks per Part when every track's **MOD** morph is set to **0**. When the waveform morphs, **PWM**, **FDBK**, **INDX**, **DEC**, and **FOLD** are all active, limit playback to **four** CX OSC tracks; the Part still lets you assign six, but extra tracks will overload the audio processor. A seventh, chosen or pasted, is refused with `MACHINE LIMIT`.
 
 CX OSC is built on a local fork of Tim Hastie's FM SYNTH engine. Remixes that include CX OSC omit SYNTH MACHINE because both share the same slot.
 
@@ -41,6 +41,8 @@ CX OSC appears as the sixth row in the machine list (under PICKUP). You can sele
 
 If the track already has a sample assigned, **`[FUNC]` + `[SRC]`** may open the sample list first; press **`[LEFT]`** to reach the machine list.
 
+On a CX OSC track, a double-tap of **`[TRACK]`** opens the machine list on CX OSC, not the FLEX slot list, and the side columns mark the track **C** where a FLEX track shows F.
+
 ### Pages
 
 - **PLAYBACK:** **PTCH**, **RATO**, **INDX**, **FINE**, **FOLD**, **MIX**.
@@ -52,7 +54,7 @@ Holding **`[FUNC]`** while turning PLAYBACK knobs steps **PTCH** by ±12 semiton
 
 ### Play
 
-Play CX OSC using sequencer trigs, chromatic keys, or MIDI with last-note priority. AMP **HOLD** controls note duration (**HOLD INF** sustains until you press **`[STOP]`**). Parameter locks, scenes, and MIDI CCs work on PLAYBACK and SETUP parameters as with any other machine, and stock FX1, FX2, and quantizer **GLIDE** work normally.
+Play CX OSC using sequencer trigs, chromatic keys, or MIDI with last-note priority. AMP **HOLD** controls note duration (**HOLD INF** sustains until you press **`[STOP]`**). A chromatic key or MIDI note held longer than **HOLD** keeps sounding until you let it go, then **REL** fades it. Parameter locks, scenes, and MIDI CCs work on PLAYBACK and SETUP parameters as with any other machine, and stock FX1, FX2, and quantizer **GLIDE** work normally.
 
 ## Controls
 
