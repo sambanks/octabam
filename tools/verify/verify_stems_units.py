@@ -418,6 +418,7 @@ def mirror_reset(rt, state=1):
     rt.w32(s["stems_gsel"], 0)
     rt.wmem(s["stems_gcache"], b"\xff" * 64)
     rt.w32(s["stems_gw29"], 0xffffffff)
+    rt.w32(s["stems_gfix"], 0)                      # no fixed point to skip to
 
 
 def gq_frame(rt, back=1):
@@ -617,6 +618,55 @@ def mirror_mask(rt, n=40, seed=13):
     check("mirror_mask: armed, every slot's gains whatever the mask", gq == want, "")
     rt.w32(TRANSPORT, 0)
 
+
+@unit
+def mirror_settle(rt, n=400, seed=17):
+    """IDLE while the sequencer plays, a page that repeats: once a page has
+    left every slot's increment 0, the same page again changes nothing, and
+    the mirror skips it (stems_gfix). Pages repeated 1-8 times, some changing
+    only the MAIN level or one slot's split: the state equals the model's
+    after every page, skipped or not, and some pages were skipped. Armed
+    after a run of skipped pages, the take's first gains equal the model's."""
+    s = rt.s
+    model = sg.Mirror(rt.table)
+    mirror_reset(rt, state=0)
+    rt.w32(TRANSPORT, 1)
+    rng = random.Random(seed)
+    page, bad, skips, idx = random_page(rng), None, 0, 0
+    for i in range(n):
+        r = rng.random()
+        if r < 0.15:
+            page = random_page(rng)
+        elif r < 0.25:
+            page = list(page)
+            page[0x29] = rng.choice((0x40, 0x7f, 0x80, rng.randrange(0x100)))
+        elif r < 0.35:
+            page = list(page)
+            k = rng.randrange(8)
+            page[4 * k + 3] = rng.randrange(16)
+        before = rt.r32(s["stems_gfix"])
+        send_page(rt, idx % 4, page)
+        idx += 1
+        pc0 = rt.r32(s["stems_gsel"])
+        rt.call("stems_mirror")
+        model.step(page)
+        if before and rt.r32(s["stems_gsel"]) == pc0:
+            skips += 1
+        st, _, _ = mirror_read(rt)
+        if st != model.state:
+            bad = (i, st[0], model.state[0])
+            break
+    check("mirror_settle: IDLE follows every page, skipped or not", bad is None, f"first difference {bad}")
+    check("mirror_settle: repeated pages are skipped", skips > n // 4, f"{skips} of {n}")
+    rt.w32(s["stems_state"], 1)
+    for _ in range(2):
+        send_page(rt, idx % 4, page)
+        idx += 1
+        rt.call("stems_mirror")
+        want = model.step(page)
+    st, gq, _ = mirror_read(rt)
+    check("mirror_settle: armed after skipped pages, the gains equal the model's", st == model.state and gq == want, "")
+    rt.w32(TRANSPORT, 0)
 
 @unit
 def mirror_flat(rt, n=48, seed=15):
