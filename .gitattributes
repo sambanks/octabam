@@ -1,0 +1,6 @@
+# Every PR adds its entry at the top of CHANGELOG.md's "Unreleased" list, so
+# two PRs in flight touch the same lines. A union merge keeps both sides'
+# lines, so `git merge origin/main` and `git rebase origin/main` take both
+# entries without a conflict. Check the result when two branches edit the
+# SAME existing entry: union keeps both versions of it.
+CHANGELOG.md merge=union
