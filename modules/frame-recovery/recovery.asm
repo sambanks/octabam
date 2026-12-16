@@ -9,7 +9,7 @@ fr_check:
         move    x:>$204,x0
         cmp     x0,a
         bne     fr_stock
-        move    #>$33e00,r1
+        move    #>$3be00,r1
         clr     b
         do      #$200,>fr_diff
         move    x:(r0)+,a
@@ -44,7 +44,7 @@ fr_keep:
         cmp     x0,a
         bne     fr_exit
         move    x:>$204,r0
-        move    #>$33e00,r1
+        move    #>$3be00,r1
         do      #$200,>fr_saved
         move    x:(r0)+,x0
         move    x0,x:(r1)+
