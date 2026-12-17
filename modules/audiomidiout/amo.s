@@ -1,5 +1,6 @@
 | amo.s -- AUDIOMIDIOUT: an audio track's START becomes a MIDI note on the DIN
-| MIDI OUT, on a channel chosen per pattern and per track in PATTERN SETTINGS.
+| MIDI OUT and, with USB in the remix, on USB MIDI, on a channel chosen per
+| pattern and per track in PATTERN SETTINGS.
 |
 | One DRAM unit, four parts.
 |
