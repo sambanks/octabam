@@ -28,6 +28,7 @@ CI run:
 can see, ships its docs in the same PR. -->
 
 - [ ] `docs/site/usage/<name>.md` added or updated (new module or a user-visible change)
+- [ ] New modules include manual captures and screenshot records or a no-screen reason in the module README.
 - [ ] Screenshots re-captured when the UI changed, or main changed a screen a capture shows (`docs/contributing/SCREENSHOTS.md`): groups, project and remix run:
 - [ ] `mkdocs build --strict --config-file docs/site/mkdocs.yml` passes
 
