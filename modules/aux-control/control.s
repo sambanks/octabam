@@ -1,13 +1,24 @@
         .include "remix.inc"
         .text
-        .global aux_publish, ax_tab, ax_dirty, ax_flush, ax_mode
+        .global aux_publish, ax_tab, ax_locks, ax_dirty, ax_flush, ax_mode
         .global ax_st_loadall_pre, ax_st_loadmask_pre, ax_st_newproj, ax_st_bankw_post
         .global ax_st_pstore_pre, ax_st_pstore_post, ax_st_preload_post, ax_st_answer
         .global ax_st_fromcs1, ax_st_partclear
         .set F_COPY, 0x40016388
         .set FMAGIC, 0x41555842
-        .set TAB_B, 2048
+        .set TAB_B, 2048               | 64 Parts x 32 bytes of values
         .set BANK_B, 128
+        .set LOCK_PART, 384            | 16 scenes x 2 boxes x 12 slots, 0xff = no lock
+        .set LOCK_BANK, 4*LOCK_PART
+        .set LOCK_B, 16*LOCK_BANK
+        .set FILE_B, TAB_B+LOCK_B
+        .set BLOB, 0x400e21e0          | the bank data the frame interrupt addresses
+        .set BANK_STRIDE, 0x9b340
+        .set PART_STRIDE, 0x18b2
+        .set SEL_OFF, 0x8ed90          | Part: scene A's number, B's at +1
+        .set WEIGHT, 0x80003c60        | hi word = -xf*258, Q15; xf 127 = scene A
+        .set SCENE_A_OFF, 0x80000006   | nonzero: scene A muted
+        .set SCENE_B_OFF, 0x80000007
         .set CLIENT_ID, 13
 
 | Applied engine context, independent of the track latches. The level
@@ -31,7 +42,8 @@ aux_publish:
         andi.l #1,%d1
         beq.s 1f
         lea 12(%a1),%a1
-1:      addi.l #0x5a00,%d1
+1:      bsr ax_morph
+        addi.l #0x5a00,%d1
         move.w %d1,116(%a0)
         move.w 2(%a1),118(%a0)
         move.l 4(%a1),120(%a0)
@@ -41,6 +53,102 @@ ax_invalid:
         clr.w 116(%a0)
 2:      movem.l (%sp),%d0-%d1/%a1
         lea 12(%sp),%sp
+        rts
+
+| a1 = the box's 12 stored values, d1 = box -> a1 = the values to send: the
+| stored ones, or ax_mix with scenes A and B applied at the crossfader, as the
+| stock morph does for page 1 (docs/firmware/MIDI.md Appendix C). A select
+| snaps at the midpoint. Keeps every other register.
+ax_morph:
+        lea -44(%sp),%sp
+        movem.l %d0-%d7/%a0/%a2-%a3,(%sp)
+        mvzb 0x80001828,%d4
+        mvzb 0x80001829,%d5
+        move.l %d4,%d0
+        lsl.l #2,%d0
+        add.l %d5,%d0
+        move.l #LOCK_PART,%d2
+        mulu.l %d2,%d0
+        moveq #12,%d2
+        mulu.l %d1,%d2
+        add.l %d2,%d0
+        lea ax_locks,%a2
+        adda.l %d0,%a2                 | scene 0's locks for this Part and box
+        move.l #BANK_STRIDE,%d0
+        mulu.l %d4,%d0
+        move.l #PART_STRIDE,%d2
+        mulu.l %d5,%d2
+        add.l %d2,%d0
+        add.l #BLOB+SEL_OFF,%d0
+        movea.l %d0,%a3
+        lea ax_none,%a0
+        tst.b SCENE_A_OFF
+        bne.s 1f
+        mvzb (%a3),%d0
+        andi.l #15,%d0
+        moveq #24,%d2
+        mulu.l %d2,%d0
+        lea 0(%a2,%d0.l),%a0
+1:      tst.b SCENE_B_OFF
+        bne.s 2f
+        mvzb 1(%a3),%d0
+        andi.l #15,%d0
+        moveq #24,%d2
+        mulu.l %d2,%d0
+        adda.l %d0,%a2
+        bra.s 3f
+2:      lea ax_none,%a2
+3:      move.l (%a0),%d0
+        and.l 4(%a0),%d0
+        and.l 8(%a0),%d0
+        and.l (%a2),%d0
+        and.l 4(%a2),%d0
+        and.l 8(%a2),%d0
+        addq.l #1,%d0
+        beq ax_mdone                   | no lock on either side
+        lea ax_mix,%a3
+        move.l (%a1),(%a3)
+        move.l 4(%a1),4(%a3)
+        move.l 8(%a1),8(%a3)
+        move.l WEIGHT,%d6
+        swap %d6
+        ext.l %d6
+        neg.l %d6                      | d6 = scene A's weight, 0..0x8000
+        lea ax_selects,%a3
+        mvz.w 0(%a3,%d1.l*2),%d7       | d7 = the box's selects
+        lea ax_mix,%a3
+        moveq #2,%d3
+4:      mvzb 0(%a0,%d3.l),%d0
+        mvzb 0(%a2,%d3.l),%d4
+        mvzb 0(%a1,%d3.l),%d2
+        cmpi.l #0xff,%d0
+        bne.s 5f
+        move.l %d2,%d0
+5:      cmpi.l #0xff,%d4
+        bne.s 6f
+        move.l %d2,%d4
+6:      btst %d3,%d7
+        beq.s 7f
+        cmpi.l #0x4000,%d6
+        bge.s 9f
+        move.l %d4,%d0
+        bra.s 9f
+7:      mulu.l %d6,%d0
+        move.l #0x8000,%d2
+        sub.l %d6,%d2
+        mulu.l %d2,%d4
+        add.l %d4,%d0
+        addi.l #0x4000,%d0
+        lsr.l #8,%d0
+        lsr.l #7,%d0
+9:      move.b %d0,0(%a3,%d3.l)
+        addq.l #1,%d3
+        cmpi.l #12,%d3
+        bne.s 4b
+        movea.l %a3,%a1
+ax_mdone:
+        movem.l (%sp),%d0-%d7/%a0/%a2-%a3
+        lea 44(%sp),%sp
         rts
 
 | Delay mode changes apply the same sparse defaults as the host editor.
@@ -62,6 +170,18 @@ ax_st_partclear:
         and.l #15,%d1
         lsl.l #2,%d1
         add.l %d1,%d0
+        move.l %d0,%d1
+        move.l %d2,-(%sp)
+        move.l #LOCK_PART,%d2
+        mulu.l %d2,%d1
+        lea ax_locks,%a0
+        adda.l %d1,%a0
+        moveq #-1,%d1
+        moveq #LOCK_PART/4,%d2
+2:      move.l %d1,(%a0)+
+        subq.l #1,%d2
+        bne.s 2b
+        move.l (%sp)+,%d2
         lsl.l #5,%d0
         lea ax_tab,%a0
         adda.l %d0,%a0
@@ -90,10 +210,29 @@ ax_clear:
 2:      move.l  (%a1)+,(%a0)+
         subq.l  #1,%d0
         bne.s   2b
+        move.l  %d2,%d0
+        bsr     ax_lockbank
+        move.l  %d1,-(%sp)
+        moveq   #-1,%d1
+        move.l  #LOCK_BANK/4,%d0
+5:      move.l  %d1,(%a0)+
+        subq.l  #1,%d0
+        bne.s   5b
+        move.l  (%sp)+,%d1
 3:      addq.l  #1,%d2
         cmpi.l  #16,%d2
         bne.s   1b
         movea.l (%sp)+,%a1
+        rts
+
+| d0 = bank -> a0 = its locks in ax_tab's image. Clobbers d0.
+ax_lockbank:
+        move.l  %d1,-(%sp)
+        move.l  #LOCK_BANK,%d1
+        mulu.l  %d1,%d0
+        lea     ax_locks,%a0
+        adda.l  %d0,%a0
+        move.l  (%sp)+,%d1
         rts
 
 | ax_write -> d0 = 0 when auxbus.work holds ax_tab.
@@ -116,15 +255,15 @@ ax_write:
         jsr     F_COPY
         lea     12(%sp),%sp
 1:      lea     ax_tab,%a0
-        move.l  #TAB_B,%d0
+        move.l  #FILE_B,%d0
         moveq   #0,%d1
         jsr     store_crc32
         move.l  %d0,ax_hdr+12
         move.l  #FMAGIC,%d0
         move.l  %d0,ax_hdr
-        moveq   #1,%d0
+        moveq   #2,%d0
         move.l  %d0,ax_hdr+4
-        move.l  #TAB_B,%d0
+        move.l  #FILE_B,%d0
         move.l  %d0,ax_hdr+8
         lea     FMT_WORK,%a0
         lea     ax_path,%a1
@@ -141,7 +280,7 @@ ax_write:
         jsr     store_fwrite
         move.l  %d0,%d2
         lea     ax_tab,%a0
-        move.l  #TAB_B,%d0
+        move.l  #FILE_B,%d0
         jsr     store_fwrite
         subq.l  #1,%d0
         bne.s   7f
@@ -168,7 +307,8 @@ ax_write_if_dirty:
 1:      rts
 
 | ax_read: d1 = a bank mask -> d0 = 0 those banks read, 1 no file, 2 a file
-| that is not auxbus.work version 1 or fails its CRC (ax_tab untouched then).
+| that is not auxbus.work version 1 (values only) or 2 (values, then scene
+| locks) or fails its CRC (ax_tab untouched then).
 ax_read:
         lea     -12(%sp),%sp
         movem.l %d2-%d3/%a2,(%sp)
@@ -194,20 +334,32 @@ ax_read:
         move.l  (%a0),%d0
         cmp.l   #FMAGIC,%d0
         bne.w   7f
+        move.l  #TAB_B,%d2
         moveq   #1,%d0
         cmp.l   4(%a0),%d0
+        beq.s   11f
+        move.l  #FILE_B,%d2
+        moveq   #2,%d0
+        cmp.l   4(%a0),%d0
         bne.w   7f
-        move.l  8(%a0),%d0
-        cmp.l   #TAB_B,%d0
+11:     cmp.l   8(%a0),%d2
         bne.w   7f
+        lea     ax_stage+TAB_B,%a0     | a version 1 file has no locks
+        moveq   #-1,%d0
+        move.l  %d2,-(%sp)
+        move.l  #LOCK_B/4,%d2
+12:     move.l  %d0,(%a0)+
+        subq.l  #1,%d2
+        bne.s   12b
+        move.l  (%sp)+,%d2
         lea     ax_stage,%a0
-        move.l  #TAB_B,%d0
+        move.l  %d2,%d0
         jsr     store_fread
         subq.l  #1,%d0
         bne.w   7f
         jsr     store_fclose
         lea     ax_stage,%a0
-        move.l  #TAB_B,%d0
+        move.l  %d2,%d0
         moveq   #0,%d1
         jsr     store_crc32
         cmp.l   ax_hdr+12,%d0
@@ -225,6 +377,17 @@ ax_read:
 3:      move.l  (%a0)+,(%a1)+
         subq.l  #1,%d1
         bne.s   3b
+        move.l  %d2,%d0
+        bsr     ax_lockbank
+        movea.l %a0,%a1
+        move.l  %a0,%d0
+        sub.l   #ax_tab,%d0
+        lea     ax_stage,%a0
+        adda.l  %d0,%a0
+        move.l  #LOCK_BANK/4,%d1
+10:     move.l  (%a0)+,(%a1)+
+        subq.l  #1,%d1
+        bne.s   10b
 4:      addq.l  #1,%d2
         cmpi.l  #16,%d2
         bne.s   2b
@@ -359,6 +522,12 @@ ax_backup: .long 0
 ax_mask: .long 0
 ax_cnt_bad: .long 0
 ax_cnt_ioerr: .long 0
+ax_selects:
+        AX_SELECTS
+ax_none:
+        .fill 12,1,0xff
+ax_mix:
+        .space 12
 ax_default:
         .rept 4
         AUX_PART
@@ -367,6 +536,8 @@ ax_tab:
         .rept 64
         AUX_PART
         .endr
+ax_locks:
+        .fill LOCK_B,1,0xff
 FMT_WORK: .asciz "%s/auxbus.work"
 FMT_STRD: .asciz "%s/auxbus.strd"
 FMT_BAK: .asciz "%s/auxbus.bak"
@@ -374,7 +545,7 @@ MODE_R: .asciz "r"
 MODE_W: .asciz "w"
         .section .bss
         .balign 4
-ax_stage: .space TAB_B
+ax_stage: .space FILE_B
 ax_ctx: .space 4120
 ax_hdr: .space 16
 ax_path: .space 260

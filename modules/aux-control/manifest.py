@@ -7,7 +7,12 @@ def defaults(modules, remix):
     for key in ("DELAY SERVER", "REVERB SERVER"):
         values.extend(p.default or 0 for p in modules[key].params)
     assert len(values) == 24
-    lines = [".macro AUX_PART", ".byte " + ",".join(map(str, values)), ".space 8", ".endm",
+    # Per box, a bit per slot that is a select: the morph snaps those.
+    masks = [sum(1 << i for i, p in enumerate(modules[key].params)
+                 if p.count is not None and p.count < 128)
+             for key in ("DELAY SERVER", "REVERB SERVER")]
+    lines = [".macro AX_SELECTS", f".word {masks[0]:#x}, {masks[1]:#x}", ".endm",
+             ".macro AUX_PART", ".byte " + ",".join(map(str, values)), ".space 8", ".endm",
              ".macro AX_DELAY_DEFAULTS"]
     for view in modules["DELAY SERVER"].mode_views:
         lines.extend([f"cmpi.l #{view.mode},%d2", "bne.s 1f"])
@@ -21,7 +26,7 @@ MODULE = Module(
     name="aux-control", key="AUX CONTROL", kind=Kind.HYBRID,
     category=Category.BUS, author="sambanks", author_url="https://github.com/sambanks",
     evidence=(Evidence(Level.EMULATOR),),
-    doc="Edit the bus engines in TEMPO and save both boxes with each bank and Part.",
+    doc="Edit the bus engines in TEMPO, with scene locks and the crossfader; saved with each bank and Part.",
     requires=("AUX FRAME", "STORE", "TEMPO BUS"),
     linked=(Linked("auxctl", "modules/aux-control/control.s", dram=True, include=defaults),),
     detours=(Detour(0x4000D2E6, bytes.fromhex("207980003c10"), "auxctl", "aux_publish",
