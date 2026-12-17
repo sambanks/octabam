@@ -60,6 +60,21 @@ class Script:
         for _ in range(3):
             self.tap(NO, 500)
 
+    def kit_menu(self, rows):
+        """FUNC + PART opens SAVE KIT; `rows` DOWN, YES, YES names the Kit."""
+        self.at(f"key {FUNC:#x} down", 300)
+        self.tap(PART, 700)
+        self.at(f"key {FUNC:#x} up", 700)
+        for _ in range(rows):
+            self.tap(DOWN, 300)
+        self.tap(YES, 1200)
+        self.tap(YES, 1500)
+
+    def load_kit(self):
+        """PART opens LOAD KIT on the pattern's Kit; YES loads it."""
+        self.tap(PART, 800)
+        self.tap(YES, 1500)
+
     def fader(self, pot):
         self.at("pot 100", 400); self.at(f"pot {pot}", 1200)
 
@@ -133,7 +148,7 @@ def exercise(project, work, kits):
 
     # Part Save and Reload, called at stock's entries through the Part edit menu's rows.
     if kits:
-        print("  [ -- ] Part save and reload: KITS owns the Part menu in this remix")
+        print("  [ -- ] Part save and reload: KITS owns the Part menu in this remix (below: Kits)")
     else:
         s = Script()
         s.tap(NO, 400)
@@ -149,6 +164,32 @@ def exercise(project, work, kits):
         s.part_row(RELOAD_ROW)
         s.fader(A_END)
         bad += check("Part reloaded after a reboot, fader at A", run(work, name, "part-reload", saved, s), LOCK)
+
+    # A Kit carries the Part's bus controls and locks: save, change, load.
+    if kits:
+        s = Script()
+        s.to_reverb_wet()
+        s.at(f"enc 0 {LOCK - base}", 500)
+        s.tap(TEMPO, 600)
+        s.kit_menu(2)
+        s.tap(TEMPO, 500); s.tap(RIGHT, 300); s.tap(DOWN, 300); s.tap(DOWN, 300)
+        s.at("enc 0 60", 500)
+        s.tap(TEMPO, 600)
+        s.load_kit()
+        s.fader(B_END)
+        bad += check("Kit saved with WET 40, WET raised, Kit loaded", run(work, name, "kit-value", work / "start.img", s), LOCK)
+        s = Script()
+        s.to_reverb_wet()
+        s.at("pot 100", 400); s.at(f"pot {A_END}", 700)
+        s.at(f"key {SCENE_A:#x} down", 700); s.at(f"enc 0 {LOCK - base}", 700); s.at(f"key {SCENE_A:#x} up", 700)
+        s.tap(TEMPO, 600)
+        s.kit_menu(2)
+        s.tap(TEMPO, 500); s.tap(RIGHT, 300); s.tap(DOWN, 300); s.tap(DOWN, 300)
+        s.at(f"key {SCENE_A:#x} down", 700); s.tap(PUSH_A, 700); s.at(f"key {SCENE_A:#x} up", 1000)
+        s.tap(TEMPO, 600)
+        s.load_kit()
+        s.fader(A_END)
+        bad += check("Kit saved with a lock, the lock cleared, Kit loaded, fader at A", run(work, name, "kit-lock", work / "start.img", s), LOCK)
 
     s = Script()
     s.to_reverb_wet()

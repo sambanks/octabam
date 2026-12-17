@@ -217,6 +217,7 @@ BLOB, BSTRIDE, PSTRIDE, PARTSZ = 0x400e21e0, 0x9b340, 0x8ed8, 0x18b2
 WORK, SAVED, PNAMES, PBYTE = 0x8ed80, 0x9504a, 0x9b316, 0x8e57
 REC, O_ASSIGN, O_VALID, O_RESID, O_LIB = 6338, 64, 320, 352, 416
 REC1 = REC
+AX = 416
 IMG_LEN = O_LIB + 256 * REC
 TRK = 0x8000182a
 CS1, CS1_LEN = 0x10000000, 0x100000
@@ -385,6 +386,8 @@ def main():
     global REC, IMG_LEN
     if "MIDI SCENES" in remix.modules:        # a Kit record carries its Part's lock table (kits.work version 2)
         REC = REC1 + 4096
+        if "AUX CONTROL" in remix.modules:    # and its bus controls and locks, 416 B (version 3)
+            REC += AX
         IMG_LEN = O_LIB + 256 * REC
     if "KITS" not in remix.modules:
         print(f"  [ -- ] verify_kits: {a.remix} carries no KITS"); return 0
@@ -1616,7 +1619,12 @@ def main():
         clean("v1up")
         im, b0 = img("v1up"), img("base")
         same = all(im[O_LIB + k * REC:O_LIB + k * REC + REC1] == b0[O_LIB + k * REC:O_LIB + k * REC + REC1] for k in range(256))
-        blank = all(im[O_LIB + k * REC + REC1:O_LIB + (k + 1) * REC] == b"\xff" * 4096 for k in range(256))
+        blank = all(im[O_LIB + k * REC + REC1:O_LIB + k * REC + REC1 + 4096] == b"\xff" * 4096 for k in range(256))
+        if REC > REC1 + 4096:                 # the bus part: the same defaults in every Kit, no locks
+            ax0 = im[O_LIB + REC1 + 4096:O_LIB + REC1 + 4096 + 32]
+            blank = blank and all(im[O_LIB + k * REC + REC1 + 4096:O_LIB + k * REC + REC1 + 4096 + 32] == ax0
+                                  and im[O_LIB + k * REC + REC1 + 4128:O_LIB + (k + 1) * REC] == b"\xff" * 384
+                                  for k in range(256))
         check(f"v1up: the version 1 file read ({len(v1)} B): every Kit as in the version 2 file ({same}), "
               f"every table empty ({blank})", same and blank)
 

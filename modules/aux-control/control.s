@@ -4,6 +4,7 @@
         .global ax_st_loadall_pre, ax_st_loadmask_pre, ax_st_newproj, ax_st_bankw_post
         .global ax_st_pstore_pre, ax_st_pstore_post, ax_st_preload_post, ax_st_answer
         .global ax_st_fromcs1, ax_st_partclear, ax_st_partsaved
+        .global ax_kit_put, ax_kit_get, ax_kit_eq, ax_kit_none, ax_kit_blank
         .set F_COPY, 0x40016388
         .set FMAGIC, 0x41555842
         .set TAB_B, 2048               | 64 Parts x 32 bytes of values
@@ -269,7 +270,145 @@ ax_scene_undo:
         clr.l 0x460c80f4               | displaced
         jmp 0x400276f2
 
-| ---- Part Save and Part Reload, on the current bank ----
+| ---- KITS: a Kit record's 416 bytes, the Part's 32 of values then 384 of locks ----
+| d0 = bank, d1 = Part -> a0 = its values, a1 = its locks. Clobbers d0, d1.
+ax_slot:
+        andi.l #15,%d0
+        andi.l #3,%d1
+        lsl.l #2,%d0
+        add.l %d1,%d0
+        move.l %d0,%d1
+        lsl.l #5,%d1
+        lea ax_tab,%a0
+        adda.l %d1,%a0
+        move.l #LOCK_PART,%d1
+        mulu.l %d1,%d0
+        lea ax_locks,%a1
+        adda.l %d0,%a1
+        rts
+
+| d0 = longs, a0 -> a1; both advance.
+ax_kit_words:
+1:      move.l (%a0)+,(%a1)+
+        subq.l #1,%d0
+        bne.s 1b
+        rts
+
+| a0 = the Kit's record, d0 = bank, d1 = Part: the slot's bus controls into it.
+| These five keep d2-d7, a2-a6.
+ax_kit_put:
+        lea -16(%sp),%sp
+        movem.l %d2/%a2-%a4,(%sp)
+        movea.l %a0,%a3
+        bsr ax_slot
+        movea.l %a1,%a4
+        movea.l %a3,%a1
+        moveq #8,%d0
+        bsr ax_kit_words
+        movea.l %a4,%a0
+        move.l #LOCK_PART/4,%d0
+        bsr ax_kit_words
+        bra.s ax_kit_out
+
+| a0 = the Kit's record, d0 = bank, d1 = Part: the Kit's into the slot, working and saved.
+ax_kit_get:
+        lea -16(%sp),%sp
+        movem.l %d2/%a2-%a4,(%sp)
+        movea.l %a0,%a3
+        bsr ax_slot
+        movea.l %a1,%a4
+        move.l %a0,%d2
+        movea.l %a3,%a0
+        movea.l %d2,%a1
+        moveq #8,%d0
+        bsr ax_kit_words
+        movea.l %a3,%a0
+        movea.l %d2,%a1
+        adda.l #SAVED,%a1
+        moveq #8,%d0
+        bsr ax_kit_words
+        lea 32(%a3),%a0
+        movea.l %a4,%a1
+        move.l #LOCK_PART/4,%d0
+        bsr ax_kit_words
+        lea 32(%a3),%a0
+        movea.l %a4,%a1
+        adda.l #SAVED,%a1
+        move.l #LOCK_PART/4,%d0
+        bsr ax_kit_words
+        moveq #1,%d0
+        move.l %d0,ax_dirty
+ax_kit_out:
+        movem.l (%sp),%d2/%a2-%a4
+        lea 16(%sp),%sp
+        rts
+
+| a0 = the Kit's record, d0 = bank, d1 = Part -> d0 = 1 when the slot holds the same.
+ax_kit_eq:
+        lea -16(%sp),%sp
+        movem.l %d2/%a2-%a4,(%sp)
+        movea.l %a0,%a2
+        bsr ax_slot
+        moveq #8,%d2
+1:      move.l (%a0)+,%d0
+        cmp.l (%a2)+,%d0
+        bne.s 9f
+        subq.l #1,%d2
+        bne.s 1b
+        move.l #LOCK_PART/4,%d2
+2:      move.l (%a1)+,%d0
+        cmp.l (%a2)+,%d0
+        bne.s 9f
+        subq.l #1,%d2
+        bne.s 2b
+        moveq #1,%d0
+        bra.s 8f
+9:      moveq #0,%d0
+8:      movem.l (%sp),%d2/%a2-%a4
+        lea 16(%sp),%sp
+        rts
+
+| d0 = bank, d1 = Part -> d0 = 1 when the slot holds the defaults and no lock.
+ax_kit_none:
+        lea -16(%sp),%sp
+        movem.l %d2/%a2-%a4,(%sp)
+        bsr ax_slot
+        lea ax_default,%a2
+        moveq #8,%d2
+1:      move.l (%a0)+,%d0
+        cmp.l (%a2)+,%d0
+        bne.s 9f
+        subq.l #1,%d2
+        bne.s 1b
+        moveq #-1,%d0
+        move.l #LOCK_PART/4,%d2
+2:      cmp.l (%a1)+,%d0
+        bne.s 9f
+        subq.l #1,%d2
+        bne.s 2b
+        moveq #1,%d0
+        bra.s 8f
+9:      moveq #0,%d0
+8:      movem.l (%sp),%d2/%a2-%a4
+        lea 16(%sp),%sp
+        rts
+
+| a0 = a Kit's bus record: the defaults, no locks. Clobbers d0, d1, a0.
+ax_kit_blank:
+        move.l %a1,-(%sp)
+        lea ax_default,%a1
+        moveq #8,%d0
+1:      move.l (%a1)+,(%a0)+
+        subq.l #1,%d0
+        bne.s 1b
+        moveq #-1,%d1
+        move.l #LOCK_PART/4,%d0
+2:      move.l %d1,(%a0)+
+        subq.l #1,%d0
+        bne.s 2b
+        movea.l (%sp)+,%a1
+        rts
+
 | d0 = Part -> a0 = its values, a1 = its locks, a2 = its saved flag.
 ax_part:
         andi.l #3,%d0

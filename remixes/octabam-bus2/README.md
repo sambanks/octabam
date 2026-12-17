@@ -11,5 +11,5 @@
 ## Limits
 
 - Sends are pre-fader. Turn `DEL` and `REV` down to stop feeding the effects.
-- Kits do not include the bus settings.
+- A Kit includes the Part's bus settings and scene locks. `kits.work` is version 3; an `octabam-bus` image refuses it and leaves it untouched.
 - Bus settings from an `octabam-bus` project are not imported; the buses start at their defaults.
