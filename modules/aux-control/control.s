@@ -151,6 +151,122 @@ ax_mdone:
         lea 44(%sp),%sp
         rts
 
+| ---- stock's scene copy, paste, clear and undo, on the bus locks ----
+| d0 = Part, d1 = scene -> a0 = that scene's 24 lock bytes. Clobbers d0, d1.
+ax_scene:
+        andi.l #3,%d0
+        andi.l #15,%d1
+        move.l %d2,-(%sp)
+        mvzb 0x100b14ce,%d2
+        andi.l #15,%d2
+        lsl.l #2,%d2
+        add.l %d2,%d0
+        lsl.l #4,%d0
+        add.l %d1,%d0
+        moveq #24,%d2
+        mulu.l %d2,%d0
+        lea ax_locks,%a0
+        adda.l %d0,%a0
+        move.l (%sp)+,%d2
+        rts
+
+| 24 bytes from a0 to a1. Clobbers d0.
+ax_move:
+        moveq #6,%d0
+1:      move.l (%a0)+,(%a1)+
+        subq.l #1,%d0
+        bne.s 1b
+        rts
+
+| 0x400274cc(part, scene)
+ax_scene_copy:
+        lea -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
+        move.l 20(%sp),%d0
+        move.l 24(%sp),%d1
+        bsr ax_scene
+        lea ax_clip,%a1
+        bsr ax_move
+        movem.l (%sp),%d0-%d1/%a0-%a1
+        lea 16(%sp),%sp
+        lea -24(%sp),%sp               | displaced
+        movem.l %d2-%d7,(%sp)
+        jmp 0x400274d4
+
+| 0x40027578(part, scene)
+ax_scene_paste:
+        moveq #16,%d0
+        cmp.l 0x460d0ffa,%d0           | a scene is on the clipboard
+        bne.s 2f
+        lea -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
+        move.l 20(%sp),%d0
+        move.l 24(%sp),%d1
+        bsr ax_scene
+        movea.l %a0,%a1
+        lea ax_clip,%a0
+        bsr ax_move
+        moveq #1,%d0
+        move.l %d0,ax_dirty
+        bsr ax_flush
+        movem.l (%sp),%d0-%d1/%a0-%a1
+        lea 16(%sp),%sp
+2:      moveq #16,%d0                  | displaced, and its flags
+        cmp.l 0x460d0ffa,%d0
+        jmp 0x40027580
+
+| 0x400275a0(code, part, scene): code 0x21 before a paste, 0x22 before a clear
+ax_scene_snap:
+        lea -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
+        move.l 20(%sp),%d0
+        cmpi.l #0x21,%d0
+        beq.s 1f
+        cmpi.l #0x22,%d0
+        bne.s 3f
+1:      move.l 24(%sp),%d0
+        move.l 28(%sp),%d1
+        bsr ax_scene
+        lea ax_undo,%a1
+        bsr ax_move
+        move.l 20(%sp),%d0
+        cmpi.l #0x22,%d0
+        bne.s 3f
+        moveq #-1,%d0
+        lea -24(%a0),%a0
+        move.l %d0,(%a0)+
+        move.l %d0,(%a0)+
+        move.l %d0,(%a0)+
+        move.l %d0,(%a0)+
+        move.l %d0,(%a0)+
+        move.l %d0,(%a0)+
+        moveq #1,%d0
+        move.l %d0,ax_dirty
+        bsr ax_flush
+3:      movem.l (%sp),%d0-%d1/%a0-%a1
+        lea 16(%sp),%sp
+        lea -24(%sp),%sp               | displaced
+        movem.l %d2-%d7,(%sp)
+        jmp 0x400275a8
+
+| 0x400276ec: d3 = part, d2 = scene
+ax_scene_undo:
+        lea -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
+        move.l %d3,%d0
+        move.l %d2,%d1
+        bsr ax_scene
+        movea.l %a0,%a1
+        lea ax_undo,%a0
+        bsr ax_move
+        moveq #1,%d0
+        move.l %d0,ax_dirty
+        bsr ax_flush
+        movem.l (%sp),%d0-%d1/%a0-%a1
+        lea 16(%sp),%sp
+        clr.l 0x460c80f4               | displaced
+        jmp 0x400276f2
+
 | Delay mode changes apply the same sparse defaults as the host editor.
 ax_mode:
         AX_DELAY_DEFAULTS
@@ -528,6 +644,10 @@ ax_none:
         .fill 12,1,0xff
 ax_mix:
         .space 12
+ax_clip:
+        .fill 24,1,0xff
+ax_undo:
+        .fill 24,1,0xff
 ax_default:
         .rept 4
         AUX_PART

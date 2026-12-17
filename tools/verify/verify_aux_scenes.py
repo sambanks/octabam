@@ -1,17 +1,31 @@
-"""Scene locks on the bus: set one in TEMPO, reload, sweep the crossfader, clear it."""
+"""Scene locks on the bus: set, reload, sweep the crossfader, copy, paste, clear, undo."""
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
 
 import verify_tempo_bus as tb
 import verify_aux_control as ac
+import verify_scenes as vs
 
 OUT = tb.ROOT / "out/aux-scenes"
 NO, TEMPO, DOWN, RIGHT, SCENE_A, PUSH_A = 0x32, 0x18, 0x20, 0x21, 0x19, 0x38
-A_END, B_END = 1, 255   # `pot` values
+SCENE_B, REC, STOP, PLAY = 0x1a, 0x29, 0x27, 0x28
+A_END, B_END = 255, 1   # `pot` values
 LOCK = 40
+
+
+def scenes_fixture(project, work):
+    """The project with scene A = 1 and B = 9 in every Part, neither muted."""
+    src = work / "scenes-src"
+    vs.fixture(project, src)
+    pw = src / "project.work"
+    raw = pw.read_bytes().decode("latin1")
+    pw.write_bytes(re.sub(r"(SCENE_[AB]_MUTE=)1", r"\g<1>0", raw).encode("latin1"))
+    return ac.fixture(src, work)
 
 
 class Script:
@@ -25,6 +39,14 @@ class Script:
     def tap(self, key, gap=250):
         self.at(f"key {key:#x} down", 30)
         self.at(f"key {key:#x} up", gap)
+
+    def chord(self, scene, key):
+        self.at(f"key {scene:#x} down", 700)
+        self.tap(key, 900)
+        self.at(f"key {scene:#x} up", 900)
+
+    def fader(self, pot):
+        self.at("pot 100", 400); self.at(f"pot {pot}", 1200)
 
     def to_reverb_wet(self):
         self.tap(NO, 400)
@@ -58,7 +80,7 @@ def check(what, got, want, tol=0):
 
 
 def exercise(project, work):
-    name = ac.fixture(project, work)
+    name = scenes_fixture(project, work)
     bad = 0
     s = Script()
     s.to_reverb_wet()
@@ -78,8 +100,21 @@ def exercise(project, work):
     for tag, pot, want, tol in (("a", A_END, LOCK, 0), ("mid", 128, mid, 2), ("b", B_END, base, 0)):
         s = Script()
         s.tap(NO, 400)
-        s.at("pot 60", 400); s.at(f"pot {pot}", 1200)
+        s.fader(pot)
         bad += check(f"after a reboot, fader {tag}", run(work, name, tag, work / "locked.img", s), want, tol)
+
+    # Stock's scene rows: held scene + REC copies, + STOP pastes, + PLAY clears; the same key again undoes.
+    for tag, what, keys, pot, want in (
+            ("paste", "A copied to B, fader at B", ((SCENE_A, REC), (SCENE_B, STOP)), B_END, LOCK),
+            ("paste-undo", "that paste undone, fader at B", ((SCENE_A, REC), (SCENE_B, STOP), (SCENE_B, STOP)), B_END, base),
+            ("scene-clear", "A cleared, fader at A", ((SCENE_A, PLAY),), A_END, base),
+            ("clear-undo", "clear undone, fader at A", ((SCENE_A, PLAY), (SCENE_A, PLAY)), A_END, LOCK)):
+        s = Script()
+        s.tap(NO, 400)
+        for scene, key in keys:
+            s.chord(scene, key)
+        s.fader(pot)
+        bad += check(what, run(work, name, tag, work / "locked.img", s), want)
 
     s = Script()
     s.to_reverb_wet()
