@@ -26,7 +26,7 @@ REMIX = Remix(
     # lowest upload; the stub and the reverb guards follow it (window_loader); LOAD METER's DSP half
     # fills the next gap. The four effects sit at offset 0x1000 of the four slots (core A tracks 7
     # and 8, core B tracks 3 and 4) and are not uploaded.
-    window=(("DLCOPY", 0x33DC3), ("LOAD METER", 0x37DA3), ("LOAD METER:B", 0x37E50),
+    window=(("DLCOPY", 0x33DC3), ("LOAD METER", 0x37DA3),
             ("SPECTRUM", 0x31000), ("MODULATION", 0x35000), ("CHARACTER", 0x39000), ("TRANSIENT", 0x3D000)),
     window_demand=("MODULATION", "SPECTRUM", "CHARACTER", "TRANSIENT"),
     window_guard=("PLATE REV", "DARK REV", "SPRING REV"),
