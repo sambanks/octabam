@@ -61,10 +61,11 @@ settles `MIDI.md` Appendix C section 1's two rows: scene bytes 6–11 are LFO pa
 
 | offset | contents |
 |---|---|
-| `+0` | phase value handed to the waveform handler |
-| `+4` | handler's raw output |
+| `+0` | phase value handed to the waveform handler: 0..`0x7fffff` over a cycle, resting on `0x800000` (TRIG ONE, done) or `0x400000` (HALF, done) |
+| `+4` | handler's raw output, a signed long, full scale `0x800000` |
 | `+8` | live / held modulation value; read once, at `0x4000d054` |
-| `+12`, `+16`, `+20` | ⬜ |
+| `+12` | RND's: the step (phase `>> 19`, 16 to the cycle) it last drew on |
+| `+16`, `+20` | RND's generator: its last word and the one before; a draw adds them. Seeded per LFO |
 | `+24` | phase accumulator, modulus `0x791fd` (496,125) |
 
 ### The designer table (`0x80001388`, 16 bytes per LFO index)
@@ -110,8 +111,18 @@ eight modes' records are not decoded individually.
 ```
 
 Handler ABI: `a0` = the state record, input at `a0@(0)`, result written
-to `a0@(4)`; the designer handler also reads `sp@(20)`. Everything after
-the call is shape-agnostic.
+to `a0@(4)`. `d0` is not zero on the pass the LFO wrapped or a trig
+restarted it: EXP and IEXP start over on it and RND draws. Above the
+return address the stack holds the pass's phase step (EXP's decay reads
+it) and the loop counter `3·t + lfo` (the designer handler's `sp@(20)`,
+past its own frame). Stock's handlers change `d0`, `d1`, `a0` and `a1`
+and keep the rest. Everything after the call is shape-agnostic. The MIDI
+engine calls its handlers the same way.
+
+TRI and SAW and their inverses and SQR and ISQR run both sides of zero.
+EXP and RMP run from 0 to `0x800000`, IEXP and IRMP to `−0x800000`. RMP
+is a ramp over the first half of the cycle and 0 for the second. RND draws
+16 values a cycle from `−0x800000` to `0x7fffff` and is 0 at rest.
 
 `0x400d6210`, 32 longwords (audio LFOs); `0x400d6290`, 32 longwords (MIDI
 LFOs, consumer `0x40003f56`, which masks the index to 31):
@@ -165,19 +176,16 @@ page words take `and #>$7f0000` first (`contributing/TRAPS.md`).
 
 ## 6. Extending it
 
-Measured against the image; none built.
-
-**A slew (one-pole on the LFO value).** One insertion site: between the
-load at `0x4000d054` and the `macl`, smoothing every waveform identically
-with no change to TRIG, depth or saturation. Needs one long of state per
-LFO (`+12`/`+16`/`+20` ⬜ until mapped, else widen the 28-byte stride:
-base `0x8000136c`, step at `0x4000d068`, the apply-part loop at
-`0x400094a8`, and the designer table that starts at the array's end).
+**A slew (one-pole on the LFO value).** Not built. One insertion site:
+between the load at `0x4000d054` and the `macl`, smoothing every waveform
+identically with no change to TRIG, depth or saturation. Needs one long of
+state per LFO, of its own: `+12`/`+16`/`+20` are RND's.
 Both LFO pages are full (counts `128 ×6 | 30 19 7 8 128 128`), so a SLEW
 knob displaces a slot or is not a knob; as extra waveforms it needs no
 slot.
 
-**Waveforms past 19.** Four places, all read from our image:
+**Waveforms past 19.** Six places; LFO WAVES (`modules/lfo-waves`) is the
+worked case.
 
 1. Dispatch: slots 19–31 of `0x400d6210` (and `0x400d6290` for MIDI) are
    pre-filled padding; write the handler's address into one.
@@ -185,16 +193,32 @@ slot.
    **`0x400d38ac`** (audio, `E = 0x400d37be`) and **`0x400d4218`** (MIDI,
    `E = 0x400d412a`), both 19. (Bryan's note has `0x400d386c` /
    `0x400d41d0`, which hold 0.) The knob writer clamps to the descriptor
-   count (`PARAM_PAGES.md` section 5b); ⬜ whether anything else bounds it.
+   count (`PARAM_PAGES.md` section 5b), and so does a project load: a
+   stored WAVE past the count loads as the last value. Nothing else bounds
+   it.
 3. Storage: WAVE is a byte at `part + 0x2f2 + 30·t + 3 + n`, masked to
    seven bits by the UI accessor; the engine's `mvsb` reads it signed with
-   no bound. Values ≤ 127 store and reload unchanged.
+   no bound.
 4. Labels: the WAVE formatter `0x4003be4c` does `value &= (19 > value) ?
    −1 : 0` — an index ≥ 19 draws label 0 — then indexes the pointer array
    `0x400be38e` (19 longwords, packed against TRIG's `FREE` at
    `0x400be3da`) and jumps to `0x40013a08`. The array has exactly one
-   reference, the `lea` immediate at `0x4003be5c`. So: a relocated array,
-   the immediate at `0x4003be5c`, and the `moveq #19` at `0x4003be50`.
+   reference, the `lea` immediate at `0x4003be5c`. A detour at the
+   formatter's first two instructions leaves the array where it is.
+5. The knob's widget, `0x400468e4`, shared by both pages: it draws nothing
+   for a value past 19 (`moveq #19` at `0x4004693c`; 19 itself passes and
+   reads a null icon), so the label goes too. The icon comes from a table
+   of 19 pointers at `0x400bdf36` with two references, the `lea`s at
+   `0x400469ea` and `0x40046a54`. An icon record is five longs: 17, 9, 1,
+   the columns, the mask. A column is a long with its top row in bit 23
+   and its bottom row in bit 31. The label shows for a moment after the
+   knob turns; the icon is what stays.
+6. The designer copies: apply-part (`0x400092e0`) and the page's editor
+   (`0x400393b0`) copy a designer table and its slope word into the LFO's
+   live ones whenever WAVE is past 10, from `part + 0x1702 + 16·(WAVE −
+   11)` with no upper bound. Past 18 that reads the slope words, the MIDI
+   designs and what follows them in the bank. No handler but the
+   designer's reads the result.
 
 **A fourth LFO per track** changes the Part layout (every LFO field is
 packed three-wide, section 7) and is not planned.
