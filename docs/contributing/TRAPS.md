@@ -1795,6 +1795,20 @@ file layer; write from anything else. **Gate:** `verify_plocks_p2`'s save
 case stages a bank with no `p2lkNN.work` and checks the header SAVE PROJECT
 gives its `.strd`.
 
+<a id="trap-file-two-writes"></a>
+
+### A header written apart from its body can reach a reused cluster with the old file's bytes
+
+**A FILE WRITTEN AS A 16-BYTE HEADER AND THEN A LARGE BODY CAN COME BACK WITH
+THE PREVIOUS OWNER OF ITS CLUSTER IN ITS FIRST SECTOR.** AUX CONTROL's
+`auxbus.work` on a unit held `project.work`'s bytes at file offsets 32..2976
+(the length of the `project.work` that had used the cluster); every later
+byte was right, the CRC failed, STORE refused it (`BUS SETTINGS NOT LOADED`)
+and the controls started from defaults. The port's card is blank, so it
+never shows this. Rule: write a file with one write from one contiguous
+buffer (the header sits right before the table, as `kits.work`'s does).
+No gate reproduces it; the file read back from a unit's card is the check.
+
 <a id="trap-stock-scratch-regs"></a>
 
 ### A stock call returns with a0, a1, d0 and d1 changed

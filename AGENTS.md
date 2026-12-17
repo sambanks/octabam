@@ -265,6 +265,7 @@ moment it costs real work, and add its line here.
 - [`--watch-mem` given to a `--scenario` child logs nothing](docs/contributing/TRAPS.md#trap-scenario-watch) — watch with a direct run.
 - [Audio and MIDI playing Parts are independent](docs/contributing/TRAPS.md#trap-part-engine-context) — use the matching STORE context reader; seed different engine Parts in fixtures.
 - [A MIDI-only fixture leaves audio frame checks with no playing Part](docs/contributing/TRAPS.md#trap-midi-only-frame-fixture) — activate an audio trig within the probe and use the selected module's actual parameters.
+- [A header written apart from its body can reach a reused cluster with the old file's bytes](docs/contributing/TRAPS.md#trap-file-two-writes) — one write from one contiguous buffer; the port's blank card cannot show it; read the file back from a unit.
 - [A stock call returns with a0, a1, d0 and d1 changed](docs/contributing/TRAPS.md#trap-stock-scratch-regs) — MIDI SCENES kept `scn_snap` in a1 across the CC sender; reload scratch registers after every stock `jsr`.
 - [A held scene replaces every encoder's handler](docs/contributing/TRAPS.md#trap-scene-encoders) — `0x40053498` over the SETUP editors; a panel gesture's gate drives the panel.
 - [A byte read from a long track index selects T1](docs/contributing/TRAPS.md#trap-seq-fx-context) — SEQ reads the full track index and passes the bank and Part separately.

@@ -614,16 +614,10 @@ ax_write:
         jsr     store_fopen
         tst.l   %d0
         bmi.s   8f
-        lea     ax_hdr,%a0
-        moveq   #16,%d0
-        jsr     store_fwrite
-        move.l  %d0,%d2
-        lea     ax_tab,%a0
-        move.l  #FILE_B,%d0
+        lea     ax_hdr,%a0             | one write: the header sits right before ax_tab
+        move.l  #16+FILE_B,%d0
         jsr     store_fwrite
         subq.l  #1,%d0
-        bne.s   7f
-        subq.l  #1,%d2
         bne.s   7f
         jsr     store_fclose
         moveq   #0,%d0
@@ -889,6 +883,7 @@ ax_default:
         .rept 4
         AUX_PART
         .endr
+ax_hdr: .space 16
 ax_tab:
         .rept 64
         AUX_PART
@@ -909,6 +904,5 @@ MODE_W: .asciz "w"
         .balign 4
 ax_stage: .space FILE_B
 ax_ctx: .space 4120
-ax_hdr: .space 16
 ax_path: .space 260
 ax_psrc: .space 260

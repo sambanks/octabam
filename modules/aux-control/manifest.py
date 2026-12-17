@@ -1,5 +1,5 @@
 """Per-Part controls for the independent bus engines."""
-from remix.schema import Category, Detour, DspHook, DspSection, Evidence, Kind, Level, Linked, Module
+from remix.schema import Category, Detour, Gate, DspHook, DspSection, Evidence, Kind, Level, Linked, Module
 
 
 def defaults(modules, remix):
@@ -42,6 +42,8 @@ MODULE = Module(
                     pad_to=10),
              Detour(0x400276EC, bytes.fromhex("42b9460c80f4"), "auxctl", "ax_scene_undo",
                     "scene undo, after stock restored the scene: its bus locks back"),),
+    gates=(Gate("tools/verify/verify_aux_control.py", stage="image"),
+           Gate("tools/verify/verify_aux_scenes.py", stage="image")),
     dsp=DspSection(asm="modules/aux-control/control.asm", priority=28, payloads=frozenset({"A"}),
                    hooks=(DspHook(0x2D5, (0x60F000, 0x000206), "aux_controls",
                                   "read controls from the current level page"),)),
