@@ -32,7 +32,8 @@ RETRIG_STOCK = H("226f0072" "10309800")
 
 def remix_inc(modules, remix=None):
     from remix import hooks_flags
-    return hooks_flags.inc("WAVE CF", modules)
+    # beside CHORDS FACTORY, CHRD 32..47 play its bank's slots 1..16 (wc_start asks its ch_wave_chord)
+    return hooks_flags.inc("WAVE CF", modules) + f".set HAVE_CHORDS, {int('CHORDS FACTORY' in modules)}\n"
 
 
 def _render_ref():
@@ -112,5 +113,6 @@ MODULE = Module(
         Gate("tools/verify/verify_wavecf_ui.py", remix_arg=False, stage="image", venv=True, project=True),
         Gate("tools/verify/verify_paste_guard.py", remix_arg=False, stage="image", venv=True, project=True),  # HOOKS paste_guard
         Gate("tools/verify/verify_wavecf_port.py", remix_arg=False, stage="image", venv=True),
+        Gate("tools/verify/verify_chords_wave.py", remix_arg=False, stage="image", venv=True, project=True),  # with CHORDS
     ),
 )
