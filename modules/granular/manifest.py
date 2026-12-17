@@ -29,10 +29,9 @@ MODULE = Module(
             Level.EMULATOR,
             ref="tools/verify/verify_granular_port.py",
             note=(
-                "Linked ABI/arithmetic and serialized initialization (verify_granular.py), actual DRAM boot, "
-                "and 27-case generated-project firmware audio under the ColdFire port: musical pitch, "
-                "true mono/stereo 16/24-bit pools, pitch locks/scenes/LFO, retrigger/Stop, stock identity "
-                "and unclipped four-reference MAIN output."
+                "Linked ABI/arithmetic, fast-path, sample-lock, pool-invalidation and envelope gates "
+                "(verify_granular.py), actual DRAM boot, and 38-case generated-project firmware audio "
+                "and frame-profile verification under the ColdFire port."
             ),
         ),
     ),
@@ -42,7 +41,8 @@ MODULE = Module(
             "modules/granular/granular.s",
             dram=True,
             boot_mutable=(
-                ("gr_state", 8 * (13 * 4 + 4 * 9 * 4)),
+                ("gr_state", 8 * 256),
+                ("gr_slot_cache", 128 * 4),
                 ("gr_page_descriptor", 0x192),
                 ("gr_page_ready", 4),
             ),
@@ -53,7 +53,7 @@ MODULE = Module(
         SymbolRef(
             0x400D6438,
             0x40004008,
-            "gr_engine",
+            "gr_hooks",
             "gr_render",
             note="FLEX source renderer: GRAN*-named samples use the granular engine",
         ),
