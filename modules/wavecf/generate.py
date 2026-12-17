@@ -6,6 +6,7 @@ GENERATED ENGINE markers of wavecf.s.  --check refuses a stale wavecf.s.
     python3 modules/wavecf/generate.py --check
 """
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -17,12 +18,19 @@ BEGIN = "| >>> GENERATED ENGINE (modules/wavecf/generate.py) -- do not edit by h
 END = "| <<< GENERATED ENGINE\n"
 
 
-def block():
-    unit = '#include "engine.c"\n#include "wcf.c"\n#include "wcf_data.c"\n'
+def compile_unit(unit):
     # run in HERE with relative names: the inline asm's line markers carry the source path
-    cc = subprocess.run(["m68k-elf-gcc", *FLAGS, "-I", ".", "-S", "-x", "c", "-o", "-", "-"],
-                        input=unit, text=True, check=True, cwd=HERE, capture_output=True).stdout
-    return BEGIN + cc + "\n" + (HERE / "tables.s").read_text() + END
+    return subprocess.run(["m68k-elf-gcc", *FLAGS, "-I", ".", "-S", "-x", "c", "-o", "-", "-"],
+                          input=unit, text=True, check=True, cwd=HERE, capture_output=True).stdout
+
+
+def block():
+    cc = compile_unit('#include "engine.c"\n#include "wcf.c"\n#include "wcf_data.c"\n')
+    # wcf_iv.c (CHORDS FACTORY's chords) only under HAVE_CHORDS: without CHORDS the image is unchanged.
+    # Its local labels are renamed, the two compiles numbering theirs alike.
+    iv = re.sub(r"\.L(\w+)", r".Liv\1", compile_unit('#include "wcf_iv.c"\n'))
+    return (BEGIN + cc + "\n" + (HERE / "tables.s").read_text()
+            + "        .if     HAVE_CHORDS\n" + iv + "        .text\n        .endif\n" + END)
 
 
 def main():
