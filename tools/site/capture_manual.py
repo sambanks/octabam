@@ -362,6 +362,26 @@ def capture_void(p, r, assignments):
         RECORDS.write_text(json.dumps(records, indent=2) + "\n")
 
 
+FX_CAPTIONS = {
+    'mushrm': ('MU-SHRM in FX1 SETUP: MORF, KEY, SPD, DRIV, ASYM, DIRT.',
+               'MU-SHRM page 1: BASE, SENS, DPTH, RES1, RES2, HARM.'),
+    'atomizer': ('ATOMIZER in FX2 SETUP: DDEN, TONE, FBMD, SPRD, SYNC, RSPD.',
+                 'ATOMIZER page 1: CHOP, DLY, DENS, FDBK, FREZ, MIX.'),
+}
+
+
+def capture_fx_named(p, r, assignments):
+    """capture_fx, then the knob names in the captions (FX_CAPTIONS)."""
+    capture_fx(p, r, assignments)
+    records = json.loads(RECORDS.read_text())
+    for track, slot, key in assignments:
+        name = registry.modules()[key].name
+        setup, main = FX_CAPTIONS[name]
+        records[name]['setup']['caption'] = setup
+        records[name]['main']['caption'] = main
+    RECORDS.write_text(json.dumps(records, indent=2) + "\n")
+
+
 def capture_bus(p,r):
     capture_fx(p,r,[(2,'fx2','SEND')])
     # The servers draw DEL and REV on their host track's FX2 page; the rest is in the TEMPO window,
@@ -443,6 +463,19 @@ def capture_octa303(p,r):
     shot(p,'octa303','source','OCTA-303 source controls: TUNE, CUT, RES, ENV, DEC, ACC.',r)
     p.chord('func','pg_playback')
     shot(p,'octa303','setup','SRC SETUP with OCTA-303: WAVE, GATE, FINE, SLID, DRIV, ACCV.',r)
+
+
+def capture_sawww(p,r):
+    # SAWWW is the sixth row of the machine list (STATIC + 5), as OCTA-303 in its own test remix.
+    press(p,'t1')
+    p.chord('func','pg_playback')
+    press(p,'down',5)
+    press(p,'yes')
+    close(p)
+    press(p,'pg_playback')
+    shot(p,'sawww','source','SAWWW PLAYBACK: TUNE, DETN, MIX, CHRD, FILT, SPRD.',r)
+    p.chord('func','pg_playback')
+    shot(p,'sawww','setup','SRC SETUP with SAWWW: GLID, OCT, VIB, VSPD, PENV, FTYP.',r)
 
 
 def capture_delay_pingpong(p,r):
@@ -643,7 +676,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','audiomidiout'])
+    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -676,6 +709,9 @@ def main():
         elif group=='clyps':jobs=[('test/clyps',capture_clyps,[])]
         elif group=='drummer':jobs=[('drummer',capture_drummer,[])]
         elif group=='machines':jobs=[('analog-bassdrum',capture_analog,[]),('octatrick',capture_synth,[]),('blackpyramids-303',capture_blackpyramids,[]),('octa303',capture_octa303,[]),('cxosc',capture_cxosc,[])]
+        elif group=='mushrm':jobs=[('test/mushrm',capture_fx_named,[(2,'fx1','MU-SHRM')])]
+        elif group=='atomizer':jobs=[('test/atomizer',capture_fx_named,[(2,'fx2','ATOMIZER')])]
+        elif group=='sawww':jobs=[('test/sawww',capture_sawww,[])]
         elif group=='devilish':jobs=[('devilish',capture_fx,[(2,'fx2','DEVILISH')])]
         elif group=='delay-pingpong':jobs=[('delay-pingpong',capture_delay_pingpong,[(2,'fx2','DELAY PINGPONG')])]
         elif group=='vibrato':jobs=[('vibrato',capture_fx,[(2,'fx1','VIBRATO')])]
@@ -694,7 +730,7 @@ def main():
             print('Booting '+label,flush=True)
             with MenuPort((work/'image.bin').resolve(),(work/'card.img').resolve(),'MANUAL','SCREENS',fn is not capture_audiomidiout,log_path=work/'port.log') as p:
                 p.settle()
-                if fn in (capture_fx, capture_void): fn(p,label,assignments)
+                if fn in (capture_fx, capture_void, capture_fx_named): fn(p,label,assignments)
                 else: fn(p,label)
 
 

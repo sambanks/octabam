@@ -1193,5 +1193,53 @@
       "source": "emulator panel UART",
       "firmware_sha256": "18470a6c405b0bfd6b5836a95cfb68dacde08740b7be39489f9bd13cd74fa625"
     }
+  },
+  "mushrm": {
+    "setup": {
+      "image": "mushrm/setup.png",
+      "caption": "MU-SHRM in FX1 SETUP: MORF, KEY, SPD, DRIV, ASYM, DIRT.",
+      "remix": "test/mushrm",
+      "source": "emulator panel UART",
+      "firmware_sha256": "c8bb8063ab907cc1801d26f5ca27d556607e5c21f12ec1ba2f540cf27196b5cf"
+    },
+    "main": {
+      "image": "mushrm/main.png",
+      "caption": "MU-SHRM page 1: BASE, SENS, DPTH, RES1, RES2, HARM.",
+      "remix": "test/mushrm",
+      "source": "emulator panel UART",
+      "firmware_sha256": "c8bb8063ab907cc1801d26f5ca27d556607e5c21f12ec1ba2f540cf27196b5cf"
+    }
+  },
+  "atomizer": {
+    "setup": {
+      "image": "atomizer/setup.png",
+      "caption": "ATOMIZER in FX2 SETUP: DDEN, TONE, FBMD, SPRD, SYNC, RSPD.",
+      "remix": "test/atomizer",
+      "source": "emulator panel UART",
+      "firmware_sha256": "a2c7dfd49114ac6976457f194dfccd4f0b2b3dc26ec4d12c0da8b599f7e7bc9f"
+    },
+    "main": {
+      "image": "atomizer/main.png",
+      "caption": "ATOMIZER page 1: CHOP, DLY, DENS, FDBK, FREZ, MIX.",
+      "remix": "test/atomizer",
+      "source": "emulator panel UART",
+      "firmware_sha256": "a2c7dfd49114ac6976457f194dfccd4f0b2b3dc26ec4d12c0da8b599f7e7bc9f"
+    }
+  },
+  "sawww": {
+    "source": {
+      "image": "sawww/source.png",
+      "caption": "SAWWW PLAYBACK: TUNE, DETN, MIX, CHRD, FILT, SPRD.",
+      "remix": "test/sawww",
+      "source": "emulator panel UART",
+      "firmware_sha256": "7b120c56c8ce682c516a32f550835078edcf3e3b6c42674d01d9feebf1afe01d"
+    },
+    "setup": {
+      "image": "sawww/setup.png",
+      "caption": "SRC SETUP with SAWWW: GLID, OCT, VIB, VSPD, PENV, FTYP.",
+      "remix": "test/sawww",
+      "source": "emulator panel UART",
+      "firmware_sha256": "7b120c56c8ce682c516a32f550835078edcf3e3b6c42674d01d9feebf1afe01d"
+    }
   }
 }
