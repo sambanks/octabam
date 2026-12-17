@@ -36,8 +36,7 @@ REMIX = Remix(
     doc="octabam-bus with the delay and reverb on independent stereo returns: all of T1-T7 play and send, and TEMPO edits the bus per Part.",
     modules=("LOFI AMF FIX", "REVERB SERVER", "DELAY SERVER", "SEND", "SPECTRUM", "CHARACTER", "MODULATION",
              "AUX RETURNS", "AUX FRAME", "AUX CONTROL", "TEMPO SYNC", "MODE DEFAULTS", "RIG HOSTS", "TEMPO BUS",
-             "DELAY",       # the stock DELAY keeps its chooser row: T8 hosts it
-             "FX2 LOCK") + CORE + COLDFIRE,   # the chooser cannot change any track's FX2
+             "DELAY") + CORE + COLDFIRE,   # the chooser cannot change any track's FX2
     # Core A's internal P is full without these two: the homes are octabam's.
     window=(("LOAD METER", 0x37DA3), ("FRAME RECOVERY", 0x37E60)),
     fallback="SEND",
