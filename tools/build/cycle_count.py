@@ -55,7 +55,7 @@ FX2_SLOTS = 4           # per core: four tracks, one FX2 each
 FX1_SLOTS = 4
 
 
-def bank_worst(rows, mods, fx1=(), stock_fx1_keys=()):
+def bank_worst(rows, mods, fx1=(), stock_fx1_keys=(), *, frame_engine=False):
     """The worst per-core load the SELECTED remix can actually be asked for.
 
     Four FX2 slots on a core, and the modules that can occupy them are the
@@ -95,7 +95,7 @@ def bank_worst(rows, mods, fx1=(), stock_fx1_keys=()):
     if others:
         # A declared ceiling prices fewer copies; the unit does not enforce it.
         cap = others[0].get("max_per_core")
-        n = FX2_SLOTS - len(picks)
+        n = FX2_SLOTS if frame_engine else FX2_SLOTS - len(picks)
         picks += [others[0]["stem"]] * (min(n, cap) if cap else n)
     elif servers:
         # A remix of nothing but servers cannot fill the other slots with
@@ -181,6 +181,9 @@ def prep(name):
     if _m is not None:
         # the first payload's values: a module is priced once
         src = _m.dsp.source_for(sorted(_m.dsp.payloads)[0], src)
+    if name in ("delay_server", "reverb_server") and "AUX RETURNS" in registry.remix(os.environ.get("REMIX")).modules:
+        from remix.geom import aux_returns
+        src = aux_returns(src)
     if name == "delay_server":
         from remix import geom as _geom
         src = _geom.select(src, False)          # the shipping geometry
@@ -585,7 +588,8 @@ def main():
             if not ok:
                 sys.exit("marker changed codegen -- the count is not trustworthy")
 
-    worst, picks = bank_worst(rows, mods, remix.fx1, _stock_fx1)
+    worst, picks = bank_worst(rows, mods, remix.fx1, _stock_fx1,
+                              frame_engine="AUX FRAME" in remix.modules)
     global OVER
     OVER = worst > USABLE
     legacy = ({m["name"]: m["cycles"] for m in rows}

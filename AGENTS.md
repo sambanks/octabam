@@ -177,6 +177,7 @@ moment it costs real work, and add its line here.
 - [A measurement can be structurally blind to what it rules out](docs/contributing/TRAPS.md#trap-blind-instrument) — before a null result, ask what the instrument cannot see.
 - [`dsp_host -trace` skips the body of a `do` loop](docs/contributing/TRAPS.md#trap-trace-do) — the interpreter runs the loop in one step; trace with `-steptrace`.
 - [Sequential sample loops were priced as alternative modes](docs/contributing/TRAPS.md#trap-sequential-limiter): mark sequential loops explicitly; first-transient render gates catch previous-block gain lag.
+- [A permanent delay can lose its live flag](docs/contributing/TRAPS.md#trap-aux-frame-stamp) — AUX FRAME keeps the chain open and gives every core B sender the same block counter.
 - [A bus client that registers and writes zero steals everyone's level](docs/contributing/TRAPS.md#trap-bus-zero-client) — N/(N+1) dilution; gate registration on the knob.
 - [r7 scratch `$00..$83` is the per-instance block; `$84+` hangs the unit](docs/contributing/TRAPS.md#trap-r7-scratch) — the slot census of the source is the truth, not the header map.
 - [A dump can resolve a dispatch entry for an effect it does not contain](docs/contributing/TRAPS.md#trap-dump-alias) — `SPEC=1` aliases the absent server to SEND; check which code the entry points at before believing negatives.

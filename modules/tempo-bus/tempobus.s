@@ -84,6 +84,9 @@ tb_open:
 
 | ---- 0x40056930: the TEMPO close, entry replayed after ours comes off -----
 tb_close:
+        .ifdef AUX_CONTROL
+        jsr ax_flush
+        .endif
         tstl    WINH
         beq.s   1f
         bsr.s   lpop

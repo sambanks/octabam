@@ -464,6 +464,18 @@ trace in which a `do` is followed by the address after its loop.
 Rule: a per-instruction trace of an effect needs `-steptrace`. Without it, every sample loop is
 missing.
 
+<a name="trap-aux-frame-stamp"></a>
+
+### A permanent delay can lose its live flag
+
+Removing the first track calls changed the reverb three blocks after the
+first repeat. The old clear-on-read check could miss a delay stamp written
+between the read and the clear. Seeding the delay counter from the other
+core's rotation also made its starting phase depend on track processing
+time. AUX FRAME keeps the chain open and derives all core B send labels
+from the delay's frame counter. `verify_aux_frame.py` compares the stereo
+returns with and without the first track calls at several core offsets.
+
 <a name="trap-bus-zero-client"></a>
 
 ### A bus client that registers but contributes nothing steals everyone else's level
