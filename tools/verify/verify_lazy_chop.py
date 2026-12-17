@@ -924,6 +924,35 @@ def sc_lockedit(r):
     p.key("trig3", True); p.run(150); p.press("bank", settle=500)
     r.check(p.long(0x460E5E5C) == 1 and p.long(0x400CEB3C) == 0, f"no STRT lock: the Part's STRT (0), slice 1 ({p.long(0x400CEB3C)})")
     p.key("trig3", False); p.run(300)
+    # Pages 2-4 regression: HELD_PAGE (0x460d174c) is u32 (0x10/0x20/0x30), not u16.
+    # Also test jumping to a second step while AED is already open (AED_WIN != 0).
+    p.poke(part + 0x1DA + 6 * 1 + 1, b"\x01")       # T1 FLEX SETUP SLIC ON
+    p.poke(trk + 0x59 + 2 * 32 + 1, bytes([0]))     # Page 1 step 3: STRT 0 -> slice 1 (idx 0)
+    p.poke(trk + 0x59 + 18 * 32 + 1, bytes([4]))    # Page 2 step 3 (idx 18): STRT 4 -> slice 3 (idx 2)
+    p.poke(trk + 0x59 + 50 * 32 + 1, bytes([6]))    # Page 4 step 3 (idx 50): STRT 6 -> slice 4 (idx 3)
+    p.poke(trk + 0x78 + 18 * 32, bytes([1]))        # Page 2 step 3 sample lock: FLEX slot 2
+    p.poke(trk + 0x78 + 50 * 32, bytes([1]))        # Page 4 step 3 sample lock: FLEX slot 2
+    for _ in range(4):
+        p.press("no", settle=200)
+    p.key("trig3", True); p.run(150)
+    p.poke(0x460D174C, (16).to_bytes(4, "big"))     # HELD_PAGE = 16 (Page 2)
+    p.press("bank", settle=500)
+    r.check(p.long(0x460E5E5C) == 1 and p.long(0x400CEB3C) == 2,
+            f"Page 2 step 3 (HELD_PAGE=16, STRT 4 vs Page 1 STRT 0): slice 3 selected ({p.long(0x400CEB3C)})")
+    p.key("trig3", False); p.run(300)
+    p.key("trig3", True); p.run(150)
+    p.poke(0x460D174C, (48).to_bytes(4, "big"))     # HELD_PAGE = 48 (Page 4), AED STILL OPEN
+    p.press("bank", settle=500)
+    r.check(p.long(0x460E5E5C) == 1 and p.long(0x400CEB3C) == 3,
+            f"Page 4 step 3 while AED already open (HELD_PAGE=48, STRT 6): slice 4 selected ({p.long(0x400CEB3C)})")
+    p.key("trig3", False); p.run(300)
+    p.poke(0x460D174C, (0).to_bytes(4, "big"))
+    p.poke(part + 0x1DA + 6 * 1 + 1, b"\x00")
+    p.poke(trk + 0x59 + 2 * 32 + 1, b"\xff")
+    p.poke(trk + 0x59 + 18 * 32 + 1, b"\xff")
+    p.poke(trk + 0x59 + 50 * 32 + 1, b"\xff")
+    p.poke(trk + 0x78 + 18 * 32, b"\xff")
+    p.poke(trk + 0x78 + 50 * 32, b"\xff")
 
 
 def sc_aedview(r):

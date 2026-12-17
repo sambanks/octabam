@@ -1,4 +1,5 @@
-"""AUDIOMIDIOUT -- an audio track's trigs as MIDI notes on the DIN MIDI OUT, on a
+"""AUDIOMIDIOUT -- an audio track's trigs as MIDI notes on the DIN MIDI OUT and, with USB
+in the remix, on USB MIDI, on a
 channel set per pattern and per track in PATTERN SETTINGS (MIDI OUT: OFF, 1..16).
 
 For every START on T1..T8 (a sequencer trig, a panel key or a MIDI IN note:
@@ -84,7 +85,7 @@ MODULE = Module(
                             "the pattern change; the pitch rule, 60 + the semitones PTCH shows, "
                             "is checked under the port only"),),
     doc="PATTERN SETTINGS > T1..T8 > MIDI OUT (OFF, 1-16, per pattern): the track's trigs as notes on the DIN "
-        "MIDI OUT, the note from PTCH (0 = C4, 60), velocity 100, a fixed gate.",
+        "MIDI OUT and, with USB in the remix, on USB MIDI, the note from PTCH (0 = C4, 60), velocity 100, a fixed gate.",
     requires=("STORE",),
     linked=(Linked("amo", "modules/audiomidiout/amo.s", cpu="54455", dram=True, include=amo_inc),),
     detours=(

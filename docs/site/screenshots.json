@@ -1178,6 +1178,22 @@
       "firmware_sha256": "a2b2f6f0b266eb83487ef643519ecd5c08ce2289ab6d8962a08621373dbc569b"
     }
   },
+  "audiomidiout": {
+    "row-off": {
+      "image": "audiomidiout/row-off.png",
+      "caption": "PATTERN SETTINGS, track T1: MIDI OUT scrolled into view, OFF by default.",
+      "remix": "audiomidiout",
+      "source": "emulator panel UART",
+      "firmware_sha256": "18470a6c405b0bfd6b5836a95cfb68dacde08740b7be39489f9bd13cd74fa625"
+    },
+    "channel": {
+      "image": "audiomidiout/channel.png",
+      "caption": "PATTERN SETTINGS, track T1: MIDI OUT set to channel 1.",
+      "remix": "audiomidiout",
+      "source": "emulator panel UART",
+      "firmware_sha256": "18470a6c405b0bfd6b5836a95cfb68dacde08740b7be39489f9bd13cd74fa625"
+    }
+  },
   "mushrm": {
     "setup": {
       "image": "mushrm/setup.png",
