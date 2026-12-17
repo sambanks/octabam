@@ -8,6 +8,7 @@
   "erase-empty-trigless-locks": "Changes trig LED behaviour when the final lock is erased. The LCD is unchanged.",
   "lofi-amf-fix": "Corrects LO-FI audio processing. The stock controls and LCD are unchanged.",
   "mode-defaults": "Updates existing effect values when MODE changes. It has no separate screen; see the effect's setup page.",
+  "pickup-xfade": "Crossfades Pickup Machine loop seams and overdub punches. It adds no LCD page or panel control.",
   "recorder-loop-fix": "Corrects recorder playback and loop timing. It adds no LCD page or panel control.",
   "rig-hosts": "Sets new Parts' effect assignments. It has no separate screen; the bus pages show the resulting assignments.",
   "store": "Shared project-file handling. It adds no LCD page or panel control.",

@@ -18,12 +18,16 @@
  */
 #include "pickup_xfade.h"
 
-#define REC_SETUP_SRAM  0x80000cf4u
+#define REC_SETUP_SRAM  0x80000cf4u /* 2 x 96 B ping-pong pages of 8 x 12 B REC_SETUP */
 #define INPUT_RING      0x80005660u
 #define INPUT_CURSOR    0x46104d00u
 #define SRC3_TRACKS     0x80003190u
 #define SRC3_MAINS      0x80005e60u
-#define SRC3_PART_IDX   0x800000e4u
+#define RB_PREV_HALF    0x800000e4u /* previous DSP read-back ping-pong half (0 or 1) */
+#define ENG_BANK        0x80001828u /* byte: applied audio-engine bank (0..15) */
+#define ENG_PART        0x80001829u /* byte: applied audio-engine Part (0..3) */
+#define TRK_BANK        0x8000182au /* + track: latched playing audio bank (0..15, 0xff none) */
+#define TRK_PART        0x80001832u /* + track: latched playing audio Part (0..3, 0xff none) */
 #define POOL_CTL_BASE   0x46c922c4u
 #define PAGE_MAP_BASE   0x46c2e9c0u
 #define PAGE_MAP_STRIDE 14602u
@@ -94,10 +98,24 @@ static const uint16_t pxf_slope16[16] = {
     18602u, 14512u, 10372u,  6615u,  3584u,  1490u,   364u,    15u,
 };
 
+typedef struct {
+    const volatile uint16_t *pmap;
+    uint32_t cur_page;
+    uint32_t page_addr;
+    uint32_t bpf;
+    unsigned is16;
+} ArenaCursor;
+
 static inline int32_t clamp24(int32_t v) {
     if (v > FS24_MAX) return FS24_MAX;
     if (v < FS24_MIN) return FS24_MIN;
     return v;
+}
+
+/* UB-free 24-bit unsigned-to-signed sign extension (zero signed left shifts). */
+static inline int32_t sign_extend24(uint32_t u) {
+    u &= 0xffffffu;
+    return (int32_t)((u ^ 0x800000u) - 0x800000u);
 }
 
 static inline int16_t pack16_from_24(int32_t v24) {
@@ -114,7 +132,7 @@ static inline int32_t lerp24_q15(int32_t u, int32_t b, uint32_t a15) {
     int32_t hi = d >> 9;
     int32_t lo = d & 511;
     int32_t p_hi = hi * (int32_t)a15;
-    int32_t rem = ((p_hi & 63) << 9) + lo * (int32_t)a15 + 16384;
+    int32_t rem = (int32_t)(((uint32_t)p_hi & 63u) << 9) + lo * (int32_t)a15 + 16384;
     return clamp24(u + (p_hi >> 6) + (rem >> 15));
 }
 
@@ -124,7 +142,7 @@ static inline int32_t scale24_q15(int32_t v, uint32_t a15) {
     int32_t hi = v >> 9;
     int32_t lo = v & 511;
     int32_t p_hi = hi * (int32_t)a15;
-    int32_t rem = ((p_hi & 63) << 9) + lo * (int32_t)a15 + 16384;
+    int32_t rem = (int32_t)(((uint32_t)p_hi & 63u) << 9) + lo * (int32_t)a15 + 16384;
     return (p_hi >> 6) + (rem >> 15);
 }
 
@@ -132,7 +150,7 @@ static inline int32_t scale24_q14(int32_t v, uint32_t a14) {
     int32_t hi = v >> 8;
     int32_t lo = v & 255;
     int32_t p_hi = hi * (int32_t)a14;
-    int32_t rem = ((p_hi & 63) << 8) + lo * (int32_t)a14 + 8192;
+    int32_t rem = (int32_t)(((uint32_t)p_hi & 63u) << 8) + lo * (int32_t)a14 + 8192;
     return (p_hi >> 6) + (rem >> 14);
 }
 
@@ -142,13 +160,56 @@ static inline uint32_t alpha_at(uint32_t idx, uint32_t shift) {
     return pxf_alpha256[pos];
 }
 
-static unsigned is_pickup_track(uint32_t track) {
+/* Resolve the audio engine's playing (bank, Part) for `track` rather than the
+ * UI's edited Part (0x100b14cf): per-track audio latch (0x8000182a/1832),
+ * falling back to applied engine context (0x80001828/1829) while unlatched,
+ * matching STORE's store_part_audio_context (TRAPS trap-part-engine-context). */
+static unsigned resolve_audio_part(uint32_t track, uint32_t *out_bank, uint32_t *out_part) {
     if (track >= PXF_TRACKS) return 0u;
-    uint32_t bank = U32(BANK_PTR);
-    if (bank == 0u) return 0u;
-    uint32_t ui_part = U8(UI_PART) & 3u;
-    uint8_t m = U8(bank + ui_part * PART_STRIDE + 0x8eda2u + track);
-    return m == 4u;
+    uint32_t b = U8(TRK_BANK + track);
+    uint32_t p = U8(TRK_PART + track);
+    if (b <= 15u && p <= 3u) {
+        *out_bank = BANK_BLOB + b * BANK_STRIDE;
+        *out_part = p;
+        return 1u;
+    }
+    b = U8(ENG_BANK);
+    p = U8(ENG_PART);
+    if (b <= 15u && p <= 3u) {
+        *out_bank = BANK_BLOB + b * BANK_STRIDE;
+        *out_part = p;
+        return 1u;
+    }
+    uint32_t bptr = U32(BANK_PTR);
+    if (bptr == 0u) return 0u;
+    *out_bank = bptr;
+    *out_part = U8(UI_PART) & 3u;
+    return 1u;
+}
+
+static unsigned is_pickup_track_ctx(uint32_t track, uint32_t *out_bank, uint32_t *out_part) {
+    uint32_t bank = 0u, part = 0u;
+    if (!resolve_audio_part(track, &bank, &part)) return 0u;
+    uint8_t m = U8(bank + part * PART_STRIDE + 0x8eda2u + track);
+    if (m != 4u) return 0u;
+    *out_bank = bank;
+    *out_part = part;
+    return 1u;
+}
+
+static inline uint32_t page_map_blk0(uint32_t track) {
+    const volatile uint16_t *pmap = (const volatile uint16_t *)(uintptr_t)(
+        PAGE_MAP_BASE + (track + 2u) * PAGE_MAP_STRIDE * 2u);
+    return pmap[0];
+}
+
+static inline void abort_track_xfade(PxfTrack *st) {
+    st->is_initial  = 0u;
+    st->post_mode   = PXF_POST_NONE;
+    st->post_idx    = 0u;
+    st->post_total  = 0u;
+    st->punch_idx   = 0u;
+    st->punch_total = 0u;
 }
 
 static void refresh_flags(void) {
@@ -157,8 +218,23 @@ static void refresh_flags(void) {
         if (pxf_tracks[t].post_mode != PXF_POST_NONE) act = 1u;
         if (pxf_tracks[t].punch_idx < pxf_tracks[t].punch_total) pin = 1u;
     }
-    pxf_any_active = act;
+    pxf_any_active = (uint8_t)(act | pin);
     pxf_any_punch_in = pin;
+}
+
+static unsigned latched_ctx_valid(uint32_t track, const PxfTrack *st) {
+    uint32_t bank = 0u, part = 0u;
+    if (!is_pickup_track_ctx(track, &bank, &part)) return 0u;
+    if (bank != st->latched_bank || part != (uint32_t)st->latched_part) return 0u;
+    uint32_t ctl = POOL_CTL_BASE + (128u + track) * 44u;
+    uint32_t flags = U32(ctl + 0u);
+    uint32_t cur_end = U32(ctl + 16u);
+    if (cur_end < 64u || cur_end != st->end_frames) return 0u;
+    unsigned is16 = (flags & 2u) != 0u;
+    if (is16 != (st->latched_is16 != 0u)) return 0u;
+    uint32_t blk0 = page_map_blk0(track);
+    if (blk0 == 0u || blk0 > PAGE_MAP_STRIDE || blk0 != (uint32_t)st->latched_blk0) return 0u;
+    return 1u;
 }
 
 static uint32_t choose_len(uint32_t end_frames, uint8_t *out_shift) {
@@ -177,47 +253,56 @@ static uint32_t choose_len(uint32_t end_frames, uint8_t *out_shift) {
     return 0u;
 }
 
-static uint32_t frame_addr(uint32_t track, uint32_t idx, unsigned is16) {
-    const volatile uint16_t *pmap = (const volatile uint16_t *)(uintptr_t)(
+static inline void cursor_init(ArenaCursor *c, uint32_t track, unsigned is16) {
+    c->pmap = (const volatile uint16_t *)(uintptr_t)(
         PAGE_MAP_BASE + (track + 2u) * PAGE_MAP_STRIDE * 2u);
-    uint32_t page, off, bpf;
-    if (is16) {
+    c->cur_page  = 0xffffffffu;
+    c->page_addr = 0u;
+    c->bpf       = is16 ? 4u : 6u;
+    c->is16      = is16;
+}
+
+static inline uint32_t cursor_addr(ArenaCursor *c, uint32_t idx) {
+    uint32_t page, off;
+    if (c->is16) {
         uint32_t q = idx >> 9;
         page = (q * 0xaaabu) >> 17; /* exact q / 3 for all arena frames */
-        off = idx - (page << 10) - (page << 9);
-        bpf = 4u;
+        off  = idx - (page << 10) - (page << 9);
     } else {
         page = idx >> 10;
-        off = idx & 1023u;
-        bpf = 6u;
+        off  = idx & 1023u;
     }
-    if (page >= PAGE_MAP_STRIDE) return 0u;
-    uint32_t blk = pmap[page];
-    if (blk == 0u || blk > PAGE_MAP_STRIDE) return 0u;
-    return pxf_arena_base + blk * PAGE_BYTES + off * bpf;
+    if (page != c->cur_page) {
+        c->cur_page = page;
+        if (page >= PAGE_MAP_STRIDE) {
+            c->page_addr = 0u;
+            return 0u;
+        }
+        uint32_t blk = c->pmap[page];
+        c->page_addr = (blk == 0u || blk > PAGE_MAP_STRIDE)
+                       ? 0u : (pxf_arena_base + blk * PAGE_BYTES);
+    }
+    return (c->page_addr == 0u) ? 0u : (c->page_addr + off * c->bpf);
 }
 
-static unsigned read_arena24(uint32_t track, uint32_t idx, unsigned is16,
+static inline void read_at24(uint32_t addr, unsigned is16,
                              int32_t *out_l, int32_t *out_r) {
-    uint32_t addr = frame_addr(track, idx, is16);
-    if (addr == 0u) return 0u;
     if (is16) {
-        int16_t l = (int16_t)U16(addr);
-        int16_t r = (int16_t)U16(addr + 2u);
-        *out_l = (int32_t)l << 8;
-        *out_r = (int32_t)r << 8;
+        uint32_t ul = (uint32_t)U16(addr) << 8;
+        uint32_t ur = (uint32_t)U16(addr + 2u) << 8;
+        *out_l = sign_extend24(ul);
+        *out_r = sign_extend24(ur);
     } else {
         const volatile uint8_t *p = (const volatile uint8_t *)(uintptr_t)addr;
-        *out_l = ((int32_t)(int8_t)p[0] << 16) | ((int32_t)p[1] << 8) | (int32_t)p[2];
-        *out_r = ((int32_t)(int8_t)p[3] << 16) | ((int32_t)p[4] << 8) | (int32_t)p[5];
+        uint32_t ul = ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | (uint32_t)p[2];
+        uint32_t ur = ((uint32_t)p[3] << 16) | ((uint32_t)p[4] << 8) | (uint32_t)p[5];
+        *out_l = sign_extend24(ul);
+        *out_r = sign_extend24(ur);
     }
-    return 1u;
 }
 
-static void write_arena24(uint32_t track, uint32_t idx, unsigned is16,
-                          int32_t l24, int32_t r24) {
-    uint32_t addr = frame_addr(track, idx, is16);
-    if (addr == 0u) return;
+static inline void write_at24(uint32_t addr, unsigned is16,
+                              int32_t l24, int32_t r24) {
     l24 = clamp24(l24);
     r24 = clamp24(r24);
     if (is16) {
@@ -252,70 +337,117 @@ static inline void route_pair(uint8_t off, int32_t in_l, int32_t in_r,
     }
 }
 
-static void read_live_input24(const PxfTrack *st, uint32_t ring_blk, uint32_t sub_idx,
-                              int32_t *out_l, int32_t *out_r) {
-    int32_t l = 0, r = 0;
-    uint32_t base = INPUT_RING + ((ring_blk & 7u) << 8) + (sub_idx << 3);
-    if (st->src_mask & 1u) {
-        int32_t ab_l = ((int32_t)U32(base + 128u)) >> 8;
-        int32_t ab_r = ((int32_t)U32(base + 132u)) >> 8;
-        route_pair(st->inab_off, ab_l, ab_r, &l, &r);
-    }
-    if (st->src_mask & 2u) {
-        int32_t cd_l = ((int32_t)U32(base + 0u)) >> 8;
-        int32_t cd_r = ((int32_t)U32(base + 4u)) >> 8;
-        route_pair(st->incd_off, cd_l, cd_r, &l, &r);
-    }
-    if ((st->src_mask & 4u) && st->src3 >= 0) {
-        uint32_t sbase = 0u;
+/* Stream `[sub_start, sub_end)` from `ring_blk` into `st`'s arena post-roll
+ * window using hoisted source pointers and page-cached arena lookup. Returns 0
+ * if an arena page lookup fails (clearing `st->post_mode` immediately). */
+static unsigned apply_post_block(ArenaCursor *cur, PxfTrack *st, uint32_t ring_blk,
+                                 uint32_t sub_start, uint32_t sub_end) {
+    uint32_t mask = st->src_mask;
+    uint8_t  inab = st->inab_off;
+    uint8_t  incd = st->incd_off;
+    uint32_t rbase = INPUT_RING + ((ring_blk & 7u) << 8);
+    const volatile int32_t *ab_p = (mask & 1u)
+        ? (const volatile int32_t *)(uintptr_t)(rbase + 128u) : 0;
+    const volatile int32_t *cd_p = (mask & 2u)
+        ? (const volatile int32_t *)(uintptr_t)rbase : 0;
+    const volatile int32_t *s3_p = 0;
+    if ((mask & 4u) && st->src3 >= 0) {
         if (st->src3 <= 7) {
-            uint32_t p_idx = U32(SRC3_PART_IDX) & 3u;
-            sbase = SRC3_TRACKS + ((((p_idx * 8u + (uint32_t)st->src3) << 4) + sub_idx) << 3);
+            uint32_t half = U32(RB_PREV_HALF) & 1u;
+            s3_p = (const volatile int32_t *)(uintptr_t)(
+                SRC3_TRACKS + (((half * 8u + (uint32_t)st->src3) << 4) << 3));
         } else if (st->src3 <= 10) {
-            sbase = SRC3_MAINS + (((((uint32_t)(st->src3 - 8)) << 4) + sub_idx) << 3);
-        }
-        if (sbase != 0u) {
-            l += ((int32_t)U32(sbase)) >> 8;
-            r += ((int32_t)U32(sbase + 4u)) >> 8;
+            s3_p = (const volatile int32_t *)(uintptr_t)(
+                SRC3_MAINS + ((((uint32_t)(st->src3 - 8)) << 4) << 3));
         }
     }
-    *out_l = clamp24(l);
-    *out_r = clamp24(r);
+
+    unsigned is16 = cur->is16;
+    uint8_t  mode = st->post_mode;
+    uint8_t  rev  = st->dir_rev;
+    uint8_t  ash  = st->alpha_shift;
+    uint32_t endf = st->end_frames;
+    uint32_t pos  = st->post_pos;
+    uint32_t idx  = st->post_idx;
+    uint32_t tot  = st->post_total;
+
+    for (uint32_t i = sub_start; i < sub_end && idx < tot; ++i) {
+        int32_t live_l = 0, live_r = 0;
+        uint32_t i2 = i << 1;
+        if (ab_p) route_pair(inab, ab_p[i2] >> 8, ab_p[i2 + 1u] >> 8, &live_l, &live_r);
+        if (cd_p) route_pair(incd, cd_p[i2] >> 8, cd_p[i2 + 1u] >> 8, &live_l, &live_r);
+        if (s3_p) {
+            live_l += s3_p[i2] >> 8;
+            live_r += s3_p[i2 + 1u] >> 8;
+        }
+        live_l = clamp24(live_l);
+        live_r = clamp24(live_r);
+
+        uint32_t addr = cursor_addr(cur, pos);
+        if (addr == 0u) {
+            st->post_mode  = PXF_POST_NONE;
+            st->post_idx   = 0u;
+            st->post_total = 0u;
+            return 0u;
+        }
+
+        uint32_t a15 = alpha_at(idx, ash);
+        int32_t buf_l, buf_r;
+        if (mode == PXF_POST_INIT_SRC3 && idx < PXF_HEAD_SAVE) {
+            buf_l = st->head_save_l[idx];
+            buf_r = st->head_save_r[idx];
+        } else {
+            read_at24(addr, is16, &buf_l, &buf_r);
+        }
+
+        int32_t out_l, out_r;
+        if (mode == PXF_POST_ODUB_OUT) {
+            uint32_t w_out = 32768u - a15;
+            out_l = buf_l + scale24_q15(live_l, w_out);
+            out_r = buf_r + scale24_q15(live_r, w_out);
+        } else {
+            out_l = lerp24_q15(live_l, buf_l, a15);
+            out_r = lerp24_q15(live_r, buf_r, a15);
+        }
+        write_at24(addr, is16, out_l, out_r);
+
+        if (rev) {
+            pos = (pos == 0u) ? (endf - 1u) : (pos - 1u);
+        } else {
+            uint32_t nxt = pos + 1u;
+            pos = (nxt >= endf) ? 0u : nxt;
+        }
+        ++idx;
+    }
+
+    st->post_pos = pos;
+    st->post_idx = (uint16_t)idx;
+    return 1u;
 }
 
-static void apply_post_sample(uint32_t track, PxfTrack *st, unsigned is16,
-                              int32_t live_l, int32_t live_r) {
-    uint32_t idx = st->post_idx;
-    if (idx >= st->post_total) return;
-    uint32_t pos = st->post_pos;
-    uint32_t a15 = alpha_at(idx, st->alpha_shift);
-
-    int32_t buf_l = 0, buf_r = 0;
-    if (st->post_mode == PXF_POST_INIT_SRC3 && idx < PXF_HEAD_SAVE) {
-        buf_l = st->head_save_l[idx];
-        buf_r = st->head_save_r[idx];
-    } else {
-        if (!read_arena24(track, pos, is16, &buf_l, &buf_r)) return;
+static void eval_seam_jump(const int32_t *s, int32_t min_lsb,
+                           int32_t *out_c0, int32_t *out_c1) {
+    uint32_t d3_max = 0u;
+    for (uint32_t i = 0; i <= 6u; ++i) {
+        int32_t d3a = s[i + 3u] - 3 * s[i + 2u] + 3 * s[i + 1u] - s[i];
+        uint32_t ad3a = (d3a < 0) ? (uint32_t)(-d3a) : (uint32_t)d3a;
+        if (ad3a > d3_max) d3_max = ad3a;
+        int32_t d3b = s[10u + i + 3u] - 3 * s[10u + i + 2u] + 3 * s[10u + i + 1u] - s[10u + i];
+        uint32_t ad3b = (d3b < 0) ? (uint32_t)(-d3b) : (uint32_t)d3b;
+        if (ad3b > d3_max) d3_max = ad3b;
     }
 
-    int32_t out_l, out_r;
-    if (st->post_mode == PXF_POST_ODUB_OUT) {
-        uint32_t w_out = 32768u - a15;
-        out_l = clamp24(buf_l + scale24_q15(live_l, w_out));
-        out_r = clamp24(buf_r + scale24_q15(live_r, w_out));
-    } else {
-        out_l = lerp24_q15(live_l, buf_l, a15);
-        out_r = lerp24_q15(live_r, buf_r, a15);
-    }
-    write_arena24(track, pos, is16, out_l, out_r);
+    int32_t num0 = 15 * (s[10] - s[9]) - 10 * (s[11] - s[8]) + 3 * (s[12] - s[7]);
+    int32_t delta0 = num0 >> 3;
+    int32_t slope_l = 2 * s[9] - 3 * s[8] + s[7];
+    int32_t slope_r = -2 * s[10] + 3 * s[11] - s[12];
+    int32_t delta1 = slope_r - slope_l;
 
-    if (st->dir_rev) {
-        st->post_pos = (pos == 0u) ? (st->end_frames - 1u) : (pos - 1u);
-    } else {
-        uint32_t nxt = pos + 1u;
-        st->post_pos = (nxt >= st->end_frames) ? 0u : nxt;
-    }
-    st->post_idx = (uint16_t)(idx + 1u);
+    int32_t ad0 = (delta0 < 0) ? -delta0 : delta0;
+    int32_t ad1 = (delta1 < 0) ? -delta1 : delta1;
+    int32_t thresh = (int32_t)(d3_max << 2) + min_lsb;
+    *out_c0 = (ad0 > thresh) ? delta0 : 0;
+    *out_c1 = (ad1 > thresh) ? delta1 : 0;
 }
 
 /* Symmetric curvature-compensated C^2 quintic seam guard across END-1 -> 0.
@@ -323,79 +455,72 @@ static void apply_post_sample(uint32_t track, PxfTrack *st, unsigned is16,
  * smooth periodic signals or completed live post-roll crossfades) and is
  * strictly idempotent (P(P(x)) == P(x)) when a residual step jump exists. */
 void pxf_seam_guard(uint32_t track) {
-    if (!is_pickup_track(track)) return;
+    uint32_t bank = 0u, part = 0u;
+    if (!is_pickup_track_ctx(track, &bank, &part)) return;
 
     uint32_t ctl = POOL_CTL_BASE + (128u + track) * 44u;
     uint32_t flags = U32(ctl + 0u);
     uint32_t end_frames = U32(ctl + 16u);
     if (end_frames < (PXF_GUARD_HALF * 4u)) return;
     unsigned is16 = (flags & 2u) != 0u;
-    int32_t min_lsb = is16 ? (16 << 8) : 64;
+    int32_t min_lsb = is16 ? 4096 : 64;
+
+    ArenaCursor cur_l, cur_r;
+    cursor_init(&cur_l, track, is16);
+    cursor_init(&cur_r, track, is16);
 
     int32_t xl[20], xr[20];
     for (uint32_t i = 0; i < 10u; ++i) {
-        if (!read_arena24(track, end_frames - 10u + i, is16, &xl[i], &xr[i])) return;
-        if (!read_arena24(track, i, is16, &xl[10u + i], &xr[10u + i])) return;
+        uint32_t al = cursor_addr(&cur_l, end_frames - 10u + i);
+        uint32_t ar = cursor_addr(&cur_r, i);
+        if (al == 0u || ar == 0u) return;
+        read_at24(al, is16, &xl[i], &xr[i]);
+        read_at24(ar, is16, &xl[10u + i], &xr[10u + i]);
     }
 
-    for (unsigned ch = 0; ch < 2u; ++ch) {
-        const int32_t *s = (ch == 0u) ? xl : xr;
-        int32_t d3_max = 0;
-        for (uint32_t i = 0; i <= 6u; ++i) {
-            int32_t d3a = s[i + 3u] - 3 * s[i + 2u] + 3 * s[i + 1u] - s[i];
-            if (d3a < 0) d3a = -d3a;
-            if (d3a > d3_max) d3_max = d3a;
-            int32_t d3b = s[10u + i + 3u] - 3 * s[10u + i + 2u] + 3 * s[10u + i + 1u] - s[10u + i];
-            if (d3b < 0) d3b = -d3b;
-            if (d3b > d3_max) d3_max = d3b;
+    int32_t c0_l = 0, c1_l = 0, c0_r = 0, c1_r = 0;
+    eval_seam_jump(xl, min_lsb, &c0_l, &c1_l);
+    eval_seam_jump(xr, min_lsb, &c0_r, &c1_r);
+    if ((c0_l | c1_l | c0_r | c1_r) == 0) return;
+
+    for (uint32_t m = 0; m < PXF_GUARD_HALF; ++m) {
+        uint32_t q = pxf_quintic64[m];
+        uint32_t s16w = (m < 16u) ? pxf_slope16[m] : 0u;
+        int32_t c0l = (c0_l != 0) ? scale24_q15(c0_l, q) : 0;
+        int32_t c1l = (c1_l != 0 && m < 16u) ? scale24_q14(c1_l, s16w) : 0;
+        int32_t c0r = (c0_r != 0) ? scale24_q15(c0_r, q) : 0;
+        int32_t c1r = (c1_r != 0 && m < 16u) ? scale24_q14(c1_r, s16w) : 0;
+        if ((c0l | c1l | c0r | c1r) == 0 && m >= 16u) break;
+
+        uint32_t addr_l = cursor_addr(&cur_l, end_frames - 1u - m);
+        if (addr_l != 0u) {
+            int32_t l_l, l_r;
+            read_at24(addr_l, is16, &l_l, &l_r);
+            write_at24(addr_l, is16, l_l + c0l - c1l, l_r + c0r - c1r);
         }
 
-        int32_t num0 = 15 * (s[10] - s[9]) - 10 * (s[11] - s[8]) + 3 * (s[12] - s[7]);
-        int32_t delta0 = num0 >> 3;
-        int32_t slope_l = 2 * s[9] - 3 * s[8] + s[7];
-        int32_t slope_r = -2 * s[10] + 3 * s[11] - s[12];
-        int32_t delta1 = slope_r - slope_l;
-
-        int32_t ad0 = (delta0 < 0) ? -delta0 : delta0;
-        int32_t ad1 = (delta1 < 0) ? -delta1 : delta1;
-        int32_t thresh = (d3_max << 2) + min_lsb;
-        int32_t c0 = (ad0 > thresh) ? delta0 : 0;
-        int32_t c1 = (ad1 > thresh) ? delta1 : 0;
-        if (c0 == 0 && c1 == 0) continue;
-
-        for (uint32_t m = 0; m < PXF_GUARD_HALF; ++m) {
-            int32_t corr0 = (c0 != 0) ? scale24_q15(c0, pxf_quintic64[m]) : 0;
-            int32_t corr1 = (c1 != 0 && m < 16u) ? scale24_q14(c1, pxf_slope16[m]) : 0;
-            if (corr0 == 0 && corr1 == 0 && m >= 16u) break;
-
-            uint32_t idx_l = end_frames - 1u - m;
-            int32_t l_l, l_r;
-            if (read_arena24(track, idx_l, is16, &l_l, &l_r)) {
-                if (ch == 0u) l_l = clamp24(l_l + corr0 - corr1);
-                else          l_r = clamp24(l_r + corr0 - corr1);
-                write_arena24(track, idx_l, is16, l_l, l_r);
-            }
-
-            uint32_t idx_r = m;
+        uint32_t addr_r = cursor_addr(&cur_r, m);
+        if (addr_r != 0u) {
             int32_t r_l, r_r;
-            if (read_arena24(track, idx_r, is16, &r_l, &r_r)) {
-                if (ch == 0u) r_l = clamp24(r_l - corr0 - corr1);
-                else          r_r = clamp24(r_r - corr0 - corr1);
-                write_arena24(track, idx_r, is16, r_l, r_r);
-            }
+            read_at24(addr_r, is16, &r_l, &r_r);
+            write_at24(addr_r, is16, r_l - c0l - c1l, r_r - c0r - c1r);
         }
     }
 }
 
-void pxf_on_start(uint32_t track, const volatile uint8_t *rec, uint32_t part) {
-    if (!is_pickup_track(track)) return;
+void pxf_on_start(uint32_t track, const volatile uint8_t *rec, uint32_t rec_page) {
+    if (track >= PXF_TRACKS) return;
     PxfTrack *st = &pxf_tracks[track];
+    abort_track_xfade(st);
 
-    st->post_mode   = PXF_POST_NONE;
-    st->post_idx    = 0u;
-    st->post_total  = 0u;
-    st->punch_idx   = 0u;
-    st->punch_total = 0u;
+    uint32_t bank = 0u, part = 0u;
+    if (!is_pickup_track_ctx(track, &bank, &part)) {
+        refresh_flags();
+        return;
+    }
+
+    st->latched_bank = bank;
+    st->latched_part = (uint8_t)part;
 
     int32_t wpos = (int32_t)U32((uintptr_t)(rec + 24));
     int32_t keep = (int32_t)U32((uintptr_t)(rec + 64));
@@ -403,33 +528,48 @@ void pxf_on_start(uint32_t track, const volatile uint8_t *rec, uint32_t part) {
     st->inab_off   = rec[8];
     st->incd_off   = rec[9];
     st->src3       = (int8_t)rec[10];
-    st->dir_rev    = (int8_t)rec[1];
+    st->dir_rev    = (uint8_t)(rec[0] != rec[1]);
     st->src_mask   = U32((uintptr_t)(rec + 12));
     uint32_t lat   = U32((uintptr_t)(rec + 20)) >> 4;
     st->lat_blocks = (uint8_t)(lat <= 7u ? lat : 4u);
 
     if (!st->is_initial) {
-        uint32_t rsetup = REC_SETUP_SRAM + (part & 3u) * 96u + track * 12u;
+        uint32_t rsetup = REC_SETUP_SRAM + (rec_page & 1u) * 96u + track * 12u;
         uint8_t fin = U8(rsetup + 6u);
         uint32_t ctl = POOL_CTL_BASE + (128u + track) * 44u;
+        uint32_t flags = U32(ctl + 0u);
         uint32_t end_frames = U32(ctl + 16u);
-        if (fin == 0u && end_frames >= 64u) {
+        uint32_t blk0 = page_map_blk0(track);
+        if (fin == 0u && end_frames >= 64u && blk0 != 0u && blk0 <= PAGE_MAP_STRIDE) {
             uint8_t sh = 0u;
             uint32_t n = choose_len(end_frames, &sh);
-            st->punch_shift = sh;
-            st->punch_total = (uint16_t)n;
+            st->end_frames   = end_frames;
+            st->latched_is16 = (uint8_t)((flags & 2u) != 0u);
+            st->latched_blk0 = (uint16_t)blk0;
+            st->punch_shift  = sh;
+            st->punch_total  = (uint16_t)n;
         }
     }
     refresh_flags();
 }
 
-void pxf_on_odub_wrap(uint32_t track, uint32_t end_frames) {
-    if (!is_pickup_track(track)) return;
+void pxf_on_odub_wrap(uint32_t track, uint32_t end_frames, uint32_t dir_rev) {
+    if (track >= PXF_TRACKS) return;
     PxfTrack *st = &pxf_tracks[track];
 
-    st->is_initial  = 0u;
-    st->punch_idx   = 0u;
-    st->punch_total = 0u;
+    uint32_t bank = 0u, part = 0u;
+    if (!is_pickup_track_ctx(track, &bank, &part)) {
+        abort_track_xfade(st);
+        refresh_flags();
+        return;
+    }
+
+    st->is_initial   = 0u;
+    st->punch_idx    = 0u;
+    st->punch_total  = 0u;
+    st->dir_rev      = (uint8_t)(dir_rev != 0u);
+    st->latched_bank = bank;
+    st->latched_part = (uint8_t)part;
     refresh_flags();
 
     if (end_frames < 64u) return;
@@ -437,12 +577,53 @@ void pxf_on_odub_wrap(uint32_t track, uint32_t end_frames) {
     unsigned is16 = (U32(ctl + 0u) & 2u) != 0u;
     uint8_t sh = 0u;
     uint32_t n = choose_len(end_frames, &sh);
+    if (n == 0u) return;
+
+    /* Fast path: forward wrap sits entirely inside page 0 (n <= 256 < 1024 < 1536). */
+    if (!st->dir_rev) {
+        uint32_t blk0 = page_map_blk0(track);
+        if (blk0 == 0u || blk0 > PAGE_MAP_STRIDE) return;
+        uint32_t base = pxf_arena_base + blk0 * PAGE_BYTES;
+        if (is16) {
+            volatile uint16_t *p16 = (volatile uint16_t *)(uintptr_t)base;
+            for (uint32_t k = 0; k < n; ++k) {
+                int32_t a15 = (int32_t)alpha_at(k, sh);
+                int32_t l = (int16_t)p16[0];
+                int32_t r = (int16_t)p16[1];
+                p16[0] = (uint16_t)(int16_t)((l * a15 + 16384) >> 15);
+                p16[1] = (uint16_t)(int16_t)((r * a15 + 16384) >> 15);
+                p16 += 2;
+            }
+        } else {
+            volatile uint8_t *p24 = (volatile uint8_t *)(uintptr_t)base;
+            for (uint32_t k = 0; k < n; ++k) {
+                uint32_t a15 = alpha_at(k, sh);
+                uint32_t ul = ((uint32_t)p24[0] << 16) | ((uint32_t)p24[1] << 8) | (uint32_t)p24[2];
+                uint32_t ur = ((uint32_t)p24[3] << 16) | ((uint32_t)p24[4] << 8) | (uint32_t)p24[5];
+                int32_t ol = clamp24(scale24_q15(sign_extend24(ul), a15));
+                int32_t or_ = clamp24(scale24_q15(sign_extend24(ur), a15));
+                p24[0] = (uint8_t)((uint32_t)ol >> 16);
+                p24[1] = (uint8_t)((uint32_t)ol >> 8);
+                p24[2] = (uint8_t)ol;
+                p24[3] = (uint8_t)((uint32_t)or_ >> 16);
+                p24[4] = (uint8_t)((uint32_t)or_ >> 8);
+                p24[5] = (uint8_t)or_;
+                p24 += 6;
+            }
+        }
+        return;
+    }
+
+    ArenaCursor cur;
+    cursor_init(&cur, track, is16);
     for (uint32_t k = 0; k < n; ++k) {
         uint32_t idx = st->dir_rev ? (end_frames - 1u - k) : k;
+        uint32_t addr = cursor_addr(&cur, idx);
+        if (addr == 0u) break;
         int32_t l, r;
-        if (!read_arena24(track, idx, is16, &l, &r)) break;
+        read_at24(addr, is16, &l, &r);
         uint32_t a15 = alpha_at(k, sh);
-        write_arena24(track, idx, is16, scale24_q15(l, a15), scale24_q15(r, a15));
+        write_at24(addr, is16, scale24_q15(l, a15), scale24_q15(r, a15));
     }
 }
 
@@ -452,6 +633,12 @@ void pxf_on_punch_in_frame(uint32_t track, uint32_t nsegs, const PxfSeg *segs) {
     if (st->punch_idx >= st->punch_total) return;
 
     unsigned is24 = U8(REC_FMT_24BIT) != 0u;
+    if (!latched_ctx_valid(track, st) || (!is24) != (st->latched_is16 != 0u)) {
+        abort_track_xfade(st);
+        refresh_flags();
+        return;
+    }
+
     const volatile int32_t *orig  = (const volatile int32_t *)(uintptr_t)REC_UNPACK_BUF;
     const volatile int32_t *mixed = (const volatile int32_t *)(uintptr_t)REC_MIX_BUF;
 
@@ -503,26 +690,33 @@ void pxf_on_punch_in_frame(uint32_t track, uint32_t nsegs, const PxfSeg *segs) {
 }
 
 void pxf_on_stop(uint32_t track, int32_t stop_wpos, int32_t dir_rev,
-                 uint32_t part, uint32_t sub_end, uint32_t muted_cnt) {
-    if (!is_pickup_track(track)) return;
+                 uint32_t rec_page, uint32_t sub_end, uint32_t muted_cnt) {
+    if (track >= PXF_TRACKS) return;
     PxfTrack *st = &pxf_tracks[track];
-    uint8_t was_initial = st->is_initial;
-    uint16_t prev_pidx  = st->punch_idx;
-    uint16_t prev_ptot  = st->punch_total;
-    st->is_initial  = 0u;
-    st->punch_idx   = 0u;
-    st->punch_total = 0u;
+
+    uint32_t bank = 0u, part = 0u;
+    if (!is_pickup_track_ctx(track, &bank, &part)) {
+        abort_track_xfade(st);
+        refresh_flags();
+        return;
+    }
+
+    uint8_t  was_initial = st->is_initial;
+    uint16_t prev_pidx   = st->punch_idx;
+    uint16_t prev_ptot   = st->punch_total;
+    abort_track_xfade(st);
 
     uint32_t ctl = POOL_CTL_BASE + (128u + track) * 44u;
     uint32_t flags = U32(ctl + 0u);
     uint32_t end_frames = U32(ctl + 16u);
-    if (end_frames < 64u) {
+    uint32_t blk0 = page_map_blk0(track);
+    if (end_frames < 64u || blk0 == 0u || blk0 > PAGE_MAP_STRIDE) {
         refresh_flags();
         return;
     }
 
     unsigned is16 = (flags & 2u) != 0u;
-    uint32_t rsetup = REC_SETUP_SRAM + (part & 3u) * 96u + track * 12u;
+    uint32_t rsetup = REC_SETUP_SRAM + (rec_page & 1u) * 96u + track * 12u;
     uint8_t fin  = U8(rsetup + 6u);
     uint8_t fout = U8(rsetup + 7u);
 
@@ -533,9 +727,16 @@ void pxf_on_stop(uint32_t track, int32_t stop_wpos, int32_t dir_rev,
         return;
     }
 
-    st->dir_rev     = (int8_t)(dir_rev != 0);
-    st->end_frames  = end_frames;
-    st->alpha_shift = sh;
+    st->latched_bank = bank;
+    st->latched_part = (uint8_t)part;
+    st->latched_is16 = (uint8_t)is16;
+    st->latched_blk0 = (uint16_t)blk0;
+    st->dir_rev      = (uint8_t)(dir_rev != 0);
+    st->end_frames   = end_frames;
+    st->alpha_shift  = sh;
+
+    ArenaCursor acur;
+    cursor_init(&acur, track, is16);
 
     if (was_initial) {
         if (fin == 0u && fout == 0u && (st->src_mask & 7u) != 0u) {
@@ -547,26 +748,31 @@ void pxf_on_stop(uint32_t track, int32_t stop_wpos, int32_t dir_rev,
                 st->post_mode = PXF_POST_INIT;
                 uint32_t cur = U32(INPUT_CURSOR);
                 uint32_t pre_blks = (n < 64u) ? (n >> 4) : 4u;
+                unsigned aborted = 0u;
                 for (uint32_t b = 0; b < pre_blks; ++b) {
-                    uint32_t blk = (cur - 3u + b) & 7u;
-                    for (uint32_t i = 0; i < 16u; ++i) {
-                        int32_t ll, lr;
-                        read_live_input24(st, blk, i, &ll, &lr);
-                        apply_post_sample(track, st, is16, ll, lr);
+                    if (!apply_post_block(&acur, st, (cur - 3u + b) & 7u, 0u, 16u)) {
+                        aborted = 1u;
+                        break;
                     }
                 }
                 st->lat_blocks = 0u;
-                if (st->post_idx >= st->post_total) {
-                    st->post_mode = PXF_POST_NONE;
+                if (!aborted && st->post_idx >= st->post_total) {
+                    st->post_mode  = PXF_POST_NONE;
+                    st->post_idx   = 0u;
+                    st->post_total = 0u;
                     pxf_seam_guard(track);
                 }
             } else {
                 st->post_mode = PXF_POST_INIT_SRC3;
                 for (uint32_t i = 0; i < PXF_HEAD_SAVE; ++i) {
                     uint32_t hpos = st->dir_rev ? (end_frames - 1u - i) : i;
-                    read_arena24(track, hpos, is16, &st->head_save_l[i], &st->head_save_r[i]);
+                    uint32_t haddr = cursor_addr(&acur, hpos);
+                    if (haddr == 0u) {
+                        abort_track_xfade(st);
+                        break;
+                    }
+                    read_at24(haddr, is16, &st->head_save_l[i], &st->head_save_r[i]);
                 }
-                pxf_seam_guard(track);
             }
             refresh_flags();
             return;
@@ -577,19 +783,21 @@ void pxf_on_stop(uint32_t track, int32_t stop_wpos, int32_t dir_rev,
     }
 
     if (fout == 0u && (st->src_mask & 7u) != 0u) {
-        uint32_t start_pos;
-        if (stop_wpos < 0 || (uint32_t)stop_wpos >= end_frames) {
-            start_pos = st->dir_rev ? (end_frames - 1u) : 0u;
-        } else {
-            start_pos = (uint32_t)stop_wpos;
-        }
         uint32_t mc = (muted_cnt <= 16u && muted_cnt <= sub_end && muted_cnt <= end_frames)
                       ? muted_cnt : 0u;
-        if (mc > 0u) {
-            if (st->dir_rev) {
-                start_pos += mc;
-                if (start_pos >= end_frames) start_pos -= end_frames;
-            } else {
+        uint32_t start_pos;
+        if (st->dir_rev) {
+            uint32_t w = (stop_wpos <= 0 || (uint32_t)stop_wpos >= end_frames)
+                         ? 0u : (uint32_t)stop_wpos;
+            if (mc > 0u) {
+                w += mc;
+                if (w >= end_frames) w -= end_frames;
+            }
+            start_pos = (w == 0u) ? (end_frames - 1u) : (w - 1u);
+        } else {
+            start_pos = (stop_wpos < 0 || (uint32_t)stop_wpos >= end_frames)
+                        ? 0u : (uint32_t)stop_wpos;
+            if (mc > 0u) {
                 start_pos = (start_pos >= mc) ? (start_pos - mc) : (end_frames + start_pos - mc);
             }
         }
@@ -601,32 +809,32 @@ void pxf_on_stop(uint32_t track, int32_t stop_wpos, int32_t dir_rev,
 
         if ((st->src_mask & 4u) == 0u && st->lat_blocks == 4u && sub_end == 16u) {
             uint32_t cur = U32(INPUT_CURSOR);
+            unsigned aborted = 0u;
             if (mc > 0u) {
-                uint32_t mblk = (cur - 4u) & 7u;
-                for (uint32_t i = 16u - mc; i < 16u && st->post_idx < st->post_total; ++i) {
-                    int32_t ll, lr;
-                    read_live_input24(st, mblk, i, &ll, &lr);
-                    apply_post_sample(track, st, is16, ll, lr);
+                if (!apply_post_block(&acur, st, (cur - 4u) & 7u, 16u - mc, 16u)) {
+                    aborted = 1u;
                 }
             }
-            for (uint32_t b = 0; b < 4u && st->post_idx < st->post_total; ++b) {
-                uint32_t blk = (cur - 3u + b) & 7u;
-                for (uint32_t i = 0; i < 16u && st->post_idx < st->post_total; ++i) {
-                    int32_t ll, lr;
-                    read_live_input24(st, blk, i, &ll, &lr);
-                    apply_post_sample(track, st, is16, ll, lr);
+            for (uint32_t b = 0; b < 4u && !aborted && st->post_idx < st->post_total; ++b) {
+                if (!apply_post_block(&acur, st, (cur - 3u + b) & 7u, 0u, 16u)) {
+                    aborted = 1u;
+                    break;
                 }
             }
             st->lat_blocks = 0u;
-            if (st->post_idx >= st->post_total) {
-                st->post_mode = PXF_POST_NONE;
+            if (!aborted && st->post_idx >= st->post_total) {
+                st->post_mode  = PXF_POST_NONE;
+                st->post_idx   = 0u;
+                st->post_total = 0u;
             }
         } else if (mc > 0u && (st->src_mask & 4u) != 0u) {
             uint32_t mblk = (U32(INPUT_CURSOR) - (uint32_t)st->lat_blocks) & 7u;
-            for (uint32_t i = sub_end - mc; i < sub_end && st->post_idx < st->post_total; ++i) {
-                int32_t ll, lr;
-                read_live_input24(st, mblk, i, &ll, &lr);
-                apply_post_sample(track, st, is16, ll, lr);
+            if (apply_post_block(&acur, st, mblk, sub_end - mc, sub_end)) {
+                if (st->post_idx >= st->post_total) {
+                    st->post_mode  = PXF_POST_NONE;
+                    st->post_idx   = 0u;
+                    st->post_total = 0u;
+                }
             }
         }
         refresh_flags();
@@ -642,29 +850,40 @@ void pxf_on_stop(uint32_t track, int32_t stop_wpos, int32_t dir_rev,
 void pxf_on_idle(uint32_t track, uint32_t sub_start, uint32_t count) {
     if (track >= PXF_TRACKS || count == 0u) return;
     PxfTrack *st = &pxf_tracks[track];
+
+    if (st->punch_idx < st->punch_total) {
+        st->punch_idx   = 0u;
+        st->punch_total = 0u;
+        st->is_initial  = 0u;
+        if (st->post_mode == PXF_POST_NONE) {
+            refresh_flags();
+            return;
+        }
+    }
     if (st->post_mode == PXF_POST_NONE) return;
 
-    if (!is_pickup_track(track)) {
-        st->post_mode = PXF_POST_NONE;
+    if (!latched_ctx_valid(track, st)) {
+        abort_track_xfade(st);
         refresh_flags();
         return;
     }
 
-    uint32_t ctl = POOL_CTL_BASE + (128u + track) * 44u;
-    unsigned is16 = (U32(ctl + 0u) & 2u) != 0u;
+    unsigned is16 = st->latched_is16 != 0u;
     uint32_t blk = (U32(INPUT_CURSOR) - (uint32_t)st->lat_blocks) & 7u;
     uint32_t end_sub = sub_start + count;
     if (end_sub > 16u) end_sub = 16u;
 
+    ArenaCursor acur;
+    cursor_init(&acur, track, is16);
+
+    uint8_t cur_mode = st->post_mode;
     uint8_t finished_mode = PXF_POST_NONE;
-    for (uint32_t i = sub_start; i < end_sub; ++i) {
-        int32_t ll, lr;
-        read_live_input24(st, blk, i, &ll, &lr);
-        apply_post_sample(track, st, is16, ll, lr);
+    if (apply_post_block(&acur, st, blk, sub_start, end_sub)) {
         if (st->post_idx >= st->post_total) {
-            finished_mode = st->post_mode;
-            st->post_mode = PXF_POST_NONE;
-            break;
+            finished_mode  = cur_mode;
+            st->post_mode  = PXF_POST_NONE;
+            st->post_idx   = 0u;
+            st->post_total = 0u;
         }
     }
 

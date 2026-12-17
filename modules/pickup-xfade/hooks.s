@@ -2,7 +2,7 @@
 | audio recorder routine) and the build-resolved ARENA_BASE word.
 |
 | Sites (all inside 0x400068e4):
-|   0x400069b6 (6 B) pxf_arm_stub       Pickup recording start (rec+2: 1 -> 2)
+|   0x400069cc (6 B) pxf_arm_stub       Recording start (rec+2: 1 -> 2, all machines)
 |   0x40006b98 (6 B) pxf_idle_stub      Idle recorder path: post-roll stream
 |   0x40006f90 (6 B) pxf_clamp_stub     Mid-frame initial-take END clamp
 |   0x400070da (6 B) pxf_odub_wrap_stub Initial take wrapping into overdub
@@ -22,20 +22,21 @@ pxf_arena_base:
         .globl  pxf_any_active, pxf_any_punch_in, pxf_tracks
         .globl  pxf_seam_guard
 
-| 0x400069b6: reached ONLY on Pickup (0x400069b0 branched over for non-Pickup).
-| %d2 = track (0..7), %a2 = newly-armed 84-byte rec state, 140(%sp) = part.
+| 0x400069cc: reached on every recording start (rec+2: 1 -> 2, all machines;
+| leaves 0x400069b6 master-Pickup write untouched). %a2 = newly-armed 84-byte
+| rec state, 136(%sp) = track, 140(%sp) = rec_page, %d0 = live LIMIT word.
 pxf_arm_stub:
-        move.l  %d2,0x400d6430          | displaced
         lea     -16(%sp),%sp
         movem.l %d0-%d1/%a0-%a1,(%sp)
-        move.l  156(%sp),-(%sp)         | part  (140 + 16)
+        move.l  156(%sp),-(%sp)         | rec_page (140 + 16)
         move.l  %a2,-(%sp)              | rec
-        move.l  %d2,-(%sp)              | track
+        move.l  160(%sp),-(%sp)         | track    (136 + 24)
         jsr     pxf_on_start
         lea     12(%sp),%sp
         movem.l (%sp),%d0-%d1/%a0-%a1
         lea     16(%sp),%sp
-        jmp     0x400069bc
+        lea     0x46c7fe24,%a0          | displaced
+        jmp     0x400069d2
 
 | 0x40006b98: recorder idle early exit (2(%fp) == 0).
 | Fast-exits in 2 instructions whenever no Pickup track is streaming post-roll.
@@ -87,10 +88,15 @@ pxf_clamp_stub:
 pxf_odub_wrap_stub:
         lea     -16(%sp),%sp
         movem.l %d0-%d1/%a0-%a1,(%sp)
+        move.b  (%fp),%d0
+        move.b  1(%fp),%d1
+        eor.l   %d1,%d0
+        andi.l  #0xff,%d0               | dir_rev = (rec[0] ^ rec[1]) != 0
+        move.l  %d0,-(%sp)              | dir_rev
         move.l  %d4,-(%sp)              | end_frames = %d4
-        move.l  156(%sp),-(%sp)         | track (136 + 20)
+        move.l  160(%sp),-(%sp)         | track (136 + 24)
         jsr     pxf_on_odub_wrap
-        addq.l  #8,%sp
+        lea     12(%sp),%sp
         movem.l (%sp),%d0-%d1/%a0-%a1
         lea     16(%sp),%sp
         moveq   #2,%d2                  | displaced
@@ -98,13 +104,12 @@ pxf_odub_wrap_stub:
         jmp     0x400070e0
 
 | 0x400078c4: right after arena pack loop 0x40007826..0x400078ae.
-| Applies the 256-sample raised-cosine punch-in taper on overdub start (FIN == 0).
+| Applies the 256-sample raised-cosine punch-in taper on overdub start (FIN == 0),
+| and runs before the 128(%sp) branch so UI_PART edits or machine changes still
+| execute pxf_on_punch_in_frame's playing-Part check / invalidation.
 pxf_frame_stub:
-        movea.l 128(%sp),%a1            | displaced
-        tst.l   %a1                     | displaced
-        beq.s   .Lframe_non_pickup
         tst.b   pxf_any_punch_in
-        beq.s   .Lframe_pickup_cont
+        beq.s   .Lframe_done
         lea     -16(%sp),%sp
         movem.l %d0-%d1/%a0-%a1,(%sp)
         pea     100(%sp)                | &segs[0] (84 + 16)
@@ -114,22 +119,27 @@ pxf_frame_stub:
         lea     12(%sp),%sp
         movem.l (%sp),%d0-%d1/%a0-%a1
         lea     16(%sp),%sp
-        movea.l 128(%sp),%a1
-.Lframe_pickup_cont:
+.Lframe_done:
+        movea.l 128(%sp),%a1            | displaced
+        tst.l   %a1                     | displaced
+        beq.s   .Lframe_non_pickup
         jmp     0x400078cc              | past 0x400078ca's beq.s 0x40007920
 .Lframe_non_pickup:
         jmp     0x40007920
 
 | 0x40007918 (8 B): Pickup recording stop (`jsr 0x40005e48 ; lea 16(%sp),%sp`).
 | On entry: (%sp)=track, 4(%sp)=end_or_pos, 8(%sp)=-1, 12(%sp)=0,
-| 64(%sp)=count, 156(%sp)=part, 164(%sp)=sub_end, %fp=active rec (24(%fp)=write_pos
-| before 0x40005e48 clears it, 1(%fp)=dir_rev, 12(%fp)=0 when 0x40006be2 muted
-| this stop frame's live input).
+| 64(%sp)=count, 156(%sp)=rec_page, 164(%sp)=sub_end, %fp=active rec
+| (24(%fp)=write_pos before 0x40005e48 clears it, 0(%fp)^1(%fp)=dir_rev,
+| 12(%fp)=0 when 0x40006be2 muted this stop frame's live input).
 pxf_end_stub:
         lea     -12(%sp),%sp
         movem.l %d2-%d4,(%sp)
         move.l  24(%fp),%d2             | stop_wpos before 0x40005e48 clears 24(%fp)
-        mvs.b   1(%fp),%d3              | dir_rev
+        move.b  (%fp),%d3
+        move.b  1(%fp),%d0
+        eor.l   %d0,%d3
+        andi.l  #0xff,%d3               | dir_rev = (rec[0] ^ rec[1]) != 0
         moveq   #0,%d4
         tst.l   12(%fp)                 | did 0x40006be2 zero src_mask this frame?
         bne.s   .Lend_have_mc
@@ -142,11 +152,11 @@ pxf_end_stub:
         jsr     0x40005e48              | displaced stock stop helper
         lea     16(%sp),%sp
         move.l  %d4,-(%sp)              | muted_cnt
-        move.l  180(%sp),-(%sp)         | sub_end (164 + 16)
-        move.l  176(%sp),-(%sp)         | part    (156 + 20)
+        move.l  180(%sp),-(%sp)         | sub_end  (164 + 16)
+        move.l  176(%sp),-(%sp)         | rec_page (156 + 20)
         move.l  %d3,-(%sp)              | dir_rev
         move.l  %d2,-(%sp)              | stop_wpos
-        move.l  32(%sp),-(%sp)          | track   (0 + 12 + 20)
+        move.l  32(%sp),-(%sp)          | track    (0 + 12 + 20)
         jsr     pxf_on_stop
         lea     24(%sp),%sp
         movem.l (%sp),%d2-%d4

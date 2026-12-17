@@ -35,11 +35,16 @@ typedef struct {
     uint8_t  inab_off;
     uint8_t  incd_off;
     int8_t   src3;
-    int8_t   dir_rev;
+    uint8_t  dir_rev;         /* 1 when (rec[0] ^ rec[1]) != 0 (reverse arena traversal) */
     uint8_t  lat_blocks;
     uint8_t  alpha_shift;     /* 0 for 256, 1 for 128, 2 for 64, 3 for 32, 4 for 16 */
     uint8_t  punch_shift;
-    uint8_t  pad0[3];
+    uint8_t  latched_part;    /* playing audio Part (0..3) when crossfade was armed */
+    uint8_t  latched_is16;    /* (ctl.flags & 2) != 0 when crossfade was armed */
+    uint8_t  pad0;
+    uint16_t latched_blk0;    /* pmap[0] block index when crossfade was armed */
+    uint16_t pad1;
+    uint32_t latched_bank;    /* playing audio bank DRAM address when crossfade was armed */
     uint32_t src_mask;
     uint32_t post_pos;        /* next logical frame index in [0, end_frames) */
     uint16_t post_idx;        /* 0..post_total */
@@ -56,11 +61,11 @@ extern uint8_t  pxf_any_punch_in;
 extern PxfTrack pxf_tracks[PXF_TRACKS];
 extern const uint32_t pxf_arena_base;
 
-void pxf_on_start(uint32_t track, const volatile uint8_t *rec, uint32_t part);
-void pxf_on_odub_wrap(uint32_t track, uint32_t end_frames);
+void pxf_on_start(uint32_t track, const volatile uint8_t *rec, uint32_t rec_page);
+void pxf_on_odub_wrap(uint32_t track, uint32_t end_frames, uint32_t dir_rev);
 void pxf_on_punch_in_frame(uint32_t track, uint32_t nsegs, const PxfSeg *segs);
 void pxf_on_stop(uint32_t track, int32_t stop_wpos, int32_t dir_rev,
-                 uint32_t part, uint32_t sub_end, uint32_t muted_cnt);
+                 uint32_t rec_page, uint32_t sub_end, uint32_t muted_cnt);
 void pxf_on_idle(uint32_t track, uint32_t sub_start, uint32_t count);
 void pxf_seam_guard(uint32_t track);
 

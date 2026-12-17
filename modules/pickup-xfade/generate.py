@@ -14,7 +14,7 @@ import c_unit  # noqa: E402
 SOURCES = ("pickup_xfade.c",)
 STOCK_CALLS = {
     "0x40005e48",
-    "0x400069bc",
+    "0x400069d2",
     "0x40006f96",
     "0x40006fb0",
     "0x400070e0",

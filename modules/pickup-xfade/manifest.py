@@ -31,8 +31,8 @@ from remix.schema import Category, Detour, Evidence, Gate, Kind, Level, Linked, 
 
 H = bytes.fromhex
 
-ARM_SITE = 0x400069B6
-ARM_STOCK = H("23c2400d6430")              # movel %d2,0x400d6430
+ARM_SITE = 0x400069CC
+ARM_STOCK = H("41f946c7fe24")              # lea 0x46c7fe24,%a0
 
 IDLE_SITE = 0x40006B98
 IDLE_STOCK = H("70ff60000db8")             # moveq #-1,%d0 ; braw 0x40007954
@@ -77,7 +77,7 @@ MODULE = Module(
     ),
     detours=(
         Detour(ARM_SITE, ARM_STOCK, "pxf", "pxf_arm_stub",
-               "0x400068e4 Pickup recording start: latch take/overdub source routing and punch-in taper"),
+               "0x400068e4 recording start: latch Pickup source/Part context or cancel stale crossfade"),
         Detour(IDLE_SITE, IDLE_STOCK, "pxf", "pxf_idle_stub",
                "0x400068e4 idle exit: stream remaining 16-sample post-roll crossfade blocks"),
         Detour(CLAMP_SITE, CLAMP_STOCK, "pxf", "pxf_clamp_stub",
