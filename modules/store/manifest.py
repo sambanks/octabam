@@ -81,7 +81,7 @@ CLIENTS = (
     ("AUDIOMIDIOUT", "amo", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post", "pstore_pre",
                              "pstore_post", "preload_post", "fromcs1")),
     ("AUX CONTROL", "ax", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post",
-                           "pstore_pre", "pstore_post", "preload_post", "fromcs1", "partclear")),
+                           "pstore_pre", "pstore_post", "preload_post", "fromcs1", "partsaved", "partclear")),
     ("CLYPS", "cl", ("loadmask_pre", "loadmask_post", "fromcs1", "partsaved")),
 )
 

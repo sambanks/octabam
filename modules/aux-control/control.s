@@ -3,7 +3,7 @@
         .global aux_publish, ax_tab, ax_locks, ax_dirty, ax_flush, ax_mode
         .global ax_st_loadall_pre, ax_st_loadmask_pre, ax_st_newproj, ax_st_bankw_post
         .global ax_st_pstore_pre, ax_st_pstore_post, ax_st_preload_post, ax_st_answer
-        .global ax_st_fromcs1, ax_st_partclear
+        .global ax_st_fromcs1, ax_st_partclear, ax_st_partsaved
         .set F_COPY, 0x40016388
         .set FMAGIC, 0x41555842
         .set TAB_B, 2048               | 64 Parts x 32 bytes of values
@@ -11,7 +11,9 @@
         .set LOCK_PART, 384            | 16 scenes x 2 boxes x 12 slots, 0xff = no lock
         .set LOCK_BANK, 4*LOCK_PART
         .set LOCK_B, 16*LOCK_BANK
-        .set FILE_B, TAB_B+LOCK_B
+        .set SAVED, TAB_B+LOCK_B       | the same again, as of each Part's last Part Save
+        .set FLAGS, 2*SAVED            | a byte per Part: 1 = it has a saved copy
+        .set FILE_B, FLAGS+64
         .set BLOB, 0x400e21e0          | the bank data the frame interrupt addresses
         .set BANK_STRIDE, 0x9b340
         .set PART_STRIDE, 0x18b2
@@ -267,6 +269,79 @@ ax_scene_undo:
         clr.l 0x460c80f4               | displaced
         jmp 0x400276f2
 
+| ---- Part Save and Part Reload, on the current bank ----
+| d0 = Part -> a0 = its values, a1 = its locks, a2 = its saved flag.
+ax_part:
+        andi.l #3,%d0
+        move.l %d1,-(%sp)
+        mvzb 0x80000002,%d1
+        andi.l #15,%d1
+        lsl.l #2,%d1
+        add.l %d1,%d0
+        lea ax_tab+FLAGS,%a2
+        adda.l %d0,%a2
+        move.l %d0,%d1
+        lsl.l #5,%d1
+        lea ax_tab,%a0
+        adda.l %d1,%a0
+        move.l #LOCK_PART,%d1
+        mulu.l %d1,%d0
+        lea ax_locks,%a1
+        adda.l %d0,%a1
+        move.l (%sp)+,%d1
+        rts
+
+| d0 = longs, from a0 to a1. Clobbers d0, d1.
+ax_longs:
+1:      move.l (%a0)+,%d1
+        move.l %d1,(%a1)+
+        subq.l #1,%d0
+        bne.s 1b
+        rts
+
+ax_st_partsaved:                       | d0 = the Part
+        bsr ax_part
+        move.l %a1,%d2
+        lea SAVED(%a0),%a1
+        moveq #8,%d0
+        bsr ax_longs
+        movea.l %d2,%a0
+        movea.l %a0,%a1
+        adda.l #SAVED,%a1
+        move.l #LOCK_PART/4,%d0
+        bsr ax_longs
+        moveq #1,%d0
+        move.b %d0,(%a2)
+        move.l %d0,ax_dirty
+        bra ax_flush
+
+| 0x4004aada: d4 = the Part
+ax_part_reload:
+        lea -24(%sp),%sp
+        movem.l %d0-%d2/%a0-%a2,(%sp)
+        move.l %d4,%d0
+        bsr ax_part
+        tst.b (%a2)
+        beq.s 1f
+        move.l %a1,%d2
+        movea.l %a0,%a1
+        adda.l #SAVED,%a0
+        moveq #8,%d0
+        bsr ax_longs
+        movea.l %d2,%a1
+        movea.l %d2,%a0
+        adda.l #SAVED,%a0
+        move.l #LOCK_PART/4,%d0
+        bsr ax_longs
+        moveq #1,%d0
+        move.l %d0,ax_dirty
+        bsr ax_flush
+1:      movem.l (%sp),%d0-%d2/%a0-%a2
+        lea 24(%sp),%sp
+        pea 8                          | displaced
+        mvzb 0x100b14cf,%d0
+        jmp 0x4004aae4
+
 | Delay mode changes apply the same sparse defaults as the host editor.
 ax_mode:
         AX_DELAY_DEFAULTS
@@ -313,32 +388,41 @@ ax_st_partclear:
 | File handling follows the AUDIOMIDIOUT STORE client. One bank contains
 | four 32-byte records instead of sixteen pattern rows.
 ax_clear:
-        move.l  %a1,-(%sp)
+        lea     -12(%sp),%sp
+        movem.l %d3/%a1-%a2,(%sp)
         moveq   #0,%d2
 1:      btst    %d2,%d1
         beq.s   3f
         move.l  %d2,%d0
+        lsl.l   #2,%d0
+        lea     ax_tab+FLAGS,%a0
+        clr.l   0(%a0,%d0.l)
+        move.l  %d2,%d0
         lsl.l   #7,%d0
         lea     ax_tab,%a0
         adda.l  %d0,%a0
+        lea     ax_default,%a1
         moveq   #BANK_B/4,%d0
-        lea ax_default,%a1
-2:      move.l  (%a1)+,(%a0)+
+2:      move.l  (%a1)+,%d3
+        move.l  %d3,SAVED(%a0)
+        move.l  %d3,(%a0)+
         subq.l  #1,%d0
         bne.s   2b
         move.l  %d2,%d0
         bsr     ax_lockbank
-        move.l  %d1,-(%sp)
-        moveq   #-1,%d1
+        movea.l %a0,%a2
+        adda.l  #SAVED,%a2
+        moveq   #-1,%d3
         move.l  #LOCK_BANK/4,%d0
-5:      move.l  %d1,(%a0)+
+5:      move.l  %d3,(%a0)+
+        move.l  %d3,(%a2)+
         subq.l  #1,%d0
         bne.s   5b
-        move.l  (%sp)+,%d1
 3:      addq.l  #1,%d2
         cmpi.l  #16,%d2
         bne.s   1b
-        movea.l (%sp)+,%a1
+        movem.l (%sp),%d3/%a1-%a2
+        lea     12(%sp),%sp
         rts
 
 | d0 = bank -> a0 = its locks in ax_tab's image. Clobbers d0.
@@ -423,8 +507,8 @@ ax_write_if_dirty:
 1:      rts
 
 | ax_read: d1 = a bank mask -> d0 = 0 those banks read, 1 no file, 2 a file
-| that is not auxbus.work version 1 (values only) or 2 (values, then scene
-| locks) or fails its CRC (ax_tab untouched then).
+| that is not auxbus.work version 1 (values only) or 2 (values, scene locks,
+| both again as saved by Part Save, the saved flags) or fails its CRC (ax_tab untouched then).
 ax_read:
         lea     -12(%sp),%sp
         movem.l %d2-%d3/%a2,(%sp)
@@ -460,13 +544,17 @@ ax_read:
         bne.w   7f
 11:     cmp.l   8(%a0),%d2
         bne.w   7f
-        lea     ax_stage+TAB_B,%a0     | a version 1 file has no locks
+        lea     ax_stage+TAB_B,%a0     | a version 1 file has no locks and no saved Parts
         moveq   #-1,%d0
         move.l  %d2,-(%sp)
-        move.l  #LOCK_B/4,%d2
+        move.l  #(FLAGS-TAB_B)/4,%d2
 12:     move.l  %d0,(%a0)+
         subq.l  #1,%d2
         bne.s   12b
+        moveq   #16,%d2
+13:     clr.l   (%a0)+
+        subq.l  #1,%d2
+        bne.s   13b
         move.l  (%sp)+,%d2
         lea     ax_stage,%a0
         move.l  %d2,%d0
@@ -484,13 +572,21 @@ ax_read:
 2:      btst    %d2,%d3
         beq.s   4f
         move.l  %d2,%d0
+        lsl.l   #2,%d0
+        lea     ax_stage+FLAGS,%a0
+        lea     ax_tab+FLAGS,%a1
+        move.l  0(%a0,%d0.l),%d1
+        move.l  %d1,0(%a1,%d0.l)
+        move.l  %d2,%d0
         lsl.l   #7,%d0
         lea     ax_stage,%a0
         adda.l  %d0,%a0
         lea     ax_tab,%a1
         adda.l  %d0,%a1
         moveq   #BANK_B/4,%d1
-3:      move.l  (%a0)+,(%a1)+
+3:      move.l  SAVED(%a0),%d0
+        move.l  %d0,SAVED(%a1)
+        move.l  (%a0)+,(%a1)+
         subq.l  #1,%d1
         bne.s   3b
         move.l  %d2,%d0
@@ -501,12 +597,14 @@ ax_read:
         lea     ax_stage,%a0
         adda.l  %d0,%a0
         move.l  #LOCK_BANK/4,%d1
-10:     move.l  (%a0)+,(%a1)+
+10:     move.l  SAVED(%a0),%d0
+        move.l  %d0,SAVED(%a1)
+        move.l  (%a0)+,(%a1)+
         subq.l  #1,%d1
         bne.s   10b
 4:      addq.l  #1,%d2
         cmpi.l  #16,%d2
-        bne.s   2b
+        bne     2b
         moveq   #0,%d0
         bra.s   9f
 7:      jsr     store_fclose
@@ -658,6 +756,11 @@ ax_tab:
         .endr
 ax_locks:
         .fill LOCK_B,1,0xff
+        .rept 64                       | SAVED: the values
+        AUX_PART
+        .endr
+        .fill LOCK_B,1,0xff            | SAVED: the locks
+        .fill 64,1,0                   | FLAGS
 FMT_WORK: .asciz "%s/auxbus.work"
 FMT_STRD: .asciz "%s/auxbus.strd"
 FMT_BAK: .asciz "%s/auxbus.bak"
