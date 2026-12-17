@@ -55,6 +55,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`ext-probe`](ext-probe/README.md) | octabam's core and stock effects (EQUALIZER's id is the probe's) with EXTPROBE on FX1: the highest window word a reverb writes. |
 | [`fet76`](fet76/README.md) | FET76 (modelled on the UREI 1176LN FET limiter) on FX1 and FX2, beside the stock effects but CHORUS, SPATIALIZER, PLATE REV and SPRING REV. |
 | [`filler`](filler/README.md) | smoke: FILLER (and ONEHANDFILL, whose PAGE alone it lets choose tracks for) |
+| [`filler-amo`](filler-amo/README.md) | smoke: FILLER with AUDIOMIDIOUT and STORE: STORE's clients 12 and 13 in one image (their tables, both files refused and saved) |
 | [`frame-guard`](frame-guard/README.md) | Stock effects with a late frame interrupt held out of the DSP's stall window. |
 | [`frame-recovery`](frame-recovery/README.md) | FRAME GUARD with the repeated audio bank probe. |
 | [`free-loop`](free-loop/README.md) | stock effects with FREE LOOP: a loop pedal per track, the first free loop sets the tempo. |

@@ -591,6 +591,23 @@ def capture_audiomidiout(p,r):
     shot(p,'audiomidiout','channel','PATTERN SETTINGS, track T1: MIDI OUT set to channel 1.',r)
 
 
+def capture_filler(p,r):
+    # GRID RECORDING on, PAGE alone held: the window (the port's soft timer runs about twice as slow as the unit's).
+    press(p,'rec')
+    p.key('page',True);p.run(3000);p.key('page',False);p.run(300)
+    for k in ('t2','t3','t4','t6','t7','t8'):
+        press(p,k)
+    p.run(200)
+    shot(p,'filler','audio','REC + PAGE held: the FILLER window of the pattern shown; T1 and T5 play FILL, the others are left out.',r)
+    press(p,'yes')
+    press(p,'midi')
+    p.key('page',True);p.run(3000);p.key('page',False);p.run(300)
+    press(p,'t1');press(p,'t2')
+    p.run(200)
+    shot(p,'filler','midi','In MIDI mode the window shows the MIDI tracks: here MIDI 1 and 2 are left out.',r)
+    press(p,'yes');press(p,'midi');press(p,'rec')
+
+
 def prepare(remix,project,assignments):
     label='manual-features' if remix.startswith('../') else remix
     work=OUT/label;work.mkdir(parents=True,exist_ok=True)
@@ -676,7 +693,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout'])
+    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -688,6 +705,7 @@ def main():
         elif group=='midi-follow':jobs=[('midi-follow',capture_midi_follow,[])]
         elif group=='plocks': jobs=[('octabam',capture_plocks,[(1,'fx2','PLATE REV')])]
         elif group=='audiomidiout':jobs=[('audiomidiout',capture_audiomidiout,[])]
+        elif group=='filler':jobs=[('filler',capture_filler,[])]
         elif group=='midi-scales':jobs=[('midi-scales',capture_midi_scales,[])]
         elif group=='features':
             # A scratch selection: THR and REC_TRIG_MUTE share a hook and cannot coexist, and

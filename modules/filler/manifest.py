@@ -35,7 +35,8 @@ MODULE = Module(
                        note="under the port: FILL / NOT FILL trigs on a left-out track play as with FILL off, "
                             "on the others as stock, for UP + PAGE, DOWN + PAGE and ONEHANDFILL; the long PAGE "
                             "in GRID RECORDING opens the window and keeps the page, a short one pages; TRACK "
-                            "toggles, YES / NO close; filler.work over a save and a reload"),
+                            "toggles, YES / NO close; on a card: filler.work over a save, a reload and a power cycle, "
+                            "a refused file, a failed write and a failed backup, the window closed by another"),
               Evidence(Level.UNIT, unit="MKI", who="braikomarko-hub", date="2026-12-16",
                        note="in aCiDwAvE with ONEHANDFILL: FILL on every track as stock; the window (GRID "
                             "RECORDING, PAGE held), only T1 and T5 in, PAGE alone fills those two while the "
@@ -58,5 +59,5 @@ MODULE = Module(
                "GRID RECORDING, PAGE released (pea of the PAGE-held layer): a long press not yet due stops",
                kind="jmp"),
     ),
-    gates=(Gate("tools/verify/verify_filler.py", stage="image", venv=True),),
+    gates=(Gate("tools/verify/verify_filler.py", stage="image", venv=True, project=True),),
 )

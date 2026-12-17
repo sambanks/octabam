@@ -26,7 +26,7 @@ and are left to the hardware report). The gate:
   combo       PAGE + trig 1 held 3 s: no window (stock's NO_FLIP)
   ohf         GRID RECORDING off, PAGE alone (ONEHANDFILL): the global FILL
               byte on, and the condition test leaves the masked tracks out
-  midi        MIDI mode: TRACK 1 toggles the MIDI byte
+  midi        MIDI mode from its key: TRACK 3 toggles the MIDI byte
 
 SKIPs without the port or the module.
 """
@@ -38,6 +38,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools")); import toolpath  # noqa: E402,F401
@@ -48,6 +49,7 @@ import lcd_view  # noqa: E402
 EMU = ROOT / "out/emu/ot_emu"
 IMAGE = ROOT / "out/mainos_bus.bin"
 ELF = ROOT / "out/platform/runtime/runtime.elf"
+PY = ROOT / ".venv/bin/python3"
 OUT = ROOT / "out/filler_verify"
 
 EVAL = 0x400A5164                               # (track, step, condition, first) -> 1 = skip
@@ -59,8 +61,8 @@ NO_FLIP = 0x460D1754
 MIDIMODE = 0x80000012
 EDIT_FLAG = 0x100F8598
 PAGE_FLIP = 0x40048844
-HOLD = 3000                                     # the port's soft timer runs ~2x slow: ~1 s on the MKI (MORPH's LONG)                          # GRID RECORDING's page change (at PAGE's release)
-KEYS = {"no": (38, 2), "yes": (38, 1), "up": (38, 3), "page": (35, 3), "rec": (37, 1), "trig1": (32, 0),
+HOLD = 3000                                     # the port's soft timer runs ~2x slow: ~1 s on the MKI (MORPH's LONG)
+KEYS = {"no": (38, 2), "yes": (38, 1), "up": (38, 3), "proj": (35, 4), "midi": (38, 5), "right": (36, 1), "down": (36, 0), "page": (35, 3), "rec": (37, 1), "trig1": (32, 0),
         **{f"t{k + 1}": (34, k) for k in range(8)}}
 
 
@@ -72,6 +74,7 @@ def symbols():
 
 class Port:
     """One `ot_emu --interactive` child, one line out and one line back."""
+    # (call: the port reads no panel key after one, so each boot's calls come last)
 
     def __init__(self, argv, log):
         self.log = open(log, "w")
@@ -129,6 +132,9 @@ class Port:
         self.held[row] = m | (1 << bit) if down else m & ~(1 << bit)
         self.cmd(f"key {row:#x} {self.held[row]:#x}")
         self.run(settle)
+
+    def cstr(self, a, n=48):
+        return self.peek(a, n).split(b"\0")[0].decode("latin-1")
 
     def tap(self, name, settle=200):
         self.key(name, True, 40)
@@ -195,7 +201,7 @@ def board(p, sym):
                 noflip=p.long(NO_FLIP))
 
 
-def gestures(p, sym, check):
+def gestures(p, sym, check, ohf=True):
     tab = sym["flr_tab"]
     p.tap("rec", 400)
     check(f"grid: REC -> GRID RECORDING {p.long(GRID):#x}", p.long(GRID) != 0)
@@ -266,18 +272,21 @@ def gestures(p, sym, check):
     check(f"up: GRID RECORDING, UP + PAGE held 3 s (stock's FILL) -> {u}", u["state"] == 0 and u["win"] == 0)
     p.cmd("watch off")
 
-    p.poke(MIDIMODE, [1])                       # still in GRID RECORDING
-    p.run(200)
+    p.tap("midi", 400)                          # MIDI mode, from its key (still in GRID RECORDING)
+    mode = p.long(MIDIMODE)
     p.key("page", True, HOLD)
     p.key("page", False, 200)
     shot("04_midi")
     p.tap("t3", 200)
     mb = p.peek(slot, 2)
     p.tap("yes", 300)
-    p.poke(MIDIMODE, [0])
-    check(f"midi: MIDI mode, TRACK 3 -> {mb.hex()} (the MIDI byte, bit 2)", mb == bytes([0b11101110, 0b100]))
+    p.tap("midi", 400)
+    check(f"midi: the MIDI key ({MIDIMODE:#x} = {mode:#x}), TRACK 3 -> {mb.hex()} (the MIDI byte, bit 2)",
+          mode != 0 and mb == bytes([0b11101110, 0b100]))
 
-    # last: the port reads no key after a call
+    if not ohf:
+        return
+    # last: the port reads no key after a call (ONEHANDFILL's PAGE alone)
     p.tap("rec", 400)                        # GRID RECORDING off
     p.poke(PLAY_BANK, p.peek(UI_BANK, 1))
     p.poke(PLAY_PTN, p.peek(UI_PTN, 1))
@@ -292,6 +301,220 @@ def gestures(p, sym, check):
           f"NOT FILL skip {nskip}; 3.3 s on -> {late}",
           p.long(GRID) == 0 and g == 1 and skip == [0, 1, 1, 1, 0, 1, 1, 1] and nskip == [1, 0, 0, 0, 1, 0, 0, 0]
           and held["state"] == 0 and late["win"] == 0)
+
+# ================================================================ the project ====
+WDESTROY = 0x40055DB4
+TAB_B = 512
+
+
+def work(table):
+    """filler.work's bytes for a 512-byte table."""
+    return struct.pack(">4sIII", b"FILW", 1, TAB_B, zlib.crc32(table)) + bytes(table)
+
+
+def project_part(project, sym, check, amo):
+    """The project boots: what filler.work does on a card. Each boot stages its own copy of the project."""
+    sys.path.insert(0, str(ROOT / "tools/emu"))
+    import emu_card
+    TAB = sym["flr_tab"]
+    st = lambda p: {k: p.slong(sym[k]) for k in ("flr_dirty", "flr_nowrite", "flr_backup", "flr_err")}
+    py = str(PY) if PY.is_file() else sys.executable
+
+    def stage(tag, files, dirs=()):
+        proj = OUT / f"proj_{tag}"
+        shutil.copytree(pathlib.Path(project).expanduser(), proj)
+        for f in proj.iterdir():
+            if f.name.lower().startswith(("filler.", "audiomidi.")):
+                f.unlink()
+        for name, data in files.items():
+            (proj / name).write_bytes(data)
+        (OUT / "dot").write_bytes(b"x")
+        roots = sum((["--root-file", f"{OUT / 'dot'}:OCTABAM/FIL/{d}/X"] for d in dirs), [])
+        card = OUT / f"card_{tag}.img"
+        r = subprocess.run([py, str(ROOT / "tools/emu/ot_emu/stage_card.py"), str(proj), "OCTABAM", "FIL",
+                            "--tree", str(OUT / f"tree_{tag}"), "--out", str(card), *roots],
+                           cwd=ROOT, capture_output=True, text=True)
+        if r.returncode:
+            check(f"{tag}: the card staged", False, (r.stdout + r.stderr)[-400:])
+            return None
+        return card
+
+    def boot(tag, card, extra=()):
+        p = Port(["--image", OUT / "image.bin", "--card", card, "--mount", "--set", "OCTABAM", "--project", "FIL",
+                  "--internal-clock", "--load-ms", "20000", "--card-rw", "--interactive", "--mkii",
+                  "--main-level", "off", *extra], OUT / f"port_{tag}.txt")
+        p.run(1500)
+        p.tap("no", 300)
+        return p
+
+    def files(p, card):
+        p.cmd("card flush", "card")
+        return {k.upper().rsplit("/", 1)[-1]: v for k, v in emu_card.extract_image(card.read_bytes()).items()
+                if k.upper().startswith("OCTABAM/FIL/")}
+
+    def save(p):
+        # SAVE PROJECT on the MKII panel: PROJ, RIGHT, DOWN, YES, YES (verify_audiomidiout's keys)
+        p.tap("proj", 1000); p.tap("right", 700); p.tap("down", 500); p.tap("yes", 1100); p.tap("yes", 30000)
+
+    def edit(p, slot, audio, midi=0):
+        p.poke(TAB + slot * 2, [audio, midi])
+        p.poke(sym["flr_dirty"], [0, 0, 0, 1])
+        p.poke(EDIT_FLAG, [0, 0, 0, 1])
+
+    # ---- load, save, window replacement, power-up, reload ---------------------------------------------
+    t0 = bytearray(TAB_B)
+    t0[(1 * 16 + 5) * 2:(1 * 16 + 5) * 2 + 2] = b"\x11\x02"     # B06: T1 and T5 out, MIDI T2 out
+    card = stage("a", {"filler.work": work(t0)})
+    if not card:
+        return
+    t1 = bytearray(t0)
+    p = boot("a", card)
+    try:
+        got = p.peek(TAB, TAB_B)
+        check(f"load: flr_tab after the load is filler.work's (B06 = {got[42:44].hex()})", got == bytes(t0))
+        t1[1 * 2] = 0xEE                                           # A02: only T1 and T5 in
+        edit(p, 1, 0xEE)
+        save(p)
+        f = files(p, card)
+        check(f"save: SAVE PROJECT -> FILLER.WORK and FILLER.STRD are 'FILW' v1, 512 B, its CRC, B06 and A02 "
+              f"({ {k: len(v) for k, v in f.items() if k.startswith('FILLER')} }, {st(p)})",
+              f.get("FILLER.WORK") == work(t1) and f.get("FILLER.STRD") == work(t1) and st(p)["flr_dirty"] == 0)
+        # the window, a TRACK edit, then the window destroyed by someone else (as another TEMPO-class
+        # window's WCREATE destroys it): flw_closed, the tick, flr_post, flr_job on the sys task
+        p.tap("rec", 400)
+        p.key("page", True, HOLD)
+        p.key("page", False, 300)
+        ui = (p.peek(UI_BANK, 1)[0] & 15) * 16 + (p.peek(UI_PTN, 1)[0] & 15)
+        p.tap("t2", 300)
+        t2 = bytearray(t1)
+        t2[ui * 2] ^= 0x02
+        opened = p.long(sym["flw_win"])
+        p.tap("rec", 300)
+        p.call(WDESTROY, sym["flw_win"])
+        p.run(1500)
+        b = {k: p.long(sym[k]) for k in ("flw_win", "flr_state", "flw_pushed", "flr_later", "flr_edited")}
+        f = files(p, card)
+        check(f"replace: the window ({opened:#x}) destroyed by another, TRACK 2 edited in it -> {b}; FILLER.WORK "
+              f"holds the edit, FILLER.STRD the saved masks",
+              opened != 0 and not any(b.values()) and f.get("FILLER.WORK") == work(t2)
+              and f.get("FILLER.STRD") == work(t1))
+        (OUT / "cs1.bin").write_bytes(b"".join(p.peek(0x10000000 + i, 4096) for i in range(0, 0x100000, 4096)))
+        shutil.copy2(card, OUT / "card_power.img")
+    finally:
+        p.quit()
+    p = Port(["--image", OUT / "image.bin", "--card", OUT / "card_power.img", "--mount", "--set", "OCTABAM",
+              "--project", "FIL", "--boot-load", "--cs1-in", OUT / "cs1.bin", "--internal-clock", "--load-ms", "20000",
+              "--interactive", "--main-level", "off"], OUT / "port_power.txt")
+    try:
+        p.run(3000)
+        got = p.peek(TAB, TAB_B)
+    finally:
+        p.quit()
+    check(f"power: a power cycle (stock restores the current bank from CS1, FILLER reads it from the file) -> "
+          f"flr_tab holds the window's unsaved edit and the saved masks", got == bytes(t2))
+    shutil.copy2(OUT / "card_power.img", OUT / "card_reload.img")
+    p = boot("reload", OUT / "card_reload.img")
+    try:
+        got = p.peek(TAB, TAB_B)
+    finally:
+        p.quit()
+    check("reload: the card loaded again (the project load: every bank from FILLER.WORK) -> flr_tab holds the "
+          "saved masks and the window's edit", got == bytes(t2))
+
+    # ---- a write that fails: filler.strd is not written over with stale masks ------------------------
+    ts = bytearray(TAB_B)
+    ts[0] = 0x80                                                   # A01: T8 out
+    card = stage("w", {"filler.strd": work(ts)}, dirs=("FILLER.WORK",))
+    if card:
+        p = boot("w", card)
+        try:
+            p.poke(sym["flr_nowrite"], [0, 0, 0, 0])
+            edit(p, 3, 0x0F)
+            save(p)
+            s1 = st(p)
+            f = files(p, card)
+            check(f"write: FILLER.WORK cannot be written (a folder of that name) -> {s1}: the edits stay due, "
+                  f"FILLER.STRD keeps the masks it had",
+                  s1["flr_dirty"] == 1 and s1["flr_err"] == -1 and f.get("FILLER.STRD") == work(ts))
+            # the window closed with YES over the same folder: its write fails on the sys task, a message,
+            # flr_edited set again so the next close tries again
+            p.tap("rec", 400)
+            p.key("page", True, HOLD)
+            p.key("page", False, 300)
+            p.tap("t2", 300)
+            p.tap("yes", 600)
+            c = {k: p.slong(sym[k]) for k in ("flw_win", "flr_edited", "flr_dirty", "flr_err")}
+            check(f"write: YES closes the window over the same folder -> {c}: the close's write fails, the "
+                  f"edit stays due for the next close",
+                  c == {"flw_win": 0, "flr_edited": 1, "flr_dirty": 1, "flr_err": -1})
+        finally:
+            p.quit()
+
+    # ---- a refused file; BACKUP that fails; BACKUP that works; the request belongs to the project ----
+    bad = bytearray(work(t0))
+    bad[20] ^= 0xFF                                                # the CRC no longer holds
+    extra = {"audiomidi.work": b"AMOW" + bytes(12) + bytes(2048)} if amo else {}
+    card = stage("c", {"filler.work": bytes(bad), **extra}, dirs=("FILLER.BAK",))
+    if card:
+        p = boot("c", card)
+        try:
+            n = p.long(sym["store_npend"])
+            pend = list(p.peek(sym["store_pend"], 2 * n)) if n else []
+            got = p.peek(TAB, TAB_B)
+            s0 = st(p)
+            check(f"corrupt: a filler.work whose CRC fails -> flr_tab all 0, {s0}, STORE's list {pend}",
+                  got == bytes(TAB_B) and s0["flr_nowrite"] == 1 and 13 in pend[0::2]
+                  and (not amo or 12 in pend[0::2]))
+            # BACKUP, as flr_st_answer(2) leaves it: the next write first copies the file to filler.bak
+            p.poke(sym["flr_backup"], [0, 0, 0, 1]); p.poke(sym["flr_nowrite"], [0, 0, 0, 0])
+            edit(p, 2, 0x01)
+            save(p)
+            s1 = st(p)
+            f = files(p, card)
+            check(f"backup: filler.bak cannot be made (a folder of that name) -> {s1}: FILLER.WORK is still the "
+                  f"refused file, the request pending, FILLER.STRD not written",
+                  f.get("FILLER.WORK") == bytes(bad) and s1["flr_backup"] == 1 and s1["flr_err"] == -2
+                  and s1["flr_dirty"] == 1 and "FILLER.STRD" not in f)
+            p.call(sym["flr_st_newproj"])                          # a new project: the request is not carried
+            p.run(200)
+            s2 = st(p)
+            check(f"scope: a new project after it -> {s2}", s2["flr_backup"] == 0 and s2["flr_err"] == 0)
+        finally:
+            p.quit()
+    card = stage("b", {"filler.work": bytes(bad)})
+    if card:
+        p = boot("b", card)
+        try:
+            p.poke(sym["flr_backup"], [0, 0, 0, 1]); p.poke(sym["flr_nowrite"], [0, 0, 0, 0])
+            t3 = bytearray(TAB_B)
+            t3[4] = 0x40
+            edit(p, 2, 0x40)
+            save(p)
+            s1 = st(p)
+            f = files(p, card)
+            check(f"backup: BACKUP -> FILLER.BAK is the refused file, FILLER.WORK and FILLER.STRD the masks, {s1}",
+                  f.get("FILLER.BAK") == bytes(bad) and f.get("FILLER.WORK") == work(t3)
+                  and f.get("FILLER.STRD") == work(t3) and s1["flr_backup"] == 0 and s1["flr_err"] == 0)
+        finally:
+            p.quit()
+
+
+def tables(sym, check, amo):
+    """STORE's client tables in this image: id 12 and 13 line up in name_tab, store_info_text and ans_tab."""
+    p = Port(["--image", OUT / "image.bin", "--interactive", "--main-level", "off"], OUT / "port_tables.txt")
+    try:
+        p.run(500)
+        name = lambda i: p.cstr(p.long(sym["name_tab"] + 4 * i)) if p.long(sym["name_tab"] + 4 * i) else ""
+        info = lambda i: p.cstr(p.long(sym["store_info_text"] + 4 * i)) if p.long(sym["store_info_text"] + 4 * i) else ""
+        ans = lambda i: p.long(sym["ans_tab"] + 4 * i)
+        got = [(name(i), info(i), ans(i)) for i in (12, 13)]
+    finally:
+        p.quit()
+    want12 = ("AUDIOMIDI.WORK", "AUDIO MIDI OUT NOT LOADED", sym.get("amo_st_answer")) if amo else ("", "", 0)
+    want13 = ("FILLER.WORK", "FILLER TRACKS NOT LOADED", sym["flr_st_answer"])
+    check(f"store: STORE's tables at ids 12 and 13 {got} (AUDIOMIDIOUT {'in' if amo else 'not in'} the remix)",
+          got == [want12, want13])
+
 
 def main():
     remix = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("REMIX")
@@ -322,7 +545,7 @@ def main():
     try:
         p.run(3000)
         p.tap("no", 300)                        # the boot's SET DATE/TIME prompt
-        gestures(p, sym, check)
+        gestures(p, sym, check, "ONEHANDFILL" in registry.remix(remix).modules)
     finally:
         p.quit()
     p = Port(["--image", OUT / "image.bin", "--interactive", "--frame", "--main-level", "off"], OUT / "port2.txt")
@@ -332,6 +555,16 @@ def main():
         condition(p, sym, check)
     finally:
         p.quit()
+    amo = "AUDIOMIDIOUT" in registry.remix(remix).modules
+    tables(sym, check, amo)
+    project = os.environ.get("OT_PROJECT", "")
+    if not project:
+        pf = pathlib.Path.home() / ".octabam_project"
+        project = pf.read_text().strip() if pf.is_file() else ""
+    if project:
+        project_part(project, sym, check, amo)
+    else:
+        print("  [SKIP] verify_filler: filler.work on a card needs a project (OT_PROJECT or ~/.octabam_project)")
     print(f"verify_filler: {len(fails)} failure(s)" + (": " + "; ".join(fails) if fails else ""))
     return 1 if fails else 0
 

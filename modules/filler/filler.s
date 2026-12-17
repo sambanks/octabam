@@ -68,7 +68,7 @@
         .global flr_tab, flr_state, flr_timer, flr_count, flw_win, flr_dirty, flr_nowrite, flr_edited
         .global flr_st_loadall_pre, flr_st_loadmask_pre, flr_st_newproj, flr_st_bankw_post
         .global flr_st_pstore_pre, flr_st_pstore_post, flr_st_preload_post, flr_st_answer
-        .global flr_st_fromcs1, flr_open, flw_draw
+        .global flr_st_fromcs1, flr_open, flw_draw, flr_err, flr_backup, flr_later, flr_job, flr_cnt_bakerr, flr_cnt_ioerr
         .extern store_path, store_fopen, store_fread, store_fwrite, store_fclose, store_crc32, store_refuse
 
 | ---- stock
@@ -79,7 +79,7 @@
         .set    PLAY_PTN,   0x800065be      | byte: the playing pattern
         .set    UI_BANK,    0x100b14ce      | byte: the shown bank
         .set    UI_PTN,     0x100b14d0      | byte: the shown pattern
-        .set    MIDIMODE,   0x80000012      | byte, nonzero: MIDI tracks shown
+        .set    MIDIMODE,   0x80000012      | long, nonzero: MIDI tracks shown (its first byte is 0 either way)
         .set    GRID,       0x460d1736      | long, nonzero: GRID RECORDING
         .set    NO_FLIP,    0x460d1754      | long, set: PAGE's release keeps the page
         .set    PAGE_LAYER, 0x400beef0      | stock's PAGE-held key layer
@@ -109,6 +109,10 @@
         .set    EDIT_LONG,  0x9b332         | bank + this: "written by the next bank write"
         .set    EDIT_FLAG,  0x100f8598
         .set    F_COPY,     0x40016388      | (dst path, src path, 0) -> <0 error
+        .set    TOAST,      0x4005a2b8      | the firmware's message popup: (text, duration)
+        .set    TOAST_TIME, 120             | 1/60 s ticks: 2 s
+        .set    DEFER,      0x40000c3c      | (queue, record {byte 21, 0, long fn}): fn runs in the task
+        .set    ENGQ,       0x460d17ce      | the engine queue: job 21 runs fn on the sys task
 | ---- ours
         .set    TICK,       2               | the soft timer's period, ~17 ms
         .set    LONG,       58              | ~1 s of ticks (MORPH's long press)
@@ -302,6 +306,7 @@ flw_tick:
         tst.l   flw_win
         bne.s   1f
         bsr.s   flw_unlayer              | gone without our close: the layer
+        bsr.w   flr_post                 | the edits written on the sys task (flr_job)
         bra.w   flr_stop                 | and the timer go too
 1:      bsr.w   flw_sig
         cmp.l   flw_last,%d0
@@ -347,16 +352,67 @@ flw_close:
         clr.l   flr_edited
         lea     -60(%sp),%sp
         movem.l %d0-%d7/%a0-%a6,(%sp)
-        bsr.w   flr_write_if_dirty
+        bsr.w   flr_save
         movem.l (%sp),%d0-%d7/%a0-%a6
         lea     60(%sp),%sp
+9:      rts
+
+| flr_post: from the timer's callback, the window gone without our close (another
+| window of its class took its place). An edit made in it is written by
+| flr_job, posted to the sys task (DEFER, job 21: TRAPS trap-job21), the task
+| YES and NO run on: the same context as flw_close's write, outside the timer
+| dispatch and the window code. Clobbers d0, d1, a0, a1.
+flr_post:
+        tst.l   flr_edited
+        beq.s   9f
+        tst.l   flr_later
+        bne.s   9f                      | already posted
+        moveq   #1,%d0
+        move.l  %d0,flr_later
+        pea     flr_job_rec
+        pea     ENGQ
+        jsr     DEFER
+        addq.l  #8,%sp
+9:      rts
+
+| flr_job: on the sys task. A C routine: d2-d7/a2-a6 kept.
+flr_job:
+        clr.l   flr_later
+        tst.l   flr_edited
+        beq.s   9f
+        clr.l   flr_edited
+        lea     -44(%sp),%sp
+        movem.l %d2-%d7/%a2-%a6,(%sp)
+        bsr.s   flr_save
+        movem.l (%sp),%d2-%d7/%a2-%a6
+        lea     44(%sp),%sp
+9:      rts
+
+| flr_save: filler.work written when due; a failure shown in a message. The
+| masks stay due and flr_edited is set again: the next close of the window, a
+| bank write or a project store tries again.
+| From the sys task only. Clobbers every register but a6/a7.
+flr_save:
+        bsr.w   flr_write_if_dirty
+        tst.l   %d0
+        bpl.s   9f
+        lea     T_ESAVE,%a0
+        cmpi.l  #-2,%d0
+        bne.s   1f
+        lea     T_EBAK,%a0
+1:      moveq   #1,%d0
+        move.l  %d0,flr_edited           | the next close tries again
+        pea     TOAST_TIME
+        move.l  %a0,-(%sp)
+        jsr     TOAST
+        addq.l  #8,%sp
 9:      rts
 
 | ---- the window's keys: handler(keycode @4, event @8), event 1 = press
 flw_yes:
         moveq   #1,%d0
         cmp.l   8(%sp),%d0
-        beq.s   flw_close
+        beq.w   flw_close
         rts
 
 | flw_trk: TRACK 1..8 toggles that track of the shown pattern (MIDI 1..8 in
@@ -371,7 +427,7 @@ flw_trk:
         cmp.l   %d0,%d1
         bhi.s   9f                      | (not a track key)
         bsr.s   flw_slot                 | a0 = the shown pattern's audio byte
-        tst.b   MIDIMODE
+        tst.l   MIDIMODE
         beq.s   1f
         addq.l  #1,%a0                  | the MIDI byte
 1:      mvz.b   (%a0),%d0
@@ -416,10 +472,13 @@ flw_sig:
         swap    %d1
         clr.w   %d1
         or.l    %d1,%d0
-        tst.b   MIDIMODE
+        tst.l   MIDIMODE
         beq.s   1f
         bset    #31,%d0
-1:      rts
+1:      tst.l   flr_err
+        beq.s   2f
+        bset    #30,%d0
+2:      rts
 
 | ---- the paint
 | FILL  A01            AUDIO       (the shown pattern; AUDIO or MIDI)
@@ -460,15 +519,18 @@ flw_draw:
         lea     flw_buf,%a0
         bsr.w   flw_text
         lea     T_AUDIO,%a0
-        tst.b   MIDIMODE
+        tst.l   MIDIMODE
         beq.s   1f
         lea     T_MIDI,%a0
-1:      moveq   #80,%d0
+1:      tst.l   flr_err
+        beq.s   5f
+        lea     T_NSAVED,%a0            | the last write of filler.work failed
+5:      moveq   #66,%d0
         moveq   #Y_TITLE,%d1
         bsr.w   flw_text
         bsr.w   flw_slot
         mvz.b   (%a0),%d6               | d6 = the shown byte (bit k = track k left out)
-        tst.b   MIDIMODE
+        tst.l   MIDIMODE
         beq.s   2f
         mvz.b   1(%a0),%d6
 2:      moveq   #0,%d7                  | k
@@ -565,7 +627,6 @@ flr_write:
         move.l  %d2,-(%sp)
         tst.l   flr_backup
         beq.s   1f
-        clr.l   flr_backup               | the refused file kept as filler.bak
         lea     FMT_WORK,%a0
         lea     flr_psrc,%a1
         moveq   #0,%d0
@@ -579,6 +640,9 @@ flr_write:
         pea     flr_path
         jsr     F_COPY
         lea     12(%sp),%sp
+        tst.l   %d0
+        bmi.w   6f                      | no filler.bak: filler.work is not written over
+        clr.l   flr_backup              | the refused file is kept as filler.bak
 1:      lea     flr_tab,%a0
         move.l  #TAB_B,%d0
         moveq   #0,%d1
@@ -617,9 +681,19 @@ flr_write:
 7:      jsr     store_fclose
 8:      addq.l  #1,flr_cnt_ioerr
         moveq   #-1,%d0
-9:      move.l  (%sp)+,%d2
+        bra.s   5f
+6:      addq.l  #1,flr_cnt_bakerr       | the backup request stays pending: the next write tries it again
+        moveq   #-2,%d0
+5:      move.l  %d0,flr_err             | the window's title and the next close's message report it
+        move.l  (%sp)+,%d2
+        rts
+9:      clr.l   flr_err
+        move.l  (%sp)+,%d2
         rts
 
+| flr_write_if_dirty -> d0 = 0 when nothing is due or filler.work now holds
+| flr_tab, < 0 when the write (or the backup before it) failed: flr_dirty stays.
+| A refused file (flr_nowrite) is never written: d0 = 0, flr_dirty stays.
 flr_write_if_dirty:
         tst.l   flr_dirty
         beq.s   1f
@@ -627,9 +701,10 @@ flr_write_if_dirty:
         bne.s   1f
         bsr     flr_write
         tst.l   %d0
-        bne.s   1f
+        bne.s   9f
         clr.l   flr_dirty
-1:      rts
+1:      moveq   #0,%d0
+9:      rts
 
 | flr_read: d1 = a bank mask -> d0 = 0 those banks read, 1 no file, 2 a file
 | that is not filler.work version 1 or fails its CRC (flr_tab untouched then).
@@ -741,6 +816,8 @@ flr_copy:
 | ---- STORE's handlers (modules/store/store.s); each may clobber every register
 flr_st_loadall_pre:
         clr.l   flr_nowrite
+        clr.l   flr_backup
+        clr.l   flr_err
         clr.l   flr_dirty
         clr.l   flr_edited
         clr.l   flr_needfile
@@ -771,6 +848,8 @@ flr_st_newproj:
         move.l  #0xffff,%d1
         bsr     flr_clear
         clr.l   flr_nowrite
+        clr.l   flr_backup
+        clr.l   flr_err
         clr.l   flr_edited
         clr.l   flr_needfile
         moveq   #1,%d0
@@ -778,12 +857,18 @@ flr_st_newproj:
         rts
 
 flr_st_bankw_post:
-flr_st_pstore_pre:
         bra     flr_write_if_dirty
+
+flr_st_pstore_pre:
+        bsr     flr_write_if_dirty
+        move.l  %d0,flr_pfail            | <0: this store's write failed
+        rts
 
 flr_st_pstore_post:                      | the project store: filler.work -> filler.strd
         tst.l   flr_nowrite
         bne.s   1f
+        tst.l   flr_pfail
+        bmi.s   1f                      | pstore_pre's write failed: filler.work is stale, filler.strd kept
         lea     FMT_WORK,%a0
         lea     FMT_STRD,%a1
         bra     flr_copy
@@ -796,6 +881,8 @@ flr_st_preload_post:                     | the project reload: filler.strd -> fi
         tst.l   %d0
         bmi.s   1f
         clr.l   flr_nowrite
+        clr.l   flr_backup
+        clr.l   flr_err
         clr.l   flr_dirty
         clr.l   flr_edited
         move.l  #0xffff,%d1
@@ -816,6 +903,10 @@ flr_st_answer:
 9:      rts
 
         .data
+        .balign 4
+flr_job_rec:                            | DEFER's record
+        .byte   21, 0
+        .long   flr_job
         .balign 4
 | ---- the window's layer (pushed while it is open): {next, keys, encoders, +12, +16, -1, -1}
 FLW_LAYER:
@@ -855,6 +946,10 @@ flr_edited:      .long   0               | a mask changed in the open window: wr
 flr_needfile:    .long   0               | bank + 1: the power-up's CS1 bank, read from the file
 flr_nowrite:     .long   0               | filler.work was refused: never overwritten
 flr_backup:      .long   0               | the next write first copies it to filler.bak
+flr_pfail:       .long   0               | the project store's write: <0 failed
+flr_err:         .long   0               | the last write: 0 written, -1 not written, -2 no filler.bak
+flr_later:       .long   0               | flr_job posted, not yet run
+flr_cnt_bakerr:  .long   0               | filler.bak not made: filler.work left alone
 flr_mask:        .long   0
 flr_cnt_bad:     .long   0               | filler.work refused
 flr_cnt_ioerr:   .long   0               | filler.work not written
@@ -862,6 +957,9 @@ flr_tab:         .fill   TAB_B, 1, 0     | (bank * 16 + pattern) * 2: audio, MID
 T_TITLE:        .asciz  "FILL"
 T_AUDIO:        .asciz  "AUDIO"
 T_MIDI:         .asciz  "MIDI"
+T_NSAVED:       .asciz  "NOT SAVED"
+T_ESAVE:        .asciz  "FILLER NOT SAVED"
+T_EBAK:         .asciz  "FILLER: NO BACKUP"
 T_HELP1:        .asciz  "TRACK: IN / OUT"
 T_HELP2:        .asciz  "YES / NO: CLOSE"
 T_NUMS:         .asciz  "1"
