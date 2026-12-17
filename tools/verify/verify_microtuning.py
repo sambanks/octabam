@@ -852,7 +852,9 @@ def main(argv: list[str]) -> int:
                 lfo_incs.append(inc)
                 err_lsb = min(abs(inc - interp_ji(pw_prev)), abs(inc - interp_ji(pw)))
                 max_lfo_lsb_err = max(max_lfo_lsb_err, err_lsb)
-                if err_lsb > 4:
+                # Live LFO + dezipper tick moves pw by ~1 sub-knob LSB (1/256 of a raw step ~= 4,480 Q26 LSB
+                # = ~0.09 cents, vs ~1,147,000 Q26 LSB for an uninterpolated raw step); require <= 8,192 LSB (<0.2c).
+                if err_lsb > 8192:
                     lfo_interp_ok = False
 
             raw_span = (max(pw >> 8 for pw in lfo_pws) - min(pw >> 8 for pw in lfo_pws)) if lfo_pws else 0
