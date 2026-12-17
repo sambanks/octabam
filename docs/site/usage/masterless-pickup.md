@@ -7,6 +7,8 @@ tracks to a Master Pickup loop.
 Toggle live at **MAIN MENU > BRAIN > SETTINGS > MASTERLESS PICKUP > ENABLED**
 (default: **ON**, saved per card).
 
+![BRAIN > SETTINGS: MASTERLESS PICKUP > ENABLED, on by default.](../../img/masterless-pickup/setting.png)
+
 ## Operation
 
 | setting | what it does |
@@ -15,10 +17,18 @@ Toggle live at **MAIN MENU > BRAIN > SETTINGS > MASTERLESS PICKUP > ENABLED**
 | **ENABLED = OFF** | Stock Octatrack Master/Slave Pickup behavior |
 
 For free-length unquantized looping on a Pickup track, set `REC SETUP 1`
-`RLEN = MAX` and `TRIG = ONE2`, then press **[REC]** to start and **[REC]**
-again to close and loop. Each recorded Pickup slot is stamped with the current
-Master Tempo so playback starts at 1.000× speed and per-track `TSTR` works
-normally if you change BPM later.
+`RLEN = MAX` and `TRIG = ONE2`, then press **[REC1]** to start and **[REC2]**
+to close and loop immediately. Each recorded Pickup slot is stamped with the
+current Master Tempo so playback starts at 1.000× speed and per-track `TSTR`
+(`AUTO`/`NORM`/`BEAT`) stretches smoothly if you change BPM later. To disable
+timestretch on a Pickup buffer, leave `TSTR` on `AUTO` and set **TIMESTRETCH =
+OFF** in **AED > ATTR**.
+
+Flipping `ENABLED` live while Pickup loops are playing never interrupts running
+loops mid-bar: toggling **OFF → ON** clears any existing Master Pickup state on
+the next Pickup playback start or stop without changing the current tempo, and
+toggling **ON → OFF** restores stock Master crowning and tempo calculation on
+the next Pickup record or playback start.
 
 ## Limits
 
