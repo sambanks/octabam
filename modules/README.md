@@ -96,6 +96,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 
 | module | author | what it does |
 |---|---|---|
+| [**APPLY SCENE**](apply-scene/README.md) | [Skalskis](https://github.com/Skalskis) | SCENE A / B (or both) + YES: the scene's locks (or the crossfader's blend) become the Part's own, and those locks leave the assigned scenes. With SCENES P2, FX1 and FX2 page 2 as well. GRID RECORDING: SCENE pressed with trigs held writes them as step locks. TRACKS: the edited track or ALL for SCENE + YES. SCENE A + SCENE B + trig: the blend saved into that scene. |
 | [**EVENTS**](events/README.md) | [radiohagen](https://github.com/radiohagen) | System: transport and MIDI notifications, held-step ownership and copy notifications. |
 | [**KITS**](kits/README.md) | [Sam Banks](https://github.com/sambanks), [Em](https://github.com/emuyia) | 255 Kits per project: PART = LOAD KIT, FUNC+PART = SAVE KIT (MKI: FUNC+MIDI, then FUNC+BANK); each pattern plays its Kit through the stock Part slots. |
 | [**MIDI SCENES**](midi-scenes/README.md) | [bkkbrls-del](https://github.com/bkkbrls-del) | Scene locks for the MIDI tracks (hold-to-lock, readout, unlock, lock LEDs, XF morph, scene clear / copy / paste), kept per Part in scenes.work and CS1. Port of bkkbrls-del's midisc project. |
@@ -109,7 +110,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 
 | module | author | what it does |
 |---|---|---|
-| [**AUDIOMIDIOUT**](audiomidiout/README.md) | [24piccolidemoni](https://github.com/24piccolidemoni) | PATTERN SETTINGS > T1..T8 > MIDI OUT (OFF, 1-16, per pattern): the track's trigs as notes on the DIN MIDI OUT, the note from PTCH (0 = C4, 60), velocity 100, a fixed gate. |
+| [**AUDIOMIDIOUT**](audiomidiout/README.md) | [24piccolidemoni](https://github.com/24piccolidemoni) | PATTERN SETTINGS > T1..T8 > MIDI OUT (OFF, 1-16, per pattern): the track's trigs as notes on the DIN MIDI OUT and, with USB in the remix, on USB MIDI, the note from PTCH (0 = C4, 60), velocity 100, a fixed gate. |
 | [**CC FEEDBACK**](cc-feedback/README.md) | [Sam Banks](https://github.com/sambanks) | Every knob value change is transmitted as its CC (page 1: 16-45; page 2: CC MAP's 102-111, 14, 15), so a controller's encoders follow the unit. |
 | [**CC MAP**](cc-map/README.md) | [Sam Banks](https://github.com/sambanks) | MIDI CC 102-107 drive the FX2 engine's page-2 slots 6-11; CC 108-111, 14 and 15 the FX1 station's. |
 | [**CHORDS FACTORY**](chords/README.md) | [djib](https://github.com/Djibdjib) | Chord progressions for a MIDI track: sixteen slots per bank on the trig keys, each chord built (root, type, inversion, spread, octave), typed on the trig keys (FUNC) or voiced from the slot before by voice leading (the smoothest first, then the next ones); a voice moved by hand (FUNC + A-D); the bass free or the root; the scale's chords from SCALES (FUNC + F). Heard on the track's channel while a trig key is held. Saved in chords.work (a STORE client). The page: SRC again on MIDI NOTE (a PAGES client). CHORDS is also a MIDI trig mode (FUNC + DOWN): the trig keys play the slots, green, through stock's CHROMATIC note (the arpeggiator follows); live recording or TRIG + UP (a chooser window) puts a chord on a trig. |

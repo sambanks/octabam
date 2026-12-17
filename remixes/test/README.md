@@ -5,6 +5,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | remix | contains |
 |---|---|
 | [`analog-bassdrum`](analog-bassdrum/README.md) | Analog BD source machine, switchable 808/909, stock AMP and FX. |
+| [`apply-scene`](apply-scene/README.md) | APPLY SCENE with BRAIN, KITS and SCENES P2 on the stock effects. |
 | [`arr-row-cap`](arr-row-cap/README.md) | stock effects with ARR ROW CAP: the arranger's append stops at 256 rows. |
 | [`ata-write-guard`](ata-write-guard/README.md) | Stock effects with the first PIO card write guarded through bookkeeping. |
 | [`atomizer`](atomizer/README.md) | AtoMizer resident in the stock reverbs' words, beside the other stock effects. |

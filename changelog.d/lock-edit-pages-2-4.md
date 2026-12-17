@@ -1,0 +1,1 @@
+- **LOCK EDIT** (`modules/lock-edit/lockedit.s`): read `HELD_PAGE` (`0x460d174c`) as a 32-bit long (`move.l`) instead of a 16-bit word so `[TRIG] + [BANK]` on pattern pages 2–4 opens the held step's slice/sample rather than page 1's, and read `CUR_PTN` from `0x100b14d0` (currently edited pattern).
