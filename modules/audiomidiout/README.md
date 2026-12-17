@@ -1,6 +1,6 @@
 # `audiomidiout` -- AUDIO MIDI OUT
 
-Audio tracks T1..T8 play MIDI notes on the DIN MIDI OUT. Each audio trig sends a note-on, and a note-off follows a fixed gate later. The channel is set per pattern and per track. A track set to OFF, the default, sends nothing.
+Audio tracks T1..T8 play MIDI notes on the DIN MIDI OUT and, in a remix with USB, on USB MIDI too. Each audio trig sends a note-on, and a note-off follows a fixed gate later. The channel is set per pattern and per track. A track set to OFF, the default, sends nothing.
 
 ## Use
 
