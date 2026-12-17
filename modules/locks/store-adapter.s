@@ -47,7 +47,7 @@ lks_st_loadall_post:
  jsr lks_file_load
  tst.l %d0
  bne 1f
- moveq #13,%d0
+ moveq #14,%d0
  moveq #0,%d1
  jsr store_refuse
 1:

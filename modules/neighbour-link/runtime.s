@@ -241,19 +241,19 @@ nl_tick:
 	add.l %a0,%a1
 	mvz.b %d2,%d2
 	move.l %a1,68(%sp)
-	move.l #snapshot+178,%d4
-	clr.l 56(%sp)
+	move.l #snapshot+160,%d4
+	clr.l 60(%sp)
 	lea identity,%a5
 	add.l %d0,%a0
-	move.l %a0,60(%sp)
+	move.l %a0,56(%sp)
 	move.l %d2,72(%sp)
-	moveq #89,%d2
-	add.l 60(%sp),%d1
+	moveq #80,%d2
+	add.l 56(%sp),%d1
 	sub.l #snapshot,%d0
 	lea (2330,%a0),%a0
 	move.l %d2,44(%sp)
-	move.l 60(%sp),%d5
-	sub.l #snapshot-2241,%d5
+	move.l 56(%sp),%d5
+	sub.l #snapshot-2250,%d5
 	move.l %d0,64(%sp)
 	move.l %a0,48(%sp)
 	move.l %d1,52(%sp)
@@ -263,11 +263,11 @@ nl_tick:
 	addq.l #4,%sp
 	tst.l %d0
 	jeq .L73
-	move.w 58(%sp),%d3
+	move.w 62(%sp),%d3
 	move.l 52(%sp),%a0
 	mulu.w #2330,%d3
 	move.l %d3,%a2
-	move.l 60(%sp),%d3
+	move.l 56(%sp),%d3
 	add.l %a2,%d3
 	cmp.l 4(%a5),%a0
 	jeq .L74
@@ -279,7 +279,7 @@ nl_tick:
 	sub.l 44(%sp),%d3
 	sub.l 44(%sp),%a6
 	move.l %d4,%a0
-	lea (-89,%a0),%a0
+	lea (-80,%a0),%a0
 	sub.l #snapshot,%d3
 	add.l #268525902,%a6
 .L54:
@@ -307,23 +307,23 @@ nl_tick:
 	jne .L54
 	tst.l %d0
 	jeq .L55
-	move.l 68(%sp),%a1
-	mov3q.l #1,(%a1)
+	move.l 68(%sp),%a0
+	mov3q.l #1,(%a0)
 	mov3q.l #1,269452696
 .L55:
-	move.l 52(%sp),%d1
-	move.l %d1,4(%a5)
+	move.l 52(%sp),%a1
+	move.l %a1,4(%a5)
 .L47:
-	mvz.w #2330,%d2
-	moveq #89,%d3
+	mvz.w #2330,%d0
+	moveq #80,%d1
 	addq.l #1,%a4
 	addq.l #4,%a5
-	add.l #89,%d4
-	add.l %d2,48(%sp)
-	add.l %d3,44(%sp)
-	add.l #2241,%d5
-	moveq #8,%d0
-	cmp.l %a4,%d0
+	add.l #80,%d4
+	add.l %d0,48(%sp)
+	add.l %d1,44(%sp)
+	add.l #2250,%d5
+	moveq #8,%d2
+	cmp.l %a4,%d2
 	jne .L56
 .L43:
 	movem.l (%sp),#31996
@@ -336,7 +336,7 @@ nl_tick:
 	sub.l %d3,%d6
 	move.b (%a0),%d2
 	lea (%a0,%d6.l),%a3
-	add.l #89,%d7
+	add.l #80,%d7
 	move.b (%a3),%d1
 	move.l 44(%sp),%a1
 	sub.l %d3,%a1
@@ -365,13 +365,14 @@ nl_tick:
 	cmp.l 72(%sp),%a4
 	jne .L57
 	move.l 48(%sp),%a0
+	move.l %d5,%d1
 	move.l %a0,%a1
-	move.l %d5,%d6
-	neg.l %d6
-	lea (89,%a1),%a1
+	neg.l %d1
+	move.l %d1,%a3
+	lea (80,%a1),%a1
 .L52:
 	move.b (%a0),%d1
-	mvz.b (%a0,%d6.l),%d2
+	mvz.b (%a3,%a0.l),%d2
 	addq.l #1,%a0
 	mvz.b %d1,%d1
 	cmp.l %d1,%d2
@@ -381,18 +382,18 @@ nl_tick:
 	clr.l %d0
 	jra .L48
 .L73:
-	mvz.w #2330,%d2
+	mvz.w #2330,%d0
 	clr.l 4(%a5)
-	moveq #89,%d3
-	move.l %a4,56(%sp)
-	moveq #8,%d0
+	moveq #80,%d1
+	move.l %a4,60(%sp)
+	moveq #8,%d2
 	addq.l #1,%a4
 	addq.l #4,%a5
-	add.l #89,%d4
-	add.l #2241,%d5
-	add.l %d2,48(%sp)
-	add.l %d3,44(%sp)
-	cmp.l %a4,%d0
+	add.l #80,%d4
+	add.l #2250,%d5
+	add.l %d0,48(%sp)
+	add.l %d1,44(%sp)
+	cmp.l %a4,%d2
 	jne .L56
 	jra .L43
 	.size	nl_tick, .-nl_tick
@@ -400,15 +401,15 @@ nl_tick:
 	.globl	nl_record_sync
 	.type	nl_record_sync, @function
 nl_record_sync:
-	lea (-48,%sp),%sp
+	lea (-44,%sp),%sp
 	mov3q.l #7,%d1
 	movem.l #31996,(%sp)
-	move.l 1187521622,%d6
+	move.l 1187521622,%d5
 	move.b -2147483644,%d0
 	move.b -2147483645,%d2
-	cmp.l 52(%sp),%d1
+	cmp.l 48(%sp),%d1
 	jcs .L76
-	move.l %d6,%d1
+	move.l %d5,%d1
 	add.l #-1073741824,%d1
 	cmp.l #16777215,%d1
 	jhi .L76
@@ -422,76 +423,75 @@ nl_record_sync:
 	cmp.l %a6,%d2
 	jcs .L76
 	mvz.w #2330,%d2
-	move.l 52(%sp),%d1
+	move.l 48(%sp),%d1
 	mulu.w #36568,%d0
-	move.l 52(%sp),%a4
-	addq.l #1,%a4
+	move.l 48(%sp),%a5
+	addq.l #1,%a5
 	muls.l %d2,%d1
-	move.l %d0,%d7
-	add.l %d6,%d7
+	move.l %d0,%d6
+	add.l %d5,%d6
+	move.l %d1,%d7
 	move.l %d1,%a0
+	add.l %d6,%d7
 	mov3q.l #7,%d1
-	lea (%a0,%d7.l),%a1
-	move.l %a1,44(%sp)
-	cmp.l 52(%sp),%d1
+	cmp.l 48(%sp),%d1
 	jeq .L78
-	move.w %a4,%d4
-	mvz.w %a4,%d1
+	move.w %a5,%d4
+	mvz.w %a5,%d1
 	lea snapshot,%a1
 	add.l %d2,%a0
 	sub.l #snapshot-268525902,%d0
-	move.l %d7,%d5
-	sub.l %a1,%d5
+	move.l %d6,%a4
+	sub.l %a1,%a4
 	lsl.l #2,%d1
-	move.l 44(%sp),%d3
-	add.l %a0,%d5
+	move.l %d7,%d3
+	add.l %a0,%a4
 	sub.l %a1,%d3
 	move.l %d0,%d2
 	add.l %a0,%d2
-	lea nl_linked,%a3
-	mulu.w #89,%d4
-	move.l %d1,%a5
-	add.l #identity,%a5
+	mulu.w #80,%d4
+	move.l %d1,%a2
+	add.l #identity,%a2
 	sub.l %d4,%d3
-	sub.l %d4,%d5
+	sub.l %d4,%a4
 	sub.l %d4,%d2
-	add.l #snapshot+89,%d4
+	add.l #snapshot+80,%d4
 .L79:
-	move.l %a4,-(%sp)
-	jsr (%a3)
+	move.l %a5,-(%sp)
+	jsr nl_linked
 	addq.l #4,%sp
 	tst.l %d0
 	jeq .L78
-	move.l 44(%sp),%a0
+	move.l %d7,%a0
 	sub.l %d3,%a0
 .L80:
 	lea (%a0,%d3.l),%a1
 	move.b (%a1),%d0
-	lea (%a0,%d5.l),%a2
+	lea (%a0,%a4.l),%a3
 	lea (%a0,%d2.l),%a1
-	move.b %d0,(%a2)
+	move.b %d0,(%a3)
 	move.b %d0,(%a1)
 	move.b %d0,(%a0)+
 	cmp.l %a0,%d4
 	jne .L80
-	lea (%a6,%d7.l),%a0
-	addq.l #1,%a4
-	move.l %a0,(%a5)+
+	lea (%a6,%d6.l),%a0
+	addq.l #1,%a5
+	move.l %a0,(%a2)+
 	moveq #8,%d0
-	add.l #-89,%d3
-	add.l #2241,%d5
-	add.l #2241,%d2
-	add.l #89,%d4
-	cmp.l %a4,%d0
+	add.l #-80,%d3
+	lea (2250,%a4),%a4
+	add.l #2250,%d2
+	add.l #80,%d4
+	cmp.l %a5,%d0
 	jne .L79
 .L78:
-	move.l %d6,%a0
+	move.l %d5,%a0
 	add.l #635698,%a0
 	mov3q.l #1,(%a0)
 	mov3q.l #1,269452696
 .L76:
 	movem.l (%sp),#31996
-	lea (48,%sp),%sp
+	lea (44,%sp),%sp
 	rts
 	.size	nl_record_sync, .-nl_record_sync
 	.section	.data,"aw"
@@ -501,7 +501,7 @@ nl_record_sync:
 identity:
 	.zero	32
 	.local	snapshot
-	.comm	snapshot,712,1
+	.comm	snapshot,640,1
 	.align	2
 	.type	chain, @object
 	.size	chain, 4

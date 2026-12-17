@@ -57,6 +57,8 @@ a nested tuple of one key as that key.
 | REMOTE (`rmt`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_post, preload_post |
 | PATTERN MUTE (`pm`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, tocs1, fromcs1 |
 | AUDIOMIDIOUT (`amo`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, fromcs1 |
+| FILLER (`flr`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, fromcs1 |
+| LOCKS (`lks`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post, partsaved, partclear |
 | CLYPS (`cl`) | loadmask_pre/post, fromcs1, partsaved |
 
 ## File calls
@@ -238,3 +240,5 @@ new names and generic windows do not remove this cold-start protection.
 When BOOT TRACE is also selected, HOOKS calls its boot notification and then
 STORE's activation. Without a registered native Part client, STORE adds no
 boot hook and needs no bridge.
+
+FILLER reserves refusal ID 13 (PR #1452); LOCKS uses ID 14. Tail tables retain zero entries for absent clients below a selected ID.

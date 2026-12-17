@@ -717,6 +717,9 @@ store_info_pm: .asciz "PATTERN MUTES NOT LOADED"
         .ifdef  STORE_AMO
 store_info_amo: .asciz "AUDIO MIDI OUT NOT LOADED"
         .endif
+        .ifdef STORE_FIL
+store_info_fil: .asciz "FILLER TRACKS NOT LOADED"
+        .endif
         .ifdef STORE_LOCKS
 store_info_lks: .asciz "LOCKS NOT LOADED"
         .endif
@@ -727,6 +730,17 @@ store_info_next: .asciz "NO: KEEP FILE  YES: OPTIONS"
 store_info_text: .long store_info_plk, store_info_kits, store_info_scn, store_info_rbp, store_info_mrp, store_info_fl, store_info_sc, store_info_ch, store_info_dr, store_info_ef, store_info_pg, store_info_pm
         .ifdef  STORE_AMO               | id 12, only in a remix with AUDIOMIDIOUT (manifest TAIL_IDS)
         .long   store_info_amo
+        .else
+        .ifdef STORE_TAIL12
+        .long 0
+        .endif
+        .endif
+        .ifdef STORE_FIL
+        .long store_info_fil
+        .else
+        .ifdef STORE_TAIL13
+        .long 0
+        .endif
         .endif
         .ifdef STORE_LOCKS
         .long store_info_lks

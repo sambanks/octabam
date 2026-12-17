@@ -119,15 +119,15 @@ pad:
 	.globl	lkm_on
 	.type	lkm_on, @function
 lkm_on:
-	lea (-44,%sp),%sp
+	lea (-48,%sp),%sp
 	moveq #15,%d0
-	movem.l #15612,(%sp)
-	move.l 56(%sp),%a0
-	cmp.l 52(%sp),%d0
+	movem.l #31996,(%sp)
+	move.l 60(%sp),%a0
+	cmp.l 56(%sp),%d0
 	jcs .L36
-	move.b (%a0),%d3
-	mvz.b %d3,%d5
-	tst.b %d3
+	move.b (%a0),%d4
+	mvz.b %d4,%d3
+	tst.b %d4
 	jlt .L36
 	tst.b 1(%a0)
 	jeq .L36
@@ -137,21 +137,25 @@ lkm_on:
 	tst.l %d0
 	jeq .L56
 .L36:
-	move.l 48(%sp),%d0
+	move.l 52(%sp),%d0
 .L33:
-	movem.l (%sp),#15612
-	lea (44,%sp),%sp
+	movem.l (%sp),#31996
+	lea (48,%sp),%sp
 	rts
 .L56:
-	move.l 48(%sp),%d2
-	sub.l %a5,%a5
-	clr.l %d4
-	mov3q.l #1,%d6
+	move.l 56(%sp),%d6
+	sub.l %a4,%a4
+	move.l 52(%sp),%d2
+	clr.l %d5
+	mov3q.l #1,%d7
+	lsl.l #7,%d6
 	and.l #256,%d2
 	lea bl_owner,%a3
 	lea last,%a2
-	move.l %d2,%a4
+	or.l %d3,%d6
+	move.l %d2,%a5
 	clr.l %d2
+	move.l %d6,%a6
 .L40:
 	move.l %d2,%a0
 	add.l #-2147483549,%a0
@@ -162,22 +166,22 @@ lkm_on:
 	jeq .L57
 .L37:
 	addq.l #1,%d2
-	moveq #8,%d1
-	cmp.l %d2,%d1
+	moveq #8,%d0
+	cmp.l %d2,%d0
 	jne .L40
-	tst.l %d4
+	tst.l %d5
 	jeq .L36
-	move.l 52(%sp),%d1
-	move.l %d4,%d0
+	move.l 56(%sp),%d1
+	move.l %d5,%d0
 	lea owned,%a0
 	not.l %d0
-	and.l 48(%sp),%d0
+	and.l 52(%sp),%d0
 	lsl.l #7,%d1
-	add.l %d5,%d1
+	add.l %d3,%d1
 	move.b (%a0,%d1.l),%d2
-	or.l %d2,%d4
-	move.l 48(%sp),%d2
-	move.b %d4,(%a0,%d1.l)
+	or.l %d2,%d5
+	move.l 52(%sp),%d2
+	move.b %d5,(%a0,%d1.l)
 	btst #8,%d2
 	jeq .L41
 	bclr #8,%d0
@@ -188,19 +192,19 @@ lkm_on:
 	jne .L33
 	add.l #593741496,%d1
 	add.l %d1,%d1
-	movem.l (%sp),#15612
+	movem.l (%sp),#31996
 	move.l %d1,%a0
 	move.w #8192,(%a0)
-	lea (44,%sp),%sp
+	lea (48,%sp),%sp
 	rts
 .L57:
-	move.l %d6,%d7
-	lsl.l %d2,%d7
-	move.l 48(%sp),%d0
-	and.l %d7,%d0
+	move.l %d7,%d6
+	lsl.l %d2,%d6
+	move.l 52(%sp),%d0
+	and.l %d6,%d0
 	tst.l %d0
 	jne .L38
-	tst.l %a4
+	tst.l %a5
 	jeq .L37
 	move.b -2147483648,%d0
 	mvz.b %d0,%d0
@@ -210,38 +214,39 @@ lkm_on:
 	move.l %d2,-(%sp)
 	jsr (%a3)
 	addq.l #4,%sp
-	move.l %d6,%d1
-	lsl.l %d0,%d1
-	move.l %a5,%d0
-	and.l %d1,%d0
-	tst.l %d0
+	move.l %d0,%d1
+	move.l %d7,%d0
+	lsl.l %d1,%d0
+	move.l %a4,%d1
+	and.l %d0,%d1
+	tst.l %d1
 	jeq .L58
-	move.b %d3,(%a2,%d2.l)
-	or.l %d7,%d4
+	move.l %a6,(%a2,%d2.l*4)
 	move.l %d2,-(%sp)
 	jsr (%a3)
+	or.l %d6,%d5
 	addq.l #4,%sp
-	move.b %d3,(%a2,%d0.l)
+	move.l %a6,(%a2,%d0.l*4)
 	jra .L37
 .L58:
-	moveq #15,%d0
-	and.l %d3,%d0
+	moveq #15,%d1
+	and.l %d4,%d1
 	mov3q.l #1,-(%sp)
-	or.l %d7,%d4
-	move.l %d0,-(%sp)
+	or.l %d6,%d5
+	move.l %d1,-(%sp)
 	move.l %d2,-(%sp)
-	move.l %d1,52(%sp)
+	move.l %d0,56(%sp)
 	jsr pad
-	move.l 52(%sp),%d1
-	move.l %a5,%d0
+	move.l 56(%sp),%d0
+	move.l %a4,%d1
 	lea (12,%sp),%sp
-	move.b %d3,(%a2,%d2.l)
-	or.l %d1,%d0
+	move.l %a6,(%a2,%d2.l*4)
+	or.l %d0,%d1
 	move.l %d2,-(%sp)
-	move.l %d0,%a5
+	move.l %d1,%a4
 	jsr (%a3)
 	addq.l #4,%sp
-	move.b %d3,(%a2,%d0.l)
+	move.l %a6,(%a2,%d0.l*4)
 	jra .L37
 	.size	lkm_on, .-lkm_on
 	.align	2
@@ -249,30 +254,31 @@ lkm_on:
 	.type	lkm_off, @function
 lkm_off:
 	lea (-36,%sp),%sp
-	moveq #15,%d1
+	moveq #15,%d0
 	movem.l #3324,(%sp)
 	move.l 40(%sp),%a1
-	clr.l %d2
+	moveq #127,%d1
 	lea owned,%a0
-	clr.l %d5
-	mov3q.l #1,%d3
+	clr.l %d2
+	clr.l %d6
+	mov3q.l #1,%d7
 	lea bl_owner,%a3
 	lea last,%a2
-	move.b (%a1),%d0
-	move.b 1(%a1),%d4
-	and.l %d1,%d0
-	moveq #127,%d1
-	and.l %d4,%d1
-	lsl.l #7,%d0
-	move.l %d1,%d6
+	move.b (%a1),%d3
+	move.b 1(%a1),%d5
+	and.l %d0,%d3
+	and.l %d5,%d1
+	lsl.l #7,%d3
+	move.l %d3,%d0
 	add.l %d1,%d0
+	or.l %d1,%d3
 	clr.b %d1
-	mvz.b (%a0,%d0.l),%d7
+	mvz.b (%a0,%d0.l),%d4
 	move.b %d1,(%a0,%d0.l)
 .L63:
-	move.l %d3,%d0
+	move.l %d7,%d0
 	lsl.l %d2,%d0
-	and.l %d7,%d0
+	and.l %d4,%d0
 	tst.l %d0
 	jne .L70
 .L62:
@@ -288,22 +294,20 @@ lkm_off:
 	move.l %d2,-(%sp)
 	jsr (%a3)
 	addq.l #4,%sp
-	mvz.b (%a2,%d0.l),%d0
-	cmp.l %d0,%d6
+	cmp.l (%a2,%d0.l*4),%d3
 	jne .L62
-	st %d0
-	move.b %d0,(%a2,%d2.l)
+	mov3q.l #-1,(%a2,%d2.l*4)
 	move.l %d2,-(%sp)
 	jsr (%a3)
 	addq.l #4,%sp
-	move.l %d3,%d1
+	move.l %d7,%d1
 	lsl.l %d0,%d1
 	move.l %d1,%d0
-	and.l %d5,%d0
+	and.l %d6,%d0
 	tst.l %d0
 	jne .L62
 	moveq #15,%d0
-	and.l %d4,%d0
+	and.l %d5,%d0
 	clr.l -(%sp)
 	move.l %d0,-(%sp)
 	move.l %d2,-(%sp)
@@ -312,12 +316,10 @@ lkm_off:
 	move.l %d2,-(%sp)
 	jsr (%a3)
 	addq.l #1,%d2
-	move.l %d0,%a0
-	st %d0
-	move.b %d0,(%a2,%a0.l)
 	move.l 48(%sp),%d1
 	lea (16,%sp),%sp
-	or.l %d1,%d5
+	or.l %d1,%d6
+	mov3q.l #-1,(%a2,%d0.l*4)
 	moveq #8,%d1
 	cmp.l %d2,%d1
 	jne .L63
@@ -4575,10 +4577,18 @@ private_map:
 	.word	-1
 	.word	-1
 	.word	-1
+	.align	2
 	.type	last, @object
-	.size	last, 8
+	.size	last, 32
 last:
-	.ascii	"\377\377\377\377\377\377\377\377"
+	.long	-1
+	.long	-1
+	.long	-1
+	.long	-1
+	.long	-1
+	.long	-1
+	.long	-1
+	.long	-1
 	.type	owned, @object
 	.size	owned, 2048
 owned:

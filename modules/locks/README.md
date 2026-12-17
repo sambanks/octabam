@@ -51,3 +51,16 @@ and the shared LED, label and voice-entry bridges. Upstream
 `tools/verify/verify_kits.py` covers the native KITS lifecycle.
 
 Contributor: bkkbrls-del2.
+
+## Generated assembly
+
+Use GNU `m68k-elf-gcc` for ColdFire 5475. From the repository root:
+
+```sh
+for unit in link live-base midi-map storage; do
+  m68k-elf-gcc -mcpu=5475 -O2 -ffreestanding -fno-builtin -fomit-frame-pointer -S modules/locks/$unit.c -o modules/locks/$unit.s
+done
+```
+
+`storage.c` includes `persistence.c`; do not compile it as a separate unit.
+The `.s` files are checked-in generated output, and the `.c` files are authoritative.
