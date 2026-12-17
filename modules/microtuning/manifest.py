@@ -66,7 +66,7 @@ RATIONAL_OCTAVE_SCALES = {
     ),
     "7-LIM HARM": (
         1 / 1, 15 / 14, 9 / 8, 7 / 6, 5 / 4, 4 / 3,
-        11 / 8, 3 / 2, 8 / 5, 5 / 3, 7 / 4, 15 / 8, 2 / 1,
+        7 / 5, 3 / 2, 8 / 5, 5 / 3, 7 / 4, 15 / 8, 2 / 1,
     ),
     "PYTHAG": (
         1 / 1, 256 / 243, 9 / 8, 32 / 27, 81 / 64, 4 / 3,
@@ -241,7 +241,7 @@ MODULE = Module(
             1, "TUNE", Option(*TUNE_LABELS), default="12-TET",
             scope=Scope.CARD, apply=Apply.LIVE,
             doc="audio-track pitch tuning: 12-TET is stock; 5-LIM JI is 5-limit Just Intonation; "
-                "7-LIM HARM adds septimal/undecimal harmonic ratios (7/6, 11/8, 7/4); "
+                "7-LIM HARM is strict 7-limit harmonic ratios (15/14, 7/6, 7/5, 7/4); "
                 "PYTHAG is a 3:2 pure-fifths chain; MAQAM RAST and MAQAM BAYT provide Zalzalian "
                 "neutral intervals (~350c and ~150c); BOHLEN-PRC divides the 3:1 tritave into "
                 "13 equal steps; CARLOS ALP steps ~78.0 cents (9 steps per 3:2 fifth)",

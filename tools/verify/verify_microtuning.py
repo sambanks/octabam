@@ -7,7 +7,8 @@
          128 raw PTCH steps, LFO/scene sub-step fractions, RATE values, and ROOTs
        - Exact sub-0.01-cent verification across all 84 (TUNE, ROOT) tables,
          including 5-LIM JI (5/4 = 1.2500x, 3/2 = 1.5000x, 15/8 = 1.8750x),
-         7-LIM HARM (7/6, 11/8, 7/4 = 1.7500x), PYTHAG (81/64, 3/2, 27/16),
+         7-LIM HARM (strict 7-limit: 15/14, 7/6, 7/5 = 1.4000x, 7/4 = 1.7500x),
+         PYTHAG (81/64, 3/2, 27/16),
          MAQAM RAST (11/9 ~347.4c, 11/6 ~1049.4c), MAQAM BAYT (12/11 ~150.6c,
          18/11 ~852.6c), BOHLEN-PRC (13-step 3:1 tritave = 3.0000x), CARLOS ALP
          (9 steps = 3/2 = 1.5000x, ~78.0c/step), fractional EMAC interpolation,
@@ -17,13 +18,21 @@
      DRAM and persisted /BRAIN/card.work records.
   3. End-to-end ot_emu ColdFire + dual-DSP56367 rendered 24-bit WAV audio of a
      440.00 Hz stereo loop on an audio track (self-staged, no external project
-     needed), measuring sub-cent output frequencies and interval ratios.
+     needed), measuring sub-cent output frequencies, interval ratios, and a
+     slow pitch LFO sweep with TSTR = NORM enabled (verifying smooth fractional
+     Q26 pitch glide + 0.2-st Q14 timestretch reciprocal stability without
+     clipping, dropouts, or waveform discontinuities).
+  4. Combined MICROTUNING + VARISPEED build & execution check (Unicorn + ot_emu
+     rendered stereo WAV), proving 0x400040b2 (mt_pitch_hook) and 0x40004100
+     (vem_frame) compose multiplicatively with stock RATE and without register,
+     stack, or hook conflicts.
 
     python3 tools/verify/verify_microtuning.py [REMIX]
 """
 
 from __future__ import annotations
 
+import fractions
 import importlib.util
 import math
 import os
@@ -47,8 +56,8 @@ import ot_project as otp  # noqa: E402
 from remix import brain, brainfile, registry  # noqa: E402
 from unicorn.m68k_const import (  # noqa: E402
     UC_M68K_REG_A0, UC_M68K_REG_A1, UC_M68K_REG_A2, UC_M68K_REG_A3,
-    UC_M68K_REG_A4, UC_M68K_REG_A6, UC_M68K_REG_A7, UC_M68K_REG_D0,
-    UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D5,
+    UC_M68K_REG_A4, UC_M68K_REG_A5, UC_M68K_REG_A6, UC_M68K_REG_A7,
+    UC_M68K_REG_D0, UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D5,
 )
 
 IMAGE = ROOT / "out/mainos_bus.bin"
@@ -96,9 +105,22 @@ def load_manifest():
     return m
 
 
-def runtime_symbols() -> dict[str, int]:
-    out = subprocess.check_output(["m68k-elf-nm", str(RUNTIME)], text=True)
+def runtime_symbols(elf_path: pathlib.Path = RUNTIME) -> dict[str, int]:
+    out = subprocess.check_output(["m68k-elf-nm", str(elf_path)], text=True)
     return {n: int(a, 16) for a, _, n in re.findall(r"^([0-9a-f]+) (\w) (\S+)$", out, re.M)}
+
+
+def prime_factors(n: int) -> set[int]:
+    out: set[int] = set()
+    d = 2
+    while d * d <= n:
+        while n % d == 0:
+            out.add(d)
+            n //= d
+        d += 1
+    if n > 1:
+        out.add(n)
+    return out
 
 
 def setup_scratch(uc, base: int = 0x47000000, size: int = 0x00400000) -> None:
@@ -109,32 +131,35 @@ def setup_scratch(uc, base: int = 0x47000000, size: int = 0x00400000) -> None:
 
 
 def uc_increment(uc, tramp_addr: int, ptch: int, rate: int = 0x7F00,
-                 rate_mode: int = 0, track: int = 0) -> int:
+                 rate_mode: int = 0, track: int = 0, tstr_mode: int = 0) -> int:
     """Execute the firmware's playback increment block 0x4000406a..0x40004108
     with MACSR = 0x20 (fractional EMAC mode, as set by 0x4000d3ae)."""
     stack = 0x47100000
     settings = 0x47200000
     state = STATES + 40 * track
     lane = LANES + 48 * track
+    mach_ptr = VOICES + 168 * track + 20
     uc.mem_write(CUR_STATE, struct.pack(">I", state))
+    uc.mem_write(stack + 52, struct.pack(">I", track))     # 52(%sp) = track (read by vem_frame)
     uc.mem_write(stack + 64, struct.pack(">I", 0x10))      # recompute flag bit 4
     uc.mem_write(lane + 0, struct.pack(">H", ptch & 0xFFFF))
     uc.mem_write(lane + 6, struct.pack(">H", rate & 0xFFFF))
     uc.mem_write(lane + 10, struct.pack(">H", 0))
-    uc.mem_write(lane + 27, bytes([rate_mode & 0xFF, 0]))
+    uc.mem_write(lane + 27, bytes([rate_mode & 0xFF, tstr_mode & 0xFF]))
     uc.mem_write(VOICES + 168 * track + 8, struct.pack(">I", settings))
-    uc.mem_write(VOICES + 168 * track + 20, bytes([1]))    # FLEX
-    uc.mem_write(settings + 0x110, struct.pack(">II", 0, 2880))
+    uc.mem_write(mach_ptr, bytes([1]))                     # FLEX
+    uc.mem_write(settings + 0x110, struct.pack(">II", tstr_mode, 2880))
     uc.mem_write(PROJ_TEMPO, struct.pack(">I", 2880))
 
     # movel #0x20,%macsr ; jmp 0x4000406a
     tramp = b"\xa9\x3c\x00\x00\x00\x20\x4e\xf9\x40\x00\x40\x6a"
     uc.mem_write(tramp_addr, tramp)
     uc.reg_write(UC_M68K_REG_A3, state)
+    uc.reg_write(UC_M68K_REG_A5, mach_ptr)
     uc.reg_write(UC_M68K_REG_A6, lane)
     uc.reg_write(UC_M68K_REG_D5, 26)
     uc.reg_write(UC_M68K_REG_A7, stack)
-    uc.emu_start(tramp_addr, 0x40004108, count=500)
+    uc.emu_start(tramp_addr, 0x40004108, count=800)
     assert uc.reg_read(UC_M68K_REG_A7) == stack, "SP mismatch after increment block"
     return struct.unpack(">I", uc.mem_read(state + 36, 4))[0]
 
@@ -193,9 +218,18 @@ def make_sine_wav(path: pathlib.Path) -> None:
         w.writeframes(bytes(buf))
 
 
-def prepare_audio_project(src: pathlib.Path, dest: pathlib.Path, ptch_raw: int) -> None:
-    """Bind AUDIO/MT_440.wav to FLEX slot 1 on Track 1 across all Parts of bank 1,
-    with LOOP=ON, TSTR=OFF, RATE=127, and a step-1 trig on pattern A01."""
+def prepare_audio_project(
+    src: pathlib.Path,
+    dest: pathlib.Path,
+    ptch_raw: int,
+    *,
+    tstr_mode: int = 0,
+    lfo_ptch_spd: int = 0,
+    lfo_ptch_dep: int = 0,
+    track2_vari_quan: int | None = None,
+) -> None:
+    """Bind AUDIO/MT_440.wav to FLEX slot 1 on Track 1 (and optionally Track 2
+    on TSTR=VARI) across all Parts of bank 1, with LOOP=ON and step 1-2 trigs."""
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
@@ -250,22 +284,47 @@ def prepare_audio_project(src: pathlib.Path, dest: pathlib.Path, ptch_raw: int) 
             data[base + 0x011] = 0                         # T1 FX2 = NONE
             data[base + 0x01B] = 127                       # T1 LEVEL = 127
             data[base + otp.MTYPE_OFF] = 1                 # T1 = FLEX
-            data[base + 0x2D3 + 1] = 0                     # FLEX slot 1 (0-based)
+            data[base + 0x2D3 + 1] = 0                     # T1 FLEX slot 1 (0-based)
             setup = base + 0x1E3 + 6 * 1
-            data[setup + 0] = 1                            # LOOP = ON
-            data[setup + 4] = 0                            # TSTR = OFF
+            data[setup + 0] = 1                            # T1 LOOP = ON
+            data[setup + 4] = tstr_mode                    # T1 TSTR (0=OFF, 2=NORM)
             values = base + 0x033 + 6 * 1
-            data[values + 0] = ptch_raw                    # PTCH
-            data[values + 3] = 127                         # RATE = +63 (1.0x)
+            data[values + 0] = ptch_raw                    # T1 PTCH
+            data[values + 3] = 127                         # T1 RATE = +63 (1.0x)
             # AMP ATK=0, HOLD=INF (127), REL=INF (127), VOL=64, BAL=64
             amp = base + 0x129
             data[amp:amp + 6] = bytes((0, 127, 127, 64, 64, 127))
-        # Trigs on steps 1 and 2 of pattern A01 T1 (step 1 is armed before
-        # --sequencer starts, #trap-step-ahead; step 2 triggers at ~5,512 samples
-        # and sustains uninterrupted across the remaining 14 steps of the bar,
-        # ~82,600 samples = 5,160 frames at 120 BPM).
+            lfo_p1 = base + otp.LFO_P1_OFF
+            lfo_pm = base + otp.LFO_PM_OFF
+            data[lfo_p1 + 0] = lfo_ptch_spd if lfo_ptch_dep else 32
+            data[lfo_p1 + 3] = lfo_ptch_dep
+            data[lfo_p1 + 4] = 0
+            data[lfo_p1 + 5] = 0
+            if lfo_ptch_dep:
+                data[lfo_pm + 0] = 0                       # PMTR1 = 0 (PLAYBACK PTCH)
+                data[lfo_pm + 3] = 0                       # WAVE1 = 0 (TRI)
+
+            if track2_vari_quan is not None:
+                data[base + 0x009 + 1] = 0                 # T2 FX1 = NONE
+                data[base + 0x011 + 1] = 0                 # T2 FX2 = NONE
+                data[base + 0x01B + 1] = 127               # T2 LEVEL = 127
+                data[base + otp.MTYPE_OFF + 1] = 1         # T2 = FLEX
+                data[base + 0x2D3 + 5 + 1] = 0             # T2 FLEX slot 1 (0-based)
+                setup2 = base + 0x1E3 + 30 * 1 + 6 * 1
+                data[setup2 + 0] = 1                       # T2 LOOP = ON
+                data[setup2 + 4] = 4                       # T2 TSTR = VARI (4)
+                values2 = base + 0x033 + 30 * 1 + 6 * 1
+                data[values2 + 0] = track2_vari_quan       # T2 QUAN stop (4 + 15*idx)
+                data[values2 + 3] = 127                    # T2 RATE = +63 (1.0x)
+                amp2 = base + 0x129 + 24 * 1
+                data[amp2:amp2 + 6] = bytes((0, 127, 127, 0, 64, 127))  # start VOL=0 (unmuted per window)
+
+        # Trigs on steps 1 and 2 of pattern A01 T1 (and T2 when enabled).
         off = otp.trac_off(0, 0) + 6
         data[off:off + 2] = b"\x00\x03"
+        if track2_vari_quan is not None:
+            off2 = otp.trac_off(0, 1) + 6
+            data[off2:off2 + 2] = b"\x00\x03"
 
     otp._bank_write(dest, 1, mut, guard=False)
 
@@ -326,6 +385,25 @@ def main(argv: list[str]) -> int:
         print("  [FAIL] ColdFire/DSP port out/emu/ot_emu is missing (run `make emu-cf`)"); return 1
 
     m = load_manifest()
+
+    # Verify strict prime-limit invariants on rational octave scales.
+    for sname, allowed_primes, must_have in (
+        ("PYTHAG", {2, 3}, {3}),
+        ("5-LIM JI", {2, 3, 5}, {5}),
+        ("7-LIM HARM", {2, 3, 5, 7}, {7}),
+    ):
+        seen_primes: set[int] = set()
+        limit_ok = True
+        for val in m.RATIONAL_OCTAVE_SCALES[sname]:
+            fr = fractions.Fraction(val).limit_denominator(10000)
+            pf = prime_factors(fr.numerator) | prime_factors(fr.denominator)
+            seen_primes |= pf
+            if not pf.issubset(allowed_primes):
+                limit_ok = False
+        check(f"{sname} ratios strictly factor into primes {sorted(allowed_primes)}",
+              limit_ok and must_have.issubset(seen_primes),
+              f"primes={sorted(seen_primes)}")
+
     syms = runtime_symbols()
     for req in ("mt_pitch_hook", "mt_tstr_fwd", "mt_tstr_rev", "mt_pitch_tables", "mt_recip_tables"):
         if req not in syms:
@@ -433,16 +511,18 @@ def main(argv: list[str]) -> int:
               abs(cents_diff(q_ji_fifth, 3 / 2)) < 0.001 and abs(cents_diff(q_ji_maj7, 15 / 8)) < 0.001,
               f"5th={q_ji_fifth:.6f}x 7th={q_ji_maj7:.6f}x")
 
-        # 7-limit Harmonic @ C: +3 st = 7/6, +6 st = 11/8, +10 st = 7/4 = 1.750000x
+        # 7-limit Harmonic @ C: +1 st = 15/14, +3 st = 7/6, +6 st = 7/5 = 1.400000x, +10 st = 7/4 = 1.750000x
         set_tune_root(idx_map["7-LIM HARM"], 0)
+        q_h_15_14 = uc_increment(uc_p, tramp, 69 << 8) / Q26_ONE
         q_h_7_6 = uc_increment(uc_p, tramp, 79 << 8) / Q26_ONE
-        q_h_11_8 = uc_increment(uc_p, tramp, 94 << 8) / Q26_ONE
+        q_h_7_5 = uc_increment(uc_p, tramp, 94 << 8) / Q26_ONE
         q_h_7_4 = uc_increment(uc_p, tramp, 114 << 8) / Q26_ONE
-        check("7-LIM HARM overtone ratios: 7/6 (+3 st), 11/8 (+6 st), 7/4 = 1.750000x (+10 st) within <0.001c",
-              abs(cents_diff(q_h_7_6, 7 / 6)) < 0.001
-              and abs(cents_diff(q_h_11_8, 11 / 8)) < 0.001
+        check("7-LIM HARM strict 7-limit ratios: 15/14 (+1 st), 7/6 (+3 st), 7/5 = 1.400000x (+6 st), 7/4 = 1.750000x (+10 st) within <0.001c",
+              abs(cents_diff(q_h_15_14, 15 / 14)) < 0.001
+              and abs(cents_diff(q_h_7_6, 7 / 6)) < 0.001
+              and abs(cents_diff(q_h_7_5, 7 / 5)) < 0.001
               and abs(cents_diff(q_h_7_4, 7 / 4)) < 0.001,
-              f"7/6={q_h_7_6:.6f}x 11/8={q_h_11_8:.6f}x 7/4={q_h_7_4:.6f}x")
+              f"15/14={q_h_15_14:.6f}x 7/6={q_h_7_6:.6f}x 7/5={q_h_7_5:.6f}x 7/4={q_h_7_4:.6f}x")
 
         # Pythagorean @ C: +4 st = 81/64 = 1.265625x, +9 st = 27/16 = 1.687500x
         set_tune_root(idx_map["PYTHAG"], 0)
@@ -624,6 +704,7 @@ def main(argv: list[str]) -> int:
                 ("12tet_maj3",  idx_map["12-TET"],     0,  84, 2 ** (4 / 12)),                # +4 st: 1.259921x (554.37 Hz)
                 ("ji_maj3",     idx_map["5-LIM JI"],   0,  84, 5 / 4),                        # +4 st: 1.250000x (550.00 Hz)
                 ("ji_fifth",    idx_map["5-LIM JI"],   0,  99, 3 / 2),                        # +7 st: 1.500000x (660.00 Hz)
+                ("harm_7_5",    idx_map["7-LIM HARM"], 0,  94, 7 / 5),                        # +6 st: 1.400000x (616.00 Hz)
                 ("harm_7_4",    idx_map["7-LIM HARM"], 0, 114, 7 / 4),                        # +10 st: 1.750000x (770.00 Hz)
                 ("pythag_3rd",  idx_map["PYTHAG"],     0,  84, 81 / 64),                      # +4 st: 1.265625x (556.88 Hz)
                 ("rast_3rd",    idx_map["MAQAM RAST"], 0,  84, 11 / 9),                       # +4 st: 1.222222x (537.78 Hz)
@@ -707,6 +788,278 @@ def main(argv: list[str]) -> int:
                     f"ot_emu rendered 5-LIM JI vs 12-TET major third shift: {delta_c:+.3f}c (want -13.686c)",
                     abs(delta_c - (-13.686286)) < 0.35,
                 )
+
+            # -----------------------------------------------------------------
+            # TIER 3b: Slow pitch LFO sweep with TSTR = NORM under 5-LIM JI
+            # -----------------------------------------------------------------
+            tstr_proj = work / "tstr_lfo_proj"
+            prepare_audio_project(
+                base_proj, tstr_proj, ptch_raw=84,
+                tstr_mode=2, lfo_ptch_spd=16, lfo_ptch_dep=24,
+            )
+            tstr_card = work / "tstr_lfo_card.img"
+            r_tl = subprocess.run(
+                [sys.executable, str(ROOT / "tools/emu/ot_emu/stage_card.py"),
+                 str(tstr_proj), "OCTABAM", "TSTRLFO",
+                 "--tree", str(work / "tree_tstr_lfo"), "--out", str(tstr_card),
+                 "--audio", f"{sine_wav}:{SAMPLE_REL}"],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            sample_frames_lfo = (500, 700, 900, 1100, 1300, 1500, 1700, 1900)
+            lfo_steps = ["--step", f"50:poke:{tune_sym + 3:#x}={idx_map['5-LIM JI']};{root_sym + 3:#x}=0"]
+            for sf_i in sample_frames_lfo:
+                lfo_steps += [
+                    "--step", f"{sf_i - 1}:dump:{LANES:#x},2={work / f'lfo_ptch_prev_{sf_i}.bin'}",
+                    "--step", (
+                        f"{sf_i}:dump:{LANES:#x},2={work / f'lfo_ptch_{sf_i}.bin'};"
+                        f"{STATES + 36:#x},4={work / f'lfo_inc_{sf_i}.bin'}"
+                    ),
+                ]
+            tstr_log = work / "tstr_lfo.log"
+            cmd_tl = [
+                str(EMU), "--image", str(IMAGE), "--card", str(tstr_card),
+                "--set", "OCTABAM", "--project", "TSTRLFO", "--load-ms", "90000",
+                "--sequencer", "--internal-clock", "--frames", "2200",
+                "--dsp", "--main-level", "64", "--audio-out", str(work / "tstr_out"),
+                *lfo_steps,
+            ]
+            with tstr_log.open("w") as fh:
+                rtl = subprocess.run(cmd_tl, cwd=ROOT, stdout=fh, stderr=subprocess.STDOUT, timeout=900)
+
+            ji_pt = m.pitch_table("5-LIM JI", 0)
+            ji_pt_set = set(ji_pt)
+
+            def interp_ji(pw_val: int) -> int:
+                clamped = min(0x7C00, max(0x0400, pw_val))
+                r_idx, fr = clamped >> 8, clamped & 0xFF
+                return round(ji_pt[r_idx] + (fr / 256.0) * (ji_pt[r_idx + 1] - ji_pt[r_idx]))
+
+            lfo_pws: list[int] = []
+            lfo_incs: list[int] = []
+            lfo_interp_ok = True
+            max_lfo_lsb_err = 0
+            for sf_i in sample_frames_lfo:
+                pp_prev = work / f"lfo_ptch_prev_{sf_i}.bin"
+                pp = work / f"lfo_ptch_{sf_i}.bin"
+                ip = work / f"lfo_inc_{sf_i}.bin"
+                if not (pp_prev.is_file() and pp.is_file() and ip.is_file()):
+                    lfo_interp_ok = False
+                    continue
+                pw_prev = struct.unpack(">H", pp_prev.read_bytes())[0]
+                pw = struct.unpack(">H", pp.read_bytes())[0]
+                inc = struct.unpack(">I", ip.read_bytes())[0]
+                lfo_pws.append(pw)
+                lfo_incs.append(inc)
+                err_lsb = min(abs(inc - interp_ji(pw_prev)), abs(inc - interp_ji(pw)))
+                max_lfo_lsb_err = max(max_lfo_lsb_err, err_lsb)
+                if err_lsb > 4:
+                    lfo_interp_ok = False
+
+            raw_span = (max(pw >> 8 for pw in lfo_pws) - min(pw >> 8 for pw in lfo_pws)) if lfo_pws else 0
+            has_subknob_frac = any((pw & 0xFF) != 0 for pw in lfo_pws) and any(inc not in ji_pt_set for inc in lfo_incs)
+            check(
+                "TSTR=NORM slow pitch LFO under 5-LIM JI interpolates fractional 16-bit PTCH across raw boundaries",
+                r_tl.returncode == 0 and rtl.returncode == 0 and lfo_interp_ok and raw_span >= 3 and has_subknob_frac,
+                f"raw_span={raw_span} subknob_frac={has_subknob_frac} max_err={max_lfo_lsb_err} LSB",
+            )
+
+            tlog_txt = tstr_log.read_text() if tstr_log.is_file() else ""
+            tstr_sig: list[int] = []
+            for core in (0, 1):
+                wp = work / f"tstr_out_core{core}.wav"
+                mm = re.search(rf"tstr_out_core{core}\.wav, .*?transport start at frame (\d+)", tlog_txt)
+                if wp.is_file() and mm:
+                    sig = read_wav24_loudest(wp, int(mm.group(1)))
+                    if sum(v * v for v in sig[8000:16000]) > sum(v * v for v in tstr_sig[8000:16000]):
+                        tstr_sig = sig
+
+            seg_tstr = tstr_sig[500 * 16:2100 * 16]
+            if len(seg_tstr) >= 16384:
+                peak = max(abs(v) for v in seg_tstr)
+                max_diff = max(abs(seg_tstr[i] - seg_tstr[i - 1]) for i in range(1, len(seg_tstr)))
+                block_rms = [
+                    math.sqrt(sum(v * v for v in seg_tstr[i:i + 1024]) / 1024.0)
+                    for i in range(0, len(seg_tstr) - 1024 + 1, 1024)
+                ]
+                min_rms, max_rms = min(block_rms), max(block_rms)
+                win_hz = [
+                    measure_window_hz(seg_tstr, i, i + 2500)
+                    for i in range(0, len(seg_tstr) - 2500 + 1, 2000)
+                ]
+                win_hz = [h for h in win_hz if h > 0]
+                hz_span = (max(win_hz) - min(win_hz)) if win_hz else 0.0
+                diff_ratio = (max_diff / peak) if peak > 0 else float("inf")
+                env_ratio = (min_rms / max_rms) if max_rms > 0 else 0.0
+                check(
+                    f"ot_emu TSTR=NORM slow pitch LFO WAV stability: peak={peak} (<0x7ffff0), "
+                    f"max_step/peak={diff_ratio:.3f}, min/max_rms={env_ratio:.3f}, glide_span={hz_span:.1f} Hz",
+                    0 < peak < 0x7FFFF0 and diff_ratio < 0.35 and env_ratio > 0.35 and hz_span > 15.0,
+                )
+            else:
+                check("ot_emu TSTR=NORM slow pitch LFO rendered audio segment present", False)
+
+        # =====================================================================
+        # TIER 4: Combined MICROTUNING + VARISPEED regression (Unicorn + ot_emu)
+        # =====================================================================
+        saved_out = work / "saved_out"
+        saved_out.mkdir()
+        shutil.copy2(IMAGE, saved_out / "mainos_bus.bin")
+        remix_marker = ROOT / "out/mainos_bus.remix"
+        if remix_marker.is_file():
+            shutil.copy2(remix_marker, saved_out / "mainos_bus.remix")
+        plat_dir = ROOT / "out/platform"
+        if plat_dir.is_dir():
+            shutil.copytree(plat_dir, saved_out / "platform")
+
+        scratch_py = ROOT / "out/_verify_mt_vari.py"
+        mv_img = work / "mt_vari.bin"
+        mv_elf = work / "mt_vari.elf"
+        r_mv = None
+        try:
+            scratch_py.write_text(
+                "from remix import stock\n"
+                "from remix.schema import Remix\n"
+                "REMIX = Remix(\n"
+                "    name='mt-vari-test',\n"
+                "    image_name='MT_VARI',\n"
+                "    family='mods',\n"
+                "    doc='Scratch MICROTUNING + VARISPEED composition check',\n"
+                "    modules=('MICROTUNING', 'VARISPEED', 'BRAIN', 'STORE', *stock.EFFECTS),\n"
+                "    fallback='NONE',\n"
+                ")\n"
+            )
+            env_mv = dict(os.environ, REMIX="../out/_verify_mt_vari", XBUS="1", SPEC="1", BUILD="0")
+            r_mv = subprocess.run(
+                [sys.executable, "tools/build/build_bus.py"],
+                cwd=ROOT, env=env_mv, capture_output=True, text=True,
+            )
+            if r_mv.returncode == 0:
+                shutil.copy2(IMAGE, mv_img)
+                shutil.copy2(RUNTIME, mv_elf)
+        finally:
+            scratch_py.unlink(missing_ok=True)
+            shutil.copy2(saved_out / "mainos_bus.bin", IMAGE)
+            if (saved_out / "mainos_bus.remix").is_file():
+                shutil.copy2(saved_out / "mainos_bus.remix", remix_marker)
+            if (saved_out / "platform").is_dir():
+                if plat_dir.exists():
+                    shutil.rmtree(plat_dir)
+                shutil.copytree(saved_out / "platform", plat_dir)
+
+        mv_built = r_mv is not None and r_mv.returncode == 0 and mv_img.is_file() and mv_elf.is_file()
+        check("Combined MICROTUNING + VARISPEED image builds cleanly without ledger/hook collisions", mv_built)
+        if mv_built:
+            mv_syms = runtime_symbols(mv_elf)
+            has_both = "mt_pitch_hook" in mv_syms and "vem_frame" in mv_syms
+            check("Combined runtime links both mt_pitch_hook (0x400040b2) and vem_frame (0x40004100)", has_both)
+            b_mv = emu_bringup.boot(str(mv_img))
+            check("Unicorn boots combined MICROTUNING + VARISPEED image cleanly to RTOS handoff",
+                  b_mv.clean and b_mv.reached_handoff)
+            if has_both and b_mv.clean and b_mv.reached_handoff:
+                uc_mv = b_mv.uc
+                setup_scratch(uc_mv)
+                mv_tune_sym = mv_syms["brain_v_octabam_microtuning_1"]
+                mv_root_sym = mv_syms["brain_v_octabam_microtuning_2"]
+                uc_mv.mem_write(mv_tune_sym, struct.pack(">I", idx_map["7-LIM HARM"]))
+                uc_mv.mem_write(mv_root_sym, struct.pack(">I", 0))
+                # Non-VARI track executes mt_pitch_hook -> stock RATE -> vem_frame (.vf_plain)
+                q_mv_7_5_full = uc_increment(uc_mv, tramp, 94 << 8, rate=0x7F00, tstr_mode=0)
+                want_7_5_full = m.pitch_table("7-LIM HARM", 0)[94]
+                rate_ok = q_mv_7_5_full == want_7_5_full
+                if ok_emac:
+                    q_mv_7_5_half = uc_increment(uc_mv, tramp, 94 << 8, rate=0x6000, tstr_mode=0)
+                    rate_ok = rate_ok and abs(q_mv_7_5_half - (want_7_5_full // 2)) <= 2
+                check(
+                    "Unicorn combined MICROTUNING + VARISPEED: non-VARI Q26 matches 7-LIM HARM 7/5 × RATE through vem_frame",
+                    rate_ok,
+                    f"Q26={q_mv_7_5_full:#010x} (want {want_7_5_full:#010x})",
+                )
+
+                # End-to-end ot_emu --dsp render on combined image with T1 on 7-LIM HARM (7/5)
+                # and T2 simultaneously on TSTR=VARI (QUAN 3/2 = raw 109), testing both unity
+                # RATE (127 -> 1.0x) and half RATE (96 -> 0.5x) multiplicative composition!
+                mv_proj = work / "mv_audio_proj"
+                prepare_audio_project(base_proj, mv_proj, ptch_raw=94, track2_vari_quan=109)
+                mv_card = work / "mv_card.img"
+                r_mvc = subprocess.run(
+                    [sys.executable, str(ROOT / "tools/emu/ot_emu/stage_card.py"),
+                     str(mv_proj), "OCTABAM", "MVARI",
+                     "--tree", str(work / "tree_mvari"), "--out", str(mv_card),
+                     "--audio", f"{sine_wav}:{SAMPLE_REL}"],
+                    cwd=ROOT, capture_output=True, text=True,
+                )
+                if r_mvc.returncode == 0:
+                    PAGE1_WRITER = 0x40054CD8
+                    # 4 windows of 420 frames starting at frame 400:
+                    #   W0 (400..820):   T1 (7-LIM HARM +6 st = 7/5, RATE=127 1.0x) -> 1.400000x (616.0 Hz), T2 muted
+                    #   W1 (820..1240):  T1 (7-LIM HARM +6 st = 7/5, RATE=96  0.5x) -> 0.700000x (308.0 Hz), T2 muted
+                    #   W2 (1240..1660): T2 (TSTR=VARI QUAN=3/2,     RATE=127 1.0x) -> 1.500000x (660.0 Hz), T1 muted
+                    #   W3 (1660..2080): T2 (TSTR=VARI QUAN=3/2,     RATE=96  0.5x) -> 0.750000x (330.0 Hz), T1 muted
+                    def snap_rate_vol(f_at: int, t1_rate: int, t1_vol: int, t2_rate: int, t2_vol: int) -> list[str]:
+                        return [
+                            "--step", f"{f_at}:poke:{mv_tune_sym + 3:#x}={idx_map['7-LIM HARM']};{mv_root_sym + 3:#x}=0",
+                            "--step", f"{f_at}:call:{PAGE1_WRITER:#x},0,3,{t1_rate}",
+                            "--step", f"{f_at}:call:{PAGE1_WRITER:#x},0,15,{t1_vol}",
+                            "--step", f"{f_at}:call:{PAGE1_WRITER:#x},1,3,{t2_rate}",
+                            "--step", f"{f_at}:call:{PAGE1_WRITER:#x},1,15,{t2_vol}",
+                            "--step", (
+                                f"{f_at + 1}:poke:"
+                                f"{0x80000810 + 3:#x}={t1_rate};{0x80000A50 + 6:#x}={t1_rate};{0x80000A50 + 7:#x}=0;"
+                                f"{LANES + 6:#x}={t1_rate};{LANES + 7:#x}=0;"
+                                f"{0x80000810 + 15:#x}={t1_vol};{0x80000A50 + 30:#x}={t1_vol};{0x80000A50 + 31:#x}=0;"
+                                f"{0x80000810 + 72 + 3:#x}={t2_rate};{0x80000A50 + 64 + 6:#x}={t2_rate};{0x80000A50 + 64 + 7:#x}=0;"
+                                f"{LANES + 48 + 6:#x}={t2_rate};{LANES + 48 + 7:#x}=0;"
+                                f"{0x80000810 + 72 + 15:#x}={t2_vol};{0x80000A50 + 64 + 30:#x}={t2_vol};{0x80000A50 + 64 + 31:#x}=0"
+                            ),
+                        ]
+
+                    mv_cases = [
+                        ("mt_7_5_x_rate1",   127, 64, 127,  0, STATES + 36,      7 / 5),
+                        ("mt_7_5_x_rate05",   96, 64, 127,  0, STATES + 36,      0.70),
+                        ("vari_3_2_x_rate1", 127,  0, 127, 64, STATES + 40 + 36, 1.50),
+                        ("vari_3_2_x_rate05",127,  0,  96, 64, STATES + 40 + 36, 0.75),
+                    ]
+                    mv_steps: list[str] = []
+                    for wi, (wname, r1, v1, r2, v2, inc_addr, _) in enumerate(mv_cases):
+                        f0 = 400 + wi * 420
+                        mv_steps += snap_rate_vol(f0, r1, v1, r2, v2)
+                        mv_steps += ["--step", f"{f0 + 80}:dump:{inc_addr:#x},4={work / f'{wname}.inc'}"]
+
+                    mv_log = work / "mv_audio.log"
+                    cmd_mva = [
+                        str(EMU), "--image", str(mv_img), "--card", str(mv_card),
+                        "--set", "OCTABAM", "--project", "MVARI", "--load-ms", "90000",
+                        "--sequencer", "--internal-clock", "--frames", str(400 + len(mv_cases) * 420 + 60),
+                        "--dsp", "--main-level", "64", "--audio-out", str(work / "mv_out"),
+                        *mv_steps,
+                    ]
+                    with mv_log.open("w") as fh:
+                        rmva = subprocess.run(cmd_mva, cwd=ROOT, stdout=fh, stderr=subprocess.STDOUT, timeout=900)
+
+                    mv_txt = mv_log.read_text() if mv_log.is_file() else ""
+                    mv_sig: list[int] = []
+                    for core in (0, 1):
+                        wp = work / f"mv_out_core{core}.wav"
+                        mm = re.search(rf"mv_out_core{core}\.wav, .*?transport start at frame (\d+)", mv_txt)
+                        if wp.is_file() and mm:
+                            sig = read_wav24_loudest(wp, int(mm.group(1)))
+                            if sum(v * v for v in sig[7000:12000]) > sum(v * v for v in mv_sig[7000:12000]):
+                                mv_sig = sig
+
+                    for wi, (wname, _, _, _, _, _, want_r) in enumerate(mv_cases):
+                        f0 = 400 + wi * 420
+                        hz = measure_window_hz(mv_sig, (f0 + 50) * 16, (f0 + 400) * 16)
+                        want_hz = TONE_HZ * want_r
+                        err_c = cents_diff(hz, want_hz)
+                        ip = work / f"{wname}.inc"
+                        got_q26 = struct.unpack(">I", ip.read_bytes())[0] if ip.is_file() else 0
+                        want_q26 = round(want_r * Q26_ONE)
+                        # VARISPEED masks low 4 bits (& ~0xf), so allow <= 16 LSB
+                        check(
+                            f"ot_emu MICROTUNING+VARISPEED {wname}: {hz:.3f} Hz (want {want_hz:.3f} Hz = {want_r:.6f}x, "
+                            f"err {err_c:+.3f}c, Q26={got_q26:#010x})",
+                            rmva.returncode == 0 and abs(err_c) < 0.35 and abs(got_q26 - want_q26) <= 16,
+                        )
 
     print(f"verify_microtuning: {'FAIL' if fails else 'PASS'} ({fails} failed)")
     return 1 if fails else 0
