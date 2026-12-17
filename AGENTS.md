@@ -110,7 +110,8 @@ or costs — updates the hand-written manual site pages under
 `docs/site/` in the same PR.** The generated reference pages update
 themselves from the manifests (`tools/site/gen_pages.py`).
 
-**Screenshots:** after a rebase, and before the PR, check whether the diff
+**Screenshots:** new modules include emulator captures for each visible screen or a
+no-screen reason in their README per `docs/contributing/SCREENSHOTS.md`. After a rebase, and before the PR, check whether the diff
 changes a screen a shot shows; `docs/contributing/SCREENSHOTS.md` has the
 check and the `capture_manual.py` groups.
 

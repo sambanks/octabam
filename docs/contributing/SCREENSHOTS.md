@@ -19,6 +19,29 @@ A screen that goes in the manual is a step in `capture_manual.py`, whose
 **read**
 = from the source of the tool, not run for this document.
 
+## New modules
+
+Include a capture of each new musician-facing screen in the same PR, including
+a setting added to a stock menu. A test remix is fine. Add a repeatable step to
+`tools/site/capture_manual.py` and commit the PNGs and `docs/site/screenshots.json`
+entries under the module directory name. Check that the controls are legible.
+
+For a module with no visible LCD change, put a reason on its own line in
+`modules/<name>/README.md`, for example:
+
+```markdown
+<!-- no-screen: The audio renderer skips silent voices without adding controls. -->
+```
+
+The PR docs job checks added manifests for at least one recorded emulator
+capture with a caption, remix, firmware hash and PNG, or the no-screen
+reason. Reviewers check the reason, coverage of each screen and existing
+screens affected by the change. Run the check locally after committing:
+
+```bash
+python3 tools/verify/verify_new_screenshots.py origin/main
+```
+
 ## When to re-capture
 
 Re-capture in the same PR when the diff changes anything a shot shows:
@@ -62,6 +85,9 @@ Groups and what each captures, from the `shot(...)` calls:
 | `machines` | `analog-bassdrum`, `octatrick`, `blackpyramids-303`, `octa303`, `cxosc` | analog-bassdrum, synth, direct-jump, blackpyramids-303, octa303, cxosc |
 | `octa303` | `octa303` (test remix) | octa303 alone (its two pages), without re-capturing the other machines |
 | `cxosc` | `cxosc` (test remix) | cxosc alone (PLAYBACK + SRC SETUP), without re-capturing the other machines |
+| `sawww` | `test/sawww` | sawww alone (PLAYBACK + SRC SETUP) |
+| `mushrm` | `test/mushrm`, MU-SHRM on track 2 FX1 | MU-SHRM setup and main pages |
+| `atomizer` | `test/atomizer`, ATOMIZER on track 2 FX2 | ATOMIZER setup and main pages |
 | `void` | `test/void` | VOID FX2 setup and main pages on track 2 |
 | `morph` | `morph` (test remix) | morph: the window on T1 armed, then STEPS 8 and x 2 |
 | `midi-loopback` | `midi-loopback` | midi-loopback (EXT/INT/BOTH windows and CHAN indicators) |
