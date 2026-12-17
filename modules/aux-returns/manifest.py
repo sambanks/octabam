@@ -12,7 +12,7 @@ MODULE = Module(
         DspRange("y", 0x36200, 0x202, "two eight-block stereo rings and their write offsets"),
     )),
     dsp=DspSection(
-        asm="modules/aux-returns/mixer.asm", priority=26, payloads=frozenset({"A"}),
+        asm="modules/aux-returns/mixer.asm", priority=30, payloads=frozenset({"A"}),
         hooks=(
             DspHook(0x28F, (0x05F420, 0xFFFFFF), "aux_main", "MAIN before recorder packing"),
             DspHook(0x2D3, (0x05F420, 0xFFFFFF), "aux_master", "master input before T8"),
