@@ -50,11 +50,11 @@
         .equ    TRIG_RELEASE_FLAGS, 0x460d1a9e  | u16, bit per trig: release toggles that step
         .equ    GRID_REC,   0x460d1736
         .equ    HELD_TRIGS, 0x460d174a     | u16, a bit a trig key
-        .equ    HELD_PAGE,  0x460d174c     | u16, the step page's first step
+        .equ    HELD_PAGE,  0x460d174c     | u32, the step page's first step (0, 16, 32, 48)
         .equ    MIDI_TRACK, 0x80000012
         .equ    BANK_BLOB,  0x46c82456     | the bank's RAM blob
         .equ    CUR_PART,   0x100b14cf
-        .equ    CUR_PTN,    0x80000004
+        .equ    CUR_PTN,    0x100b14d0     | currently edited pattern (stock p-lock 0x4004f712)
 le_bank:
         tst.l   (GRID_REC).l
         beq     8f
@@ -69,8 +69,7 @@ le_bank:
         ff1.l   %d0                     | the first held trig from the top bit
         moveq   #31,%d2
         sub.l   %d0,%d2                 | its key 0-15
-        moveq   #0,%d0
-        move.w  (HELD_PAGE).l,%d0
+        move.l  (HELD_PAGE).l,%d0
         add.l   %d0,%d2                 | d2 = the step, 0-63
         moveq   #0,%d3
         move.b  (CUR_TRACK).l,%d3
