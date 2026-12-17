@@ -582,6 +582,12 @@ def capture_midi_follow(p,r):
     shot(p,'midi-follow','fixed','FOLLOW: FIXED octave 3 and TRIG update.',r)
 
 
+def capture_pickup_window(p,r):
+    # T1 is configured as PICKUP in prepare(); open Playback (SRC) page to show DIV (C) and SHFT (D).
+    press(p,'t1');press(p,'pg_playback')
+    shot(p,'pickup-window','src','Pickup SRC page showing DIV (Encoder C) and SHFT (Encoder D).',r)
+
+
 def capture_audiomidiout(p,r):
     # An MKI capture (FUNC + BANK is the MKI's chord). FUNC + BANK opens PATTERN SETTINGS; DOWN, RIGHT enters T1's tab, five DOWNs scroll MIDI OUT (row 7) into view.
     p.chord('func','bank')
@@ -630,6 +636,11 @@ def prepare(remix,project,assignments):
             for part in range(1, otp.NPARTS + 1):
                 otp.set_machine_type(fixture, int(bank.stem[4:]), part, 1, 1,
                                      guard=False)  # T1 FLEX: SRC/PTCH, not THRU's SRC/INAB
+    if remix=='test/pickup-window':
+        for bank in fixture.glob('bank*.work'):
+            for part in range(1, otp.NPARTS + 1):
+                otp.set_machine_type(fixture, int(bank.stem[4:]), part, 1, 4,
+                                     guard=False)  # T1 PICKUP: SRC page shows DIV + SHFT
     for track,slot,key in assignments:
         m=registry.modules()[key]
         values=list(otp.module_defaults(m))
@@ -676,7 +687,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout'])
+    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','pickup-window'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -688,6 +699,7 @@ def main():
         elif group=='midi-follow':jobs=[('midi-follow',capture_midi_follow,[])]
         elif group=='plocks': jobs=[('octabam',capture_plocks,[(1,'fx2','PLATE REV')])]
         elif group=='audiomidiout':jobs=[('audiomidiout',capture_audiomidiout,[])]
+        elif group=='pickup-window':jobs=[('test/pickup-window',capture_pickup_window,[])]
         elif group=='midi-scales':jobs=[('midi-scales',capture_midi_scales,[])]
         elif group=='features':
             # A scratch selection: THR and REC_TRIG_MUTE share a hook and cannot coexist, and
