@@ -6,7 +6,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 
 | module | author | what it does |
 |---|---|---|
-| [**AUX CONTROL**](aux-control/) | [Sam Banks](https://github.com/sambanks) | Edit the bus engines in TEMPO, with scene locks and the crossfader; saved with each bank and Part. |
+| [**AUX CONTROL**](aux-control/README.md) | [Sam Banks](https://github.com/sambanks) | Edit the bus engines in TEMPO, with scene locks and the crossfader; saved with each bank and Part. |
 | [**DELAY SERVER**](busdelay/README.md) | [Sam Banks](https://github.com/sambanks) | Multi-mode delay: CLEAN / pitched GRAIN cloud / REVERSE, tape wow. |
 | [**REVERB SERVER**](busverb/README.md) | [Sam Banks](https://github.com/sambanks) | Eight-line FDN reverb: ROOM/PLATE/BIG, shimmer, gate, mid/side width. |
 | [**FX2 LOCK**](fx2-lock/README.md) | [Sam Banks](https://github.com/sambanks) | Locks each track's FX2 effect: the FX2 chooser cannot change it. |
