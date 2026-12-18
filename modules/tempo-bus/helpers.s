@@ -57,7 +57,29 @@
         .globl  engine, getval, setval, lockclr, scnheld, rows, NV, VIS
 | ---- engine: d0 = box -> d4 = host track or -1, a3 = the engine's
 | descriptor P, a4 = DB + part*6322, d5 = part. Clobbers d0/a0.
-engine: lea     ENGIDS,%a0
+engine:
+        .ifdef AUX_CONTROL
+        movel   %d0,%d4
+        lea     ENGIDS,%a0
+        moveq   #0,%d5
+        moveb   %a0@(0,%d0:l),%d5
+        lea     DESC2,%a0
+        moveal  %a0@(0,%d5:l:4),%a3
+        mvzb    0x100b14ce,%d0
+        andil   #15,%d0
+        lsll    #2,%d0
+        mvzb    0x100b14cf,%d5
+        andil   #3,%d5
+        addl    %d5,%d0
+        lsll    #5,%d0
+        lea     ax_tab,%a4
+        addal   %d0,%a4
+        tstl    %d4
+        beq.s   1f
+        lea     12(%a4),%a4
+1:      rts
+        .endif
+        lea     ENGIDS,%a0
         moveq   #0,%d4
         moveb   %a0@(0,%d0:l),%d4      | the engine's FX2 id
         lea     DESC2,%a0
@@ -82,7 +104,20 @@ engine: lea     ENGIDS,%a0
 
 | ---- getval: d4 = track, d6 = slot, a4 = DB+part -> d2 = the stored value
 | With a scene held (scnheld), the held scene's lock when the slot has one.
-getval: bsr.w   lockget
+getval:
+        .ifdef AUX_CONTROL
+        bsr.w   axlock
+        tstl    %d0
+        bmi.s   1f
+        moveq   #0,%d2
+        moveb   %a0@,%d2
+        cmpil   #0xff,%d2
+        bne.s   2f
+1:      moveq   #0,%d2
+        moveb   %a4@(0,%d6:l),%d2
+2:      rts
+        .endif
+        bsr.w   lockget
         tstl    %d0
         bmi.s   gpart
         movel   %d0,%d2
@@ -105,7 +140,27 @@ gpart:  moveal  %a4,%a0
 
 | ---- setval: d4 = track, d5 = part, d6 = slot, d2 = value, a4 = DB+part
 | With a scene held the value goes to the held scene's lock (lockset).
-setval: bsr.w   lockset
+setval:
+        .ifdef AUX_CONTROL
+        bsr.w   axlock
+        tstl    %d0
+        bmi.s   3f
+        moveb   %d2,%a0@               | the held scene's lock
+        bra.s   1f
+3:      cmpb    %a4@(0,%d6:l),%d2
+        beq.s   2f
+        moveb   %d2,%a4@(0,%d6:l)
+        tstl    %d4
+        bne.s   1f
+        cmpil   #6,%d6
+        bne.s   1f
+        jsr     ax_mode
+1:      moveq   #1,%d0
+        movel   %d0,ax_dirty
+        bra.w   mark
+2:      rts
+        .endif
+        bsr.w   lockset
         tstl    %d0
         bne.s   spart
         rts
@@ -266,6 +321,7 @@ lsx:    movem.l %sp@,%d2-%d3
 | lockclr: d4 = track, d5 = part, d6 = slot, a4: the held scene's lock on
 | that slot removed (an encoder press with a scene held, as stock's
 | 0x4005435c / 0x40053a68 on release). Clobbers d0, d1, a0, a1.
+        .ifndef AUX_CONTROL            | AUX CONTROL's lockclr is at the end of the file
 lockclr:
         lea     %sp@(-8),%sp
         movem.l %d2-%d3,%sp@
@@ -295,6 +351,8 @@ lc2:    lea     p2s_op,%a0
 lcx:    movem.l %sp@,%d2-%d3
         lea     %sp@(8),%sp
         rts
+
+        .endif
 
 | p1store: d2 = the byte (0xff = no lock), d3 = scene, d4 = track, d5 =
 | part, d6 = slot, a4: stock's lock write. The lock byte and its SRAM twin;
@@ -355,6 +413,9 @@ p1store:
 
 | mark: d5 = part: the Part's four changed marks, as a stock editor's store
 | sets them. Clobbers d0, d1, a0, a1.
+        .ifdef AUX_CONTROL
+        .globl mark
+        .endif
 mark:   moveq   #1,%d0
         lsll    %d5,%d0                | 1 << part
         moveal  DBPTR,%a0
@@ -404,6 +465,51 @@ rows:   movel   %d4,%sp@-
         movel   %d5,%d3
         movel   %sp@+,%d4
         rts
+
+        .ifdef AUX_CONTROL
+lockclr:
+        bsr.s   axlock
+        tstl    %d0
+        bmi.s   1f
+        moveq   #-1,%d0
+        moveb   %d0,%a0@
+        moveq   #1,%d0
+        movel   %d0,ax_dirty
+        bra.w   mark
+1:      rts
+
+| axlock: d4 = box, d5 = part, d6 = slot -> a0 = the held scene's lock byte
+| for that slot and d0 = 0, or d0 = -1 with no scene held. Clobbers d0, a0.
+axlock: movel   %d1,%sp@-
+        movel   %a4,%sp@-
+        movel   #6322,%d0
+        mulu.l  %d5,%d0
+        addl    DBPTR,%d0
+        moveal  %d0,%a4
+        bsr.w   scnheld
+        moveal  %sp@+,%a4
+        tstl    %d0
+        bmi.s   1f
+        moveq   #24,%d1
+        mulu.l  %d1,%d0
+        moveq   #12,%d1
+        mulu.l  %d4,%d1
+        addl    %d1,%d0
+        addl    %d6,%d0
+        moveal  %d0,%a0
+        mvzb    0x100b14ce,%d0
+        andil   #15,%d0
+        lsll    #2,%d0
+        addl    %d5,%d0
+        movel   #384,%d1
+        mulu.l  %d1,%d0
+        addl    %a0,%d0
+        addil   #ax_locks,%d0
+        moveal  %d0,%a0
+        moveq   #0,%d0
+1:      movel   %sp@+,%d1
+        rts
+        .endif
 
         .include "remix.inc"           | ENGIDS, NAMED, the name tables
         ORDERTAB                       | ORDER: per box, the slots in row order (the manifest's ROW_ORDER); NAMED leaves out 0, 1

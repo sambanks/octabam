@@ -63,3 +63,12 @@ def ccmap_cc(fx: str, slot: int) -> int:
     if not 6 <= slot <= 11:
         raise ValueError(f"CC MAP covers page-2 slots 6..11, not {slot}")
     return {"FX2": fx2, "FX1": fx1}[fx.upper()][slot - 6]
+
+
+# BUS2, in control order: delay engine (10), reverb engine (10), sends T1..8 DEL,
+# sends T1..8 REV, tap select (bit 0 DEL, bit 1 REV).
+# 80 is REC_TRIG_MUTE's. The numbers with a General MIDI meaning (1-5, 9-13) go to the
+# REV sends, DEL T8 and the tap select.
+BUS_CCS = refuse_stateful("AUX CONTROL", (*range(70, 80), *range(81, 91),
+                                          *range(91, 96), 62, 63, 13,
+                                          2, 3, 4, 5, 9, 10, 11, 12, 1))

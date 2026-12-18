@@ -15,6 +15,7 @@ frame_entry and frame_tail). meter.s has the arithmetic.
 
 import os
 import pathlib
+from dataclasses import replace
 
 from remix.schema import (Category, Claims, Detour, DspHook, DspRange, DspSection, Gate, Kind, Linked,
                           Module, Evidence, Level, YBase)
@@ -58,6 +59,26 @@ def _dsp_asm():
     return str(out.relative_to(ROOT))
 
 
+def _select(keys):
+    """Beside AUX FRAME, which hooks the frame-end instruction on both cores: the
+    end stamp moves to the next one (`move #>$426,r7`), after the bus engine, so
+    busy includes it."""
+    if "AUX FRAME" not in keys:
+        return {}
+    old = "        move    #>$421,r6               ; the displaced instruction\n"
+    src = (ROOT / MODULE.dsp.asm).read_text()
+    assert src.count(old) == 1
+    out = ROOT / "out/lm_variant/dsp_meter_aux.asm"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    text = src.replace(old, old + "        move    #>$426,r7               ; the displaced instruction\n")
+    if not out.exists() or out.read_text() != text:
+        out.write_text(text)
+    moved = {"qea": {"A": 0x54D}, "qeb": {"B": 0x342}}
+    hooks = tuple(replace(h, site=moved[h.label], stock=(0x67F400, 0x000426))
+                  if h.label in moved else h for h in MODULE.dsp.hooks)
+    return {"dsp": replace(MODULE.dsp, asm=str(out.relative_to(ROOT)), hooks=hooks)}
+
+
 def _hooks_inc(modules, remix):
     """HOOKS's flags (modules/hooks): beside another module on one of its
     frame interrupt or boot sites, the routine returns and HOOKS replays the
@@ -66,6 +87,7 @@ def _hooks_inc(modules, remix):
     return hooks_flags.inc("LOAD METER", modules)
 
 MODULE = Module(
+    select=_select,
     name="load-meter", key="LOAD METER", kind=Kind.HYBRID,
     category=Category.REFERENCE, author="sambanks", author_url="https://github.com/sambanks",
     evidence=(Evidence(Level.UNIT, unit="MKII", who="sambanks", date="2026-10-16",

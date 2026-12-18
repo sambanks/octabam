@@ -10,8 +10,9 @@ held, the page-2 dials display that scene's locked values highlighted, just like
 page 1, and follow a turn at once.
 
 - Each scene supports up to eight page-2 locks across all tracks (128 per
-  Part). Once all eight slots in a scene are full, turning another knob will
-  not add a ninth lock: the screen shows `8 PAGE-2 LOCKS`.
+  Part). Once all eight slots in a scene are full, turning a ninth parameter
+  shows `8 PAGE-2 LOCKS` and leaves the Part and existing locks unchanged;
+  already-locked knobs remain editable, and clearing a lock frees its slot.
 - Scene copy, paste, clear, and undo include page-2 locks along with the rest
   of the scene.
 - When PLOCKS P2 is included in the remix and no scene is held, holding a trig

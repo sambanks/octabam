@@ -88,10 +88,15 @@ def scenes(image, card, setname, name, work, dly, p2, check):
       A  TEMPO open, SCENE A pressed: WET -27 locks scene A's flat 29, FDBK
          -9 then a push with no turn leaves no lock on flat 26; TIME -9 is a
          SCENES P2 cell (without SCENES P2: the Part's TIME); no other T1 lock
-      B  TEMPO closed, SCENE B held, TEMPO opened: WET -9 locks scene B's flat 29
+      B  TEMPO closed, SCENE B held, TEMPO opened: WET -9 locks scene B's flat 29;
+         with SCENES P2, locks eight page-2 rows across DELAY (MODE, TIME, GLEN)
+         and REVERB (MODE, TIME, TONE, DLY, DIFF), turns a ninth (GATE) which
+         shows 8 PAGE-2 LOCKS (NOTIFY 0x4005a2b8) and drops the turn, edits
+         already-locked DIFF without a toast, clears DIFF with a push, and locks
+         GATE into the freed eighth cell.
     Each lock is checked against the Part's value at the end, so a turn the
     Part took instead fails it. Returns the failures."""
-    BLOB, BANK_STRIDE, DBPTR = 0x400e21e0, 0x9b340, 0x46c82456
+    BLOB, BANK_STRIDE, DBPTR, NOTIFY = 0x400e21e0, 0x9b340, 0x46c82456, 0x4005a2b8
     SC_A, SC_B, PUSH_A = 0x19, 0x1a, 0x38
     lines, now = [], [1500.0]
 
@@ -116,11 +121,35 @@ def scenes(image, card, setname, name, work, dly, p2, check):
         key(KEY_UP)                                 # row 1: TIME (page 2)
     send("enc 0 -9", 6 * GAP)
     send(f"key {SC_A:#x} up", 6 * GAP)
-    key(KEY_TEMPO, 5 * GAP)                         # close
+    key(KEY_NO, 5 * GAP)                            # close
     send(f"key {SC_B:#x} down", 6 * GAP)            # B held first, then the window
     key(KEY_TEMPO, 5 * GAP)
-    key(KEY_DOWN)                                   # row 2: WET
+    key(KEY_DOWN)                                   # row 2: WET (cursor stayed on row 1 TIME)
     send("enc 0 -9", 6 * GAP)
+    if p2:
+        key(KEY_UP); key(KEY_UP)                    # DELAY row 0: MODE (CLEAN -> GRAIN, 10 rows)
+        send("enc 0 1", 6 * GAP)                    # B page-2 lock 1: delay MODE = 1
+        key(KEY_DOWN); send("enc 0 -9", 6 * GAP)    # B page-2 lock 2: delay TIME (row 1)
+        for _ in range(5):
+            key(KEY_DOWN)                           # DELAY row 6: GLEN/SIZE (slot 9)
+        send("enc 0 -5"); send("enc 0 2", 6 * GAP)  # B page-2 lock 3: delay SIZE = 2
+        key(KEY_RIGHT)                              # REVERB box, cursor at row 0: MODE
+        send("enc 0 -5"); send("enc 0 2", 6 * GAP)  # B page-2 lock 4: reverb MODE = 2
+        key(KEY_DOWN); send("enc 0 -9", 6 * GAP)    # B page-2 lock 5: reverb TIME (row 1)
+        key(KEY_DOWN); key(KEY_DOWN)                # REVERB row 3: TONE (slot 7)
+        send("enc 0 -9", 6 * GAP)                   # B page-2 lock 6: reverb TONE
+        key(KEY_DOWN); key(KEY_DOWN)                # REVERB row 5: DLY (slot 10)
+        send("enc 0 -9", 6 * GAP)                   # B page-2 lock 7: reverb DLY
+        for _ in range(3):
+            key(KEY_DOWN)                           # REVERB row 8: DIFF (slot 8)
+        send("enc 0 -9", 6 * GAP)                   # B page-2 lock 8: reverb DIFF (8/8 full)
+        key(KEY_DOWN)                               # REVERB row 9: GATE (slot 9)
+        send("enc 0 9", 6 * GAP)                    # 9th turn: dropped, 8 PAGE-2 LOCKS toast
+        key(KEY_UP)                                 # back to row 8: DIFF (already locked)
+        send("enc 0 -5", 6 * GAP)                   # edits existing lock, no toast
+        key(PUSH_A, 6 * GAP)                        # clears DIFF's lock (7/8)
+        key(KEY_DOWN)                               # row 9: GATE
+        send("enc 0 9", 6 * GAP)                    # locks GATE in freed 8th cell, no toast
     send("quit")
     script = work / "scenes.txt"
     script.write_text("\n".join(lines) + "\n")
@@ -130,6 +159,7 @@ def scenes(image, card, setname, name, work, dly, p2, check):
     log = OUT / "port_scenes.txt"
     cmd = [str(EMU), "--image", str(image), "--card", str(run_card), "--set", setname,
            "--project", name, "--load-ms", "90000", "--live-script", str(script),
+           "--watch-pc", f"{NOTIFY:#x}",
            "--mem-dump", f"{DBPTR:#x},4={ui};"
                          + ";".join(f"{BLOB + b * BANK_STRIDE + 0x8ed80:#x},0x6300={f}" for b, f in enumerate(dbs))]
     with open(log, "w") as lf:
@@ -163,6 +193,23 @@ def scenes(image, card, setname, name, work, dly, p2, check):
     chk(f"scenes: no other {t} lock in scene {sa} (the hidden page's knob A is flat 0)", not others, f"{others}")
     chk(f"scenes: B held before TEMPO: WET -9 locks scene {sb}'s flat 29 = {max(wet - 9, 0)}",
         lock(sb, 29) == max(wet - 9, 0), f"lock {lock(sb, 29)}")
+    if p2:
+        ltext = log.read_text()
+        hits = [l for l in ltext.splitlines() if l.startswith("watch-pc") and "hit(s)" in l]
+        nhits = int(hits[0].split(":")[1].split()[0]) if hits else 0
+        chk("scenes: 9th page-2 turn in TEMPO called NOTIFY once (8 PAGE-2 LOCKS)", nhits == 1, f"hits {nhits}")
+        b_keys = {k for k, _ in cells(sb)}
+        vrb = next((i for i in range(8) if P(0x8ed88 + i) == registry.by_key("REVERB SERVER").menu.fx2_id), None)
+        if vrb is not None:
+            want_keys = {dly << 4 | 0, dly << 4 | 5, dly << 4 | 3,
+                         vrb << 4 | 0, vrb << 4 | 5, vrb << 4 | 1, vrb << 4 | 4, vrb << 4 | 3}
+            diff_part, gate_part = P(0x8f084 + 30 * vrb + 2), P(0x8f084 + 30 * vrb + 3)
+            gate_lock = dict(cells(sb)).get(vrb << 4 | 3)
+            chk(f"scenes: scene {sb} holds 8 page-2 locks with DIFF cleared and GATE relocked ({gate_lock}), "
+                f"Part DIFF={diff_part} GATE={gate_part} untouched",
+                len(cells(sb)) == 8 and b_keys == want_keys and gate_lock == min(gate_part + 9, 127)
+                and gate_lock != gate_part,
+                f"cells {cells(sb)}")
     return fails[0]
 
 
@@ -323,7 +370,7 @@ def main():
     send(f"key {KEY_FUNC:#x} down", GAP)
     send("enc 6 3", 2 * GAP)                          # FUNC + LEVEL: +0.3 BPM
     send(f"key {KEY_FUNC:#x} up", 3 * GAP)
-    key(KEY_TEMPO, 5 * GAP)                           # close
+    key(KEY_NO, 5 * GAP)                              # close
     send("quit")
     script.write_text("\n".join(lines) + "\n")
     cmd = [str(EMU), "--image", str(image), "--card", str(run_card), "--set", setname,

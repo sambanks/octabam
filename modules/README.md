@@ -6,6 +6,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 
 | module | author | what it does |
 |---|---|---|
+| [**AUX CONTROL**](aux-control/README.md) | [Sam Banks](https://github.com/sambanks) | Edit the bus engines in TEMPO, with scene locks and the crossfader; saved with each bank and Part. |
 | [**DELAY SERVER**](busdelay/README.md) | [Sam Banks](https://github.com/sambanks) | Multi-mode delay: CLEAN / pitched GRAIN cloud / REVERSE, tape wow. |
 | [**REVERB SERVER**](busverb/README.md) | [Sam Banks](https://github.com/sambanks) | Eight-line FDN reverb: ROOM/PLATE/BIG, shimmer, gate, mid/side width. |
 | [**FX2 LOCK**](fx2-lock/README.md) | [Sam Banks](https://github.com/sambanks) | Locks each track's FX2 effect: the FX2 chooser cannot change it. |
@@ -66,8 +67,13 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**DIRECT_JUMP_KYOTI**](direct-jump-kyoti/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | Clock-locked DIRECT JUMP ([PTN]+[YES]): a cued pattern lands on the next step exactly where it would be had it played since PLAY or the last pattern change. |
 | [**DRUMMER**](drummer/README.md) | [djib](https://github.com/Djibdjib) | DRUMMER machine: a sliced FLEX drum loop played as a drummer (styles, humanisation, BRK breaks on the crossfader). |
 | [**ERASE_EMPTY_TRIGLESS_LOCKS**](erase-empty-trigless-locks/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | Bug fix: a trigless lock whose last parameter lock is erased stops staying lit on the trig row (audio and MIDI tracks). |
+| [**FILLER**](filler/README.md) | [MaMarko](https://github.com/braikomarko-hub) | In GRID RECORDING hold PAGE ~1 s: a window of the eight tracks; TRACK 1-8 chooses which play FILL in this pattern (the others carry on, NOT FILL trigs included). Saved per pattern in filler.work. |
+| [**GRANULAR**](granular/README.md) | [TWildberger](https://github.com/TWildberger) | Four-grain sample source on FLEX tracks whose sample name begins GRAN. |
+| [**LOCKS**](locks/README.md) | [bkkbrls-del2](https://github.com/bkkbrls-del2) | Sixteen audio parameter-lock pads with CUE editing, live recording and project/Part storage. |
 | [**MACHINES**](machines/README.md) | [djib](https://github.com/Djibdjib) | Platform: the machine list and SRC SETUP, held once for every added machine. |
+| [**MASTERLESS PICKUP**](masterless-pickup/README.md) | [8thmyth](https://github.com/8thmyth) | 8 independent Pickup machines with arbitrary loop lengths that never change Master Tempo. Toggle live via BRAIN > SETTINGS > MASTERLESS PICKUP > ENABLED. |
 | [**MUTE_MODES**](mute-modes/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | PERSONALIZE -> MUTE MODE: OT (stock) / OTFX / OTFX-T / DT-T -- dry cut with FX tails, trig suppression, or a Digitakt-style sequencer mute. |
+| [**NEIGHBOR LINK**](neighbour-link/README.md) | [bkkbrls-del2](https://github.com/bkkbrls-del2) | NEIGHBOR SRC SETUP LINK switch: share the preceding track sequencer while retaining independent neighbour parameters. |
 | [**OCTA303**](octa303/README.md) | [MaMarko](https://github.com/braikomarko-hub) | A TB-303 voice: the OCTA-303 machine. Accent is an ACC lock, slide a trigless PTCH lock; dEVILish on FX1 or FX2 adds the Devil Fish mods. With OCTA303 SEAM in the remix, the voice after the VCO runs on the DSP. |
 | [**OCTA303 SEAM**](octa303-seam/README.md) | [MaMarko](https://github.com/braikomarko-hub) | The hybrid OCTA-303: the voice's filter, FM, VCA, MUFF, DIST and output stage (DRIV) run on the DSP at the track's source, the rest on the ColdFire. |
 | [**ONEHANDFILL**](onehandfill/README.md) | [24piccolidemoni](https://github.com/24piccolidemoni) | PAGE alone holds FILL while pressed (as UP + PAGE), in the TRACKS and QUICK MUTE trig modes outside GRID RECORDING; every other PAGE gesture is stock's. |
@@ -170,6 +176,8 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 
 | module | author | what it does |
 |---|---|---|
+| [**AUX FRAME**](aux-frame/README.md) | [Sam Banks](https://github.com/sambanks) | Run each bus engine once per frame with independent state and parameters. |
+| [**AUX RETURNS**](aux-returns/README.md) | [Sam Banks](https://github.com/sambanks) | Mix delay and reverb into MAIN or the master input independently of track levels. |
 | [**BOOT TRACE**](boot-trace/) | [sanderlegit](https://github.com/sanderlegit) | Probe: a MIDI note on MIDI OUT at each boot stage, the DSP upload's record echoes and any stall, for finding where a boot hangs. |
 | [**CF CALIB**](cf-calib/README.md) | [Sam Banks](https://github.com/sambanks) | Times ten ColdFire kernels (ALU, branch, cache hit/miss, uncached, SRAM) on the unit, read over USB (measurement only). |
 | [**CF CALIB FLEX**](cf-calib-flex/README.md) | [Sam Banks](https://github.com/sambanks) | CF CALIB's kernels timed inside the FLEX renderer's first call each frame, read over USB (measurement only). |

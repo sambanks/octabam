@@ -442,12 +442,12 @@ def main():
             break
         else:
             sys.exit(f"verify_scenes_p2: {a.remix} has RIG HOSTS and no FX1 effect with a page-2 value for the display case")
-    display(image, disp_card, a.set_name, a.name, disp_slot, disp_name, check, disp_page)
+    display(image, disp_card, a.set_name, a.name, disp_slot, disp_name, check, disp_page, remix, bound)
     print(f"verify_scenes_p2: {'FAIL' if fails else 'ok'} ({fails} failure(s))")
     return 1 if fails else 0
 
 
-def display(image, card, set_name, project, slot, name, check, page="fx2"):
+def display(image, card, set_name, project, slot, name, check, page="fx2", remix=None, bound=None):
     """The FX2 (or FX1) SETUP window while a scene key is held, from the panel's own pixels (no RAM writes, no draw
     calls): a page-2 lock is drawn at once and highlighted, as a page-1 scene lock is, and the window shows
     the Part again at the key's release and the lock again at its hold event. Until 25 Nov 2026 the window
@@ -502,6 +502,142 @@ def display(image, card, set_name, project, slot, name, check, page="fx2"):
         check(f"display: SCENE A held again: the lock at the hold event ({t} ms)", t is not None and locked != part)
         p.key("scene_a", False)
         p.run(300)
+
+        # ---- 8-lock scene limit, toast, already-locked edit, clear & relock ----
+        notify = 0x4005a2b8
+        db = p.long(DBPTR)
+        cur_part = p.peek(PART_DISP, 1)[0]
+        db_part = db + PART_STRIDE * cur_part
+        sram_part = SRAM_PART - 0x8ed80 + PART_STRIDE * cur_part
+        sel_a, sel_b = p.peek(db_part + SEL_OFF, 2)
+        p2_off = 0x8f084 if page == "fx2" else 0x8f07e
+        fx1_bit = 0x08 if page == "fx1" else 0
+        part_val = p.peek(db_part + p2_off + slot, 1)[0]
+
+        def scene_cells(sc):
+            return cells_of(p.peek(db_part + CELL0 - 30 + 0x100 * sc, 256))
+
+        def set_scene_cells(sc, items):
+            for c, (k, v) in enumerate(items):
+                pair = bytes([k, v])
+                p.poke(db_part + CELL0 + 0x100 * sc + 0x20 * c, pair)
+                p.poke(sram_part + CELL0 + 0x100 * sc + 0x20 * c, pair)
+
+        def arm_notify():
+            p.proc.command(f"watch {notify:#x}", "ok")
+            p.proc.command("hits", "hits")
+
+        def pop_notify():
+            rep = p.proc.command("hits", "hits").split()
+            n = int(rep[1].split("=")[1])
+            msgs = [p.cstr(int(h.split(":")[8], 16)) for h in rep[2:] if len(h.split(":")) > 8]
+            return n, msgs
+
+        full8 = [(0x10 * (c // 6 + 1) + c % 6, 30 + c) for c in range(8)]
+        for skey, sc, label in (("scene_a", sel_a, "SCENE A"), ("scene_b", sel_b, "SCENE B")):
+            set_scene_cells(sc, full8)
+            p.key(skey, True)
+            p.run(400)
+            pre = [row[:] for row in p.screen()]
+            arm_notify()
+            p.proc.command(f"knob {48 + slot} 3", "ok")
+            p.run(120)
+            n_hit, msgs = pop_notify()
+            check(f"limit ({label}): 9th page-2 turn shows 8 PAGE-2 LOCKS ({n_hit}x: {msgs}) and draws on LCD",
+                  n_hit == 1 and msgs == ["8 PAGE-2 LOCKS"] and p.screen() != pre)
+            check(f"limit ({label}): 8 cells and Part byte ({part_val}) undisturbed",
+                  scene_cells(sc) == full8 and p.peek(db_part + p2_off + slot, 1)[0] == part_val)
+            p.key(skey, False)
+            p.run(1500)
+
+        # Already-locked knob among the 8 edits normally with no toast; FUNC+turn clears it; new 8th lock succeeds.
+        own_key = fx1_bit | slot
+        set_scene_cells(sel_a, full8[:7] + [(own_key, 40)])
+        p.key("scene_a", True)
+        p.run(400)
+        arm_notify()
+        p.proc.command(f"knob {48 + slot} 2", "ok")
+        p.run(120)
+        n_hit, _ = pop_notify()
+        got = scene_cells(sel_a)
+        check(f"limit (already locked): edits cell 7 ({got[7]}) with no toast ({n_hit} hits)",
+              n_hit == 0 and got[:7] == full8[:7] and got[7][0] == own_key and 40 < got[7][1] <= 44)
+        p.key("func", True)
+        p.run(60)
+        p.proc.command(f"knob {48 + slot} -2", "ok")
+        p.run(120)
+        p.key("func", False)
+        p.run(60)
+        got = scene_cells(sel_a)
+        check(f"limit (clear): FUNC + turn freed cell 7 ({got[7]})",
+              bool(got[7][0] & 0x80) and got[:7] == full8[:7])
+        arm_notify()
+        p.proc.command(f"knob {48 + slot} 3", "ok")
+        p.run(120)
+        n_hit, _ = pop_notify()
+        got = scene_cells(sel_a)
+        check(f"limit (relock): new 8th lock stored ({got[7]}) with no toast ({n_hit} hits), Part kept ({part_val})",
+              n_hit == 0 and got[:7] == full8[:7] and got[7][0] == own_key and got[7][1] > part_val
+              and p.peek(db_part + p2_off + slot, 1)[0] == part_val)
+        p.key("scene_a", False)
+        p.run(300)
+
+        # TEMPO BUS edits a hosted engine's Part bytes through page-2 locks. A remix whose engines run off any track
+        # (octabam-bus) hosts none; its bus controls' scene locks are verify_aux_scenes'.
+        hosted = (remix is not None and "TEMPO BUS" in remix.modules and bound and "DELAY SERVER" in bound
+                  and bound["DELAY SERVER"].menu.fx2_id in p.peek(db_part + 0x8ed88, 8))
+        if hosted:
+            p.press("no", settle=250)
+            p.press("tempo", settle=300)
+            p.press("down", settle=120)                # DELAY box row 1: TIME (FX2 page-2 slot 5)
+            fx2_ids = list(p.peek(db_part + 0x8ed88, 8))
+            dly_trk = fx2_ids.index(bound["DELAY SERVER"].menu.fx2_id)
+            dly_off = db_part + 0x8f084 + 30 * dly_trk + 5
+            dly_part = p.peek(dly_off, 1)[0]
+            delta = -3 if dly_part >= 120 else 3
+            tb_full8 = [((((dly_trk + 1 + c // 6) % 8) << 4) | (c % 6), 30 + c) for c in range(8)]
+            set_scene_cells(sel_a, tb_full8)
+            p.key("scene_a", True)
+            p.run(250)
+            pre_tb = [row[:] for row in p.screen()]
+            arm_notify()
+            p.proc.command(f"knob 48 {delta}", "ok")
+            p.run(150)
+            n_hit, msgs = pop_notify()
+            check(f"tempo-bus limit: 9th page-2 turn shows 8 PAGE-2 LOCKS ({n_hit}x: {msgs}) and draws on LCD",
+                  n_hit == 1 and msgs == ["8 PAGE-2 LOCKS"] and p.screen() != pre_tb)
+            check(f"tempo-bus limit: 8 cells and host Part TIME ({dly_part}) undisturbed",
+                  scene_cells(sel_a) == tb_full8 and p.peek(dly_off, 1)[0] == dly_part)
+            p.run(1500)
+            tb_key = (dly_trk << 4) | 5
+            set_scene_cells(sel_a, tb_full8[:7] + [(tb_key, 50)])
+            arm_notify()
+            p.proc.command("knob 48 3", "ok")
+            p.run(150)
+            n_hit, _ = pop_notify()
+            got = scene_cells(sel_a)
+            check(f"tempo-bus limit (already locked): edits cell 7 ({got[7]}) with no toast ({n_hit} hits)",
+                  n_hit == 0 and got[:7] == tb_full8[:7] and got[7] == (tb_key, 53))
+            p.proc.command("key 0x27 0x1", "ok")       # encoder A push
+            p.run(50)
+            p.proc.command("key 0x27 0x0", "ok")       # encoder A release (no turn -> lockclr)
+            p.run(150)
+            got = scene_cells(sel_a)
+            check(f"tempo-bus limit (clear): encoder push/release freed cell 7 ({got[7]})",
+                  bool(got[7][0] & 0x80) and got[:7] == tb_full8[:7])
+            arm_notify()
+            p.proc.command(f"knob 48 {delta}", "ok")
+            p.run(150)
+            n_hit, _ = pop_notify()
+            got = scene_cells(sel_a)
+            check(f"tempo-bus limit (relock): new 8th lock stored ({got[7]}) with no toast ({n_hit} hits)",
+                  n_hit == 0 and got[:7] == tb_full8[:7] and got[7] == (tb_key, dly_part + delta)
+                  and p.peek(dly_off, 1)[0] == dly_part)
+            p.key("scene_a", False)
+            p.run(200)
+            p.press("tempo", settle=200)
+
+        p.proc.command("watch off", "ok")
 
 
 if __name__ == "__main__":
