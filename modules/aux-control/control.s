@@ -1,6 +1,6 @@
         .include "remix.inc"
         .text
-        .global aux_publish, ax_tab, ax_locks, ax_dirty, ax_flush, ax_mode
+        .global aux_publish, ax_tab, ax_locks, ax_dirty, ax_mode
         .global ax_st_loadall_pre, ax_st_loadmask_pre, ax_st_newproj, ax_st_bankw_post
         .global ax_st_pstore_pre, ax_st_pstore_post, ax_st_preload_post, ax_st_answer
         .global ax_st_fromcs1, ax_st_partclear, ax_st_partsaved
@@ -14,7 +14,8 @@
         .set LOCK_B, 16*LOCK_BANK
         .set SAVED, TAB_B+LOCK_B       | the same again, as of each Part's last Part Save
         .set FLAGS, 2*SAVED            | a byte per Part: 1 = it has a saved copy
-        .set FILE_B, FLAGS+64
+        .set CHANNEL, FLAGS+64
+        .set FILE_B, CHANNEL+4
         .set BLOB, 0x400e21e0          | the bank data the frame interrupt addresses
         .set BANK_STRIDE, 0x9b340
         .set PART_STRIDE, 0x18b2
@@ -24,8 +25,279 @@
         .set SCENE_B_OFF, 0x80000007
         .set CLIENT_ID, 13
 
+| CHANNELS keeps its stock eight track cells. The last cursor position
+| selects the bus field beside AUTO CH. Both arrows and LEVEL use this table.
+        .global ax_setters, ax_grid, ax_draw, ax_channel
+ax_setters:
+        .long 0x40067964,0x400679a4,0x400679e4,0x40067a24,0x40067a64
+        .long 0x40067aa4,0x40067ae4,0x40067b24,0x40067b64,ax_set_channel
+ax_set_channel:
+        move.l ax_channel,%d0
+        add.l 4(%sp),%d0
+        bpl.s 1f
+        moveq #0,%d0
+1:      cmpi.l #17,%d0
+        ble.s 2f
+        moveq #17,%d0
+2:      move.l %d0,ax_channel
+        moveq #1,%d0
+        move.l %d0,ax_dirty
+        move.l %d0,0x100f8598
+        rts
+ax_grid:
+        moveq #9,%d0
+        jmp 0x40067dce
+ax_draw:
+        move.l ax_channel,%d0
+        lsl.l #3,%d0
+        lea ax_labels,%a0
+        adda.l %d0,%a0
+        move.l %a0,-(%sp)
+        pea -1
+        pea 34
+        pea 60
+        move.l %a5,-(%sp)
+        pea 0x400ba876
+        jsr 0x40012bd8
+        lea 24(%sp),%sp
+        moveq #9,%d0
+        cmp.l 0x460e4648,%d0
+        bne.s 1f
+        pea -1
+        pea 39
+        pea 103
+        pea 33
+        pea 59
+        move.l %a5,-(%sp)
+        jsr 0x40012254
+        lea 24(%sp),%sp
+1:      jmp 0x40067ce2
+ax_labels:
+        .ascii "BUS:OFF\0"
+        .irp n,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16
+        .asciz "BUS:\n"
+        .balign 2
+        .if \n < 10
+        .word 0
+        .endif
+        .endr
+        .asciz "BUS:AUTO"
+        .even
+
+        .ifdef AX_COUNT
+| CC MAP forwards unclaimed messages here with the original message on the
+| stack. Leave other channels and controls to the stock handler.
+        .global CC_NEXT
+CC_NEXT:
+        movea.l 4(%sp),%a0
+        mvzb 1(%a0),%d0
+        lea ax_index,%a1
+        mvzb 0(%a1,%d0.l),%d0
+        cmpi.l #AX_COUNT-1,%d0
+        bhi.w ax_stock_cc
+        tst.b 0x80000049
+        beq.w ax_stock_cc
+        mvzb (%a0),%d0
+        andi.l #15,%d0
+        move.l ax_channel,%d1
+        cmpi.l #17,%d1
+        beq.s ax_auto
+        addq.l #1,%d0
+        cmp.l %d1,%d0
+        bne.w ax_stock_cc
+        bra.s ax_mapped
+ax_auto:
+        | PROG CH RECEIVE AUTO (0x4000da7c) admits TRIG and AUTO,
+        | skipping AUTO in MIDI mode even when a track shares it.
+        cmp.b 0x80000047,%d0
+        bne.s 1f
+        jsr 0x40033970
+        tst.l %d0
+        bne.w ax_stock_cc
+        bra.s ax_mapped
+1:      lea 0x8000003f,%a1
+        moveq #8,%d1
+2:      cmp.b (%a1)+,%d0
+        beq.s ax_mapped
+        subq.l #1,%d1
+        bne.s 2b
+        bra.w ax_stock_cc
+ax_mapped:
+        movea.l 4(%sp),%a0
+        mvzb 1(%a0),%d0
+        lea ax_index,%a1
+        mvzb 0(%a1,%d0.l),%d0
+        lea -32(%sp),%sp
+        movem.l %d2-%d6/%a2-%a4,(%sp)
+        mvzb 2(%a0),%d2
+        cmpi.l #20,%d0
+        bhs.s ax_mixer_cc
+        lea ax_maxima,%a1
+        mvzb 0(%a1,%d0.l),%d1
+        cmp.l %d1,%d2
+        bls.s 1f
+        move.l %d1,%d2
+1:      move.l %d0,%d6
+        moveq #0,%d0
+        cmpi.l #10,%d6
+        blo.s 2f
+        moveq #1,%d0
+        subi.l #10,%d6
+2:      addq.l #2,%d6
+        jsr engine
+        jsr setval
+ax_cc_end:
+        movem.l (%sp),%d2-%d6/%a2-%a4
+        lea 32(%sp),%sp
+        rts
+ax_mixer_cc:
+        lea ax_offsets,%a1
+        mvzb 0(%a1,%d0.l),%d6
+        moveq #0,%d0
+        jsr engine
+        cmpi.l #24,%d6
+        bne.s 1f
+        moveq #3,%d0
+        cmp.l %d0,%d2
+        bls.s 2f
+        move.l %d0,%d2
+2:      lea 24(%a4),%a0
+        bra.s 3f
+1:      move.l %a4,%d0
+        subi.l #ax_tab,%d0
+        moveq #12,%d1
+        mulu.l %d1,%d0
+        add.l %d6,%d0
+        lea ax_locks-32,%a0
+        adda.l %d0,%a0
+        not.l %d2
+3:      cmp.b (%a0),%d2
+        beq.s ax_cc_end
+        move.b %d2,(%a0)
+        moveq #1,%d0
+        move.b %d0,25(%a4)
+        move.l %d0,ax_dirty
+        jsr mark
+        bra.w ax_cc_end
+ax_stock_cc:
+        jmp 0x4000e79c
+ax_maxima:
+        AX_MAXIMA
+        AX_MAP
+        .even
+| CC FEEDBACK calls with d2-d7/a2-a6 saved, EXT on and engine idle.
+| Alternate ticks with the track sweep. Return 1 only when we queued a CC.
+        .global ax_feedback
+ax_feedback:
+        move.l ax_channel,%d2
+        subq.l #1,%d2
+        cmpi.l #16,%d2
+        bhi.w ax_fb_off
+        mvzb ax_phase,%d0
+        eori.l #1,%d0
+        move.b %d0,ax_phase
+        beq.w ax_fb_skip
+        | As for stock EMIT(track=8), AUTO uses the first audio channel
+        | that is enabled and not in use by a MIDI track.
+        lea 0x8000003f,%a2
+        cmpi.l #16,%d2
+        beq.s ax_fb_auto
+        suba.l %a2,%a2
+        bra.s ax_fb_guard
+ax_fb_auto:
+        cmpa.l #0x80000047,%a2
+        beq.w ax_fb_off
+        mvzb (%a2)+,%d2
+        cmpi.l #15,%d2
+        bhi.s ax_fb_auto
+ax_fb_guard:
+        lea 0x46c76de0,%a0
+1:      mvzb (%a0),%d0
+        subq.l #1,%d0
+        cmp.l %d2,%d0
+        bne.s 2f
+        cmpa.l #0,%a2
+        bne.s ax_fb_auto
+        bra.w ax_fb_off
+2:      lea 68(%a0),%a0
+        cmpa.l #0x46c77000,%a0
+        bne.s 1b
+        cmp.b ax_last_ch,%d2
+        beq.s 3f
+        move.b %d2,ax_last_ch
+        moveq #AX_COUNT,%d0
+        move.b %d0,ax_force
+3:      mvzb 0x100b14ce,%d0
+        mvzb 0x100b14cf,%d1
+        bsr.w ax_slot
+        movea.l %a0,%a3
+        movea.l %a1,%a4
+        move.l %d2,%d0
+        lsl.l #7,%d0
+        lea 0x46c7bf2c,%a5
+        adda.l %d0,%a5
+        moveq #AX_COUNT,%d7
+ax_fb_loop:
+        mvzb ax_cursor,%d6
+        lea ax_numbers,%a0
+        mvzb 0(%a0,%d6.l),%d3
+        lea ax_offsets,%a0
+        mvzb 0(%a0,%d6.l),%d1
+        addq.l #1,%d6
+        cmpi.l #AX_COUNT,%d6
+        blo.s 1f
+        moveq #0,%d6
+1:      move.b %d6,ax_cursor
+        cmpi.l #32,%d1
+        bhs.s 2f
+        mvzb 0(%a3,%d1.l),%d4
+        bra.s 3f
+2:      mvzb -32(%a4,%d1.l),%d4
+        not.l %d4
+3:      andi.l #127,%d4
+        mvzb ax_force,%d0
+        beq.s 4f
+        subq.l #1,%d0
+        move.b %d0,ax_force
+        bra.s ax_fb_emit
+4:      cmp.b 0(%a5,%d3.l),%d4
+        bne.s ax_fb_emit
+        subq.l #1,%d7
+        bne.s ax_fb_loop
+        bra.s ax_fb_skip
+ax_fb_emit:
+        move.l %d4,-(%sp)
+        move.l %d3,-(%sp)
+        move.l %d2,-(%sp)
+        bsr.s ax_emit_channel
+        lea 12(%sp),%sp
+        moveq #1,%d0
+        rts
+ax_fb_off:
+        moveq #-1,%d0
+        move.b %d0,ax_last_ch
+ax_fb_skip:
+        moveq #0,%d0
+        rts
+
+| Enter the stock emitter after its track-to-channel lookup, with the
+| original 12-byte register frame and three stack arguments. d2 = channel,
+| d3 = CC. The stock MIDI-track guard and queue remain in the path.
+ax_emit_channel:
+        lea -12(%sp),%sp
+        movem.l %d2-%d4,(%sp)
+        jmp 0x40033eb0
+ax_phase: .byte 0
+ax_cursor: .byte 0
+ax_last_ch: .byte -1
+ax_force: .byte 0
+        .endif
+
 | Applied engine context, independent of the track latches. The level
-| page rotates every frame. Even pages send delay, odd pages reverb.
+| page rotates every frame: delay, reverb, T1-4 sends, T5-8 sends.
+| The first two delay lock bytes of scenes 1..8 have no engine controls.
+| Each holds one track's inverted DEL/REV pair (ff = off in older Parts).
+| Value byte 24 selects PRE per bus, byte 25 enables the mixer tap.
 aux_publish:
         movea.l 0x80003c10,%a0
         lea -12(%sp),%sp
@@ -33,16 +305,19 @@ aux_publish:
         mvzb 0x80001828,%d0
         mvzb 0x80001829,%d1
         cmpi.l #15,%d0
-        bhi.s ax_invalid
+        bhi.w ax_invalid
         cmpi.l #3,%d1
-        bhi.s ax_invalid
+        bhi.w ax_invalid
         lsl.l #2,%d0
         add.l %d1,%d0
         lsl.l #5,%d0
         lea ax_tab,%a1
         adda.l %d0,%a1
         move.l 0x80004800,%d1
-        andi.l #1,%d1
+        andi.l #3,%d1
+        cmpi.l #2,%d1
+        bhs.s ax_sends
+        tst.l %d1
         beq.s 1f
         lea 12(%a1),%a1
 1:      bsr ax_morph
@@ -51,6 +326,31 @@ aux_publish:
         move.w 2(%a1),118(%a0)
         move.l 4(%a1),120(%a0)
         move.l 8(%a1),124(%a0)
+        bra.w 2f
+ax_sends:
+        addi.l #0x5a00,%d1
+        move.w %d1,116(%a0)
+        move.l %d1,-(%sp)
+        mvzb 24(%a1),%d1
+        eori.l #3,%d1
+        tst.b 25(%a1)
+        beq.s 3f
+        ori.l #4,%d1
+3:      move.w %d1,126(%a0)
+        moveq #12,%d1
+        mulu.l %d1,%d0
+        lea ax_locks,%a1
+        adda.l %d0,%a1
+        move.l (%sp)+,%d1
+        btst #0,%d1
+        beq.s 1f
+        lea 96(%a1),%a1
+1:
+        .irp n,0,1,2,3
+        move.w 24*\n(%a1),%d0
+        not.l %d0
+        move.w %d0,118+2*\n(%a0)
+        .endr
         bra.s 2f
 ax_invalid:
         clr.w 116(%a0)
@@ -102,9 +402,10 @@ ax_morph:
         bra.s 3f
 2:      lea ax_none,%a2
 3:      move.l (%a0),%d0
+        and.l (%a2),%d0
+        ori.l #0xffff0000,%d0          | skip slots 0 and 1
         and.l 4(%a0),%d0
         and.l 8(%a0),%d0
-        and.l (%a2),%d0
         and.l 4(%a2),%d0
         and.l 8(%a2),%d0
         addq.l #1,%d0
@@ -173,9 +474,12 @@ ax_scene:
         move.l (%sp)+,%d2
         rts
 
-| 24 bytes from a0 to a1. Clobbers d0.
+| Copy scene locks only. The leading word belongs to the track mixer.
 ax_move:
-        moveq #6,%d0
+        addq.l #2,%a0
+        addq.l #2,%a1
+        move.w (%a0)+,(%a1)+
+        moveq #5,%d0
 1:      move.l (%a0)+,(%a1)+
         subq.l #1,%d0
         bne.s 1b
@@ -211,7 +515,6 @@ ax_scene_paste:
         bsr ax_move
         moveq #1,%d0
         move.l %d0,ax_dirty
-        bsr ax_flush
         movem.l (%sp),%d0-%d1/%a0-%a1
         lea 16(%sp),%sp
 2:      moveq #16,%d0                  | displaced, and its flags
@@ -236,8 +539,8 @@ ax_scene_snap:
         cmpi.l #0x22,%d0
         bne.s 3f
         moveq #-1,%d0
-        lea -24(%a0),%a0
-        move.l %d0,(%a0)+
+        lea -22(%a0),%a0
+        move.w %d0,(%a0)+
         move.l %d0,(%a0)+
         move.l %d0,(%a0)+
         move.l %d0,(%a0)+
@@ -245,7 +548,6 @@ ax_scene_snap:
         move.l %d0,(%a0)+
         moveq #1,%d0
         move.l %d0,ax_dirty
-        bsr ax_flush
 3:      movem.l (%sp),%d0-%d1/%a0-%a1
         lea 16(%sp),%sp
         lea -24(%sp),%sp               | displaced
@@ -264,7 +566,6 @@ ax_scene_undo:
         bsr ax_move
         moveq #1,%d0
         move.l %d0,ax_dirty
-        bsr ax_flush
         movem.l (%sp),%d0-%d1/%a0-%a1
         lea 16(%sp),%sp
         clr.l 0x460c80f4               | displaced
@@ -316,6 +617,14 @@ ax_kit_get:
         movem.l %d2/%a2-%a4,(%sp)
         movea.l %a0,%a3
         bsr ax_slot
+        | ax_slot leaves the lock byte offset in d0. Use the values
+        | pointer to recover the Part index without a division.
+        move.l %a0,%d0
+        sub.l #ax_tab,%d0
+        lsr.l #5,%d0
+        lea ax_tab+FLAGS,%a2
+        moveq #1,%d2
+        move.b %d2,0(%a2,%d0.l)
         movea.l %a1,%a4
         move.l %a0,%d2
         movea.l %a3,%a0
@@ -452,7 +761,7 @@ ax_st_partsaved:                       | d0 = the Part
         moveq #1,%d0
         move.b %d0,(%a2)
         move.l %d0,ax_dirty
-        bra ax_flush
+        rts
 
 | 0x4004aada: d4 = the Part
 ax_part_reload:
@@ -474,7 +783,6 @@ ax_part_reload:
         bsr ax_longs
         moveq #1,%d0
         move.l %d0,ax_dirty
-        bsr ax_flush
 1:      movem.l (%sp),%d0-%d2/%a0-%a2
         lea 24(%sp),%sp
         pea 8                          | displaced
@@ -484,14 +792,6 @@ ax_part_reload:
 | Delay mode changes apply the same sparse defaults as the host editor.
 ax_mode:
         AX_DELAY_DEFAULTS
-        rts
-
-ax_flush:
-        lea -60(%sp),%sp
-        movem.l %d0-%d7/%a0-%a6,(%sp)
-        bsr ax_write_if_dirty
-        movem.l (%sp),%d0-%d7/%a0-%a6
-        lea 60(%sp),%sp
         rts
 
 ax_st_partclear:
@@ -579,7 +879,6 @@ ax_write:
         move.l  %d2,-(%sp)
         tst.l   ax_backup
         beq.s   1f
-        clr.l   ax_backup              | the refused file kept as auxbus.bak
         lea     FMT_WORK,%a0
         lea     ax_psrc,%a1
         moveq   #0,%d0
@@ -593,14 +892,22 @@ ax_write:
         pea     ax_path
         jsr     F_COPY
         lea     12(%sp),%sp
-1:      lea     ax_tab,%a0
+        tst.l   %d0
+        bmi.w   8f
+        clr.l   ax_backup
+1:      | STORE owns the staging buffer. Freeze the bytes covered by the CRC.
+        lea     ax_tab,%a0
+        lea     ax_stage,%a1
+        move.l  #FILE_B/4,%d0
+        bsr     ax_longs
+        lea     ax_stage,%a0
         move.l  #FILE_B,%d0
         moveq   #0,%d1
         jsr     store_crc32
         move.l  %d0,ax_hdr+12
         move.l  #FMAGIC,%d0
         move.l  %d0,ax_hdr
-        moveq   #2,%d0
+        moveq   #3,%d0
         move.l  %d0,ax_hdr+4
         move.l  #FILE_B,%d0
         move.l  %d0,ax_hdr+8
@@ -614,12 +921,14 @@ ax_write:
         jsr     store_fopen
         tst.l   %d0
         bmi.s   8f
-        lea     ax_hdr,%a0             | one write: the header sits right before ax_tab
+        lea     ax_hdr,%a0             | one write: the header sits right before ax_stage
         move.l  #16+FILE_B,%d0
         jsr     store_fwrite
         subq.l  #1,%d0
         bne.s   7f
-        jsr     store_fclose
+        jsr     store_fclose           | the final buffered sectors are written here
+        tst.l   %d0
+        bmi.s   8f
         moveq   #0,%d0
         bra.s   9f
 7:      jsr     store_fclose
@@ -633,15 +942,18 @@ ax_write_if_dirty:
         beq.s   1f
         tst.l   ax_nowrite
         bne.s   1f
+        | An edit during the write must schedule another save.
+        clr.l   ax_dirty
         bsr     ax_write
         tst.l   %d0
-        bne.s   1f
-        clr.l   ax_dirty
+        beq.s   1f
+        moveq   #1,%d0
+        move.l  %d0,ax_dirty
 1:      rts
 
 | ax_read: d1 = a bank mask -> d0 = 0 those banks read, 1 no file, 2 a file
-| that is not auxbus.work version 1 (values only) or 2 (values, scene locks,
-| both again as saved by Part Save, the saved flags) or fails its CRC (ax_tab untouched then).
+| with an invalid header, CRC or channel. Version 1 holds values. Version 2
+| adds locks and saved Parts. Version 3 adds the project receive channel.
 ax_read:
         lea     -12(%sp),%sp
         movem.l %d2-%d3/%a2,(%sp)
@@ -671,8 +983,12 @@ ax_read:
         moveq   #1,%d0
         cmp.l   4(%a0),%d0
         beq.s   11f
-        move.l  #FILE_B,%d2
+        move.l  #CHANNEL,%d2
         moveq   #2,%d0
+        cmp.l   4(%a0),%d0
+        beq.s   11f
+        move.l  #FILE_B,%d2
+        moveq   #3,%d0
         cmp.l   4(%a0),%d0
         bne.w   7f
 11:     cmp.l   8(%a0),%d2
@@ -688,6 +1004,8 @@ ax_read:
 13:     clr.l   (%a0)+
         subq.l  #1,%d2
         bne.s   13b
+        moveq   #16,%d0
+        move.l  %d0,ax_stage+CHANNEL
         move.l  (%sp)+,%d2
         lea     ax_stage,%a0
         move.l  %d2,%d0
@@ -701,7 +1019,14 @@ ax_read:
         jsr     store_crc32
         cmp.l   ax_hdr+12,%d0
         bne.w   6f
-        moveq   #0,%d2
+        move.l  ax_stage+CHANNEL,%d0
+        cmpi.l  #17,%d0
+        bhi.w   6f
+        moveq   #-1,%d1
+        cmp.w   %d1,%d3
+        bne.s   14f
+        move.l  %d0,ax_channel
+14:     moveq   #0,%d2
 2:      btst    %d2,%d3
         beq.s   4f
         move.l  %d2,%d0
@@ -751,6 +1076,12 @@ ax_read:
 | none (a new project, or one saved before the file existed); at defaults and never
 | overwritten when it is refused.
 ax_load:
+        moveq #-1,%d0
+        cmp.w %d0,%d1
+        bne.s 1f
+        moveq #16,%d0
+        move.l %d0,ax_channel
+1:
         move.l  %d1,ax_mask
         bsr     ax_read
         tst.l   %d0
@@ -788,6 +1119,7 @@ ax_copy:
 
 | ---- STORE's handlers (modules/store/store.s); each may clobber every register
 ax_st_loadall_pre:
+        clr.l   ax_backup
         clr.l   ax_nowrite
         clr.l   ax_dirty
         clr.l   ax_needfile
@@ -815,6 +1147,9 @@ ax_st_fromcs1:                         | d0 = the bank stock restored from CS1
         rts
 
 ax_st_newproj:
+        moveq #16,%d0
+        move.l %d0,ax_channel
+        clr.l   ax_backup
         move.l  #0xffff,%d1
         bsr     ax_clear
         clr.l   ax_nowrite
@@ -829,6 +1164,8 @@ ax_st_pstore_pre:
 
 ax_st_pstore_post:                     | the project store: auxbus.work -> auxbus.strd
         tst.l   ax_nowrite
+        bne.s   1f
+        tst.l   ax_dirty
         bne.s   1f
         lea     FMT_WORK,%a0
         lea     FMT_STRD,%a1
@@ -883,7 +1220,6 @@ ax_default:
         .rept 4
         AUX_PART
         .endr
-ax_hdr: .space 16
 ax_tab:
         .rept 64
         AUX_PART
@@ -895,6 +1231,7 @@ ax_locks:
         .endr
         .fill LOCK_B,1,0xff            | SAVED: the locks
         .fill 64,1,0                   | FLAGS
+ax_channel: .long 16                  | OFF, 1..16, AUTO
 FMT_WORK: .asciz "%s/auxbus.work"
 FMT_STRD: .asciz "%s/auxbus.strd"
 FMT_BAK: .asciz "%s/auxbus.bak"
@@ -902,6 +1239,7 @@ MODE_R: .asciz "r"
 MODE_W: .asciz "w"
         .section .bss
         .balign 4
+ax_hdr: .space 16
 ax_stage: .space FILE_B
 ax_ctx: .space 4120
 ax_path: .space 260

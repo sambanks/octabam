@@ -54,7 +54,7 @@ import ot_project as otp  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
-from remix.midi_cc import ccmap_ccs  # noqa: E402
+from remix.midi_cc import BUS_CCS, ccmap_ccs  # noqa: E402
 FX2_CCS, FX1_CCS = ccmap_ccs()          # CC MAP's page-2 numbers, slot 6..11 order
 EMU = ROOT / "out/emu/ot_emu"
 PY = ROOT / ".venv/bin/python3"
@@ -459,7 +459,23 @@ def main():
         mapped = {cc for _, _, cc in cfmap}
         # CC 48 is stock's own crossfader echo (MIDI.md section 4), sent on the
         # current track's channel from the panel path, not the module's
-        stray = [(ch, cc) for ch, cc, _ in msgs if cc != 48 and (ch not in ch_track or cc not in mapped)]
+        bus_channels = set()
+        if {"AUX CONTROL", "CC MAP"}.issubset(mods):
+            # The v3 project appends OFF / 1..16 / AUTO after its Part flags.
+            # Older projects use CH16. AUTO follows an enabled audio channel.
+            channel = 16
+            for path in pdir.iterdir():
+                if path.name.lower() == "auxbus.work":
+                    raw = path.read_bytes()
+                    if raw[:8] == b"AUXB\0\0\0\3" and len(raw) == 53332:
+                        channel = int.from_bytes(raw[-4:], "big")
+            if channel == 17:
+                bus_channels.update(ch_track)
+            elif 1 <= channel <= 16:
+                bus_channels.add(channel - 1)
+        stray = [(ch, cc) for ch, cc, _ in msgs if cc != 48
+                 and not (ch in bus_channels and cc in BUS_CCS)
+                 and (ch not in ch_track or cc not in mapped)]
         # The sweep is paced (one message per UI tick since 4 Oct 2026), so a
         # dump is still in flight at the end of a short run: the contract is
         # that every slot the sweep has reached (its CC is on the wire for
@@ -478,12 +494,12 @@ def main():
                     wrong.append(f"T{t + 1} CC {cc} cache {got} part {want}")
                 else:
                     behind += 1
-        check(f"midi out: every CC sent is a mapped slot on a track's channel ({len(msgs)} CCs on {len(sent)} slots)",
+        check(f"midi out: every CC sent is mapped on a track or bus channel ({len(msgs)} CCs on {len(sent)} slots)",
               bool(msgs) and not stray, f"stray {sorted(set(stray))[:6]}" if stray else "")
         # One sweep cycle is 336 messages + 8 track ends at 120 ticks/s, ~2.9 s;
         # a shorter run cannot separate "sent, then the Part changed" from
         # "wrong", so the exact check needs a run of at least one cycle.
-        cycle_frames = int((344 / 120) * 44100 / 16) + 1
+        cycle_frames = int(((344 + (len(BUS_CCS) if bus_channels else 0)) / 120) * 44100 / 16) + 1
         if engine_idle and a.frames >= cycle_frames:
             check(f"midi out: every slot the paced sweep reached holds the Part's knob byte ({behind} slot(s) still to come)",
                   not wrong, "; ".join(wrong[:6]))

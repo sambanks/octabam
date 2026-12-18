@@ -2,7 +2,10 @@
 
 Both engines run once per DSP frame, off any track, and return into MAIN (or before T8's
 processing with MASTER TRACK on). T1 and T5 are ordinary tracks with SEND on FX2. The bus
-controls are in the TEMPO window, stored per bank and Part in auxbus.work.
+controls are in the TEMPO window, stored per bank and Part in auxbus.work: the two engines,
+eight DEL and eight REV sends per track, and a tap select (pre or post) per bus. The same 37
+controls take CCs on the BUS channel (PROJECT > MIDI > CHANNELS); tools/remix/midi_cc.py has
+the numbers.
 """
 
 from remix.schema import Pin, Evidence, Level, Remix
@@ -38,7 +41,7 @@ REMIX = Remix(
              "AUX RETURNS", "AUX FRAME", "AUX CONTROL", "TEMPO SYNC", "MODE DEFAULTS", "RIG HOSTS", "TEMPO BUS",
              "DELAY") + CORE + COLDFIRE,   # the chooser cannot change any track's FX2
     # Core A's internal P is full without these two: the homes are octabam's.
-    window=(("LOAD METER", 0x37DA3), ("FRAME RECOVERY", 0x37E60)),
+    window=(("LOAD METER", 0x37DA3), ("FRAME RECOVERY", 0x37E60), ("AUX RETURNS", 0x37EA0)),
     fallback="SEND",
     hidden=("REVERB SERVER", "DELAY SERVER"),
     host_slots=(("DELAY SERVER", 2), ("REVERB SERVER", 2)),

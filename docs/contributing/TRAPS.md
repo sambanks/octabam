@@ -794,7 +794,7 @@ MUTE) does.
 
 <a name="trap-brclr"></a>
 
-### `dsp_asm` puts a label's absolute address in `brclr`'s displacement word
+### `dsp_asm` puts a label's absolute address in the displacement word of `brclr` and `brset`
 
 **`DSP_ASM` PUTS A LABEL'S ABSOLUTE ADDRESS IN `BRCLR`'S DISPLACEMENT
 WORD.** `brclr #0,x1,usbi_nocd` at P:$1098 assembled to `0cc580 00109c`;
@@ -805,8 +805,9 @@ FAULT: PC 0x80000). `bsr` and `do` encode right (`0d1080 000008` is +8).
 The build's roundtrip did not stop it: a decoded label operand matches any
 number in the listing. Fix: write `brclr`'s operand as the displacement, a
 number (`brclr #0,x1,$4`), and check it against the listing's addresses.
-Cost: one in-gate run. Gate: `verify_usb_in`'s
-runtime rows (the DSP faults and no host sample lands).
+A label on `brset` fails the same way. Use `btst` followed by `bcc` or
+`bcs` for a relocatable target. The runtime checks in `verify_usb_in`
+and `verify_aux_tap` exercise the branches.
 
 <a name="trap-cs1-zero"></a>
 
@@ -1797,17 +1798,21 @@ gives its `.strd`.
 
 <a id="trap-file-two-writes"></a>
 
-### A header written apart from its body can reach a reused cluster with the old file's bytes
+### Bus edits and project writes can leave both files damaged
 
-**A FILE WRITTEN AS A 16-BYTE HEADER AND THEN A LARGE BODY CAN COME BACK WITH
-THE PREVIOUS OWNER OF ITS CLUSTER IN ITS FIRST SECTOR.** AUX CONTROL's
-`auxbus.work` on a unit held `project.work`'s bytes at file offsets 32..2976
-(the length of the `project.work` that had used the cluster); every later
-byte was right, the CRC failed, STORE refused it (`BUS SETTINGS NOT LOADED`)
-and the controls started from defaults. The port's card is blank, so it
-never shows this. Rule: write a file with one write from one contiguous
-buffer (the header sits right before the table, as `kits.work`'s does).
-No gate reproduces it; the file read back from a unit's card is the check.
+**Symptom.** `auxbus.work` contained project settings starting at byte 32.
+`project.work` contained only 0xff from byte 32 to its end. STORE refused
+the bus settings on CRC failure.
+
+**Cause.** Unconfirmed. The panel handlers called the file layer directly.
+Stock's close routine uses a shared transfer buffer at `0x4ecd3000`.
+
+**Mitigation.** Panel edits mark the table dirty. Write a snapshot through
+STORE at bank write or project save. Check the write and close results
+before copying the working file to the saved project.
+
+**Gate.** `verify_aux_control` checks both files after SAVE PROJECT and
+reloads the card. Check both files on hardware for concurrent write damage.
 
 <a id="trap-stock-scratch-regs"></a>
 
@@ -2068,3 +2073,32 @@ field (`0x460d5a28 + 16*slot + 8`); the dispatcher then unlinks the slot and doe
 not re-arm it. Call `UNTIMER` from key handlers and other non-callback code only.
 **Gate:** `tools/morph/test_morph.py` (`no_untimer_in_callback`).
 
+
+<a name="trap-port-xfader"></a>
+
+### The port plays silence until a crossfader message arrives
+
+**A PORT RUN WITH THE TRANSPORT PLAYING AND EIGHT TRIGGED TRACKS CAPTURED EXACTLY ZERO ON MAIN.** The ten-entry gain
+table `0x80003c60..0x80003c88` is zero until a crossfader message builds it (`0x4006269a`, CC 48 or the panel
+crossfader's kind-4 message); the panel's ADC scanner that posts it on a unit is not modelled. With a `pot` event or a
+CC 48 at any value, MAIN starts on the next frame. **Fix:** send `pot <n>` before the first audio measurement in a
+scripted run. **Gate:** none; `verify_aux_scenes` sends `pot` first.
+
+<a name="trap-start-after-pc"></a>
+
+### A MIDI start sent 0.1 s after a program change did not start the sequencer
+
+**A 90 S SOAK REPORTED "NO PROBLEMS" WITH THE TRANSPORT STOPPED.** Start (`0xFA`) sent 0.1 s after a program change was
+ignored: `0x800065b8` byte 3 stayed 0, program changes took effect in 0.1 s (a playing unit queues them for tens of
+seconds), the recorder never ran and the load read 31 % where a playing run reads 75 %. The cause of the dropped start is
+not established. **Fix:** wait 3 s after the program change, send the start, and require `0x800065b8` byte 3 to read 1
+before measuring; log it on every poll. **Gate:** none.
+
+<a name="trap-load-settle"></a>
+
+### `wait_running` returns before the loaded project's own state has arrived
+
+**A SOAK SENT ITS CCS ON THE PREVIOUS PROJECT'S BUS CHANNEL.** After leaving DISK MODE, `wait_running` is true while the
+new project's `auxbus.work` is still loading: for about 5 s the BUS channel (`ax_channel`) and the Part table read the
+old project's values (channel 1 against the fixture's 16, sends all zero). **Fix:** wait until the channel and a known
+stored value read as the loaded project's, twice 2 s apart, before sending. **Gate:** none.

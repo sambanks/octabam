@@ -413,6 +413,9 @@ p1store:
 
 | mark: d5 = part: the Part's four changed marks, as a stock editor's store
 | sets them. Clobbers d0, d1, a0, a1.
+        .ifdef AUX_CONTROL
+        .globl mark
+        .endif
 mark:   moveq   #1,%d0
         lsll    %d5,%d0                | 1 << part
         moveal  DBPTR,%a0

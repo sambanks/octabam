@@ -57,6 +57,7 @@ a nested tuple of one key as that key.
 | REMOTE (`rmt`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_post, preload_post |
 | PATTERN MUTE (`pm`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, tocs1, fromcs1 |
 | AUDIOMIDIOUT (`amo`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, fromcs1 |
+| AUX CONTROL (`ax`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, fromcs1, partsaved, partclear |
 | CLYPS (`cl`) | loadmask_pre/post, fromcs1, partsaved |
 
 ## File calls

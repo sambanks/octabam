@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zlib
 
 import verify_tempo_bus as tb
 import verify_aux_control as ac
@@ -70,6 +71,13 @@ class Script:
         self.tap(YES, 1200)
         self.tap(YES, 1500)
 
+    def save_project(self):
+        self.tap(0x1c, 1000)
+        self.tap(RIGHT, 700)
+        self.tap(DOWN, 500)
+        self.tap(YES, 1100)
+        self.tap(YES, 30000)
+
     def load_kit(self):
         """PART opens LOAD KIT on the pattern's Kit; YES loads it."""
         self.tap(PART, 800)
@@ -93,6 +101,8 @@ def run(work, name, tag, card, script, save=None):
     cmd = [tb.EMU, "--image", tb.ROOT / "out/mainos_bus.bin", "--set", "STEMS", "--project", name,
            "--mkii", "--load-ms", "90000", "--card", card, "--live-script", path,
            "--mem-dump", f"0x80005460,512={OUT}/{tag}.levels"]
+    if tag in ("kit-edited", "kit-recall"):
+        cmd += ["--midi-out", work / f"{tag}.midi"]
     if save:
         cmd += ["--card-out", save]
     with (OUT / f"{tag}.log").open("w") as log:
@@ -123,7 +133,11 @@ def exercise(project, work, kits):
     s.at(f"key {SCENE_A:#x} down", 700)
     s.at(f"enc 0 {LOCK - base}", 700)
     s.at(f"key {SCENE_A:#x} up", 700)
-    s.tap(TEMPO, 1500)                     # closing the window writes auxbus.work
+    s.at("enc 2 1", 250)
+    s.at("enc 3 91", 250)
+    s.at("enc 4 52", 250)
+    s.tap(TEMPO, 1500)
+    s.save_project()
     bad += check("lock set, fader at A", run(work, name, "set", work / "start.img", s, work / "locked.img"), LOCK)
 
     mid = round((LOCK * 64 + base * 63) / 127)
@@ -145,6 +159,9 @@ def exercise(project, work, kits):
             s.chord(scene, key)
         s.fader(pot)
         bad += check(what, run(work, name, tag, work / "locked.img", s), want)
+        levels = (OUT / f"{tag}.levels").read_bytes()
+        assert any(levels[i+116:i+120] == bytes([0x5a, 2, 91, 52])
+                   for i in range(0, 512, 128)), f"{tag} changed T1 sends"
 
     # Part Save and Reload, called at stock's entries through the Part edit menu's rows.
     if kits:
@@ -157,6 +174,7 @@ def exercise(project, work, kits):
         s.fader(A_END)
         s.at(f"key {SCENE_A:#x} down", 700); s.tap(PUSH_A, 700); s.at(f"key {SCENE_A:#x} up", 1000)
         s.tap(TEMPO, 1500)
+        s.save_project()
         saved = work / "cleared.img"
         bad += check("Part saved, then the lock cleared, fader at A", run(work, name, "pre-reload", work / "locked.img", s, saved), base)
         s = Script()
@@ -170,14 +188,52 @@ def exercise(project, work, kits):
         s = Script()
         s.to_reverb_wet()
         s.at(f"enc 0 {LOCK - base}", 500)
+        s.at("enc 2 1", 250)
+        s.at("enc 3 73", 250)
+        s.at("enc 4 47", 250)
+        s.at("enc 5 2", 250)
         s.tap(TEMPO, 600)
         s.kit_menu(2)
-        s.tap(TEMPO, 500); s.tap(RIGHT, 300); s.tap(DOWN, 300); s.tap(DOWN, 300)
-        s.at("enc 0 60", 500)
-        s.tap(TEMPO, 600)
-        s.load_kit()
-        s.fader(B_END)
-        bad += check("Kit saved with WET 40, WET raised, Kit loaded", run(work, name, "kit-value", work / "start.img", s), LOCK)
+        s.save_project()
+        card = work / "kit.img"
+        bad += check("WET at project save", run(work, name, "kit-save", work / "start.img", s, card), LOCK)
+        files = ac.saved_files(card)
+        library = files["kits.work"]
+        assert library == files["kits.strd"]
+        assert zlib.crc32(library[64:]) == int.from_bytes(library[12:16], "big")
+        # SAVE KIT row 2 follows SAVE ALL and Kit 1. Check the actual
+        # v3 Kit record so the working Part cannot satisfy the recall test.
+        assert library[4:8] == (3).to_bytes(4, "big")
+        assert library[320] & 2, "Kit 2 missing from VALID"
+        record = 416 + 10850
+        assert library[record:record + 8].strip(b"\0 "), "Kit 2 has no name"
+        assert library[record + 6338 + 4096 + 17] == LOCK
+        aux = record + 6338 + 4096
+        assert library[aux+24:aux+26] == bytes([2, 1])
+        assert library[aux+32:aux+34] == bytes([255-73, 255-47])
+        for recall in (False, True):
+            s = Script()
+            s.to_reverb_wet()
+            s.at("enc 0 60", 500)
+            s.at("enc 2 1", 250)
+            s.at("enc 3 -30", 250)
+            s.at("enc 5 -1", 250)
+            s.tap(TEMPO, 600)
+            if recall:
+                s.load_kit()
+            s.fader(B_END)
+            tag = "kit-recall" if recall else "kit-edited"
+            bad += check(tag, run(work, name, tag, card, s), LOCK if recall else LOCK + 60)
+            levels = (OUT / f"{tag}.levels").read_bytes()
+            page, = [levels[i+118:i+128] for i in range(0, 512, 128)
+                     if levels[i+116:i+118] == bytes([0x5a, 2])]
+            assert (page[0], page[1], page[9]) == ((73, 47, 5) if recall else (43, 47, 6))
+            mods = registry.remix(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("REMIX")).modules
+            if {"CC MAP", "CC FEEDBACK"}.issubset(mods):
+                echoed = ac.bus_output(work / f"{tag}.midi", 15)
+                cc = ac.BUS_CCS
+                assert (echoed[cc[20]], echoed[cc[28]], echoed[cc[36]]) == ((73, 47, 2) if recall else (43, 47, 1))
+                assert echoed[cc[13]] == (LOCK if recall else LOCK + 60)
         s = Script()
         s.to_reverb_wet()
         s.at("pot 100", 400); s.at(f"pot {A_END}", 700)

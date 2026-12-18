@@ -12,6 +12,7 @@ A remix is a named selection of modules; `make image REMIX=<name> BUILD=<n>` bui
 | remix | contains |
 |---|---|
 | [`octabam-bus`](octabam-bus/README.md) | CORE + the extra ColdFire modules of octabam + the delay and reverb bus (BusDelay on T1's FX2, BusVerb on T5's FX2, SEND on every other track's FX2, the stock DELAY on T8) + SPECTRUM, CHARACTER and MODULATION on FX1. |
+| [`octabam-bus2`](octabam-bus2/README.md) | octabam-bus with the delay and reverb on independent stereo returns: all of T1-T7 play and send, and TEMPO edits the bus per Part. |
 
 ## Firmware mods on the stock effects
 

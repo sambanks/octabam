@@ -6,6 +6,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 
 | module | author | what it does |
 |---|---|---|
+| [**AUX CONTROL**](aux-control/) | [Sam Banks](https://github.com/sambanks) | Edit the bus engines in TEMPO, with scene locks and the crossfader; saved with each bank and Part. |
 | [**DELAY SERVER**](busdelay/README.md) | [Sam Banks](https://github.com/sambanks) | Multi-mode delay: CLEAN / pitched GRAIN cloud / REVERSE, tape wow. |
 | [**REVERB SERVER**](busverb/README.md) | [Sam Banks](https://github.com/sambanks) | Eight-line FDN reverb: ROOM/PLATE/BIG, shimmer, gate, mid/side width. |
 | [**FX2 LOCK**](fx2-lock/README.md) | [Sam Banks](https://github.com/sambanks) | Locks each track's FX2 effect: the FX2 chooser cannot change it. |
@@ -169,6 +170,8 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 
 | module | author | what it does |
 |---|---|---|
+| [**AUX FRAME**](aux-frame/README.md) | [Sam Banks](https://github.com/sambanks) | Run each bus engine once per frame with independent state and parameters. |
+| [**AUX RETURNS**](aux-returns/README.md) | [Sam Banks](https://github.com/sambanks) | Mix delay and reverb into MAIN or the master input independently of track levels. |
 | [**BOOT TRACE**](boot-trace/) | [sanderlegit](https://github.com/sanderlegit) | Probe: a MIDI note on MIDI OUT at each boot stage, the DSP upload's record echoes and any stall, for finding where a boot hangs. |
 | [**CF CALIB**](cf-calib/README.md) | [Sam Banks](https://github.com/sambanks) | Times ten ColdFire kernels (ALU, branch, cache hit/miss, uncached, SRAM) on the unit, read over USB (measurement only). |
 | [**CF CALIB FLEX**](cf-calib-flex/README.md) | [Sam Banks](https://github.com/sambanks) | CF CALIB's kernels timed inside the FLEX renderer's first call each frame, read over USB (measurement only). |
