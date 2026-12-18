@@ -527,11 +527,11 @@ def press_encoder(p, n):
 
 
 def capture_aux_control(p,r):
-    # TEMPO: turning C opens the sends mixer; an arrow returns to the engine controls.
+    # TEMPO opens the window on the engines; TEMPO again alternates with the sends mixer.
     press(p,'tempo')
     shot(p,'aux-control','engine','TEMPO: the DELAY and REVERB engine controls, stored per bank and Part.',r)
-    enc(p,2,1)
-    shot(p,'aux-control','mixer','TEMPO: the sends mixer with the return levels, tap positions and the T1-4 and T5-8 columns.',r)
+    press(p,'tempo')
+    shot(p,'aux-control','mixer','TEMPO pressed again: the sends mixer, with the encoder legend, the return levels, tap positions and the T1-4 and T5-8 columns.',r)
     enc(p,2,1)
     enc(p,3,40)
     enc(p,4,25)

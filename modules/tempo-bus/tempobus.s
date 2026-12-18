@@ -114,8 +114,6 @@ tb_enc:
         .ifdef AUX_CONTROL
         tstb    MIXTRACK
         bne.w   mix_edit
-        cmpil   #2,%d0
-        beq.w   mix_edit
         .endif
         cmpl    %d3,%d0
         bhi.w   edone                  | C-F: held
@@ -441,7 +439,8 @@ xsx:    rts
 | ---- LEFT / RIGHT: the focused box; each box keeps its own cursor ----
 tb_lr:
         .ifdef AUX_CONTROL
-        clrb MIXTRACK
+        tstb MIXTRACK
+        bne.w mix_ignore
         .endif
         moveq   #0,%d0
         moveq   #0x21,%d1              | RIGHT
@@ -454,7 +453,8 @@ tb_lr:
 | ---- UP / DOWN: the cursor, one row, held at the box's ends -----------
 tb_ud:
         .ifdef AUX_CONTROL
-        clrb MIXTRACK
+        tstb MIXTRACK
+        bne.w mix_ignore
         .endif
         movel   %d2,%sp@-
         moveq   #1,%d0
@@ -764,8 +764,23 @@ bxdone: movel   %sp@+,%d7
         rts
 
         .ifdef AUX_CONTROL
-| C enters the mixer and selects T1..8. LEFT or RIGHT returns to the boxes.
+| TEMPO alternates the boxes and the mixer page. C selects T1..8 there; the arrows do nothing.
 | A/B are WET. D/E are the selected track's DEL/REV. F selects the PRE bits.
+mix_ignore:
+        rts
+
+| TEMPO while the window is open: the other page. The mixer remembers its track.
+tb_tempo:
+        tstb    MIXTRACK
+        beq.s   1f
+        mvzb    MIXTRACK,%d0
+        moveb   %d0,MIXLAST
+        clrb    MIXTRACK
+        bra.w   tb_draw
+1:      mvzb    MIXLAST,%d0
+        moveb   %d0,MIXTRACK
+        bra.w   tb_draw
+
 mix_edit:
         tstl    SCENE_HELD
         bne.w   edone
@@ -777,9 +792,9 @@ mix_edit:
         cmpl    %d2,%d1
         ble.s   1f
         movel   %d2,%d1
-1:      tstl    %d1
-        bpl.s   2f
-        moveq   #0,%d1
+1:      cmpil   #1,%d1
+        bge.s   2f
+        moveq   #1,%d1
 2:      moveb   %d1,MIXTRACK
         bra.w   edone
 mix_value:
@@ -843,6 +858,10 @@ mix_part:
 
 mix_draw:
         bsr.w   mix_part
+        moveq   #4,%d0
+        moveq   #51,%d1
+        lea     MIXLEGEND,%a0
+        bsr.w   text
         moveq   #0,%d6
         pea     1
         pea     109
@@ -872,12 +891,8 @@ mix_column:
         jsr     SPRINTF
         lea     %sp@(16),%sp
         movel   %d7,%d0
-        moveq   #51,%d1
-        lea     %a6@,%a0
-        bsr.w   text
-        movel   %d7,%d0
         moveq   #38,%d1
-        lea     MIXLABEL,%a0
+        lea     %a6@,%a0
         bsr.w   text
         moveq   #1,%d2
         tstl    %d6
@@ -924,16 +939,17 @@ mix_row:
         addql   #1,%d2
         subql   #8,%d3
         bpl.w   mix_row
-        moveq   #65,%d7
+        moveq   #60,%d7
         addql   #1,%d6
         cmpil   #2,%d6
         blo.w   mix_column
         bra.w   tb_dirty
 MIXTRACK: .byte 0
-MIXLABEL: .asciz "T  DEL  REV"
-MIXROW: .asciz "%d  %3d  %3d"
-MIXD: .asciz "DEL%3d %s"
-MIXR: .asciz "REV%3d %s"
+MIXLAST: .byte 1
+MIXLEGEND: .asciz "MIX C TRK D DEL E REV F TAP"
+MIXROW: .asciz "%d D%3d E%3d"
+MIXD: .asciz "A DEL%3d %s"
+MIXR: .asciz "B REV%3d %s"
 MIXPOST: .asciz "POST"
 MIXPRE: .asciz "PRE"
         .even
@@ -994,6 +1010,11 @@ TB_KEYS:
         .byte   0x20, 0
         .long   tb_ud, 0, tb_ud, 0, 0
         .word   15, 5
+        .ifdef AUX_CONTROL
+        .byte   0x18, 0                | TEMPO: the mixer page and back
+        .long   tb_tempo, 0, 0, 0, 0
+        .word   0, 0
+        .endif
 | the scene keys: the press and release run stock's (repeat inherited, -1;
 | no sub-map of our own: the dispatcher chains the stock record's)
         .irp    k, 0x19, 0x1a

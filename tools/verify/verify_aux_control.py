@@ -197,7 +197,8 @@ def exercise(project, work):
 4750 key 0x18 down
 4780 key 0x18 up
 5100 enc 0 -12
-5200 enc 2 1
+5200 key 0x18 down
+5230 key 0x18 up
 5300 enc 3 90
 5400 enc 4 55
 5500 enc 5 1

@@ -17,9 +17,12 @@ new effects.
 
 ## Sends mixer
 
-Open TEMPO and turn C clockwise. The top line shows the return levels
-and tap positions. The two columns show T1–4 and T5–8. Turn C to move
-the highlight. Press an arrow to return to the engine controls.
+Open TEMPO, then press TEMPO again for the mixer page. Each press of
+TEMPO switches between the engine controls and the mixer. NO closes the
+window. The top line is the legend: C selects the track, D and E set its
+DEL and REV sends, F sets the taps. Under it, A and B show the delay and
+reverb return levels (WET) and their taps. The two columns show T1–4 and
+T5–8, and C moves the highlight. The arrows do nothing on the mixer page.
 
 | Encoder | Control |
 |---|---|

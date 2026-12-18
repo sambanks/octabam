@@ -15,8 +15,9 @@ track sends to them with its own DEL and REV send, from the
 FX2 [SEND](reference/manual/bus/send.md) effect. The returns play into MAIN, or
 into T8's input with MASTER TRACK on.
 
-- TEMPO edits the delay and reverb engines, the sixteen sends and a PRE or
-  POST tap for each bus. The values belong to the bank and Part and travel
+- TEMPO edits the delay and reverb engines. Press TEMPO again for the mixer
+  page with the sixteen sends and a PRE or POST tap for each bus; NO closes
+  the window. The values belong to the bank and Part and travel
   with their Kit.
 - Hold a scene and turn a control in TEMPO to lock it to that scene.
 - The same 37 controls take CCs on the BUS channel, set in PROJECT > MIDI >
