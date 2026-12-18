@@ -1,4 +1,4 @@
-This module lets you duplicate a project folder on the CompactFlash card without loading it first. The copy includes everything in the folder: standard project files as well as data stored by added features (Kits, scenes, page 2 locks, and BRAIN settings). SAVE TO NEW also carries over any extra files present in the old folder on the card that do not already exist in the new folder. Saved `.strd` snapshot files are not copied; running SAVE PROJECT creates them for the new project.
+This module lets you duplicate a project folder on the CompactFlash card without loading it first. The copy includes everything in the folder: standard project files as well as data stored by added features (Kits, scenes, page 2 locks, and BRAIN settings). SAVE TO NEW also carries over any extra files present in the old folder on the card that do not already exist in the new folder. Saved `.strd` snapshot files are not copied; running SAVE PROJECT creates them for the new project. A file or folder whose name is longer than 32 characters is not carried over (a long-named sample, say); everything else is.
 
 ## Access
 

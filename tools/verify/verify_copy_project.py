@@ -13,8 +13,10 @@
    Stock's save-as writes the .work files only (measured with the module's
    copy off: 26 names from a 54-file project). Wanted: the sidecars in SRD
    byte for byte; no .strd in SRD (the old project's SAVED state is not the
-   new project's); every other SRC file in SRD. A subfolder is not staged:
-   stage_card.py carries a project's top-level files only. The module's own
+   new project's); every other SRC file in SRD. SRC also holds samples, one
+   in a SAMPLES subfolder, and a sample with a 40-character name at the top
+   and in the subfolder: the copy passes the long names over and carries the
+   rest (it used to stop at the first, before kits.work). The module's own
    FCOPY calls are not counted: other STORE clients copy files too, so the
    calls from DRAM code were 3 for 2 sidecars on the octabam image.
 3. Failure / cleanup: SRC with more than 256 entries in one directory
@@ -85,14 +87,15 @@ def build_image(remix: str) -> pathlib.Path:
     return image
 
 
-def stage(fixture: pathlib.Path, card: pathlib.Path, tree: pathlib.Path) -> None:
+def stage(fixture: pathlib.Path, card: pathlib.Path, tree: pathlib.Path, audio=()) -> None:
     if tree.exists():
         shutil.rmtree(tree)
     if card.exists():
         card.unlink()
     r = subprocess.run(
         [str(PY), str(ROOT / "tools/emu/ot_emu/stage_card.py"),
-         str(fixture), "OCTABAM", "SRC", "--tree", str(tree), "--out", str(card)],
+         str(fixture), "OCTABAM", "SRC", "--tree", str(tree), "--out", str(card)]
+        + [x for a in audio for x in ("--audio", a)],
         cwd=ROOT, capture_output=True, text=True)
     if r.returncode:
         sys.exit(f"verify_copy_project: stage_card failed:\n{r.stdout[-800:]}{r.stderr[-800:]}")
@@ -253,6 +256,11 @@ def run_fail_cleanup(image: pathlib.Path, pdir: pathlib.Path) -> None:
 NEW_NAME = "SRD"                         # SRC with the last letter stepped up
 SIDECARS = {"kits.work": b"KITSDATA" * 4, "scenes.work": bytes(range(100))}
 STALE = {"kits.strd": b"KITSOLD!" * 4, "scenes.strd": bytes(range(100, 200))}
+# Samples in the project folder, relative to it. A name over 32 characters is past
+# the copy's name buffers: SAVE TO NEW passes it over and copies the rest (it used to
+# give up on the whole folder before kits.work, and the new project rebuilt its Kits).
+LONG = "MY LONG RECORDING NAME TAKE 01 FINAL.wav"
+SAMPLES = ("TAKE1.wav", LONG, "SAMPLES/LOOP1.wav", f"SAMPLES/{LONG}")
 YES, DOWN, UP, LEFT, RIGHT, PROJ = 0x31, 0x20, 0x33, 0x34, 0x21, 0x1C
 
 
@@ -272,7 +280,9 @@ def run_save_to_new(image: pathlib.Path, pdir: pathlib.Path) -> None:
     for name, data in {**SIDECARS, **STALE}.items():
         (fixture / name).write_bytes(data)
     card, tree = OUT / "card_sa.img", OUT / "tree_sa"
-    stage(fixture, card, tree)
+    wav = OUT / "sample.wav"
+    wav.write_bytes(b"RIFF" + bytes(60))
+    stage(fixture, card, tree, audio=[f"{wav}:SRC/{rel}" for rel in SAMPLES])
 
     # PROJECT, its list, SAVE TO NEW (fifth row), YES; on the name keyboard LEFT
     # then UP step SRC to SRD, YES. Stock reports "FILE NOT FOUND" for a project
@@ -305,17 +315,26 @@ def run_save_to_new(image: pathlib.Path, pdir: pathlib.Path) -> None:
             sys.exit(f"verify_copy_project: SAVE TO NEW left {name} "
                      f"{'out of' if key is None else 'changed in'} {NEW_NAME} "
                      f"-- {OUT / 'save_to_new.log'}")
-    src_names = {k.rsplit("/", 1)[1] for k in files if "/SRC/" in k}
-    new_names = {k.rsplit("/", 1)[1] for k in files if f"/{NEW_NAME}/" in k}
+    src_names = {k.split("/SRC/", 1)[1] for k in files if "/SRC/" in k}
+    new_names = {k.split(f"/{NEW_NAME}/", 1)[1] for k in files if f"/{NEW_NAME}/" in k}
+    for rel in SAMPLES:
+        if rel not in src_names:
+            sys.exit(f"verify_copy_project: the fixture lacks SRC/{rel} -- stage_card did not stage it")
     strd = sorted(n for n in new_names if n.endswith(".strd"))
     if strd:
         sys.exit(f"verify_copy_project: {NEW_NAME} holds the old project's saved twins {strd[:6]} "
                  f"-- {OUT / 'save_to_new.log'}")
-    lacking = sorted(n for n in src_names - new_names if not n.endswith(".strd"))
+    long_ = sorted(n for n in new_names if len(n.rsplit("/", 1)[-1]) > 32)
+    if long_:
+        sys.exit(f"verify_copy_project: {NEW_NAME} holds {long_}, past the copy's 32-character names "
+                 f"-- {OUT / 'save_to_new.log'}")
+    # The port's card writes a copied file's short name in upper case (TAKE1.WAV for TAKE1.wav).
+    lacking = sorted(n for n in src_names if n.upper() not in {m.upper() for m in new_names}
+                     and not n.endswith(".strd") and len(n.rsplit("/", 1)[-1]) <= 32)
     if lacking:
         sys.exit(f"verify_copy_project: {NEW_NAME} lacks {lacking} -- {OUT / 'save_to_new.log'}")
     print(f"  [PASS] verify_copy_project: SAVE TO NEW carried {', '.join(SIDECARS)} into "
-          f"{NEW_NAME!r}; no .strd, every other file of SRC present")
+          f"{NEW_NAME!r} past a {len(LONG)}-character sample name; no .strd, every other file of SRC present")
 
 
 def main() -> int:
