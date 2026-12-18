@@ -86,6 +86,7 @@ Groups and what each captures, from the `shot(...)` calls:
 | `octa303` | `octa303` (test remix) | octa303 alone (its two pages), without re-capturing the other machines |
 | `cxosc` | `cxosc` (test remix) | cxosc alone (PLAYBACK + SRC SETUP), without re-capturing the other machines |
 | `sawww` | `test/sawww` | sawww alone (PLAYBACK + SRC SETUP) |
+| `granular` | `granular` (test remix) | GRANULAR PLAYBACK controls on track 1 assigned `GRAN_PAD.WAV` |
 | `mushrm` | `test/mushrm`, MU-SHRM on track 2 FX1 | MU-SHRM setup and main pages |
 | `atomizer` | `test/atomizer`, ATOMIZER on track 2 FX2 | ATOMIZER setup and main pages |
 | `void` | `test/void` | VOID FX2 setup and main pages on track 2 |

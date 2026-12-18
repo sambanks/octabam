@@ -523,6 +523,14 @@ def capture_synth(p,r):
     shot(p,'direct-jump','settings','CHAIN AFTER set to DIRECT in sequencer settings.',r)
 
 
+def capture_granular(p,r):
+    press(p,'t1')
+    if setup_window_open(p.rt.uc):
+        close(p)
+    press(p,'pg_playback')
+    shot(p,'granular','source','GRANULAR PLAYBACK on a FLEX track assigned GRAN_PAD.WAV: PTCH, SCAN, SIZE, SPEED, DENS, SCAT.',r)
+
+
 def capture_varispeed(p,r):
     # Track 1 to FLEX (the machine list on SRC SETUP), TSTR to VARI: a 5-position
     # select, so a long turn of encoder E lands on the last position.
@@ -681,6 +689,32 @@ def prepare(remix,project,assignments):
                     data[base+0x2d3+otp.SLOT_KIND['flex']]=0
             otp._bank_write(fixture,int(bank.stem[4:]),mut,guard=False)
         audio=['--audio',str(marker)+':FMSYNTH.WAV']
+    if remix=='granular':
+        import re,wave
+        marker=fixture/'GRAN_PAD.WAV'
+        with wave.open(str(marker),'wb') as wav:
+            wav.setnchannels(2);wav.setsampwidth(2);wav.setframerate(44100)
+            wav.writeframes(bytes(44100*2*4))
+        for pw in (fixture/'project.work',fixture/'project.strd'):
+            if not pw.exists():continue
+            raw=pw.read_bytes()
+            raw=re.sub(rb'\[SAMPLE\]\r\nTYPE=FLEX\r\nSLOT=001\r\n.*?\[/SAMPLE\]\r\n\r\n',b'',raw,flags=re.S)
+            block=b'[SAMPLE]\r\nTYPE=FLEX\r\nSLOT=001\r\nPATH=GRAN_PAD.WAV\r\nTRIM_BARSx100=100\r\nLOOP_BARSx100=100\r\nBPMx24=2880\r\nTSMODE=0\r\nLOOPMODE=0\r\nGAIN=48\r\nTRIGQUANTIZATION=-1\r\n[/SAMPLE]\r\n\r\n'
+            at=raw.find(b'[SAMPLE]')
+            if at<0:
+                raw=raw.rstrip(b'\r\n')+b'\r\n\r\n'
+                at=len(raw)
+            pw.write_bytes(raw[:at]+block+raw[at:])
+        for bank in fixture.glob('bank*.work'):
+            def mut(data):
+                for i in range(otp.NPARTS_ALL):
+                    base=otp.PART_BASE+i*otp.PART_STRIDE
+                    data[base+otp.MTYPE_OFF]=1
+                    data[base+0x2d3+otp.SLOT_KIND['flex']]=0
+                    at=base+0x033+6
+                    data[at:at+6]=bytes((64,16,48,64,80,24))
+            otp._bank_write(fixture,int(bank.stem[4:]),mut,guard=False)
+        audio=['--audio',str(marker)+':GRAN_PAD.WAV']
     if remix=='test/clyps':
         clyps_names(fixture)
     # A saved bank is needed for the reload gesture demonstration.
@@ -693,7 +727,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler'])
+    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -730,6 +764,7 @@ def main():
         elif group=='mushrm':jobs=[('test/mushrm',capture_fx_named,[(2,'fx1','MU-SHRM')])]
         elif group=='atomizer':jobs=[('test/atomizer',capture_fx_named,[(2,'fx2','ATOMIZER')])]
         elif group=='sawww':jobs=[('test/sawww',capture_sawww,[])]
+        elif group=='granular':jobs=[('granular',capture_granular,[])]
         elif group=='devilish':jobs=[('devilish',capture_fx,[(2,'fx2','DEVILISH')])]
         elif group=='delay-pingpong':jobs=[('delay-pingpong',capture_delay_pingpong,[(2,'fx2','DELAY PINGPONG')])]
         elif group=='vibrato':jobs=[('vibrato',capture_fx,[(2,'fx1','VIBRATO')])]

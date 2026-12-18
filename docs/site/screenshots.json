@@ -1242,6 +1242,15 @@
       "firmware_sha256": "7b120c56c8ce682c516a32f550835078edcf3e3b6c42674d01d9feebf1afe01d"
     }
   },
+  "granular": {
+    "source": {
+      "image": "granular/source.png",
+      "caption": "GRANULAR PLAYBACK on a FLEX track assigned GRAN_PAD.WAV: PTCH, SCAN, SIZE, SPEED, DENS, SCAT.",
+      "remix": "granular",
+      "source": "emulator panel UART",
+      "firmware_sha256": "b7de899323d2f583f9d4f770e019a390bf1ed3f698299bd1081ba8a6d283e4eb"
+    }
+  },
   "filler": {
     "audio": {
       "image": "filler/audio.png",
