@@ -80,6 +80,9 @@ CLIENTS = (
     # so fromcs1 has the power-up's masked load read the current bank from the file too
     ("AUDIOMIDIOUT", "amo", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post", "pstore_pre",
                              "pstore_post", "preload_post", "fromcs1")),
+    # filler.work: each pattern's FILL track mask (modules/filler); no CS1 copy, as AUDIOMIDIOUT
+    ("FILLER", "flr", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post", "pstore_pre",
+                      "pstore_post", "preload_post", "fromcs1")),
     ("CLYPS", "cl", ("loadmask_pre", "loadmask_post", "fromcs1", "partsaved")),
 )
 
@@ -88,19 +91,29 @@ CLIENTS = (
 # clients that keep a side file (VARISPEED keeps none and has no entry).
 CLIENT_IDS = {"PLOCKS P2": 0, "KITS": 1, "MIDI SCENES": 2, "PERSISTENT BUFFERS": 3, "MORPH": 4,
               "FREE LOOP": 5, "SCALES": 6, "CHORDS FACTORY": 7, "DRUMMER": 8, "SEQ": 9, PAGES_LOCKS: 10,
-              "PATTERN MUTE": 11, "AUDIOMIDIOUT": 12}
+              "PATTERN MUTE": 11, "AUDIOMIDIOUT": 12, "FILLER": 13}
 # Ids past the last one every remix carries: their name_tab, ans_tab and store_info_text
 # entries are emitted only when the client is in the remix, so a remix without one is
 # the same bytes as before the id existed. They must stay the highest ids.
-TAIL_IDS = ("AUDIOMIDIOUT",)
+TAIL_IDS = ("AUDIOMIDIOUT", "FILLER")
+
+
+def _tails(modules):
+    """The tail ids a remix's tables carry: up to the highest one present, a missing one below it as
+    a zero entry (ids index the tables)."""
+    have = [k for k in TAIL_IDS if present(k, modules)]
+    return TAIL_IDS[:TAIL_IDS.index(have[-1]) + 1] if have else ()
 
 
 def store_inc(modules, remix):
     amo = present("AUDIOMIDIOUT", modules)
+    fil = present("FILLER", modules)
+    tails = _tails(modules)
     out = ["ev_ctl:", "        .long   kits_level" if "KITS" in modules else "        .long   0",
            "cp_cbs:", "        .long   name_fp" if "COPY PROJECT" in modules else "        .long   0",
            "name_tab:", "        .long   nm_plk, nm_kits, nm_scn, nm_pbf, nm_mrp, nm_fl, nm_sc, nm_ch, nm_dr, nm_ef, nm_pg, nm_pm"
-           + (", nm_amo" if amo else ""),
+           + "".join(", nm_amo" if k == "AUDIOMIDIOUT" and amo else ", nm_fil" if k == "FILLER" else ", 0"
+                     for k in tails),
            'nm_plk: .asciz "P2LK%02d.WORK"', 'nm_kits: .asciz "KITS.WORK"',
            'nm_scn: .asciz "SCENES.WORK"', 'nm_pbf: .asciz "BUFFERS/REC%d.WAV"',
            'nm_mrp: .asciz "MORPH.WORK"', 'nm_fl: .asciz "FREELOOP.WORK"',
@@ -109,10 +122,14 @@ def store_inc(modules, remix):
            'nm_pm: .asciz "PMUTE.WORK"']
     if amo:
         out += ['nm_amo: .asciz "AUDIOMIDI.WORK"', "        .set    STORE_AMO, 1"]
+    if fil:
+        out += ['nm_fil: .asciz "FILLER.WORK"', "        .set    STORE_FIL, 1"]
+    if len(tails) > 1:
+        out += ["        .set    STORE_TAIL12, 1"]
     out += [".balign 2", "ans_tab:"]
     for key, _prefix, _events in sorted((c for c in CLIENTS if c[0] in CLIENT_IDS),
                                         key=lambda c: CLIENT_IDS[c[0]]):
-        if key in TAIL_IDS and not present(key, modules):
+        if key in TAIL_IDS and key not in tails:
             continue
         pre = {k: p for k, p, _e in CLIENTS}[key]
         out.append(f"        .long   {pre}_st_answer" if present(key, modules) else "        .long   0")
