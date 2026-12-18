@@ -3719,7 +3719,8 @@ kmsc_none:
         moveq   #1,%d0
         rts
         .endif
-2:      .if     AXKIT
+2:
+        .if     AXKIT
         lea     %sp@(8),%sp
         .endif
         moveq   #0,%d0
