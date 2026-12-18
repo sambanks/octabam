@@ -3414,19 +3414,31 @@ static int ted_prepare(u32 ref)
 	return 1;
 }
 
-/* a one-shot timer: unlinked as the tick does (the soft timer re-links what it calls) */
-static void timer_off(int *slot)
+/* A one-shot timer's callback takes its slot at its start and ends it as its last step: the callback field
+ * cleared, so the tick dispatcher unlinks it (never UNTIMER from a callback, trap-timer-callback). Clearing
+ * it first frees the slot while the dispatcher still runs it: a TIMER inside the callback (a screen's enter,
+ * a popup) takes that slot and links it further down the list, and the dispatcher, reading the slot's next
+ * pointer after the call, drops every timer in between, stock's redraws among them, until a power cycle
+ * (#1471, trap-timer-slot-reuse). */
+static int timer_take(int *slot)
 {
-	if (*slot >= 0)
-		*(volatile u32 *)(TIMERS + (u32)*slot * 16 + 8) = 0;
+	int me = *slot;
 	*slot = -1;
+	return me;
+}
+
+static void timer_end(int me)
+{
+	if (me >= 0)
+		*(volatile u32 *)(TIMERS + (u32)me * 16 + 8) = 0;
 }
 
 static int open_timer DATA = -1;
 static void open_cb(void)
 {
-	timer_off(&open_timer);
+	int me = timer_take(&open_timer);
 	sc_open(SC_TED);
+	timer_end(me);
 }
 
 /* YES on a template row: its edit screen, a moment later (a state opened from the key's own
@@ -3444,14 +3456,15 @@ static void new_poll(void)
 		if (!q)
 			break;
 		if (same_name(q, (const u8 *)tpl_newname)) {
-			timer_off(&new_timer);
+			int me = timer_take(&new_timer);
 			if (ted_prepare(new_e << 8 | j))
 				sc_open(SC_TED);
+			timer_end(me);
 			return;
 		}
 	}
 	if (++new_tries > 40)			/* about six seconds: it did not arrive */
-		timer_off(&new_timer);
+		timer_end(timer_take(&new_timer));
 }
 
 /* ---- NAME KNOB: the page shortcut on a MIDI track ------------------------- */
@@ -4017,9 +4030,8 @@ static void ask_save_cb(u32 answer)
 	ted_dirty = 0;
 }
 
-static void back_cb(void)
+static void back_run(void)
 {
-	timer_off(&back_timer);
 	if (back_mode == 1) {
 		sc_open(SC_TPL);
 		msg[0] = tname;
@@ -4053,6 +4065,13 @@ static void back_cb(void)
 		msg[1] = "SAVE CHANGES?";
 		POPUP("TEMPLATE", 2, msg, 3, (u32)ask_save_cb);
 	}
+}
+
+static void back_cb(void)
+{
+	int me = timer_take(&back_timer);
+	back_run();
+	timer_end(me);
 }
 
 /* the template a DELETE has posted and the card still holds: TEMPLATES leaves it out until the
@@ -4490,10 +4509,11 @@ static int boot_timer DATA = -1;
 
 static void boot_toast_cb(void)
 {
-	timer_off(&boot_timer);
+	int me = timer_take(&boot_timer);
 	msg[0] = "REBOOT TO";
 	msg[1] = "APPLY CHANGES";
 	POPUP("SETTINGS", 2, msg, 0, 0);
+	timer_end(me);
 }
 
 /* LEFT and RIGHT: one step down or up, stopping at the ends */
