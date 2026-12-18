@@ -220,27 +220,16 @@ hk_mc_box:
 1:      jmp     (0x400786fc).l
         .endif
 
-        .if     hk_paste_guard
-| copy / paste and undo (modules/hooks paste_guard). Each guard is entered at
-| its store's start as CX OSC's own guards were (modules/cxosc machine.s) and
-| replays the displaced code. A store that would put a signed FLEX track into
-| a Part past a machine's limit (its admit routine says so: a0 = Part', d0 =
-| the track, a1 = the signature's place -> d0 = 0 or the message) is refused:
-| nothing stored, the message shown, stock's own "nothing stored" exit.
-        .set    PG_BANK, 0x46c82456      | the bank blob's pointer
-        .set    PG_PART_OFF, 0x8ed80     | a Part' in the blob: + part * 6322
-        .set    PG_PART_SIZE, 6322
+        .if     hk_admit_part
+| the machines' admit check (modules/hooks admit_part): on whenever a machine
+| with an admit routine is present (OCTA303, WAVE CF, SAWWW, CX OSC), alone
+| too. paste_guard asks it at each store; mc_admit_part (a0 = a whole Part')
+| lets a module ask it of a Part it has built, such as CLYPS's scratch copy
+| of a Part with its waiting loads applied.
         .set    PG_MACH, 0x22            | Part' + track: the machine byte (FLEX 1)
         .set    PG_SIG, 0x3c             | Part' + 30 * track: the signature's place
         .set    PG_FLEX, 1
-        .set    PG_CLIP, 0x460c8122      | stock's clipboard: what COPY took
-        .set    PG_UNDO, 0x460bf218      | stock's undo buffer: what a paste replaced
-        .set    PG_TS_MACH, 2334         | a whole track's clip: the machine byte ...
-        .set    PG_TS_SIG, 2353          | ... and the signature's place
-        .set    PG_PATTERN, 36568        | a pattern in the blob ...
-        .set    PG_PAT_PART, 36439       | ... and its Part (a signed byte)
-        .set    PG_NOTIFY, 0x4005a2b8    | the popup (message, time)
-        .global hk_pg_page, hk_pg_track_paste, hk_pg_track_undo, hk_pg_part_paste, hk_pg_part_undo
+        .global mc_admit_part
 
 | .hk_pg_admit: a0 = Part', d0 = a track, a1 = a signature's place -> d0 = 0
 | when every machine admits it, else the first refusal's message; tst.l done.
@@ -262,7 +251,8 @@ hk_mc_box:
         rts
 | .hk_pg_part: a0 = a whole Part (Part') -> d0 = 0 when every machine admits
 | each of its signed FLEX tracks beside the other seven, else the message.
-| Keeps every other register.
+| Keeps every other register. Exported as mc_admit_part.
+mc_admit_part:
 .hk_pg_part:
         lea     -12(%sp),%sp
         movem.l %d1-%d2/%a1,(%sp)
@@ -287,6 +277,27 @@ hk_mc_box:
         lea     12(%sp),%sp
         tst.l   %d0
         rts
+        .endif
+
+        .if     hk_paste_guard
+| copy / paste and undo (modules/hooks paste_guard). Each guard is entered at
+| its store's start as CX OSC's own guards were (modules/cxosc machine.s) and
+| replays the displaced code. A store that would put a signed FLEX track into
+| a Part past a machine's limit (its admit routine says so: a0 = Part', d0 =
+| the track, a1 = the signature's place -> d0 = 0 or the message) is refused:
+| nothing stored, the message shown, stock's own "nothing stored" exit.
+        .set    PG_BANK, 0x46c82456      | the bank blob's pointer
+        .set    PG_PART_OFF, 0x8ed80     | a Part' in the blob: + part * 6322
+        .set    PG_PART_SIZE, 6322
+        .set    PG_CLIP, 0x460c8122      | stock's clipboard: what COPY took
+        .set    PG_UNDO, 0x460bf218      | stock's undo buffer: what a paste replaced
+        .set    PG_TS_MACH, 2334         | a whole track's clip: the machine byte ...
+        .set    PG_TS_SIG, 2353          | ... and the signature's place
+        .set    PG_PATTERN, 36568        | a pattern in the blob ...
+        .set    PG_PAT_PART, 36439       | ... and its Part (a signed byte)
+        .set    PG_NOTIFY, 0x4005a2b8    | the popup (message, time)
+        .global hk_pg_page, hk_pg_track_paste, hk_pg_track_undo, hk_pg_part_paste, hk_pg_part_undo
+
 | .hk_pg_toast: d0 = a message -> shown (d0, d1, a0, a1 changed, as by any stock call)
 .hk_pg_toast:
         pea     (48).w
@@ -406,6 +417,9 @@ hk_pg_part_undo:
         addq.l  #4,%sp                   | the store's other argument
         jmp     (0x40029b70).l           | the undo's "nothing restored" exit (d0 := 0)
 
+        .endif
+
+        .if     hk_admit_part
         .balign 4
 .hk_pg_tab:                              | every present machine's admit routine
         hk_admit_table

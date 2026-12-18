@@ -82,6 +82,9 @@ def selection():
           "OCTA303 or WAVE CF alone: paste_guard (no other guard keeps their limit on a paste) and machine_ui")
     check(bridged({"CX OSC"}) == ("machine_ui",),
           "CX OSC alone keeps its own paste guards; machine_ui (its tab letter, its double-tap)")
+    check(DECL["admit_part"]({"CX OSC"}) and DECL["admit_part"]({"OCTA303"})
+          and not DECL["admit_part"]({"ANALOG BD", "DRUMMER"}) and not DECL["admit_part"](set()),
+          "mc_admit_part: exported with any machine that has an admit routine, CX OSC alone too; none without")
     check(bridged({"ANALOG BD", "DRUMMER"}) == (), "ANALOG BD + DRUMMER: no bridge (MACHINES holds their rows)")
     check(bridged({"ATOMIZER", "MODULATION"}) == ("stop_kill",), "ATOMIZER + MODULATION: stop_kill only")
     check(bridged({"ATOMIZER"}) == () and bridged({"MODULATION"}) == (),
@@ -842,6 +845,73 @@ def clyps_after(on):
                    f"limit {limit}{f' ({bad})' if bad else ''}")
 
 
+def admit_part(on):
+    """mc_admit_part, under Unicorn: HOOKS' whole-Part admit check exported for a module that
+    builds a Part' of its own (CLYPS: a scratch copy with its waiting loads applied). Asked of a
+    Part' outside the bank, it answers as the machines' admit routines do for each signed FLEX
+    track beside the other seven: 0 at the limit, the refusing message past it, and every other
+    register kept. On with any machine that has an admit routine, CX OSC alone included."""
+    from unicorn import m68k_const as mc
+    keys = set(on) | {"HOOKS"}
+    check(DECL["admit_part"](keys), f"[{'+'.join(on)}] hk_admit_part on")
+    BANK, SCRATCH, STUB = 0x42000000, 0x45000000, 0x4700E000
+    units = [(k, u) for k in on for u in _machine_units(k)]
+    units += [("HOOKS", hu) for hu in DECL["select"](keys)["linked"]]
+    with tempfile.TemporaryDirectory(prefix="octabam-hooks-map-") as td:
+        segs, sym = _link_units(Path(td), keys, units, defs=(("cl_mc_after", STUB),))
+    if "mc_admit_part" not in sym:
+        check(False, f"[{'+'.join(on)}] mc_admit_part exported")
+        return
+    u = _uc(segs)
+    u.mem_map(0x80000000, 0x100000)
+    u.mem_write(STUB, bytes.fromhex("70ff" "4e75"))      # cl_mc_after: no load waits for this Part'
+    regs = [getattr(mc, f"UC_M68K_REG_D{i}") for i in range(8)] + [getattr(mc, f"UC_M68K_REG_A{i}") for i in range(7)]
+    STACK, DONE = 0x47008000, 0x4700FFF0
+    u.mem_write(DONE, b"\x4e\x71")
+    seeds = [0x11110000 + i for i in range(15)]
+
+    def ask(tracks):
+        """tracks: {track: machine key, "FLEX" or "static"} -> (d0, every other register kept)."""
+        u.mem_write(0x46C82456, BANK.to_bytes(4, "big"))
+        u.mem_write(SCRATCH, bytes(0x18B2))
+        for t, k in tracks.items():
+            u.mem_write(SCRATCH + 0x22 + t, b"\x00" if k == "static" else b"\x01")
+            u.mem_write(SCRATCH + 0x3C + 30 * t, SIGS.get(k, bytes(3)))
+        for x, v in zip(regs, seeds):
+            u.reg_write(x, v)
+        u.reg_write(regs[8], SCRATCH)
+        u.reg_write(mc.UC_M68K_REG_SR, 0x2000)
+        u.reg_write(mc.UC_M68K_REG_A7, STACK - 4)
+        u.mem_write(STACK - 4, DONE.to_bytes(4, "big"))
+        u.emu_start(sym["mc_admit_part"], DONE, count=400000)
+        kept = all(u.reg_read(x) == (SCRATCH if i == 8 else v)
+                   for i, (x, v) in enumerate(zip(regs, seeds)) if i)
+        return u.reg_read(regs[0]), kept and u.reg_read(mc.UC_M68K_REG_A7) == STACK
+
+    if on == ("CX OSC",):
+        a = b = "CX OSC"
+        limit = 6
+    else:
+        a, b = on[0], on[1] if len(on) > 1 and on[1] != "CX OSC" else on[0]
+        limit = 2
+    at = {t: (a if t % 2 == 0 else b) for t in range(limit)}
+    cases = [
+        ("an empty Part", {}, False),
+        ("FLEX and static tracks only", {0: "FLEX", 1: "static", 2: "FLEX"}, False),
+        (f"{limit} machines (the limit)", at, False),
+        (f"{limit} machines, FLEX and static beside", {**at, 6: "FLEX", 7: "static"}, False),
+        (f"{limit + 1} machines (past the limit)", {**at, 7: a}, True),
+        (f"{limit + 1} machines, the last on T1", {**{t + 1: k for t, k in at.items()}, 0: b}, True),
+    ]
+    bad = []
+    for what, tracks, want in cases:
+        d0, kept = ask(tracks)
+        if (d0 != 0) != want or not kept:
+            bad.append((what, hex(d0), "registers kept" if kept else "REGISTERS CHANGED"))
+    check(not bad, f"[{'+'.join(on)}] mc_admit_part on a scratch Part': 0 at the limit, the message past it, "
+                   f"every other register kept{f' ({bad})' if bad else ''}")
+
+
 def free_loop():
     """rec_gate (codeless), under Unicorn: FREE LOOP built with HK_REC_GATE
     (its select) and REC_TRIG_MUTE, linked as the platform links them. The
@@ -1173,6 +1243,10 @@ def main():
     print("verify_hooks: machine limits with CLYPS loads waiting, under Unicorn")
     for on in (("OCTA303",), ("WAVE CF",), ("CX OSC",), ("OCTA303", "WAVE CF", "CX OSC")):
         clyps_after(on)
+    print("verify_hooks: mc_admit_part on a whole Part' under Unicorn")
+    for on in (("OCTA303",), ("WAVE CF",), ("SAWWW",), ("CX OSC",), ("OCTA303", "WAVE CF", "SAWWW"),
+               ("OCTA303", "WAVE CF", "CX OSC")):
+        admit_part(on)
     print("verify_hooks: FREE LOOP beside REC_TRIG_MUTE under Unicorn")
     free_loop()
     print("verify_hooks: FREE LOOP beside RELOAD_FROM_PROJECT under Unicorn")
