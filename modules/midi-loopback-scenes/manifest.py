@@ -23,7 +23,7 @@ import runpy
 HERE = Path(__file__).resolve().parent
 UPSTREAM = HERE.parent / 'midi-loopback/upstream/modules/midi-loopback-scenes'
 SCENES = HERE.parent / 'midi-scenes/scenes.s'
-SCENES_SHA256 = 'c8eab7c18e1d2ae9b92215ab2a35528941276960a82b28780db1a179bf08c31d'
+SCENES_SHA256 = '3fa73d32f4efb08d2bf3fcb35b5bf8777e5ac35524787ec45825c1585d64e1f5'
 
 
 def boundaries(_modules, remix=None):
