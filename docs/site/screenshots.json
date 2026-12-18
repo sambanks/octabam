@@ -1241,5 +1241,56 @@
       "source": "emulator panel UART",
       "firmware_sha256": "7b120c56c8ce682c516a32f550835078edcf3e3b6c42674d01d9feebf1afe01d"
     }
+  },
+  "aux-control": {
+    "engine": {
+      "image": "aux-control/engine.png",
+      "caption": "TEMPO: the DELAY and REVERB engine controls, stored per bank and Part.",
+      "remix": "octabam-bus2",
+      "source": "emulator panel UART",
+      "firmware_sha256": "859fc86bb3974dfff7931a5ba6c5e609604bd35a1b39692c4702aa5632fceca9"
+    },
+    "mixer": {
+      "image": "aux-control/mixer.png",
+      "caption": "TEMPO: the sends mixer with the return levels, tap positions and the T1-4 and T5-8 columns.",
+      "remix": "octabam-bus2",
+      "source": "emulator panel UART",
+      "firmware_sha256": "859fc86bb3974dfff7931a5ba6c5e609604bd35a1b39692c4702aa5632fceca9"
+    },
+    "sends": {
+      "image": "aux-control/sends.png",
+      "caption": "TEMPO: DEL and REV sends of the highlighted track.",
+      "remix": "octabam-bus2",
+      "source": "emulator panel UART",
+      "firmware_sha256": "859fc86bb3974dfff7931a5ba6c5e609604bd35a1b39692c4702aa5632fceca9"
+    },
+    "tap": {
+      "image": "aux-control/tap.png",
+      "caption": "TEMPO: encoder F turned once moves the DEL tap from POST to PRE.",
+      "remix": "octabam-bus2",
+      "source": "emulator panel UART",
+      "firmware_sha256": "859fc86bb3974dfff7931a5ba6c5e609604bd35a1b39692c4702aa5632fceca9"
+    },
+    "bus-channel": {
+      "image": "aux-control/bus-channel.png",
+      "caption": "PROJECT > MIDI > CHANNELS: BUS:16, the channel the bus controls answer on.",
+      "remix": "octabam-bus2",
+      "source": "emulator panel UART",
+      "firmware_sha256": "859fc86bb3974dfff7931a5ba6c5e609604bd35a1b39692c4702aa5632fceca9"
+    },
+    "bus-off": {
+      "image": "aux-control/bus-off.png",
+      "caption": "CHANNELS: BUS OFF ignores the bus CCs.",
+      "remix": "octabam-bus2",
+      "source": "emulator panel UART",
+      "firmware_sha256": "859fc86bb3974dfff7931a5ba6c5e609604bd35a1b39692c4702aa5632fceca9"
+    },
+    "bus-auto": {
+      "image": "aux-control/bus-auto.png",
+      "caption": "CHANNELS: BUS AUTO listens on every assigned audio track channel and AUTO CH.",
+      "remix": "octabam-bus2",
+      "source": "emulator panel UART",
+      "firmware_sha256": "859fc86bb3974dfff7931a5ba6c5e609604bd35a1b39692c4702aa5632fceca9"
+    }
   }
 }
