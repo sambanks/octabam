@@ -144,7 +144,7 @@ SUMMARY = {
                "SPECTRUM, CHARACTER, MODULATION and SHATTER.",
     "octabam-verbs": "Octabam with VERBERATION in place of the three stock reverbs, and VIBRATO, "
                      "TRANSIENT and RESONATOR; no SCOPE and no WAVE machine.",
-    "octabam-bus": "the core features around a delay and reverb bus on FX2, with a send from every track; "
+    "octabam-bus": "the core features around a delay and reverb bus on independent stereo returns, with a send from every track; "
                    "FX1 has SPECTRUM, CHARACTER and MODULATION, and 13 stock effects give way to the bus.",
 }
 KNOB = "ABCDEF"

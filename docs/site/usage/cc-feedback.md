@@ -26,7 +26,7 @@ The following parameters are not transmitted: LEVEL (CC 46), AMP VOL outside the
 
 ## BUS2
 
-In octabam-bus2, **PROJECT → MIDI → CHANNELS → BUS** sets the shared
+In octabam-bus, **PROJECT → MIDI → CHANNELS → BUS** sets the shared
 channel for the two bus engines and the sends mixer. Reserve that channel
 for your controller. AUTO sends feedback on the first enabled audio track
 channel unused by MIDI tracks. OFF disables bus CCs in both directions.

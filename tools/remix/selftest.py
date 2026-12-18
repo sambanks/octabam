@@ -1147,7 +1147,6 @@ def main():
              "rig": _rig,
              "character-txtr": _rig,   # octabam-bus with the TXTR station
              "octabam-bus": _rig,   # FX1 lists only the three stations: the 13 stock effects give up their DSP code (FX2 is locked, so no row for the reverbs)
-             "octabam-bus2": _rig,   # the same 13 give up their DSP code beside the bus engines
              "stations-fx2": _rig}
     for _n in registry.remix_names():
         _r = registry.remix(_n)

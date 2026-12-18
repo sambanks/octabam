@@ -26,4 +26,4 @@ handling has to keep them.
 ## CC map
 
 The 37 CCs are `BUS_CCS` in `tools/remix/midi_cc.py`; the table is in
-`remixes/octabam-bus2/README.md`.
+`remixes/octabam-bus/README.md`.

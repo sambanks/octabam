@@ -90,11 +90,13 @@ CLIENTS = (
 # clients that keep a side file (VARISPEED keeps none and has no entry).
 CLIENT_IDS = {"PLOCKS P2": 0, "KITS": 1, "MIDI SCENES": 2, "PERSISTENT BUFFERS": 3, "MORPH": 4,
               "FREE LOOP": 5, "SCALES": 6, "CHORDS FACTORY": 7, "DRUMMER": 8, "SEQ": 9, PAGES_LOCKS: 10,
-              "PATTERN MUTE": 11, "AUDIOMIDIOUT": 12, "AUX CONTROL": 13}
+              "PATTERN MUTE": 11, "AUDIOMIDIOUT": 12, "AUX CONTROL": 15}
 # Ids past the last one every remix carries: their name_tab, ans_tab and store_info_text
 # entries are emitted only when the client is in the remix, so a remix without one is
 # the same bytes as before the id existed. They must stay the highest ids.
 TAIL_IDS = ("AUDIOMIDIOUT", "AUX CONTROL")
+# Ids 13 and 14 are reserved for other STORE clients; a remix with AUX CONTROL carries them as empty table entries.
+RESERVED_IDS = (13, 14)
 
 
 def store_inc(modules, remix):
@@ -103,7 +105,7 @@ def store_inc(modules, remix):
     out = ["ev_ctl:", "        .long   kits_level" if "KITS" in modules else "        .long   0",
            "cp_cbs:", "        .long   name_fp" if "COPY PROJECT" in modules else "        .long   0",
            "name_tab:", "        .long   nm_plk, nm_kits, nm_scn, nm_pbf, nm_mrp, nm_fl, nm_sc, nm_ch, nm_dr, nm_ef, nm_pg, nm_pm"
-           + (", nm_amo" if amo else "") + (", nm_ax" if aux else ""),
+           + (", nm_amo" if amo else "") + (", 0, 0, nm_ax" if aux else ""),
            'nm_plk: .asciz "P2LK%02d.WORK"', 'nm_kits: .asciz "KITS.WORK"',
            'nm_scn: .asciz "SCENES.WORK"', 'nm_pbf: .asciz "BUFFERS/REC%d.WAV"',
            'nm_mrp: .asciz "MORPH.WORK"', 'nm_fl: .asciz "FREELOOP.WORK"',
@@ -119,6 +121,8 @@ def store_inc(modules, remix):
                                         key=lambda c: CLIENT_IDS[c[0]]):
         if key in TAIL_IDS and not present(key, modules) and not aux:
             continue
+        if key == "AUX CONTROL":
+            out += ["        .long   0"] * len(RESERVED_IDS)
         pre = {k: p for k, p, _e in CLIENTS}[key]
         out.append(f"        .long   {pre}_st_answer" if present(key, modules) else "        .long   0")
     for ev in EVENTS:

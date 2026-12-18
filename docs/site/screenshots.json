@@ -288,29 +288,6 @@
       "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
     }
   },
-  "busdelay": {
-    "main": {
-      "image": "busdelay/main.png",
-      "caption": "DELAY SERVER: the DELAY box in the TEMPO window, first rows.",
-      "remix": "octabam-bus",
-      "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
-    },
-    "tempo-bottom": {
-      "image": "busdelay/tempo-bottom.png",
-      "caption": "DELAY SERVER: the DELAY box in the TEMPO window, last rows.",
-      "remix": "octabam-bus",
-      "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
-    },
-    "fx2": {
-      "image": "busdelay/fx2.png",
-      "caption": "DELAY SERVER on track 1: the FX2 page (DEL and REV).",
-      "remix": "octabam-bus",
-      "source": "emulator panel UART",
-      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
-    }
-  },
   "send": {
     "main": {
       "image": "send/main.png",
@@ -325,47 +302,6 @@
       "remix": "octabam-bus",
       "source": "emulator panel UART",
       "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
-    }
-  },
-  "busverb": {
-    "main": {
-      "image": "busverb/main.png",
-      "caption": "REVERB SERVER: the REVERB box in the TEMPO window, first rows.",
-      "remix": "octabam-bus",
-      "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
-    },
-    "tempo-bottom": {
-      "image": "busverb/tempo-bottom.png",
-      "caption": "REVERB SERVER: the REVERB box in the TEMPO window, last rows.",
-      "remix": "octabam-bus",
-      "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
-    },
-    "fx2": {
-      "image": "busverb/fx2.png",
-      "caption": "REVERB SERVER on track 5: the FX2 page (DEL and REV).",
-      "remix": "octabam-bus",
-      "source": "emulator panel UART",
-      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
-    }
-  },
-  "fx2-lock": {
-    "chooser": {
-      "image": "fx2-lock/chooser.png",
-      "caption": "Locked FX2 selection on the delay host.",
-      "remix": "octabam-bus",
-      "source": "emulator panel UART",
-      "firmware_sha256": "a5496d09fdd6d717ccaf4e60d5d45e6cf95a545d69fa9c8d74ba923be9a72285"
-    }
-  },
-  "tempo-bus": {
-    "tempo": {
-      "image": "tempo-bus/tempo.png",
-      "caption": "Delay and reverb controls in the TEMPO window.",
-      "remix": "octabam-bus",
-      "source": "emulator panel UART",
-      "firmware_sha256": "8ad3f1a82ddf866a6be12d24bc23a61b9563abc5f800a911faf445a11a28b5f6"
     }
   },
   "load-meter": {
@@ -1246,49 +1182,49 @@
     "engine": {
       "image": "aux-control/engine.png",
       "caption": "TEMPO: the DELAY and REVERB engine controls, stored per bank and Part.",
-      "remix": "octabam-bus2",
+      "remix": "octabam-bus",
       "source": "emulator panel UART",
       "firmware_sha256": "859fc86bb3974dfff7931a5ba6c5e609604bd35a1b39692c4702aa5632fceca9"
     },
     "mixer": {
       "image": "aux-control/mixer.png",
       "caption": "TEMPO: the sends mixer with the return levels, tap positions and the T1-4 and T5-8 columns.",
-      "remix": "octabam-bus2",
+      "remix": "octabam-bus",
       "source": "emulator panel UART",
       "firmware_sha256": "859fc86bb3974dfff7931a5ba6c5e609604bd35a1b39692c4702aa5632fceca9"
     },
     "sends": {
       "image": "aux-control/sends.png",
       "caption": "TEMPO: DEL and REV sends of the highlighted track.",
-      "remix": "octabam-bus2",
+      "remix": "octabam-bus",
       "source": "emulator panel UART",
       "firmware_sha256": "859fc86bb3974dfff7931a5ba6c5e609604bd35a1b39692c4702aa5632fceca9"
     },
     "tap": {
       "image": "aux-control/tap.png",
       "caption": "TEMPO: encoder F turned once moves the DEL tap from POST to PRE.",
-      "remix": "octabam-bus2",
+      "remix": "octabam-bus",
       "source": "emulator panel UART",
       "firmware_sha256": "859fc86bb3974dfff7931a5ba6c5e609604bd35a1b39692c4702aa5632fceca9"
     },
     "bus-channel": {
       "image": "aux-control/bus-channel.png",
       "caption": "PROJECT > MIDI > CHANNELS: BUS:16, the channel the bus controls answer on.",
-      "remix": "octabam-bus2",
+      "remix": "octabam-bus",
       "source": "emulator panel UART",
       "firmware_sha256": "859fc86bb3974dfff7931a5ba6c5e609604bd35a1b39692c4702aa5632fceca9"
     },
     "bus-off": {
       "image": "aux-control/bus-off.png",
       "caption": "CHANNELS: BUS OFF ignores the bus CCs.",
-      "remix": "octabam-bus2",
+      "remix": "octabam-bus",
       "source": "emulator panel UART",
       "firmware_sha256": "859fc86bb3974dfff7931a5ba6c5e609604bd35a1b39692c4702aa5632fceca9"
     },
     "bus-auto": {
       "image": "aux-control/bus-auto.png",
       "caption": "CHANNELS: BUS AUTO listens on every assigned audio track channel and AUTO CH.",
-      "remix": "octabam-bus2",
+      "remix": "octabam-bus",
       "source": "emulator panel UART",
       "firmware_sha256": "859fc86bb3974dfff7931a5ba6c5e609604bd35a1b39692c4702aa5632fceca9"
     }

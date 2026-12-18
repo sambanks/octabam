@@ -23,7 +23,7 @@
         .set WEIGHT, 0x80003c60        | hi word = -xf*258, Q15; xf 127 = scene A
         .set SCENE_A_OFF, 0x80000006   | nonzero: scene A muted
         .set SCENE_B_OFF, 0x80000007
-        .set CLIENT_ID, 13
+        .set CLIENT_ID, 15
 
 | CHANNELS keeps its stock eight track cells. The last cursor position
 | selects the bus field beside AUTO CH. Both arrows and LEVEL use this table.

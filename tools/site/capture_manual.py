@@ -384,24 +384,6 @@ def capture_fx_named(p, r, assignments):
 
 def capture_bus(p,r):
     capture_fx(p,r,[(2,'fx2','SEND')])
-    # The servers draw DEL and REV on their host track's FX2 page; the rest is in the TEMPO window,
-    # a scrolling list per box: the top rows, then the bottom rows.
-    for track,key,box,last in ((1,'DELAY SERVER','DELAY',5),(5,'REVERB SERVER','REVERB',9)):
-        m=registry.modules()[key]
-        press(p,f't{track}');press(p,'pg_fx2')
-        shot(p,m.name,'fx2',f'{key} on track {track}: the FX2 page (DEL and REV).',r)
-        press(p,'tempo')
-        if box=='REVERB':press(p,'right')
-        shot(p,m.name,'main',f'{key}: the {box} box in the TEMPO window, first rows.',r)
-        press(p,'down',last)
-        shot(p,m.name,'tempo-bottom',f'{key}: the {box} box in the TEMPO window, last rows.',r)
-        close(p)
-    press(p,'t1');p.chord('func','pg_fx2')
-    shot(p,'fx2-lock','chooser','Locked FX2 selection on the delay host.',r)
-    close(p)
-    press(p,'tempo')
-    shot(p,'tempo-bus','tempo','Delay and reverb controls in the TEMPO window.',r)
-    close(p)
     p.open_menu();press(p,'up',5);press(p,'down',4);press(p,'right');press(p,'down',3);press(p,'yes')
     shot(p,'load-meter','load','BRAIN performance: load display.',r)
     press(p,'right',2)
@@ -647,8 +629,6 @@ def prepare(remix,project,assignments):
         values=otp.module_defaults(registry.modules()['DELAY'])
         otp.set_fx(fixture,'fx2',1,'DELAY',page=values[:6],page2=values[6:],guard=False)
     if remix=='octabam-bus':
-        otp.host_rig(fixture,remix,guard=False)
-    if remix=='octabam-bus2':
         # The remix has no hosts; T1 and T5 carry a filter, the rest SEND.
         (fixture/'auxbus.work').unlink(missing_ok=True)
         for t in range(1,9):
@@ -727,7 +707,7 @@ def main():
         elif group=='inserts':
             assignments=[(1,'fx1','SPECTRUM'),(2,'fx1','CHARACTER'),(3,'fx1','MODULATION'),(4,'fx2','DELAY')]
             jobs=[('octabam',capture_fx,assignments)]
-        elif group=='aux-control':jobs=[('octabam-bus2',capture_aux_control,[])]
+        elif group=='aux-control':jobs=[('octabam-bus',capture_aux_control,[])]
         elif group=='bus':jobs=[('octabam-bus',capture_bus,[])]
         elif group=='usb':jobs=[('octabam-bus',capture_usb,[])]
         elif group=='octa303':jobs=[('octa303',capture_octa303,[])]

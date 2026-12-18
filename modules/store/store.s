@@ -729,6 +729,7 @@ store_info_text: .long store_info_plk, store_info_kits, store_info_scn, store_in
         .long   store_info_amo
         .endif
         .ifdef STORE_AUX
+        .long 0, 0                      | ids 13 and 14 (RESERVED_IDS)
         .long store_info_ax
         .endif
 store_info_lines: .long store_info_plk, store_info_bad, store_info_next
