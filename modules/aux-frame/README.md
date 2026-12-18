@@ -1,5 +1,7 @@
 # AUX FRAME
 
+<!-- no-screen: The module runs the bus engines once per DSP frame and adds no controls or screens. -->
+
 Delay and reverb run once per 16-sample block, even when T1 and T5
 play no trigs or have different effects. Use SEND in FX2 on any of T1–T7
 to feed the buses. A track using FILTER instead has no send. T8 cannot

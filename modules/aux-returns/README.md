@@ -1,5 +1,7 @@
 # AUX RETURNS
 
+<!-- no-screen: The module mixes the bus engines into MAIN and adds no controls or screens. -->
+
 Delay and reverb feed the stereo mixer directly. T1 and T5 keep their
 dry signals. Their DEL and REV controls still send audio to the effects.
 Each engine's WET controls its own return.
