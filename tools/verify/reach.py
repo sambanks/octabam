@@ -489,9 +489,10 @@ class Context:
 
     def _modules_of(self):
         n = {}
-        for names in self.remixes_of.values():
-            for r in names:
-                n[r] = n.get(r, 0) + 1
+        for carriers in (self.remixes_of, self.test_carriers):
+            for names in carriers.values():
+                for r in names:
+                    n[r] = n.get(r, 0) + 1
         return n
 
     def carriers(self, remixes):
@@ -609,6 +610,7 @@ class Context:
         # the latter from actual bound selections, then route each optional
         # gate only to remixes that install it (including test-only clients).
         gate_remixes = {}
+        test_gates = {}
         for name in registry.remix_names():
             r = registry.remix(name)
             b = registry.bound(r)
@@ -617,6 +619,13 @@ class Context:
                     add_gate(k, g)
                     if g.script not in plain:
                         gate_remixes.setdefault(g.script, set()).add(name)
+                    elif registry.is_test(name):
+                        test_gates.setdefault(g.script, set()).add(name)
+        # A verifier edit needs a carrier even when only test remixes install
+        # the gate. Use the bound selections so a disabled gate cannot win.
+        for script, carriers in test_gates.items():
+            if not any(remixes_of.get(k) for k in gate_owners[script]):
+                gate_remixes[script] = carriers
         make_head = (ROOT / "Makefile").read_text()
         make_base = None
 
@@ -666,7 +675,10 @@ def route_tool(path, ctx):
     if BUS_GATE in users:
         gates.append(CMD["verify-bus"])
         notes.append("the bus's bit-identity gate depends on it")
-    if users & ctx.shared_scripts:
+    if path == "tools/remix/selftest.py" and (users & ctx.shared_scripts) == {path}:
+        gates.append(CMD["selftest"])
+        notes.append("the registry selftest")
+    elif users & ctx.shared_scripts:
         # once; REMIXES only picks the module union for the isolated gates,
         # and the floor's union is every module
         gates.append(cmd_check_shared(ctx.floor))
@@ -1008,6 +1020,11 @@ def plan(rows, accept_runs_check=True, keys_of=None):
         for k in shared:
             del by_cmd[k]
         by_cmd[cmd_check_shared(names, modules)] = paths
+    # Both recipes run the registry selftest unconditionally, including
+    # when MODULES restricts the module gates. Preserve its path attribution.
+    shared_check = next((k for k in by_cmd if k[0] in ("check-shared", "check")), None)
+    if shared_check and CMD["selftest"] in by_cmd:
+        by_cmd[shared_check].extend(by_cmd.pop(CMD["selftest"]))
     keyed = sorted(by_cmd.items(), key=lambda kv: (ORDER.index(kv[0][0]), kv[0][1]))
     return [(kind, command, sorted(set(paths))) for (kind, command), paths in keyed]
 

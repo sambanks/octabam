@@ -149,11 +149,16 @@ static void scan_restore(void)
 
 /* Fill ent_* from dir; return count, -1 on scan error, -2 if a directory
  * has more than EMAX entries or a name longer than NLEN (silent truncate
- * would copy incompletely). Names are ours after return. */
-static int scan_entries(const char *dir)
+ * would copy incompletely). Names are ours after return.
+ *
+ * keep_what_fits (SAVE TO NEW's sidecar copy): a name longer than NLEN is
+ * left out rather than failing the folder, and past EMAX entries the rest are
+ * left out, .work files first, then other files, then folders, so a project
+ * folder full of long-named samples still gives up its module files. */
+static int scan_entries(const char *dir, u32 keep_what_fits)
 {
 	int n, i;
-	u32 kept = 0;
+	u32 kept = 0, pass, passes = keep_what_fits ? 3 : 1;
 
 	scan_borrow();
 	n = DIRSCAN(dir, scan_tab, scan_ext, 0, 0);
@@ -162,20 +167,28 @@ static int scan_entries(const char *dir)
 		ent_n = 0;
 		return -1;
 	}
-	for (i = 0; i < n; i++) {
-		u8 *rec = scan_tab + i * 12;
-		const char *nm = *(const char **)rec;
-		u32 is_dir = *(u32 *)(rec + 4);
-		if (!nm || !nm[0] || eq(nm, ".") || eq(nm, ".."))
-			continue;
-		if (kept >= EMAX || len(nm) > NLEN) {
-			scan_restore();
-			ent_n = 0;
-			return -2;
+	for (pass = 0; pass < passes; pass++) {
+		for (i = 0; i < n; i++) {
+			u8 *rec = scan_tab + i * 12;
+			const char *nm = *(const char **)rec;
+			u32 is_dir = *(u32 *)(rec + 4);
+			u32 l;
+			if (!nm || !nm[0] || eq(nm, ".") || eq(nm, ".."))
+				continue;
+			l = len(nm);
+			if (keep_what_fits) {
+				u32 rank = is_dir ? 2 : (l >= 5 && eq(nm + l - 5, ".work")) ? 0 : 1;
+				if (rank != pass || l > NLEN || kept >= EMAX)
+					continue;
+			} else if (kept >= EMAX || l > NLEN) {
+				scan_restore();
+				ent_n = 0;
+				return -2;
+			}
+			cpy(ent_name[kept], nm, NLEN + 1);
+			ent_dir[kept] = is_dir ? 1 : 0;
+			kept++;
 		}
-		cpy(ent_name[kept], nm, NLEN + 1);
-		ent_dir[kept] = is_dir ? 1 : 0;
-		kept++;
 	}
 	scan_restore();
 	ent_n = kept;
@@ -231,7 +244,7 @@ static int list_projects(void)
 
 	if (!set || !set[0])
 		return 0;
-	n = scan_entries(set);
+	n = scan_entries(set, 0);
 	if (n < 0)
 		return -1;
 	if (n == 0)
@@ -364,7 +377,10 @@ static u8 frame_dir[DEPTH + 1][EMAX];
 
 /* 1: copy only what the destination lacks (SAVE TO NEW's sidecars), and no
  * .strd: that is the old project's last SAVED state, and stock's save-as
- * writes no .strd of its own. */
+ * writes no .strd of its own. A file or folder that cannot be copied is
+ * passed over and the copy goes on: one long-named sample in the project
+ * folder used to stop it before kits.work, and the new project then rebuilt
+ * its Kits from the Part slots. */
 static u32 cp_missing;
 
 static int is_strd(const char *name)
@@ -378,7 +394,7 @@ static int copy_tree(u32 depth)
 {
 	const char *src = frame_src[depth];
 	const char *dst = frame_dst[depth];
-	int n, i;
+	int n, i, failed = 0;
 	u32 local_n;
 
 	if (depth > DEPTH)
@@ -388,7 +404,7 @@ static int copy_tree(u32 depth)
 	} else if (fs_mkdir(dst) < 0) {
 		return -1;
 	}
-	n = scan_entries(src);
+	n = scan_entries(src, cp_missing);
 	if (n < 0)
 		return -1;
 	local_n = ent_n;
@@ -402,17 +418,20 @@ static int copy_tree(u32 depth)
 		join2(frame_src[leaf], src, frame_name[depth][i]);
 		join2(frame_dst[leaf], dst, frame_name[depth][i]);
 		if (frame_dir[depth][i]) {
-			if (depth + 1 > DEPTH)
-				return -1;
-			if (copy_tree(depth + 1) < 0)
-				return -1;
+			if (depth + 1 > DEPTH || copy_tree(depth + 1) < 0) {
+				if (!cp_missing)
+					return -1;
+				failed = 1;
+			}
 		} else if (cp_missing && (is_strd(frame_name[depth][i]) || fs_exists(frame_dst[leaf]))) {
 			/* a saved twin, or stock wrote it into the new project */
 		} else if (FCOPY(frame_dst[leaf], frame_src[leaf], 0) < 0) {
-			return -1;
+			if (!cp_missing)
+				return -1;
+			failed = 1;
 		}
 	}
-	return 0;
+	return failed ? -1 : 0;
 }
 
 /* ---- SAVE TO NEW carries the sidecars -------------------------------------
