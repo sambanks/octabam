@@ -242,10 +242,21 @@ def remove_shard(path):
         _remove_shard(path)
 
 
+def makefile_build():
+    """The BUILD `make` gives a recipe that passes BUILD=$(BUILD): the environment's, else the Makefile's default."""
+    if os.environ.get("BUILD"):
+        return os.environ["BUILD"]
+    m = re.search(r"(?m)^BUILD\s*\?=\s*(\S+)", (ROOT / "Makefile").read_text())
+    if not m:
+        raise ValueError("Cannot determine the default BUILD from Makefile")
+    return m.group(1)
+
+
 def clean_env():
     env = dict(os.environ)
     for var in ("MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES"):
         env.pop(var, None)
+    env["BUILD"] = makefile_build()
     # every shard builds from this tree's memo (tools/remix/pack.CACHE)
     env.setdefault("OCTABAM_CACHE", str(ROOT / "out/cache"))
     # the project as the Makefile finds it: a gate job runs its script
@@ -368,7 +379,7 @@ def remix_jobs(remix_name, shard):
     venv = shard / ".venv/bin/python3"       # the shard links ROOT's .venv
     has_venv = (ROOT / ".venv/bin/python3").exists()
     PY = str(venv) if has_venv else py        # the Makefile's $(PY)
-    env = {"REMIX": remix_name, "BUILD": os.environ.get("BUILD", "0")}
+    env = {"REMIX": remix_name}  # BUILD comes from clean_env for both planning and execution
     V = "tools/verify"
     def job(name, cmds, *scripts):
         return (name, cmds, env, set(scripts))
