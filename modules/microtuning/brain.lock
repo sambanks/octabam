@@ -1,0 +1,45 @@
+{
+ "params": {},
+ "retired": {
+  "params": [],
+  "settings": []
+ },
+ "settings": {
+  "1": {
+   "labels": [
+    "12-TET",
+    "5-LIM JI",
+    "7-LIM HARM",
+    "PYTHAG",
+    "MAQAM RAST",
+    "MAQAM BAYT",
+    "BOHLEN-PRC",
+    "CARLOS ALP"
+   ],
+   "name": "TUNE",
+   "type": "option"
+  },
+  "2": {
+   "labels": [
+    "C",
+    "C#",
+    "D",
+    "D#",
+    "E",
+    "F",
+    "F#",
+    "G",
+    "G#",
+    "A",
+    "A#",
+    "B"
+   ],
+   "name": "ROOT",
+   "type": "option"
+  }
+ },
+ "store": {
+  "id": "octabam.microtuning",
+  "major": 1
+ }
+}
