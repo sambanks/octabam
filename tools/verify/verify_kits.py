@@ -199,6 +199,7 @@ import argparse
 import os
 import pathlib
 import shutil
+import tempfile
 import struct
 import subprocess
 import sys
@@ -875,6 +876,31 @@ def main():
         for f in ("blank_st.bin", "blank_cs1.bin", "blank_cur.bin", "blank.txt"):
             (OUT / f).unlink(missing_ok=True)
         defer("blank", (), blankboot_run)
+
+    def bank_log(card):
+        files = emu_card.extract_image(card.read_bytes())
+        return "\n".join(v.decode("latin1") for k, v in files.items() if k.upper().startswith("LOG "))
+
+    def check_bank_logger(name):
+        # A clean project can boot without a single warning or error. In
+        # that case prove the logger catches a real refusal on a copy.
+        with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+            work = pathlib.Path(tmp)
+            tree = work / "tree"
+            emu_card.extract_image((OUT / "newsave.img").read_bytes(), tree)
+            bank = tree / "OCTABAM" / name / "bank16.work"
+            data = bytearray(bank.read_bytes())
+            data[-1] ^= 1
+            bank.write_bytes(data)
+            card, after = work / "bad.img", work / "after.img"
+            card.write_bytes(emu_card.build_image(str(tree)))
+            script = work / "boot.script"
+            script.write_text("1900 quit\n")
+            run([EMU, "--image", image, "--card", card, "--set", "OCTABAM", "--project", name,
+                 "--load-ms", "90000", "--mkii", "--live-script", script, "--card-out", after],
+                OUT / "newboot-bad-checksum.txt")
+            check("newboot: the firmware logs a damaged bank 16 on a separate copy",
+                  any("bank16.work" in line and "WRONG CHECKSUM" in line for line in bank_log(after).splitlines()))
 
     def newboot_run():
         files = emu_card.extract_image((OUT / "newsave.img").read_bytes())
@@ -1557,10 +1583,11 @@ def main():
               f"holding ({bad})", len(banks) == 32 and not bad)
         joined("newboot")
         clean("newboot")
-        log = next((v for k, v in emu_card.extract_image((OUT / "newboot.img").read_bytes()).items()
-                    if k.upper().startswith("LOG")), b"").decode("latin1")
+        log = bank_log(OUT / "newboot.img")
+        if not log:
+            check_bank_logger(name)
         rej = [l for l in log.splitlines() if "bank file" in l or "PARSE ERROR" in l or "WRONG CHECKSUM" in l]
-        check(f"newboot: a cold boot of that card loads '{name}', no bank file refused ({rej[:2]})", log and not rej)
+        check(f"newboot: a cold boot of that card loads '{name}', no bank file refused ({rej[:2]})", not rej)
         im, w = img("newboot"), img("newsave")
         sl, held, eng = follows("newboot", (1,), (2,))
         check(f"newboot: the assignments and Kits 3 and 6 as saved; playing, PTN 2: slot {sl[0] + 1} holds Kit 3 "
