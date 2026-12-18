@@ -11,6 +11,9 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`atomizer`](atomizer/README.md) | AtoMizer resident in the stock reverbs' words, beside the other stock effects. |
 | [`audiomidiout`](audiomidiout/README.md) | smoke: AUDIOMIDIOUT alone, with STORE (audiomidi.work) |
 | [`audiomidiout-usb`](audiomidiout-usb/README.md) | AUDIOMIDIOUT with USB and USB MIDI TRACKS: the shared retrig operand chains both |
+| [`aux-control`](aux-control/README.md) | Edit independent delay and reverb returns per Part in TEMPO. |
+| [`aux-frame`](aux-frame/README.md) | One delay and one reverb per frame with independent controls and stereo mixer returns. |
+| [`aux-returns`](aux-returns/README.md) | Stereo delay and reverb returns at the mixer, with T1 and T5 as send sources. |
 | [`bar-led`](bar-led/README.md) | stock effects with BAR LED: the tempo LED flashes green on the pattern's 1 while playing. |
 | [`batch-bugfixes`](batch-bugfixes/README.md) | stock effects with BATCH_BUGFIXES: the MIDI Plays-Free trig, empty-pattern LED and Part-change carryover fixes. |
 | [`bbd`](bbd/README.md) | BBD beside the stock effects (all but SPRING REV and PLATE REV, whose words it takes). |
@@ -80,6 +83,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`kyoti-mute-sidechain`](kyoti-mute-sidechain/README.md) | stock effects with MUTE_MODES and SIDECHAIN_COMPRESSOR together: a muted KEY track keeps feeding the compressor (SC_KEY). |
 | [`lazy-chop`](lazy-chop/README.md) | stock effects with LAZY CHOP (tap TRIG 1..16 to slice a take) and BUFFER SAVER. |
 | [`lock-edit`](lock-edit/README.md) | stock effects with LOCK EDIT ([TRIG]+[BANK] in grid recording opens the audio editor on the step's sample and slice). |
+| [`locks-neighbor-link`](locks-neighbor-link/README.md) | LOCKS playable audio parameter snapshots and NEIGHBOR LINK, with KITS and all stock effects. |
 | [`lofi-amf-fix`](lofi-amf-fix/README.md) | Reference minimal build: the LO-FI AMF mpysu->mpyuu fix, alone. |
 | [`lofi2`](lofi2/README.md) | LOFI2 beside the stock effects (all but PLATE REV and SPRING REV, whose words it takes). |
 | [`machines`](machines/README.md) | DRUMMER and ANALOG BD in one image: MACHINES gives the track's machine list seven rows, DRUMMER on row 5 and ANALOG BD on row 6, and the list scrolls. |

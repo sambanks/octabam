@@ -232,7 +232,9 @@ which is not what an MD or MnM Kit holds.
   records of an 8-byte name, 8 reserved bytes and the 6,322-byte Part:
   1,622,944 bytes (version 1). With MIDI SCENES in the remix, version 2: each
   record carries the Part's 4,096-byte lock table after the Part (10,434 B a
-  record, 2,671,520 B). Record 256 is never a Kit: ASSIGN and RESID use 0xff
+  record, 2,671,520 B). With MIDI SCENES and AUX CONTROL, version 3: the
+  Part's bus controls and locks follow the lock table (32 B of values, 384 B
+  of scene locks; 10,850 B a record, 2,777,664 B). Record 256 is never a Kit: ASSIGN and RESID use 0xff
   for "no Kit". A Part found there at a load (Em's Kit 256, or a save
   into Kit 256 by a build before 255) moves to the next empty Kit; on
   Em's import the patterns her manifest gives Kit 256 move with it.
@@ -251,8 +253,8 @@ which is not what an MD or MnM Kit holds.
   the project reload copies `kitsedit.strd` back and reads it (none: the
   pool empty, written). A missing file leaves the pool empty; a file whose
   header, record size or CRC does not hold leaves it empty and counts
-  CNT_BADFILE, so a project moved between a remix with MIDI SCENES and one
-  without loses only the pooled edits.
+  CNT_BADFILE, so a project moved between remixes with different records
+  (MIDI SCENES, AUX CONTROL) loses only the pooled edits.
 - **First load of a project.** With no `kits.work`: Em's `kits3a.work`
   and `kits3b.work`, when present, are imported (per Kit the newest
   record whose CRC-32 holds, ASSIGN from the newest manifest); each slot
@@ -297,9 +299,11 @@ which is not what an MD or MnM Kit holds.
   `scenes.work` and CS1 (`modules/midi-scenes/README.md`). With it in the
   remix a Kit record carries the Part's 4,096-byte lock table (`kits.work`
   version 2, 2,671,520 B; a version 1 file is read and its Kits get empty
-  tables). A version 2 file under an image without MIDI SCENES is refused
-  (`NOWRITE`, never overwritten), so flashing back loses no data; the Kits
-  are absent for the session.
+  tables). With AUX CONTROL too, a Kit record also carries the Part's bus
+  controls and locks (`kits.work` version 3; versions 1 and 2 are read and
+  their Kits get the bus defaults and no locks). A file of a later version
+  than the image's is refused (`NOWRITE`, never overwritten), so flashing back
+  loses no data; the Kits are absent for the session.
 - Whether the CS1 range holds over a power-off on the unit is read from
   stock's use of CS1 (as PLOCKS P2), not measured.
 

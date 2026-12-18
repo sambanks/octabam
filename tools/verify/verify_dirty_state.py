@@ -118,6 +118,9 @@ def main():
         if ep == send_ep[pl] and fxid != send_id:
             pl = "B"; ep = send_probe.entry_points(mems[pl], fxid)
             if ep == send_ep[pl]:
+                if "AUX FRAME" in remix.modules and key in remix.hidden:
+                    # the engines run in AUX FRAME; their FX2 ids alias SEND on both payloads
+                    print(f"[SKIP] {mod.name:14s} not placed: its id aliases SEND (the engine runs in AUX FRAME)"); continue
                 fails += 1
                 print(f"[FAIL] {mod.name:14s} not placed on either payload"); continue
         init, proc = ep

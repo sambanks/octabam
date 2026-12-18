@@ -199,6 +199,7 @@ import argparse
 import os
 import pathlib
 import shutil
+import tempfile
 import struct
 import subprocess
 import sys
@@ -212,11 +213,12 @@ from remix import registry  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 EMU = ROOT / "out/emu/ot_emu"
 PY = ROOT / ".venv/bin/python3"
-OUT = ROOT / "out/kitsverify"
+OUT = pathlib.Path(os.environ.get("KITS_VERIFY_OUT", str(ROOT / "out/kitsverify")))
 BLOB, BSTRIDE, PSTRIDE, PARTSZ = 0x400e21e0, 0x9b340, 0x8ed8, 0x18b2
 WORK, SAVED, PNAMES, PBYTE = 0x8ed80, 0x9504a, 0x9b316, 0x8e57
 REC, O_ASSIGN, O_VALID, O_RESID, O_LIB = 6338, 64, 320, 352, 416
 REC1 = REC
+AX = 416
 IMG_LEN = O_LIB + 256 * REC
 TRK = 0x8000182a
 CS1, CS1_LEN = 0x10000000, 0x100000
@@ -385,6 +387,8 @@ def main():
     global REC, IMG_LEN
     if "MIDI SCENES" in remix.modules:        # a Kit record carries its Part's lock table (kits.work version 2)
         REC = REC1 + 4096
+        if "AUX CONTROL" in remix.modules:    # and its bus controls and locks, 416 B (version 3)
+            REC += AX
         IMG_LEN = O_LIB + 256 * REC
     if "KITS" not in remix.modules:
         print(f"  [ -- ] verify_kits: {a.remix} carries no KITS"); return 0
@@ -452,7 +456,9 @@ def main():
         # reads the engine failed (sambanks/octabam#1125). The copy loads on bank 3 whatever the project saved.
         pw = d / "project.work"
         if pw.is_file():
-            pw.write_bytes(ot_fresh.stamp_settings(pw.read_bytes(), {"BANK": BANK}))
+            # MIDI scenarios require the same receiver setup as ot_fresh's
+            # standard gate project; never inherit a user's disabled inputs.
+            pw.write_bytes(ot_fresh.stamp_settings(pw.read_bytes(), {"BANK": BANK, **ot_fresh.STAMP}))
         # The migration gives a pattern its Part's Kit only when stock's content test (HASCONT) finds content; a
         # generated project's patterns are empty, so bank 3's ASSIGN stayed 0xff (#1125). A trig on track 1 step 1
         # of patterns 1-13: content, and nothing the scenarios read. Patterns 14-16 stay empty: fright's
@@ -764,7 +770,15 @@ def main():
     s.tap(0x1c, 1000); s.tap("right", 700); s.tap("down", 500); s.tap("yes", 1100); s.tap("yes", 400)  # PROJ: SAVE PROJECT
     s.until(KS + 4, "00000000", "eq", 60000); s.wait(SAVE_MARGIN)
     poolpk = [(pa(3), BANK * 4 + 1), (pb(3), 1)]
-    add("poolsave", s, [(pa(1), 0), (pb(1), 0)] + poolpk + edits, fast=True,
+    # Give Kit 10's displaced Part a distinct return level and scene lock.
+    pool_edits = list(edits)
+    aux_pool = "AUX CONTROL" in remix.modules and "MIDI SCENES" in remix.modules
+    wet, locked = 41, 73
+    if aux_pool:
+        index = BANK * 4 + 1
+        pool_edits.extend([(sym["ax_tab"] + index * 32 + 17, wet),
+                           (sym["ax_locks"] + index * 384 + 17, locked)])
+    add("poolsave", s, [(pa(1), 0), (pb(1), 0)] + poolpk + pool_edits, fast=True,
         extra=["--card-out", OUT / "poolsaved.img"], more_dumps=f";{CS1:#x},{CS1_LEN:#x}={OUT / 'cs1_poolsaved.bin'}")
     s = Script(); loadkit(s); s.wait(2000)
     add("unsaved", s, extra=["--card-out", OUT / "unsaved.img"],
@@ -874,6 +888,31 @@ def main():
             (OUT / f).unlink(missing_ok=True)
         defer("blank", (), blankboot_run)
 
+    def bank_log(card):
+        files = emu_card.extract_image(card.read_bytes())
+        return "\n".join(v.decode("latin1") for k, v in files.items() if k.upper().startswith("LOG "))
+
+    def check_bank_logger(name):
+        # A clean project can boot without a single warning or error. In
+        # that case prove the logger catches a real refusal on a copy.
+        with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+            work = pathlib.Path(tmp)
+            tree = work / "tree"
+            emu_card.extract_image((OUT / "newsave.img").read_bytes(), tree)
+            bank = tree / "OCTABAM" / name / "bank16.work"
+            data = bytearray(bank.read_bytes())
+            data[-1] ^= 1
+            bank.write_bytes(data)
+            card, after = work / "bad.img", work / "after.img"
+            card.write_bytes(emu_card.build_image(str(tree)))
+            script = work / "boot.script"
+            script.write_text("1900 quit\n")
+            run([EMU, "--image", image, "--card", card, "--set", "OCTABAM", "--project", name,
+                 "--load-ms", "90000", "--mkii", "--live-script", script, "--card-out", after],
+                OUT / "newboot-bad-checksum.txt")
+            check("newboot: the firmware logs a damaged bank 16 on a separate copy",
+                  any("bank16.work" in line and "WRONG CHECKSUM" in line for line in bank_log(after).splitlines()))
+
     def newboot_run():
         files = emu_card.extract_image((OUT / "newsave.img").read_bytes())
         name = next(k.split("/")[1] for k in files if k.startswith("OCTABAM/") and k.count("/") == 2
@@ -965,6 +1004,9 @@ def main():
                "--live-script", sp, "--mem-dump", dumps(tag) + f";{sym['EDK']:#x},{NEDIT}={OUT / f'{tag}_edk.bin'}"]
         if cs1:
             cmd += ["--cs1-in", OUT / "cs1_poolsaved.bin", "--no-post"]
+        if aux_pool:
+            cmd[cmd.index("--mem-dump") + 1] += (f";{sym['ax_tab'] + BANK * 128:#x},128={OUT / f'{tag}_values.bin'}"
+                        f";{sym['ax_locks'] + BANK * 1536:#x},1536={OUT / f'{tag}_locks.bin'}")
         run(cmd, OUT / f"{tag}.txt")
         return tag
 
@@ -1503,6 +1545,10 @@ def main():
                       and crc == zlib.crc32(d[EHDR:]) and at is not None and d[at + 16 + EDIT_OFF] == EDIT_VAL + 1)
             else:
                 ok = False
+            if aux_pool and ok:
+                bus = at + REC - AX
+                check(f"Kit 10 WET and scene lock in kitsedit.{ext}",
+                      (d[bus + 17], d[bus + 32 + 17]) == (wet, locked))
             check(f"poolsave: kitsedit.{ext} ({len(d)} B) holds the pool with Kit 10's edit ({why})", ok)
         for n in ("poolboot", "poolpower"):
             joined(n)
@@ -1516,6 +1562,11 @@ def main():
             same = got[:EDIT_OFF] + got[EDIT_OFF + 1:] == k[:EDIT_OFF] + k[EDIT_OFF + 1:]
             unsaved = bool(b[0x95048] >> sl & 1)
             edk = (OUT / f"{tag}_edk.bin").read_bytes()
+            if aux_pool:
+                values = (OUT / f"{tag}_values.bin").read_bytes()
+                locks = (OUT / f"{tag}_locks.bin").read_bytes()
+                check(f"{tag}: pattern 4 restored Kit 10 WET and scene lock",
+                      (values[sl * 32 + 17], locks[sl * 384 + 17]) == (wet, locked))
             check(f"{tag}: after the load pattern 4's slot {sl + 1} is Kit 10 with its pooled edit ({same}, "
                   f"{got[EDIT_OFF]:#x}), unsaved ({unsaved}); the library's Kit 10 unedited ({k[EDIT_OFF]:#x}); "
                   f"Kit 10 left the pool ({BANK * 4 + 2 not in edk})",
@@ -1555,10 +1606,11 @@ def main():
               f"holding ({bad})", len(banks) == 32 and not bad)
         joined("newboot")
         clean("newboot")
-        log = next((v for k, v in emu_card.extract_image((OUT / "newboot.img").read_bytes()).items()
-                    if k.upper().startswith("LOG")), b"").decode("latin1")
+        log = bank_log(OUT / "newboot.img")
+        if not log:
+            check_bank_logger(name)
         rej = [l for l in log.splitlines() if "bank file" in l or "PARSE ERROR" in l or "WRONG CHECKSUM" in l]
-        check(f"newboot: a cold boot of that card loads '{name}', no bank file refused ({rej[:2]})", log and not rej)
+        check(f"newboot: a cold boot of that card loads '{name}', no bank file refused ({rej[:2]})", not rej)
         im, w = img("newboot"), img("newsave")
         sl, held, eng = follows("newboot", (1,), (2,))
         check(f"newboot: the assignments and Kits 3 and 6 as saved; playing, PTN 2: slot {sl[0] + 1} holds Kit 3 "
@@ -1616,7 +1668,12 @@ def main():
         clean("v1up")
         im, b0 = img("v1up"), img("base")
         same = all(im[O_LIB + k * REC:O_LIB + k * REC + REC1] == b0[O_LIB + k * REC:O_LIB + k * REC + REC1] for k in range(256))
-        blank = all(im[O_LIB + k * REC + REC1:O_LIB + (k + 1) * REC] == b"\xff" * 4096 for k in range(256))
+        blank = all(im[O_LIB + k * REC + REC1:O_LIB + k * REC + REC1 + 4096] == b"\xff" * 4096 for k in range(256))
+        if REC > REC1 + 4096:                 # the bus part: the same defaults in every Kit, no locks
+            ax0 = im[O_LIB + REC1 + 4096:O_LIB + REC1 + 4096 + 32]
+            blank = blank and all(im[O_LIB + k * REC + REC1 + 4096:O_LIB + k * REC + REC1 + 4096 + 32] == ax0
+                                  and im[O_LIB + k * REC + REC1 + 4128:O_LIB + (k + 1) * REC] == b"\xff" * 384
+                                  for k in range(256))
         check(f"v1up: the version 1 file read ({len(v1)} B): every Kit as in the version 2 file ({same}), "
               f"every table empty ({blank})", same and blank)
 

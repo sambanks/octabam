@@ -351,6 +351,7 @@ bus_mine:
 ; the chain buffer (the repeats x DLY); a chain gain of 0 keeps a stale
 ; chain out when it is not (25 Sep 2026: the sends split into DEL and REV;
 ; the aux was the reverb's input until then).
+; FRAME_CHAIN_BEGIN
         move    y:>$09f1,b              ; blocks of grace left
         move    #>$9c3,r5               ; the delay's stamp word
         bsr     stampgr                 ; b = grace after this block's stamp
@@ -359,6 +360,7 @@ bus_mine:
         move    #$10,x0                 ; 1/8: the loop's asl #3 lands the
         tst     b                       ; chain word untouched (mpy by
         tne     x0,a                    ; $100000 then <<3 is the identity)
+; FRAME_CHAIN_END
         move    a,x:(r7+$65)            ; this block's chain gain, else 0
 
         move    y:>$900,a
@@ -1523,6 +1525,16 @@ lfrol:
                                         ; through n2/n3 (free: the priming's
                                         ; use of n2/n3 is over)
 
+; AUX_BEGIN
+; AUX         move    y:>$36000,a
+; AUX         and     #>$70,a
+; AUX         asl     a
+; AUX         add     #>$36300,a
+; AUX         move    x:(r7+$5d),x0
+; AUX         add     x0,a
+; AUX         add     x0,a
+; AUX         move    a,x:>$36401
+; AUX_END
         do      n7,>rvend
 
 ; ---- input: mono sum, plus the shared REVERB bus accumulator (BUS.md) ----
@@ -2399,9 +2411,16 @@ fbB:
         move    x:(r7+$12),a            ; y, on to the makeup
         asl     #$1,a,a                 ; x2: WET 127 = +6 dB (the stores
                                         ; below limit)
+; AUX_BEGIN
         move    x:(r0),x0               ; dry L, still in place
         add     x0,a                    ; + dry at unity
         move    a,x:(r0)+               ; L in place -- dry + wet; r0 on to R
+; AUX         move    x:>$36401,b
+; AUX         move    b,r5
+; AUX         nop
+; AUX         move    a,y:(r5)+
+; AUX         move    (r0)+
+; AUX_END
         move    y1,a
         sub     x1,a
         move    a,x0
@@ -2423,9 +2442,14 @@ fbB:
         abs     b
         move    b,x:(r7+$13)            ; |yR|
         asl     #$1,a,a                 ; x2, as on L
+; AUX_BEGIN
         move    x:(r0),x0               ; dry R, still in place
         add     x0,a                    ; + dry at unity
         move    a,x:(r0)+               ; R in place -- dry + wet; r0 on to
+; AUX         move    a,y:(r5)+
+; AUX         move    r5,x:>$36401
+; AUX         move    (r0)+
+; AUX_END
                                         ; the next frame (n0 is not used)
         move    (r1)+                   ; the three line pointers advance
         move    (r2)+                   ; together and each wraps inside its

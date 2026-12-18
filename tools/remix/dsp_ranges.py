@@ -133,6 +133,11 @@ def allowed(selected) -> dict[int, list[tuple[int, int, str]]]:
         claims = getattr(m, "claims", None)
         if claims is None:
             continue
+        # The mixer hook lives on A. Its delay writer runs inside B's
+        # server and touches only the first ring and its offset word.
+        if m.key == "AUX RETURNS":
+            out[1].extend(((0x36200, 0x36300, "delay return"),
+                           (0x36400, 0x36401, "delay return offset")))
         for core, p in CORE_PAYLOAD.items():
             if p not in payloads(m):
                 continue

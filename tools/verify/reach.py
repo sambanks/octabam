@@ -1311,14 +1311,6 @@ def entries(items, jobs, limit=MATRIX_LIMIT):
         size += 1
 
 
-def makefile_build():
-    """The BUILD `make` gives a recipe that passes BUILD=$(BUILD): the environment's, else the Makefile's default."""
-    if os.environ.get("BUILD"):
-        return os.environ["BUILD"]
-    m = re.search(r"(?m)^BUILD\s*\?=\s*(\S+)", (ROOT / "Makefile").read_text())
-    return m.group(1) if m else ""
-
-
 def project_dir(remix):
     return ROOT / FRESH / remix / "NOPROJ"
 
@@ -1361,7 +1353,7 @@ def cached_units(units, log):
         g = next(g for k, g in module_gates.collect(mods, "isolated", remix_arg=False) if g.script == sh["script"])
         env = dict(os.environ)
         env.setdefault("PYTHONUNBUFFERED", "1")
-        env["BUILD"] = makefile_build() or "0"
+        env["BUILD"] = check_shards.makefile_build()
         # the Makefile exports OT_PROJECT, else the path in ~/.octabam_project (gate_cache.project_dir: unset in CI)
         pd = gate_cache.project_dir()
         env["OT_PROJECT"] = str(pd) if pd else ""
