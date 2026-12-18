@@ -14,6 +14,10 @@ In MIDI mode (MIDI SEQUENCER), while holding scene A or B:
   whenever its scene contains a lock for any track.
 - Move the crossfader (on the front panel or via CC 48) to morph each locked
   parameter between A and B; MIDI CCs are sent whenever a value changes.
+- A scene muted with FUNC + SCENE A or B is left out, as on the audio tracks:
+  its locks stop playing at once and the other end of the fader plays the
+  Part's value. With both scenes muted, every CC stays at the Part's value
+  and moving the crossfader sends nothing.
 - When neither active scene locks a CC any longer, it returns to the Part's
   value and sends that value. (MIDISC 2.1 left the last locked value in place;
   this behavior is changed in octabam.)
