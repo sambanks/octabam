@@ -80,15 +80,17 @@ CLIENTS = (
     # so fromcs1 has the power-up's masked load read the current bank from the file too
     ("AUDIOMIDIOUT", "amo", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post", "pstore_pre",
                              "pstore_post", "preload_post", "fromcs1")),
+    # filler.work: each pattern's FILL track mask (modules/filler); no CS1 copy, as AUDIOMIDIOUT
+    ("FILLER", "flr", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post", "pstore_pre",
+                      "pstore_post", "preload_post", "fromcs1")),
+    ("LOCKS", "lks", ("loadall_post", "loadmask_post", "newproj", "bankw_post", "pstore_pre",
+                      "pstore_post", "preload_post", "partsaved", "partclear")),
     ("CLYPS", "cl", ("loadmask_pre", "loadmask_post", "fromcs1", "partsaved")),
 )
 
 
 # A client's number in the refusal registry (store_refuse) and in ans_tab: only the
 # clients that keep a side file (VARISPEED keeps none and has no entry).
-CLIENTS += (("FILLER", "flr", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post", "pstore_pre", "pstore_post", "preload_post", "fromcs1")),)
-CLIENTS += (("LOCKS", "lks", ("loadall_post", "loadmask_post", "newproj", "bankw_post", "pstore_pre", "pstore_post", "preload_post", "partsaved", "partclear")),)
-
 CLIENT_IDS = {"PLOCKS P2": 0, "KITS": 1, "MIDI SCENES": 2, "PERSISTENT BUFFERS": 3, "MORPH": 4,
               "FREE LOOP": 5, "SCALES": 6, "CHORDS FACTORY": 7, "DRUMMER": 8, "SEQ": 9, PAGES_LOCKS: 10,
               "PATTERN MUTE": 11, "AUDIOMIDIOUT": 12, "FILLER": 13, "LOCKS": 14}
@@ -98,16 +100,23 @@ CLIENT_IDS = {"PLOCKS P2": 0, "KITS": 1, "MIDI SCENES": 2, "PERSISTENT BUFFERS":
 TAIL_IDS = ("AUDIOMIDIOUT", "FILLER", "LOCKS")
 
 
+def _tails(modules):
+    """The tail ids a remix's tables carry: up to the highest one present, a missing one below it as
+    a zero entry (ids index the tables)."""
+    have = [k for k in TAIL_IDS if present(k, modules)]
+    return TAIL_IDS[:TAIL_IDS.index(have[-1]) + 1] if have else ()
+
+
 def store_inc(modules, remix):
-    lks = present("LOCKS", modules)
     amo = present("AUDIOMIDIOUT", modules)
     fil = present("FILLER", modules)
-    have = [k for k in TAIL_IDS if present(k, modules)]
-    tails = TAIL_IDS[:TAIL_IDS.index(have[-1]) + 1] if have else ()
+    tails = _tails(modules)
+    labels = {"AUDIOMIDIOUT": "nm_amo", "FILLER": "nm_fil", "LOCKS": "nm_lks"}
     out = ["ev_ctl:", "        .long   kits_level" if "KITS" in modules else "        .long   0",
            "cp_cbs:", "        .long   name_fp" if "COPY PROJECT" in modules else "        .long   0",
            "name_tab:", "        .long   nm_plk, nm_kits, nm_scn, nm_pbf, nm_mrp, nm_fl, nm_sc, nm_ch, nm_dr, nm_ef, nm_pg, nm_pm"
-           + "".join(", " + ({"AUDIOMIDIOUT":"nm_amo", "FILLER":"nm_fil", "LOCKS":"nm_lks"}[k] if present(k, modules) else "0") for k in tails),
+           + "".join(", " + (labels[k] if present(k, modules) else "0")
+                     for k in tails),
            'nm_plk: .asciz "P2LK%02d.WORK"', 'nm_kits: .asciz "KITS.WORK"',
            'nm_scn: .asciz "SCENES.WORK"', 'nm_pbf: .asciz "BUFFERS/REC%d.WAV"',
            'nm_mrp: .asciz "MORPH.WORK"', 'nm_fl: .asciz "FREELOOP.WORK"',
@@ -117,13 +126,13 @@ def store_inc(modules, remix):
     if amo:
         out += ['nm_amo: .asciz "AUDIOMIDI.WORK"', "        .set    STORE_AMO, 1"]
     if fil:
-        out += ['nm_fil: .asciz "FILLER.WORK"', "        .set STORE_FIL, 1"]
-    if len(tails)>1:
-        out += ["        .set STORE_TAIL12, 1"]
-    if len(tails)>2:
-        out += ["        .set STORE_TAIL13, 1"]
-    if lks:
-        out += ['nm_lks: .asciz "LOCKS.WORK"', "        .set STORE_LOCKS, 1"]
+        out += ['nm_fil: .asciz "FILLER.WORK"', "        .set    STORE_FIL, 1"]
+    if len(tails) > 1:
+        out += ["        .set    STORE_TAIL12, 1"]
+    if len(tails) > 2:
+        out += ["        .set    STORE_TAIL13, 1"]
+    if present("LOCKS", modules):
+        out += ['nm_lks: .asciz "LOCKS.WORK"', "        .set    STORE_LOCKS, 1"]
     out += [".balign 2", "ans_tab:"]
     for key, _prefix, _events in sorted((c for c in CLIENTS if c[0] in CLIENT_IDS),
                                         key=lambda c: CLIENT_IDS[c[0]]):

@@ -1242,6 +1242,31 @@
       "firmware_sha256": "7b120c56c8ce682c516a32f550835078edcf3e3b6c42674d01d9feebf1afe01d"
     }
   },
+  "granular": {
+    "source": {
+      "image": "granular/source.png",
+      "caption": "GRANULAR PLAYBACK on a FLEX track assigned GRAN_PAD.WAV: PTCH, SCAN, SIZE, SPEED, DENS, SCAT.",
+      "remix": "granular",
+      "source": "emulator panel UART",
+      "firmware_sha256": "b7de899323d2f583f9d4f770e019a390bf1ed3f698299bd1081ba8a6d283e4eb"
+    }
+  },
+  "filler": {
+    "audio": {
+      "image": "filler/audio.png",
+      "caption": "REC + PAGE held: the FILLER window of the pattern shown; T1 and T5 play FILL, the others are left out.",
+      "remix": "filler",
+      "source": "emulator panel UART",
+      "firmware_sha256": "b0cadea57d428fcb40dd4f9ee5619512a0543327caf38abd327191f62eab2c06"
+    },
+    "midi": {
+      "image": "filler/midi.png",
+      "caption": "In MIDI mode the window shows the MIDI tracks: here MIDI 1 and 2 are left out.",
+      "remix": "filler",
+      "source": "emulator panel UART",
+      "firmware_sha256": "b0cadea57d428fcb40dd4f9ee5619512a0543327caf38abd327191f62eab2c06"
+    }
+  },
   "locks": {
     "trig-mode": {
       "image": "locks/trig-mode.png",

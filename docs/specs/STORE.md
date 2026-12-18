@@ -96,7 +96,7 @@ LEVEL scrolls the list; YES answers; NO closes it without an answer, leaving the
 entries listed and asking no more until the next load. No answer touches the
 card: the callbacks run in the UI task and the save in the engine task (a file
 copy called through the port's `--call` never returned). Client ids: 0 PLOCKS P2
-(argument = the bank), 1 KITS, 2 MIDI SCENES, 3 PERSISTENT BUFFERS, 4 MORPH, 5 FREE LOOP, 6 SCALES, 7 CHORDS FACTORY, 8 DRUMMER, 9 SEQ, 10 PAGES' locks, 11 PATTERN MUTE, 12 AUDIOMIDIOUT (its entries are built only into a remix that carries it, so id 12 is the highest). PLOCKS P2 used
+(argument = the bank), 1 KITS, 2 MIDI SCENES, 3 PERSISTENT BUFFERS, 4 MORPH, 5 FREE LOOP, 6 SCALES, 7 CHORDS FACTORY, 8 DRUMMER, 9 SEQ, 10 PAGES' locks, 11 PATTERN MUTE, 12 AUDIOMIDIOUT, 13 FILLER, 14 LOCKS (tail ids: their entries are built only into a remix that carries one, up to the highest it carries, an absent one below it as a zero entry; so a remix without them is the same bytes as before they existed). PLOCKS P2 used
 to read a refused `p2lkNN.work` as empty and overwrite it at the next bank write.
 
 ## Native Part access
@@ -240,5 +240,3 @@ new names and generic windows do not remove this cold-start protection.
 When BOOT TRACE is also selected, HOOKS calls its boot notification and then
 STORE's activation. Without a registered native Part client, STORE adds no
 boot hook and needs no bridge.
-
-FILLER reserves refusal ID 13 (PR #1452); LOCKS uses ID 14. Tail tables retain zero entries for absent clients below a selected ID.
