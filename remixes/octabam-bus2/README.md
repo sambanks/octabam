@@ -31,7 +31,7 @@ its Kit. Edit scene locks on the engine screen.
 - The original SEND effect in FX2 still feeds the buses pre-fader. Its levels add to the mixer sends. Start with one source per track to avoid doubling a send. The automatic gain stops compensating after eight active sends per bus. Older projects start with all mixer sends at zero.
 - A Kit includes the Part's bus settings and scene locks. `kits.work` is version 3; an `octabam-bus` image refuses it and leaves it untouched.
 - Bus settings from an `octabam-bus` project are not imported; the buses start at their defaults.
-- A send or tap CC that arrives as the Part changes can be replaced by the new Part's stored value. Send it again after the change.
+- A send, tap or engine CC edits the Part that is current when it arrives. One sent as the Part changes goes to the Part that was playing; send it again after the change.
 
 ## MIDI control
 
