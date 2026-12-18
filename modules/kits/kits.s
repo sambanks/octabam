@@ -3711,7 +3711,8 @@ kmsc_none:
         moveq   #1,%d0
         rts
         .endif
-2:      .if     AXKIT
+2:
+        .if     AXKIT                   | its own line: gas skipping an outer .if does not see a .if after a label
         lea     %sp@(8),%sp
         .endif
         moveq   #0,%d0
