@@ -32,8 +32,9 @@ one DRAM unit, twelve detours, nothing on the DSP.
 `p2s_op` reads, sets or removes the held scene's FX2 page-2 lock of a
 given track, slot and part: d1 = 0, 1 or 2, d0 = the value, d2 = slot2,
 d4 = track, d5 = part; d0 returns the value or −1 (read), 0 or −1 when
-the scene's eight cells are full (set). Every other register is kept.
-TEMPO BUS's page-2 rows use it through a weak reference.
+the scene's eight cells are full, showing `8 PAGE-2 LOCKS` (set). Every
+other register is kept. TEMPO BUS's page-2 rows use it through a weak
+reference.
 
 `p2s_changed` drops the frame pass's cache, so the next frame reads every
 track's cells again: for a unit that writes cells itself (APPLY SCENE).

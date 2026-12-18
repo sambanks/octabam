@@ -34,8 +34,9 @@ B). The window can be opened before or after the scene is pressed.
 - **Page 2** (slots 6–11: MODE, TIME, TONE and the rest) is a
   [SCENES P2](../scenes-p2/README.md) cell, through its `p2s_op`. A scene
   holds eight page-2 locks across all tracks; a turn that would add a
-  ninth does nothing. Without SCENES P2 in the remix a page-2 row edits
-  the Part, as a page-2 knob does on the stock pages.
+  ninth shows `8 PAGE-2 LOCKS` and is dropped. Without SCENES P2 in the
+  remix a page-2 row edits the Part, as a page-2 knob does on the stock
+  pages.
 - A push removes a lock when it is released with no turn since it was
   pressed, as stock's push handlers (`0x4005435c`, `0x40053a68`) do. A
   push with a turn is the fast turn and keeps the lock.
