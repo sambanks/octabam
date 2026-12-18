@@ -99,7 +99,16 @@ def table_inc(modules, remix):
             + "".join(tabs))
 
 
+def select(modules):
+    from dataclasses import replace
+    if "AUX CONTROL" not in modules:
+        return {}
+    return {"linked": tuple(replace(unit, defsyms=(("AUX_CONTROL", 1),))
+                            for unit in MODULE.linked)}
+
+
 MODULE = Module(
+    select=select,
     name="tempo-bus",
     key="TEMPO BUS",
     kind=Kind.CF_PATCH,

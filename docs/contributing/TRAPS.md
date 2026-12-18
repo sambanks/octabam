@@ -444,6 +444,13 @@ timing, so a local "clean" is still NOT evidence a bus timing defect is
 gone (a local red IS a defect). When local says clean and hardware says
 broken, believe the hardware and go looking for what the harness omits.
 
+GRANULAR's mixed-effect fixture needed the same distinction: DELAY/DARK REV
+can change the chain even if MODULATION/SPECTRUM never load. `dl_loaded`
+is set when a transfer is armed, not after the DSP accepts its checksum.
+`verify_granular_port` now isolates FX1 against the same FX2 settings and
+checks the published DSP entry, span and built code words on both cores;
+the bus fixture isolates CHARACTER against unchanged nonzero sends.
+
 <a name="trap-trace-do"></a>
 
 ### `dsp_host -trace` skips the body of a `do` loop
@@ -463,6 +470,18 @@ trace in which a `do` is followed by the address after its loop.
 
 Rule: a per-instruction trace of an effect needs `-steptrace`. Without it, every sample loop is
 missing.
+
+<a name="trap-aux-frame-stamp"></a>
+
+### A permanent delay can lose its live flag
+
+Removing the first track calls changed the reverb three blocks after the
+first repeat. The old clear-on-read check could miss a delay stamp written
+between the read and the clear. Seeding the delay counter from the other
+core's rotation also made its starting phase depend on track processing
+time. AUX FRAME keeps the chain open and derives all core B send labels
+from the delay's frame counter. `verify_aux_frame.py` compares the stereo
+returns with and without the first track calls at several core offsets.
 
 <a name="trap-bus-zero-client"></a>
 
@@ -782,7 +801,7 @@ MUTE) does.
 
 <a name="trap-brclr"></a>
 
-### `dsp_asm` puts a label's absolute address in `brclr`'s displacement word
+### `dsp_asm` puts a label's absolute address in the displacement word of `brclr` and `brset`
 
 **`DSP_ASM` PUTS A LABEL'S ABSOLUTE ADDRESS IN `BRCLR`'S DISPLACEMENT
 WORD.** `brclr #0,x1,usbi_nocd` at P:$1098 assembled to `0cc580 00109c`;
@@ -793,8 +812,9 @@ FAULT: PC 0x80000). `bsr` and `do` encode right (`0d1080 000008` is +8).
 The build's roundtrip did not stop it: a decoded label operand matches any
 number in the listing. Fix: write `brclr`'s operand as the displacement, a
 number (`brclr #0,x1,$4`), and check it against the listing's addresses.
-Cost: one in-gate run. Gate: `verify_usb_in`'s
-runtime rows (the DSP faults and no host sample lands).
+A label on `brset` fails the same way. Use `btst` followed by `bcc` or
+`bcs` for a relocatable target. The runtime checks in `verify_usb_in`
+and `verify_aux_tap` exercise the branches.
 
 <a name="trap-cs1-zero"></a>
 
@@ -1025,7 +1045,13 @@ selftest, which builds every remix in turn and leaves the LAST one at
 `out/mainos_bus.bin`; the first in-pipeline run booted `warped` looking for
 midi-scenes' loader and reported "loader ran 0x". `verify_dram_boot` now
 rebuilds its remix first. Any verifier that reads `out/` must know who wrote
-it last.
+it last. GRANULAR's first shared-reach run repeated this with
+`out/platform/runtime/runtime.elf`: the shared census had left a runtime
+without `gr_render`, although the standalone linked-code gate passed.
+`verify_granular.py` now builds its registered fixture before reading the
+runtime, or the explicitly requested candidate. Starting it after a
+non-GRANULAR build exercises the ordering regression without changing the
+engine or accepting a stale artifact.
 
 <a name="trap-pipe-exit"></a>
 
@@ -1289,6 +1315,14 @@ before calling the FX draw callback. `verify_plocks_p2` now compares UART
 LCD pixels with normal-value references, exercises reholding without a
 knob turn, and checks the other windows. A lock-byte assertion alone
 cannot establish that a user can see the edit.
+
+The edit paths had the same weak test. `plk_edit` and the knob-push claim
+took any nonzero popup on the FX1 or FX2 page for SETUP, and a long hold on a
+sample-locked step opens stock's sample-lock popup there: every knob turn
+after it became a hidden page-2 lock and page 1 took nothing. All three
+paths now share `plk_setup_open` (descriptor window, open flag, geometry).
+`verify_plocks_p2`'s `samplelock` scenario holds a sample-locked step past
+the popup on the FX2 main page and requires a page-1 lock and no page-2 one.
 
 <a id="trap-page-plane"></a>
 ### The page plane `0x46c7e0ea` is not the screen
@@ -1783,6 +1817,24 @@ file layer; write from anything else. **Gate:** `verify_plocks_p2`'s save
 case stages a bank with no `p2lkNN.work` and checks the header SAVE PROJECT
 gives its `.strd`.
 
+<a id="trap-file-two-writes"></a>
+
+### Bus edits and project writes can leave both files damaged
+
+**Symptom.** `auxbus.work` contained project settings starting at byte 32.
+`project.work` contained only 0xff from byte 32 to its end. STORE refused
+the bus settings on CRC failure.
+
+**Cause.** Unconfirmed. The panel handlers called the file layer directly.
+Stock's close routine uses a shared transfer buffer at `0x4ecd3000`.
+
+**Mitigation.** Panel edits mark the table dirty. Write a snapshot through
+STORE at bank write or project save. Check the write and close results
+before copying the working file to the saved project.
+
+**Gate.** `verify_aux_control` checks both files after SAVE PROJECT and
+reloads the card. Check both files on hardware for concurrent write damage.
+
 <a id="trap-stock-scratch-regs"></a>
 
 ### A stock call returns with a0, a1, d0 and d1 changed
@@ -2023,6 +2075,50 @@ routine into use, list every stock reference into its buffers' neighbourhood
 memory, and when. Fix: USB MIDI is paused while the medium is the host's.
 **Gate:** `verify_usb_midi_disk`.
 
+<a name="trap-cf-copy"></a>
+
+### A descriptor-copy test must check the bytes the clone did not overwrite
+
+**A DESCRIPTOR-COPY TEST MUST CHECK THE BYTES THE CLONE DID NOT OVERWRITE.**
+GRANULAR's compiler combined its byte loop into a `move.b` whose source
+post-increment and indexed destination shared a register. Under Unicorn,
+the clone shifted by one byte; tests of the newly written title and knobs
+passed while the untouched header and enables were wrong. Materializing
+the source byte through a volatile temporary prevents that combined form.
+The linked-code and real-port granular gates now compare the retained
+header/tail with the user's stock descriptor and check each parameter's
+range, formatter and handler. This establishes the generated code under
+those instruments, not a claim about the chip's execution of the old form.
+
+<a name="trap-scene-startup"></a>
+
+### A pre-load-step scene seed can be overwritten by sequencer setup
+
+**A PRE-LOAD-STEP SCENE SEED CAN BE OVERWRITTEN BY SEQUENCER SETUP.**
+GRANULAR's scene gate wrote the A endpoint with `--step -:poke`, then
+heard 419.388 Hz instead of 300 Hz; the later B endpoint reached 600 Hz.
+The port executes '-' steps before its sequencer bank/Part and MAIN-level
+setup, which rewrites the same gain weights. Seed them with `--poke`
+after that setup, and use numbered steps for the later transition.
+`verify_granular_port` checks both endpoints in MAIN audio, not only a
+final parameter dump. Its 24-bit cases also set `LOAD_24BIT_FLEX=1` and
+assert the real pool flags: a 24-bit WAV with the setting off loaded a
+16-bit pool and never exercised the intended decoder.
+
+<a name="trap-cf-bss"></a>
+
+### Implicit C globals are not serialized DRAM boot data
+
+**IMPLICIT C GLOBALS ARE NOT SERIALIZED DRAM BOOT DATA.** GRANULAR's state
+and descriptor were implicit zero-initialized globals in `.bss`, outside
+`runtime.bin`. The port's zero-filled memory hid their missing boot bytes;
+the DRAM boot gate rejected the declared mutable ranges as exceeding the
+payload. `-fno-zero-initialized-in-bss` affects explicit initializers, not
+implicit ones: initialize those globals with `= {0}` or `= 0` so the
+compiler places their zeros in serialized `.data`. The linked GRANULAR
+gate checks the zeroed payload ranges before running, and
+`verify_dram_boot` checks their owners, extents and boot delivery.
+
 <a id="trap-timer-callback"></a>
 
 ### Cancelling a stock soft timer from its own callback drops every other pending timer
@@ -2042,3 +2138,32 @@ field (`0x460d5a28 + 16*slot + 8`); the dispatcher then unlinks the slot and doe
 not re-arm it. Call `UNTIMER` from key handlers and other non-callback code only.
 **Gate:** `tools/morph/test_morph.py` (`no_untimer_in_callback`).
 
+
+<a name="trap-port-xfader"></a>
+
+### The port plays silence until a crossfader message arrives
+
+**A PORT RUN WITH THE TRANSPORT PLAYING AND EIGHT TRIGGED TRACKS CAPTURED EXACTLY ZERO ON MAIN.** The ten-entry gain
+table `0x80003c60..0x80003c88` is zero until a crossfader message builds it (`0x4006269a`, CC 48 or the panel
+crossfader's kind-4 message); the panel's ADC scanner that posts it on a unit is not modelled. With a `pot` event or a
+CC 48 at any value, MAIN starts on the next frame. **Fix:** send `pot <n>` before the first audio measurement in a
+scripted run. **Gate:** none; `verify_aux_scenes` sends `pot` first.
+
+<a name="trap-start-after-pc"></a>
+
+### A MIDI start sent 0.1 s after a program change did not start the sequencer
+
+**A 90 S SOAK REPORTED "NO PROBLEMS" WITH THE TRANSPORT STOPPED.** Start (`0xFA`) sent 0.1 s after a program change was
+ignored: `0x800065b8` byte 3 stayed 0, program changes took effect in 0.1 s (a playing unit queues them for tens of
+seconds), the recorder never ran and the load read 31 % where a playing run reads 75 %. The cause of the dropped start is
+not established. **Fix:** wait 3 s after the program change, send the start, and require `0x800065b8` byte 3 to read 1
+before measuring; log it on every poll. **Gate:** none.
+
+<a name="trap-load-settle"></a>
+
+### `wait_running` returns before the loaded project's own state has arrived
+
+**A SOAK SENT ITS CCS ON THE PREVIOUS PROJECT'S BUS CHANNEL.** After leaving DISK MODE, `wait_running` is true while the
+new project's `auxbus.work` is still loading: for about 5 s the BUS channel (`ax_channel`) and the Part table read the
+old project's values (channel 1 against the fixture's 16, sends all zero). **Fix:** wait until the channel and a known
+stored value read as the loaded project's, twice 2 s apart, before sending. **Gate:** none.

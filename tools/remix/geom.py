@@ -31,3 +31,23 @@ def census(src: str) -> tuple[int, int]:
     b = sum(1 for l in src.split("\n") if _TAG.search(l) and _TAG.search(l).group(1) == "B")
     d = sum(1 for l in src.split("\n") if _TAG.search(l) and _TAG.search(l).group(1) == "DEV")
     return b, d
+
+
+def aux_returns(src: str) -> str:
+    """Select each server's stereo ring setup and the two wet stores.
+
+    The stock host path remains executable source for standalone assembly.
+    Each alternative starts with '; AUX ' so the same selector can be used
+    for cycle pricing and for the linked payload.
+    """
+    def select_return(match):
+        body = "".join(line[6:] for line in match[1].splitlines(True)
+                       if line.startswith("; AUX "))
+        if not body.strip():
+            raise ValueError("empty AUX return site")
+        return body
+
+    src, count = re.subn(r"; AUX_BEGIN\n(.*?); AUX_END\n", select_return, src, flags=re.S)
+    if count != 3:
+        raise ValueError(f"expected three independent return sites, found {count}")
+    return src

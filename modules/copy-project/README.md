@@ -72,6 +72,12 @@ new folder and writes the stock files into it. Two detours carry the rest:
 - `0x400850ee`, after the last stock write: `cp_sa_copy` copies every file
   and folder of the old folder that the new one lacks, except `.strd` files.
   A file the new folder has (every stock `.work` file) is not touched.
+  It passes over what it cannot copy and goes on: a name longer than 32
+  characters, the entries of a folder past 256 (`.work` files are taken
+  first, then other files, then folders), a folder nested deeper than 6, a
+  file whose copy fails. The module files have short names, so a project
+  folder of long-named samples still gives them up. Without `kits.work` the
+  new project would rebuild its Kits from the Part slots at its next load.
 
 Stock's save-as writes `.work` files only: with the module's copy off, a
 54-file fixture (`.work` and `.strd` twins, `kits.work`) gave 26 names in
@@ -87,17 +93,17 @@ project with no `.strd` files and still writes the new folder.
 
 `verify_copy_project` runs it under the port, on the `copy-project` and
 `octabam` images: `kits.work` and `scenes.work` in the new folder byte for
-byte, no `.strd`, every other file of the old folder present. Other STORE
+byte, no `.strd`, every other file of the old folder present, past a
+40-character sample name at the top and in a `SAMPLES` subfolder. Other STORE
 clients (PLOCKS P2, BRAIN, ...) write their own `.work` files into the new
 folder at the bank writer, so the module copies only what is still missing;
 `FCOPY` calls from DRAM code were 3 for 2 sidecars on the `octabam` image and
-include those clients'. Not exercised under the port: a sidecar subfolder
-(`stage_card.py` stages top-level files only). Unit: the first version
+include those clients'. Unit: the first version
 (which also copied `.strd`) carried `kits.work`, `scenes.*`, `p2lk01-16`,
 `brain.*` and a 10.6 MB `BUFFERS/` byte for byte, 24 Nov 2026; this
 version has not been on a unit.
 
-Limits that refuse with `COPY FAILED` (no silent truncate / partial
+Limits that refuse COPY (the menu's) with `COPY FAILED` (no silent truncate / partial
 copy): more than 64 projects in the set, a directory with more than 256
 entries, an entry name longer than 32 characters inside the tree, or
 nesting deeper than 6 folders.

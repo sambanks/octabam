@@ -78,6 +78,7 @@ Groups and what each captures, from the `shot(...)` calls:
 | `core` | `octabam` | rec-trig-mute, quantize-live-rec-toggle, mute-modes, quantizer, rlen-plen, midi-scenes, scenes-p2, plocks-p2, direct-jump-kyoti, reload-from-project |
 | `plocks` | `octabam`, PLATE REV on track 1 | plocks-p2 held lock and released Part value; use a disposable project with trig 1 empty |
 | `features` | `octabam` with REC THRESHOLD, SEQ, RND NAME and STEM REC added and REC TRIG MUTE and LOAD METER removed (a scratch selection; THR and REC_TRIG_MUTE share a hook, and LOAD METER declares a conflict with STEM REC) | seq, rec-threshold, stems, rnd-name |
+| `locks-link` | `test/locks-neighbor-link` | LOCKS trig-mode selector and NEIGHBOR SRC SETUP LINK switch |
 | `seq` | `test/seq` | SEQ window and FUNC + BANK clear menu, without capturing the other features |
 | `inserts` | `octabam`, one effect per track (T1 to T3 FX1, T4 FX2) | setup and main pages of SPECTRUM, CHARACTER, MODULATION, DELAY |
 | `bus` | `octabam-bus` | fx2-lock, tempo-bus, load-meter, memory, usb, and the DELAY SERVER, SEND and REVERB SERVER pages |
@@ -86,6 +87,7 @@ Groups and what each captures, from the `shot(...)` calls:
 | `octa303` | `octa303` (test remix) | octa303 alone (its two pages), without re-capturing the other machines |
 | `cxosc` | `cxosc` (test remix) | cxosc alone (PLAYBACK + SRC SETUP), without re-capturing the other machines |
 | `sawww` | `test/sawww` | sawww alone (PLAYBACK + SRC SETUP) |
+| `granular` | `granular` (test remix) | GRANULAR PLAYBACK controls on track 1 assigned `GRAN_PAD.WAV` |
 | `mushrm` | `test/mushrm`, MU-SHRM on track 2 FX1 | MU-SHRM setup and main pages |
 | `atomizer` | `test/atomizer`, ATOMIZER on track 2 FX2 | ATOMIZER setup and main pages |
 | `void` | `test/void` | VOID FX2 setup and main pages on track 2 |

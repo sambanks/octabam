@@ -1085,7 +1085,7 @@ def main():
              "track-trig-mode": (), "page-loop": (), "trig-mute": (),   # TRACK TRIG MODE, PAGE LOOP and TRIG MUTE (Hteah): ColdFire, no DSP words, on the 14 stock effects
              # octabam-lazy-chop: octabam-verbs + LAZY CHOP, so the three stock reverbs (CONSUMED), as octabam-verbs
              "rec-cs1-skip": (),   # REC CS1 SKIP: ColdFire, no DSP words, on the 14 stock effects
-             "part-sram": (), "delay-rest": (),   # PART SRAM, DELAY REST: ColdFire, no DSP words, on the 14 stock effects
+             "part-sram": (), "delay-rest": (), "pickup-xfade": (),   # PART SRAM, DELAY REST, PICKUP XFADE: ColdFire, no DSP words, on the 14 stock effects
              "arr-row-cap": (),   # ARR ROW CAP: ColdFire, no DSP words, on the 14 stock effects
              "browse-path-guard": (),   # BROWSE PATH GUARD: ColdFire, no DSP words, on the 14 stock effects
              "usb-reset-fix": (),   # USB RESET FIX: ColdFire, two pokes, on the 14 stock effects
@@ -1093,6 +1093,8 @@ def main():
              "bar-led": (),   # BAR LED: ColdFire, no DSP words, on the 14 stock effects
              "xfcurve": (), "xfcurve-scurve": (),   # XF CURVE: ColdFire, no DSP words, on the 14 stock effects
              "microtuning": (),   # MICROTUNING: ColdFire, no DSP words, on the 14 stock effects
+             "locks-neighbor-link": (),   # ColdFire only, with all stock effects
+             "granular": (), "granular-octabam": (),   # GRANULAR keeps every stock effect; no region harvest
              # the twelve io remixes: the IN module's RX inject is placed in SPATIALIZER's words
              **{f"usb-io-{o}-{i}": ("SPATIALIZER",) for o in ("tracks", "tracks-main-cue", "main-cue", "main") for i in ("ab", "cd", "abcd")},
              "usb-midi-tracks-hw": ("SPATIALIZER",), "usb-midi-tracks-hw-off": ("SPATIALIZER",),   # unit-test images: SPATIALIZER's DSP words go to LOAD METER
@@ -1148,6 +1150,7 @@ def main():
              "rig": _rig,
              "character-txtr": _rig,   # octabam-bus with the TXTR station
              "octabam-bus": _rig,   # FX1 lists only the three stations: the 13 stock effects give up their DSP code (FX2 is locked, so no row for the reverbs)
+             "granular-bus": _rig,   # octabam-bus plus GRANULAR (ColdFire, no DSP words): the same harvest as octabam-bus
              "stations-fx2": _rig}
     for _n in registry.remix_names():
         _r = registry.remix(_n)

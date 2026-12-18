@@ -384,24 +384,6 @@ def capture_fx_named(p, r, assignments):
 
 def capture_bus(p,r):
     capture_fx(p,r,[(2,'fx2','SEND')])
-    # The servers draw DEL and REV on their host track's FX2 page; the rest is in the TEMPO window,
-    # a scrolling list per box: the top rows, then the bottom rows.
-    for track,key,box,last in ((1,'DELAY SERVER','DELAY',5),(5,'REVERB SERVER','REVERB',9)):
-        m=registry.modules()[key]
-        press(p,f't{track}');press(p,'pg_fx2')
-        shot(p,m.name,'fx2',f'{key} on track {track}: the FX2 page (DEL and REV).',r)
-        press(p,'tempo')
-        if box=='REVERB':press(p,'right')
-        shot(p,m.name,'main',f'{key}: the {box} box in the TEMPO window, first rows.',r)
-        press(p,'down',last)
-        shot(p,m.name,'tempo-bottom',f'{key}: the {box} box in the TEMPO window, last rows.',r)
-        close(p)
-    press(p,'t1');p.chord('func','pg_fx2')
-    shot(p,'fx2-lock','chooser','Locked FX2 selection on the delay host.',r)
-    close(p)
-    press(p,'tempo')
-    shot(p,'tempo-bus','tempo','Delay and reverb controls in the TEMPO window.',r)
-    close(p)
     p.open_menu();press(p,'up',5);press(p,'down',4);press(p,'right');press(p,'down',3);press(p,'yes')
     shot(p,'load-meter','load','BRAIN performance: load display.',r)
     press(p,'right',2)
@@ -523,6 +505,14 @@ def capture_synth(p,r):
     shot(p,'direct-jump','settings','CHAIN AFTER set to DIRECT in sequencer settings.',r)
 
 
+def capture_granular(p,r):
+    press(p,'t1')
+    if setup_window_open(p.rt.uc):
+        close(p)
+    press(p,'pg_playback')
+    shot(p,'granular','source','GRANULAR PLAYBACK on a FLEX track assigned GRAN_PAD.WAV: PTCH, SCAN, SIZE, SPEED, DENS, SCAT.',r)
+
+
 def capture_varispeed(p,r):
     # Track 1 to FLEX (the machine list on SRC SETUP), TSTR to VARI: a 5-position
     # select, so a long turn of encoder E lands on the last position.
@@ -542,6 +532,29 @@ def press_encoder(p, n):
     # Encoder push switches are panel matrix row 0x27, A-F = bits 0-5.
     p.proc.command(f'key 0x27 {1 << n:#x}', 'ok');p.run(40)
     p.proc.command('key 0x27 0', 'ok');p.run(80)
+
+
+def capture_aux_control(p,r):
+    # TEMPO opens the window on the engines; TEMPO again alternates with the sends mixer.
+    press(p,'tempo')
+    shot(p,'aux-control','engine','TEMPO: the DELAY and REVERB engine controls, stored per bank and Part.',r)
+    press(p,'tempo')
+    shot(p,'aux-control','mixer','TEMPO pressed again: the sends mixer, with the encoder legend, the return levels, tap positions and the T1-4 and T5-8 columns.',r)
+    enc(p,2,1)
+    enc(p,3,40)
+    enc(p,4,25)
+    shot(p,'aux-control','sends','TEMPO: DEL and REV sends of the highlighted track.',r)
+    enc(p,5,1)
+    shot(p,'aux-control','tap','TEMPO: encoder F turned once moves the DEL tap from POST to PRE.',r)
+    close(p)
+    # PROJECT > MIDI > CHANNELS: the BUS row follows the eight track rows.
+    press(p,'proj');press(p,'down',3);press(p,'right');press(p,'down',2);press(p,'yes')
+    press(p,'right',9)
+    shot(p,'aux-control','bus-channel','PROJECT > MIDI > CHANNELS: BUS:16, the channel the bus controls answer on.',r)
+    enc(p,6,-16)
+    shot(p,'aux-control','bus-off','CHANNELS: BUS OFF ignores the bus CCs.',r)
+    enc(p,6,17)
+    shot(p,'aux-control','bus-auto','CHANNELS: BUS AUTO listens on every assigned audio track channel and AUTO CH.',r)
 
 
 def capture_midi_loopback(p,r):
@@ -582,6 +595,13 @@ def capture_midi_follow(p,r):
     shot(p,'midi-follow','fixed','FOLLOW: FIXED octave 3 and TRIG update.',r)
 
 
+def capture_masterless_pickup(p,r):
+    # PROJ > BRAIN > SETTINGS. In test/masterless-pickup, APPLY DFLTS, EVENT LOG, MIDI LOG (BRAIN) precede MASTERLESS PICKUP > ENABLED.
+    p.open_menu();press(p,'up',5);press(p,'down',4);press(p,'right');press(p,'down',2);press(p,'yes')
+    press(p,'down',3)
+    shot(p,'masterless-pickup','setting','BRAIN > SETTINGS: MASTERLESS PICKUP > ENABLED, on by default.',r)
+
+
 def capture_audiomidiout(p,r):
     # An MKI capture (FUNC + BANK is the MKI's chord). FUNC + BANK opens PATTERN SETTINGS; DOWN, RIGHT enters T1's tab, five DOWNs scroll MIDI OUT (row 7) into view.
     p.chord('func','bank')
@@ -599,6 +619,38 @@ def capture_microtuning(p,r):
     press(p,'up');press(p,'yes',2)
     press(p,'down');press(p,'yes',2)
     shot(p,'microtuning','active','BRAIN > SETTINGS: MICROTUNING set to ROOT D and TUNE 7-LIM HARM.',r)
+
+
+def capture_locks_neighbor(p, r):
+    press(p, 't1')
+    p.rt.uc.mem_write(0x460d16f0, (6).to_bytes(4, 'big'))
+    p.key('func', True)
+    press(p, 'up')
+    press(p, 'down')
+    shot(p, 'locks', 'trig-mode', 'LOCKS audio trig mode in the trig-mode selector.', r)
+    p.key('func', False)
+    press(p, 'no')
+    press(p, 't2')
+    p.chord('func', 'pg_playback')
+    enc(p, 0, 1)
+    shot(p, 'neighbour-link', 'setup', 'Stock NEIGHBOR SRC SETUP with the LINK switch.', r)
+
+
+def capture_filler(p,r):
+    # GRID RECORDING on, PAGE alone held: the window (the port's soft timer runs about twice as slow as the unit's).
+    press(p,'rec')
+    p.key('page',True);p.run(3000);p.key('page',False);p.run(300)
+    for k in ('t2','t3','t4','t6','t7','t8'):
+        press(p,k)
+    p.run(200)
+    shot(p,'filler','audio','REC + PAGE held: the FILLER window of the pattern shown; T1 and T5 play FILL, the others are left out.',r)
+    press(p,'yes')
+    press(p,'midi')
+    p.key('page',True);p.run(3000);p.key('page',False);p.run(300)
+    press(p,'t1');press(p,'t2')
+    p.run(200)
+    shot(p,'filler','midi','In MIDI mode the window shows the MIDI tracks: here MIDI 1 and 2 are left out.',r)
+    press(p,'yes');press(p,'midi');press(p,'rec')
 
 
 def prepare(remix,project,assignments):
@@ -634,7 +686,15 @@ def prepare(remix,project,assignments):
         values=otp.module_defaults(registry.modules()['DELAY'])
         otp.set_fx(fixture,'fx2',1,'DELAY',page=values[:6],page2=values[6:],guard=False)
     if remix=='octabam-bus':
-        otp.host_rig(fixture,remix,guard=False)
+        # The remix has no hosts; T1 and T5 carry a filter, the rest SEND.
+        (fixture/'auxbus.work').unlink(missing_ok=True)
+        for t in range(1,9):
+            otp.set_fx(fixture,'fx1',t,0,guard=False)
+            otp.set_fx(fixture,'fx2',t,'FILTER' if t in (1,5) else 'SEND',guard=False)
+    if remix=='test/locks-neighbor-link':
+        for bank in fixture.glob('bank*.work'):
+            for part in range(1, otp.NPARTS + 1):
+                otp.set_machine_type(fixture, int(bank.stem[4:]), part, 2, 3, guard=False)
     if remix=='test/seq':
         for bank in fixture.glob('bank*.work'):
             for part in range(1, otp.NPARTS + 1):
@@ -674,6 +734,32 @@ def prepare(remix,project,assignments):
                     data[base+0x2d3+otp.SLOT_KIND['flex']]=0
             otp._bank_write(fixture,int(bank.stem[4:]),mut,guard=False)
         audio=['--audio',str(marker)+':FMSYNTH.WAV']
+    if remix=='granular':
+        import re,wave
+        marker=fixture/'GRAN_PAD.WAV'
+        with wave.open(str(marker),'wb') as wav:
+            wav.setnchannels(2);wav.setsampwidth(2);wav.setframerate(44100)
+            wav.writeframes(bytes(44100*2*4))
+        for pw in (fixture/'project.work',fixture/'project.strd'):
+            if not pw.exists():continue
+            raw=pw.read_bytes()
+            raw=re.sub(rb'\[SAMPLE\]\r\nTYPE=FLEX\r\nSLOT=001\r\n.*?\[/SAMPLE\]\r\n\r\n',b'',raw,flags=re.S)
+            block=b'[SAMPLE]\r\nTYPE=FLEX\r\nSLOT=001\r\nPATH=GRAN_PAD.WAV\r\nTRIM_BARSx100=100\r\nLOOP_BARSx100=100\r\nBPMx24=2880\r\nTSMODE=0\r\nLOOPMODE=0\r\nGAIN=48\r\nTRIGQUANTIZATION=-1\r\n[/SAMPLE]\r\n\r\n'
+            at=raw.find(b'[SAMPLE]')
+            if at<0:
+                raw=raw.rstrip(b'\r\n')+b'\r\n\r\n'
+                at=len(raw)
+            pw.write_bytes(raw[:at]+block+raw[at:])
+        for bank in fixture.glob('bank*.work'):
+            def mut(data):
+                for i in range(otp.NPARTS_ALL):
+                    base=otp.PART_BASE+i*otp.PART_STRIDE
+                    data[base+otp.MTYPE_OFF]=1
+                    data[base+0x2d3+otp.SLOT_KIND['flex']]=0
+                    at=base+0x033+6
+                    data[at:at+6]=bytes((64,16,48,64,80,24))
+            otp._bank_write(fixture,int(bank.stem[4:]),mut,guard=False)
+        audio=['--audio',str(marker)+':GRAN_PAD.WAV']
     if remix=='test/clyps':
         clyps_names(fixture)
     # A saved bank is needed for the reload gesture demonstration.
@@ -686,19 +772,22 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','microtuning'])
+    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
     for group in a.groups:
         assignments=[]
-        if group=='seq': jobs=[('test/seq',capture_seq,[])]
+        if group=='locks-link': jobs=[('test/locks-neighbor-link',capture_locks_neighbor,[])]
+        elif group=='seq': jobs=[('test/seq',capture_seq,[])]
         elif group=='core': jobs=[('octabam',capture_core,[])]
         elif group=='midi-loopback':jobs=[('midi-loopback',capture_midi_loopback,[])]
         elif group=='midi-follow':jobs=[('midi-follow',capture_midi_follow,[])]
         elif group=='plocks': jobs=[('octabam',capture_plocks,[(1,'fx2','PLATE REV')])]
         elif group=='audiomidiout':jobs=[('audiomidiout',capture_audiomidiout,[])]
         elif group=='microtuning':jobs=[('microtuning',capture_microtuning,[])]
+        elif group=='filler':jobs=[('filler',capture_filler,[])]
+        elif group=='masterless-pickup':jobs=[('test/masterless-pickup',capture_masterless_pickup,[])]
         elif group=='midi-scales':jobs=[('midi-scales',capture_midi_scales,[])]
         elif group=='features':
             # A scratch selection: THR and REC_TRIG_MUTE share a hook and cannot coexist, and
@@ -709,6 +798,7 @@ def main():
         elif group=='inserts':
             assignments=[(1,'fx1','SPECTRUM'),(2,'fx1','CHARACTER'),(3,'fx1','MODULATION'),(4,'fx2','DELAY')]
             jobs=[('octabam',capture_fx,assignments)]
+        elif group=='aux-control':jobs=[('octabam-bus',capture_aux_control,[])]
         elif group=='bus':jobs=[('octabam-bus',capture_bus,[])]
         elif group=='usb':jobs=[('octabam-bus',capture_usb,[])]
         elif group=='octa303':jobs=[('octa303',capture_octa303,[])]
@@ -723,6 +813,7 @@ def main():
         elif group=='mushrm':jobs=[('test/mushrm',capture_fx_named,[(2,'fx1','MU-SHRM')])]
         elif group=='atomizer':jobs=[('test/atomizer',capture_fx_named,[(2,'fx2','ATOMIZER')])]
         elif group=='sawww':jobs=[('test/sawww',capture_sawww,[])]
+        elif group=='granular':jobs=[('granular',capture_granular,[])]
         elif group=='devilish':jobs=[('devilish',capture_fx,[(2,'fx2','DEVILISH')])]
         elif group=='delay-pingpong':jobs=[('delay-pingpong',capture_delay_pingpong,[(2,'fx2','DELAY PINGPONG')])]
         elif group=='vibrato':jobs=[('vibrato',capture_fx,[(2,'fx1','VIBRATO')])]

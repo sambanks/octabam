@@ -1,95 +1,108 @@
 # octabam-bus
 
 A remix of Octatrack OS 1.40C, built from your own copy of it, that adds a
-**delay and reverb bus** with a send from every track, three new FX1
-effects, and the [core modules](../octabam/README.md#the-core-modules)
-(KITS, scene and parameter locks on page 2, USB MIDI and USB audio, BRAIN and
-the rest, including [SCOPE](../../modules/scope/README.md): **DOWN + TEMPO** opens OSC / XY / ALL)
-and the extra ColdFire modules of `octabam` (OCTA303, CX OSC, MORPH,
-REC THRESHOLD, BUFFER SAVER, COPY PROJECT, RND NAME, SEQ, TRACK PATTERNS, SCALES, VARISPEED, CHORDS FACTORY
-with PAGES, SCREEN, SLOW LFO, BAR LED, REC CS1 SKIP, TRACK TRIG MODE, XF CURVE, LAZY CHOP
-with LAZY CHOP TEMPO, LOCK EDIT, ZOOM KEEP, SRC3 KEY, APPLY SCENE). The USB settings are at their defaults here (TRACKS PRE, MAIN, CUE, MIDI on).
+**delay and reverb bus** on their own stereo returns, three new FX1 effects
+(SPECTRUM, CHARACTER, MODULATION), and the
+[core modules](../octabam/README.md#the-core-modules) and the extra ColdFire
+modules of `octabam` (see `remix.py`). The USB settings are at their defaults
+here (TRACKS PRE, MAIN, CUE, MIDI on). The 13 stock effects other than DELAY
+give up their DSP code to the bus; the FX1 chooser lists NONE and the three
+new effects.
 
-## The bus
+- Send each track to delay and reverb with any FX2 effect. T8 stops sending while MASTER TRACK is on.
+- Any track's FX2 can be changed to the stock DELAY and back.
+- The delay and reverb return into MAIN, or into T8's input with MASTER TRACK on.
+- The delay and reverb controls are in the TEMPO window, stored per bank and Part in `auxbus.work`. The next bank write saves changes. Use SAVE PROJECT before powering off to save the bus settings and Kits together.
+- Hold a scene and turn a control in TEMPO to lock it to that scene. Push the knob with the scene held to clear it. Scene copy, paste, clear and undo include these locks.
 
-Every track's FX2 slot takes part in one delay-and-reverb chain. Tracks 1
-and 5 host the two engines; every other track has a SEND with two knobs,
-DEL and REV, that set how much of the track goes to each. The delay's
-repeats also feed the reverb (the reverb's DLY knob). Each engine's wet
-signal comes out on the track that hosts it.
+## Sends mixer
 
-> **Keep tracks 1 and 5 as THRU tracks with no trigs of their own.**
-> Sounds programmed on track 1 make the delay pop and click
-> ([FAILURE_MODES.md](../../docs/contributing/FAILURE_MODES.md)).
+Open TEMPO, then press TEMPO again for the mixer page. Each press of
+TEMPO switches between the engine controls and the mixer. NO closes the
+window. The top line is the legend: C selects the track, D and E set its
+DEL and REV sends, F sets the taps. Under it, A and B show the delay and
+reverb return levels (WET) and their taps. The two columns show T1–4 and
+T5–8, and C moves the highlight. The arrows do nothing on the mixer page.
 
-```mermaid
-flowchart LR
-    S["SEND on tracks 2–4, 6–7<br/>DEL · REV"]
-    D["DELAY<br/>track 1"]
-    R["REVERB<br/>track 5"]
-    S -- DEL --> D
-    S -- REV --> R
-    D -- DLY --> R
-    D --> O1["track 1 out: the repeats"]
-    R --> O5["track 5 out: the tail"]
-```
+| Encoder | Control |
+|---|---|
+| A / B | Delay / reverb WET |
+| C | Track |
+| D / E | Highlighted track's delay / reverb sends |
+| F | Delay and reverb tap positions, in that order. Turn from POST/POST through PRE/POST and POST/PRE to PRE/PRE. |
 
-| track | FX2 | knobs |
-|---|---|---|
-| 1 | **DELAY** (locked) | page 1: DEL · REV · FDBK · TONE · PING · WET; page 2: MODE · SCTR · DENS · SIZE · PTCH · TIME |
-| 5 | **REVERB** (locked) | page 1: DEL · REV · SIZE · SHMR · SHFT · WET; page 2: MODE · TONE · DIFF · GATE · DLY · TIME |
-| 2–4, 6–7 | **SEND** | DEL · REV |
-| 8 (master) | stock **DELAY** | stock's, for its beat repeat |
+POST follows the MAIN gain. PRE keeps sending with the fader down.
+Both start on POST. Turning down a send lets the tail decay.
+The mixer levels and tap positions belong to the Part and travel with
+its Kit. Edit scene locks on the engine screen.
 
-Modules: [`busdelay`](../../modules/busdelay/README.md),
-[`busverb`](../../modules/busverb/README.md), [`send`](../../modules/send/README.md),
-[`rig-hosts`](../../modules/rig-hosts/README.md) (a new project is born wired this way),
-[`tempo-sync`](../../modules/tempo-sync/README.md) (the delay follows the project tempo),
-[`tempo-bus`](../../modules/tempo-bus/README.md) (the TEMPO window edits both engines),
-[`fx2-lock`](../../modules/fx2-lock/README.md) (the FX2 chooser cannot change a track's effect).
+## Limits
 
-## FX1
+- The original SEND effect in FX2 still feeds the buses pre-fader. Its levels add to the mixer sends. Start with one source per track to avoid doubling a send. The automatic gain stops compensating after eight active sends per bus. Older projects start with all mixer sends at zero.
+- A Kit includes the Part's bus settings and scene locks. `kits.work` is version 3; an `octabam-bus` image refuses it and leaves it untouched.
+- Bus settings from an `octabam-bus` project are not imported; the buses start at their defaults.
+- A send, tap or engine CC edits the Part that is current when it arrives. One sent as the Part changes goes to the Part that was playing; send it again after the change.
 
-| effect | in place of | modes | module |
-|---|---|---|---|
-| SPECTRUM | FILTER | LADR · SEM · ISO · VOWL | [`spectrum`](../../modules/spectrum/README.md) |
-| CHARACTER | LO-FI | SAT: TAPE · TUBE · INFL | [`character`](../../modules/character/README.md) |
-| MODULATION | CHORUS | JUNO · DIM · FLNG · COMB · PHSR | [`modulation`](../../modules/modulation/README.md) |
+## MIDI control
 
-The FX1 chooser lists NONE and these three. The 13 stock effects not
-listed give up their DSP code to the bus.
+Enable AUDIO CC IN and open **PROJECT → MIDI → CHANNELS**. Move right
+past track 8 to **BUS** beside AUTO CH. Turn LEVEL or use UP and DOWN.
+Both buses share one receive setting per project.
 
-## What it costs
+- **OFF** disables bus CCs.
+- **1–16** selects one channel. New projects and older projects without a
+  stored bus channel start on 16.
+- **AUTO** listens on every assigned audio track channel and AUTO CH.
+  In MIDI mode it skips AUTO CH, even when an audio track shares it.
 
-| | stock | octabam-bus |
-|---|---|---|
-| sample and recorder memory | 14,602 pages | 12,895 pages (the platform reserve) |
-| DSP code in the window | | the servers, SEND, SPECTRUM, CHARACTER, MODULATION and LOAD METER (P:0x35800..0x37c67) |
+SAVE PROJECT saves the channel in `auxbus.work` and `auxbus.strd`.
+Version 3 reads versions 1 and 2. Earlier BUS2 images refuse version 3.
+MIDI SYNC controls program change and clock separately.
 
-## How to flash
+| Delay CC | Control | Reverb CC | Control |
+|---:|---|---:|---|
+| 70 | FDBK | 81 | SIZE |
+| 71 | TONE | 82 | SHMR |
+| 72 | PING | 83 | SHFT |
+| 73 | WET | 84 | WET |
+| 74 | MODE | 85 | MODE |
+| 75 | SCTR | 86 | TONE |
+| 76 | DENS | 87 | DIFF |
+| 77 | SIZE | 88 | GATE |
+| 78 | PTCH | 89 | DLY |
+| 79 | TIME | 90 | TIME |
 
-[BUILDING.md](../../docs/guide/BUILDING.md) has every step, from what to
-install to the way back to stock. For this remix:
+Send values from 0 to 127. MODE takes 0–2, delay SIZE takes 0–3 and
+reverb SHFT takes 0–5. Higher values select the last option. Send MODE
+first because changing the delay mode resets some controls. The names
+shown in TEMPO depend on the mode.
 
-1. **Build.** Pick a build number; it becomes the OS version the unit shows.
+Engine CCs edit the current Part. Hold a scene on the audio tracks to
+write an engine lock. Mixer CCs always edit the Part.
 
-   ```bash
-   make image REMIX=octabam-bus BUILD=91         # -> out/OCTATRACK_OCTABAM91.bin
-   ```
+### Mixer CCs
 
-2. **Back up the card.** KITS writes `kits.work` into each project it loads.
-3. **Old projects.** For a project made before this remix, on the card:
+Use the same BUS channel as the engines. Each send takes 0–127.
 
-   ```bash
-   python3 tools/hw/ot_project.py host "<card>/<set>/<project>"
-   python3 tools/hw/ot_project.py stamp-defaults "<card>/<set>/<project>" octabam-bus
-   ```
+| Track | T1 | T2 | T3 | T4 | T5 | T6 | T7 | T8 |
+|---|---|---|---|---|---|---|---|---|
+| DEL | 91 | 92 | 93 | 94 | 95 | 62 | 63 | 13 |
+| REV | 2 | 3 | 4 | 5 | 9 | 10 | 11 | 12 |
 
-   `host` wires the delay to track 1, the reverb to track 5 and SEND
-   elsewhere. A project made on the unit after the flash needs neither.
-4. **Flash from the card** ([BUILDING.md section 5](../../docs/guide/BUILDING.md#5-flash-from-the-card)),
-   then power-cycle once more. SYSTEM STATUS → OS VERSION reads `OCTABAM91`.
-5. **Back to stock:** [BUILDING.md section 8](../../docs/guide/BUILDING.md#8-back-to-stock-or-another-remix).
+CC 1 selects both taps. Values 0–3 follow encoder F in order.
+Values above 3 select PRE/PRE. CC 40 and 41 on a track's own channel
+still address the SEND effect in FX2.
 
-If the unit misbehaves, [FAILURE_MODES.md](../../docs/contributing/FAILURE_MODES.md)
-is the register of what has gone wrong and why.
+### Controller feedback
+
+Use a dedicated BUS channel for a controller. Some synths use these
+CCs for pan, expression or effects. Keep those synths on other channels.
+
+With AUDIO CC OUT set to EXT or INT+EXT, the controller receives the
+Part's engine and mixer values on the BUS channel. Changes from panel
+turns, incoming CCs and Kit loads share the track feedback rate limit.
+Scene movements leave the controller showing the Part's stored values.
+
+OFF stops both directions. AUTO sends on the first enabled audio track
+channel that no MIDI track uses. A fixed channel shared with a MIDI
+track suppresses feedback.

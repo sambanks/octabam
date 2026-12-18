@@ -1356,6 +1356,16 @@ dkeyrun:
         move    #>$ffffff,m3
         move    x:(r7-$23),a
         move    a,n4                    ; the TIME ramp, Q8, walked per sample
+; AUX_BEGIN
+; AUX         move    x:(r7-$29),a
+; AUX         and     #>$70,a
+; AUX         asl     a
+; AUX         add     #>$36200,a
+; AUX         move    x:(r7+$1e),x0
+; AUX         add     x0,a
+; AUX         add     x0,a
+; AUX         move    a,x:>$36400
+; AUX_END
         do      n7,>dlyend
 ; ---- the coefficient ramps: FDBK TONE PING (1 - PING) one step each -------
         move    x:(r7+$2a),a
@@ -1952,9 +1962,15 @@ pdone:
         move    a,y1
         mpy     x0,y1,a                 ; wet * WET
         move    a,x0                    ; x0 = wet*WET: what the host prints
+; AUX_BEGIN
         move    x:(r0),b                ; dry L, still in place
         add     x0,b                    ; + dry at unity
         move    b,x:(r0)                ; L in place -- dry + wet*WET
+; AUX         move    x:>$36400,b
+; AUX         move    b,r5
+; AUX         nop
+; AUX         move    x0,y:(r5)+
+; AUX_END
         move    x:(r7+$33),x0           ; wet R = fR
         move    x0,a
         move    x0,b
@@ -1973,9 +1989,13 @@ pdone:
         move    x:(r7-$2d),y1           ; WET, this sample's
         mpy     x0,y1,a                 ; wet * WET
         move    a,x0                    ; x0 = wet*WET
+; AUX_BEGIN
         move    x:(r0+n0),a             ; dry R
         add     x0,a                    ; + dry at unity
         move    a,x:(r0+n0)             ; R in place -- dry + wet*WET
+; AUX         move    x0,y:(r5)+
+; AUX         move    r5,x:>$36400
+; AUX_END
 ; ---- the CHAIN buffer: mono average of wet*DLY ---------------------------
         move    x1,a                    ; out L
         add     b,a                     ; + out R

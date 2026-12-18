@@ -180,8 +180,29 @@ class DependencyTests(unittest.TestCase):
         self.assertIn("the build", note("tools/remix/schema.py"))
         self.assertIn("identity", note("tools/remix/schema.py"))
 
+    def test_selftest_edit_preserves_module_scope_and_runs_once(self):
+        script = "tools/remix/selftest.py"
+        self.assertEqual(commands([script]), ["python3 " + script])
+        paths = ["modules/character/a.asm", "remixes/test/new/remix.py"]
+        c = ctx()
+        c.test_remixes = {"new"}
+        c.include_tests = False
+        base = commands(paths[:1], c=c)
+        self.assertEqual(commands(paths + [script], c=c),
+                         ["python3 tools/verify/verify_docs.py"] + base)
+        self.assertIn('make check-shared REMIXES="bamsep26 usb" MODULES="CHARACTER"', base)
+        self.assertIn("python3 " + script, commands([script, "tools/verify/verify_menu.py"]))
+
+    def test_test_only_verifier_routes_through_bound_selection(self):
+        c = reach.Context.from_registry(quick=True)
+        for path, kind in (("tools/verify/verify_masterless_pickup.py", "check-remix"),
+                           ("tools/verify/verify_neighbor_link.py", "check-shared")):
+            routes, _ = reach.route_tool(path, c)
+            self.assertEqual([k for k, _ in routes], [kind])
+            self.assertEqual(reach.remixes_reached([(path, routes, "")]), c.carriers(sorted(c.gate_remixes[path])))
+
     def test_a_shared_gate_reaches_the_shared_half_only(self):
-        for p in ("tools/verify/verify_knob_clicks.py", "tools/remix/selftest.py", "tools/build/stock_labels.py"):
+        for p in ("tools/verify/verify_knob_clicks.py", "tools/build/stock_labels.py"):
             self.assertEqual(commands([p]), [SHARED], p)
         self.assertIn("shared half", note("tools/build/stock_labels.py"))
 
@@ -438,14 +459,14 @@ class PlanTests(unittest.TestCase):
         script = "tools/verify/verify_store_part_selection.py"
         self.assertEqual(context.gate_owners[script], ["STORE"])
         self.assertEqual(context.gate_remixes[script],
-                         {"chords", "chords-alone", "cxosc-core", "hooks-boot", "midi-follow", "midi-follow-events",
-                          "midi-loopback", "midi-loopback-scenes", "octabam", "octabam-bus", "octabam-verbs", "scales",
-                          "scales-quantizer", "seq"})
+                         {"chords", "chords-alone", "cxosc-core", "granular-bus", "granular-octabam", "hooks-boot",
+                          "midi-follow", "midi-follow-events", "midi-loopback", "midi-loopback-scenes", "octabam",
+                          "octabam-bus", "octabam-verbs", "scales", "scales-quantizer", "seq"})
         rows = reach.classify([script], context)
         self.assertEqual(reach.remixes_reached(rows),
-                         ["chords", "chords-alone", "cxosc-core", "hooks-boot", "midi-follow", "midi-follow-events",
-                          "midi-loopback", "midi-loopback-scenes", "octabam", "octabam-bus", "octabam-verbs", "scales",
-                          "scales-quantizer", "seq"])
+                         ["chords", "chords-alone", "cxosc-core", "granular-bus", "granular-octabam", "hooks-boot",
+                          "midi-follow", "midi-follow-events", "midi-loopback", "midi-loopback-scenes", "octabam",
+                          "octabam-bus", "octabam-verbs", "scales", "scales-quantizer", "seq"])
 
     def test_remixes_reached(self):
         rows = reach.classify(["modules/character/a.asm", "remixes/miniverb/remix.py"], ctx())
@@ -510,6 +531,12 @@ class QuickTests(unittest.TestCase):
         c = self.quick()
         c.test_remixes = {"bamsep26", "usb", "miniverb"}
         self.assertEqual(len(c.carriers(["bamsep26", "usb"])), 1)
+
+    def test_excluded_test_remixes_still_have_sizes(self):
+        c = self.quick()
+        c.test_remixes = {"large", "small"}
+        c.test_carriers = {"A": ["large", "small"], "B": ["large"]}
+        self.assertEqual(c.carriers(["large", "small"]), ["small"])
 
     def test_the_floor_is_one_remix_and_a_build_change_skips_identity(self):
         c = self.quick()
