@@ -337,9 +337,10 @@ than the binary.
 | `modules/<name>/README.md`, or a manifest edit to display fields only (`doc`, `evidence`, `author`, `author_url`, `category`, docstrings) | `verify_docs` |
 | `remixes/<name>/remix.py` (or `remixes/test/...`) | `make check` and `make accept` for that remix; an edit to `doc`, `evidence` or a docstring only, or a README alone, reaches `verify_docs`; a removed remix the selftest and `verify_docs` |
 | the build (`build_bus.py`, `cycle_count.py`, `dsp/`) or anything it imports | `scripts/refhash.sh check`, `make identity`, `make test-acceptance`, `make check-shared` for the cover |
-| a gate of the shared half | `make check-shared` for the cover |
+| `tools/remix/selftest.py` | the registry selftest once, included in any shared check already selected |
+| another gate of the shared half | `make check-shared` for the cover |
 | a gate of the per-remix half | `make check-remix` for the cover |
-| a manifest gate | `remix_arg=False` or `once=True`: the shared half scoped to its owners; otherwise the per-remix half of its owners' remixes |
+| a manifest gate | `remix_arg=False` or `once=True`: the shared half scoped to its owners; otherwise the per-remix half of its owners' remixes. A gate carried only by test remixes runs on a test remix that installs it. |
 | the acceptance runner, the stress generator, `pressure.py` | `make test-acceptance`, the cover, `make accept` on the cover |
 | `tools/harness/dsp_host/`, `tools/patches/`, `scripts/setup.sh`, `scripts/vendor.sh` | `make ci-dsp`, then the cover (rebuild the toolchain first) |
 | `tools/emu/ot_emu/` | `make ci-emu`, `make emu-cf`, the cover's per-remix half |
