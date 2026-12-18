@@ -1271,5 +1271,14 @@
       "source": "emulator panel UART",
       "firmware_sha256": "8940988d8f24e53c3126df2101ac9491cb3474f9a3cc86f8df3fa31f605e1b73"
     }
+  },
+  "masterless-pickup": {
+    "setting": {
+      "image": "masterless-pickup/setting.png",
+      "caption": "BRAIN > SETTINGS: MASTERLESS PICKUP > ENABLED, on by default.",
+      "remix": "test/masterless-pickup",
+      "source": "emulator panel UART",
+      "firmware_sha256": "d3fb620ed2bf7fcfc27c575c557aa08f56cba4ab9bdb43435f8accc69c870504"
+    }
   }
 }

@@ -71,6 +71,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**GRANULAR**](granular/README.md) | [TWildberger](https://github.com/TWildberger) | Four-grain sample source on FLEX tracks whose sample name begins GRAN. |
 | [**LOCKS**](locks/README.md) | [bkkbrls-del2](https://github.com/bkkbrls-del2) | Sixteen audio parameter-lock pads with CUE editing, live recording and project/Part storage. |
 | [**MACHINES**](machines/README.md) | [djib](https://github.com/Djibdjib) | Platform: the machine list and SRC SETUP, held once for every added machine. |
+| [**MASTERLESS PICKUP**](masterless-pickup/README.md) | [8thmyth](https://github.com/8thmyth) | 8 independent Pickup machines with arbitrary loop lengths that never change Master Tempo. Toggle live via BRAIN > SETTINGS > MASTERLESS PICKUP > ENABLED. |
 | [**MUTE_MODES**](mute-modes/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | PERSONALIZE -> MUTE MODE: OT (stock) / OTFX / OTFX-T / DT-T -- dry cut with FX tails, trig suppression, or a Digitakt-style sequencer mute. |
 | [**NEIGHBOR LINK**](neighbour-link/README.md) | [bkkbrls-del2](https://github.com/bkkbrls-del2) | NEIGHBOR SRC SETUP LINK switch: share the preceding track sequencer while retaining independent neighbour parameters. |
 | [**OCTA303**](octa303/README.md) | [MaMarko](https://github.com/braikomarko-hub) | A TB-303 voice: the OCTA-303 machine. Accent is an ACC lock, slide a trigless PTCH lock; dEVILish on FX1 or FX2 adds the Devil Fish mods. With OCTA303 SEAM in the remix, the voice after the VCO runs on the DSP. |
