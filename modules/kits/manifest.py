@@ -12,6 +12,9 @@ beside the bank files. docs/firmware/PARTS.md says what of stock this reads.
 from remix.schema import Category, Claims, Detour, Gate, Kind, Linked, Module, Evidence, Level
 
 H = bytes.fromhex
+from pathlib import Path
+import runpy
+_CLIENT_API=runpy.run_path(str(Path(__file__).with_name('clients.py')))
 
 
 def kits_inc(modules, remix):
@@ -22,7 +25,7 @@ def kits_inc(modules, remix):
     msc = 'MIDI SCENES' in modules
     return (f"        .set    MSCKIT, {1 if msc else 0}\n"
             f"        .set    AXKIT, {1 if msc and 'AUX CONTROL' in modules else 0}\n"
-            f"        .set    SCKIT, {1 if 'SCALES' in modules else 0}\n")
+            f"        .set    SCKIT, {1 if 'SCALES' in modules else 0}\n" + _CLIENT_API["client_inc"](modules))
 
 
 MODULE = Module(

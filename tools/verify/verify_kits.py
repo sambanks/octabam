@@ -199,6 +199,7 @@ import argparse
 import os
 import pathlib
 import shutil
+import tempfile
 import struct
 import subprocess
 import sys
@@ -212,7 +213,7 @@ from remix import registry  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 EMU = ROOT / "out/emu/ot_emu"
 PY = ROOT / ".venv/bin/python3"
-OUT = ROOT / "out/kitsverify"
+OUT = pathlib.Path(os.environ.get("KITS_VERIFY_OUT", str(ROOT / "out/kitsverify")))
 BLOB, BSTRIDE, PSTRIDE, PARTSZ = 0x400e21e0, 0x9b340, 0x8ed8, 0x18b2
 WORK, SAVED, PNAMES, PBYTE = 0x8ed80, 0x9504a, 0x9b316, 0x8e57
 REC, O_ASSIGN, O_VALID, O_RESID, O_LIB = 6338, 64, 320, 352, 416
@@ -455,7 +456,9 @@ def main():
         # reads the engine failed (sambanks/octabam#1125). The copy loads on bank 3 whatever the project saved.
         pw = d / "project.work"
         if pw.is_file():
-            pw.write_bytes(ot_fresh.stamp_settings(pw.read_bytes(), {"BANK": BANK}))
+            # MIDI scenarios require the same receiver setup as ot_fresh's
+            # standard gate project; never inherit a user's disabled inputs.
+            pw.write_bytes(ot_fresh.stamp_settings(pw.read_bytes(), {"BANK": BANK, **ot_fresh.STAMP}))
         # The migration gives a pattern its Part's Kit only when stock's content test (HASCONT) finds content; a
         # generated project's patterns are empty, so bank 3's ASSIGN stayed 0xff (#1125). A trig on track 1 step 1
         # of patterns 1-13: content, and nothing the scenarios read. Patterns 14-16 stay empty: fright's
@@ -884,6 +887,31 @@ def main():
         for f in ("blank_st.bin", "blank_cs1.bin", "blank_cur.bin", "blank.txt"):
             (OUT / f).unlink(missing_ok=True)
         defer("blank", (), blankboot_run)
+
+    def bank_log(card):
+        files = emu_card.extract_image(card.read_bytes())
+        return "\n".join(v.decode("latin1") for k, v in files.items() if k.upper().startswith("LOG "))
+
+    def check_bank_logger(name):
+        # A clean project can boot without a single warning or error. In
+        # that case prove the logger catches a real refusal on a copy.
+        with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+            work = pathlib.Path(tmp)
+            tree = work / "tree"
+            emu_card.extract_image((OUT / "newsave.img").read_bytes(), tree)
+            bank = tree / "OCTABAM" / name / "bank16.work"
+            data = bytearray(bank.read_bytes())
+            data[-1] ^= 1
+            bank.write_bytes(data)
+            card, after = work / "bad.img", work / "after.img"
+            card.write_bytes(emu_card.build_image(str(tree)))
+            script = work / "boot.script"
+            script.write_text("1900 quit\n")
+            run([EMU, "--image", image, "--card", card, "--set", "OCTABAM", "--project", name,
+                 "--load-ms", "90000", "--mkii", "--live-script", script, "--card-out", after],
+                OUT / "newboot-bad-checksum.txt")
+            check("newboot: the firmware logs a damaged bank 16 on a separate copy",
+                  any("bank16.work" in line and "WRONG CHECKSUM" in line for line in bank_log(after).splitlines()))
 
     def newboot_run():
         files = emu_card.extract_image((OUT / "newsave.img").read_bytes())
@@ -1578,10 +1606,11 @@ def main():
               f"holding ({bad})", len(banks) == 32 and not bad)
         joined("newboot")
         clean("newboot")
-        log = next((v for k, v in emu_card.extract_image((OUT / "newboot.img").read_bytes()).items()
-                    if k.upper().startswith("LOG")), b"").decode("latin1")
+        log = bank_log(OUT / "newboot.img")
+        if not log:
+            check_bank_logger(name)
         rej = [l for l in log.splitlines() if "bank file" in l or "PARSE ERROR" in l or "WRONG CHECKSUM" in l]
-        check(f"newboot: a cold boot of that card loads '{name}', no bank file refused ({rej[:2]})", log and not rej)
+        check(f"newboot: a cold boot of that card loads '{name}', no bank file refused ({rej[:2]})", not rej)
         im, w = img("newboot"), img("newsave")
         sl, held, eng = follows("newboot", (1,), (2,))
         check(f"newboot: the assignments and Kits 3 and 6 as saved; playing, PTN 2: slot {sl[0] + 1} holds Kit 3 "

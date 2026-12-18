@@ -604,6 +604,21 @@ def capture_audiomidiout(p,r):
     shot(p,'audiomidiout','channel','PATTERN SETTINGS, track T1: MIDI OUT set to channel 1.',r)
 
 
+def capture_locks_neighbor(p, r):
+    press(p, 't1')
+    p.rt.uc.mem_write(0x460d16f0, (6).to_bytes(4, 'big'))
+    p.key('func', True)
+    press(p, 'up')
+    press(p, 'down')
+    shot(p, 'locks', 'trig-mode', 'LOCKS audio trig mode in the trig-mode selector.', r)
+    p.key('func', False)
+    press(p, 'no')
+    press(p, 't2')
+    p.chord('func', 'pg_playback')
+    enc(p, 0, 1)
+    shot(p, 'neighbour-link', 'setup', 'Stock NEIGHBOR SRC SETUP with the LINK switch.', r)
+
+
 def capture_filler(p,r):
     # GRID RECORDING on, PAGE alone held: the window (the port's soft timer runs about twice as slow as the unit's).
     press(p,'rec')
@@ -659,6 +674,10 @@ def prepare(remix,project,assignments):
         for t in range(1,9):
             otp.set_fx(fixture,'fx1',t,0,guard=False)
             otp.set_fx(fixture,'fx2',t,'FILTER' if t in (1,5) else 'SEND',guard=False)
+    if remix=='test/locks-neighbor-link':
+        for bank in fixture.glob('bank*.work'):
+            for part in range(1, otp.NPARTS + 1):
+                otp.set_machine_type(fixture, int(bank.stem[4:]), part, 2, 3, guard=False)
     if remix=='test/seq':
         for bank in fixture.glob('bank*.work'):
             for part in range(1, otp.NPARTS + 1):
@@ -736,13 +755,14 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler'])
+    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
     for group in a.groups:
         assignments=[]
-        if group=='seq': jobs=[('test/seq',capture_seq,[])]
+        if group=='locks-link': jobs=[('test/locks-neighbor-link',capture_locks_neighbor,[])]
+        elif group=='seq': jobs=[('test/seq',capture_seq,[])]
         elif group=='core': jobs=[('octabam',capture_core,[])]
         elif group=='midi-loopback':jobs=[('midi-loopback',capture_midi_loopback,[])]
         elif group=='midi-follow':jobs=[('midi-follow',capture_midi_follow,[])]

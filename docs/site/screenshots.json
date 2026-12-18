@@ -1253,5 +1253,23 @@
       "source": "emulator panel UART",
       "firmware_sha256": "b0cadea57d428fcb40dd4f9ee5619512a0543327caf38abd327191f62eab2c06"
     }
+  },
+  "locks": {
+    "trig-mode": {
+      "image": "locks/trig-mode.png",
+      "caption": "LOCKS audio trig mode in the trig-mode selector.",
+      "remix": "test/locks-neighbor-link",
+      "source": "emulator panel UART",
+      "firmware_sha256": "8940988d8f24e53c3126df2101ac9491cb3474f9a3cc86f8df3fa31f605e1b73"
+    }
+  },
+  "neighbour-link": {
+    "setup": {
+      "image": "neighbour-link/setup.png",
+      "caption": "Stock NEIGHBOR SRC SETUP with the LINK switch.",
+      "remix": "test/locks-neighbor-link",
+      "source": "emulator panel UART",
+      "firmware_sha256": "8940988d8f24e53c3126df2101ac9491cb3474f9a3cc86f8df3fa31f605e1b73"
+    }
   }
 }
