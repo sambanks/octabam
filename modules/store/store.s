@@ -723,6 +723,9 @@ store_info_fil: .asciz "FILLER TRACKS NOT LOADED"
         .ifdef STORE_LOCKS
 store_info_lks: .asciz "LOCKS NOT LOADED"
         .endif
+        .ifdef  STORE_AUX
+store_info_ax: .asciz "BUS SETTINGS NOT LOADED"
+        .endif
 store_info_bad: .asciz "UNREADABLE OR INCOMPATIBLE"
 store_info_next: .asciz "NO: KEEP FILE  YES: OPTIONS"
         .align  4
@@ -735,15 +738,22 @@ store_info_text: .long store_info_plk, store_info_kits, store_info_scn, store_in
         .long 0
         .endif
         .endif
-        .ifdef STORE_FIL
-        .long store_info_fil
+        .ifdef  STORE_FIL               | id 13, only in a remix with FILLER
+        .long   store_info_fil
         .else
-        .ifdef STORE_TAIL13
-        .long 0
+        .ifdef  STORE_TAIL13            | id 13 absent, a later tail id present: a zero entry
+        .long   0
         .endif
         .endif
-        .ifdef STORE_LOCKS
-        .long store_info_lks
+        .ifdef  STORE_LOCKS             | id 14
+        .long   store_info_lks
+        .else
+        .ifdef  STORE_TAIL14
+        .long   0
+        .endif
+        .endif
+        .ifdef  STORE_AUX               | id 15, only in a remix with AUX CONTROL
+        .long   store_info_ax
         .endif
 store_info_lines: .long store_info_plk, store_info_bad, store_info_next
         .align  4

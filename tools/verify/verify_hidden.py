@@ -253,8 +253,12 @@ def main():
     if pathlib.Path(mem).exists():
         ent = send_probe.entry_points(mem, hid_id)
         fb = send_probe.entry_points(mem, fb_id)
-        check(f"{key}'s DSP entry points are its own, not {remix.fallback}'s",
-              ent != fb, f"init=P:0x{ent[0]:04x} vs 0x{fb[0]:04x}")
+        if "AUX FRAME" in remix.modules:
+            # the engines run in AUX FRAME; the id aliases the fallback and has no code of its own
+            print(f"  [SKIP] {key}'s DSP entry points: the engine runs in AUX FRAME, its id aliases {remix.fallback}")
+        else:
+            check(f"{key}'s DSP entry points are its own, not {remix.fallback}'s",
+                  ent != fb, f"init=P:0x{ent[0]:04x} vs 0x{fb[0]:04x}")
 
     # ---- 5. THE HOST GUARD, rendered ------------------------------------
     # A hidden engine gets build_bus.py's HOSTGUARD: it runs on the bank's

@@ -384,24 +384,6 @@ def capture_fx_named(p, r, assignments):
 
 def capture_bus(p,r):
     capture_fx(p,r,[(2,'fx2','SEND')])
-    # The servers draw DEL and REV on their host track's FX2 page; the rest is in the TEMPO window,
-    # a scrolling list per box: the top rows, then the bottom rows.
-    for track,key,box,last in ((1,'DELAY SERVER','DELAY',5),(5,'REVERB SERVER','REVERB',9)):
-        m=registry.modules()[key]
-        press(p,f't{track}');press(p,'pg_fx2')
-        shot(p,m.name,'fx2',f'{key} on track {track}: the FX2 page (DEL and REV).',r)
-        press(p,'tempo')
-        if box=='REVERB':press(p,'right')
-        shot(p,m.name,'main',f'{key}: the {box} box in the TEMPO window, first rows.',r)
-        press(p,'down',last)
-        shot(p,m.name,'tempo-bottom',f'{key}: the {box} box in the TEMPO window, last rows.',r)
-        close(p)
-    press(p,'t1');p.chord('func','pg_fx2')
-    shot(p,'fx2-lock','chooser','Locked FX2 selection on the delay host.',r)
-    close(p)
-    press(p,'tempo')
-    shot(p,'tempo-bus','tempo','Delay and reverb controls in the TEMPO window.',r)
-    close(p)
     p.open_menu();press(p,'up',5);press(p,'down',4);press(p,'right');press(p,'down',3);press(p,'yes')
     shot(p,'load-meter','load','BRAIN performance: load display.',r)
     press(p,'right',2)
@@ -552,6 +534,29 @@ def press_encoder(p, n):
     p.proc.command('key 0x27 0', 'ok');p.run(80)
 
 
+def capture_aux_control(p,r):
+    # TEMPO opens the window on the engines; TEMPO again alternates with the sends mixer.
+    press(p,'tempo')
+    shot(p,'aux-control','engine','TEMPO: the DELAY and REVERB engine controls, stored per bank and Part.',r)
+    press(p,'tempo')
+    shot(p,'aux-control','mixer','TEMPO pressed again: the sends mixer, with the encoder legend, the return levels, tap positions and the T1-4 and T5-8 columns.',r)
+    enc(p,2,1)
+    enc(p,3,40)
+    enc(p,4,25)
+    shot(p,'aux-control','sends','TEMPO: DEL and REV sends of the highlighted track.',r)
+    enc(p,5,1)
+    shot(p,'aux-control','tap','TEMPO: encoder F turned once moves the DEL tap from POST to PRE.',r)
+    close(p)
+    # PROJECT > MIDI > CHANNELS: the BUS row follows the eight track rows.
+    press(p,'proj');press(p,'down',3);press(p,'right');press(p,'down',2);press(p,'yes')
+    press(p,'right',9)
+    shot(p,'aux-control','bus-channel','PROJECT > MIDI > CHANNELS: BUS:16, the channel the bus controls answer on.',r)
+    enc(p,6,-16)
+    shot(p,'aux-control','bus-off','CHANNELS: BUS OFF ignores the bus CCs.',r)
+    enc(p,6,17)
+    shot(p,'aux-control','bus-auto','CHANNELS: BUS AUTO listens on every assigned audio track channel and AUTO CH.',r)
+
+
 def capture_midi_loopback(p,r):
     # Sample-free fixture starts in audio mode, with MIDI channel 1, DEST EXT.
     press(p,'midi');press(p,'t1');p.chord('func','pg_playback')
@@ -664,7 +669,11 @@ def prepare(remix,project,assignments):
         values=otp.module_defaults(registry.modules()['DELAY'])
         otp.set_fx(fixture,'fx2',1,'DELAY',page=values[:6],page2=values[6:],guard=False)
     if remix=='octabam-bus':
-        otp.host_rig(fixture,remix,guard=False)
+        # The remix has no hosts; T1 and T5 carry a filter, the rest SEND.
+        (fixture/'auxbus.work').unlink(missing_ok=True)
+        for t in range(1,9):
+            otp.set_fx(fixture,'fx1',t,0,guard=False)
+            otp.set_fx(fixture,'fx2',t,'FILTER' if t in (1,5) else 'SEND',guard=False)
     if remix=='test/locks-neighbor-link':
         for bank in fixture.glob('bank*.work'):
             for part in range(1, otp.NPARTS + 1):
@@ -746,7 +755,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link'])
+    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -770,6 +779,7 @@ def main():
         elif group=='inserts':
             assignments=[(1,'fx1','SPECTRUM'),(2,'fx1','CHARACTER'),(3,'fx1','MODULATION'),(4,'fx2','DELAY')]
             jobs=[('octabam',capture_fx,assignments)]
+        elif group=='aux-control':jobs=[('octabam-bus',capture_aux_control,[])]
         elif group=='bus':jobs=[('octabam-bus',capture_bus,[])]
         elif group=='usb':jobs=[('octabam-bus',capture_usb,[])]
         elif group=='octa303':jobs=[('octa303',capture_octa303,[])]

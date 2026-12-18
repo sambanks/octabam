@@ -20,7 +20,7 @@ Builds the remix's image to a private copy (the selftest leaves whichever
 remix it built last at out/mainos_bus.bin) and renders it through rig_render
 (both cores). Skips a remix without BusDelay.
 """
-import os, pathlib, shutil, subprocess, sys, wave
+import os, pathlib, re, shutil, subprocess, sys, wave
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401  (every tools/ dir on sys.path)
 from remix import registry  # noqa: E402
@@ -52,10 +52,69 @@ def echo_spacing(path):
     return starts[1] - starts[0] if len(starts) >= 2 else None
 
 
+def check_returns(name):
+    """Time the impulse at the linked mixer, including the bus pipeline."""
+    import struct
+    import verify_aux_returns as aux
+    from verify_aux_returns import bus
+
+    bus.BLOCKS = 2600
+    tone = bytearray(4 * bus.FRAMES * bus.BLOCKS)
+    struct.pack_into("<i", tone, 4 * (bus.PAD + IMPULSE_AT), 4000000)
+    (bus.SCRATCH / "tone.raw").write_bytes(tone)
+    mems = aux.adapter(aux.build(name), "main", name)
+    frame = "AUX FRAME" in registry.remix(name).modules
+    if frame:
+        log = (bus.SCRATCH / f"{name}.log").read_text()
+        frames = re.findall(r"HOOK .* AUX FRAME aux_frame P:0x([0-9a-f]+)", log)
+        original = mems[1].read_bytes()
+    for bpm, k, want in CASES:
+        calls = [bus.Inst("SEND", 0, 0), bus.Inst("SEND", 1, 1, DEL=127, REV=0, fed=True)]
+        if not frame:
+            calls.insert(1, bus.Inst("DELAY SERVER", 1, 0, TIME=k, PING=0, FDBK=0, WET=127))
+        entries = [bus.send_probe.entry_points(mems[i.core], bus.registry.by_key(i.key).menu.fx2_id)
+                   for i in calls]
+        if frame:
+            # Deliver tempo through record word 31 and TIME through the
+            # engine's own page. Silence the chain to isolate the repeat.
+            wrapper = aux.assemble_adapter(f"""        rts
+        move    #>$9700,a
+        move    a,x:>$419
+        move    #>${int(bpm*24)<<8:x},a
+        move    a,x:>$971f
+        move    #>${0x400000+(k<<8):x},a
+        move    a,x:>$366ae
+        clr     a
+        move    a,x:>$366a2
+        move    a,x:>$365a5
+        move    #>${frames[1]},r2
+        nop
+        jsr     (r2)
+        rts
+""")
+            mems[1].write_bytes(wrapper + original)
+            calls.extend(bus.Inst("SEND", c, 0) for c in (0, 1))
+            entries.extend([(0x7000, int(frames[0], 16)), (0x7000, 0x7001)])
+        calls.append(bus.Inst("SEND", 0, 2))
+        entries.append((0x7000, 0x7001))
+        init, proc = [",".join(f"{x:x}" for x in col) for col in zip(*entries)]
+        extra = ["-tempo", str(bpm), "-init", init, "-proc", proc]
+        mixed = bus.run(mems, calls, extra=extra)[-1][0]
+        peak = max(range(len(mixed)), key=lambda i: abs(mixed[i]))
+        # Three blocks to the engine, then the adapter reads one or three behind.
+        got = peak - IMPULSE_AT - (6 if frame else 4) * bus.FRAMES
+        assert abs(mixed[peak]) > 200000 and abs(got - want) <= 1, (bpm, k, got, want)
+        print(f"  [ok] {bpm:g} BPM, TIME {k}: echo at {got} samples (want {want})")
+
+
 def main():
     remix = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("REMIX")
     if "DELAY SERVER" not in registry.remix(remix).modules:
         print(f"  [ -- ] verify_tempo: {remix} carries no BusDelay")
+        return 0
+    if "AUX RETURNS" in registry.remix(remix).modules:
+        import verify_aux_returns
+        verify_aux_returns.run_probe(lambda: check_returns(remix))
         return 0
     OUT.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, REMIX=remix, XBUS="1", SPEC="1"); env.setdefault("BUILD", "0")

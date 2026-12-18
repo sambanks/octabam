@@ -218,6 +218,7 @@ BLOB, BSTRIDE, PSTRIDE, PARTSZ = 0x400e21e0, 0x9b340, 0x8ed8, 0x18b2
 WORK, SAVED, PNAMES, PBYTE = 0x8ed80, 0x9504a, 0x9b316, 0x8e57
 REC, O_ASSIGN, O_VALID, O_RESID, O_LIB = 6338, 64, 320, 352, 416
 REC1 = REC
+AX = 416
 IMG_LEN = O_LIB + 256 * REC
 TRK = 0x8000182a
 CS1, CS1_LEN = 0x10000000, 0x100000
@@ -386,6 +387,8 @@ def main():
     global REC, IMG_LEN
     if "MIDI SCENES" in remix.modules:        # a Kit record carries its Part's lock table (kits.work version 2)
         REC = REC1 + 4096
+        if "AUX CONTROL" in remix.modules:    # and its bus controls and locks, 416 B (version 3)
+            REC += AX
         IMG_LEN = O_LIB + 256 * REC
     if "KITS" not in remix.modules:
         print(f"  [ -- ] verify_kits: {a.remix} carries no KITS"); return 0
@@ -767,7 +770,15 @@ def main():
     s.tap(0x1c, 1000); s.tap("right", 700); s.tap("down", 500); s.tap("yes", 1100); s.tap("yes", 400)  # PROJ: SAVE PROJECT
     s.until(KS + 4, "00000000", "eq", 60000); s.wait(SAVE_MARGIN)
     poolpk = [(pa(3), BANK * 4 + 1), (pb(3), 1)]
-    add("poolsave", s, [(pa(1), 0), (pb(1), 0)] + poolpk + edits, fast=True,
+    # Give Kit 10's displaced Part a distinct return level and scene lock.
+    pool_edits = list(edits)
+    aux_pool = "AUX CONTROL" in remix.modules and "MIDI SCENES" in remix.modules
+    wet, locked = 41, 73
+    if aux_pool:
+        index = BANK * 4 + 1
+        pool_edits.extend([(sym["ax_tab"] + index * 32 + 17, wet),
+                           (sym["ax_locks"] + index * 384 + 17, locked)])
+    add("poolsave", s, [(pa(1), 0), (pb(1), 0)] + poolpk + pool_edits, fast=True,
         extra=["--card-out", OUT / "poolsaved.img"], more_dumps=f";{CS1:#x},{CS1_LEN:#x}={OUT / 'cs1_poolsaved.bin'}")
     s = Script(); loadkit(s); s.wait(2000)
     add("unsaved", s, extra=["--card-out", OUT / "unsaved.img"],
@@ -993,6 +1004,9 @@ def main():
                "--live-script", sp, "--mem-dump", dumps(tag) + f";{sym['EDK']:#x},{NEDIT}={OUT / f'{tag}_edk.bin'}"]
         if cs1:
             cmd += ["--cs1-in", OUT / "cs1_poolsaved.bin", "--no-post"]
+        if aux_pool:
+            cmd[cmd.index("--mem-dump") + 1] += (f";{sym['ax_tab'] + BANK * 128:#x},128={OUT / f'{tag}_values.bin'}"
+                        f";{sym['ax_locks'] + BANK * 1536:#x},1536={OUT / f'{tag}_locks.bin'}")
         run(cmd, OUT / f"{tag}.txt")
         return tag
 
@@ -1531,6 +1545,10 @@ def main():
                       and crc == zlib.crc32(d[EHDR:]) and at is not None and d[at + 16 + EDIT_OFF] == EDIT_VAL + 1)
             else:
                 ok = False
+            if aux_pool and ok:
+                bus = at + REC - AX
+                check(f"Kit 10 WET and scene lock in kitsedit.{ext}",
+                      (d[bus + 17], d[bus + 32 + 17]) == (wet, locked))
             check(f"poolsave: kitsedit.{ext} ({len(d)} B) holds the pool with Kit 10's edit ({why})", ok)
         for n in ("poolboot", "poolpower"):
             joined(n)
@@ -1544,6 +1562,11 @@ def main():
             same = got[:EDIT_OFF] + got[EDIT_OFF + 1:] == k[:EDIT_OFF] + k[EDIT_OFF + 1:]
             unsaved = bool(b[0x95048] >> sl & 1)
             edk = (OUT / f"{tag}_edk.bin").read_bytes()
+            if aux_pool:
+                values = (OUT / f"{tag}_values.bin").read_bytes()
+                locks = (OUT / f"{tag}_locks.bin").read_bytes()
+                check(f"{tag}: pattern 4 restored Kit 10 WET and scene lock",
+                      (values[sl * 32 + 17], locks[sl * 384 + 17]) == (wet, locked))
             check(f"{tag}: after the load pattern 4's slot {sl + 1} is Kit 10 with its pooled edit ({same}, "
                   f"{got[EDIT_OFF]:#x}), unsaved ({unsaved}); the library's Kit 10 unedited ({k[EDIT_OFF]:#x}); "
                   f"Kit 10 left the pool ({BANK * 4 + 2 not in edk})",
@@ -1645,7 +1668,12 @@ def main():
         clean("v1up")
         im, b0 = img("v1up"), img("base")
         same = all(im[O_LIB + k * REC:O_LIB + k * REC + REC1] == b0[O_LIB + k * REC:O_LIB + k * REC + REC1] for k in range(256))
-        blank = all(im[O_LIB + k * REC + REC1:O_LIB + (k + 1) * REC] == b"\xff" * 4096 for k in range(256))
+        blank = all(im[O_LIB + k * REC + REC1:O_LIB + k * REC + REC1 + 4096] == b"\xff" * 4096 for k in range(256))
+        if REC > REC1 + 4096:                 # the bus part: the same defaults in every Kit, no locks
+            ax0 = im[O_LIB + REC1 + 4096:O_LIB + REC1 + 4096 + 32]
+            blank = blank and all(im[O_LIB + k * REC + REC1 + 4096:O_LIB + k * REC + REC1 + 4096 + 32] == ax0
+                                  and im[O_LIB + k * REC + REC1 + 4128:O_LIB + (k + 1) * REC] == b"\xff" * 384
+                                  for k in range(256))
         check(f"v1up: the version 1 file read ({len(v1)} B): every Kit as in the version 2 file ({same}), "
               f"every table empty ({blank})", same and blank)
 

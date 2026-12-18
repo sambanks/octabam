@@ -13,10 +13,12 @@ lm_dsp and lm_ot (modules/load-meter/meter.s) and the screen's figures.
   otop        every effect slot (two cores x four tracks x FX1 and FX2) has
               samples, each mean cost is within its core's frame, the slots'
               means sum to no more than the core's mean busy time, and the
-              heaviest slot of each core is the host engine on its track
-              (core 0: T5's FX2, BusVerb; core 1: T1's FX2, BusDelay); in a
-              remix without the bus the fixture puts id 0x16 (DARK REV, VERB
-              HALL) on those two slots
+              heaviest slot of each core is the fixture's heavy effect on its
+              track (core 0: T5's FX2; core 1: T1's FX2): the host engine in a
+              remix with hosted servers, MODULATION in a remix whose
+              engines run in AUX FRAME (every other FX2 is CHARACTER: a SEND
+              slot carries the engines' frame cost), id 0x16
+              (DARK REV, VERB HALL) in a remix without the bus
   scrub       a write watch on MAIN's long 0 low byte (0x80005e63): the
               scrub (lm_scrub) zeroes it every frame the DSP wrote it
   every       lm_scrub runs once per frame interrupt (its pass count equals
@@ -61,6 +63,11 @@ MAIN_LO = 0x80005e63
 TOL = 0.05                       # measured errors 12 Oct 2026: +1.6%, +0.3%, -0.1%, +0.2%
 BURNS = (0, 1000, 3000)
 SECTIONS = ("open", "wrap", "calibrate", "usb")
+
+
+def heaviest(mean):
+    """The heaviest slot of core 0 and of core 1."""
+    return max(range(8), key=lambda i: mean[i]), max(range(8, 16), key=lambda i: mean[i])
 FAILS = []
 SYMS = {}                        # image -> syms() of the build that made it: the next build rewrites ELF
 # OCTABAM_GATE_JOBS caps the port runs a section starts at once (each holds about 1 GB); unset it is 3, 0 is no cap.
@@ -157,7 +164,14 @@ def main():
     # heaviest in the copy: its id 0x16 (DARK REV in octabam, VERB HALL in octabam-verbs) on T1's and T5's FX2,
     # every other FX2 slot the generated project's DELAY, every FX1 NONE. Until 15 Nov 2026 the gate ran with a project only on
     # octabam-bus's checks (sambanks/octabam#1051) and on octabam-verbs it found slots 7 and 12 heaviest.
-    if "RIG HOSTS" not in remix.modules:
+    aux = "AUX FRAME" in remix.modules          # the engines run in the frame; no track hosts one
+    if aux:
+        sys.path.insert(0, str(ROOT / "tools/hw"))
+        import ot_project as otp
+        for track in range(1, 9):
+            otp.set_fx(copy, "fx2", track, "MODULATION" if track in (1, 5) else "CHARACTER", guard=False)
+            otp.set_fx(copy, "fx1", track, 0, guard=False)
+    elif "RIG HOSTS" not in remix.modules:
         sys.path.insert(0, str(ROOT / "tools/hw"))
         import ot_project as otp
         heavy = next((k for k, m in registry.bound(remix).items()          # the remix's own row, by key: a bare id
@@ -231,12 +245,12 @@ def main():
         v_w, (ot_w, _n, _t), _text = run("wrap", image_w, lmd_w, open_load, a.frames_ms)
         cnt = [ot_w[4 * i + 2] for i in range(16)]
         mean_w = [ot_w[4 * i + 1] / cnt[i] if cnt[i] else 0 for i in range(16)]
-        top_w = (max(range(8), key=lambda i: mean_w[i]), max(range(8, 16), key=lambda i: mean_w[i]))
+        top_w = heaviest(mean_w)
         check(f"wrap: {v_w[0]} good records from a frame count of 2^23 - 1000; every slot sampled "
               f"(fewest {min(cnt)}, most {max(cnt)}) and the costs read: heaviest slots {top_w}, "
               f"core 0 sum {sum(mean_w[:8]):.0f} counts",
               v_w[0] > 3000 and min(cnt) >= 100 and max(cnt) - min(cnt) <= 2 * (v_w[0] // 16 + 2)
-              and top_w == (1, 9) and sum(mean_w[:8]) > 1000)
+              and top_w == (1, 9) and sum(mean_w[:8]) > (100 if "AUX FRAME" in registry.remix(a.remix).modules else 1000))
 
     base = []
     def base_image():
@@ -291,9 +305,9 @@ def open_section(a, base_image, run, host_totals, into, open_load, syms, range_l
     check(f"otop: the slots' mean costs ({sums[0]:.0f}, {sums[1]:.0f} counts) sum to no more than each core's mean "
           f"busy ({mb[0]:.0f}, {mb[1]:.0f}) plus the timer's 1,024-count step and are not zero",
           sums[0] <= mb[0] + 1024 and sums[1] <= mb[1] + 1024 and sums[0] > 0 and sums[1] > 0)
-    top0, top1 = max(range(8), key=lambda i: mean[i]), max(range(8, 16), key=lambda i: mean[i])
-    check(f"otop: the heaviest slot of core 0 is T5's FX2 (slot 1, BusVerb) and of core 1 T1's FX2 (slot 9, "
-          f"BusDelay)  {top0}, {top1}", (top0, top1) == (1, 9))
+    top0, top1 = heaviest(mean)
+    check(f"otop: the heaviest slot of core 0 is T5's FX2 (slot 1) and of core 1 T1's FX2 (slot 9)  {top0}, {top1}",
+          (top0, top1) == (1, 9))
     clears = sum(1 for ln in text.splitlines() if f"[{MAIN_LO:#x}]" in ln and "<- 0 " in ln)
     sets = sum(1 for ln in text.splitlines() if f"[{MAIN_LO:#x}]" in ln and "<- 0 " not in ln)
     check(f"scrub: MAIN's long 0 low byte zeroed after landing ({clears} clears, {sets} other writes)",

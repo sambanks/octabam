@@ -3003,6 +3003,10 @@ mkgo:""",
                 return src
             _marker_once(src, name, "; ROTINIT")
             as_b = (tag == "B") or (DEV and name == "DELAY SERVER")
+            if as_b and "AUX FRAME" in REMIX.modules and name in ("SEND", "DELAY SERVER"):
+                # The engine owns the counter from boot. A track changing
+                # effects must never seed it from the other core's phase.
+                return src.replace("; ROTINIT", "", 1)
             if not as_b:
                 return src.replace("; ROTINIT",
                                    f";  (payload {tag} reads the shared word "
@@ -3026,7 +3030,15 @@ mkgo:""",
             # every other respect (its gate compares equal, so it never
             # housekeeps) -- so it takes payload B's body wherever it sits.
             as_b = (tag == "B") or (DEV and name == "DELAY SERVER")
-            if as_b:
+            if as_b and "AUX FRAME" in REMIX.modules and name == "SEND":
+                # The delay advances once after the last track. Every SEND
+                # call (including both halves of a split) sees its last label.
+                body = "\n".join([
+                    "        move    x:>$36620,a",
+                    "        add     #>$10,a",
+                    "        and     #>$70,a",
+                    f"        move    a,x:(r7+${slot:02x})"])
+            elif as_b:
                 # Core 1 cannot read the flip's phase, so a client never
                 # labels a block from the shared word: it COUNTS its own
                 # blocks from a seed read at init (ROTINIT) and only checks
@@ -3213,6 +3225,13 @@ mkgo:""",
             print(f"  GRAINS: BusDelay's GRAIN reader rolled to "
                   f"{REMIX.grains} per line (offset G/2, makeup doubled)")
 
+        if "AUX RETURNS" in REMIX.modules:
+            if not _x or XBUS_BASE != 0x36000:
+                sys.exit("AUX RETURNS requires XBUS at 0x36000")
+            from remix.geom import aux_returns
+            for key in ("DELAY SERVER", "REVERB SERVER"):
+                _texts[key] = aux_returns(_texts[key])
+
         # ---- HOSTGUARD: a HIDDEN engine runs on its host slot only --------
         # A hidden engine (schema.Remix.hidden) is hosted by the project's
         # stamp, not by the chooser. Dispatch is per id and shared by every
@@ -3236,6 +3255,8 @@ mkgo:""",
         # body while staying in the chooser: it runs on its host slot and
         # is a dry pass elsewhere.
         for _k in list(HIDDEN) + [k for k in REMIX.locked if k not in HIDDEN]:
+            if "AUX FRAME" in REMIX.modules and _k in ("DELAY SERVER", "REVERB SERVER"):
+                continue
             if _k not in _texts or "; HOSTGUARD\n" not in _texts[_k]:
                 continue
             if _texts[_k].count("; HOSTGUARD\n") != 1:
@@ -3431,7 +3452,32 @@ hostquit:
             _gid = stock_mod.BY_KEY[_gk].menu.fx2_id
             wrw_p(pp["xtab"] + _gid * 3, guard_syms[tag][f"dwi_{_n}"])
             wrw_p(pp["xtab"] + (PROC_OFF + _gid) * 3, guard_syms[tag][f"dwp_{_n}"])
+        frame_engine = None
+        if "AUX FRAME" in REMIX.modules:
+            if not SPEC or REMIX.fallback != "SEND" or DEV:
+                sys.exit("AUX FRAME requires SPEC, SEND fallback and shipping geometry")
+            frame_engine = "REVERB SERVER" if tag == "A" else "DELAY SERVER"
+        frame_entries = None
         for name, src in plan:
+            if name == "AUX RETURNS" and frame_engine:
+                # A mixes before the tracks. Leave two full slots between
+                # the reader and even a one-block-late writer.
+                if src.count("; AUX_LAG") != 1:
+                    sys.exit("AUX FRAME: missing mixer read offset")
+                src = re.sub(r"add +#>\$70,a +; AUX_LAG", "add     #>$50,a", src)
+            if name == "REVERB SERVER" and frame_engine:
+                # The delay is permanent. Its ring is cleared at boot.
+                # Sampling the transient live flag can spuriously gate the
+                # chain when a stamp lands between its read and clear.
+                src, nchain = re.subn(r"; FRAME_CHAIN_BEGIN.*?; FRAME_CHAIN_END",
+                                      "        move    #>$100000,a", src, flags=re.S)
+                if nchain != 1:
+                    sys.exit("AUX FRAME: missing chain gain site")
+            if name == "AUX FRAME":
+                from remix.aux_frame import bind
+                if frame_entries is None:
+                    sys.exit(f"AUX FRAME: {frame_engine} must be resident before the frame hook")
+                src = bind(src, tag, _MODS[frame_engine], frame_entries)
             if name in WINDOW_KEYS and (name in WINDOW or tag == "B"):
                 # ---- IN THE SHARED WINDOW (schema.Remix.window): assembled once at its
                 # address, table behind the code, a record of payload A's upload; this
@@ -3919,6 +3965,9 @@ hostquit:
                          f"{_MODS[name].menu.replaces}" if name in STOCK_DSP else ""))
                 cursor += len(words)
                 continue
+            if name == frame_engine:
+                frame_entries = init_a, proc_a
+                init_a, proc_a = fb_init, fb_proc
             wrw_p(pp["xtab"] + NEW_IDS[name] * 3, init_a)
             wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[name]) * 3, proc_a)
             if name == REMIX.fallback:

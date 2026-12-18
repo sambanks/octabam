@@ -91,6 +91,11 @@ cf_sweep:
         beq.w   9f                      | EXT off: EMIT would refuse every call
         tst.l   ENGQ+12
         beq.w   9f                      | the engine is running a command: wait
+        .ifdef AX_FEEDBACK
+        jsr     ax_feedback
+        tst.l   %d0
+        bne.w   9f                      | bus used this tick's one message
+        .endif
         moveq   #0,%d2
         move.b  cf_track,%d2            | d2 = track
         lea     TRIGCH,%a0

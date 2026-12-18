@@ -121,7 +121,7 @@ def scenes(image, card, setname, name, work, dly, p2, check):
         key(KEY_UP)                                 # row 1: TIME (page 2)
     send("enc 0 -9", 6 * GAP)
     send(f"key {SC_A:#x} up", 6 * GAP)
-    key(KEY_TEMPO, 5 * GAP)                         # close
+    key(KEY_NO, 5 * GAP)                            # close
     send(f"key {SC_B:#x} down", 6 * GAP)            # B held first, then the window
     key(KEY_TEMPO, 5 * GAP)
     key(KEY_DOWN)                                   # row 2: WET (cursor stayed on row 1 TIME)
@@ -370,7 +370,7 @@ def main():
     send(f"key {KEY_FUNC:#x} down", GAP)
     send("enc 6 3", 2 * GAP)                          # FUNC + LEVEL: +0.3 BPM
     send(f"key {KEY_FUNC:#x} up", 3 * GAP)
-    key(KEY_TEMPO, 5 * GAP)                           # close
+    key(KEY_NO, 5 * GAP)                              # close
     send("quit")
     script.write_text("\n".join(lines) + "\n")
     cmd = [str(EMU), "--image", str(image), "--card", str(run_card), "--set", setname,
