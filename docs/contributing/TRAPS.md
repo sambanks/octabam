@@ -1316,6 +1316,14 @@ LCD pixels with normal-value references, exercises reholding without a
 knob turn, and checks the other windows. A lock-byte assertion alone
 cannot establish that a user can see the edit.
 
+The edit paths had the same weak test. `plk_edit` and the knob-push claim
+took any nonzero popup on the FX1 or FX2 page for SETUP, and a long hold on a
+sample-locked step opens stock's sample-lock popup there: every knob turn
+after it became a hidden page-2 lock and page 1 took nothing. All three
+paths now share `plk_setup_open` (descriptor window, open flag, geometry).
+`verify_plocks_p2`'s `samplelock` scenario holds a sample-locked step past
+the popup on the FX2 main page and requires a page-1 lock and no page-2 one.
+
 <a id="trap-page-plane"></a>
 ### The page plane `0x46c7e0ea` is not the screen
 
