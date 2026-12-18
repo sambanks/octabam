@@ -18,6 +18,10 @@ forked (`ot_emu --scenario`):
            STOP): step 5 carries the same lock.
   tap_clear after the edit and release, a new bare trig tap still clears
            the step's page-2 locks.
+  samplelock step 1 a trig with a sample lock, the FX2 main page, grid
+           recording, trig 1 held 1.5 s (stock's sample-lock popup opens in
+           the slot a SETUP window uses) and knob A turned: a page-1 lock,
+           no page-2 lock.
   clear    ... and trig 5's locks cleared (held + PLAY): step 5 none, step 1
            kept.
   pattern  ... grid off, the pattern copied (FUNC+REC), pattern 2 selected,
@@ -742,13 +746,14 @@ def main():
         return int(bool(fails))
 
     # ---- the panel scenarios, one load ----------------------------------------
-    def panel(tag, extra):
-        s = Script(); record(s); extra(s)
+    def panel(tag, extra, first=record, seed=()):
+        s = Script(); first(s); extra(s)
         sp = OUT / f"{tag}.script"; sp.write_text(s.text())
         dump = (f"{block(0, trk):#x},{TRACK_B}={OUT / f'{tag}_p0.bin'};"
                 f"{block(1, trk):#x},{TRACK_B}={OUT / f'{tag}_p1.bin'};"
                 f"{db + trk * TRK_STRIDE + 0x59:#x},32={OUT / f'{tag}_stock.bin'}")
-        args = (["--poke", ";".join(pokes)] if pokes else []) + ["--live-script", sp, "--mem-dump", dump]
+        poke = pokes + list(seed)
+        args = (["--poke", ";".join(poke)] if poke else []) + ["--live-script", sp, "--mem-dump", dump]
         return f"{OUT / (tag + '.txt')} " + " ".join(map(str, args))
 
     def copy_paste(s):
@@ -769,8 +774,18 @@ def main():
     def tap_clear(s):
         s.tap("t1")
 
+    # samplelock: step 1 a trig with a sample lock (STATIC slot 2), the FX2 main page (not SETUP), grid recording,
+    # trig 1 held past the hold delay, which opens stock's sample-lock popup in the popup slot a SETUP window uses,
+    # then knob A turned: stock locks page 1, and PLOCKS P2 records nothing (it took the turn as a page-2 lock).
+    def fx2_main(s):
+        s.tap("no", 400); s.tap("fx2", 400); s.tap("rec")
+        s.send(f"key {K['t1']:#x} down", 1500); s.send("enc 0 3", 300); s.send(f"key {K['t1']:#x} up", 400)
+
+    sample_seed = (f"{db + trk * TRK_STRIDE + 7:#x}=0x01", f"{db + trk * TRK_STRIDE + 0x59 + 31:#x}=0x01")
+
     scen = [panel("record", copy_paste), panel("clear", clear5), panel("pattern", pattern),
-            panel("pclear", pclear), panel("undo", undo), panel("tap_clear", tap_clear)]
+            panel("pclear", pclear), panel("undo", undo), panel("tap_clear", tap_clear),
+            panel("samplelock", lambda s: None, first=fx2_main, seed=sample_seed)]
 
     # playback: T1 step 1 FX2 page-2 slot 0 = 99 everywhere, trigs on steps 1 and 2
     lock = [f"{STORE + ((b * 16 + p) * 8 + 0) * TRACK_B + 6:#x}=99" for b in range(16) for p in range(16)]
@@ -825,6 +840,12 @@ def main():
     check(f"clear pattern: pattern 2 step 1 none ({steps('pclear', 1)[0].hex()})",
           steps("pclear", 1)[0] == b"\xff" * 12)
     check(f"undo: pattern 2 step 1 back ({steps('undo', 1)[0].hex()})", steps("undo", 1)[0] == rec[0])
+
+    sl = (OUT / "samplelock_stock.bin").read_bytes()
+    check(f"sample-locked step held to its popup on the FX2 page: knob A locks page 1 ({sl.hex()})",
+          sl[31] == 0x01 and any(b != 0xff for b in sl[:31]))
+    check(f"... and records no page-2 lock ({steps('samplelock', 0)[0].hex()})",
+          steps("samplelock", 0)[0] == b"\xff" * REC)
 
     # ---- the playback checks --------------------------------------------------
     pre = (OUT / "lane_pre.bin").read_bytes()

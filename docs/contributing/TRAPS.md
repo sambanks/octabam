@@ -471,6 +471,18 @@ trace in which a `do` is followed by the address after its loop.
 Rule: a per-instruction trace of an effect needs `-steptrace`. Without it, every sample loop is
 missing.
 
+<a name="trap-aux-frame-stamp"></a>
+
+### A permanent delay can lose its live flag
+
+Removing the first track calls changed the reverb three blocks after the
+first repeat. The old clear-on-read check could miss a delay stamp written
+between the read and the clear. Seeding the delay counter from the other
+core's rotation also made its starting phase depend on track processing
+time. AUX FRAME keeps the chain open and derives all core B send labels
+from the delay's frame counter. `verify_aux_frame.py` compares the stereo
+returns with and without the first track calls at several core offsets.
+
 <a name="trap-bus-zero-client"></a>
 
 ### A bus client that registers but contributes nothing steals everyone else's level
@@ -789,7 +801,7 @@ MUTE) does.
 
 <a name="trap-brclr"></a>
 
-### `dsp_asm` puts a label's absolute address in `brclr`'s displacement word
+### `dsp_asm` puts a label's absolute address in the displacement word of `brclr` and `brset`
 
 **`DSP_ASM` PUTS A LABEL'S ABSOLUTE ADDRESS IN `BRCLR`'S DISPLACEMENT
 WORD.** `brclr #0,x1,usbi_nocd` at P:$1098 assembled to `0cc580 00109c`;
@@ -800,8 +812,9 @@ FAULT: PC 0x80000). `bsr` and `do` encode right (`0d1080 000008` is +8).
 The build's roundtrip did not stop it: a decoded label operand matches any
 number in the listing. Fix: write `brclr`'s operand as the displacement, a
 number (`brclr #0,x1,$4`), and check it against the listing's addresses.
-Cost: one in-gate run. Gate: `verify_usb_in`'s
-runtime rows (the DSP faults and no host sample lands).
+A label on `brset` fails the same way. Use `btst` followed by `bcc` or
+`bcs` for a relocatable target. The runtime checks in `verify_usb_in`
+and `verify_aux_tap` exercise the branches.
 
 <a name="trap-cs1-zero"></a>
 
@@ -1303,6 +1316,14 @@ LCD pixels with normal-value references, exercises reholding without a
 knob turn, and checks the other windows. A lock-byte assertion alone
 cannot establish that a user can see the edit.
 
+The edit paths had the same weak test. `plk_edit` and the knob-push claim
+took any nonzero popup on the FX1 or FX2 page for SETUP, and a long hold on a
+sample-locked step opens stock's sample-lock popup there: every knob turn
+after it became a hidden page-2 lock and page 1 took nothing. All three
+paths now share `plk_setup_open` (descriptor window, open flag, geometry).
+`verify_plocks_p2`'s `samplelock` scenario holds a sample-locked step past
+the popup on the FX2 main page and requires a page-1 lock and no page-2 one.
+
 <a id="trap-page-plane"></a>
 ### The page plane `0x46c7e0ea` is not the screen
 
@@ -1796,6 +1817,24 @@ file layer; write from anything else. **Gate:** `verify_plocks_p2`'s save
 case stages a bank with no `p2lkNN.work` and checks the header SAVE PROJECT
 gives its `.strd`.
 
+<a id="trap-file-two-writes"></a>
+
+### Bus edits and project writes can leave both files damaged
+
+**Symptom.** `auxbus.work` contained project settings starting at byte 32.
+`project.work` contained only 0xff from byte 32 to its end. STORE refused
+the bus settings on CRC failure.
+
+**Cause.** Unconfirmed. The panel handlers called the file layer directly.
+Stock's close routine uses a shared transfer buffer at `0x4ecd3000`.
+
+**Mitigation.** Panel edits mark the table dirty. Write a snapshot through
+STORE at bank write or project save. Check the write and close results
+before copying the working file to the saved project.
+
+**Gate.** `verify_aux_control` checks both files after SAVE PROJECT and
+reloads the card. Check both files on hardware for concurrent write damage.
+
 <a id="trap-stock-scratch-regs"></a>
 
 ### A stock call returns with a0, a1, d0 and d1 changed
@@ -2099,3 +2138,47 @@ field (`0x460d5a28 + 16*slot + 8`); the dispatcher then unlinks the slot and doe
 not re-arm it. Call `UNTIMER` from key handlers and other non-callback code only.
 **Gate:** `tools/morph/test_morph.py` (`no_untimer_in_callback`).
 
+<a id="trap-timer-slot-reuse"></a>
+
+### A callback that frees its own timer slot first gives it to the next TIMER
+
+**AFTER NO ON A TEMPLATE'S SCREEN IN BRAIN > TEMPLATES, UP AND DOWN STOPPED REDRAWING EVERY MENU UNTIL A POWER
+CYCLE.** The cursor moved; a track change showed it. BRAIN's `back_cb` cleared its slot's callback field
+(trap-timer-callback) and then opened TEMPLATES, whose enter armed the list's live timer. `TIMER`
+(`0x40031a0c`) takes the first slot whose callback field is 0, which was the slot the dispatcher was still
+running. It set a new due time and linked the slot further down the list. The dispatcher (`0x4003197a`) then
+read that slot's next pointer as the new head, so every timer between the old head and the slot's new place was
+never fired again; stock's redraw timers were among them. Fix: a callback clears its own callback field as its
+last step (`timer_take` at the start, `timer_end` at the end, `modules/brain/brain.c`), so no `TIMER`, popup or
+state's enter inside it can take the slot. **Gate:** `verify_brain` panes group: after NO on a template's
+screen, every slot in use is linked from the head (`0x460d1e08`).
+
+
+<a name="trap-port-xfader"></a>
+
+### The port plays silence until a crossfader message arrives
+
+**A PORT RUN WITH THE TRANSPORT PLAYING AND EIGHT TRIGGED TRACKS CAPTURED EXACTLY ZERO ON MAIN.** The ten-entry gain
+table `0x80003c60..0x80003c88` is zero until a crossfader message builds it (`0x4006269a`, CC 48 or the panel
+crossfader's kind-4 message); the panel's ADC scanner that posts it on a unit is not modelled. With a `pot` event or a
+CC 48 at any value, MAIN starts on the next frame. **Fix:** send `pot <n>` before the first audio measurement in a
+scripted run. **Gate:** none; `verify_aux_scenes` sends `pot` first.
+
+<a name="trap-start-after-pc"></a>
+
+### A MIDI start sent 0.1 s after a program change did not start the sequencer
+
+**A 90 S SOAK REPORTED "NO PROBLEMS" WITH THE TRANSPORT STOPPED.** Start (`0xFA`) sent 0.1 s after a program change was
+ignored: `0x800065b8` byte 3 stayed 0, program changes took effect in 0.1 s (a playing unit queues them for tens of
+seconds), the recorder never ran and the load read 31 % where a playing run reads 75 %. The cause of the dropped start is
+not established. **Fix:** wait 3 s after the program change, send the start, and require `0x800065b8` byte 3 to read 1
+before measuring; log it on every poll. **Gate:** none.
+
+<a name="trap-load-settle"></a>
+
+### `wait_running` returns before the loaded project's own state has arrived
+
+**A SOAK SENT ITS CCS ON THE PREVIOUS PROJECT'S BUS CHANNEL.** After leaving DISK MODE, `wait_running` is true while the
+new project's `auxbus.work` is still loading: for about 5 s the BUS channel (`ax_channel`) and the Part table read the
+old project's values (channel 1 against the fixture's 16, sends all zero). **Fix:** wait until the channel and a known
+stored value read as the loaded project's, twice 2 s apart, before sending. **Gate:** none.

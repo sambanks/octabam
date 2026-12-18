@@ -582,7 +582,11 @@ def display(image, card, set_name, project, slot, name, check, page="fx2", remix
         p.key("scene_a", False)
         p.run(300)
 
-        if remix is not None and "TEMPO BUS" in remix.modules and bound and "DELAY SERVER" in bound:
+        # TEMPO BUS edits a hosted engine's Part bytes through page-2 locks. A remix whose engines run off any track
+        # (octabam-bus) hosts none; its bus controls' scene locks are verify_aux_scenes'.
+        hosted = (remix is not None and "TEMPO BUS" in remix.modules and bound and "DELAY SERVER" in bound
+                  and bound["DELAY SERVER"].menu.fx2_id in p.peek(db_part + 0x8ed88, 8))
+        if hosted:
             p.press("no", settle=250)
             p.press("tempo", settle=300)
             p.press("down", settle=120)                # DELAY box row 1: TIME (FX2 page-2 slot 5)

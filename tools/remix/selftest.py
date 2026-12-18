@@ -1085,13 +1085,15 @@ def main():
              "track-trig-mode": (), "page-loop": (), "trig-mute": (),   # TRACK TRIG MODE, PAGE LOOP and TRIG MUTE (Hteah): ColdFire, no DSP words, on the 14 stock effects
              # octabam-lazy-chop: octabam-verbs + LAZY CHOP, so the three stock reverbs (CONSUMED), as octabam-verbs
              "rec-cs1-skip": (),   # REC CS1 SKIP: ColdFire, no DSP words, on the 14 stock effects
-             "part-sram": (), "delay-rest": (),   # PART SRAM, DELAY REST: ColdFire, no DSP words, on the 14 stock effects
+             "part-sram": (), "delay-rest": (), "pickup-xfade": (),   # PART SRAM, DELAY REST, PICKUP XFADE: ColdFire, no DSP words, on the 14 stock effects
              "arr-row-cap": (),   # ARR ROW CAP: ColdFire, no DSP words, on the 14 stock effects
              "browse-path-guard": (),   # BROWSE PATH GUARD: ColdFire, no DSP words, on the 14 stock effects
              "usb-reset-fix": (),   # USB RESET FIX: ColdFire, two pokes, on the 14 stock effects
              "slow-lfo": (),   # SLOW LFO: ColdFire, no DSP words, on the 14 stock effects
              "bar-led": (),   # BAR LED: ColdFire, no DSP words, on the 14 stock effects
              "xfcurve": (), "xfcurve-scurve": (),   # XF CURVE: ColdFire, no DSP words, on the 14 stock effects
+             "microtuning": (),   # MICROTUNING: ColdFire, no DSP words, on the 14 stock effects
+             "locks-neighbor-link": (),   # ColdFire only, with all stock effects
              "granular": (), "granular-octabam": (),   # GRANULAR keeps every stock effect; no region harvest
              # the twelve io remixes: the IN module's RX inject is placed in SPATIALIZER's words
              **{f"usb-io-{o}-{i}": ("SPATIALIZER",) for o in ("tracks", "tracks-main-cue", "main-cue", "main") for i in ("ab", "cd", "abcd")},

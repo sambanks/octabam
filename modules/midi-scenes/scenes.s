@@ -32,6 +32,8 @@
 |   B7  0x4003f3a2 0x40061e78  XF: the locked parameters morph between the
 |       0x40062c32             two scenes and go out as CCs
 |   B8  0x40052a10 0x40052ae0  scene pad press / assign: mix at the XF
+|   --  0x4004d93c 0x4004d91c  FUNC + SCENE A / B (mute): mix without the
+|                              muted scene (not in MIDISC2.1)
 |   B11 (the mix)              track t reads and writes only track t's rows
 |   B29 0x40062f24 0x40062fbe  CLEAR / COPY / PASTE SCENE rows
 |       0x40062e3c
@@ -65,6 +67,8 @@
         .set    SCENE_VIEW,     0x460d1694      | long: the audio lock view, 1 scene A, 2 scene B, 0 none
         .set    PAGE_MODE,      0x460d1684      | long: 0 NOTE .. 4 CTRL2
         .set    XF_RAM,         0x460d16c8      | long: crossfader position
+        .set    SCENE_A_OFF,    0x80000006      | byte: nonzero, scene A muted (FUNC + SCENE A)
+        .set    SCENE_B_OFF,    0x80000007      | byte: scene B muted
         .set    PART_DISP,      0x100b14cf      | byte: displayed Part
         .set    TRACK_DISP,     0x100b14cc      | byte: displayed track
         .set    BANK_PTR,       0x46c82456      | long: current bank's RAM base
@@ -88,7 +92,7 @@
         .text
         .globl  scn_hold_a, scn_hold_b, scn_dial, scn_enc_a, scn_enc_b
         .globl  scn_taddi, scn_paddi, scn_pad, scn_press, scn_done
-        .globl  scn_morph, scn_xf1, scn_xf2, scn_clear, scn_copy, scn_paste
+        .globl  scn_morph, scn_mute_a, scn_mute_b, scn_xf1, scn_xf2, scn_clear, scn_copy, scn_paste
         .globl  scn_qrec, scn_qcommit, scn_switch, scn_step, scn_evt, scn_pwrite, scn_invalidate
         .globl  scn_snap1, scn_snap2, scn_ccnote
         .globl  scn_lib, scn_clip, scn_state
@@ -492,6 +496,19 @@ scn_xf2:
         mvz.b   0x80000003,%d0
         jmp     0x40062c38
 
+| 0x4004d93c / 0x4004d91c: FUNC + SCENE A / B, the mute toggle's battery-backed
+| copy (0x100b14d2 / d3). The mix leaves a muted scene out: mix now, so the
+| scene's locks go (or come back) without waiting for the fader.
+scn_mute_a:
+        moveb   %d0,0x100b14d2
+        bsr.w   mix
+        jmp     0x4004d942
+
+scn_mute_b:
+        moveb   %d0,0x100b14d3
+        bsr.w   mix
+        jmp     0x4004d922
+
 | 0x4003f3a2: `jmp 0x4003577c`, the tail of the audio morph. Once a mix has
 | run, an XF position it has not mixed yet is mixed. d0 is live here.
 scn_morph:
@@ -511,6 +528,9 @@ scn_morph:
 |                         Part's value
 |     one lock         -> that lock on its end; the Part's value on the other
 |     none             -> the Part's value (record written, nothing sent)
+|
+| A scene muted with FUNC + SCENE counts as no scene (stock's audio morph
+| does the same); with both muted every flat takes the Part's value.
 |
 | v = A at weight 0, B at weight 127, A + ((B - A) * w >> 7) between, with
 | w = 127 - (x & 127). Scenes A and B are the displayed Part's assignments.
@@ -560,7 +580,13 @@ mix:
         moveal  %a0,%a3
         moveal  %sp@+,%a0
         addal   %d0,%a3
-2:      movel   XF_RAM,%d5
+2:      tstb    SCENE_A_OFF             | a scene muted with FUNC + SCENE is no side, as on the audio
+        beq.s   3f                      | tracks; both muted leave every flat to the Part's value
+        subal   %a2,%a2
+3:      tstb    SCENE_B_OFF
+        beq.s   4f
+        subal   %a3,%a3
+4:      movel   XF_RAM,%d5
         andil   #127,%d5
         moveq   #127,%d0
         subl    %d5,%d0

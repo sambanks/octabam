@@ -1,7 +1,7 @@
 # `midi-scenes` — MIDI SCENES
 
 Scene locks for the eight MIDI tracks. `Kind.CF_PATCH`: one linked DRAM
-unit (`scenes.s`), 32 detours and two pokes in the OS, nothing on the DSP,
+unit (`scenes.s`), 34 detours and two pokes in the OS, nothing on the DSP,
 no menu row.
 
 Credit: bkkbrls-del ([midisc](https://github.com/bkkbrls-del/midisc), MIT)
@@ -32,6 +32,7 @@ lock. `flat` is the MIDI page × 6 + knob (NOTE, LFO, ARP, CTRL1, CTRL2;
 | B6 | per-track and per-page scene-block offsets point at MSC in MIDI mode | phase 1 |
 | B7 | XF moved (panel or CC 48): each track's locked parameters go A↔B, CCs sent when the value changes | phase 1 |
 | B8 | scene recall completion: mix at the XF | phase 1 |
+| — | FUNC + SCENE A / B (scene mute): the muted scene is no side of the mix, which runs at the toggle | here only (differences below) |
 | B9 | scene pad release: the held flags clear, no mix | stock's own sequence, no site |
 | B11 | track `t`'s locks affect track `t` only | phase 1 |
 | B29 | CLEAR / COPY / PASTE SCENE rows carry MSC | phase 1, in either track mode (differences below) |
@@ -98,6 +99,7 @@ Paste and bank-copy rows.
 | a context key (the sparse blob's contents) decides whether a mix may reuse its state; the XF-changed test runs only once a mix has run | a due flag (set by a target change, a load, a Kit load, Part Clear) and the XF-changed test | the tables are in `scn_lib`, not in a Part blob |
 | a scene pressed on the MIDI tracks and held across MIDI: the audio page shows no locks and LEV, as stock does | the audio page shows the held scene's locks and XLV, as a fresh press does | stock sets the audio lock view (`0x460d1694`: 1 A, 2 B) only in the scene press handlers `0x40054c80` / `0x40054c5c`, which return at once in MIDI mode, and the MIDI key's handler (`0x40055548`) does not set it. `scn_mkey` on the handler's tail sets it as a fresh press in the new mode would (the held scene on the audio side, 0 on the MIDI side) and redraws the overlay. ✅ `verify_scenes` `hm`, `ha`, `hb` under the port, 12 Nov 2026: LCD plane, LED rows and levels equal to a fresh press, and the UI block `0x460d1680..+0x180` equal; stock differs in `ha` and `hb` and matches in `hm` (the MIDI side does not read the view). User report, 12 Nov 2026 |
 | with no lock on either scene, the mix writes the Part's value to the record and sends nothing: a CC a lock moved stays at the lock's value until a knob or a trig sends it | when that write changes the record, the Part's value is sent | the CC returns to the Part's value when no scene locks it any more (#1096, reported by gph123123, who ran a variant of this change on an MKII). The record bytes, the table and the clipboard are 2.1's; only the wire differs. ✅ port, `verify_scenes` `bfree` (ours only), 15 Nov 2026: CC 1 on the wire 100, 40, 69, 100, 40, 0, 100, 0; the module before the change sends the same without the last 0, and fails it. The whole gate passes on `midi-scenes` (generated project, no `--oracle`). Not run on a unit in this form |
+| a scene muted with FUNC + SCENE still morphs the MIDI tracks | a muted scene counts as unlocked, as stock's audio morph treats it (`0x80000006` / `0x80000007`); with both muted every CC takes the Part's value and the fader sends nothing; the toggle (`0x4004d93c`, `0x4004d91c`) mixes at once | sambanks/octabam#1460. `verify_scenes` `bmute` (ours only) |
 | the mix refreshes the MIDI track records' setup bytes (`+0x1e..+0x43`) from the Part | not done | stock's apply already copies them; no scenario differs |
 
 ## Open

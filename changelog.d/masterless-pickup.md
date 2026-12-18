@@ -1,0 +1,1 @@
+- **MASTERLESS PICKUP** (`modules/masterless-pickup/`): new ColdFire module allowing all 8 Pickup machines to record, loop, and overdub at independent lengths without overwriting Master Tempo or triggering Master/Slave `DUB ABORTED` errors, toggled live via `BRAIN > SETTINGS > MASTERLESS PICKUP > ENABLED`.

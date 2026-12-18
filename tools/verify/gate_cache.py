@@ -14,7 +14,9 @@ The key is a sha256 over:
   - the content of every file the job's scripts reach in the tools/ graph
     (reach.scan_deps: imports and the paths the code runs or reads), the
     Makefile, pyproject.toml and uv.lock;
-  - every tracked file under the remix's directory and under the directory
+  - for the audited panel jobs in PANEL_INPUTS, the selected machine keys,
+    gate definition, symbol file, machine-row inputs and fixture helpers.
+    Other jobs include every tracked file under the remix's directory and under the directory
     of each module it carries (gates render module sources themselves), and
     the manifest of every module (the registry loads all of them: 27 Oct
     2026, a trace of dlstub, dlwrap, menu and labels read 52 manifests of
@@ -131,6 +133,40 @@ def file_digest(path):
     return h.hexdigest()
 
 
+# These panel scripts run the built image with a generated project and read
+# the linked symbols. WAVE CF and OCTA303 also resolve a row via HOOKS.
+# Do not extend this to a gate that renders source, rebuilds an image or
+# inspects the global module registry. Unknown command shapes stay broad.
+PANEL_INPUTS = {
+    "image:wavecf-ui": ("wavecf_ui", "WCF"),
+    "image:octa303-ui": ("octa303_ui", "O3"),
+}
+
+
+def panel_inputs(remix, job, scripts, deps):
+    """Return files and resolved registry inputs, or None for a full key."""
+    if job not in PANEL_INPUTS:
+        return None
+    stem, prefix = PANEL_INPUTS[job]
+    script = f"tools/verify/verify_{stem}.py"
+    if set(scripts) != {"tools/verify/module_gates.py", script}:
+        return None
+    from remix import registry
+    selected = registry.selected(registry.remix(remix))
+    gates = [(m.key, g) for m in selected for g in m.gates if g.script == script]
+    if len(gates) != 1 or gates[0][1].stage != "image":
+        return None
+    # Include dynamic imports, the stage_card subprocess and registry row
+    # resolver explicitly, even when scan_deps cannot infer their paths.
+    files = set(ALWAYS) | closure(set(scripts) | {
+        "tools/harness/ab_fixture.py", "tools/hw/ot_project.py",
+        "tools/emu/ot_emu/stage_card.py", "tools/remix/hooks_flags.py",
+        "tools/remix/registry.py", "modules/hooks/manifest.py",
+    }, deps)
+    files.update(("out/mainos_bus.remix", "out/platform/runtime/runtime.elf"))
+    return files, ([m.key for m in selected], gates, prefix)
+
+
 def inputs(root, remix, scripts, deps):
     """The repository files a job's key covers, relative to `root`."""
     from remix import registry  # noqa: E402
@@ -157,7 +193,15 @@ def key(root, remix, job, argv, scripts, deps=None, env=None):
     if not image.is_file():
         return None
     deps = reach.scan_deps(root) if deps is None else deps
-    files = inputs(root, remix, scripts, deps)
+    panel = panel_inputs(remix, job, scripts, deps)
+    if panel:
+        files, (selected, gates, prefix) = panel
+        if any(env.get(prefix + suffix) for suffix in ("_IMAGE", "_EMU", "_RUNTIME_ELF")):
+            return None  # a local override can point outside this tree
+        if not all((root / f).is_file() for f in files):
+            return None
+    else:
+        files = inputs(root, remix, scripts, deps)
     h = hashlib.sha256()
 
     def put(label, value):
@@ -167,6 +211,8 @@ def key(root, remix, job, argv, scripts, deps=None, env=None):
     put("job", job)
     put("argv", json.dumps([pathlib.Path(a).name if os.path.isabs(a) else a for a in argv]))
     put("image", file_digest(image))
+    if panel:
+        put("panel", (selected, gates))
     for f in sorted(files):
         put(f, file_digest(root / f))
     put("port", reach.port_digest(root / "tools/emu/ot_emu"))

@@ -108,7 +108,11 @@
         .include "remix.inc"            | MSCKIT, SCKIT (manifest.kits_inc)
         .set    REC1,       6338            | name 8, flags 4, reserved 4 (with SCKIT the Part scale), payload
         .set    R_MSC,      REC1            | with MIDI SCENES: the Part's lock table (4,096 B) follows
-        .if     MSCKIT
+        .set    AXSZ,       416             | AUX CONTROL's Part record: 32 B of values, 384 B of scene locks
+        .set    R_AX,       REC1+4096       | with AUX CONTROL: the Part's bus controls and locks follow
+        .if     AXKIT
+        .set    REC,        REC1+4096+AXSZ
+        .elseif MSCKIT
         .set    REC,        REC1+4096
         .else
         .set    REC,        REC1
@@ -121,6 +125,7 @@
         .set    O_LIB,      O_RESID+64
         .set    IMG_LEN,    O_LIB+NKITS*REC
         .set    IMG1_LEN,   O_LIB+NKITS*REC1
+        .set    IMG2_LEN,   O_LIB+NKITS*(REC1+4096)
         .set    MAGIC,      0x4b495453      | 'KITS'
         .set    EMAGIC,     0x4b544544      | 'KTED': kitsedit.work
         .set    EVERSION,   1
@@ -152,7 +157,9 @@
         .set    PTN_USED,   0x460d173e      | nonzero: PTN's release opens no SELECT PATTERN
         .set    KSTOP,      0x27
         .set    KPTN,       0x2e
-        .if     MSCKIT
+        .if     AXKIT
+        .set    VERSION,    3
+        .elseif MSCKIT
         .set    VERSION,    2
         .else
         .set    VERSION,    1
@@ -411,6 +418,7 @@ kits_st_partsaved:
         bsr.w   others_refresh
         moveq   #1,%d0
         movel   %d0,KDIRTY
+        KITS_CLIENT_SAVE
 9:      rts
 
 | partclear: the stock Part Clear's entry; it ends in Part Save.
@@ -642,6 +650,7 @@ kits_lcopy:
         tstl    %d0
         beq.s   4f                      | nothing to copy: the old copy stays
         movel   %d1,KCLIP
+        KITS_CLIENT_CLIP
         moveq   #1,%d0
         movel   %d0,KCLIP_SET
         clrl    KUNDO_OP                | a new copy: the next paste pastes
@@ -723,6 +732,7 @@ list_op:
         movel   %d0,KUNDO_VALID
         movel   %d5,KUNDO_OP
         movel   %d4,KUNDO_K
+        KITS_CLIENT_EDIT
         cmpil   #1,%d5
         bne.s   4f
         movel   %d4,%d0                 | paste: the snapshot -> the target
@@ -959,6 +969,7 @@ clip_kit:
 
 | kit_undo: KUNDOREC and the Kit KUNDO_K trade places.
 kit_undo:
+        KITS_CLIENT_UNDO
         lea     %sp@(-12),%sp
         movem.l %d2-%d3/%a2,%sp@
         movel   KUNDO_K,%d2
@@ -1040,7 +1051,9 @@ next_free:
         rts
 
 | cpkit: d0 = from, d1 = to: the whole record (name, Part), valid.
-cpkit:  lea     %sp@(-8),%sp
+cpkit:
+        KITS_CLIENT_CLONE
+        lea     %sp@(-8),%sp
         movem.l %d2/%a2,%sp@
         movel   %d1,%d2
         bsr.w   kit_at
@@ -1639,6 +1652,7 @@ st_point:
         bsr.w   set_pbyte
         addql   #1,CNT_REPOINT
 st_touch:
+        KITS_CLIENT_STAGE
         addql   #1,STAMP
         movel   %d4,%d0
         lsll    #2,%d0
@@ -2623,6 +2637,7 @@ kits_load_current:
         moveq   #1,%d0
         movel   %d0,KDIRTY
         bsr.w   cs1_save
+        KITS_CLIENT_RELOAD
         movem.l %sp@,%d2-%d7/%a2-%a6
         lea     %sp@(44),%sp
         rts
@@ -3331,6 +3346,11 @@ read_kits:
         cmpl    %a0@(4),%d0
         beq.w   rk_v1
         .endif
+        .if     AXKIT
+        moveq   #2,%d0
+        cmpl    %a0@(4),%d0
+        beq.w   rk_v2
+        .endif
         moveq   #VERSION,%d0
         cmpl    %a0@(4),%d0
         bne.s   7f
@@ -3374,6 +3394,33 @@ rk_v1:  movel   %a0@(8),%d0
         bsr.w   crc32
         cmpl    KIMG+12,%d0
         bne.w   6b
+        movel   #REC1,%d0
+        movel   %d0,EXPSRC
+        bsr.w   kmsc_expand
+        moveq   #1,%d0
+        movel   %d0,KDIRTY
+        moveq   #0,%d0
+        bra.w   9b
+        .endif
+        .if     AXKIT
+| a version 2 file: its Kits keep their tables and get no bus controls.
+rk_v2:  movel   %a0@(8),%d0
+        cmpil   #IMG2_LEN,%d0
+        bne.w   7b
+        lea     KIMG+HDR_LEN,%a0
+        movel   #IMG2_LEN-HDR_LEN,%d0
+        lea     F_READ,%a1
+        bsr.w   fio
+        subql   #1,%d0
+        bne.w   7b
+        bsr.w   fclose
+        lea     KIMG+HDR_LEN,%a0
+        movel   #IMG2_LEN-HDR_LEN,%d0
+        bsr.w   crc32
+        cmpl    KIMG+12,%d0
+        bne.w   6b
+        movel   #REC1+4096,%d0
+        movel   %d0,EXPSRC
         bsr.w   kmsc_expand
         moveq   #1,%d0
         movel   %d0,KDIRTY
@@ -3570,21 +3617,42 @@ read_pool:
 | version 2 then; a version 1 file is read and its Kits get empty tables.
         .if     MSCKIT
         .extern scn_slot_ptr, scn_slot_changed
+        .if     AXKIT
+        .extern ax_kit_put, ax_kit_get, ax_kit_eq, ax_kit_none, ax_kit_blank
+        .endif
 
 | kmsc_s2k: d0 = bank, d1 = Part, a3 = a Kit's record: the slot's table into
 | the Kit. Keeps d2-d7/a2-a6.
 kmsc_s2k:
+        .if     AXKIT
+        movel   %d0,%sp@-
+        movel   %d1,%sp@-
+        .endif
         jsr     scn_slot_ptr
         pea     4096
         movel   %a0,%sp@-
         pea     %a3@(R_MSC)
         jsr     MEMCPY
         lea     %sp@(12),%sp
+        .if     AXKIT
+        movel   %sp@+,%d1
+        movel   %sp@+,%d0
+        lea     %a3@(R_AX),%a0
+        jsr     ax_kit_put
+        .endif
         rts
 
 | kmsc_k2s: d0 = bank, d1 = Part, a3 = a Kit's record: the Kit's table into
 | the slot. Keeps d2-d7/a2-a6.
 kmsc_k2s:
+        .if     AXKIT
+        movel   %d0,%sp@-
+        movel   %d1,%sp@-
+        lea     %a3@(R_AX),%a0
+        jsr     ax_kit_get
+        movel   %sp@+,%d1
+        movel   %sp@+,%d0
+        .endif
         movel   %d0,%sp@-
         jsr     scn_slot_ptr
         pea     4096
@@ -3599,6 +3667,10 @@ kmsc_k2s:
 | kmsc_eq: d0 = bank, d1 = Part, a1 = a Kit's table -> d0 = 1 when the
 | slot's table equals it. Keeps d2-d7/a2-a6.
 kmsc_eq:
+        .if     AXKIT
+        movel   %d0,%sp@-
+        movel   %d1,%sp@-
+        .endif
         movel   %a1,%sp@-
         jsr     scn_slot_ptr
         moveal  %sp@+,%a1
@@ -3609,15 +3681,29 @@ kmsc_eq:
         bne.s   2f
         subql   #1,%d2
         bne.s   1b
+        .if     AXKIT
+        movel   %sp@(4),%d1             | the table's end is the Kit's bus record
+        movel   %sp@(8),%d0
+        moveal  %a1,%a0
+        jsr     ax_kit_eq
+        .else
         moveq   #1,%d0
+        .endif
         bra.s   3f
 2:      moveq   #0,%d0
 3:      movel   %sp@+,%d2
+        .if     AXKIT
+        lea     %sp@(8),%sp
+        .endif
         rts
 
 | kmsc_none: d0 = bank, d1 = Part -> d0 = 1 when the slot's table holds no
 | lock. Clobbers d0, d1, a0.
 kmsc_none:
+        .if     AXKIT
+        movel   %d0,%sp@-
+        movel   %d1,%sp@-
+        .endif
         jsr     scn_slot_ptr
         movel   #1024,%d1
 1:      moveq   #-1,%d0
@@ -3625,9 +3711,19 @@ kmsc_none:
         bne.s   2f
         subql   #1,%d1
         bne.s   1b
+        .if     AXKIT
+        movel   %sp@+,%d1
+        movel   %sp@+,%d0
+        jmp     ax_kit_none
+        .else
         moveq   #1,%d0
         rts
-2:      moveq   #0,%d0
+        .endif
+2:
+        .if     AXKIT
+        lea     %sp@(8),%sp
+        .endif
+        moveq   #0,%d0
         rts
 
 | kmsc_blank: a0 = a Kit's record: no locks. Clobbers d0, d1, a0.
@@ -3638,14 +3734,28 @@ kmsc_blank:
 1:      movel   %d0,%a0@+
         subql   #1,%d1
         bne.s   1b
+        .if     AXKIT
+        jmp     ax_kit_blank            | a0 is the record's bus part now
+        .else
         rts
+        .endif
+        .if     AXKIT
+kax_blank:
+        lea     %a0@(R_AX),%a0
+        jmp     ax_kit_blank
+        .endif
 
-| kmsc_expand: KIMG holds a version 1 file's records: each moves to its
-| version 2 place, last first, with an empty table. Clobbers d0-d3, a0-a1.
+| kmsc_expand: KIMG holds the records of an older file, EXPSRC bytes each:
+| each moves to its place in this version, last first, with an empty table
+| and no bus controls where the older file had none. Clobbers d0-d3, a0-a1.
 kmsc_expand:
+        lea     %sp@(-8),%sp
+        movel   %d4,%sp@
+        movel   %d5,%sp@(4)
+        movel   EXPSRC,%d4
         movel   #NKITS-1,%d3
 1:      movel   %d3,%d0
-        movel   #REC1,%d1
+        movel   %d4,%d1
         mulu.l  %d1,%d0
         lea     KIMG+O_LIB,%a0
         addal   %d0,%a0                 | a0 = the v1 record
@@ -3654,17 +3764,29 @@ kmsc_expand:
         mulu.l  %d1,%d0
         lea     KIMG+O_LIB,%a1
         addal   %d0,%a1                 | a1 = its v2 place, never below a0
-        lea     %a0@(REC1),%a0
-        lea     %a1@(REC1),%a1
-        movel   #REC1/2,%d2
+        addal   %d4,%a0
+        addal   %d4,%a1
+        movel   %d4,%d2
+        lsrl    #1,%d2
 2:      movew   %a0@-,%d0
         movew   %d0,%a1@-
         subql   #1,%d2
         bne.s   2b
         moveal  %a1,%a0                 | the loop left a1 at the record's start
-        bsr.s   kmsc_blank
-        subql   #1,%d3
+        .if     AXKIT
+        cmpil   #REC1,%d4
+        bne.s   5f
+        bsr.w   kmsc_blank
+        bra.s   6f
+5:      bsr.s   kax_blank
+        .else
+        bsr.w   kmsc_blank
+        .endif
+6:      subql   #1,%d3
         bpl.s   1b
+        movel   %sp@,%d4
+        movel   %sp@(4),%d5
+        lea     %sp@(8),%sp
         rts
         .endif
 
@@ -4562,6 +4684,7 @@ KDEFER:    .long   0               | post_load does not write: the next save doe
 LM_MODE:   .long   0
 JUSTLOADED: .long  0               | a LOAD PROJECT's banks are what RESID says
 LI_SAVEDONLY: .long 0
+EXPSRC: .long   0
 MSEL:      .long   0
 MOWN:      .long   0               | 1 LOAD KIT, 2 SAVE KIT list opened last
 SWALLOW:   .long   0
@@ -4616,3 +4739,5 @@ PSRC:   .space  260
         .align  4
 IOB:    .space  IOB_LEN
 V3BUF:  .space  V3_REC
+
+        KITS_CLIENT_LOOKUP

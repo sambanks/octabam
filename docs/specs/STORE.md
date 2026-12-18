@@ -58,6 +58,8 @@ a nested tuple of one key as that key.
 | PATTERN MUTE (`pm`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, tocs1, fromcs1 |
 | AUDIOMIDIOUT (`amo`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, fromcs1 |
 | FILLER (`flr`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, fromcs1 |
+| LOCKS (`lks`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post, partsaved, partclear |
+| AUX CONTROL (`ax`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, fromcs1, partsaved, partclear |
 | CLYPS (`cl`) | loadmask_pre/post, fromcs1, partsaved |
 
 ## File calls
@@ -95,7 +97,7 @@ LEVEL scrolls the list; YES answers; NO closes it without an answer, leaving the
 entries listed and asking no more until the next load. No answer touches the
 card: the callbacks run in the UI task and the save in the engine task (a file
 copy called through the port's `--call` never returned). Client ids: 0 PLOCKS P2
-(argument = the bank), 1 KITS, 2 MIDI SCENES, 3 PERSISTENT BUFFERS, 4 MORPH, 5 FREE LOOP, 6 SCALES, 7 CHORDS FACTORY, 8 DRUMMER, 9 SEQ, 10 PAGES' locks, 11 PATTERN MUTE, 12 AUDIOMIDIOUT, 13 FILLER (tail ids: their entries are built only into a remix that carries one, up to the highest it carries, an absent one below it as a zero entry; so a remix without them is the same bytes as before they existed). PLOCKS P2 used
+(argument = the bank), 1 KITS, 2 MIDI SCENES, 3 PERSISTENT BUFFERS, 4 MORPH, 5 FREE LOOP, 6 SCALES, 7 CHORDS FACTORY, 8 DRUMMER, 9 SEQ, 10 PAGES' locks, 11 PATTERN MUTE, 12 AUDIOMIDIOUT, 13 FILLER, 14 LOCKS, 15 AUX CONTROL (tail ids: their entries are built only into a remix that carries one, up to the highest it carries, an absent one below it as a zero entry; so a remix without them is the same bytes as before they existed). PLOCKS P2 used
 to read a refused `p2lkNN.work` as empty and overwrite it at the next bank write.
 
 ## Native Part access

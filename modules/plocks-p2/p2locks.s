@@ -7,8 +7,9 @@
 | * STORE (.bss, 1,572,864 B): 12 bytes a step, bank x pattern x track x
 |   step; byte j = FX1 page-2 slot j (0..5), FX2 slot j-6 (6..11); 0xff =
 |   not locked. Filled with 0xff by plk_init.
-| * RECORD: with a SETUP window open (0x460d175c) on the FX1 or FX2 page
-|   (0x460d1684 = 3 / 4) and trigs held (0x460d174a), stock sends a knob
+| * RECORD: with the FX1 or FX2 SETUP window open (plk_setup_open: not
+|   any popup, which a sample-locked step's long hold also opens) and
+|   trigs held (0x460d174a), stock sends a knob
 |   turn to the page-1 lock editor 0x400508e4, which locks the page-1
 |   slot behind the window. plk_edit takes that turn as a page-2 lock on
 |   every held step instead: the slot's encoder hook and clamp, FUNC held
@@ -91,12 +92,8 @@
 | ---------------------------------------------------------------- record ----
 | Entry state of 0x400508e4: sp@(4) = slot (0..5), sp@(8) = ticks.
 plk_edit:
-        tstl    WINDOW
+        bsr.w   plk_setup_open
         beq.s   pe_stock
-        movel   PAGEKIND,%d0
-        subql   #3,%d0
-        cmpil   #1,%d0
-        bhi.s   pe_stock
         movel   %sp@(4),%d1
         cmpil   #5,%d1
         bhi.s   pe_stock
@@ -371,6 +368,54 @@ pss_valid:
         lea     %sp@(28),%sp
         rts
 
+| plk_setup_open: d0 = the FX1 or FX2 SETUP descriptor (0x400bc25a /
+| 0x400bc484) when its window is the open popup, else 0; Z set on 0.
+| 0x460d175c names the open popup, and every popup the panel opens uses
+| the same record (docs/firmware/PANEL.md), so a nonzero slot on the FX
+| page is not a SETUP window: a long hold on a sample-locked step opens
+| the sample-lock popup there. The window must be the descriptor's, open
+| (+32 bit 5) and at the SETUP geometry (x0 7, y0 0, x1 0xf4, 0x40 rows).
+| Clobbers d0 only.
+plk_setup_open:
+        lea     %sp@(-12),%sp
+        movem.l %d1/%a0-%a1,%sp@
+        movel   PAGEKIND,%d0
+        subql   #3,%d0
+        cmpil   #1,%d0
+        bhi.s   pso_no
+        lea     0x400bc25a,%a1        | FX1 SETUP descriptor
+        tstl    %d0
+        beq.s   pso_win
+        lea     0x400bc484,%a1        | FX2 SETUP descriptor
+pso_win:
+        movel   %a1@(8),%d0           | native window object
+        beq.s   pso_no
+        cmpl    WINDOW,%d0
+        bne.s   pso_no
+        moveal  %d0,%a0
+        movel   %a0@(32),%d0
+        btst    #5,%d0
+        beq.s   pso_no                | closed popup
+        movel   %a0@(8),%d0
+        cmpil   #7,%d0
+        bne.s   pso_no
+        tstl    %a0@(12)
+        bne.s   pso_no
+        movel   %a0@(24),%d0
+        cmpil   #0xf4,%d0
+        bne.s   pso_no
+        movel   %a0@(40),%d0
+        cmpil   #0x40,%d0
+        bne.s   pso_no                | shared object now belongs to another modal
+        movel   %a1,%d0
+        bra.s   pso_out
+pso_no: moveq   #0,%d0
+pso_out:
+        movem.l %sp@,%d1/%a0-%a1
+        lea     %sp@(12),%sp
+        tstl    %d0
+        rts
+
 | Refresh FX SETUP after stock's hold-event and release page redraws.
 | Use the native hold event, not key-down, to match page-one timing.
 | Keep each native call and its return registers intact.
@@ -385,34 +430,9 @@ plk_refresh_setup:
         movem.l %d0-%d1/%a0-%a1,%sp@
         tstl    MIDITRK
         bne.s   prs_done
-        movel   PAGEKIND,%d0
-        subql   #3,%d0
-        cmpil   #1,%d0
-        bhi.s   prs_done
-        lea     0x400bc25a,%a1        | FX1 SETUP descriptor
-        tstl    %d0
-        beq.s   prs_window
-        lea     0x400bc484,%a1        | FX2 SETUP descriptor
-prs_window:
-        movel   %a1@(8),%d0           | native window object
+        bsr.w   plk_setup_open
         beq.s   prs_done
-        cmpl    WINDOW,%d0
-        bne.s   prs_done
-        moveal  %d0,%a0
-        movel   %a0@(32),%d0
-        btst    #5,%d0
-        beq.s   prs_done              | closed popup
-        movel   %a0@(8),%d0
-        cmpil   #7,%d0
-        bne.s   prs_done
-        tstl    %a0@(12)
-        bne.s   prs_done
-        movel   %a0@(24),%d0
-        cmpil   #0xf4,%d0
-        bne.s   prs_done
-        movel   %a0@(40),%d0
-        cmpil   #0x40,%d0
-        bne.s   prs_done              | shared object now belongs to another modal
+        moveal  %d0,%a1
         moveal  %a1@(44),%a0          | native SETUP draw callback
         movel   %a0,%d0
         beq.s   prs_done
@@ -1857,16 +1877,12 @@ plk_ed_press_handle:
 plk_ed_claim:
         tstl MIDITRK
         bne.s plk_ed_no
-        tstl WINDOW
-        beq.s plk_ed_no
         cmpil #5,%d0
         bhi.s plk_ed_no
         tstw HELD
         beq.s plk_ed_no
-        movel PAGEKIND,%d0
-        subql #3,%d0
-        cmpil #1,%d0
-        bhi.s plk_ed_no
+        bsr.w plk_setup_open
+        beq.s plk_ed_no
         moveq #1,%d0
         rts
 plk_ed_no:

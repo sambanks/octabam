@@ -25,6 +25,8 @@ permissions:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+# Each PR job compares the checked-out merge commit to its event base.
+# origin/main can move between planning and a queued worker starting.
 jobs:
   classify:
     # Which of the jobs below this diff can reach; a skipped job is a grey
@@ -54,7 +56,7 @@ jobs:
         id: map
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="origin/${{ github.base_ref }}"
+            base="${{ github.event.pull_request.base.sha }}"
           else
             base="${{ github.event.before }}"
           fi
@@ -140,7 +142,7 @@ jobs:
         id: plan
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="origin/${{ github.base_ref }}"
+            base="${{ github.event.pull_request.base.sha }}"
           else
             base="${{ github.event.before }}"
           fi
@@ -284,7 +286,7 @@ jobs:
         if: matrix.name == 'refhash'
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="origin/${{ github.base_ref }}"
+            base="${{ github.event.pull_request.base.sha }}"
           else
             base="${{ github.event.before }}"
           fi
@@ -343,10 +345,11 @@ jobs:
           REACH_PACK: ${{ matrix.pack }}
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="origin/${{ github.base_ref }}"
+            base="${{ github.event.pull_request.base.sha }}"
           else
             base="${{ github.event.before }}"
           fi
+          export REFHASH_BASE="$base"
           touch "$RUNNER_TEMP/unit-start"
           set -o pipefail
           make reach RUN=1 KEEP=1 JOBS=3 BASE="$base" REACHARGS='--only "'"$UNIT"'"' 2>&1 | tee "$RUNNER_TEMP/reach.log"
