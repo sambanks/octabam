@@ -14,7 +14,15 @@ trig channel, no MIDI track on that channel. See cc_feedback.s."""
 
 from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Evidence, Level
 
+def select(modules):
+    from dataclasses import replace
+    if not {"AUX CONTROL", "CC MAP"}.issubset(modules):
+        return {}
+    return {"linked": (replace(MODULE.linked[0], defsyms=(("AX_FEEDBACK", 1),)),)}
+
+
 MODULE = Module(
+    select=select,
     name="cc-feedback",
     key="CC FEEDBACK",
     kind=Kind.CF_PATCH,

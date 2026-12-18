@@ -45,6 +45,14 @@ class Numbers(unittest.TestCase):
         self.assertFalse(self.ccs & STOCK, "stock's audio-track CCs")
         self.assertFalse(self.ccs & OTHERS, "FREE LOOP / REC TRIG MUTE")
 
+    def test_bus_ccs(self):
+        bus = set(midi_cc.BUS_CCS)
+        self.assertEqual(len(midi_cc.BUS_CCS), 37)
+        self.assertEqual(midi_cc.BUS_CCS[:20], (*range(70, 80), *range(81, 91)))
+        self.assertFalse(bus & STOCK, "stock's audio-track CCs")
+        self.assertFalse(bus & self.ccs, "CC MAP")
+        self.assertFalse(bus & {80}, "REC TRIG MUTE")
+
     def test_refuse_stateful(self):
         with self.assertRaises(ValueError) as e:
             midi_cc.refuse_stateful("x", (63, 64))

@@ -48,6 +48,7 @@ nav:
           - Verberation: reference/manual/effects/verberation.md
           - Vibrato: reference/manual/effects/vibrato.md
       - The delay and reverb bus:
+          - Aux Control: reference/manual/bus/aux-control.md
           - Bus Delay: reference/manual/bus/busdelay.md
           - Bus Reverb: reference/manual/bus/busverb.md
           - Send: reference/manual/bus/send.md
