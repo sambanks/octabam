@@ -285,6 +285,7 @@ moment it costs real work, and add its line here.
 - [PLAYBACK slot A depends on the machine](docs/contributing/TRAPS.md#trap-pitch-destination): THRU has INAB where FLEX has PTCH; resolve the parameter before offering pitch controls.
 
 - [Cancelling a stock soft timer from its own callback drops every other pending timer](docs/contributing/TRAPS.md#trap-timer-callback) — `UNTIMER` clears the node's next pointer the tick dispatcher reads afterwards, so the list head becomes 0; in a callback clear the slot's callback field (`+8`) only. `no_untimer_in_callback` gates MORPH.
+- [A callback that frees its own timer slot first gives it to the next TIMER](docs/contributing/TRAPS.md#trap-timer-slot-reuse) — the dispatcher then drops every timer in front of the slot's new place; BRAIN's menus stopped redrawing until a power cycle. Clear the callback field as the callback's last step.
 - [The port plays silence until a crossfader message arrives](docs/contributing/TRAPS.md#trap-port-xfader) — the gain table `0x80003c60` is zero until CC 48 or a `pot`; send one before any audio check.
 - [A MIDI start sent 0.1 s after a program change did not start the sequencer](docs/contributing/TRAPS.md#trap-start-after-pc) — wait 3 s and require `0x800065b8` byte 3 = 1 before measuring.
 - [`wait_running` returns before the loaded project's own state has arrived](docs/contributing/TRAPS.md#trap-load-settle) — wait for the BUS channel and a stored value to read as the new project's before sending.

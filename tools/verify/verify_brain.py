@@ -67,6 +67,19 @@ PAGE = {"fx1": (0x12, 0x32, 0), "fx2": (0x18, 0x38, 8)}
 COUNTERS = ("loads", "state", "records", "applied", "values", "skip_id", "skip_layout",
             "skip_mode", "skip_crc", "skip_dup", "skip_value", "skip_slot")
 FX2_EDITOR = 0x4003a9dc
+TIMERS, TIMER_HEAD = 0x460d5a28, 0x460d1e08   # stock's 32 soft timers {period, due, callback, next}; the list's head
+
+
+def timer_lists(slots, head):
+    """The slots whose callback is set, and the slots linked from the head (a cycle or a pointer outside the
+    table ends the walk)."""
+    used = {i for i in range(32) if struct.unpack_from(">I", slots, i * 16 + 8)[0]}
+    linked, node = set(), struct.unpack(">I", head)[0]
+    while TIMERS <= node < TIMERS + 32 * 16 and (node - TIMERS) % 16 == 0 and (node - TIMERS) // 16 not in linked:
+        i = (node - TIMERS) // 16
+        linked.add(i)
+        node = struct.unpack_from(">I", slots, i * 16 + 12)[0]
+    return used, linked
 STATES = {0: "fresh", 1: "card.work", 2: "recovered", 3: "damaged"}
 
 
@@ -910,6 +923,15 @@ def main():
                              roots=((tseed, "BRAIN/card.work"),))     # ... DELETE
         recs = pane_recs(files)
         check(f"templates: BRAIN > TEMPLATES, DELETE on the template's screen removes KIT 07  {recs}", recs == [])
+        # NO on the template's screen: TEMPLATES opens again from a timer callback (back_cb), and its enter arms
+        # the list's live timer. Every soft-timer slot in use must still hang from the list's head: a callback
+        # that freed its own slot first gave it to that TIMER, and the dispatcher dropped the timers between
+        # (stock's redraws: the menus stopped redrawing until a power cycle, #1471).
+        _, _, (tslots, thead) = ui_run("tpl_pane_no", [(0x32, 400)] + to_pane + kit_row + [(0x31, 3000), (0x32, 3000)],
+                                       roots=((tseed, "BRAIN/card.work"),), dumps=((TIMERS, 32 * 16), (TIMER_HEAD, 4)))
+        used, linked = timer_lists(tslots, thead)
+        check(f"templates: NO on the template's screen leaves every timer in use linked (in use {sorted(used)}, "
+              f"linked {sorted(linked)})", bool(used) and used <= linked)
         files, _, _ = ui_run("tpl_pane_new", [(0x32, 400)] + to_pane + [(0x31, 1200), (0x31, 4000)])
         w_ = card_file(files, "BRAIN/CARD.WORK")
         prec = [r for r in brainfile.parse(w_).records if r.kind == brainfile.TEMPLATE_REC] if w_ else []

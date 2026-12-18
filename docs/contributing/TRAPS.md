@@ -2138,6 +2138,21 @@ field (`0x460d5a28 + 16*slot + 8`); the dispatcher then unlinks the slot and doe
 not re-arm it. Call `UNTIMER` from key handlers and other non-callback code only.
 **Gate:** `tools/morph/test_morph.py` (`no_untimer_in_callback`).
 
+<a id="trap-timer-slot-reuse"></a>
+
+### A callback that frees its own timer slot first gives it to the next TIMER
+
+**AFTER NO ON A TEMPLATE'S SCREEN IN BRAIN > TEMPLATES, UP AND DOWN STOPPED REDRAWING EVERY MENU UNTIL A POWER
+CYCLE.** The cursor moved; a track change showed it. BRAIN's `back_cb` cleared its slot's callback field
+(trap-timer-callback) and then opened TEMPLATES, whose enter armed the list's live timer. `TIMER`
+(`0x40031a0c`) takes the first slot whose callback field is 0, which was the slot the dispatcher was still
+running. It set a new due time and linked the slot further down the list. The dispatcher (`0x4003197a`) then
+read that slot's next pointer as the new head, so every timer between the old head and the slot's new place was
+never fired again; stock's redraw timers were among them. Fix: a callback clears its own callback field as its
+last step (`timer_take` at the start, `timer_end` at the end, `modules/brain/brain.c`), so no `TIMER`, popup or
+state's enter inside it can take the slot. **Gate:** `verify_brain` panes group: after NO on a template's
+screen, every slot in use is linked from the head (`0x460d1e08`).
+
 
 <a name="trap-port-xfader"></a>
 
