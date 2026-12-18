@@ -234,6 +234,8 @@ FAST = [(a + i, v) for a in TEMPO24 for i, v in enumerate((0, 0, 5760 >> 8, 5760
 LOCK_IDX = 0x015                          # a lock-table index: scene A, track 1, flat 21
 EMAGIC, EVERSION, EHDR, NEDIT = 0x4b544544, 1, 16, 64   # kitsedit.work: the edit pool's file
 CLAMP_OFF = 0x126                         # a Part's track-1 FX1 page-1 slot 0 (docs/firmware/PARAM_PAGES.md)
+P1_LO, P1_HI = 0x11a, 0x11a + 8 * 24      # a Part's LFO/AMP/FX1/FX2 page-1 bytes, the audio tracks (PARAM_PAGES.md 5b)
+P2_LO, P2_HI = 0x2f2, 0x2f2 + 8 * 30      # their page-2 bytes
 EDIT_OFF, EDIT_VAL = 0x10, 0x08           # a Part byte (scene A, 0-15) set to EDIT_VAL + slot: an edit no Kit holds, in range (KITS clamps)
 FIXTURE_OFF, FIXTURE_LEVEL = 0x12, 0x55   # a byte of Part 1 in the staged copy (stage): track 1's level, not a default
 NEWKNOB = (5, 11)                        # knob A turns on patterns 2 and 3 of the panel-made project
@@ -1640,10 +1642,24 @@ def main():
         im = img("import")
         ref, asg = v3_reference([f.read_bytes() for f in v3])
         occ = {k: v for k, v in ref.items() if v}
-        bad = [k for k, (name, pay) in occ.items()
-               if kit(im, k) != pay or im[O_LIB + k * REC:O_LIB + k * REC + 8].split(b"\0")[0] != name
-               or not im[O_VALID + k // 8] >> (k % 8) & 1]
-        check(f"import: {len(occ)} occupied Kits, name and Part as her files give them ({bad[:5]})", occ and not bad)
+
+        # lib_clamp puts every imported Kit through stock's Part validator. Her FX ids are her image's:
+        # where the remix gives one of them to an effect with smaller counts (acidtrack: 0x06 is DISTORX),
+        # the validator lowers that page byte to the count's top. Only page bytes move, and only down.
+        def clamped(got, pay):
+            d = [i for i in range(len(pay)) if got[i] != pay[i]]
+            return d and all((P1_LO <= i < P1_HI or P2_LO <= i < P2_HI) and got[i] < pay[i] for i in d), len(d)
+
+        bad, nclamp = [], 0
+        for k, (name, pay) in occ.items():
+            got = kit(im, k)
+            moved, n = clamped(got, pay) if got != pay else (True, 0)
+            nclamp += n if moved else 0
+            if not moved or im[O_LIB + k * REC:O_LIB + k * REC + 8].split(b"\0")[0] != name \
+                    or not im[O_VALID + k // 8] >> (k % 8) & 1:
+                bad.append(k)
+        check(f"import: {len(occ)} occupied Kits, name and Part as her files give them, page bytes clamped by "
+              f"the validator ({nclamp}) ({bad[:5]})", occ and not bad)
         check("import: ASSIGN from her newest manifest", list(im[O_ASSIGN:O_ASSIGN + 256]) == asg)
         files = emu_card.extract_image((OUT / "import.img").read_bytes())
         check("import: kits.work written, her files left in place",
