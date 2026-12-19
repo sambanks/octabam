@@ -340,7 +340,8 @@ than the binary.
 | `tools/remix/selftest.py` | the registry selftest once, included in any shared check already selected |
 | another gate of the shared half | `make check-shared` for the cover |
 | a gate of the per-remix half | `make check-remix` for the cover |
-| a manifest gate | `remix_arg=False` or `once=True`: the shared half scoped to its owners; otherwise the per-remix half of its owners' remixes. A gate carried only by test remixes runs on a test remix that installs it. |
+| a manifest gate, or a helper under `tools/verify/` that only gates use | that gate's own jobs alone, on its owners' remixes: `remix_arg=False` or `once=True` in the shared half (`SHARED_PART=modules MODULE_GATES_ONLY=<script>`), otherwise the per-remix gate jobs that run it (`check_shards --gates <script>`), without the remix's floor or the rest of the shared half. A module's own gate script that imports the file joins it. A gate carried only by test remixes runs on a test remix that installs it. |
+| a manifest gate that something else depends on (a recipe script, the runner, a file outside `tools/verify/` such as `ot_fresh.py`, or a module file other than a gate) | `remix_arg=False` or `once=True`: the shared half scoped to its owners; otherwise the per-remix half of its owners' remixes |
 | the acceptance runner, the stress generator, `pressure.py` | `make test-acceptance`, the cover, `make accept` on the cover |
 | `tools/harness/dsp_host/`, `tools/patches/`, `scripts/setup.sh`, `scripts/vendor.sh` | `make ci-dsp`, then the cover (rebuild the toolchain first) |
 | `tools/emu/ot_emu/` | `make ci-emu`, `make emu-cf`, the cover's per-remix half |

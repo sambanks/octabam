@@ -53,6 +53,14 @@ gate's through `module_gates.py --section`), in every split run. A name that is 
 job is refused; under `--modules` a name is checked against the remix's
 whole job list, and one outside the reached modules is left out of the cut.
 
+ONE GATE (19 Dec 2026). `--gates a.py,b.py` names gate scripts a change
+edited without touching a module (reach.route_tool: a verifier, or a
+helper only verifiers use). Alone, a remix runs only those scripts' gate
+jobs: the image and every other gate are what they were on the base, so
+the floor (cycles, dirty-state, menu, set, usb, ...) is left out. With
+`--modules`, the scoped half runs and the named scripts' jobs join it.
+A gated remix always runs as gate jobs, never as one `make check-remix`.
+
 CACHED (11 Oct 2026). Each job (a remix's whole half, or one gate job)
 builds the remix's image first and looks itself up in
 tools/verify/gate_cache.py: a pass recorded for the same image and the
@@ -100,6 +108,9 @@ SKIP = re.compile(r"^\s*(?:\[SKIP\]|SKIP:)")
 # --modules: the module keys a change touched. Set, a remix's half runs its
 # floor and the module gates of what those keys reach (module_gates.reached)
 SCOPE = None
+# --gates: gate scripts a change edited. Set without SCOPE, a remix runs only
+# those scripts' gate jobs; with SCOPE, they join the scoped half
+GATES = None
 
 
 def git(*args, cwd=ROOT, check=True):
@@ -383,6 +394,9 @@ def remix_jobs(remix_name, shard):
     V = "tools/verify"
     def job(name, cmds, *scripts):
         return (name, cmds, env, set(scripts))
+    # the remix's floor, the jobs that are no module gate's (the recipe's own scripts and `make cycles`): left out
+    # when GATES alone names the jobs to run
+    floor = SCOPE is not None or not GATES
     jobs = [
         job("cycles", [["make", "cycles", f"REMIX={remix_name}"]]),
         job("dirty-state", [[py, f"{V}/verify_dirty_state.py", remix_name]], f"{V}/verify_dirty_state.py"),
@@ -390,8 +404,8 @@ def remix_jobs(remix_name, shard):
         job("dsp-forms", [[py, f"{V}/verify_dsp_forms.py", remix_name]], f"{V}/verify_dsp_forms.py"),
         job("cf-forms", [[py, f"{V}/verify_cf_forms.py", remix_name]], f"{V}/verify_cf_forms.py"),
         job("dram-boot", [[py, f"{V}/verify_dram_boot.py"]], f"{V}/verify_dram_boot.py"),
-    ]
-    for name in ("labels", "mode_names", "hidden"):
+    ] if floor else []
+    for name in ("labels", "mode_names", "hidden") if floor else ():
         # as the Makefile: SKIP without the .venv, and the job still stands for the script
         jobs.append(job(name.replace("_", "-"), [[str(venv), f"{V}/verify_{name}.py", remix_name]] if has_venv
                         else [["echo", f"  [SKIP] {name}: no .venv (make emu-setup)"]], f"{V}/verify_{name}.py"))
@@ -404,6 +418,9 @@ def remix_jobs(remix_name, shard):
     if SCOPE:
         keys = module_gates.reached(set(SCOPE), selected)
         mine = {g.script for m in selected if m.key in keys for g in getattr(m, "gates", ())}
+    if GATES:
+        # the named scripts' jobs: alone (no SCOPE), nothing else of the half
+        mine = (mine or set()) | set(GATES)
     from reach import SPLIT_GATE_SECTIONS  # noqa: E402
     for key, g in module_gates.collect(selected, "isolated", True, once=False):
         if mine is not None and g.script not in mine:
@@ -420,9 +437,10 @@ def remix_jobs(remix_name, shard):
         if str(g.script) in SPLIT_GATE_SECTIONS:
             continue
         jobs.append(job(module_gates.job_name(g), [cmd], f"{V}/module_gates.py"))
-    jobs.append(job("menu", [[py, f"{V}/verify_menu.py"], [py, f"{V}/verify_replaces.py", "--image", remix_name]],
-                    f"{V}/verify_menu.py", f"{V}/verify_replaces.py"))
-    jobs.append(job("set", [[py, f"{V}/verify_set.py", remix_name]], f"{V}/verify_set.py"))
+    if floor:
+        jobs.append(job("menu", [[py, f"{V}/verify_menu.py"], [py, f"{V}/verify_replaces.py", "--image", remix_name]],
+                        f"{V}/verify_menu.py", f"{V}/verify_replaces.py"))
+        jobs.append(job("set", [[py, f"{V}/verify_set.py", remix_name]], f"{V}/verify_set.py"))
     # The image-stage module gates, one job each (until 4 Nov 2026 one `image`
     # job ran them serially: 2723 s of a 3031 s unit). A gate that boots the
     # card verify_set stages (TEMPO BUS) stages it first, in its own job;
@@ -443,16 +461,17 @@ def remix_jobs(remix_name, shard):
         if str(g.script) in SPLIT_GATE_SECTIONS:
             continue
         jobs.append(job(module_gates.job_name(g), stage + [run], f"{V}/module_gates.py"))
-    jobs.append(job("usb", [[py, f"{V}/verify_usb.py"]], f"{V}/verify_usb.py"))
+    if floor:
+        jobs.append(job("usb", [[py, f"{V}/verify_usb.py"]], f"{V}/verify_usb.py"))
     # The recipe runs module_gates.py for every remix; one that has no gate of
     # its own (or none the scope reaches) has no job above that stands for it.
-    if not any(f"{V}/module_gates.py" in scripts for _n, _c, _e, scripts in jobs):
+    if floor and not any(f"{V}/module_gates.py" in scripts for _n, _c, _e, scripts in jobs):
         jobs.append(job("module-gates", [["echo", "  [none] no module gates for this remix"]], f"{V}/module_gates.py"))
     # reach.SPLIT_EXTRA_UNITS: a gate that runs only in its own unit, with a generated project
     from reach import SPLIT_EXTRA_UNITS  # noqa: E402
     for name, (module, command) in SPLIT_EXTRA_UNITS.get(remix_name, {}).items():
-        if SCOPE is None or module in SCOPE:
-            argv = shlex.split(command)
+        argv = shlex.split(command)
+        if (SCOPE is None and not GATES) or module in (SCOPE or ()) or set(GATES or ()) & set(argv):
             jobs.append(job(name, [[PY, *argv[1:]]], *[a for a in argv if a.startswith("tools/")]))
     return jobs
 
@@ -472,37 +491,38 @@ def pick_jobs(jobs, only, skip, known=None):
 
 
 @contextlib.contextmanager
-def scoped(modules):
-    """SCOPE set to `modules` (None or empty: every gate) for the block."""
-    global SCOPE
-    was, SCOPE = SCOPE, (sorted(modules) if modules else None)
+def scoped(modules, gates=None):
+    """SCOPE set to `modules` and GATES to `gates` (None or empty: every gate) for the block."""
+    global SCOPE, GATES
+    was, SCOPE = (SCOPE, GATES), (sorted(modules) if modules else None)
+    GATES = sorted(gates) if gates else None
     try:
         yield
     finally:
-        SCOPE = was
+        SCOPE, GATES = was
 
 
 def all_job_names(remix_name, shard):
-    """Every gate job name of the remix, whatever --modules cut the run to."""
+    """Every gate job name of the remix, whatever --modules or --gates cut the run to."""
     with scoped(None):
         return {j[0] for j in remix_jobs(remix_name, shard)}
 
 
-def job_names(remix_name, modules=None):
-    """The remix's gate job names under `--modules`, in job order. `module-gates` (the echo that stands for
-    module_gates.py in check_recipe when no gate is reached) is left out: it runs nothing."""
-    with scoped(modules):
+def job_names(remix_name, modules=None, gates=None):
+    """The remix's gate job names under `--modules` and `--gates`, in job order. `module-gates` (the echo that stands
+    for module_gates.py in check_recipe when no gate is reached) is left out: it runs nothing."""
+    with scoped(modules, gates):
         return [j[0] for j in remix_jobs(remix_name, ROOT / "out/shards/0") if j[0] != "module-gates"]
 
 
-def job_keys(remix_name, modules, project_of, deps, log):
+def job_keys(remix_name, modules, project_of, deps, log, gates=None):
     """{job: gate_cache key} after `make bus REMIX=<remix>` in ROOT: the key run_job computes in a shard of the same
     tree. `project_of(job)` is the job's OT_PROJECT, or None for the one clean_env() gives. {} when the build fails."""
     env = clean_env()
     if subprocess.run(["make", "bus", f"REMIX={remix_name}"], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
                       env=env).returncode:
         return {}
-    with scoped(modules):
+    with scoped(modules, gates):
         jobs = remix_jobs(remix_name, ROOT / "out/shards/0")
     out = {}
     for name, cmds, env_add, scripts in jobs:
@@ -672,6 +692,9 @@ def _main(argv, owners):
     ap.add_argument("--modules", default="",
                     help="comma-separated module keys a change touched: each remix runs its floor and the "
                          "module gates of what they reach (module_gates.reached); unset, every gate")
+    ap.add_argument("--gates", default="",
+                    help="comma-separated gate scripts a change edited (reach.route_tool): alone, each remix runs "
+                         "only their gate jobs; with --modules, they join the scoped half")
     ap.add_argument("--split", default="auto",
                     help="auto (the default): split the remixes that would set the wall time into gate jobs; "
                          "none; or a comma-separated list")
@@ -689,8 +712,9 @@ def _main(argv, owners):
     # not ROOT's card output; each shard still takes its normal card lock.
     owners.enter_context(card_retention.Gate(ROOT, "check_shards", snapshot_cards=False,
                                             scope="shard-coordinator"))
-    global SCOPE
+    global SCOPE, GATES
     SCOPE = sorted(k for k in a.modules.split(",") if k) or None
+    GATES = sorted(g for g in a.gates.split(",") if g) or None
     remixes = list(dict.fromkeys(a.remixes))
     if not (ROOT / "out/raw/section_3_MAIN_OS.bin").is_file():
         sys.exit("check_shards: out/raw/section_3_MAIN_OS.bin is missing (make os && make recon)")
@@ -702,7 +726,8 @@ def _main(argv, owners):
     shared_times = times_path()
     times = read_times(shared_times)
     split = set()
-    if only_jobs or skip_jobs:
+    if only_jobs or skip_jobs or GATES:
+        # a gated remix has no `make check-remix` that runs just its gates
         split = set(remixes)
     elif not a.by_gate and a.jobs > 1:
         split = choose_split(remixes, a.split, times, a.jobs)
@@ -713,7 +738,12 @@ def _main(argv, owners):
         for r in remixes:
             if r in split:
                 gj = remix_jobs(r, a.shards / "0")
-                check_recipe(gj)
+                if GATES and not SCOPE:
+                    # the gated cut leaves the recipe's own scripts out by design: check the whole list
+                    with scoped(None):
+                        check_recipe(remix_jobs(r, a.shards / "0"))
+                else:
+                    check_recipe(gj)
                 gj = pick_jobs(gj, only_jobs, skip_jobs, all_job_names(r, a.shards / "0"))
                 work += [("gate", r, j) for j in gj]
             else:
