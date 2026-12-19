@@ -1,4 +1,4 @@
-# Octabam Bus v0.7.1
+# Octabam Bus v0.7.2
 
 Octabam Bus adds a shared delay and reverb bus to Octabam's core features.
 Every feature is documented in the [Octabam Manual](reference/manual/index.md);

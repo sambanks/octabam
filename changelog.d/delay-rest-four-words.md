@@ -1,0 +1,1 @@
+- **DELAY REST checks silent delay buffers four words at a time** (`modules/delay-rest`). Groups of exact zeros are skipped together; a nonzero sample still meets the same silence threshold. Both taps clear together when SEND reopens. The first lap over eight silent tracks costs about a third of what it did. Gate: `verify_delay_rest`.

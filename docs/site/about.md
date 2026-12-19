@@ -19,7 +19,7 @@ We are getting close to our first stable releases now, so watch this space!
 Octabam is an unofficial community firmware remixer for the Elektron Octatrack,
 and is not affiliated with Elektron. A **module** adds a single feature, and a
 **remix** is a named set of modules built into one image from your own copy of
-OS 1.40C. This site covers Octabam v0.7.1 and its three official remixes:
+OS 1.40C. This site covers Octabam v0.7.2 and its three official remixes:
 [Octabam](remix-octabam.md), [Octabam Verbs](remix-octabam-verbs.md), and
 [Octabam Bus](remix-octabam-bus.md). See
 [Create your own remix](own-remix.md) if you want to combine other modules.
