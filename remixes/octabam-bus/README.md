@@ -19,17 +19,19 @@ new effects.
 
 Open TEMPO, then press TEMPO again for the mixer page. Each press of
 TEMPO switches between the engine controls and the mixer. NO closes the
-window. The top line is the legend: C selects the track, D and E set its
-DEL and REV sends, F sets the taps. Under it, A and B show the delay and
-reverb return levels (WET) and their taps. The two columns show T1–4 and
-T5–8, and C moves the highlight. The arrows do nothing on the mixer page.
+window. The page is laid out like a parameter page: each knob sits where
+its encoder is, DRTN, RRTN and TRK on the top row and DEL, REV and TAP
+under them. DRTN and RRTN are the delay and reverb return levels (the
+engines' WET). TRK is the selected track; DEL and REV are its sends. The
+bars on the left show every track's DEL and REV sends, with the selected
+track's number inverted. The arrows do nothing on the mixer page.
 
 | Encoder | Control |
 |---|---|
-| A / B | Delay / reverb WET |
-| C | Track |
-| D / E | Highlighted track's delay / reverb sends |
-| F | Delay and reverb tap positions, in that order. Turn from POST/POST through PRE/POST and POST/PRE to PRE/PRE. |
+| A / B | DRTN / RRTN: the delay / reverb return (WET) |
+| C | TRK: the track |
+| D / E | DEL / REV: the selected track's delay / reverb sends |
+| F | TAP: the delay and reverb tap positions. Turn from POST (both) through D.PRE (delay PRE) and R.PRE (reverb PRE) to PRE (both). |
 
 POST follows the MAIN gain. PRE keeps sending with the fader down.
 Both start on POST. Turning down a send lets the tail decay.

@@ -103,7 +103,7 @@ def select(modules):
     from dataclasses import replace
     if "AUX CONTROL" not in modules:
         return {}
-    return {"linked": tuple(replace(unit, defsyms=(("AUX_CONTROL", 1), ("MIXSTYLE", int(__import__("os").environ.get("MIXSTYLE", "0")))))
+    return {"linked": tuple(replace(unit, defsyms=(("AUX_CONTROL", 1),))
                             for unit in MODULE.linked)}
 
 
