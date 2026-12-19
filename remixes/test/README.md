@@ -38,7 +38,8 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`chords-alone`](chords-alone/README.md) | CHORDS FACTORY without SCALES, on the 14 stock effects: the atelier alone on SRC, chords played as written (no scale). |
 | [`clyps`](clyps/README.md) | stock effects with CLYPS: load any pattern's sequence for one track while the pattern plays. |
 | [`clyps-bp`](clyps-bp/README.md) | CLYPS beside BLACKPYRAMIDS_303 with the stock effects, SPRING REV given up: one BLKPYRAMD per DSP core on CLYPS' loads too. |
-| [`clyps-machines`](clyps-machines/README.md) | CLYPS beside OCTA303, WAVE CF and CX OSC with the stock effects: a load with its sound that would take a Part past two machines (MAX 2 MACHINES) or past CX OSC's limit (CX OSC: 6 MAX) is refused whole. |
+| [`clyps-machines`](clyps-machines/README.md) | CLYPS beside OCTA303, WAVE CF and CX OSC with the stock effects: a load with its sound that would take a Part past a machine's limit is refused whole with MACHINE LIMIT, the machines' own answer. |
+| [`clyps-sawww`](clyps-sawww/README.md) | CLYPS beside SAWWW with the stock effects but DJ EQ and LO-FI: a load with its sound that would take a Part past SAWWW's limit is refused whole with SAWWW's own message (MAX 2 MACHINES). |
 | [`copy-project`](copy-project/README.md) | stock effects with COPY PROJECT: duplicate a project on the card without loading it. |
 | [`cxosc`](cxosc/README.md) | CX OSC (machine list, no marker): PLAYBACK PTCH RATO INDX FINE FOLD MIX; SETUP CAR MOD DEC SYMM FDBK PWM; stock FX. |
 | [`delay-pingpong`](delay-pingpong/README.md) | DELAY with X as a cross-feed knob, alone. |

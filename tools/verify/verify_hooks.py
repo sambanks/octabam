@@ -911,6 +911,43 @@ def admit_part(on):
     check(not bad, f"[{'+'.join(on)}] mc_admit_part on a scratch Part': 0 at the limit, the message past it, "
                    f"every other register kept{f' ({bad})' if bad else ''}")
 
+    def ask_track(tracks, t):
+        """mc_admit_track: tracks as ask(), track t asked with its own signature's place -> (d0, registers kept)."""
+        ask({})
+        for k, v in tracks.items():
+            u.mem_write(SCRATCH + 0x22 + k, b"\x00" if v == "static" else b"\x01")
+            u.mem_write(SCRATCH + 0x3C + 30 * k, SIGS.get(v, bytes(3)))
+        sigp = SCRATCH + 0x3C + 30 * t
+        for x, v in zip(regs, seeds):
+            u.reg_write(x, v)
+        u.reg_write(regs[0], t)
+        u.reg_write(regs[8], SCRATCH)
+        u.reg_write(regs[9], sigp)
+        u.reg_write(mc.UC_M68K_REG_A7, STACK - 4)
+        u.mem_write(STACK - 4, DONE.to_bytes(4, "big"))
+        u.emu_start(sym["mc_admit_track"], DONE, count=400000)
+        kept = all(u.reg_read(x) == {8: SCRATCH, 9: sigp}.get(i, v)
+                   for i, (x, v) in enumerate(zip(regs, seeds)) if i)
+        return u.reg_read(regs[0]), kept and u.reg_read(mc.UC_M68K_REG_A7) == STACK
+
+    tcases = [(f"the track at the limit", at, limit - 1, False),
+              (f"a track past the limit", {**at, 7: a}, 7, True),
+              ("a FLEX track beside a full Part", {**at, 7: "FLEX"}, 7, False)]
+    if "CX OSC" in on and on != ("CX OSC",):
+        o = [k for k in on if k != "CX OSC"]
+        full = {0: o[0], 1: o[-1]}
+        tcases.append(("CX OSC beside two other machines: CX OSC's own question (as its list pick)",
+                       {**full, 2: "CX OSC"}, 2, False))
+        d0, _k = ask({**full, 2: "CX OSC"})
+        check(d0 != 0, f"[{'+'.join(on)}] mc_admit_part on that Part: refused (stricter than the lists)")
+    tbad = []
+    for what, tracks, t, want in tcases:
+        d0, kept = ask_track(tracks, t)
+        if (d0 != 0) != want or not kept:
+            tbad.append((what, hex(d0), "registers kept" if kept else "REGISTERS CHANGED"))
+    check(not tbad, f"[{'+'.join(on)}] mc_admit_track: the track beside the other seven, as a list pick or a "
+                    f"track paste asks; every other register kept{f' ({tbad})' if tbad else ''}")
+
 
 def free_loop():
     """rec_gate (codeless), under Unicorn: FREE LOOP built with HK_REC_GATE
@@ -1243,7 +1280,7 @@ def main():
     print("verify_hooks: machine limits with CLYPS loads waiting, under Unicorn")
     for on in (("OCTA303",), ("WAVE CF",), ("CX OSC",), ("OCTA303", "WAVE CF", "CX OSC")):
         clyps_after(on)
-    print("verify_hooks: mc_admit_part on a whole Part' under Unicorn")
+    print("verify_hooks: mc_admit_part and mc_admit_track on a scratch Part' under Unicorn")
     for on in (("OCTA303",), ("WAVE CF",), ("SAWWW",), ("CX OSC",), ("OCTA303", "WAVE CF", "SAWWW"),
                ("OCTA303", "WAVE CF", "CX OSC")):
         admit_part(on)

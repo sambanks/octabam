@@ -23,17 +23,27 @@ What was measured is in the [HOOKS module](../../modules/hooks/README.md). Which
 | paste_guard | copy / paste and undo: the SRC page's store `0x40027e98`, the whole track's paste `0x4002b99e` and undo `0x4002b962`, the Part's paste `0x40029b8a` and undo `0x40029b54` | OCTA303 (`o3_admit`), WAVE CF (`wc_admit`), SAWWW (`sw_admit`), CX OSC (`fm_admit`) | on with OCTA303, WAVE CF or SAWWW, even one alone: no other guard keeps their limit on a paste. Replays the store's displaced code and asks every present machine's admit routine (a0 = Part', d0 = the track, a1 = the signature's place → 0 or the message) for each signed FLEX track the store would put into the Part: the track pasted, each track of a Part pasted, or a track a FLEX SRC page lands on. A refusal stores nothing, keeps the clipboard, takes stock's own "nothing stored" exit and shows the machine's message (`MACHINE LIMIT`). CX OSC's own five guards are overridden; CX OSC alone keeps them |
 | machine_ui | the side columns' tab letter `0x4004012c` and the machine window's focus on a [TRACK] double-tap `0x400788c4` | OCTA303, WAVE CF, CX OSC (their type routines `o3_type`, `wc_type`, `fm_type`, always exported) | on with any one of them: a machine track is stored as FLEX, so stock drew F and opened the FLEX slot list. At the letter, a FLEX track whose signature is a present machine's pushes that machine's glyph (O, W, C: `MACHINE_GLYPHS`, stock F's mask) in place of stock's; the drawer's other three arguments are replayed. At the focus, the stored type goes through the head's type routine (`hk_mc_type`), so a machine track's row (5+) opens the machine list on that row. Nothing of a participant's is overridden |
 
-### The whole-Part admit check: `mc_admit_part`
+### The admit checks: `mc_admit_track` and `mc_admit_part`
 
-`bridge.s` exports `mc_admit_part` whenever a machine with an admit routine is
-present (OCTA303, WAVE CF, SAWWW or CX OSC), alone too. It is the check
-paste_guard makes for a pasted Part, open to any module that builds a Part'
-of its own: a0 = a whole Part' → d0 = 0 when every present machine admits
-each of its signed FLEX tracks beside the other seven, else the first refusing
-message (`MACHINE LIMIT`); `tst.l` done; every other register kept. The Part'
-need not be in the bank, so a module can ask it of a scratch copy. CLYPS asks
-it, through a weak symbol, of a copy of the Part with its waiting loads
-applied. A remix without such a machine has no `mc_admit_part`.
+`bridge.s` exports two checks whenever a machine with an admit routine is
+present (OCTA303, WAVE CF, SAWWW or CX OSC), alone too. Both ask every present
+machine's admit routine, keep every register but d0, and set the flags
+(`tst.l` done). The Part' need not be in the bank, so a module can ask them of
+a scratch copy.
+
+- `mc_admit_track`: a0 = a Part', d0 = a track, a1 = the place of the signature
+  it would carry → 0 when every machine admits that track beside the other
+  seven, else the first refusing message (`MACHINE LIMIT`). It is the question
+  a machine list and a track paste ask. CLYPS asks it, through a weak symbol,
+  for each track a load with its sound writes, on a copy of the Part with its
+  loads applied.
+- `mc_admit_part`: a0 = a whole Part' → 0 when every signed FLEX track is
+  admitted beside the other seven, else the first refusing message. It is the
+  question a Part paste asks. It is stricter than the lists: a CX OSC picked
+  beside two OCTA303 or WAVE CF machines is CX OSC's question alone, and the
+  Part it leaves fails this check.
+
+A remix without such a machine has neither.
 
 A bridge takes each participant's claim at the site by `schema.Override`
 (`ledger.py` and `build_bus.py` skip the overridden detour or symbol ref).
