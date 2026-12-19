@@ -144,6 +144,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**FRAME GUARD**](frame-guard/README.md) | [Sam Banks](https://github.com/sambanks) | A late frame interrupt waits out the window in which the DSP's frame exchange stalls at START and at a program change. |
 | [**LOFI AMF FIX**](lofi-amf-fix/README.md) | [Bryan T](https://github.com/bryantysinger) | Fixes stock LO-FI's AMF knob. Ported from bryantysinger/octa-bt-pt. |
 | [**PART SRAM**](part-sram/README.md) | [Sam Banks](https://github.com/sambanks) | The frame interrupt's 16 per-track recorder calls read the current Part from SRAM, not CS1: less ColdFire time every frame. |
+| [**PART SWITCH FIX**](part-switch-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Keep audio trigs playing when a pattern change selects a different Part. |
 | [**PICKUP XFADE**](pickup-xfade/README.md) | [TWildberger](https://github.com/TWildberger) | Crossfades the Pickup Machine loop seam (`END -> 0`) and overdub punches so Pickup loops play and overdub without boundary clicks. |
 | [**REC CS1 SKIP**](rec-cs1-skip/README.md) | [Bryan T](https://github.com/bryantysinger) | The recorder's per-frame control-record update without its redundant CS1 writes: less ColdFire time per recording track. |
 | [**RECORDER LOOP FIX**](recorder-loop-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Fixes the recorder's loop click: a re-bound sample keeps its place, a take is exactly the arm spacing, and sound-on-sound no longer plays a zero at the seam. |

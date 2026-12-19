@@ -84,6 +84,9 @@ eight track bytes (`0x8000182a + t` bank, `0x80001832 + t` Part) to
 track plays. A Part byte rewritten between the request and the switch is
 the one that plays.
 
+[PART SWITCH FIX](../../modules/part-switch-fix/README.md) defers publication
+of the audio change flags until the bank and Part bytes are both set.
+
 Chains: the chain append `0x4009c634(pattern)` (from the pattern trig
 press `0x40056b9a` and the bank key release `0x4007b3ae`) adds to a list
 of up to 16 longs at `0x80006552` (count `0x8000654e`, index `0x8000654a`,
