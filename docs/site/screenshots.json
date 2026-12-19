@@ -1188,24 +1188,24 @@
     },
     "mixer": {
       "image": "aux-control/mixer.png",
-      "caption": "TEMPO pressed again: the sends mixer, with the encoder legend, the return levels, tap positions and the T1-4 and T5-8 columns.",
+      "caption": "TEMPO pressed again: the sends page. The knobs sit where encoders A-F are: DRTN and RRTN (the bus returns), TRK, the track's DEL and REV sends, and TAP. The bars on the left are the eight tracks' DEL and REV sends.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "89ff0941ad4dbba7f3a03042a7ec29747adba8b7b733d5e121cc266bb66b2eb2"
+      "firmware_sha256": "6df0be6ecd067ecb954c134c1b3c89db29837da11dd1b19ef3b2244f1c13baee"
     },
     "sends": {
       "image": "aux-control/sends.png",
-      "caption": "TEMPO: DEL and REV sends of the highlighted track.",
+      "caption": "TEMPO: C selects T2; D and E set its DEL and REV sends.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "89ff0941ad4dbba7f3a03042a7ec29747adba8b7b733d5e121cc266bb66b2eb2"
+      "firmware_sha256": "6df0be6ecd067ecb954c134c1b3c89db29837da11dd1b19ef3b2244f1c13baee"
     },
     "tap": {
       "image": "aux-control/tap.png",
-      "caption": "TEMPO: encoder F turned once moves the DEL tap from POST to PRE.",
+      "caption": "TEMPO: encoder F turned once moves the DEL tap from POST to PRE (D.PRE).",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "89ff0941ad4dbba7f3a03042a7ec29747adba8b7b733d5e121cc266bb66b2eb2"
+      "firmware_sha256": "6df0be6ecd067ecb954c134c1b3c89db29837da11dd1b19ef3b2244f1c13baee"
     },
     "bus-channel": {
       "image": "aux-control/bus-channel.png",

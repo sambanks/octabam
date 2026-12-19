@@ -82,6 +82,14 @@ the window's top edge; the boxes are 41 px, five rows, 3 px under the rule.
   its knobs as it does on the panel.
 - **Clamping.** Values are clamped to the descriptor's minimum and count.
 
+- **The sends page** (with AUX CONTROL, TEMPO pressed again) is drawn as a
+  parameter page: the stock knob widget (`0x400479b4`) in a 3 × 2 grid where
+  the encoders are, DRTN, RRTN, TRK over DEL, REV, TAP, with dotted
+  separators (`0x40012004`), and beside it the eight tracks' DEL and REV
+  sends as bars (the fill `0x40012254`). These are the stock MIXER draw's
+  calls (`0x4007c5a0`). The widget clears its cell, so each label is drawn
+  after it. The encoders are AUX CONTROL's (`remixes/octabam-bus/README.md`).
+
 ## How
 
 | site | what |
