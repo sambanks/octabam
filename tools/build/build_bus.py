@@ -4117,9 +4117,10 @@ hostquit:
             # and FX1_IDS is what the setup window opens under that cursor:
             # left stock, it drew the given-up effect's knobs over the null
             # stub, knobs that do nothing (#1478). FX2 has no NONE page, so
-            # its table stays stock.
+            # its table stays stock. A DEV image (CHORUS taken, dsp_host
+            # only, never flashed) has no panel to draw, so it keeps its bytes.
             _f1 = FX1_IDS + eid * 4
-            if rd32(_f1) == _MODS[donor].menu.donor_desc + 0x38:
+            if not DEV and rd32(_f1) == _MODS[donor].menu.donor_desc + 0x38:
                 wr32(_f1, FX1_NONE)
         if not kept:
             # ⚠️ WORDING FROZEN for the default harvest: the build report is
