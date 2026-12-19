@@ -1280,5 +1280,21 @@
       "source": "emulator panel UART",
       "firmware_sha256": "d3fb620ed2bf7fcfc27c575c557aa08f56cba4ab9bdb43435f8accc69c870504"
     }
+  },
+  "microtuning": {
+    "settings": {
+      "image": "microtuning/settings.png",
+      "caption": "BRAIN > SETTINGS: MICROTUNING with default ROOT C and TUNE 12-TET.",
+      "remix": "microtuning",
+      "source": "emulator panel UART",
+      "firmware_sha256": "eafaf932a436d9ca504184d84537bee0d281e9c93f8116114813e3396178ec78"
+    },
+    "active": {
+      "image": "microtuning/active.png",
+      "caption": "BRAIN > SETTINGS: MICROTUNING set to ROOT D and TUNE 7-LIM HARM.",
+      "remix": "microtuning",
+      "source": "emulator panel UART",
+      "firmware_sha256": "eafaf932a436d9ca504184d84537bee0d281e9c93f8116114813e3396178ec78"
+    }
   }
 }

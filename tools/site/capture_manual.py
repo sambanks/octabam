@@ -611,6 +611,16 @@ def capture_audiomidiout(p,r):
     shot(p,'audiomidiout','channel','PATTERN SETTINGS, track T1: MIDI OUT set to channel 1.',r)
 
 
+def capture_microtuning(p,r):
+    # PROJ > BRAIN > SETTINGS: BRAIN's three rows (APPLY DFLTS, EVENT LOG, MIDI LOG), then MICROTUNING (ROOT, TUNE).
+    p.open_menu();press(p,'up',5);press(p,'down',4);press(p,'right');press(p,'down',2);press(p,'yes')
+    press(p,'down',4)
+    shot(p,'microtuning','settings','BRAIN > SETTINGS: MICROTUNING with default ROOT C and TUNE 12-TET.',r)
+    press(p,'up');press(p,'yes',2)
+    press(p,'down');press(p,'yes',2)
+    shot(p,'microtuning','active','BRAIN > SETTINGS: MICROTUNING set to ROOT D and TUNE 7-LIM HARM.',r)
+
+
 def capture_locks_neighbor(p, r):
     press(p, 't1')
     p.rt.uc.mem_write(0x460d16f0, (6).to_bytes(4, 'big'))
@@ -762,7 +772,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup'])
+    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -775,6 +785,7 @@ def main():
         elif group=='midi-follow':jobs=[('midi-follow',capture_midi_follow,[])]
         elif group=='plocks': jobs=[('octabam',capture_plocks,[(1,'fx2','PLATE REV')])]
         elif group=='audiomidiout':jobs=[('audiomidiout',capture_audiomidiout,[])]
+        elif group=='microtuning':jobs=[('microtuning',capture_microtuning,[])]
         elif group=='filler':jobs=[('filler',capture_filler,[])]
         elif group=='masterless-pickup':jobs=[('test/masterless-pickup',capture_masterless_pickup,[])]
         elif group=='midi-scales':jobs=[('midi-scales',capture_midi_scales,[])]
