@@ -842,6 +842,35 @@ class PlanJsonTests(unittest.TestCase):
         self.assertTrue(out[3]["project"])
         self.assertEqual(reach.unit_seconds(out[0], times), 190.0)
 
+    def test_units_are_packed_by_time_up_to_the_longest_and_past_it_only_for_the_limit(self):
+        """reach.fit_runners: the two shortest units that can share a runner are merged while the pair stays within
+        the plan's longest unit, so the long jobs keep a runner each (entries() paired a remix's jobs in list order:
+        15 + 14 minutes on one runner); past that, only to get under the limit. A pack from pack_small is merged by
+        its members; an unrecorded unit, and a unit with a project beside one without, never share; None when the
+        limit cannot be met."""
+        jobs = {"long1": 900.0, "long2": 840.0, "s1": 500.0, "s2": 480.0, "s3": 460.0, "s4": 450.0, "t1": 100.0, "t2": 90.0}
+        units = [self._remix_unit(j) for j in jobs] + [self._remix_unit("new"), self._remix_unit("p", project=True)]
+        times = {("x", j): s for j, s in jobs.items()} | {("x", "p"): 10.0}
+        packed = reach.pack_small(units, times)                      # t1 + t2
+        self.assertEqual(len(packed), 9)
+        out = reach.fit_runners(packed, times)
+        self.assertEqual([(u["name"], u["jobs"]) for u in out],
+                         [("check-remix x (long1)", ["long1"]), ("check-remix x (long2)", ["long2"]),
+                          ("check-remix x (s1)", ["s1"]), ("check-remix x (s2)", ["s2"]), ("check-remix x (s3)", ["s3"]),
+                          ("check-remix x (pack: s4 +2)", ["s4", "t1", "t2"]), ("check-remix x (new)", ["new"]),
+                          ("check-remix x (p)", ["p"])])
+        self.assertEqual(max(reach.unit_seconds(u, times) or 0 for u in out), 900.0)    # s3 + s2 would be 940
+        # a pack of packs is one pack of the one-job units, which a unit's own job rebuilds from `pack`
+        merged = out[5]
+        self.assertEqual(merged["pack"], ["check-remix x (s4)", "check-remix x (t1)", "check-remix x (t2)"])
+        self.assertEqual(reach.merge_units([self._remix_unit(j) for j in merged["jobs"]])["name"], merged["name"])
+        # past the longest only for the limit, shortest pairs first
+        out = reach.fit_runners(packed, times, limit=5)
+        self.assertEqual(len(out), 5)
+        self.assertEqual(max(reach.unit_seconds(u, times) or 0 for u in out), 1740.0)
+        self.assertEqual(len(reach.fit_runners(packed, times, limit=3)), 3)    # every recorded job on one runner
+        self.assertIsNone(reach.fit_runners(packed, times, limit=2))           # `new` and `p` cannot join it
+
     def test_a_pack_is_made_again_from_its_member_names(self):
         """A unit's own job plans without the store: `--only NAME --pack MEMBERS` rebuilds the same unit."""
         units = [self._remix_unit(j) for j in ("a", "b")]
