@@ -110,6 +110,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`pattern-mute-modes`](pattern-mute-modes/README.md) | smoke: PATTERN MUTE and MUTE_MODES together, stock effects |
 | [`persistent-buffers`](persistent-buffers/README.md) | Recorder buffers BUFFERS/REC1.wav..REC8.wav under the project on SAVE / LOAD. |
 | [`pext-probe`](pext-probe/README.md) | PEXT PROBE on FX1 and USB audio out (TRACKS) beside the stock effects (all but EQUALIZER, whose id it takes, and PLATE REV and SPRING REV, whose words it takes). |
+| [`pickup-window`](pickup-window/README.md) | PICKUP WINDOW (live 18-step DIV + [FUNC] even snap + SHFT 0..127 window scanner on Pickup SRC). |
 | [`pickup-xfade`](pickup-xfade/README.md) | stock effects with PICKUP XFADE: seamless loop-boundary and overdub crossfades on Pickup Machines. |
 | [`plocks-p2`](plocks-p2/README.md) | Page-2 parameter locks (PLOCKS P2) and page-2 scene locks (SCENES P2), stock effects. |
 | [`quantize-live-rec-toggle`](quantize-live-rec-toggle/README.md) | stock effects with QUANTIZE_LIVE_REC_TOGGLE: QUANTIZE LIVE REC from [REC] + [PLAY]. |

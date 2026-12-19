@@ -595,6 +595,12 @@ def capture_midi_follow(p,r):
     shot(p,'midi-follow','fixed','FOLLOW: FIXED octave 3 and TRIG update.',r)
 
 
+def capture_pickup_window(p,r):
+    # T1 is configured as PICKUP in prepare(); open Playback (SRC) page to show DIV (C) and SHFT (D).
+    press(p,'t1');press(p,'pg_playback')
+    shot(p,'pickup-window','src','Pickup SRC page showing DIV (Encoder C) and SHFT (Encoder D).',r)
+
+
 def capture_masterless_pickup(p,r):
     # PROJ > BRAIN > SETTINGS. In test/masterless-pickup, APPLY DFLTS, EVENT LOG, MIDI LOG (BRAIN) precede MASTERLESS PICKUP > ENABLED.
     p.open_menu();press(p,'up',5);press(p,'down',4);press(p,'right');press(p,'down',2);press(p,'yes')
@@ -700,6 +706,11 @@ def prepare(remix,project,assignments):
             for part in range(1, otp.NPARTS + 1):
                 otp.set_machine_type(fixture, int(bank.stem[4:]), part, 1, 1,
                                      guard=False)  # T1 FLEX: SRC/PTCH, not THRU's SRC/INAB
+    if remix=='test/pickup-window':
+        for bank in fixture.glob('bank*.work'):
+            for part in range(1, otp.NPARTS + 1):
+                otp.set_machine_type(fixture, int(bank.stem[4:]), part, 1, 4,
+                                     guard=False)  # T1 PICKUP: SRC page shows DIV + SHFT
     for track,slot,key in assignments:
         m=registry.modules()[key]
         values=list(otp.module_defaults(m))
@@ -772,7 +783,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning'])
+    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -787,6 +798,7 @@ def main():
         elif group=='audiomidiout':jobs=[('audiomidiout',capture_audiomidiout,[])]
         elif group=='microtuning':jobs=[('microtuning',capture_microtuning,[])]
         elif group=='filler':jobs=[('filler',capture_filler,[])]
+        elif group=='pickup-window':jobs=[('test/pickup-window',capture_pickup_window,[])]
         elif group=='masterless-pickup':jobs=[('test/masterless-pickup',capture_masterless_pickup,[])]
         elif group=='midi-scales':jobs=[('midi-scales',capture_midi_scales,[])]
         elif group=='features':
