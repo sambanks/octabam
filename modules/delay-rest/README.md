@@ -43,6 +43,10 @@ lies within 2,048 counts of zero. Such a frame writes silence into the
 ring. After 11,025 such frames in a row, which is one lap of the ring,
 every word of the ring has been written silent. The track then rests.
 
+The silence check reads four words at a time. If all four are zero,
+it skips the individual comparisons. Otherwise it checks each remaining
+word against the same silence threshold, starting with that group.
+
 A resting track's frame does these things:
 
 - It skips the tap read. The read is started one track early, so the
