@@ -1296,5 +1296,14 @@
       "source": "emulator panel UART",
       "firmware_sha256": "eafaf932a436d9ca504184d84537bee0d281e9c93f8116114813e3396178ec78"
     }
+  },
+  "pickup-window": {
+    "src": {
+      "image": "pickup-window/src.png",
+      "caption": "Pickup SRC page showing DIV (Encoder C) and SHFT (Encoder D).",
+      "remix": "test/pickup-window",
+      "source": "emulator panel UART",
+      "firmware_sha256": "5e5533dc7973c7f5280b696951c3b4f52127b7e8fbc75004613f1807baf569b2"
+    }
   }
 }
