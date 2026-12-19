@@ -224,16 +224,19 @@ hk_mc_box:
 | the machines' admit check (modules/hooks admit_part): on whenever a machine
 | with an admit routine is present (OCTA303, WAVE CF, SAWWW, CX OSC), alone
 | too. paste_guard asks it at each store; mc_admit_part (a0 = a whole Part')
-| lets a module ask it of a Part it has built, such as CLYPS's scratch copy
-| of a Part with its waiting loads applied.
+| and mc_admit_track (a0 = a Part', d0 = a track, a1 = its signature's place)
+| let a module ask it of a Part it has built, such as CLYPS's scratch copy of
+| a Part with its loads applied: mc_admit_track for each track a load writes.
         .set    PG_MACH, 0x22            | Part' + track: the machine byte (FLEX 1)
         .set    PG_SIG, 0x3c             | Part' + 30 * track: the signature's place
         .set    PG_FLEX, 1
-        .global mc_admit_part
+        .global mc_admit_part, mc_admit_track
 
 | .hk_pg_admit: a0 = Part', d0 = a track, a1 = a signature's place -> d0 = 0
 | when every machine admits it, else the first refusal's message; tst.l done.
-| Keeps every other register.
+| Keeps every other register. Exported as mc_admit_track: the question a
+| machine list or a track paste asks, the track beside the other seven.
+mc_admit_track:
 .hk_pg_admit:
         lea     -12(%sp),%sp
         movem.l %d2/%a2-%a3,(%sp)

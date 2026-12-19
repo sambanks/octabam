@@ -137,9 +137,9 @@ copy, paste and clear. Name the variations of each part in a bank, and the view 
 The machine modules limit how many of their tracks a Part can hold, and CLYPS keeps those limits:
 
 - **BLACKPYRAMIDS_303**: one BLKPYRAMD on T1-4 and one on T5-8. Over the limit, the screen says ONE 303 PER CORE!.
-- **OCTA303** and **WAVE CF**: two machines in a Part. Beside each other or CX OSC, every kind counts
-  together. Over the limit, the screen says MACHINE LIMIT.
-- **CX OSC**: six CX OSC tracks in a Part. Over the limit, the screen says MACHINE LIMIT.
+- **OCTA303**, **WAVE CF**, **SAWWW** and **CX OSC**: each machine's own limit, the one its machine list
+  keeps. CLYPS asks the machines themselves. Over a limit, the screen shows the machine's own message, as its
+  machine list does: MACHINE LIMIT (SAWWW: MAX 2 MACHINES).
 
 Each limit applies to anything that brings a sound with it: a load with its sound, a temp save put
 back and a reload from the card. A load that would break a limit is refused whole: nothing loads, not
@@ -149,8 +149,8 @@ alone never brings a machine, so it always loads.
 A reload from the card is checked once the card has been read, so its message comes just after the press. A
 refused one shows only the limit's message.
 
-A load with its sound that waits for the pattern change keeps its room. OCTA303's, WAVE CF's and CX OSC's
-machine lists and paste guards count the Part as it is and as it will be once the waiting loads land, so a
+A load with its sound that waits for the pattern change keeps its room. The machines' lists and paste
+guards count the Part as it is and as it will be once the waiting loads land, so a
 machine picked or pasted meanwhile that would break a limit then is refused, with MACHINE LIMIT, and the
 waiting load lands as planned. A pick on the very track a load waits for only has to fit the Part as it is:
 the load replaces it when it lands.
@@ -163,10 +163,6 @@ CANCELLED) over the limit's message.
 
 A remix with CLYPS can't also have RELOAD_FROM_PROJECT, Tim Hastie's DIRECT JUMP, FREE LOOP, KITS
 or TRACK PATTERNS. The build refuses them.
-
-CLYPS also builds only beside the machine modules it knows the limits of: OCTA303, WAVE CF, CX OSC,
-BLACKPYRAMIDS_303, ANALOG BD, DRUMMER and SYNTH MACHINE. The build refuses a machine module it has not been
-checked against.
 
 These modules build with CLYPS, but some loads won't do what you expect:
 
