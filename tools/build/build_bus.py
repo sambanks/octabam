@@ -4112,6 +4112,15 @@ hostquit:
             eid = _MODS[donor].menu.fx2_id
             wrw_p(pp["xtab"] + eid * 3, pp["nul_i"])
             wrw_p(pp["xtab"] + (PROC_OFF + eid) * 3, pp["nul_p"])
+            # FX1 DRAWS NONE FOR IT TOO. A part still holding the id (stock
+            # FX1's default is FILTER) puts the chooser's cursor on NONE,
+            # and FX1_IDS is what the setup window opens under that cursor:
+            # left stock, it drew the given-up effect's knobs over the null
+            # stub, knobs that do nothing (#1478). FX2 has no NONE page, so
+            # its table stays stock.
+            _f1 = FX1_IDS + eid * 4
+            if rd32(_f1) == _MODS[donor].menu.donor_desc + 0x38:
+                wr32(_f1, FX1_NONE)
         if not kept:
             # ⚠️ WORDING FROZEN for the default harvest: the build report is
             # API (refhash hashes it, and verify_* parse it). Every shipping
