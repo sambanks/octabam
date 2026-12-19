@@ -1,7 +1,7 @@
 """SIDECHAIN_COMPRESSOR -- stock COMPRESSOR with a side-chain KEY from any track and a base-width key filter: MON, KEY, KGN, KBAS and KWID on page 2.
 
 Source: `upstream/` is Zac Kyoti's repository (Zac-Kyoti/octatrack-kyoti-fw,
-submodule, pinned to `bdea465`). The declaration is
+submodule, pinned to `4496c0a`). The declaration is
 `upstream/octabam-modules/sidechain-compressor/manifest.py`: two linked units
 (`patch_sidechain.s`, and `ui_switch.s`: KEY's 9-position rotary switch and KWID's link clip),
 placed in a ROM cave or DRAM by the `PLACE` setting
@@ -39,9 +39,14 @@ MODULE = dataclasses.replace(
             note="the octabam remix with MUTE STOPS: off and on, the solo cases, the setting kept "
                  "across a power cycle, and MUTE MODES"),
         Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OB_K127A", date="2026-12-13",
-            note="this pin in the octabam remix: KEY T8 with KGN -64, KBAS OFF and KWID 0.5 dialled by hand stays "
-                 "(no reset), and survives a save and reload; a COMPRESSOR saved on stock firmware (OT DEMO Part 2 "
-                 "T1 FX2) loads with KEY OFF")),)
+            note="the octabam remix with sc_key127: KEY T8 with KGN -64, KBAS OFF and KWID 0.5 dialled by hand "
+                 "stays (no reset), and survives a save and reload; a COMPRESSOR saved on stock firmware (OT DEMO "
+                 "Part 2 T1 FX2) loads with KEY OFF"),
+        Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OB_KB7E1", date="2026-12-18",
+            note="this pin in the octabam remix (key bus at Y:$7E00, MON at Y:$BE00): KEY from a track on the same "
+                 "core and on the other core ducks, MON on and off fades cleanly, MON on two COMPRESSORs (T2, T6) "
+                 "without bleed, and DARK REV at long decay and high mix on the FX2 of T1, T2, T5 and T6 with the "
+                 "side-chain running: no artifacts, ducking and MON unchanged")),)
 # MUTE STOPS (the DRAM unit sc_mk): octabam's gate runs the linked hook against voice-record fixtures.
 MODULE = dataclasses.replace(
     MODULE, gates=tuple(MODULE.gates) + (
