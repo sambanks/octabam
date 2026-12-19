@@ -226,6 +226,17 @@ def check_image(name, img, pristine, fails):
                     f"({eff.key}) is 0x{got:05x}, not stock's 0x{want:05x}"
                     + (f" (nor the null stub 0x{nul:05x})"
                        if eff.key in _given_up else ""))
+        # A given-up FX1 effect whose dispatch is the null stub draws
+        # NONE's page, not knobs that do nothing (#1478): a part can still
+        # hold its id (FILTER is stock FX1's default) with the cursor on NONE.
+        if (on_fx1 and eff.key in _given_up and all(
+                idspace.dispatch_word(img, tag, 1, eid) == nul_p
+                for tag, _x, _ni, nul_p in PAYLOADS)
+                and rd32(img, fx1_slot) != FX1_NONE):
+            fails.append(
+                f"{name}: {eff.key} is given up and nulled, but FX1_IDS"
+                f"[0x{eid:02x}] is 0x{rd32(img, fx1_slot):08x}, not NONE -- "
+                f"FX1 SETUP would draw its knobs over the null stub")
 
 
 def main():
