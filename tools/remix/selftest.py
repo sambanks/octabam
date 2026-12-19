@@ -1047,7 +1047,7 @@ def main():
              "morph": (),   # STORE + MORPH on the stock effects, no DSP words
              # HOOKS's fixtures (modules/hooks): ColdFire bridges, no DSP words of their own
              "hooks": (), "hooks-boot": (), "hooks-chrom-303": (),
-             "hooks-chrom-bp": ("SPRING REV",),   # BLACKPYRAMIDS's voice in SPRING's words, as blackpyramids-303
+             "hooks-chrom-bp": ("PLATE REV", "SPRING REV"),   # BLACKPYRAMIDS's voice in their words, as blackpyramids-303
              "hooks-core": ("PHASER", "DARK REV"),   # LOAD METER's DSP half in PHASER's (as stock-meter-a), CF METER's readout in DARK's (as cfmeter)
              "hooks-free-loop": (),   # FREE LOOP + REC_TRIG_MUTE + REC THRESHOLD: ColdFire, no DSP words
              "hooks-reload": (),   # FREE LOOP + RELOAD_FROM_PROJECT: ColdFire, no DSP words
@@ -1057,9 +1057,13 @@ def main():
              "hooks-machines-cx": (),   # OCTA303 + CX OSC: ColdFire, no DSP words
              "wavecf": (), "wavecf-octa303": (),   # WAVE CF (+ OCTA303): ColdFire, no DSP words
              "analog-bassdrum": ("SPRING REV",),
-              "blackpyramids-303": ("SPRING REV",),   # its DSP voice in SPRING's words, as ANALOG BD's
-             "bp-varispeed": ("SPRING REV",),   # blackpyramids-303 + VARISPEED (ColdFire only) + STORE
-             "clyps-bp": ("SPRING REV",),   # CLYPS beside BLACKPYRAMIDS_303: the voice in SPRING's words
+              "blackpyramids-303": ("PLATE REV", "SPRING REV"),   # its DSP section in one run of their words (SPRING alone: 820 + 208)
+             # bp-section-fx: BP beside MODULATION, DISTORX, DELAY and VERBERATION; FX1 lists FILTER, EQUALIZER,
+             # MODULATION and DISTORX, so the others give up their words; the VERBs take the reverbs' ids
+             "bp-section-fx": ("SPATIALIZER", "PHASER", "FLANGER", "CHORUS", "PLATE REV", "SPRING REV",
+                               "DARK REV", "COMPRESSOR", "LO-FI", "DJ EQ", "COMB FILTER"),
+             "bp-varispeed": ("PLATE REV", "SPRING REV"),   # blackpyramids-303 + VARISPEED (ColdFire only) + STORE
+             "clyps-bp": ("PLATE REV", "SPRING REV"),   # CLYPS beside BLACKPYRAMIDS_303: the voice in their words
              "clyps-machines": (),   # CLYPS + OCTA303 + WAVE CF + CX OSC: ColdFire, no DSP words
              "sidechain-compressor": ("SPRING REV",), "kyoti-mute-sidechain": ("SPRING REV",),   # its DSP section in SPRING's words
              # Zac Kyoti's ColdFire modules on the stock effects, no DSP words
