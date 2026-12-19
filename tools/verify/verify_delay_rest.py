@@ -11,7 +11,7 @@ routine from 0x400031a0 over eight tracks, frame by frame, on the patched image 
 - SEND opening and shutting at seeded random frames while tracks rest: audio within the floor, every track
   resting again at the end.
 
-Then the cost, after one lap: instructions and eDMA transfers a frame of the whole routine, stock against
+Check silent scan cost during the first lap. After one lap: instructions and eDMA transfers a frame of the whole routine, stock against
 patched, for no DELAY, unfed DELAY (resting: no transfers) and SEND open everywhere (never resting: the
 patched routine's extra instructions held to CEILING). The model moves bytes at once; it proves bytes and
 order, not transfer time.
@@ -31,6 +31,7 @@ FAILS = 0
 # Extra instructions a frame over stock with SEND open on every track (no rest), the whole routine, eight
 # tracks. Raise only with the new measurement in the commit.
 CEILING_OPEN = 260
+CEILING_SCAN = 1400  # added instructions across all eight tracks before rest
 
 
 def check(name, ok, detail=''):
@@ -80,12 +81,20 @@ def main():
         print('   ', l)
     check('patched routine against stock', r.returncode == 0)
     c = sh(args + ['--cost'])
+    first = {}
     got = {}
     for l in c.stdout.splitlines():
+        if l.startswith('FIRST '):
+            _, key, stock, patched = l.split()
+            first[key] = int(patched) - int(stock)
         if l.startswith('COST '):
             _, key, si, pi, sm, pm = l.split()
             got[key] = (int(si), int(pi), float(sm), float(pm))
             print(f'    {key:6} stock {si} instructions, {sm} transfers; patched {pi} instructions, {pm} transfers')
+    for key in ('none', 'unfed'):
+        extra = first.get(key)
+        check(f'{key}: first lap silent scan', extra is not None and extra <= CEILING_SCAN,
+              f'{extra} extra instructions a frame, ceiling {CEILING_SCAN}')
     check('cost measured for none, unfed and open', set(got) == {'none', 'unfed', 'open'}, str(sorted(got)))
     if set(got) == {'none', 'unfed', 'open'}:
         for key in ('none', 'unfed'):

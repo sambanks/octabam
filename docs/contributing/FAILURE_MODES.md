@@ -5,6 +5,13 @@ unconfirmed when it is not established), the fix, and the gate that now
 catches it. Add an entry the moment a fault is seen on hardware; an entry
 whose code has been removed is deleted.
 
+## Audio trigs disappear for a pattern after a Part change
+
+The pattern advances and the previous samples play out. The selected Part
+has changed, but the audio engine still holds the previous Part.
+[The Part switch race](TRAPS.md#trap-part-switch) explains how this can
+happen and describes the fix and regression gate.
+
 ## FREE LOOP: the first PLAY after a reboot, in MIDI mode, records T1 with T1 idle
 
 - **Symptom:** The first

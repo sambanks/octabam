@@ -79,6 +79,7 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 | | [FRAME RECOVERY](../../modules/frame-recovery/README.md) | a frame FRAME GUARD holds plays as one repeated frame instead of a full-scale click; its DSP half runs from the window |
 | | [REC CS1 SKIP](../../modules/rec-cs1-skip/README.md) | the recorder's per-frame update without its redundant CS1 writes |
 | | [PART SRAM](../../modules/part-sram/README.md) | the frame interrupt's per-track recorder calls read the current Part from SRAM instead of CS1 |
+| | [PART SWITCH FIX](../../modules/part-switch-fix/README.md) | keep audio trigs playing when a pattern change selects another Part |
 | | [DELAY REST](../../modules/delay-rest/README.md) | tracks whose stock DELAY is silent skip the delay routine's ring transfers |
 
 ## Known faults

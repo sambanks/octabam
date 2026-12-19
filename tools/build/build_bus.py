@@ -855,9 +855,15 @@ def main():
         # runtime asks for staging this many 64 KiB steps higher (the check
         # after the clones' repoint, below); 0 for every build that passes
         _stage_base += 0x10000 * int(os.environ.get("OCTABAM_STAGE_SHIFT", "0"))
+        # the earlier run's staging (OCTABAM_STAGE_PREV, set by that check): this
+        # run's range must not overlap it, or nothing in the runtime could move
+        _prev_lo = (int(os.environ["OCTABAM_STAGE_PREV"].split(",")[1], 16)
+                    if os.environ.get("OCTABAM_STAGE_PREV") else None)
         _pristine = IMG.read_bytes()
-        while any(_stage_base <= int.from_bytes(_pristine[o:o + 4], "big") < _stage_base + _span
-                  for o in range(0, len(_pristine) - 3, 2)):
+        while (any(_stage_base <= int.from_bytes(_pristine[o:o + 4], "big") < _stage_base + _span
+                   for o in range(0, len(_pristine) - 3, 2))
+               or (_prev_lo is not None and _prev_lo < _stage_base + _span
+                   and _stage_base < _prev_lo + _span)):
             _stage_base += 0x10000
         img.extend(bytes(_stage_base + _span - BASE - len(img)))
     cave_end = CLONE_BASE if _dram_clones else CLONE_BASE + CLONE_STRIDE * len(CLONED_ORDER)
@@ -4252,24 +4258,43 @@ hostquit:
         _raw = pathlib.Path("out/platform/runtime.raw").read_bytes()
         _held = [_o for _o in range(0, len(_raw) - 3, 2)
                  if _lo <= int.from_bytes(_raw[_o:_o + 4], "big") < _hi]
+        _rbase = json.loads(pathlib.Path("out/platform", platform_build.LAYOUT).read_text())["base"]
+        # A stale staging pointer comes from the link (a CLONE_* staging
+        # export) and moves with the staging range; a coincidence is the
+        # runtime's own bytes spelling the range (OCTA303's o3_over:
+        # o3_names's low half 0x4011 then .short 0x05f read 0x4011005f
+        # against staging 0x40110000; BLACKPYRAMIDS_303's packed tanh table
+        # spells three ranges in a row) and does not. So on a hit the build
+        # runs once more with staging elsewhere and compares the two
+        # runtimes: a word whose bytes are the same in both did not move, and
+        # is the runtime's own. The image does not depend on where staging
+        # was (it is cut off before the write).
+        _prev = os.environ.get("OCTABAM_STAGE_PREV")
+        if _held and _prev:
+            _ppath, _plo, _prbase = _prev.split(",")
+            _old = pathlib.Path(_ppath).read_bytes()
+            pathlib.Path(_ppath).unlink()
+            if len(_old) != len(_raw) or int(_prbase, 16) != _rbase or int(_plo, 16) == _lo:
+                sys.exit("descriptor clones: the run with staging moved linked the runtime "
+                         "differently, so a staging word cannot be told from a coincidence")
+            _same = [_o for _o in _held if _old[_o:_o + 4] == _raw[_o:_o + 4]]
+            if _same:
+                print(f"\nSTAGING: {len(_same)} runtime word(s) in the staging range "
+                      f"0x{_lo:08x}..0x{_hi:08x} are the same with staging at "
+                      f"0x{int(_plo, 16):08x}: the runtime's own bytes, kept")
+            _held = [_o for _o in _held if _o not in _same]
         if _held:
-            # A stale staging pointer comes from the link (a CLONE_* staging
-            # export) and moves with the staging range; a coincidence is the
-            # runtime's own bytes spelling the range (OCTA303's o3_over:
-            # o3_names's low half 0x4011 then .short 0x05f read 0x4011005f
-            # against staging 0x40110000, 1 Nov 2026) and does not. So build
-            # again with staging 64 KiB higher: the image does not depend on
-            # where staging was (it is cut off before the write), and a word
-            # still in range after the move is refused.
-            _shift = int(os.environ.get("OCTABAM_STAGE_SHIFT", "0"))
-            if _shift < 2:
+            if not _prev:
+                _keep = pathlib.Path("out/platform/runtime.raw.staged")
+                _keep.write_bytes(_raw)
                 print(f"\nSTAGING: {len(_held)} runtime word(s) in the staging range "
-                      f"0x{_lo:08x}..0x{_hi:08x}: building again with staging "
-                      f"{_shift + 1} x 64 KiB higher", flush=True)
+                      f"0x{_lo:08x}..0x{_hi:08x}: building again with staging moved, "
+                      f"to tell a stale pointer from a coincidence", flush=True)
+                _shift = int(os.environ.get("OCTABAM_STAGE_SHIFT", "0"))
                 os.execve(sys.executable, [sys.executable] + sys.argv,
-                          {**os.environ, "OCTABAM_STAGE_SHIFT": str(_shift + 1)})
+                          {**os.environ, "OCTABAM_STAGE_SHIFT": str(_shift + 1),
+                           "OCTABAM_STAGE_PREV": f"{_keep},{_lo:x},{_rbase:x}"})
             # name each word: its runtime address and the symbol at or below it
-            _rbase = json.loads(pathlib.Path("out/platform", platform_build.LAYOUT).read_text())["base"]
             _by = sorted((_v, _n) for _n, _v in _psyms2.items() if _rbase <= _v < _rbase + len(_raw))
             for _o in _held[:8]:
                 _a = _rbase + _o

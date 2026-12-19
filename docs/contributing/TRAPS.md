@@ -1160,6 +1160,23 @@ panel's keys. A long file write there holds every key for its length.
 **Fix:** a job of its own, taken at the engine's receive (`0x40084854`, or `0x4008485e` where BRAIN takes
 its own). **Gate:** a key pressed during the job is answered before the job ends.
 
+<a id="trap-part-switch"></a>
+### An audio change can be consumed before its Part is ready
+
+**Symptom.** The sequencer prepares audio trigs and the frame handler takes
+them, but no voice starts for a whole pattern. Previous samples keep playing.
+
+**Cause.** The frame handler can consume and clear the audio change flags
+at `0x46c7fa80` while the switch is still computing the per-track mask.
+The engine applies the previous Part and rejects incoming trigs for the new one.
+
+**Fix.** [PART SWITCH FIX](../../modules/part-switch-fix/README.md) publishes
+the mask in one write after the bank and Part.
+
+**Gate.** `verify_part_switch_fix` models an interrupt after the track loop.
+It requires stock to expose the stale Part and the linked switch to publish
+the requested bank and Part with the complete stock mask.
+
 <a name="trap-step-ahead"></a>
 
 ### A gate at the step handler is a step early: the first trig at PLAY was computed before PLAY
@@ -1548,13 +1565,17 @@ address`. Nothing was stale: OCTA303's `o3_over` table is `.long o3_names`
 then `.short 0x05f`, the shift put `o3_names` at an address with low half
 `0x4011`, and the scan read `0x4011005f` against staging
 `0x40110000..0x40110820`. The refusal named no word, so a CI cycle went to
-adding the names. Fix: the refusal prints each word, its runtime address and
-the symbol under it; on a hit the build runs again with staging 64 KiB
-higher (`OCTABAM_STAGE_SHIFT`, twice at most). A stale pointer comes from
-the link and moves with staging; a coincidence does not. The image does not
-depend on where staging was. Rule: a scan of raw bytes for a value range
-needs a second reading before it refuses. Gate: the scan itself, now
-re-run against a moved range.
+adding the names. Moving staging until no word spelled it was not enough:
+BLACKPYRAMIDS_303's packed tanh table spells `0x4011xxxx`, `0x4012xxxx` and
+`0x4013xxxx`, and the stock image already spells `0x4012xxxx`, so the retries
+found no free range. Fix: on a hit the build runs once more with staging in
+a range that does not overlap the first, and compares the two runtimes. A
+stale pointer comes from the link and moves with staging, so its bytes
+differ; a coincidence keeps the same bytes and is kept. A word that moved is
+refused, with its runtime address and the symbol under it. The image does
+not depend on where staging was. Rule: a scan of raw bytes for a value range
+needs a second reading before it refuses, and the second reading asks
+whether the word moved. Gate: the scan itself, comparing the two runs.
 
 <a name="trap-machine-clamp"></a>
 
