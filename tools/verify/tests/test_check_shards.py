@@ -1,6 +1,7 @@
 """check_shards --by-gate: the job list mirrors `make verify-remix`."""
 import pathlib
 import sys
+import tempfile
 import unittest
 
 HERE = pathlib.Path(__file__).resolve()
@@ -150,6 +151,50 @@ class PickJobs(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))
         self.assertLess(set(check_shards.job_names("octabam", ["BRAIN"])), set(names))
         self.assertIsNone(check_shards.SCOPE)           # the scope is restored
+
+    def test_gates_alone_are_their_jobs_and_with_modules_join_the_scoped_half(self):
+        chords = ["tools/verify/verify_chords.py"]
+        self.assertEqual(check_shards.job_names("octabam", None, chords), ["image:chords"])
+        self.assertIsNone(check_shards.GATES)           # restored
+        # the floor is left out of the cut, so the recipe check reads the whole list (main does)
+        with check_shards.scoped(None, chords):
+            with self.assertRaises(SystemExit):
+                check_shards.check_recipe(check_shards.remix_jobs("octabam", ROOT))
+        check_shards.check_recipe(check_shards.remix_jobs("octabam", ROOT))
+        # a gate the scope does not reach joins it, and nothing else does
+        scoped = check_shards.job_names("octabam", ["BRAIN"])
+        name, _c, _e, scripts = next(j for j in check_shards.remix_jobs("octabam", ROOT)
+                                     if j[0] not in scoped and j[0].startswith("image:") and ":" not in j[0][6:])
+        script = _c[-1][_c[-1].index("--only-script") + 1]
+        self.assertEqual(set(check_shards.job_names("octabam", ["BRAIN"], [script])), set(scoped) | {name})
+
+    def test_a_gated_run_runs_the_gate_jobs_and_never_the_whole_half(self):
+        """`check_shards --gates <script> <remix>` (what reach plans for a verifier edit): the remix is split into
+        gate jobs, the recipe check reads the whole job list, and only the script's jobs run."""
+        from unittest import mock
+        ran, whole = [], []
+        raw = ROOT / "out/raw/section_3_MAIN_OS.bin"
+        is_file = pathlib.Path.is_file
+
+        def run_job(shard, remix, job, logdir, deps=None, owner=None):
+            ran.append((remix, job[0]))
+            return dict(remix=remix, rc=0, seconds=1.0, skips=[], log=ROOT / "out/check_shards/x.log")
+
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(pathlib.Path, "is_file", lambda self: self == raw or is_file(self)), \
+                mock.patch.object(check_shards.card_retention, "Gate", mock.MagicMock()), \
+                mock.patch.object(check_shards, "make_shard"), \
+                mock.patch.object(check_shards, "run_job", run_job), \
+                mock.patch.object(check_shards, "run_remix", lambda *a, **k: whole.append(a[1])), \
+                mock.patch.object(check_shards, "times_path", return_value=pathlib.Path(d) / "times.json"):
+            try:
+                rc = check_shards.main(["--no-cache", "--jobs", "2", "--shards", str(pathlib.Path(d) / "shards"),
+                                        "--gates", "tools/verify/verify_chords.py", "octabam"])
+            finally:
+                check_shards.SCOPE = check_shards.GATES = None      # main sets them for its process
+        self.assertEqual(rc, 0)
+        self.assertEqual(whole, [])
+        self.assertEqual(ran, [("octabam", "image:chords")])
 
 
 class Split(unittest.TestCase):
