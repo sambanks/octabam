@@ -1092,6 +1092,7 @@ def main():
              "slow-lfo": (),   # SLOW LFO: ColdFire, no DSP words, on the 14 stock effects
              "bar-led": (),   # BAR LED: ColdFire, no DSP words, on the 14 stock effects
              "xfcurve": (), "xfcurve-scurve": (),   # XF CURVE: ColdFire, no DSP words, on the 14 stock effects
+             "microtuning": (),   # MICROTUNING: ColdFire, no DSP words, on the 14 stock effects
              "locks-neighbor-link": (),   # ColdFire only, with all stock effects
              "granular": (), "granular-octabam": (),   # GRANULAR keeps every stock effect; no region harvest
              # the twelve io remixes: the IN module's RX inject is placed in SPATIALIZER's words
