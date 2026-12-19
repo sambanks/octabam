@@ -373,6 +373,19 @@ PASTE_GUARD = (
     ("CX OSC", "fm_admit"),
 )
 PASTE_GUARD_ON = ("OCTA303", "WAVE CF", "SAWWW")     # the machines whose limit only this guard keeps
+
+
+def admit_part(modules) -> bool:
+    """mc_admit_part (bridge.s): HOOKS' whole-Part admit check, exported whenever
+    a machine with an admit routine is present, alone too (CX OSC alone keeps
+    its own paste guards but its admit routine still answers). a0 = a whole
+    Part' -> d0 = 0 when every present machine admits each of its signed FLEX
+    tracks beside the other seven, else the first refusing message; tst.l done;
+    every other register kept. paste_guard asks the same routines at its stores;
+    a module (CLYPS) asks it of a Part' it has built, through a weak symbol."""
+    return bool(_present(PASTE_GUARD, modules))
+
+
 PG_SITES = (                                # (site, stock bytes, HOOKS's routine)
     (0x40027E98, H("162a00137d031e2a0012"), "hk_pg_page"),         # the SRC page's store
     (0x4002B99E, H("4879460c81224ebafcae"), "hk_pg_track_paste"),  # the whole track's paste
@@ -568,6 +581,7 @@ def hooks_inc(modules, remix=None):
     out = [f".set hk_{b}, {int(b in on)}"
            for b in BRIDGES if b not in CODELESS]
     out.append(f".set hk_tuner_scope, {int('TUNER' in modules and 'SCOPE' in modules)}")
+    out.append(f".set hk_admit_part, {int(admit_part(modules))}")
     out += [".macro hk_track_key_records"]
     if "track_key" in on:
         out += [f"    HKREC 0x{c:02x}, {_handler(p)}, {_handler(r)}"
@@ -591,9 +605,9 @@ def hooks_inc(modules, remix=None):
     out += [f".set HK_ALL_N, {len(sigs)}", ".macro hk_all_sigs"]
     out += [f"    .long 0x{int.from_bytes(sig + bytes(1), 'big'):08x}" for sig in sigs]
     out += [".endm"]
-    # the paste guard: every present machine's admit routine, then 0
+    # the admit check (paste_guard, mc_admit_part): every present machine's admit routine, then 0
     out += [".macro hk_admit_table"]
-    if "paste_guard" in on:
+    if admit_part(modules):
         out += [f"    .long {sym}" for _key, sym in _present(PASTE_GUARD, modules)]
     out += [".endm"]
     # the head's type routine answers every machine's row (machine_rows' box, machine_ui's double-tap)
