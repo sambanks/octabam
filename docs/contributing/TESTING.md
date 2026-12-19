@@ -481,6 +481,17 @@ The build's memo, `out/cache/` (`tools/remix/pack.py`), is carried the same way:
 builds its remix. An entry is keyed by the sha256 of its whole input, so a stale one is never hit; cold, the packer is most
 of an octabam build (about 150 s cold, 20 s warm). An entry no plan has read for 14 days is dropped.
 
+The submodules and the vendored pins (`scripts/vendor.sh`) come from one git mirror, `.git/octabam-pins`
+(`scripts/git_pins.py`, `.github/actions/submodules`): a bare repository per upstream holding each pinned commit at
+depth 1. Its actions-cache key is the pin set, every upstream URL and commit, so a changed pin or URL is a new key. On a
+miss the newest older mirror is restored and only the pins it lacks are fetched, one `git fetch` per upstream, each
+attempt under 90 s and retried up to five times with backoff. `classify` fills and saves the mirror, so the run's other
+jobs restore it and fetch nothing. Each job checks its submodules out from the mirror over `file://` into its own
+`.git/modules/<name>`, with the upstream as origin, and `git_pins.py` checks each against its gitlink. A PR's cache entry
+is visible to that PR's runs only, so no PR writes a mirror main restores. `git_pins.py` refuses a pinned tree holding a
+`.syx` file, an Elektron SysEx message, an OS container or a stock image `scripts/fetch-os.sh` pins, so no firmware can
+reach the cache.
+
 The units that read `OT_PROJECT` get a project: `tools/hw/ot_fresh.py` boots the port and creates one with the panel script
 (100 s locally, 255 s in CI) in the plan job, once per remix with such a unit, and keeps it in
 `<git common dir>/octabam-fresh-cache/<sha256 of image, port sources, script>` (CI: an actions-cache entry, `fresh-@<run id>`),

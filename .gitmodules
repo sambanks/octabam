@@ -49,7 +49,7 @@
 	url = https://github.com/Zac-Kyoti/octatrack-kyoti-fw
 [submodule "modules/varispeed/upstream"]
 	path = modules/varispeed/upstream
-	url = https://github.com/Zac-Kyoti/octatrack-kyoti-fw
+	url = https://github.com/sambanks/octatrack-kyoti-fw
 [submodule "modules/midi-follow/upstream"]
 	path = modules/midi-follow/upstream
 	url = https://github.com/radiohagen/octatrack-modules.git
