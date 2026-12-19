@@ -59,13 +59,25 @@ refuse_shared_vendor() {
 }
 
 pin_checkout() {  # dir url sha
+  # CI sets OCTABAM_GIT_MIRROR to the mirror scripts/git_pins.py keeps
+  # (.github/actions/submodules): a pin it holds is fetched from there, at
+  # depth 1, with the URL as the clone's origin.
+  fresh=0 mirror=
+  if [ -n "${OCTABAM_GIT_MIRROR:-}" ] && [ ! -d "$1" ]; then
+    mirror=$(python3 scripts/git_pins.py mirror-url --mirror "$OCTABAM_GIT_MIRROR" "$2" "$3")
+  fi
+  if [ -n "$mirror" ]; then
+    git init -q "$1"
+    git -C "$1" fetch -q --depth 1 "$mirror" "$3"
+    git -C "$1" remote add origin "$2"
+    fresh=1
+  fi
   # A --no-checkout clone has HEAD at the remote's default branch with an empty
   # index and work tree; when the pin is that tip the HEAD test below is
   # false and nothing would be checked out.
-  fresh=0
   [ -d "$1" ] || { git clone --no-checkout "$2" "$1"; fresh=1; }
   if [ "$fresh" = 1 ] || [ "$(git -C "$1" rev-parse HEAD 2>/dev/null)" != "$3" ]; then
-    git -C "$1" fetch -q origin "$3"
+    [ -n "$mirror" ] || git -C "$1" fetch -q origin "$3"
     git -C "$1" checkout -q "$3"
   fi
   echo "   $1 at $(git -C "$1" rev-parse --short HEAD) (pinned)"

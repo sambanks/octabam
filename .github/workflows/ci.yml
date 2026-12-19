@@ -33,7 +33,7 @@ jobs:
     # check, not a pass. No usable diff (workflow_dispatch) -> everything.
     name: 🔍 Classify Changes
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       coldfire: ${{ steps.map.outputs.coldfire }}
       dsp: ${{ steps.map.outputs.dsp }}
@@ -61,6 +61,15 @@ jobs:
             base="${{ github.event.before }}"
           fi
           python3 tools/verify/ci_paths.py --base "$base" --github-output >> "$GITHUB_OUTPUT"
+
+      # Fills and saves the run's git mirror of the submodules and vendored pins once, so every later job restores it
+      # and fetches nothing (.github/actions/submodules). A failure here only costs the later jobs their own fetch.
+      - name: 📥 Fill the Pins Mirror
+        continue-on-error: true
+        uses: ./.github/actions/submodules
+        with:
+          save: 'true'
+          checkout: 'false'
 
   plan:
     # The units this diff reaches (tools/verify/reach.py --json: `matrix`), one per gate job, without the ones whose
@@ -98,9 +107,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # actions/checkout updates submodules one at a time; these are 16 clones
+      # from the run's git mirror, which classify saved (.github/actions/submodules)
       - name: 📥 Submodules
-        run: git submodule update --init --force --depth 1 --jobs 16
+        uses: ./.github/actions/submodules
 
       - name: 🧰 Setup
         uses: ./.github/actions/gates-setup
@@ -270,9 +279,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # actions/checkout updates submodules one at a time; these are 16 clones
+      # from the run's git mirror, which classify saved (.github/actions/submodules)
       - name: 📥 Submodules
-        run: git submodule update --init --force --depth 1 --jobs 16
+        uses: ./.github/actions/submodules
 
       - name: 🧰 Setup
         uses: ./.github/actions/gates-setup
@@ -507,9 +516,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # actions/checkout updates submodules one at a time; these are 16 clones
+      # from the run's git mirror, which classify saved (.github/actions/submodules)
       - name: 📥 Submodules
-        run: git submodule update --init --force --depth 1 --jobs 16
+        uses: ./.github/actions/submodules
 
       - name: 🐍 Setup Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0

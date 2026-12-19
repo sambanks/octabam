@@ -24,6 +24,11 @@ class Affected(unittest.TestCase):
         a = ci_paths.affected([".github/workflows/ci.yml"])
         self.assertTrue(all(a.values()))
 
+    def test_composite_action_change_runs_everything(self):
+        # the jobs' shared steps (gates-setup, submodules) are workflow code
+        a = ci_paths.affected([".github/actions/submodules/action.yml"])
+        self.assertTrue(all(a.values()))
+
     def test_emu_change_reaches_coldfire_and_tool_jobs(self):
         # tools/** is a family of acceptance, reach and site: over-run,
         # never under-run.
