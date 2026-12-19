@@ -1548,13 +1548,17 @@ address`. Nothing was stale: OCTA303's `o3_over` table is `.long o3_names`
 then `.short 0x05f`, the shift put `o3_names` at an address with low half
 `0x4011`, and the scan read `0x4011005f` against staging
 `0x40110000..0x40110820`. The refusal named no word, so a CI cycle went to
-adding the names. Fix: the refusal prints each word, its runtime address and
-the symbol under it; on a hit the build runs again with staging 64 KiB
-higher (`OCTABAM_STAGE_SHIFT`, twice at most). A stale pointer comes from
-the link and moves with staging; a coincidence does not. The image does not
-depend on where staging was. Rule: a scan of raw bytes for a value range
-needs a second reading before it refuses. Gate: the scan itself, now
-re-run against a moved range.
+adding the names. Moving staging until no word spelled it was not enough:
+BLACKPYRAMIDS_303's packed tanh table spells `0x4011xxxx`, `0x4012xxxx` and
+`0x4013xxxx`, and the stock image already spells `0x4012xxxx`, so the retries
+found no free range. Fix: on a hit the build runs once more with staging in
+a range that does not overlap the first, and compares the two runtimes. A
+stale pointer comes from the link and moves with staging, so its bytes
+differ; a coincidence keeps the same bytes and is kept. A word that moved is
+refused, with its runtime address and the symbol under it. The image does
+not depend on where staging was. Rule: a scan of raw bytes for a value range
+needs a second reading before it refuses, and the second reading asks
+whether the word moved. Gate: the scan itself, comparing the two runs.
 
 <a name="trap-machine-clamp"></a>
 
