@@ -38,4 +38,12 @@ MODULE = dataclasses.replace(MODULE, evidence=(
                   "first, the same pick is allowed; a pick on the waiting track itself is allowed and the load "
                   "replaces it; a waiting load that removes a machine leaves the Part counted as it is; a refused "
                   "load with its sound says MACHINE LIMIT; a stock Part reload that brings a machine back cancels "
-                  "the waiting load with T3 LOAD CANCELLED over MACHINE LIMIT: all pass"),))
+                  "the waiting load with T3 LOAD CANCELLED over MACHINE LIMIT: all pass"),
+    Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="CLYPS-MC 14", date="2026-12-19",
+             note="this octabam form beside OCTA303, WAVE CF and CX OSC (remixes/test/clyps-machines), CLYPS asking "
+                  "HOOKS' mc_admit_track on a scratch copy of the Part with its loads applied (no rules of its own): "
+                  "the CLYPS-MC 13 list again (a waiting load keeps its room against a pick and a paste, the cancel "
+                  "control, a pick on the waiting track, a waiting load that removes a machine, MACHINE LIMIT on a "
+                  "refused load, T3 LOAD CANCELLED over MACHINE LIMIT after a stock Part reload), a CX OSC loaded with "
+                  "its sound beside an OCTA303 and a WAVE CF lands as the list allows, a third OCTA303 is refused, and "
+                  "a waiting load lands on time at the pattern change: all pass"),))

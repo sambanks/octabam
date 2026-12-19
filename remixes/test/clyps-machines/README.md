@@ -6,8 +6,8 @@ ColdFire machines and the stock effects.
 ## What is in it
 
 - **CLYPS** -- [`modules/clyps/README.md`](../../../modules/clyps/README.md). A load with its sound keeps the
-  machine lists' limits: one that would take a Part past two machines is refused whole with MAX 2 MACHINES, one
-  past CX OSC's own limit with CX OSC: 6 MAX.
+  machines' limits: CLYPS asks HOOKS' `mc_admit_track`, and a load that would take a Part past a limit is refused
+  whole with MACHINE LIMIT.
 - **OCTA303** -- [`modules/octa303/README.md`](../../../modules/octa303/README.md).
 - **WAVE CF** -- [`modules/wavecf/README.md`](../../../modules/wavecf/README.md).
 - **CX OSC** -- [`modules/cxosc/README.md`](../../../modules/cxosc/README.md).
