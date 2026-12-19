@@ -1160,6 +1160,23 @@ panel's keys. A long file write there holds every key for its length.
 **Fix:** a job of its own, taken at the engine's receive (`0x40084854`, or `0x4008485e` where BRAIN takes
 its own). **Gate:** a key pressed during the job is answered before the job ends.
 
+<a id="trap-part-switch"></a>
+### An audio change can be consumed before its Part is ready
+
+**Symptom.** The sequencer prepares audio trigs and the frame handler takes
+them, but no voice starts for a whole pattern. Previous samples keep playing.
+
+**Cause.** The frame handler can consume and clear the audio change flags
+at `0x46c7fa80` while the switch is still computing the per-track mask.
+The engine applies the previous Part and rejects incoming trigs for the new one.
+
+**Fix.** [PART SWITCH FIX](../../modules/part-switch-fix/README.md) publishes
+the mask in one write after the bank and Part.
+
+**Gate.** `verify_part_switch_fix` models an interrupt after the track loop.
+It requires stock to expose the stale Part and the linked switch to publish
+the requested bank and Part with the complete stock mask.
+
 <a name="trap-step-ahead"></a>
 
 ### A gate at the step handler is a step early: the first trig at PLAY was computed before PLAY
