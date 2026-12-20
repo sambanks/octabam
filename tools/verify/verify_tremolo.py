@@ -16,7 +16,8 @@ Gates:
                      FX2) held set: bit-identical, the phase held at the
                      peak; the bit at the other slot's offset ignored;
                      CTRG at the tempo's division, ignoring the position;
-                     SPH 64 held at a trig is the trough (silence)
+                     SPH 64 held at a trig is the trough (silence); RND
+                     draws a fresh level on every trig
   CLK             -> every division at its first SPD, sorted by period;
                      the published position moved: bit-identical; the tempo
                      read from r6+$19 on FX1 and r6+$13 on FX2
@@ -243,6 +244,14 @@ for slot in ("fx1", "fx2"):
     check(f"{slot}: SPH 64 and a trig every block: bit-identical, held at the trough (silence)",
           dl4 == rl4 and max(abs(v) for v in dl4[6 * FRAMES:]) < 0.002 * (FS // 2),
           f"loudest {max(abs(v) for v in dl4[6 * FRAMES:]) / (FS // 2):.4f}")
+    for sync in (1, 3):
+        dl5, dr5 = _run(one, one, slot=slot, SYNC=sync, SHP=3, SPD=20, DEP=127, WID=64,
+                        tempo=120, words={toff: TRIGBIT})
+        rl5, rr5 = ref(one, one, slot=slot, SYNC=sync, SHP=3, SPD=20, DEP=127, WID=64,
+                       tempo=120, trig=True)
+        lv = {dl5[b * FRAMES - 1] for b in range(8, N // FRAMES)}
+        check(f"{slot}: RND, SYNC {sync}, a trig every block: bit-identical, a fresh level each trig",
+              dl5 == rl5 and dr5 == rr5 and len(lv) > 100, f"{len(lv)} distinct block levels")
     dl3, _ = _run(one, one, slot=slot, SYNC=0, SPD=60, DEP=127, words={toff: TRIGBIT})
     rl3, _ = ref(one, one, slot=slot, SYNC=0, SPD=60, DEP=127)
     check(f"{slot}: SYNC FREE ignores the bit", dl3 == rl3)

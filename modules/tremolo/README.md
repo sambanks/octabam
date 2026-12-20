@@ -25,7 +25,7 @@ under the ColdFire port on a real project with the DSP emulated (see "Sync").
 | 1 | 3 | WID | 0-127, default 0 | R's phase lead, (k/127)/2 of a cycle: 127 is exact antiphase. On RND it moves R from L's level to L's complement |
 | 1 | 4 | SKEW | shown -64..+63, default 0 (raw 0-127, default 64) | the fall's share of the cycle, s = k/128 (held in 1/256..255/256): 64 is even, low values drop fast and swell back slowly, high values decay slowly and rise sharply. On SQR it is the duty; RND ignores it |
 | 1 | 5 | SPH | 0-127, default 0 | start phase, k/128 of a cycle, added to the phase the shapes see: where TRIG and CTRG restart, and CLK's offset from the beat (64 puts the trough on the downbeat). 0 is the full-level point; in FREE it only shifts the wave |
-| 2 | 6 | SHP | SINE / TRI / SQR / RND | the shape |
+| 2 | 6 | SHP | SINE / TRI / SQR / RND | the shape. RND draws a new level each half cycle and, in TRIG and CTRG, on every trig |
 | 2 | 8 | SYNC | FREE / TRIG / CLK / CTRG | see below |
 
 ## FUNC stops
@@ -126,7 +126,10 @@ for the gain; per sample the gain walks a 16th of the way to the block's
 target (snapped when within 16 LSBs, so the dry returns exactly) and out =
 x + x(-h). SKEW's two reciprocals (1/s, 1/(1-s)) are divided out only when
 its word moves. The P table is 127 words: INC, sin^2 and the gain law (33
-each), the division counts M and their tempo factors (14 each).
+each), the division counts M and their tempo factors (14 each); r2 holds
+its base + 63, so every table is one `lua (r2+d),r5` away. The sample loop
+is nine instructions for both channels, ordered so only its last move waits
+on the instruction before it.
 
 The slot comes from r7 (TRAPS, "an FX2 id is also an FX1 id"): (r7 >> 8) -
 0x61 mod 3 is 0 on FX1 and 1 on FX2, which decides whether the tempo word
@@ -146,9 +149,13 @@ The slot comes from r7 (TRAPS, "an FX2 id is also an FX1 id"): (r7 >> 8) -
 
 ## Load
 
-14 cycles a sample per instance (`make cycles REMIX=tremolo`): eight on one
-core (FX1 and FX2 of four tracks) are 112 of the 3,120 usable. On dsp_host's
-block meter, 650-780 instructions a block, against VIBRATO's 1,787.
+531 words of P, plus the 127-word table (placed in X by the build). The
+sample loop is 9 cycles a sample (`make cycles REMIX=tremolo`), but that
+counts the loop alone: with the per-block work and the stalls
+(`tools/build/interlock_scan.py tremolo`), an instance costs 51-62 cycles
+a sample by shape at the default knobs (SINE the dearest), down from 61-75
+before the 20 Dec optimization pass. Eight on one core (FX1 and FX2 of four
+tracks) are about 500 of the 4,535 a core has.
 
 ## Open
 

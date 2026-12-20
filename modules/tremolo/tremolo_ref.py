@@ -24,7 +24,8 @@ Per block (BLOCK samples: 16 on the unit, 15 in the gates):
     c in [0, 1], 1 = full level. SKEW s splits the cycle: v falls 1 -> 0
     over [0, s), rises 0 -> 1 over [s, 1). TRI c = v; SINE c = sin^2(pi/2 v)
     (a table); SQR c = 1 on [0, s), 0 after (so SKEW is its duty); RND a new
-    uniform level each half cycle, R = L - w n (L's complement at WID 127);
+    uniform level each half cycle and, in TRIG and CTRG, on each trig, R =
+    L - w n (L's complement at WID 127);
   * SLEW: a one-pole on c, coefficient min(1, dphi / q), q = (SLEW/128)/4;
   * the depth: u = d (1 - c), d = DEP/127; the edge: u moves at most a full
     swing in 2 ms (n7 / 88.2 a block), which catches every discontinuity
@@ -241,7 +242,8 @@ class Tremolo:
         # ---- the shape -------------------------------------------------------
         c = [0, 0]
         if shp == 3:
-            if (p0 >> 22) != (p1 >> 22) or not self.primed or self.last_shp != 3:
+            fresh = not self.primed or self.last_shp != 3 or (sync in (1, 3) and self.trig)
+            if fresh or (p0 >> 22) != (p1 >> 22):
                 n = self.noise.draw()
                 cl = (n >> 1) + 0x400000                # (n + 1)/2
                 cr = cl - mpy2(lead, n)                 # cl - w n, w = 2 lead

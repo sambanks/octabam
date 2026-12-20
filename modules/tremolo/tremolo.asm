@@ -36,7 +36,7 @@
 ;   $0e the tempo word's offset from r6 (init)    $0f primed: 1 after a block
 ;   $10 SKEW word the reciprocals were made from  $11 r1 = (1/256)/s
 ;   $12 r2 = (1/256)/(1 - s)                       $13 s
-;   $14 P table base   $15 dphi   $16 lead   $17 SLEW coefficient
+;   $14 free (was the P table base: r2 holds base + 63)   $15 dphi   $16 lead   $17 SLEW coefficient
 ;   $18 the phase at block start   $19 d   $1a/$1b c L/R   $1c/$1d target L/R
 ;   $1e the edge   $1f shape   $20 sync   $21 SPD word   $22 the division
 ;   $23 CLOCK position   $24 the trig bit   $25 last block's shape
@@ -81,10 +81,7 @@ tmmodz:
         cmp     y0,a                    ; (never cmp between accumulators: TRAPS)
         teq     x1,b
         move    b1,x:(r7+$0e)
-        move    #>$18,b                 ; FX1: word 30 (the voice word) is r6+$18
-        move    #>$12,x1                ; FX2: r6+$12
-        cmp     y0,a                    ; (the same compare: moves keep the flags,
-        teq     x1,b                    ; and nothing between was arithmetic)
+        sub     #$1,b                   ; word 30 (the voice word): one below
         move    b1,x:(r7+$26)
 ; ---- the LFSR's seed: the payload's own odd word, eor this instance's r7 <<
 ; 8 (low byte 0, so the seed stays odd and never zero): no two RND instances
@@ -101,58 +98,48 @@ tmmodz:
 ; ===========================================================================
 proc:
 ; ===========================================================================
-        move    #>$ffffff,m5
-        move    #>$ffffff,m4
-        move    #>$ffffff,m1
-        move    #>$ffffff,m3
+        move    #>$ffffff,x0            ; every modifier linear
+        move    x0,m1
+        move    x0,m2
+        move    x0,m3
+        move    x0,m4
+        move    x0,m5
         move    #>$fab1e0,r5            ; the ptable's base, placed by the build
-        move    r5,x:(r7+$14)           ; (the build wants the literal once)
+        move    x:(r7+$26),n6           ; the voice word's offset (used below)
+        lua     (r5+$3f),r2             ; r2 = base + 63: every table by lua (r2+d)
 ; ---- the knobs read as selects -------------------------------------------
         move    x:(r6+$0),a
         and     #>$7fff00,a
         move    a1,x:(r7+$21)           ; SPD, with its LFO fraction
         move    x:(r6+$c),a             ; SHP: page 2 slot 6
         and     #>$7f0000,a
-        move    a1,x0
-        move    x0,a                    ; clean
-        asr     #$10,a,a
+        lsr     #$10,a                  ; (a byte below 128: A2 is 0)
         move    #>$3,x0
         cmp     x0,a
         tgt     x0,a                    ; at most RND
         move    a1,x:(r7+$1f)
         move    x:(r6+$d),a             ; SYNC: page 2 slot 8
         and     #>$7f0000,a
-        move    a1,x0
-        move    x0,a
-        asr     #$10,a,a
+        lsr     #$10,a
         move    #>$3,x0
         cmp     x0,a
         tgt     x0,a                    ; at most CTRG
         move    a1,x:(r7+$20)
 ; ---- the CLOCK position and the TRIG counter -------------------------------
-        move    x:(r6+$c),a
-        and     #>$007f00,a
-        move    a1,x0
-        move    x0,a                    ; clean
+        move    x:(r6+$c),a             ; (a0 = 0 after each load, and only a1
+        and     #>$007f00,a             ;  leaves: A2 never reaches the result)
         asl     #$8,a,a                 ; bits 22-16
         move    a1,x1
         move    x:(r6+$d),a
         and     #>$007f00,a
-        move    a1,x0
-        move    x0,a
         asl     #$1,a,a                 ; bits 15-9
         add     x1,a
         move    a1,x1
         move    x:(r6+$e),a
         and     #>$007f00,a
-        move    a1,x0
-        move    x0,a
-        asr     #$6,a,a                 ; bits 8-2
+        lsr     #$6,a                   ; bits 8-2 (a logical shift of a1)
         add     x1,a
         move    a1,x:(r7+$23)           ; the position, 23 bits
-        move    x:(r7+$26),n6           ; the voice word's offset
-        nop
-        nop
         move    x:(r6+n6),a
         and     #>$008000,a             ; bit 7 of halfword 30: the track trigged
         move    a1,x:(r7+$24)           ; (this frame only: the record pass sets it)
@@ -172,21 +159,18 @@ tm_primed:
         move    a1,x:(r7+$22)           ; 0..13
 ; ---- the increment ---------------------------------------------------------
         move    x:(r7+$20),b
-        cmp     #>$2,b
+        cmp     #$2,b
         bge     tm_clkinc               ; CLK and CTRG: the tempo's divisions
-        move    x:(r7+$14),r5           ; INC at +0
+        lua     (r2-$3f),r5             ; INC at +0
         move    x:(r7+$21),a
         bsr     tm_tab
         move    a1,x0                   ; inc, floored
         bra     tm_incd
 tm_clkinc:
         move    x:(r7+$0e),n6           ; the tempo word's offset
-        move    x:(r7+$14),a
-        add     #>$71,a                 ; DIVK16 at +113
-        move    a1,r5
+        lua     (r2+$32),r5             ; DIVK16 at +113
         move    x:(r7+$22),n5
         move    x:(r6+n6),x0            ; tempo24 << 8
-        nop
         move    (r5)+n5
         move    p:(r5),y1
         mpy     x0,y1,a
@@ -205,9 +189,9 @@ tm_incd:
         move    x:(r7+$00),a
         move    a1,x:(r7+$18)           ; phi0
         move    x:(r7+$20),b
-        cmp     #>$2,b
+        cmp     #$2,b
         beq     tm_clkpos               ; CLK: the published position
-        and     #>$1,b                  ; TRIG (1) and CTRG (3): the trig bit
+        and     #$1,b                   ; TRIG (1) and CTRG (3): the trig bit
         beq     tm_phd
         move    x:(r7+$24),a
         tst     a
@@ -220,12 +204,9 @@ tm_clkpos:
         move    x:(r7+$01),x0
         sub     x0,a
         beq     tm_phd
-        move    x:(r7+$14),a            ; a new position: phi0 = (pos M) mod 1
-        add     #>$63,a                 ; M at +99
-        move    a1,r5
+        lua     (r2+$24),r5             ; a new position: phi0 = (pos M) mod 1; M at +99
         move    x:(r7+$22),n5
         move    x:(r7+$23),x0
-        nop
         move    (r5)+n5
         move    p:(r5),y1
         mpy     x0,y1,a                 ; 2 pos M in a1:a0 (TRAPS, "reading a0")
@@ -235,17 +216,16 @@ tm_clkpos:
 tm_phd:
         move    x:(r7+$23),x0
         move    x0,x:(r7+$01)
+; ---- phi1, and SPH: the start phase, an offset the shapes see --------------
+        move    x:(r6+$5),a
+        and     #>$7fff00,a
+        move    a1,x1                   ; SPH, k/128 of a cycle
         move    x:(r7+$18),a
         move    x:(r7+$15),x0
         add     x0,a
         and     #>$7fffff,a
         move    a1,x:(r7+$00)           ; phi1, the block's end
-; ---- SPH: the start phase, an offset the shapes see ------------------------
-        move    x:(r6+$5),a
-        and     #>$7fff00,a
-        move    a1,x1                   ; SPH, k/128 of a cycle
-        move    x:(r7+$00),a
-        add     x1,a
+        add     x1,a                    ; (only a1 leaves: A2 is moot)
         and     #>$7fffff,a
         move    a1,x:(r7+$27)           ; phi1 + SPH
         move    x:(r7+$18),a
@@ -282,7 +262,7 @@ tmdv1z:
         move    #>$7fffff,a
         move    x:(r7+$13),x0
         sub     x0,a
-        add     #>$1,a                  ; 1 - s
+        add     #$1,a                   ; 1 - s
         move    a1,x0
         move    #>$007fff,a             ; (1/256)/(1 - s)
         andi    #$fe,ccr
@@ -300,7 +280,7 @@ tm_skdone:
         move    a1,x:(r7+$16)
 ; ---- the shape at phi1 ---------------------------------------------------------
         move    x:(r7+$1f),b
-        cmp     #>$3,b
+        cmp     #$3,b
         beq     tm_rnd
         move    x:(r7+$27),a            ; L
         bsr     tm_shape
@@ -319,8 +299,15 @@ tm_rnd:
         tst     a
         beq     tm_draw                 ; unprimed: draw the first levels
         move    x:(r7+$25),a
-        cmp     #>$3,a
+        cmp     #$3,a
         bne     tm_draw                 ; RND just selected: fresh levels
+        move    x:(r7+$24),a
+        tst     a
+        beq     tm_xing                 ; no trig this block
+        move    x:(r7+$20),b
+        and     #$1,b                   ; TRIG (1) and CTRG (3)
+        bne     tm_draw                 ; a trig: a fresh level for the note
+tm_xing:
         move    x:(r7+$28),a
         move    x:(r7+$27),x0
         eor     x0,a
@@ -371,6 +358,9 @@ tm_k1:
         move    #>$7fffff,x0
         move    x0,x:(r7+$17)           ; SLEW 0 always lands here
 tm_kd:
+        lua     (r7+$03),r1             ; cs L, cs R (for tm_chan)
+        lua     (r7+$1a),r3             ; c L, c R
+        lua     (r7+$05),r4             ; u L, u R
 ; ---- the depth d = DEP/127, saturating ------------------------------------------
         move    x:(r6+$1),a
         and     #>$7fff00,a
@@ -387,42 +377,30 @@ tm_kd:
         mpy     x0,y1,a                 ; EDGE n7, an integer in a1
         move    a1,x:(r7+$1e)
 ; ---- per channel: SLEW, u, the edge, the target -----------------------------
-        lua     (r7+$03),r1             ; cs L, cs R
-        lua     (r7+$1a),r3             ; c L, c R
-        lua     (r7+$05),r4             ; u L, u R
-        nop
         bsr     tm_chan                 ; L
         bsr     tm_chan                 ; R
-; ---- the walk: a 16th of the way a sample, snapped within 16 LSBs ------------
-        lua     (r7+$07),r1             ; -h L, -h R
-        lua     (r7+$1c),r3             ; target L, target R
-        nop
-        nop
+; ---- the walk: a 16th of the way a sample, snapped within 16 LSBs. tm_chan
+; left r3 on the targets ($1c) and r4 on the running -h ($07).
         bsr     tm_walk                 ; L
         bsr     tm_walk                 ; R
         move    #>$1,x0
         move    x0,x:(r7+$0f)           ; primed
-; ---- the sample loop -------------------------------------------------------
+; ---- the sample loop: a = L's -h then its output, b = R's. Ordered so no
+; accumulator is moved straight after the instruction that wrote it (an
+; arithmetic stall) but the last.
+        lua     (r7+$07),r4             ; -h L, then -h R
         move    x:(r7+$09),x1           ; slope L
         move    x:(r7+$0a),y0           ; slope R
-        lua     (r7+$07),r4             ; -h L, then -h R
-        nop
-        nop
         do      n7,>tmloopz
-        move    x:(r4),a                ; -h L
-        add     x1,a        x:(r0),x0   ; ... stepped; x0 = L
-        move    a,x:(r4)+
-        move    a,y1
-        move    x0,a                    ; clean
-        mac     x0,y1,a                 ; x + x(-h)
-        move    a,x:(r0)+               ; r0 steps to R
-        move    x:(r4),a                ; -h R
-        add     y0,a        x:(r0),x0   ; x0 = R
-        move    a,x:(r4)-
-        move    a,y1
-        move    x0,a
-        mac     x0,y1,a
-        move    a,x:(r0)+               ; r0 steps to the next frame
+        move    x:(r4)+,a               ; -h L
+        add     x1,a        x:(r4)-,b   ; stepped; b = -h R
+        add     y0,b        x:(r0)+,x0  ; stepped; x0 = L, r0 to R
+        tfr     x0,a        a,x:(r4)+   a,y1    ; -h L stored and in y1; a = L
+        mac     x0,y1,a     b,x:(r4)-   ; L + L(-h); -h R stored
+        move    x:(r0)-,x0  b,y1        ; x0 = R, y1 = -h R, r0 back to L
+        tfr     x0,b        a,x:(r0)+   ; L out, r0 to R; b = R
+        mac     x0,y1,b                 ; R + R(-h)
+        move    b,x:(r0)+               ; R out, r0 to the next frame
 tmloopz:
         nop
         rts
@@ -438,7 +416,7 @@ tm_shape:
         move    x:(r7+$13),x0           ; s
         sub     x0,a                    ; phi - s
         move    x:(r7+$1f),b
-        cmp     #>$2,b
+        cmp     #$2,b
         bne     tms_ramp
 ; SQR: 1 on [0, s)
         move    #>$7fffff,x0
@@ -475,18 +453,8 @@ tms_v:
         move    x:(r7+$1f),b
         tst     b
         bne     tms_done                ; TRI: c = v
-        move    a1,x0                   ; SINE: the table
-        move    x:(r7+$14),a
-        add     #>$21,a                 ; SIN2 at +33
-        move    a1,r5
-        move    x0,a
-        bsr     tm_tab
-        move    #>$7fffff,x0
-        cmp     x0,a
-        tgt     x0,a
-        clr     b
-        tst     a
-        tlt     b,a
+        lua     (r2-$1e),r5             ; SINE: the table, SIN2 at +33 (monotonic,
+        bsr     tm_tab                  ; 0 .. $7fffff: a1 needs no clamp)
 tms_done:
         rts
 
@@ -532,41 +500,39 @@ tm_chan:
         tst     b
         teq     x1,a                    ; the first block: on u
         move    a,x:(r4)
-        move    x:(r7+$14),b
-        add     #>$42,b                 ; NEGH at +66
-        move    b1,r5
+        lua     (r2+$3),r5              ; NEGH at +66
         bsr     tm_tab                  ; a = ulim, positive
         move    a,x:(r4+$17)            ; the target
         move    (r4)+
         rts
 
 ; ---------------------------------------------------------------------------
-; tm_walk -- one channel: r1 -> its running -h, r3 -> its target. The first
+; tm_walk -- one channel: r4 -> its running -h, r3 -> its target. The first
 ; block: on the target. |target - g| under 16: snapped (slope 0); else slope
-; = (target - g + 8) >> 4 (a floor). The slope goes to r1 + 2. r1 r3 step one.
+; = (target - g + 8) >> 4 (a floor). The slope goes to r4 + 2. r3 r4 step one.
 ; ---------------------------------------------------------------------------
 tm_walk:
         move    x:(r3)+,x1              ; target
         move    x:(r7+$0f),b
         tst     b
-        move    x:(r1),a                ; g
+        move    x:(r4),a                ; g
         teq     x1,a                    ; the first block: on the target
         move    a,y0
         move    x1,a
         sub     y0,a                    ; target - g
         move    a,b
         abs     b
-        cmp     #>$10,b
+        cmp     #$10,b
         blt     tmw_snap
-        add     #>$8,a
+        add     #$8,a
         asr     #$4,a,a
-        move    a1,x:(r1+$2)            ; the slope
-        move    y0,x:(r1)+
+        move    a1,x:(r4+$2)            ; the slope
+        move    y0,x:(r4)+
         rts
 tmw_snap:
         clr     a
-        move    a,x:(r1+$2)
-        move    x1,x:(r1)+              ; on the target
+        move    a,x:(r4+$2)
+        move    x1,x:(r4)+              ; on the target
         rts
 
 ; ---------------------------------------------------------------------------
@@ -599,8 +565,7 @@ tmlfz:
 tm_tab:
         and     #>$7fff00,a
         move    a1,x1                   ; u
-        move    x1,a
-        asr     #$12,a,a
+        lsr     #$12,a                  ; (a1 only)
         move    a1,n5                   ; i
         move    x1,a
         and     #>$03ff00,a
