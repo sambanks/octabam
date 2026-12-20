@@ -14,10 +14,12 @@
 ;   r6+$0 SPD  r6+$1 DEP  r6+$2 SLEW  r6+$3 WID  r6+$4 SKEW
 ;   r6+$5 the CLOCK position's bits 22-7 (in bits 23-8; the ColdFire unit)
 ;   r6+$c SHP (bits 22-16)   r6+$d SYNC (bits 22-16)
-;   r6+$e the CLOCK position's bits 6-0 (bits 22-16) and the TRIG counter
-;         (bits 15-8)
-; With no ColdFire publisher every one of those reads 0: CLK then free-runs
-; at the tempo and TRIG never fires.
+;   r6+$e the CLOCK position's bits 6-0 (bits 22-16, page 2 slot 10)
+;   r6+$18 (FX1) / r6+$12 (FX2): the record's word 30, the voice word the
+;         stock record pass (0x40004bd4) builds; its bit 15 (halfword bit 7)
+;         is set on the frame the track's trig starts its sample
+; With no ColdFire publisher the position reads 0: CLK then free-runs at the
+; tempo. TRIG needs no publisher.
 ;
 ; Per block: the phase (FREE/TRIG: the SPD table; CLK: tempo x the division),
 ; the shape at the block's end phase per channel, SLEW, the depth u = d(1-c),
@@ -26,7 +28,7 @@
 ; x + x(-h), so DEP 0 is the dry, bit for bit.
 ;
 ; The r7 block ($00..$2f, all zeroed at init):
-;   $00 phase, Q23 cycles (persistent)    $01 last CLOCK position  $02 last TRIG
+;   $00 phase, Q23 cycles (persistent)    $01 last CLOCK position  $02 free
 ;   $03/$04 slewed c L/R (persistent)     $05/$06 u after the edge L/R
 ;   $07/$08 -h L/R, running (persistent)  $09/$0a its slope L/R (per block)
 ;   $0b LFSR state (seeded at init)       $0c/$0d RND levels L/R (persistent)
@@ -36,8 +38,8 @@
 ;   $14 P table base   $15 dphi   $16 lead   $17 SLEW coefficient
 ;   $18 the phase at block start   $19 d   $1a/$1b c L/R   $1c/$1d target L/R
 ;   $1e the edge   $1f shape   $20 sync   $21 SPD word   $22 the division
-;   $23 CLOCK position   $24 TRIG counter   $25 last block's shape
-;   $26..$2f free
+;   $23 CLOCK position   $24 the trig bit   $25 last block's shape
+;   $26 the voice word's offset from r6 (init)   $27..$2f free
 ;
 ; Every mpy is `mpy x0,y1` and every mac `mac x0,y1`, the orders dsp_asm
 ; encodes signed (TRAPS). AND and ASL leave A2 stale: a value passing through
@@ -76,6 +78,11 @@ tmmodz:
         cmp     y0,a                    ; (never cmp between accumulators: TRAPS)
         teq     x1,b
         move    b1,x:(r7+$0e)
+        move    #>$18,b                 ; FX1: word 30 (the voice word) is r6+$18
+        move    #>$12,x1                ; FX2: r6+$12
+        cmp     y0,a                    ; (the same compare: moves keep the flags,
+        teq     x1,b                    ; and nothing between was arithmetic)
+        move    b1,x:(r7+$26)
 ; ---- the LFSR's seed: the payload's own odd word, eor this instance's r7 <<
 ; 8 (low byte 0, so the seed stays odd and never zero): no two RND instances
 ; step in lockstep, on either core.
@@ -132,16 +139,17 @@ proc:
         move    x0,a                    ; clean: bit 23 is 0 after the lsr
         add     x1,a
         move    a1,x:(r7+$23)           ; the position, 23 bits
-        move    x:(r6+$e),a
-        and     #>$00ff00,a
-        move    a1,x:(r7+$24)           ; the counter, in bits 15-8
+        move    x:(r7+$26),n6           ; the voice word's offset
+        nop
+        nop
+        move    x:(r6+n6),a
+        and     #>$008000,a             ; bit 7 of halfword 30: the track trigged
+        move    a1,x:(r7+$24)           ; (this frame only: the record pass sets it)
         move    x:(r7+$0f),a
         tst     a
         bne     tm_primed
         move    x:(r7+$23),x0           ; unprimed: nothing has moved yet
         move    x0,x:(r7+$01)
-        move    x:(r7+$24),x0
-        move    x0,x:(r7+$02)
 tm_primed:
 ; ---- the division (CLK) ------------------------------------------------------
         move    x:(r7+$21),a
@@ -189,8 +197,7 @@ tm_incd:
         cmp     #>$1,b
         bne     tm_notrig
         move    x:(r7+$24),a
-        move    x:(r7+$02),x0
-        sub     x0,a
+        tst     a
         beq     tm_phd
         clr     a
         move    a,x:(r7+$18)            ; a trig: the peak
@@ -217,8 +224,6 @@ tm_notrig:
 tm_phd:
         move    x:(r7+$23),x0
         move    x0,x:(r7+$01)
-        move    x:(r7+$24),x0
-        move    x0,x:(r7+$02)
         move    x:(r7+$18),a
         move    x:(r7+$15),x0
         add     x0,a

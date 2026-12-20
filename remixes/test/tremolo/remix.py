@@ -7,7 +7,7 @@ REMIX = Remix(
     evidence=(Evidence(Level.EMULATOR),),
     name="tremolo",
     doc="TREMOLO on FX1 and FX2 beside the stock effects (all but PLATE REV).",
-    modules=("TREMOLO",
+    modules=("TREMOLO", "EVENTS",
              *stock.effects("PLATE REV")),
     fx1=("TREMOLO",
          *stock.FX1),

@@ -12,7 +12,9 @@ Per block (BLOCK samples: 16 on the unit, 15 in the gates):
   * the phase: FREE and TRIG advance it by n7 inc, inc from the SPD table
     (0.125 x 2^(7k/127) Hz); CLK by n7 inc, inc from the track's tempo
     (stock's tempo24 in the record) and the division SPD selects. TRIG
-    resets it to 0 (the gain's peak) on the block the trig counter changes;
+    resets it to 0 (the gain's peak) on a block whose voice word carries the
+    trig bit (the stock record pass sets it on the frame a trig starts the
+    track's sample);
     CLK takes it from the published clock position on the blocks the
     position changes, and free-runs at the tempo while it does not
     (transport stopped, or no ColdFire publisher at all);
@@ -37,9 +39,11 @@ The record words TREMOLO reads (r6 = this instance's parameter block):
   r6+$5      CLOCK position, bits 23..8 (published by the ColdFire unit)
   r6+$c      SHP, bits 22-16 (page 2 slot 6)
   r6+$d      SYNC, bits 22-16 (page 2 slot 8)
-  r6+$e      CLOCK position bits 7..0 in bits 23-16; TRIG counter in 15-8
+  r6+$e      CLOCK position bits 6..0 in bits 22-16 (page 2 slot 10)
+  r6+$18     the record's word 30, the voice word: bit 15 is the trig (FX1;
+             FX2 reads r6+$12)
   r6+$19     tempo24 << 8 (FX1; FX2 reads r6+$13: the same record word 31)
-The clock position is the place in a 48-beat window, 24 bits (48 is the
+The clock position is the place in a 48-beat window, 23 bits (48 is the
 least common window of the divisions, so the phase never steps at its wrap).
 """
 import math
@@ -167,11 +171,10 @@ class Tremolo:
         self.words = {}             # raw knob words, overriding the clean k << 16
         self.tempo24 = 120 * 24
         self.pos = 0                # the published clock position (24 bits)
-        self.trig = 0               # the published trig counter (8 bits)
+        self.trig = False           # the voice word's trig bit, this block
         self.fx2 = fx2
         self.phi = 0
         self.last_pos = 0
-        self.last_trig = 0
         self.cs = [0, 0]
         self.ulim = [0, 0]
         self.g = [0, 0]             # -h, running
@@ -208,13 +211,13 @@ class Tremolo:
         dphi = inc * n7
         phi0 = self.phi
         if not self.primed:
-            self.last_pos, self.last_trig = self.pos, self.trig
-        if sync == 1 and self.trig != self.last_trig:
+            self.last_pos = self.pos
+        if sync == 1 and self.trig:
             phi0 = 0
         if sync == 2 and self.pos != self.last_pos:
             m = DIV_M[div_index(spd)]
             phi0 = (self.pos * m) & ONE
-        self.last_pos, self.last_trig = self.pos, self.trig
+        self.last_pos = self.pos
         phi1 = (phi0 + dphi) & ONE
         self.phi = phi1
         # ---- SKEW's reciprocals (recomputed when the word moves) -----------

@@ -6,17 +6,17 @@ servers too. SINE, TRI, SQR or RND; SKEW sets the fall's share of the cycle
 moves to L's complement: a random pan). The gain law is equal-power
 (g = cos(pi/2 u), u = DEP (1 - c)), never above unity, and every
 discontinuity takes at least 2 ms. SYNC: FREE (SPD in Hz), TRIG (Hz, the
-phase reset to the peak on the track's trigs) or CLK (SPD in tempo
-divisions, the phase locked to the published clock position). Without the
-ColdFire publisher, CLK runs at the tempo with a free phase and TRIG never
-fires. tremolo_ref.py is the integer reference and the source of the P table
+phase reset to the peak on the frames the stock record pass marks the
+track's trig in its voice word) or CLK (SPD in tempo divisions, the phase
+locked to the place in a 48-beat window that clock.s publishes each frame
+from the firmware's frame clock, zeroed by EVENTS' transport.start). tremolo_ref.py is the integer reference and the source of the P table
 (127 words); tremolo.dsp the Faust listening model.
 """
 
 import importlib.util
 import pathlib
 
-from remix.schema import (BusRole, Category, DspSection, Formatter, Gate, Harness,
+from remix.schema import (BusRole, Category, Detour, DspSection, Formatter, Gate, Harness,
                           Kind, Linked, MenuEntry, Module, Param, YBase)
 
 _spec = importlib.util.spec_from_file_location("tremolo_ref",
@@ -27,17 +27,27 @@ _spec.loader.exec_module(_ref)
 _STEP = Formatter.STEPPED
 _BLANK = Param(b"", 0)
 _KN = "tremolo_knob"               # func_stops.s: the knob handlers (P+0x12a)
+_CK = "tremolo_clock"              # clock.s: the CLK position publisher
 
 
-def _knob(name, default, entry, doc):
-    """a page-1 knob whose handler walks FUNC stops (VIBRATO's form)"""
-    return Param(name, default, active=True, formatter_word=0, widget_word=0,
+def _clock_inc(modules, remix):
+    """TREMOLO's id in this remix (registry.assign_ids), for clock.s."""
+    return f"        .set    TM_ID, {modules['TREMOLO'].menu.fx2_id}\n"
+
+
+_SIGNED = 0x4003c7a0               # stock formatter A: value - 64, "+%d" / "%d" (SPRING BAL)
+
+
+def _knob(name, default, entry, doc, formatter_word=0):
+    """a page-1 knob whose handler walks FUNC stops (VIBRATO's form); a
+    signed one prints value - 64 (the stock bipolar formatter, plain dial)"""
+    return Param(name, default, active=True, formatter_word=formatter_word, widget_word=0,
                  word_12a=(_KN, entry), doc=doc)
 
 MODULE = Module(
     name="tremolo",
     key="TREMOLO",
-    kind=Kind.DSP_EFFECT,
+    kind=Kind.HYBRID,                 # the DSP engine, and the clock publisher on the ColdFire
     category=Category.TRACK, author="Bryan T", author_url="https://github.com/bryantysinger",
     # not yet run on a unit: in a test remix verify_dsp_forms reports its
     # forms with no stock site instead of refusing them (replace with
@@ -62,7 +72,8 @@ MODULE = Module(
         # FUNC stops: 0 45 90 135 180 degrees
         _knob(b"WID", 0, "tm_knob_wid", doc="R's phase lead up to half a cycle: 0 tremolo, 64 quadrature, 127 auto-pan"),
         # FUNC stops: eighths
-        _knob(b"SKEW", 64, "tm_knob_skew", doc="the fall's share of the cycle (64 even): low swells backwards, high pulses; SQR's duty"),
+        _knob(b"SKEW", 64, "tm_knob_skew", formatter_word=_SIGNED,
+              doc="the fall's share of the cycle, shown -64..+63 (0 even): low swells backwards, high pulses; SQR's duty"),
         _BLANK,                       # r6+$5: the CLOCK position (the ColdFire unit)
         # ---- page 2 ----------------------------------------------------------
         Param(b"SHP", 0, 4, active=True, formatter=_STEP,
@@ -89,8 +100,21 @@ MODULE = Module(
     harness=Harness(layout_char="T", is_server=False),
     gates=(Gate("tools/verify/verify_tremolo.py", remix_arg=False),
            # the FUNC-stop handlers under Unicorn: assembled alone, no image
-           Gate("tools/verify/verify_tremolo_knobs.py", remix_arg=False, venv=True)),
-    # ColdFire: FUNC + turn walks per-knob stops (P+0x12a handlers).
-    linked=(Linked(_KN, "modules/tremolo/func_stops.s"),),
+           Gate("tools/verify/verify_tremolo_knobs.py", remix_arg=False, venv=True),
+           # the clock publisher under Unicorn: assembled alone, no image
+           Gate("tools/verify/verify_tremolo_clock.py", remix_arg=False, venv=True)),
+    # EVENTS' transport.start zeroes the CLK position (modules/events/manifest.py).
+    requires=("EVENTS",),
+    # ColdFire: FUNC + turn walks per-knob stops (P+0x12a handlers); the
+    # clock publisher, in DRAM for its three words of state.
+    linked=(Linked(_KN, "modules/tremolo/func_stops.s"),
+            Linked(_CK, "modules/tremolo/clock.s", cpu="5475", dram=True, include=_clock_inc)),
+    # Each frame, after the record packer, the scenes and the LFOs (EUCLID's
+    # publisher at 0x4000d562 hands back to this instruction, so both chain):
+    # the CLK position into TREMOLO's blank record words.
+    detours=(
+        Detour(0x4000d568, bytes.fromhex("203c75180000"), _CK, "tm_frame_hook",
+               "Publish TREMOLO's CLK position after the final scene and LFO writes"),
+    ),
     dear={"SPD": 127, "DEP": 127, "SLEW": 127, "WID": 127, "SKEW": 0, "SHP": 1, "SYNC": 2},
 )

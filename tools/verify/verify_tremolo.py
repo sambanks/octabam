@@ -10,8 +10,9 @@ Gates:
   automation      -> DEP, SHP, WID, SKEW and SYNC moved mid-render: bit-
                      identical, and no output step above the signal's own
                      (the 2 ms edge)
-  TRIG            -> the trig counter stepped mid-render: bit-identical, and
-                     the level back at the peak after each trig
+  TRIG            -> the voice word's trig bit (r6+$18 on FX1, r6+$12 on
+                     FX2) held set: bit-identical, the phase held at the
+                     peak; the bit at the other slot's offset ignored
   CLK             -> the published position moved: bit-identical; the tempo
                      read from r6+$19 on FX1 and r6+$13 on FX2
   auto-pan        -> WID 127, DEP 127: L^2 + R^2 within 0.15 dB of the input
@@ -60,7 +61,8 @@ print(f"entries from dispatch tables: init=P:0x{init:04x} proc=P:0x{proc:04x}")
 NAMES = ("SPD", "DEP", "SLEW", "WID", "SKEW", "POSHI", "SHP", "TRIGX", "SYNC", "X9", "POSLO", "TRIG")
 DEFAULTS = dict(SPD=80, DEP=96, SLEW=0, WID=0, SKEW=64, POSHI=0, SHP=0, TRIGX=0, SYNC=0,
                 X9=0, POSLO=0, TRIG=0)
-SLOTS = {"fx1": ("1", "0", 0x6100, 0x19), "fx2": ("2", "1", 0x6200, 0x13)}
+SLOTS = {"fx1": ("1", "0", 0x6100, 0x19, 0x18), "fx2": ("2", "1", 0x6200, 0x13, 0x12)}
+TRIGBIT = 0x008000
 
 
 def pvec(kv):
@@ -77,7 +79,7 @@ def _run(Ls, Rs, slot="fx1", events=None, tempo=None, words=None, inst=1, guard=
         inter.append(Ls[i]); inter.append(Rs[i])
     src.write_bytes(b"".join(struct.pack("<i", m) for m in inter))
     out = TMP / "tm_out.raw"
-    r7, alloc, _, toff = SLOTS[slot]
+    r7, alloc, _, toff, _ = SLOTS[slot]
     cur = dict(DEFAULTS); cur.update(kw)
     cmd = [HOST, "-mem", MEM, "-init", f"{init:x}", "-proc", f"{proc:x}",
            "-inst", str(inst), "-r7", r7 if inst == 1 else ",".join(str(1 + 3 * (i // 2) + i % 2) for i in range(inst)),
@@ -111,18 +113,19 @@ def _run(Ls, Rs, slot="fx1", events=None, tempo=None, words=None, inst=1, guard=
     return list(w[0::2])[:n], list(w[1::2])[:n]
 
 
-def ref(Ls, Rs, slot="fx1", events=None, tempo=None, words=None, **kw):
+def ref(Ls, Rs, slot="fx1", events=None, tempo=None, words=None, trig=False, **kw):
     cur = dict(DEFAULTS); cur.update(kw)
     t = REF.Tremolo(SPD=cur["SPD"], DEP=cur["DEP"], SLEW=cur["SLEW"], WID=cur["WID"],
                     SKEW=cur["SKEW"], SHP=cur["SHP"], SYNC=cur["SYNC"],
                     seed=REF.lfsr_seed(SLOTS[slot][2]))
     t.tempo24 = (tempo * 24) if tempo else 0
     for off, w in (words or {}).items():
-        t.words[("SPD", "DEP", "SLEW", "WID", "SKEW")[off]] = w
+        if off < 5:
+            t.words[("SPD", "DEP", "SLEW", "WID", "SKEW")[off]] = w
+    t.trig = trig
 
     def publish(c):
         t.pos = ((c["POSHI"] & 0x7F) << 15) | (c["POSLO"] & 0x7F)
-        t.trig = (c["TRIG"] & 0x7F) << 8
 
     publish(cur)
     changes = {}
@@ -130,7 +133,6 @@ def ref(Ls, Rs, slot="fx1", events=None, tempo=None, words=None, **kw):
         cur.update(events[at])
         ch = {k: v for k, v in events[at].items() if k in ("SPD", "DEP", "SLEW", "WID", "SKEW", "SHP", "SYNC")}
         ch["pos"] = ((cur["POSHI"] & 0x7F) << 15) | (cur["POSLO"] & 0x7F)
-        ch["trig"] = (cur["TRIG"] & 0x7F) << 8
         changes[(at // FRAMES) * FRAMES] = ch
     return t.process(Ls, Rs, changes)
 
@@ -205,15 +207,20 @@ check("a constant input: no output step over a 2 ms edge's (no click)", step <= 
       f"largest step {step / FS:.5f} of full scale")
 
 print("\n== TRIG ==")
-ev = {i: {"TRIG": (i // 700) & 0x7F} for i in range(700, N, 700)}
-dl, dr = bitcheck("the trig counter stepped every 700 samples, SYNC TRIG", events=ev, SYNC=1, SPD=60, DEP=127)
-dl1, _ = _run(one, one, events=ev, SYNC=1, SPD=60, DEP=127)
-peaks = [dl1[at - at % FRAMES + 3 * FRAMES] for at in ev]
-check("the level is back at the peak 3 blocks after each trig", min(peaks) > 0.99 * FS // 2,
-      f"lowest {min(peaks) / (FS // 2):.4f}")
-dl2, _ = _run(one, one, events=ev, SYNC=0, SPD=60, DEP=127)
-rl2, _ = ref(one, one, SYNC=0, SPD=60, DEP=127)
-check("SYNC FREE ignores the counter", dl2 == rl2)
+for slot in ("fx1", "fx2"):
+    toff, other = SLOTS[slot][4], SLOTS["fx2" if slot == "fx1" else "fx1"][4]
+    dl, dr = _run(L, R, slot=slot, SYNC=1, SPD=60, DEP=127, words={toff: TRIGBIT})
+    rl, rr = ref(L, R, slot=slot, SYNC=1, SPD=60, DEP=127, trig=True)
+    check(f"{slot}: the trig bit held at r6+${toff:x}: bit-identical to the reference", dl == rl and dr == rr)
+    dl1, _ = _run(one, one, slot=slot, SYNC=1, SPD=60, DEP=127, words={toff: TRIGBIT})
+    check(f"{slot}: a trig every block holds the level at the peak", min(dl1[3 * FRAMES:]) > 0.999 * (FS // 2),
+          f"lowest {min(dl1[3 * FRAMES:]) / (FS // 2):.4f}")
+    dl2, _ = _run(one, one, slot=slot, SYNC=1, SPD=60, DEP=127, words={other: TRIGBIT})
+    rl2, _ = ref(one, one, slot=slot, SYNC=1, SPD=60, DEP=127)
+    check(f"{slot}: the bit at the other slot's offset (r6+${other:x}) is ignored", dl2 == rl2)
+    dl3, _ = _run(one, one, slot=slot, SYNC=0, SPD=60, DEP=127, words={toff: TRIGBIT})
+    rl3, _ = ref(one, one, slot=slot, SYNC=0, SPD=60, DEP=127)
+    check(f"{slot}: SYNC FREE ignores the bit", dl3 == rl3)
 
 print("\n== CLK ==")
 ev = {i: {"POSHI": (i // 15) & 0x7F, "POSLO": (7 * i) & 0x7F} for i in range(0, N, 15)}
