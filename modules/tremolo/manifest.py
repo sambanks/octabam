@@ -17,16 +17,22 @@ import importlib.util
 import pathlib
 
 from remix.schema import (BusRole, Category, DspSection, Formatter, Gate, Harness,
-                          Kind, MenuEntry, Module, Param, YBase)
+                          Kind, Linked, MenuEntry, Module, Param, YBase)
 
 _spec = importlib.util.spec_from_file_location("tremolo_ref",
                                                pathlib.Path(__file__).with_name("tremolo_ref.py"))
 _ref = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_ref)
 
-_P = Formatter.PLAIN
 _STEP = Formatter.STEPPED
 _BLANK = Param(b"", 0)
+_KN = "tremolo_knob"               # func_stops.s: the knob handlers (P+0x12a)
+
+
+def _knob(name, default, entry, doc):
+    """a page-1 knob whose handler walks FUNC stops (VIBRATO's form)"""
+    return Param(name, default, active=True, formatter_word=0, widget_word=0,
+                 word_12a=(_KN, entry), doc=doc)
 
 MODULE = Module(
     name="tremolo",
@@ -47,16 +53,16 @@ MODULE = Module(
     ),
     params=(
         # ---- page 1 ----------------------------------------------------------
-        Param(b"SPD", 80, 128, active=True, formatter=_P,
-              doc="rate: FREE and TRIG 0.125 to 16 Hz, exponential; CLK 14 divisions, 4 bars to 1/32"),
-        Param(b"DEP", 96, 128, active=True, formatter=_P,
-              doc="depth: 0 is the dry, 64 dips 3 dB, 96 8.5 dB, 112 15 dB, 127 to silence"),
-        Param(b"SLEW", 0, 128, active=True, formatter=_P,
-              doc="rounds the shape: 0 is none, 127 a quarter-cycle time constant"),
-        Param(b"WID", 0, 128, active=True, formatter=_P,
-              doc="R's phase lead up to half a cycle: 0 tremolo, 64 quadrature, 127 auto-pan"),
-        Param(b"SKEW", 64, 128, active=True, formatter=_P,
-              doc="the fall's share of the cycle (64 even): low swells backwards, high pulses; SQR's duty"),
+        # FUNC stops: octaves 0.125 .. 16 Hz; in CLK the 14 divisions
+        _knob(b"SPD", 80, "tm_knob_spd", doc="rate: FREE and TRIG 0.125 to 16 Hz, exponential; CLK 14 divisions, 4 bars to 1/32"),
+        # FUNC stops: dips of 0 1 3 6 12 24 dB, silence
+        _knob(b"DEP", 96, "tm_knob_dep", doc="depth: 0 is the dry, 64 dips 3 dB, 96 8.5 dB, 112 15 dB, 127 to silence"),
+        # FUNC stops: quarters
+        _knob(b"SLEW", 0, "tm_knob_slew", doc="rounds the shape: 0 is none, 127 a quarter-cycle time constant"),
+        # FUNC stops: 0 45 90 135 180 degrees
+        _knob(b"WID", 0, "tm_knob_wid", doc="R's phase lead up to half a cycle: 0 tremolo, 64 quadrature, 127 auto-pan"),
+        # FUNC stops: eighths
+        _knob(b"SKEW", 64, "tm_knob_skew", doc="the fall's share of the cycle (64 even): low swells backwards, high pulses; SQR's duty"),
         _BLANK,                       # r6+$5: the CLOCK position (the ColdFire unit)
         # ---- page 2 ----------------------------------------------------------
         Param(b"SHP", 0, 4, active=True, formatter=_STEP,
@@ -81,6 +87,10 @@ MODULE = Module(
         gate_label=None,
     ),
     harness=Harness(layout_char="T", is_server=False),
-    gates=(Gate("tools/verify/verify_tremolo.py", remix_arg=False),),
+    gates=(Gate("tools/verify/verify_tremolo.py", remix_arg=False),
+           # the FUNC-stop handlers under Unicorn: assembled alone, no image
+           Gate("tools/verify/verify_tremolo_knobs.py", remix_arg=False, venv=True)),
+    # ColdFire: FUNC + turn walks per-knob stops (P+0x12a handlers).
+    linked=(Linked(_KN, "modules/tremolo/func_stops.s"),),
     dear={"SPD": 127, "DEP": 127, "SLEW": 127, "WID": 127, "SKEW": 0, "SHP": 1, "SYNC": 2},
 )

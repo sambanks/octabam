@@ -27,6 +27,29 @@ exists, CLK runs at the tempo with a free phase and TRIG never fires (see
 | 2 | 6 | SHP | SINE / TRI / SQR / RND | the shape |
 | 2 | 8 | SYNC | FREE / TRIG / CLK | see below |
 
+## FUNC stops
+
+Holding FUNCTION while turning a knob walks it through stops, one a detent;
+without FUNCTION a knob turns as stock (one unit a detent, x7 pushed).
+VIBRATO's and LOFI2's mechanism: `func_stops.s`, a ColdFire `Linked` unit,
+gives each knob its own entry and table at `P+0x12a + 4*slot`.
+
+| knob | stops (raw) | what they are |
+|---|---|---|
+| SPD (FREE, TRIG) | 0 18 36 54 73 91 109 127 | 0.125, 0.25, 0.5, 1, 2, 4, 8, 16 Hz |
+| SPD (CLK) | 0 10 19 28 37 46 55 64 74 83 92 101 110 119 | each division's first value, 4 BAR .. 1/32 |
+| DEP | 0 38 63 85 106 122 127 | dips of 0, 1, 3, 6, 12, 24 dB, silence |
+| SLEW | 0 32 64 96 127 | quarters |
+| WID | 0 32 64 96 127 | 0, 45, 90, 135, 180 degrees |
+| SKEW | 0 16 32 48 64 80 96 112 127 | eighths; 64 is even |
+
+SPD picks its table on each turn from SYNC in the open page's page-2 bytes
+of the current track's live lane (`0x80000810 + 72 t`, `+0x32` FX1 / `+0x38`
+FX2, byte +2), as LOFI2's FREQ reads MODE. `tools/verify/verify_tremolo_knobs.py`
+(a gate) runs every entry under Unicorn: each table both ways and from every
+value, multi-detent turns, plain and pushed turns, PERSONALIZE's FUNCTION +
+ENCODER, and SPD's table on SYNC across FX1/FX2 and tracks 1 and 8.
+
 ## The law
 
 The phase 0 is the gain's peak. Each channel's level c (1 = full) comes from
@@ -83,6 +106,5 @@ block meter, 650-780 instructions a block, against VIBRATO's 1,787.
 ## Open
 
 - The ColdFire clock and trig unit (CLK's phase lock, TRIG).
-- FUNC-held knob stops, as VIBRATO and LOFI2 have.
 - SPD's display in CLK: the division's name rather than 0-127.
 - A unit run, then `Evidence(Level.UNIT, ...)` in place of `bench_only`.
