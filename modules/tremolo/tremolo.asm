@@ -13,7 +13,7 @@
 ; The record words read (knob words are k << 16 | LFO fraction << 8):
 ;   r6+$0 SPD  r6+$1 DEP  r6+$2 SLEW  r6+$3 WID  r6+$4 SKEW
 ;   r6+$5 the CLOCK position's bits 22-7 (in bits 23-8; the ColdFire unit)
-;   r6+$c SHP (bits 22-16)   r6+$d SYNC (bits 22-16)
+;   r6+$c SHP (bits 22-16)   r6+$d SYNC (bits 22-16): FREE TRIG CLK CTRG
 ;   r6+$e the CLOCK position's bits 6-0 (bits 22-16, page 2 slot 10)
 ;   r6+$18 (FX1) / r6+$12 (FX2): the record's word 30, the voice word the
 ;         stock record pass (0x40004bd4) builds; its bit 15 (halfword bit 7)
@@ -21,7 +21,8 @@
 ; With no ColdFire publisher the position reads 0: CLK then free-runs at the
 ; tempo. TRIG needs no publisher.
 ;
-; Per block: the phase (FREE/TRIG: the SPD table; CLK: tempo x the division),
+; Per block: the phase (FREE/TRIG: the SPD table; CLK/CTRG: tempo x the
+; division; TRIG/CTRG reset on the trig bit, CLK follows the position),
 ; the shape at the block's end phase per channel, SLEW, the depth u = d(1-c),
 ; the 2 ms edge on u, the gain law -h = cos(pi/2 u) - 1 (a table), and a walk
 ; a 16th of the way to it a sample. The sample loop is straight-line: out =
@@ -122,9 +123,9 @@ proc:
         move    a1,x0
         move    x0,a
         asr     #$10,a,a
-        move    #>$2,x0
+        move    #>$3,x0
         cmp     x0,a
-        tgt     x0,a                    ; at most CLK
+        tgt     x0,a                    ; at most CTRG
         move    a1,x:(r7+$20)
 ; ---- the CLOCK position and the TRIG counter -------------------------------
         move    x:(r6+$5),a
@@ -162,7 +163,7 @@ tm_primed:
 ; ---- the increment ---------------------------------------------------------
         move    x:(r7+$20),b
         cmp     #>$2,b
-        beq     tm_clkinc
+        bge     tm_clkinc               ; CLK and CTRG: the tempo's divisions
         move    x:(r7+$14),r5           ; INC at +0
         move    x:(r7+$21),a
         bsr     tm_tab
@@ -194,17 +195,17 @@ tm_incd:
         move    x:(r7+$00),a
         move    a1,x:(r7+$18)           ; phi0
         move    x:(r7+$20),b
-        cmp     #>$1,b
-        bne     tm_notrig
+        cmp     #>$2,b
+        beq     tm_clkpos               ; CLK: the published position
+        and     #>$1,b                  ; TRIG (1) and CTRG (3): the trig bit
+        beq     tm_phd
         move    x:(r7+$24),a
         tst     a
         beq     tm_phd
         clr     a
         move    a,x:(r7+$18)            ; a trig: the peak
         bra     tm_phd
-tm_notrig:
-        cmp     #>$2,b
-        bne     tm_phd
+tm_clkpos:
         move    x:(r7+$23),a
         move    x:(r7+$01),x0
         sub     x0,a

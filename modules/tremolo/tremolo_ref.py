@@ -10,8 +10,9 @@ for bit-exactness rather than a tolerance.
 Per block (BLOCK samples: 16 on the unit, 15 in the gates):
 
   * the phase: FREE and TRIG advance it by n7 inc, inc from the SPD table
-    (0.125 x 2^(7k/127) Hz); CLK by n7 inc, inc from the track's tempo
-    (stock's tempo24 in the record) and the division SPD selects. TRIG
+    (0.125 x 2^(7k/127) Hz); CLK and CTRG by n7 inc, inc from the track's
+    tempo (stock's tempo24 in the record) and the division SPD selects.
+    TRIG and CTRG
     resets it to 0 (the gain's peak) on a block whose voice word carries the
     trig bit (the stock record pass sets it on the frame a trig starts the
     track's sample);
@@ -56,7 +57,7 @@ ONE = 0x7FFFFF
 WORD = 0xFFFFFF
 
 SHAPES = {"SINE": 0, "TRI": 1, "SQR": 2, "RND": 3}
-SYNCS = {"FREE": 0, "TRIG": 1, "CLK": 2}
+SYNCS = {"FREE": 0, "TRIG": 1, "CLK": 2, "CTRG": 3}
 
 LFSR_MASK = 0xE10000
 LFSR_STEPS = 16
@@ -200,9 +201,9 @@ class Tremolo:
     def block(self, n7=BLOCK):
         spd = self.word("SPD")
         shp = min(3, (self.k["SHP"] & 0x7F))
-        sync = min(2, (self.k["SYNC"] & 0x7F))
+        sync = min(3, (self.k["SYNC"] & 0x7F))
         # ---- the phase ----------------------------------------------------
-        if sync == 2:
+        if sync >= 2:                       # CLK and CTRG: the tempo's divisions
             j = div_index(spd)
             w = (self.tempo24 << 8) & WORD
             inc = (w * DIVK16[j]) >> 27
@@ -212,7 +213,7 @@ class Tremolo:
         phi0 = self.phi
         if not self.primed:
             self.last_pos = self.pos
-        if sync == 1 and self.trig:
+        if sync in (1, 3) and self.trig:    # TRIG and CTRG
             phi0 = 0
         if sync == 2 and self.pos != self.last_pos:
             m = DIV_M[div_index(spd)]

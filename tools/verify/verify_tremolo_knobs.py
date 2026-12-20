@@ -16,8 +16,8 @@ for LOFI2's unit. Checked:
    pushed, not another's; PERSONALIZE's FUNCTION + ENCODER makes FUNC
    plain.
 3. SPD's table follows SYNC in the open page's page-2 lane (FX1 +0x32,
-   FX2 +0x38, byte +2) of the current track: CLK walks the divisions,
-   FREE and TRIG the octaves; on tracks 0 and 7, FX1 and FX2.
+   FX2 +0x38, byte +2) of the current track: CLK and CTRG walk the
+   divisions, FREE and TRIG the octaves; on tracks 0 and 7, FX1 and FX2.
 4. d2-d4 and the stack survive.
 
 Raw values only: the stock caller clamps what the handler returns.
@@ -240,15 +240,15 @@ def main():
     cases = []
     for track in (0, 7):
         for page, off in ((3, 0x32), (4, 0x38)):
-            for sync, table in ((0, HZ), (1, HZ), (2, DIV)):
+            for sync, table in ((0, HZ), (1, HZ), (2, DIV), (3, DIV)):
                 cases.append((track, page, off, sync, table))
     for track, page, off, sync, table in cases:
         other_off = 0x38 if off == 0x32 else 0x32
         other_track = 3 if track != 3 else 4
         lane = {(track, off): [0, 0, sync, 0, 0, 0],
                 # the other page and another track say the opposite: a wrong offset shows
-                (track, other_off): [0, 0, 0 if sync == 2 else 2, 0, 0, 0],
-                (other_track, off): [0, 0, 0 if sync == 2 else 2, 0, 0, 0]}
+                (track, other_off): [0, 0, 0 if sync >= 2 else 2, 0, 0, 0],
+                (other_track, off): [0, 0, 0 if sync >= 2 else 2, 0, 0, 0]}
         m.state(func=True, track=track, page=page, lane=lane)
         ok_up, ok_dn, up, dn = walk(m, "tm_knob_spd", 0, table)
         check(f"tm_knob_spd: track {track + 1} {'FX1' if page == 3 else 'FX2'} SYNC {sync} walks "

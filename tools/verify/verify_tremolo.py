@@ -10,9 +10,10 @@ Gates:
   automation      -> DEP, SHP, WID, SKEW and SYNC moved mid-render: bit-
                      identical, and no output step above the signal's own
                      (the 2 ms edge)
-  TRIG            -> the voice word's trig bit (r6+$18 on FX1, r6+$12 on
+  TRIG, CTRG      -> the voice word's trig bit (r6+$18 on FX1, r6+$12 on
                      FX2) held set: bit-identical, the phase held at the
-                     peak; the bit at the other slot's offset ignored
+                     peak; the bit at the other slot's offset ignored;
+                     CTRG at the tempo's division, ignoring the position
   CLK             -> the published position moved: bit-identical; the tempo
                      read from r6+$19 on FX1 and r6+$13 on FX2
   auto-pan        -> WID 127, DEP 127: L^2 + R^2 within 0.15 dB of the input
@@ -173,7 +174,7 @@ def bitcheck(label, events=None, slot="fx1", tempo=None, words=None, **kw):
 
 print("\n== DEP 0: the dry ==")
 for shp in range(4):
-    for sync in range(3):
+    for sync in range(4):
         dl, dr = _run(L, R, DEP=0, SHP=shp, SYNC=sync, WID=127, SKEW=10, tempo=120)
         check(f"DEP 0, SHP {shp}, SYNC {sync}: bit-identical to the input", dl == L and dr == R)
 
@@ -195,7 +196,7 @@ bitcheck("dirty SKEW at the bottom (TRI)", words={4: 0x00ff00}, SHP=1, DEP=127)
 
 print("\n== automation ==")
 ev = {600: {"DEP": 0}, 1500: {"DEP": 127}, 2400: {"SHP": 2}, 3300: {"WID": 127},
-      3900: {"SKEW": 10}, 4500: {"SHP": 3}, 5100: {"SYNC": 2}}
+      3900: {"SKEW": 10}, 4500: {"SHP": 3}, 5100: {"SYNC": 2}, 5600: {"SYNC": 3}}
 dl, dr = bitcheck("DEP, SHP, WID, SKEW and SYNC moved mid-render", events=ev, tempo=133, SPD=100)
 one = [FS // 2] * N
 dl, dr = _run(one, one, events=ev, tempo=133, SPD=100)
@@ -221,6 +222,20 @@ for slot in ("fx1", "fx2"):
     dl3, _ = _run(one, one, slot=slot, SYNC=0, SPD=60, DEP=127, words={toff: TRIGBIT})
     rl3, _ = ref(one, one, slot=slot, SYNC=0, SPD=60, DEP=127)
     check(f"{slot}: SYNC FREE ignores the bit", dl3 == rl3)
+
+for slot in ("fx1", "fx2"):
+    toff = SLOTS[slot][4]
+    for spd in (50, 104):
+        dl, dr = _run(L, R, slot=slot, SYNC=3, SPD=spd, DEP=127, tempo=133, words={toff: TRIGBIT})
+        rl, rr = ref(L, R, slot=slot, SYNC=3, SPD=spd, DEP=127, tempo=133, trig=True)
+        check(f"{slot}: CTRG SPD {spd}, the trig bit held: bit-identical", dl == rl and dr == rr)
+        dl, dr = _run(L, R, slot=slot, SYNC=3, SPD=spd, DEP=127, tempo=133)
+        rl, rr = ref(L, R, slot=slot, SYNC=3, SPD=spd, DEP=127, tempo=133)
+        check(f"{slot}: CTRG SPD {spd}, no trig: the tempo's division, bit-identical", dl == rl and dr == rr)
+ev = {i: {"POSHI": (i // 15) & 0x7F, "POSLO": (7 * i) & 0x7F} for i in range(0, N, 15)}
+dl, dr = _run(L, R, events=ev, SYNC=3, SPD=76, DEP=127, tempo=120)
+rl, rr = ref(L, R, SYNC=3, SPD=76, DEP=127, tempo=120)
+check("CTRG ignores the published position (the same as with none)", dl == rl and dr == rr)
 
 print("\n== CLK ==")
 ev = {i: {"POSHI": (i // 15) & 0x7F, "POSLO": (7 * i) & 0x7F} for i in range(0, N, 15)}

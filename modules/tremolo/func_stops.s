@@ -7,8 +7,8 @@
 |
 | SPD picks its table on each turn, as LOFI2's FREQ does: SYNC (page 2 slot
 | 8, byte +2 of the open page's page-2 block in the current track's live
-| lane) at 2 = CLK walks the 14 division boundaries; FREE and TRIG walk
-| octaves in Hz.
+| lane) at 2 or 3 (CLK, CTRG) walks the 14 division boundaries; FREE and
+| TRIG walk octaves in Hz.
 |
 |   FUNC held (and PERSONALIZE's FUNCTION + ENCODER not disabled): each
 |   detent moves to the next stop strictly above / below the current
@@ -31,7 +31,7 @@
         .globl  tm_knob_spd, tm_knob_dep, tm_knob_slew, tm_knob_wid, tm_knob_skew
 
 | ---- entries: a0 = the stop table, d1 = the encoder (0..5 = A..F) ----------
-tm_knob_spd:                                    | slot 0, A: divisions in CLK, else octaves
+tm_knob_spd:                                    | slot 0, A: divisions in CLK/CTRG, else octaves
         mvz.b   CUR_TRACK,%d0                   | the track, 0..7
         move.l  %d0,%d1
         lsl.l   #3,%d0
@@ -45,9 +45,9 @@ tm_knob_spd:                                    | slot 0, A: divisions in CLK, e
         bne.s   1f
         lea     LANE_FX1P2-LANE_FX2P2(%a1),%a1  | ... or FX1's
 1:      lea     tm_st_hz(%pc),%a0
-        mvz.b   2(%a1),%d1                      | SYNC (slot 8): 2 = CLK
+        mvz.b   2(%a1),%d1                      | SYNC (slot 8): 2 CLK, 3 CTRG
         subq.l  #2,%d1
-        bne.s   2f
+        bmi.s   2f
         lea     tm_st_div(%pc),%a0
 2:      moveq   #0,%d1
         bra.s   tm_kn_common

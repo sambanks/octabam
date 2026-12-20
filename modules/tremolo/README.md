@@ -7,7 +7,8 @@ servers too. SINE, TRI, SQR or RND; SKEW tilts the cycle (backwards swells
 at one end, sharp pulses at the other, and SQR's duty); WID moves R's phase
 up to half a cycle, so 0 is a mono tremolo, 64 a stereo swirl and 127 an
 auto-pan. SYNC runs it free, restarts it on the track's trigs, or locks it
-to the clock. [`tremolo.dsp`](tremolo.dsp) is the Faust listening model;
+to the clock, or runs at a tempo division and restarts on the track's
+trigs. [`tremolo.dsp`](tremolo.dsp) is the Faust listening model;
 [`tremolo_ref.py`](tremolo_ref.py) is the integer reference the DSP is proved
 against, bit for bit (`tools/verify/verify_tremolo.py`).
 
@@ -18,13 +19,13 @@ under the ColdFire port on a real project with the DSP emulated (see "Sync").
 
 | page | slot | name | range | what it does |
 |---|---|---|---|---|
-| 1 | 0 | SPD | 0-127, default 80 | FREE and TRIG: 0.125 x 2^(7k/127) Hz, 0.125 Hz at 0, 0.5 at 36, 2.7 at 80, 5.1 at 97, 16 at 127. CLK: 14 divisions, slowest first: 4 BAR, 2 BAR, 1 BAR, 1/2, 1/4., 1/4, 1/4T, 1/8., 1/8, 1/8T, 1/16., 1/16, 1/16T, 1/32 (k 14/128) |
+| 1 | 0 | SPD | 0-127, default 80 | FREE and TRIG: 0.125 x 2^(7k/127) Hz, 0.125 Hz at 0, 0.5 at 36, 2.7 at 80, 5.1 at 97, 16 at 127. CLK and CTRG: 14 divisions, slowest first: 4 BAR, 2 BAR, 1 BAR, 1/2, 1/4., 1/4, 1/4T, 1/8., 1/8, 1/8T, 1/16., 1/16, 1/16T, 1/32 (k 14/128) |
 | 1 | 1 | DEP | 0-127, default 96 | d = k/127. 0 is the dry, bit for bit; the dip is 3 dB at 64, 8.5 at 96, 15 at 112, about 85 at 127 |
 | 1 | 2 | SLEW | 0-127, default 0 | a one-pole on the shape, time constant (k/128)/4 of a cycle |
 | 1 | 3 | WID | 0-127, default 0 | R's phase lead, (k/127)/2 of a cycle: 127 is exact antiphase. On RND it moves R from L's level to L's complement |
 | 1 | 4 | SKEW | shown -64..+63, default 0 (raw 0-127, default 64) | the fall's share of the cycle, s = k/128 (held in 1/256..255/256): 64 is even, low values drop fast and swell back slowly, high values decay slowly and rise sharply. On SQR it is the duty; RND ignores it |
 | 2 | 6 | SHP | SINE / TRI / SQR / RND | the shape |
-| 2 | 8 | SYNC | FREE / TRIG / CLK | see below |
+| 2 | 8 | SYNC | FREE / TRIG / CLK / CTRG | see below |
 
 ## FUNC stops
 
@@ -36,7 +37,7 @@ gives each knob its own entry and table at `P+0x12a + 4*slot`.
 | knob | stops (raw) | what they are |
 |---|---|---|
 | SPD (FREE, TRIG) | 0 18 36 54 73 91 109 127 | 0.125, 0.25, 0.5, 1, 2, 4, 8, 16 Hz |
-| SPD (CLK) | 0 10 19 28 37 46 55 64 74 83 92 101 110 119 | each division's first value, 4 BAR .. 1/32 |
+| SPD (CLK, CTRG) | 0 10 19 28 37 46 55 64 74 83 92 101 110 119 | each division's first value, 4 BAR .. 1/32 |
 | DEP | 0 38 63 85 106 122 127 | dips of 0, 1, 3, 6, 12, 24 dB, silence |
 | SLEW | 0 32 64 96 127 | quarters |
 | WID | 0 32 64 96 127 | 0, 45, 90, 135, 180 degrees |
@@ -44,7 +45,7 @@ gives each knob its own entry and table at `P+0x12a + 4*slot`.
 
 SPD picks its table on each turn from SYNC in the open page's page-2 bytes
 of the current track's live lane (`0x80000810 + 72 t`, `+0x32` FX1 / `+0x38`
-FX2, byte +2), as LOFI2's FREQ reads MODE. `tools/verify/verify_tremolo_knobs.py`
+FX2, byte +2), as LOFI2's FREQ reads MODE: the divisions in CLK and CTRG. `tools/verify/verify_tremolo_knobs.py`
 (a gate) runs every entry under Unicorn: each table both ways and from every
 value, multi-detent turns, plain and pushed turns, PERSONALIZE's FUNCTION +
 ENCODER, and SPD's table on SYNC across FX1/FX2 and tracks 1 and 8.
@@ -75,6 +76,11 @@ u, not g, an antiphase edge crossfades at equal power too.
   so it follows the sequencer from PLAY. It follows the master tempo, not
   the track's own speed. While the transport is stopped the position holds
   and the phase free-runs at the tempo.
+- **CTRG**: SPD selects a division, as in CLK, and the phase resets to the
+  peak on the track's trigs, as in TRIG, ignoring the clock position. Every
+  note gets the same rhythmic shape from its own start: unlike CLK, a trig
+  that falls mid-cycle (a dotted division, an off-beat step, a microtimed or
+  live-recorded trig) still starts at full level.
 
 **TRIG needs no ColdFire code.** The stock frame record pass (`0x40004bd4`)
 reads the per-track flags byte the sequencer sets on a trig (`0x80004858 +
