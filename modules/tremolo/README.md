@@ -6,14 +6,17 @@ A per-track insert with no buffer, so it runs on FX1 or FX2, beside the bus
 servers too. SINE, TRI, SQR or RND; SKEW tilts the cycle (backwards swells
 at one end, sharp pulses at the other, and SQR's duty); WID moves R's phase
 up to half a cycle, so 0 is a mono tremolo, 64 a stereo swirl and 127 an
-auto-pan. SYNC runs it free, restarts it on the track's trigs, or locks it
-to the clock, or runs at a tempo division and restarts on the track's
-trigs. [`tremolo.dsp`](tremolo.dsp) is the Faust listening model;
+auto-pan; SPH sets where a cycle starts. SYNC runs it free, restarts it on
+the track's trigs, locks it to the clock, or runs at a tempo division and
+restarts on the track's trigs. [`tremolo.dsp`](tremolo.dsp) is the Faust listening model;
 [`tremolo_ref.py`](tremolo_ref.py) is the integer reference the DSP is proved
 against, bit for bit (`tools/verify/verify_tremolo.py`).
 
-**Not yet run on a unit** (`bench_only`). The CLK and TRIG paths are proven
-under the ColdFire port on a real project with the DSP emulated (see "Sync").
+Run on an MKII (Bryan T, 20 Dec 2026): sixteen instances, FX1 and FX2 of
+all eight tracks, in an everyday remix with LOAD METER, and a few hours'
+playing; TRIG restarts on sample and trigless trigs alike. The CLK and TRIG
+paths are also proven under the ColdFire port on a real project with the
+DSP emulated (see "Sync").
 
 ## Knobs
 
@@ -71,18 +74,19 @@ u, not g, an antiphase edge crossfades at equal power too.
 ## Sync
 
 - **FREE**: SPD in Hz, the phase runs free.
-- **TRIG**: SPD in Hz; the phase resets to the peak on a block whose track
-  trigged, so every note starts at full level.
+- **TRIG**: SPD in Hz; the phase resets to SPH on a block whose track
+  trigged (a sample trig or a trigless one), so at SPH 0 every note starts
+  at full level.
 - **CLK**: SPD selects a division; the phase is the place in a 48-beat
   window (which every division divides) times the division's cycles in it,
   so it follows the sequencer from PLAY. It follows the master tempo, not
   the track's own speed. While the transport is stopped the position holds
   and the phase free-runs at the tempo.
-- **CTRG**: SPD selects a division, as in CLK, and the phase resets to the
-  peak on the track's trigs, as in TRIG, ignoring the clock position. Every
+- **CTRG**: SPD selects a division, as in CLK, and the phase resets to SPH
+  on the track's trigs, as in TRIG, ignoring the clock position. Every
   note gets the same rhythmic shape from its own start: unlike CLK, a trig
   that falls mid-cycle (a dotted division, an off-beat step, a microtimed or
-  live-recorded trig) still starts at full level.
+  live-recorded trig) still starts at the same point.
 
 **TRIG needs no ColdFire code.** The stock frame record pass (`0x40004bd4`)
 reads the per-track flags byte the sequencer sets on a trig (`0x80004858 +
@@ -155,9 +159,16 @@ counts the loop alone: with the per-block work and the stalls
 (`tools/build/interlock_scan.py tremolo`), an instance costs 51-62 cycles
 a sample by shape at the default knobs (SINE the dearest), down from 61-75
 before the 20 Dec optimization pass. Eight on one core (FX1 and FX2 of four
-tracks) are about 500 of the 4,535 a core has.
+tracks) are about 500 of the 4,535 a core has. On the unit, LOAD METER
+puts it higher: sixteen instances (eight a core, the default knobs) added
+17 and 18 points, about 2.2 % of a core an instance, against VIBRATO's
+4.5 %. The clock unit costs the ColdFire a scan of the eight tracks' FX ids
+and three divides a frame, whether or not an instance is loaded.
 
 ## Open
 
-- SPD's display in CLK: the division's name rather than 0-127.
-- A unit run, then `Evidence(Level.UNIT, ...)` in place of `bench_only`.
+- SPD's display in CLK and CTRG: the division's name rather than 0-127.
+- `audition.py tremolo` builds the dump the gates use, but its WAV render
+  stops: `send_probe` finds a module by its FX2 id, and CHARACTER and
+  TESTGEN declare 0x17 too. Keying `send_probe` on the layout letter fixes it
+  (a separate change).

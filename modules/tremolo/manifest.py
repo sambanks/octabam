@@ -18,8 +18,8 @@ words); tremolo.dsp the Faust listening model.
 import importlib.util
 import pathlib
 
-from remix.schema import (BusRole, Category, Detour, DspSection, Formatter, Gate, Harness,
-                          Kind, Linked, MenuEntry, Module, Param, YBase)
+from remix.schema import (BusRole, Category, Detour, DspSection, Evidence, Formatter, Gate,
+                          Harness, Kind, Level, Linked, MenuEntry, Module, Param, YBase)
 
 _spec = importlib.util.spec_from_file_location("tremolo_ref",
                                                pathlib.Path(__file__).with_name("tremolo_ref.py"))
@@ -51,11 +51,11 @@ MODULE = Module(
     key="TREMOLO",
     kind=Kind.HYBRID,                 # the DSP engine, and the clock publisher on the ColdFire
     category=Category.TRACK, author="Bryan T", author_url="https://github.com/bryantysinger",
-    # not yet run on a unit: in a test remix verify_dsp_forms reports its
-    # forms with no stock site instead of refusing them (replace with
-    # Evidence(Level.UNIT, ...) once it has played on one)
-    bench_only=True,
-    doc="Tremolo to auto-pan (WID): SINE, TRI, SQR or RND, SKEW, equal-power; FREE, TRIG or CLK sync.",
+    evidence=(Evidence(Level.UNIT, unit="MKII", who="Bryan T", image="OCTABAM51", date="2026-12-20",
+        note="test remix tremolo (OCTABAM2..6), then _bt_mtrx_daily with LOAD METER, 20 Dec 2026: sixteen "
+             "instances, FX1 and FX2 of all eight tracks, both cores at 40 % / 33 % (23 % / 15 % without); "
+             "TRIG restarts on sample and trigless trigs; a few hours' playing"),),
+    doc="Tremolo to auto-pan (WID): SINE, TRI, SQR or RND, SKEW, start phase, equal-power; FREE, TRIG, CLK or CTRG sync.",
     menu=MenuEntry(
         fx2_id=0x17,                  # a free-pool id; the registry settles a clash
         donor_desc=0x400d58b8,        # DARK REV: 12 active slots
@@ -66,7 +66,7 @@ MODULE = Module(
     params=(
         # ---- page 1 ----------------------------------------------------------
         # FUNC stops: octaves 0.125 .. 16 Hz; in CLK and CTRG the 14 divisions
-        _knob(b"SPD", 80, "tm_knob_spd", doc="rate: FREE and TRIG 0.125 to 16 Hz, exponential; CLK and CTRG 14 divisions, 4 bars to 1/32, slowest first"),
+        _knob(b"SPD", 80, "tm_knob_spd", doc="rate: 0.125 to 16 Hz (FREE, TRIG); 14 divisions, 4 bars to 1/32 (CLK, CTRG)"),
         # FUNC stops: dips of 0 1 3 6 12 24 dB, silence
         _knob(b"DEP", 96, "tm_knob_dep", doc="depth: 0 is the dry, 64 dips 3 dB, 96 8.5 dB, 112 15 dB, 127 to silence"),
         # FUNC stops: quarters
@@ -75,10 +75,10 @@ MODULE = Module(
         _knob(b"WID", 0, "tm_knob_wid", doc="R's phase lead up to half a cycle: 0 tremolo, 64 quadrature, 127 auto-pan"),
         # FUNC stops: eighths
         _knob(b"SKEW", 64, "tm_knob_skew", formatter_word=_SIGNED,
-              doc="the fall's share of the cycle, shown -64..+63 (0 even): low swells backwards, high pulses; SQR's duty"),
+              doc="the fall's share of the cycle, -64..+63 (0 even): backward swells to pulses; SQR's duty"),
         # FUNC stops: eighths of a cycle (45 degrees)
         _knob(b"SPH", 0, "tm_knob_sph",
-              doc="start phase, k/128 of a cycle: where TRIG and CTRG restart, CLK's offset from the beat; 0 full level, 64 the trough"),
+              doc="start phase, k/128 cycle: where TRIG/CTRG restart, CLK's beat offset; 0 full level"),
         # ---- page 2 ----------------------------------------------------------
         Param(b"SHP", 0, 4, active=True, formatter=_STEP,
               labels=("SINE", "TRI", "SQR", "RND"),
@@ -86,7 +86,7 @@ MODULE = Module(
         _BLANK,                       # bits 14-8: CLOCK position bits 22-16 (the ColdFire unit)
         Param(b"SYNC", 0, 4, active=True, formatter=_STEP,
               labels=("FREE", "TRIG", "CLK", "CTRG"),
-              doc="FREE runs; TRIG restarts at full level on each trig; CLK locks to the beat; CTRG: tempo rate, restarts on trigs"),
+              doc="FREE runs; TRIG restarts on trigs; CLK locks to the beat; CTRG: tempo rate, trig restart"),
         _BLANK,                       # bits 14-8: CLOCK position bits 15-9
         _BLANK,                       # slot 10: free
         _BLANK,                       # bits 14-8: CLOCK position bits 8-2
@@ -102,7 +102,7 @@ MODULE = Module(
         r7_latch_slot=None,
         gate_label=None,
     ),
-    harness=Harness(layout_char="T", is_server=False),
+    harness=Harness(layout_char="+", is_server=False),
     gates=(Gate("tools/verify/verify_tremolo.py", remix_arg=False),
            # the FUNC-stop handlers under Unicorn: assembled alone, no image
            Gate("tools/verify/verify_tremolo_knobs.py", remix_arg=False, venv=True),
