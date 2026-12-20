@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""TREMOLO render gates -- the DSP against its integer reference
+(modules/tremolo/tremolo_ref.py), BIT FOR BIT, and the laws on the output.
+
+Gates:
+  DEP 0           -> the dry, bit for bit, in every shape and sync mode
+  the matrix      -> every shape x WID x SKEW x DEP x SLEW, FX1 and FX2
+                     instances, a stereo signal: bit-identical to the reference
+  knob words      -> LFO fractions in the low bits (dirty words): bit-identical
+  automation      -> DEP, SHP, WID, SKEW and SYNC moved mid-render: bit-
+                     identical, and no output step above the signal's own
+                     (the 2 ms edge)
+  TRIG            -> the trig counter stepped mid-render: bit-identical, and
+                     the level back at the peak after each trig
+  CLK             -> the published position moved: bit-identical; the tempo
+                     read from r6+$19 on FX1 and r6+$13 on FX2
+  auto-pan        -> WID 127, DEP 127: L^2 + R^2 within 0.15 dB of the input
+                     on SINE, TRI, SQR and RND
+  the rate        -> SPD's law measured on a square's edges
+  eight instances -> FX1 + FX2 of four tracks on one core run, and -guard
+                     sees no stray write
+  every knob      -> renders at both extremes without dsp_host dying
+
+    python3 tools/verify/verify_tremolo.py
+"""
+import math, pathlib, re, struct, subprocess, sys
+
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401
+import send_probe
+from remix import registry
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "modules" / "tremolo"))
+import tremolo_ref as REF
+
+MOD = registry.by_name("tremolo")
+SEND = registry.by_name("send")
+K = MOD.knob_map()
+MEM = f"out/dsp/_audition_{MOD.name}_A.mem"
+HOST = "vendor/dsp56300/build/source/dsp_host/dsp_host"
+FXID = MOD.menu.fx2_id
+FRAMES = REF.BLOCK
+SR = 44100
+FS = 8388607
+TMP = pathlib.Path("out/_tmgate")
+TMP.mkdir(parents=True, exist_ok=True)
+
+pathlib.Path(MEM).unlink(missing_ok=True)
+subprocess.run([sys.executable, "tools/remix/audition.py", MOD.name,
+                "out/dry/drums_110.wav"], capture_output=True)
+if not pathlib.Path(MEM).exists():
+    sys.exit(f"no {MEM} -- build it first:\n"
+             f"  python3 tools/remix/audition.py {MOD.name} out/dry/drums_110.wav")
+
+init, proc = send_probe.entry_points(MEM, FXID)
+if (init, proc) == send_probe.entry_points(MEM, SEND.menu.fx2_id):
+    sys.exit(f"fx id 0x{FXID:02x} resolves to SEND's entry points -- {MOD.name} "
+             f"is NOT in this dump")
+print(f"entries from dispatch tables: init=P:0x{init:04x} proc=P:0x{proc:04x}")
+
+NAMES = ("SPD", "DEP", "SLEW", "WID", "SKEW", "POSHI", "SHP", "TRIGX", "SYNC", "X9", "POSLO", "TRIG")
+DEFAULTS = dict(SPD=80, DEP=96, SLEW=0, WID=0, SKEW=64, POSHI=0, SHP=0, TRIGX=0, SYNC=0,
+                X9=0, POSLO=0, TRIG=0)
+SLOTS = {"fx1": ("1", "0", 0x6100, 0x19), "fx2": ("2", "1", 0x6200, 0x13)}
+
+
+def pvec(kv):
+    return [kv[n] for n in NAMES]
+
+
+def _run(Ls, Rs, slot="fx1", events=None, tempo=None, words=None, inst=1, guard=False, **kw):
+    """events: {sample: {name: value}} applied from the block containing it;
+    words: {offset: raw word} (e.g. dirty knob words), static."""
+    n = len(Ls)
+    src = TMP / "tm_in.raw"
+    inter = []
+    for i in range(n):
+        inter.append(Ls[i]); inter.append(Rs[i])
+    src.write_bytes(b"".join(struct.pack("<i", m) for m in inter))
+    out = TMP / "tm_out.raw"
+    r7, alloc, _, toff = SLOTS[slot]
+    cur = dict(DEFAULTS); cur.update(kw)
+    cmd = [HOST, "-mem", MEM, "-init", f"{init:x}", "-proc", f"{proc:x}",
+           "-inst", str(inst), "-r7", r7 if inst == 1 else ",".join(str(1 + 3 * (i // 2) + i % 2) for i in range(inst)),
+           "-alloc", alloc if inst == 1 else ",".join(str(i) for i in range(inst)),
+           "-stereo", "-frames", str(FRAMES), "-blocks", str(-(-n // FRAMES)),
+           "-in", str(src), "-out", str(out),
+           "-params", ",".join(str(x) for x in pvec(cur))]
+    if guard:
+        cmd.append("-guard")
+    pw = []
+    if tempo:
+        pw.append((toff, ((tempo * 24) & 0xFFFF) << 8))
+    for off, w in (words or {}).items():
+        pw.append((off, w))
+    if pw:
+        cmd += ["-pword", ",".join(f"{i}:{off:x}={w:x}" for i in range(inst) for off, w in pw)]
+    if events:
+        lines = []
+        for at in sorted(events):
+            cur.update(events[at])
+            lines.append(f"{at // FRAMES}," + ",".join(str(x) for x in pvec(cur)))
+        pf = TMP / "tm_params.txt"
+        pf.write_text("\n".join(lines) + "\n")
+        cmd += ["-paramfile", str(pf)]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"dsp_host failed for {kw}:\n{r.stdout}\n{r.stderr}")
+    _run.log = r.stdout + r.stderr
+    d = out.read_bytes()
+    w = struct.unpack(f"<{len(d)//4}i", d)
+    return list(w[0::2])[:n], list(w[1::2])[:n]
+
+
+def ref(Ls, Rs, slot="fx1", events=None, tempo=None, words=None, **kw):
+    cur = dict(DEFAULTS); cur.update(kw)
+    t = REF.Tremolo(SPD=cur["SPD"], DEP=cur["DEP"], SLEW=cur["SLEW"], WID=cur["WID"],
+                    SKEW=cur["SKEW"], SHP=cur["SHP"], SYNC=cur["SYNC"],
+                    seed=REF.lfsr_seed(SLOTS[slot][2]))
+    t.tempo24 = (tempo * 24) if tempo else 0
+    for off, w in (words or {}).items():
+        t.words[("SPD", "DEP", "SLEW", "WID", "SKEW")[off]] = w
+
+    def publish(c):
+        t.pos = ((c["POSHI"] & 0x7F) << 15) | (c["POSLO"] & 0x7F)
+        t.trig = (c["TRIG"] & 0x7F) << 8
+
+    publish(cur)
+    changes = {}
+    for at in sorted(events or {}):
+        cur.update(events[at])
+        ch = {k: v for k, v in events[at].items() if k in ("SPD", "DEP", "SLEW", "WID", "SKEW", "SHP", "SYNC")}
+        ch["pos"] = ((cur["POSHI"] & 0x7F) << 15) | (cur["POSLO"] & 0x7F)
+        ch["trig"] = (cur["TRIG"] & 0x7F) << 8
+        changes[(at // FRAMES) * FRAMES] = ch
+    return t.process(Ls, Rs, changes)
+
+
+fails = 0
+def check(label, ok, detail=""):
+    global fails
+    print(f"  [{'PASS' if ok else 'FAIL'}] {label}{'  ' + detail if detail else ''}")
+    fails += 0 if ok else 1
+
+
+def same(a, b):
+    """(identical, first differing index or None, max abs difference)"""
+    diff = [i for i in range(len(a)) if a[i] != b[i]]
+    return (not diff, diff[0] if diff else None, max((abs(a[i] - b[i]) for i in diff), default=0))
+
+
+def signal(n):
+    """a stereo signal with different L and R: a chord-ish sum, R a fifth up"""
+    L = [int(0.45 * FS * (0.6 * math.sin(2 * math.pi * 220 * i / SR) + 0.4 * math.sin(2 * math.pi * 331 * i / SR))) for i in range(n)]
+    R = [int(0.45 * FS * (0.6 * math.sin(2 * math.pi * 330 * i / SR + 1) - 0.4 * math.sin(2 * math.pi * 497 * i / SR))) for i in range(n)]
+    return L, R
+
+
+N = 6000
+L, R = signal(N)
+
+
+def bitcheck(label, events=None, slot="fx1", tempo=None, words=None, **kw):
+    dl, dr = _run(L, R, slot=slot, events=events, tempo=tempo, words=words, **kw)
+    rl, rr = ref(L, R, slot=slot, events=events, tempo=tempo, words=words, **kw)
+    okl, il, ml = same(dl, rl)
+    okr, ir, mr = same(dr, rr)
+    check(label, okl and okr,
+          "" if okl and okr else f"first diff L@{il} R@{ir}, max {max(ml, mr)} LSB")
+    return dl, dr
+
+
+print("\n== DEP 0: the dry ==")
+for shp in range(4):
+    for sync in range(3):
+        dl, dr = _run(L, R, DEP=0, SHP=shp, SYNC=sync, WID=127, SKEW=10, tempo=120)
+        check(f"DEP 0, SHP {shp}, SYNC {sync}: bit-identical to the input", dl == L and dr == R)
+
+print("\n== the matrix: bit-identical to the reference ==")
+for slot in ("fx1", "fx2"):
+    for shp in range(4):
+        for wid in (0, 64, 127):
+            for skew in (8, 64, 120):
+                for dep, slew, spd in ((127, 0, 110), (64, 64, 70)):
+                    bitcheck(f"{slot} SHP {shp} WID {wid} SKEW {skew} DEP {dep} SLEW {slew} SPD {spd}",
+                             slot=slot, SHP=shp, WID=wid, SKEW=skew, DEP=dep, SLEW=slew, SPD=spd)
+
+print("\n== knob words with LFO fractions ==")
+bitcheck("dirty SPD/DEP/WID/SKEW words (SINE)",
+         words={0: 0x5a3c00, 1: 0x6e8f00, 3: 0x2b7700, 4: 0x31c500}, SHP=0)
+bitcheck("dirty SPD/DEP/WID/SKEW words (TRI)",
+         words={0: 0x6f1200, 1: 0x7fff00, 3: 0x7fff00, 4: 0x7fff00}, SHP=1)
+bitcheck("dirty SKEW at the bottom (TRI)", words={4: 0x00ff00}, SHP=1, DEP=127)
+
+print("\n== automation ==")
+ev = {600: {"DEP": 0}, 1500: {"DEP": 127}, 2400: {"SHP": 2}, 3300: {"WID": 127},
+      3900: {"SKEW": 10}, 4500: {"SHP": 3}, 5100: {"SYNC": 2}}
+dl, dr = bitcheck("DEP, SHP, WID, SKEW and SYNC moved mid-render", events=ev, tempo=133, SPD=100)
+one = [FS // 2] * N
+dl, dr = _run(one, one, events=ev, tempo=133, SPD=100)
+step = max(abs(dl[i] - dl[i - 1]) for i in range(1, N))
+# the steepest a 2 ms edge can be: the law's slope (pi/2) over a full swing
+# of u in 88.2 samples, walked a 16th of the way a sample over 15-sample blocks
+bound = (FS // 2) * (math.pi / 2) / 88.2 * 16 / 15 * 1.05
+check("a constant input: no output step over a 2 ms edge's (no click)", step <= bound,
+      f"largest step {step / FS:.5f} of full scale")
+
+print("\n== TRIG ==")
+ev = {i: {"TRIG": (i // 700) & 0x7F} for i in range(700, N, 700)}
+dl, dr = bitcheck("the trig counter stepped every 700 samples, SYNC TRIG", events=ev, SYNC=1, SPD=60, DEP=127)
+dl1, _ = _run(one, one, events=ev, SYNC=1, SPD=60, DEP=127)
+peaks = [dl1[at - at % FRAMES + 3 * FRAMES] for at in ev]
+check("the level is back at the peak 3 blocks after each trig", min(peaks) > 0.99 * FS // 2,
+      f"lowest {min(peaks) / (FS // 2):.4f}")
+dl2, _ = _run(one, one, events=ev, SYNC=0, SPD=60, DEP=127)
+rl2, _ = ref(one, one, SYNC=0, SPD=60, DEP=127)
+check("SYNC FREE ignores the counter", dl2 == rl2)
+
+print("\n== CLK ==")
+ev = {i: {"POSHI": (i // 15) & 0x7F, "POSLO": (7 * i) & 0x7F} for i in range(0, N, 15)}
+for slot in ("fx1", "fx2"):
+    for spd in (0, 50, 76, 104, 127):
+        bitcheck(f"{slot} CLK SPD {spd}, the position published every block", slot=slot,
+                 events=ev, SYNC=2, SPD=spd, DEP=127, tempo=120)
+    bitcheck(f"{slot} CLK with no publisher: tempo-rate free run", slot=slot, SYNC=2, SPD=76,
+             DEP=127, tempo=97)
+# the tempo word: FX1 at r6+$19, FX2 at r6+$13 -- a run that put the tempo
+# only at the OTHER offset must differ (the read follows the slot)
+a, _ = _run(one, one, slot="fx1", SYNC=2, SPD=76, DEP=127, words={0x13: (120 * 24) << 8})
+b, _ = _run(one, one, slot="fx1", SYNC=2, SPD=76, DEP=127, tempo=120)
+check("FX1 reads the tempo at r6+$19, not r6+$13", a != b)
+
+print("\n== auto-pan: equal power ==")
+for shp in range(4):
+    dl, dr = _run(one, one, SHP=shp, WID=127, DEP=127, SPD=90)
+    h = FS // 2
+    p = [((dl[i] / h) ** 2 + (dr[i] / h) ** 2) for i in range(600, N)]
+    worst = max(abs(10 * math.log10(max(x, 1e-9))) for x in p)
+    check(f"SHP {shp}, WID 127, DEP 127: L^2 + R^2 within 0.15 dB of the input", worst < 0.15,
+          f"worst {worst:.3f} dB")
+
+print("\n== the rate ==")
+for spd in (40, 80, 110):
+    n = 3 * SR
+    x = [FS // 2] * n
+    dl, _ = _run(x, x, SHP=2, DEP=127, SPD=spd)
+    edges = [i for i in range(1, n) if dl[i - 1] > FS // 4 >= dl[i]]
+    hz = SR / ((edges[-1] - edges[0]) / (len(edges) - 1))
+    check(f"SPD {spd}: {REF.spd_hz(spd):.3f} Hz by the law", abs(hz / REF.spd_hz(spd) - 1) < 0.005,
+          f"measured {hz:.3f} Hz")
+
+print("\n== eight instances on one core ==")
+dl, dr = _run(L, R, inst=8, guard=True, SHP=3, WID=64, DEP=127, SPD=110)
+check("eight instances run; -guard sees no stray write", "guard clean" in _run.log,
+      _run.log.strip().splitlines()[-1][:90] if _run.log.strip() else "")
+
+print("\n== every knob at both extremes ==")
+for name in ("SPD", "DEP", "SLEW", "WID", "SKEW"):
+    for v in (0, 127):
+        _run(L[:900], R[:900], **{name: v}, SHP=1)
+check("every knob renders at both extremes without dsp_host dying", True)
+
+print("\nALL PASS" if not fails else f"\n{fails} FAILED")
+sys.exit(1 if fails else 0)
