@@ -76,17 +76,20 @@ MODULE = Module(
         # FUNC stops: eighths
         _knob(b"SKEW", 64, "tm_knob_skew", formatter_word=_SIGNED,
               doc="the fall's share of the cycle, shown -64..+63 (0 even): low swells backwards, high pulses; SQR's duty"),
-        _BLANK,                       # r6+$5: the CLOCK position (the ColdFire unit)
+        # FUNC stops: eighths of a cycle (45 degrees)
+        _knob(b"SPH", 0, "tm_knob_sph",
+              doc="start phase, k/128 of a cycle: where TRIG and CTRG restart, CLK's offset from the beat; 0 full level, 64 the trough"),
         # ---- page 2 ----------------------------------------------------------
         Param(b"SHP", 0, 4, active=True, formatter=_STEP,
               labels=("SINE", "TRI", "SQR", "RND"),
               doc="shape: SINE, TRI, SQR (a chop; SKEW is its duty) or RND (a new level each half cycle)"),
-        _BLANK,
+        _BLANK,                       # bits 14-8: CLOCK position bits 22-16 (the ColdFire unit)
         Param(b"SYNC", 0, 4, active=True, formatter=_STEP,
               labels=("FREE", "TRIG", "CLK", "CTRG"),
               doc="FREE runs; TRIG restarts at full level on each trig; CLK locks to the beat; CTRG: tempo rate, restarts on trigs"),
-        _BLANK,
-        _BLANK, _BLANK,               # r6+$e: CLOCK low bits and the TRIG counter
+        _BLANK,                       # bits 14-8: CLOCK position bits 15-9
+        _BLANK,                       # slot 10: free
+        _BLANK,                       # bits 14-8: CLOCK position bits 8-2
     ),
     dsp=DspSection(
         asm="modules/tremolo/tremolo.asm",
@@ -118,5 +121,5 @@ MODULE = Module(
         Detour(0x4000d568, bytes.fromhex("203c75180000"), _CK, "tm_frame_hook",
                "Publish TREMOLO's CLK position after the final scene and LFO writes"),
     ),
-    dear={"SPD": 127, "DEP": 127, "SLEW": 127, "WID": 127, "SKEW": 0, "SHP": 1, "SYNC": 2},
+    dear={"SPD": 127, "DEP": 127, "SLEW": 127, "WID": 127, "SKEW": 0, "SPH": 96, "SHP": 1, "SYNC": 2},
 )

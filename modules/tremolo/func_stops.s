@@ -28,7 +28,7 @@
         .set    LANE_FX2P2, 0x38                | FX2 page 2's
 
         .text
-        .globl  tm_knob_spd, tm_knob_dep, tm_knob_slew, tm_knob_wid, tm_knob_skew
+        .globl  tm_knob_spd, tm_knob_dep, tm_knob_slew, tm_knob_wid, tm_knob_skew, tm_knob_sph
 
 | ---- entries: a0 = the stop table, d1 = the encoder (0..5 = A..F) ----------
 tm_knob_spd:                                    | slot 0, A: divisions in CLK/CTRG, else octaves
@@ -62,6 +62,10 @@ tm_knob_slew:                                   | slot 2, C
 tm_knob_wid:                                    | slot 3, D
         lea     tm_st_q5(%pc),%a0
         moveq   #3,%d1
+        bra.s   tm_kn_common
+tm_knob_sph:                                    | slot 5, F: eighths of a cycle, as SKEW's
+        lea     tm_st_skew(%pc),%a0
+        moveq   #5,%d1
         bra.s   tm_kn_common
 tm_knob_skew:                                   | slot 4, E
         lea     tm_st_skew(%pc),%a0
@@ -145,6 +149,6 @@ tm_st_dep:                                      | DEP: dips of 0 1 3 6 12 24 dB,
         .byte   7, 0, 38, 63, 85, 106, 122, 127
 tm_st_q5:                                       | SLEW: quarters; WID: 0 45 90 135 180 deg
         .byte   5, 0, 32, 64, 96, 127
-tm_st_skew:                                     | SKEW: eighths, 64 even
+tm_st_skew:                                     | SKEW: eighths, 64 even; SPH: 45 deg steps
         .byte   9, 0, 16, 32, 48, 64, 80, 96, 112, 127
         .align  2

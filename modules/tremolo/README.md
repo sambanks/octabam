@@ -24,6 +24,7 @@ under the ColdFire port on a real project with the DSP emulated (see "Sync").
 | 1 | 2 | SLEW | 0-127, default 0 | a one-pole on the shape, time constant (k/128)/4 of a cycle |
 | 1 | 3 | WID | 0-127, default 0 | R's phase lead, (k/127)/2 of a cycle: 127 is exact antiphase. On RND it moves R from L's level to L's complement |
 | 1 | 4 | SKEW | shown -64..+63, default 0 (raw 0-127, default 64) | the fall's share of the cycle, s = k/128 (held in 1/256..255/256): 64 is even, low values drop fast and swell back slowly, high values decay slowly and rise sharply. On SQR it is the duty; RND ignores it |
+| 1 | 5 | SPH | 0-127, default 0 | start phase, k/128 of a cycle, added to the phase the shapes see: where TRIG and CTRG restart, and CLK's offset from the beat (64 puts the trough on the downbeat). 0 is the full-level point; in FREE it only shifts the wave |
 | 2 | 6 | SHP | SINE / TRI / SQR / RND | the shape |
 | 2 | 8 | SYNC | FREE / TRIG / CLK / CTRG | see below |
 
@@ -42,6 +43,7 @@ gives each knob its own entry and table at `P+0x12a + 4*slot`.
 | SLEW | 0 32 64 96 127 | quarters |
 | WID | 0 32 64 96 127 | 0, 45, 90, 135, 180 degrees |
 | SKEW | 0 16 32 48 64 80 96 112 127 | eighths: shown -64 -48 -32 -16 0 +16 +32 +48 +63; 0 is even |
+| SPH | 0 16 32 48 64 80 96 112 127 | eighths of a cycle, 45 degrees apart |
 
 SPD picks its table on each turn from SYNC in the open page's page-2 bytes
 of the current track's live lane (`0x80000810 + 72 t`, `+0x32` FX1 / `+0x38`
@@ -100,9 +102,10 @@ it adds the frame clock's (`0x46104cf0`, tempo24 x 16 a frame, a quarter note
 = 63,504,000) delta, in units of 16, while the transport plays (`0x800065b8`
 == 1), modulo the 48-beat window, scales it to 23 bits, and writes it into
 the outgoing record (`0x80000110 + ping x 512 + 64 t`) of each track whose
-FX1 (halfword 27) or FX2 (halfword 28) id is TREMOLO's: bits 22-7 in
-halfword 11 / 17 (page-1 slot 5, `r6+$5`), bits 6-0 in byte 40 / 52 (page-2
-slot 10, `r6+$e`). EVENTS' `transport.start` (`tm_seq_start`) zeroes it at
+FX1 (halfword 27) or FX2 (halfword 28) id is TREMOLO's, seven bits a byte in
+the blank page-2 slots 7, 9 and 11 (bytes 37/39/41 on FX1, 49/51/53 on FX2;
+bits 14-8 of `r6+$c`, `$d`, `$e`): bits 22-16, 15-9 and 8-2. Bits 1-0 are
+dropped, a step of 2^-21 cycle (0.0002 of a cycle at 1/32). EVENTS' `transport.start` (`tm_seq_start`) zeroes it at
 the first tick's anchor (`0x4610757c`), as EUCLID's clock does.
 
 Under the port (PROJECT 261220 with TREMOLO on track 2's FX1, SQR at 1/8 in
@@ -110,7 +113,10 @@ CLK, and track 1's FX2 in TRIG; 128 BPM): the published position at frame
 1,000 after PLAY is 0.774 beats, at 1,200 0.927 (1,200 frames x 16 samples at
 128 BPM is 0.929); the DSP's block-start phase on track 2 was `0x6d6000` =
 the position x 96 (1/8's cycles in 48 beats) mod 1, exactly; on track 1 the
-phase was a few frames past 0 after its step-12 trig.
+phase was a few frames past 0 after its step-12 trig. Rerun after the
+position moved to page-2 slots 7, 9 and 11 (and slot 5 became SPH): track
+2's latched position is exactly what the three bytes carry (0.927 beats at
+frame 1,200), and its phase again the position x 96.
 
 ## Implementation
 

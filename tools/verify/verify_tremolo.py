@@ -10,10 +10,13 @@ Gates:
   automation      -> DEP, SHP, WID, SKEW and SYNC moved mid-render: bit-
                      identical, and no output step above the signal's own
                      (the 2 ms edge)
+  SPH             -> every shape at three offsets, FX1 and FX2, a dirty
+                     word, and moved mid-render: bit-identical
   TRIG, CTRG      -> the voice word's trig bit (r6+$18 on FX1, r6+$12 on
                      FX2) held set: bit-identical, the phase held at the
                      peak; the bit at the other slot's offset ignored;
-                     CTRG at the tempo's division, ignoring the position
+                     CTRG at the tempo's division, ignoring the position;
+                     SPH 64 held at a trig is the trough (silence)
   CLK             -> every division at its first SPD, sorted by period;
                      the published position moved: bit-identical; the tempo
                      read from r6+$19 on FX1 and r6+$13 on FX2
@@ -60,9 +63,15 @@ if (init, proc) == send_probe.entry_points(MEM, SEND.menu.fx2_id):
              f"is NOT in this dump")
 print(f"entries from dispatch tables: init=P:0x{init:04x} proc=P:0x{proc:04x}")
 
-NAMES = ("SPD", "DEP", "SLEW", "WID", "SKEW", "POSHI", "SHP", "TRIGX", "SYNC", "X9", "POSLO", "TRIG")
-DEFAULTS = dict(SPD=80, DEP=96, SLEW=0, WID=0, SKEW=64, POSHI=0, SHP=0, TRIGX=0, SYNC=0,
-                X9=0, POSLO=0, TRIG=0)
+NAMES = ("SPD", "DEP", "SLEW", "WID", "SKEW", "SPH", "SHP", "POSA", "SYNC", "POSB", "X10", "POSC")
+DEFAULTS = dict(SPD=80, DEP=96, SLEW=0, WID=0, SKEW=64, SPH=0, SHP=0, POSA=0, SYNC=0,
+                POSB=0, X10=0, POSC=0)
+KNOBS = ("SPD", "DEP", "SLEW", "WID", "SKEW", "SPH")
+
+
+def posof(c):
+    """the position the three page-2 bytes carry: bits 22-16, 15-9, 8-2"""
+    return ((c["POSA"] & 0x7F) << 16) | ((c["POSB"] & 0x7F) << 9) | ((c["POSC"] & 0x7F) << 2)
 SLOTS = {"fx1": ("1", "0", 0x6100, 0x19, 0x18), "fx2": ("2", "1", 0x6200, 0x13, 0x12)}
 TRIGBIT = 0x008000
 
@@ -118,23 +127,23 @@ def _run(Ls, Rs, slot="fx1", events=None, tempo=None, words=None, inst=1, guard=
 def ref(Ls, Rs, slot="fx1", events=None, tempo=None, words=None, trig=False, **kw):
     cur = dict(DEFAULTS); cur.update(kw)
     t = REF.Tremolo(SPD=cur["SPD"], DEP=cur["DEP"], SLEW=cur["SLEW"], WID=cur["WID"],
-                    SKEW=cur["SKEW"], SHP=cur["SHP"], SYNC=cur["SYNC"],
+                    SKEW=cur["SKEW"], SPH=cur["SPH"], SHP=cur["SHP"], SYNC=cur["SYNC"],
                     seed=REF.lfsr_seed(SLOTS[slot][2]))
     t.tempo24 = (tempo * 24) if tempo else 0
     for off, w in (words or {}).items():
-        if off < 5:
-            t.words[("SPD", "DEP", "SLEW", "WID", "SKEW")[off]] = w
+        if off < 6:
+            t.words[KNOBS[off]] = w
     t.trig = trig
 
     def publish(c):
-        t.pos = ((c["POSHI"] & 0x7F) << 15) | (c["POSLO"] & 0x7F)
+        t.pos = posof(c)
 
     publish(cur)
     changes = {}
     for at in sorted(events or {}):
         cur.update(events[at])
-        ch = {k: v for k, v in events[at].items() if k in ("SPD", "DEP", "SLEW", "WID", "SKEW", "SHP", "SYNC")}
-        ch["pos"] = ((cur["POSHI"] & 0x7F) << 15) | (cur["POSLO"] & 0x7F)
+        ch = {k: v for k, v in events[at].items() if k in KNOBS + ("SHP", "SYNC")}
+        ch["pos"] = posof(cur)
         changes[(at // FRAMES) * FRAMES] = ch
     return t.process(Ls, Rs, changes)
 
@@ -176,7 +185,7 @@ def bitcheck(label, events=None, slot="fx1", tempo=None, words=None, **kw):
 print("\n== DEP 0: the dry ==")
 for shp in range(4):
     for sync in range(4):
-        dl, dr = _run(L, R, DEP=0, SHP=shp, SYNC=sync, WID=127, SKEW=10, tempo=120)
+        dl, dr = _run(L, R, DEP=0, SHP=shp, SYNC=sync, WID=127, SKEW=10, SPH=40, tempo=120)
         check(f"DEP 0, SHP {shp}, SYNC {sync}: bit-identical to the input", dl == L and dr == R)
 
 print("\n== the matrix: bit-identical to the reference ==")
@@ -196,9 +205,10 @@ bitcheck("dirty SPD/DEP/WID/SKEW words (TRI)",
 bitcheck("dirty SKEW at the bottom (TRI)", words={4: 0x00ff00}, SHP=1, DEP=127)
 
 print("\n== automation ==")
-ev = {600: {"DEP": 0}, 1500: {"DEP": 127}, 2400: {"SHP": 2}, 3300: {"WID": 127},
-      3900: {"SKEW": 10}, 4500: {"SHP": 3}, 5100: {"SYNC": 2}, 5600: {"SYNC": 3}}
-dl, dr = bitcheck("DEP, SHP, WID, SKEW and SYNC moved mid-render", events=ev, tempo=133, SPD=100)
+ev = {600: {"DEP": 0}, 1500: {"DEP": 127}, 2000: {"SPH": 64}, 2400: {"SHP": 2}, 2800: {"SPH": 5},
+      3300: {"WID": 127}, 3900: {"SKEW": 10}, 4500: {"SHP": 3}, 4800: {"SPH": 100}, 5100: {"SYNC": 2},
+      5600: {"SYNC": 3}}
+dl, dr = bitcheck("DEP, SPH, SHP, WID, SKEW and SYNC moved mid-render", events=ev, tempo=133, SPD=100)
 one = [FS // 2] * N
 dl, dr = _run(one, one, events=ev, tempo=133, SPD=100)
 step = max(abs(dl[i] - dl[i - 1]) for i in range(1, N))
@@ -207,6 +217,14 @@ step = max(abs(dl[i] - dl[i - 1]) for i in range(1, N))
 bound = (FS // 2) * (math.pi / 2) / 88.2 * 16 / 15 * 1.05
 check("a constant input: no output step over a 2 ms edge's (no click)", step <= bound,
       f"largest step {step / FS:.5f} of full scale")
+
+print("\n== SPH ==")
+for slot in ("fx1", "fx2"):
+    for shp in range(4):
+        for sph in (32, 64, 100):
+            bitcheck(f"{slot} SHP {shp} SPH {sph} (WID 64, SKEW 40): bit-identical", slot=slot,
+                     SHP=shp, SPH=sph, WID=64, SKEW=40, DEP=127, SPD=105)
+bitcheck("a dirty SPH word (SINE)", words={5: 0x47a300}, SHP=0, DEP=127, SPD=100)
 
 print("\n== TRIG ==")
 for slot in ("fx1", "fx2"):
@@ -220,6 +238,11 @@ for slot in ("fx1", "fx2"):
     dl2, _ = _run(one, one, slot=slot, SYNC=1, SPD=60, DEP=127, words={other: TRIGBIT})
     rl2, _ = ref(one, one, slot=slot, SYNC=1, SPD=60, DEP=127)
     check(f"{slot}: the bit at the other slot's offset (r6+${other:x}) is ignored", dl2 == rl2)
+    dl4, _ = _run(one, one, slot=slot, SYNC=1, SPD=60, DEP=127, SPH=64, words={toff: TRIGBIT})
+    rl4, _ = ref(one, one, slot=slot, SYNC=1, SPD=60, DEP=127, SPH=64, trig=True)
+    check(f"{slot}: SPH 64 and a trig every block: bit-identical, held at the trough (silence)",
+          dl4 == rl4 and max(abs(v) for v in dl4[6 * FRAMES:]) < 0.002 * (FS // 2),
+          f"loudest {max(abs(v) for v in dl4[6 * FRAMES:]) / (FS // 2):.4f}")
     dl3, _ = _run(one, one, slot=slot, SYNC=0, SPD=60, DEP=127, words={toff: TRIGBIT})
     rl3, _ = ref(one, one, slot=slot, SYNC=0, SPD=60, DEP=127)
     check(f"{slot}: SYNC FREE ignores the bit", dl3 == rl3)
@@ -233,19 +256,25 @@ for slot in ("fx1", "fx2"):
         dl, dr = _run(L, R, slot=slot, SYNC=3, SPD=spd, DEP=127, tempo=133)
         rl, rr = ref(L, R, slot=slot, SYNC=3, SPD=spd, DEP=127, tempo=133)
         check(f"{slot}: CTRG SPD {spd}, no trig: the tempo's division, bit-identical", dl == rl and dr == rr)
-ev = {i: {"POSHI": (i // 15) & 0x7F, "POSLO": (7 * i) & 0x7F} for i in range(0, N, 15)}
+    dl, dr = _run(L, R, slot=slot, SYNC=3, SPD=74, SPH=96, SHP=1, DEP=127, tempo=133, words={toff: TRIGBIT})
+    rl, rr = ref(L, R, slot=slot, SYNC=3, SPD=74, SPH=96, SHP=1, DEP=127, tempo=133, trig=True)
+    check(f"{slot}: CTRG with SPH 96, the trig bit held: bit-identical", dl == rl and dr == rr)
+ev = {i: {"POSA": (i // 1500) & 0x7F, "POSB": (i // 15) & 0x7F, "POSC": (7 * i) & 0x7F} for i in range(0, N, 15)}
 dl, dr = _run(L, R, events=ev, SYNC=3, SPD=76, DEP=127, tempo=120)
 rl, rr = ref(L, R, SYNC=3, SPD=76, DEP=127, tempo=120)
 check("CTRG ignores the published position (the same as with none)", dl == rl and dr == rr)
 
 print("\n== CLK ==")
-ev = {i: {"POSHI": (i // 15) & 0x7F, "POSLO": (7 * i) & 0x7F} for i in range(0, N, 15)}
+ev = {i: {"POSA": (i // 1500) & 0x7F, "POSB": (i // 15) & 0x7F, "POSC": (7 * i) & 0x7F} for i in range(0, N, 15)}
 for slot in ("fx1", "fx2"):
     for spd in (0, 50, 76, 104, 127):
         bitcheck(f"{slot} CLK SPD {spd}, the position published every block", slot=slot,
                  events=ev, SYNC=2, SPD=spd, DEP=127, tempo=120)
     bitcheck(f"{slot} CLK with no publisher: tempo-rate free run", slot=slot, SYNC=2, SPD=76,
              DEP=127, tempo=97)
+    for sph in (64, 120):
+        bitcheck(f"{slot} CLK SPH {sph}, the position published every block", slot=slot,
+                 events=ev, SYNC=2, SPD=76, SPH=sph, SHP=3 if sph == 120 else 0, WID=64, DEP=127, tempo=120)
 # every division, at the first SPD that selects it: the rate rises with SPD
 firsts = [next(k for k in range(128) if REF.div_index(k << 16) == j) for j in range(REF.NDIV)]
 check("the divisions are sorted by period: M and the tempo increment rise with SPD",
@@ -285,7 +314,7 @@ check("eight instances run; -guard sees no stray write", "guard clean" in _run.l
       _run.log.strip().splitlines()[-1][:90] if _run.log.strip() else "")
 
 print("\n== every knob at both extremes ==")
-for name in ("SPD", "DEP", "SLEW", "WID", "SKEW"):
+for name in KNOBS:
     for v in (0, 127):
         _run(L[:900], R[:900], **{name: v}, SHP=1)
 check("every knob renders at both extremes without dsp_host dying", True)

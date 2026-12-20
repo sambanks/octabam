@@ -19,7 +19,8 @@ Per block (BLOCK samples: 16 on the unit, 15 in the gates):
     CLK takes it from the published clock position on the blocks the
     position changes, and free-runs at the tempo while it does not
     (transport stopped, or no ColdFire publisher at all);
-  * the shape at the block's END phase, per channel (R leads by WID):
+  * the shape at the block's END phase plus SPH (k/128 of a cycle; 0 is
+    the full-level point TRIG restarts at), per channel (R leads by WID):
     c in [0, 1], 1 = full level. SKEW s splits the cycle: v falls 1 -> 0
     over [0, s), rises 0 -> 1 over [s, 1). TRI c = v; SINE c = sin^2(pi/2 v)
     (a table); SQR c = 1 on [0, s), 0 after (so SKEW is its duty); RND a new
@@ -36,11 +37,11 @@ Per block (BLOCK samples: 16 on the unit, 15 in the gates):
     snapped onto it when within 16 LSBs (so the dry returns exactly).
 
 The record words TREMOLO reads (r6 = this instance's parameter block):
-  r6+$0..$4  SPD DEP SLEW WID SKEW (page 1, knob << 16 | LFO fraction << 8)
-  r6+$5      CLOCK position, bits 23..8 (published by the ColdFire unit)
+  r6+$0..$5  SPD DEP SLEW WID SKEW SPH (page 1, knob << 16 | LFO fraction << 8)
   r6+$c      SHP, bits 22-16 (page 2 slot 6)
   r6+$d      SYNC, bits 22-16 (page 2 slot 8)
-  r6+$e      CLOCK position bits 6..0 in bits 22-16 (page 2 slot 10)
+  bits 14-8 of r6+$c, $d, $e (page 2 slots 7, 9, 11): the CLOCK position's
+             bits 22-16, 15-9 and 8-2 (published by the ColdFire unit)
   r6+$18     the record's word 30, the voice word: bit 15 is the trig (FX1;
              FX2 reads r6+$12)
   r6+$19     tempo24 << 8 (FX1; FX2 reads r6+$13: the same record word 31)
@@ -169,12 +170,12 @@ class Lfsr:
 
 
 class Tremolo:
-    def __init__(self, SPD=80, DEP=96, SLEW=0, WID=0, SKEW=64, SHP=0, SYNC=0,
+    def __init__(self, SPD=80, DEP=96, SLEW=0, WID=0, SKEW=64, SPH=0, SHP=0, SYNC=0,
                  seed=None, fx2=False):
-        self.k = dict(SPD=SPD, DEP=DEP, SLEW=SLEW, WID=WID, SKEW=SKEW, SHP=SHP, SYNC=SYNC)
+        self.k = dict(SPD=SPD, DEP=DEP, SLEW=SLEW, WID=WID, SKEW=SKEW, SPH=SPH, SHP=SHP, SYNC=SYNC)
         self.words = {}             # raw knob words, overriding the clean k << 16
         self.tempo24 = 120 * 24
-        self.pos = 0                # the published clock position (24 bits)
+        self.pos = 0                # the published clock position (23 bits, bits 1-0 zero)
         self.trig = False           # the voice word's trig bit, this block
         self.fx2 = fx2
         self.phi = 0
@@ -224,6 +225,10 @@ class Tremolo:
         self.last_pos = self.pos
         phi1 = (phi0 + dphi) & ONE
         self.phi = phi1
+        # ---- SPH: an offset the shapes see (k/128 of a cycle) ------------
+        sph = self.word("SPH") & 0x7FFF00
+        p0 = (phi0 + sph) & ONE
+        p1 = (phi1 + sph) & ONE
         # ---- SKEW's reciprocals (recomputed when the word moves) -----------
         sw = self.word("SKEW") & 0x7FFF00
         if sw != self.skew_cache:
@@ -236,7 +241,7 @@ class Tremolo:
         # ---- the shape -------------------------------------------------------
         c = [0, 0]
         if shp == 3:
-            if (phi0 >> 22) != (phi1 >> 22) or not self.primed or self.last_shp != 3:
+            if (p0 >> 22) != (p1 >> 22) or not self.primed or self.last_shp != 3:
                 n = self.noise.draw()
                 cl = (n >> 1) + 0x400000                # (n + 1)/2
                 cr = cl - mpy2(lead, n)                 # cl - w n, w = 2 lead
@@ -244,7 +249,7 @@ class Tremolo:
             c = list(self.rnd)
         else:
             for ch in (0, 1):
-                ph = (phi1 + (lead if ch else 0)) & ONE
+                ph = (p1 + (lead if ch else 0)) & ONE
                 c[ch] = self.shape(shp, ph)
         # ---- SLEW ------------------------------------------------------------
         q = (self.word("SLEW") & 0x7FFF00) >> 2

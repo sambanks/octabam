@@ -6,11 +6,14 @@
 | written into the outgoing record of every track whose FX1 or FX2 is
 | TREMOLO, in words the effect leaves blank:
 |
-|   halfword 11 (FX1) / 17 (FX2), page-1 slot 5:  position bits 22-7
-|   byte 40 (FX1) / 52 (FX2), page-2 slot 10:     position bits 6-0
+|   byte 37 (FX1) / 49 (FX2), page-2 slot 7:   position bits 22-16
+|   byte 39 (FX1) / 51 (FX2), page-2 slot 9:   position bits 15-9
+|   byte 41 (FX1) / 53 (FX2), page-2 slot 11:  position bits 8-2
 |
-| The DSP reads them as r6+$5 and r6+$e (tremolo.asm). 48 beats is the least
-| window every CLK division divides, so the phase never steps at its wrap.
+| The DSP reads them in bits 14-8 of r6+$c, $d and $e (tremolo.asm); bits
+| 1-0 are dropped (a 2^-21 cycle step, 0.0002 of a cycle at 1/32). Seven
+| bits a byte, as stock's page-2 values. 48 beats is the least window every
+| CLK division divides, so the phase never steps at its wrap.
 |
 | The position comes from the firmware's frame clock 0x46104cf0, which
 | advances by tempo24 * 16 a frame (one quarter note = 63,504,000): the
@@ -38,8 +41,8 @@
         .globl  tm_frame_hook, tm_seq_start
 
 tm_frame_hook:
-        lea     -32(%sp),%sp
-        movem.l %d0-%d4/%a0-%a2,(%sp)
+        lea     -36(%sp),%sp
+        movem.l %d0-%d5/%a0-%a2,(%sp)
         lea     tm_ck(%pc),%a2                  | last, pos, init
 | ---- the position ----------------------------------------------------------
         move.l  FRAME_CLOCK,%d0
@@ -81,10 +84,17 @@ tm_frame_hook:
         or.l    %d0,%d2
         or.l    %d4,%d2                         | pos23
 | ---- publish -----------------------------------------------------------------
+        moveq   #0x7f,%d0
         move.l  %d2,%d3
-        lsr.l   #7,%d3                          | bits 22-7, the halfword
-        moveq   #0x7f,%d4
-        and.l   %d2,%d4                         | bits 6-0, the byte
+        swap    %d3
+        and.l   %d0,%d3                         | bits 22-16
+        move.l  %d2,%d4
+        lsr.l   #8,%d4
+        lsr.l   #1,%d4
+        and.l   %d0,%d4                         | bits 15-9
+        move.l  %d2,%d5
+        lsr.l   #2,%d5
+        and.l   %d0,%d5                         | bits 8-2
         move.l  PING,%d0
         moveq   #1,%d1
         and.l   %d1,%d0
@@ -97,18 +107,20 @@ tm_frame_hook:
         moveq   #TM_ID,%d1
         cmp.l   %d1,%d0
         bne.s   5f
-        move.w  %d3,22(%a0)                     | FX1 slot 5
-        move.b  %d4,40(%a0)                     | FX1 page-2 slot 10
+        move.b  %d3,37(%a0)                     | FX1 page-2 slots 7, 9, 11
+        move.b  %d4,39(%a0)
+        move.b  %d5,41(%a0)
 5:      mvz.w   56(%a0),%d0                     | halfword 28: the FX2 id
         cmp.l   %d1,%d0
         bne.s   6f
-        move.w  %d3,34(%a0)                     | FX2 slot 5
-        move.b  %d4,52(%a0)                     | FX2 page-2 slot 10
+        move.b  %d3,49(%a0)                     | FX2 page-2 slots 7, 9, 11
+        move.b  %d4,51(%a0)
+        move.b  %d5,53(%a0)
 6:      lea     64(%a0),%a0
         subq.l  #1,%d2
         bne.s   4b
-        movem.l (%sp),%d0-%d4/%a0-%a2
-        lea     32(%sp),%sp
+        movem.l (%sp),%d0-%d5/%a0-%a2
+        lea     36(%sp),%sp
         move.l  #0x75180000,%d0                 | displaced
         jmp     0x4000d56e
 

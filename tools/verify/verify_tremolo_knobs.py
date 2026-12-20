@@ -69,6 +69,7 @@ TABLES = {
     "tm_knob_slew": (2, Q5),
     "tm_knob_wid": (3, Q5),                              # 0 45 90 135 180 degrees
     "tm_knob_skew": (4, [0, 16, 32, 48, 64, 80, 96, 112, 127]),
+    "tm_knob_sph": (5, [0, 16, 32, 48, 64, 80, 96, 112, 127]),       # eighths of a cycle
 }
 
 FAILS = 0

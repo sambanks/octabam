@@ -16,9 +16,10 @@ in mapped RAM. Checked:
 2. A stop holds the position; a fresh start (tm_seq_start) re-anchors it to
    0x4610757c and zeroes it.
 3. Publishing: only tracks whose FX1 (halfword 27) or FX2 (halfword 28) id is
-   TREMOLO's get halfword 11/17 and byte 40/52 written, in the outgoing half
+   TREMOLO's get bytes 37/39/41 (FX1) or 49/51/53 (FX2), page-2 slots 7, 9
+   and 11, written (position bits 22-16, 15-9, 8-2), in the outgoing half
    the ping word names; every other byte of all sixteen records is untouched.
-4. The displaced instruction is replayed (d0 = 0x75180000), d1-d4/a0-a2 and
+4. The displaced instruction is replayed (d0 = 0x75180000), d1-d5/a0-a2 and
    the stack survive, and tm_seq_start restores the status register.
 
     python3 tools/verify/verify_tremolo_clock.py
@@ -36,7 +37,7 @@ import tempfile
 from unicorn import Uc, UC_ARCH_M68K, UC_MODE_BIG_ENDIAN, UC_HOOK_MEM_UNMAPPED
 from unicorn.m68k_const import (
     UC_CPU_M68K_CFV4E, UC_M68K_REG_A0, UC_M68K_REG_A1, UC_M68K_REG_A2, UC_M68K_REG_A7,
-    UC_M68K_REG_D0, UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D3, UC_M68K_REG_D4,
+    UC_M68K_REG_D0, UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D3, UC_M68K_REG_D4, UC_M68K_REG_D5,
     UC_M68K_REG_PC, UC_M68K_REG_SR,
 )
 
@@ -126,7 +127,7 @@ class Machine:
         uc.reg_write(UC_M68K_REG_SR, 0x2000)
         uc.reg_write(UC_M68K_REG_A7, sp)
         regs = ((UC_M68K_REG_D1, 0x11111111), (UC_M68K_REG_D2, 0x22222222), (UC_M68K_REG_D3, 0x33333333),
-                (UC_M68K_REG_D4, 0x44444444), (UC_M68K_REG_A0, 0x50000000), (UC_M68K_REG_A1, 0x51111110),
+                (UC_M68K_REG_D4, 0x44444444), (UC_M68K_REG_D5, 0x55555555), (UC_M68K_REG_A0, 0x50000000), (UC_M68K_REG_A1, 0x51111110),
                 (UC_M68K_REG_A2, 0x52222220))
         for reg, val in regs:
             uc.reg_write(reg, val)
@@ -147,7 +148,11 @@ class Machine:
 
 
 def pos23(p):
-    return p * (1 << 16) // 1488375
+    """the position as published: 23 bits, bits 1-0 dropped"""
+    return (p * (1 << 16) // 1488375) & ~3
+
+
+BYTES = ((37, 39, 41), (49, 51, 53))    # FX1, FX2: page-2 slots 7, 9, 11
 
 
 def published(m, ping):
@@ -155,10 +160,9 @@ def published(m, ping):
     out = {}
     for t in range(8):
         rec = base + 64 * t
-        for fx, (hw, byte) in enumerate(((22, 40), (34, 52))):
-            hi = struct.unpack(">H", m.uc.mem_read(rec + hw, 2))[0]
-            lo = m.uc.mem_read(rec + byte, 1)[0]
-            out[t, fx] = (hi << 7) | lo
+        for fx, (a, b, c) in enumerate(BYTES):
+            hi, mid, lo = (m.uc.mem_read(rec + o, 1)[0] for o in (a, b, c))
+            out[t, fx] = (hi << 16) | (mid << 9) | (lo << 2) if max(hi, mid, lo) < 128 else -1
     return out
 
 
@@ -227,7 +231,7 @@ def main():
             bad.append((model, got, pos23(model)))
     check("300 BPM through the 48-beat window's wrap, twice: the position is the model's", not bad,
           str(bad[:3]) if bad else "")
-    check("the displaced instruction replayed (d0 = 0x75180000); d1-d4, a0-a2 and the stack kept",
+    check("the displaced instruction replayed (d0 = 0x75180000); d1-d5, a0-a2 and the stack kept",
           kept_all and d0_all)
 
     # a fresh start zeroes and re-anchors
@@ -250,10 +254,9 @@ def main():
         for (t, fx), i in ids.items():
             if i == TM_ID:
                 rec = p * 512 + 64 * t
-                hw, byte = ((22, 40), (34, 52))[fx]
-                touched |= {rec + hw, rec + hw + 1, rec + byte}
+                touched |= {rec + o for o in BYTES[fx]}
     stray = [i for i in range(1024) if after[i] != before[i] and i not in touched]
-    check("only TREMOLO's halfword and byte change, in both halves of the outgoing records", not stray,
+    check("only TREMOLO's three bytes change, in both halves of the outgoing records", not stray,
           f"{len(stray)} stray bytes, first at record offset {stray[0]:#x}" if stray else "")
 
     if FAILS:

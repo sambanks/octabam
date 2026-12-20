@@ -11,10 +11,10 @@
 ; record's word 31, r6+$19 from FX1's r6, r6+$13 from FX2's.
 ;
 ; The record words read (knob words are k << 16 | LFO fraction << 8):
-;   r6+$0 SPD  r6+$1 DEP  r6+$2 SLEW  r6+$3 WID  r6+$4 SKEW
-;   r6+$5 the CLOCK position's bits 22-7 (in bits 23-8; the ColdFire unit)
+;   r6+$0 SPD  r6+$1 DEP  r6+$2 SLEW  r6+$3 WID  r6+$4 SKEW  r6+$5 SPH
 ;   r6+$c SHP (bits 22-16)   r6+$d SYNC (bits 22-16): FREE TRIG CLK CTRG
-;   r6+$e the CLOCK position's bits 6-0 (bits 22-16, page 2 slot 10)
+;   bits 14-8 of r6+$c, $d, $e (page-2 slots 7, 9, 11): the CLOCK position's
+;         bits 22-16, 15-9 and 8-2 (the ColdFire unit; bits 1-0 are 0)
 ;   r6+$18 (FX1) / r6+$12 (FX2): the record's word 30, the voice word the
 ;         stock record pass (0x40004bd4) builds; its bit 15 (halfword bit 7)
 ;         is set on the frame the track's trig starts its sample
@@ -23,7 +23,7 @@
 ;
 ; Per block: the phase (FREE/TRIG: the SPD table; CLK/CTRG: tempo x the
 ; division; TRIG/CTRG reset on the trig bit, CLK follows the position),
-; the shape at the block's end phase per channel, SLEW, the depth u = d(1-c),
+; the shape at the block's end phase plus SPH per channel, SLEW, the depth u = d(1-c),
 ; the 2 ms edge on u, the gain law -h = cos(pi/2 u) - 1 (a table), and a walk
 ; a 16th of the way to it a sample. The sample loop is straight-line: out =
 ; x + x(-h), so DEP 0 is the dry, bit for bit.
@@ -40,7 +40,9 @@
 ;   $18 the phase at block start   $19 d   $1a/$1b c L/R   $1c/$1d target L/R
 ;   $1e the edge   $1f shape   $20 sync   $21 SPD word   $22 the division
 ;   $23 CLOCK position   $24 the trig bit   $25 last block's shape
-;   $26 the voice word's offset from r6 (init)   $27..$2f free
+;   $26 the voice word's offset from r6 (init)
+;   $27/$28 the block's end/start phase plus SPH (what the shapes see)
+;   $29..$2f free
 ;
 ; Every mpy is `mpy x0,y1` and every mac `mac x0,y1`, the orders dsp_asm
 ; encodes signed (TRAPS). AND and ASL leave A2 stale: a value passing through
@@ -128,16 +130,24 @@ proc:
         tgt     x0,a                    ; at most CTRG
         move    a1,x:(r7+$20)
 ; ---- the CLOCK position and the TRIG counter -------------------------------
-        move    x:(r6+$5),a
-        lsr     #$1,a                   ; bits 22-7, unsigned (a1 only)
+        move    x:(r6+$c),a
+        and     #>$007f00,a
         move    a1,x0
+        move    x0,a                    ; clean
+        asl     #$8,a,a                 ; bits 22-16
+        move    a1,x1
+        move    x:(r6+$d),a
+        and     #>$007f00,a
+        move    a1,x0
+        move    x0,a
+        asl     #$1,a,a                 ; bits 15-9
+        add     x1,a
+        move    a1,x1
         move    x:(r6+$e),a
-        and     #>$7f0000,a
-        move    a1,x1
-        move    x1,a                    ; clean
-        asr     #$10,a,a                ; bits 6-0
-        move    a1,x1
-        move    x0,a                    ; clean: bit 23 is 0 after the lsr
+        and     #>$007f00,a
+        move    a1,x0
+        move    x0,a
+        asr     #$6,a,a                 ; bits 8-2
         add     x1,a
         move    a1,x:(r7+$23)           ; the position, 23 bits
         move    x:(r7+$26),n6           ; the voice word's offset
@@ -230,6 +240,18 @@ tm_phd:
         add     x0,a
         and     #>$7fffff,a
         move    a1,x:(r7+$00)           ; phi1, the block's end
+; ---- SPH: the start phase, an offset the shapes see ------------------------
+        move    x:(r6+$5),a
+        and     #>$7fff00,a
+        move    a1,x1                   ; SPH, k/128 of a cycle
+        move    x:(r7+$00),a
+        add     x1,a
+        and     #>$7fffff,a
+        move    a1,x:(r7+$27)           ; phi1 + SPH
+        move    x:(r7+$18),a
+        add     x1,a
+        and     #>$7fffff,a
+        move    a1,x:(r7+$28)           ; phi0 + SPH
 ; ---- SKEW's reciprocals, when its word moves -------------------------------
         move    x:(r6+$4),a
         and     #>$7fff00,a
@@ -280,10 +302,10 @@ tm_skdone:
         move    x:(r7+$1f),b
         cmp     #>$3,b
         beq     tm_rnd
-        move    x:(r7+$00),a            ; L
+        move    x:(r7+$27),a            ; L
         bsr     tm_shape
         move    a1,x:(r7+$1a)
-        move    x:(r7+$00),a            ; R: phi1 + lead
+        move    x:(r7+$27),a            ; R: phi1 + SPH + lead
         move    x:(r7+$16),x0
         add     x0,a
         and     #>$7fffff,a
@@ -299,8 +321,8 @@ tm_rnd:
         move    x:(r7+$25),a
         cmp     #>$3,a
         bne     tm_draw                 ; RND just selected: fresh levels
-        move    x:(r7+$18),a
-        move    x:(r7+$00),x0
+        move    x:(r7+$28),a
+        move    x:(r7+$27),x0
         eor     x0,a
         and     #>$400000,a             ; a half-cycle boundary in this block?
         beq     tm_nodraw
