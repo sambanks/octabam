@@ -445,8 +445,9 @@ pick section so each is one wave of the port's forked runs; `image:load-meter:op
 reached octabam. A section that needs a project (`Gate.project`) is a project unit itself. A name that is no gate job is
 refused, so the units always cover every gate job once. The shared half is `check-shared` (`SHARED_PART=rest`) and one
 unit per shared module gate, `check-shared (<gate>)` (`SHARED_PART=modules MODULE_GATES_ONLY=<script>`; two modules'
-`verify.py` are `<module dir>/verify`). Past `reach.MATRIX_LIMIT` (250; a GitHub matrix holds 256) a remix's gate jobs share units,
-as few to a unit as fits: `check-remix <remix> (<job> +<n>)`.
+`verify.py` are `<module dir>/verify`). The CI plan (`--lookup`) keeps every gate job a unit of its own until it has
+packed them by time (below). Without the store, past `reach.MATRIX_LIMIT` (250; a GitHub matrix holds 256) a remix's gate
+jobs share units in list order, as few to a unit as fits: `check-remix <remix> (<job> +<n>)`.
 
 The plan job lists the matrix longest first (`reach.longest_first`), by the seconds the gate store recorded for each
 unit's jobs, with an unrecorded unit first: GitHub starts a matrix's jobs about in list order, and a wide plan is past
@@ -459,7 +460,15 @@ in their job list and have the same project flag. A pack is `check-remix <remix>
 one `MODULE_GATES_ONLY=a,b,...`. Each unit costs a runner about 1.5 minutes of setup and an image build before its gate
 starts, so a unit of a few seconds' gate work cost minutes and a place among the 40. A unit's own job plans again
 without the store, so the matrix carries a pack's members (`pack`, `REACH_PACK`) and `reach --only` rebuilds the pack
-from them. An unrecorded unit is never packed. A gate whose own script the change edits counts as unrecorded
+from them.
+
+Then it packs further by time (`reach.fit_runners`): it merges the two shortest units that can share a runner, again and
+again, while the pair's recorded time stays within the plan's longest unit (or `PACK_TARGET_S`), and past that only while
+the plan holds more than `MATRIX_LIMIT` units. A pack no longer than the plan's longest unit leaves the run's wall time
+where it was, and every unit it saves is a runner's setup and a place among the 40. Pairing by list order instead put two
+long jobs on one runner and made the runs' longest units (26 to 29 minutes, where the longest single job is about 22).
+
+An unrecorded unit is never packed. A gate whose own script the change edits counts as unrecorded
 (`reach.stale_times`): its past times say nothing of what it runs now, so it is neither packed nor ordered by them.
 A job's record counts the shared gates `module_gates` skipped on their own pass (`check_shards.inner_cached_seconds`):
 a shared gate is keyed on its modules, not the image, so an image job that skipped it this time runs it in full when
