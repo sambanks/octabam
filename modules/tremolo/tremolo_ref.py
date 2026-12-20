@@ -81,9 +81,12 @@ def spd_hz(k):
 
 # CLK: 14 divisions, slowest first, in quarter notes; M = 48 / beats, the
 # cycles a 48-beat window holds (all integers: the window is their LCM)
-DIV_NAMES = ("4 BAR", "2 BAR", "1 BAR", "1/2", "1/4.", "1/4", "1/4T",
-             "1/8.", "1/8", "1/8T", "1/16.", "1/16", "1/16T", "1/32")
-DIV_BEATS = (16, 8, 4, 2, 1.5, 1, 2 / 3, 0.75, 0.5, 1 / 3, 0.375, 0.25, 1 / 6, 0.125)
+# Slowest first, sorted by period, so the rate rises monotonically with SPD
+# (1/8. is slower than 1/4T, 1/16. than 1/8T).
+DIV_NAMES = ("4 BAR", "2 BAR", "1 BAR", "1/2", "1/4.", "1/4", "1/8.",
+             "1/4T", "1/8", "1/16.", "1/8T", "1/16", "1/16T", "1/32")
+DIV_BEATS = (16, 8, 4, 2, 1.5, 1, 0.75, 2 / 3, 0.5, 0.375, 1 / 3, 0.25, 1 / 6, 0.125)
+assert all(a > b for a, b in zip(DIV_BEATS, DIV_BEATS[1:]))
 DIV_M = tuple(int(round(48 / b)) for b in DIV_BEATS)
 NDIV = len(DIV_M)
 WINDOW_BEATS = 48

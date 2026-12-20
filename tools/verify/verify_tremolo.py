@@ -14,7 +14,8 @@ Gates:
                      FX2) held set: bit-identical, the phase held at the
                      peak; the bit at the other slot's offset ignored;
                      CTRG at the tempo's division, ignoring the position
-  CLK             -> the published position moved: bit-identical; the tempo
+  CLK             -> every division at its first SPD, sorted by period;
+                     the published position moved: bit-identical; the tempo
                      read from r6+$19 on FX1 and r6+$13 on FX2
   auto-pan        -> WID 127, DEP 127: L^2 + R^2 within 0.15 dB of the input
                      on SINE, TRI, SQR and RND
@@ -245,6 +246,14 @@ for slot in ("fx1", "fx2"):
                  events=ev, SYNC=2, SPD=spd, DEP=127, tempo=120)
     bitcheck(f"{slot} CLK with no publisher: tempo-rate free run", slot=slot, SYNC=2, SPD=76,
              DEP=127, tempo=97)
+# every division, at the first SPD that selects it: the rate rises with SPD
+firsts = [next(k for k in range(128) if REF.div_index(k << 16) == j) for j in range(REF.NDIV)]
+check("the divisions are sorted by period: M and the tempo increment rise with SPD",
+      all(a < b for a, b in zip(REF.DIV_M, REF.DIV_M[1:]))
+      and all(a < b for a, b in zip(REF.DIVK16, REF.DIVK16[1:])))
+for j, k in enumerate(firsts):
+    bitcheck(f"CLK {REF.DIV_NAMES[j]} (SPD {k}), the position published every block",
+             events=ev, SYNC=2, SPD=k, DEP=127, tempo=120)
 # the tempo word: FX1 at r6+$19, FX2 at r6+$13 -- a run that put the tempo
 # only at the OTHER offset must differ (the read follows the slot)
 a, _ = _run(one, one, slot="fx1", SYNC=2, SPD=76, DEP=127, words={0x13: (120 * 24) << 8})

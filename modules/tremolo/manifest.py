@@ -7,11 +7,12 @@ moves to L's complement: a random pan). The gain law is equal-power
 (g = cos(pi/2 u), u = DEP (1 - c)), never above unity, and every
 discontinuity takes at least 2 ms. SYNC: FREE (SPD in Hz), TRIG (Hz, the
 phase reset to the peak on the frames the stock record pass marks the
-track's trig in its voice word) or CLK (SPD in tempo divisions, the phase
+track's trig in its voice word), CLK (SPD in tempo divisions, the phase
 locked to the place in a 48-beat window that clock.s publishes each frame
 from the firmware's frame clock, zeroed by EVENTS' transport.start) or
-CTRG (SPD in tempo divisions, the phase reset on trigs as TRIG's). tremolo_ref.py is the integer reference and the source of the P table
-(127 words); tremolo.dsp the Faust listening model.
+CTRG (SPD in tempo divisions, the phase reset on trigs as TRIG's).
+tremolo_ref.py is the integer reference and the source of the P table (127
+words); tremolo.dsp the Faust listening model.
 """
 
 import importlib.util
@@ -65,7 +66,7 @@ MODULE = Module(
     params=(
         # ---- page 1 ----------------------------------------------------------
         # FUNC stops: octaves 0.125 .. 16 Hz; in CLK and CTRG the 14 divisions
-        _knob(b"SPD", 80, "tm_knob_spd", doc="rate: FREE and TRIG 0.125 to 16 Hz, exponential; CLK 14 divisions, 4 bars to 1/32"),
+        _knob(b"SPD", 80, "tm_knob_spd", doc="rate: FREE and TRIG 0.125 to 16 Hz, exponential; CLK and CTRG 14 divisions, 4 bars to 1/32, slowest first"),
         # FUNC stops: dips of 0 1 3 6 12 24 dB, silence
         _knob(b"DEP", 96, "tm_knob_dep", doc="depth: 0 is the dry, 64 dips 3 dB, 96 8.5 dB, 112 15 dB, 127 to silence"),
         # FUNC stops: quarters

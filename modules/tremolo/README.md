@@ -19,7 +19,7 @@ under the ColdFire port on a real project with the DSP emulated (see "Sync").
 
 | page | slot | name | range | what it does |
 |---|---|---|---|---|
-| 1 | 0 | SPD | 0-127, default 80 | FREE and TRIG: 0.125 x 2^(7k/127) Hz, 0.125 Hz at 0, 0.5 at 36, 2.7 at 80, 5.1 at 97, 16 at 127. CLK and CTRG: 14 divisions, slowest first: 4 BAR, 2 BAR, 1 BAR, 1/2, 1/4., 1/4, 1/4T, 1/8., 1/8, 1/8T, 1/16., 1/16, 1/16T, 1/32 (k 14/128) |
+| 1 | 0 | SPD | 0-127, default 80 | FREE and TRIG: 0.125 x 2^(7k/127) Hz, 0.125 Hz at 0, 0.5 at 36, 2.7 at 80, 5.1 at 97, 16 at 127. CLK and CTRG: 14 divisions, slowest first: 4 BAR, 2 BAR, 1 BAR, 1/2, 1/4., 1/4, 1/8., 1/4T, 1/8, 1/16., 1/8T, 1/16, 1/16T, 1/32 (k 14/128), so the rate rises monotonically |
 | 1 | 1 | DEP | 0-127, default 96 | d = k/127. 0 is the dry, bit for bit; the dip is 3 dB at 64, 8.5 at 96, 15 at 112, about 85 at 127 |
 | 1 | 2 | SLEW | 0-127, default 0 | a one-pole on the shape, time constant (k/128)/4 of a cycle |
 | 1 | 3 | WID | 0-127, default 0 | R's phase lead, (k/127)/2 of a cycle: 127 is exact antiphase. On RND it moves R from L's level to L's complement |

@@ -21,13 +21,13 @@ play = button("[9]PLAY (sim)");
 
 // ---------------------------------------------------------------------------
 // Rate. FREE and TRIG: 0.125 x 2^(7k/127) Hz, 0.125..16 Hz (18.1 steps an
-// octave). CLK: 14 tempo divisions, in quarter notes, slowest first.
+// octave). CLK and CTRG: 14 tempo divisions, in quarter notes, by period.
 // ---------------------------------------------------------------------------
 hz   = 0.125 * 2^(7*spdk/127);
 ndiv = 14;
 divi = min(ndiv - 1, int(spdk * ndiv / 128));
 beats = ba.selectn(ndiv, divi,
-          16, 8, 4, 2, 1.5, 1, 2/3, 0.75, 0.5, 1/3, 0.375, 0.25, 1/6, 0.125);
+          16, 8, 4, 2, 1.5, 1, 0.75, 2/3, 0.5, 0.375, 1/3, 0.25, 1/6, 0.125);
 clkhz = bpm / 60 / beats;
 
 // ---------------------------------------------------------------------------
