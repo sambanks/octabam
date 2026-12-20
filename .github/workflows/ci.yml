@@ -86,6 +86,9 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
+      # pr_passes.py: the merged pull request's CI runs and their pass artifacts
+      actions: read
+      pull-requests: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       count: ${{ steps.plan.outputs.count }}
@@ -144,6 +147,18 @@ jobs:
           path: out/cache
           key: build-memo-@${{ github.run_id }}
           restore-keys: build-memo-@
+
+      # A push to main restores main's own store, and an actions cache is scoped to the ref that saved it: the passes a
+      # pull request's run recorded are never in it. The merged pull request's pass artifacts are (tools/verify/pr_passes.py:
+      # same-repository pull requests only, never fails the run); `passes-out` takes them to the gate units and the store.
+      - name: 📥 Merged Pull Request Passes
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/verify/pr_passes.py --repo "${{ github.repository }}" \
+            --before "${{ github.event.before }}" --after "${{ github.sha }}" \
+            --into .git/octabam-gate-cache --also "$RUNNER_TEMP/passes-out"
 
       # --jobs is the shards per unit on a runner; the `gates` job passes the same value, because --only plans again
       # and the two plans must agree
@@ -245,7 +260,8 @@ jobs:
         with:
           name: passes-plan
           path: ${{ runner.temp }}/passes-out
-          retention-days: 1
+          # main's run after the merge reads them (tools/verify/pr_passes.py)
+          retention-days: 7
           if-no-files-found: ignore
           overwrite: true
 
@@ -330,6 +346,15 @@ jobs:
           key: gate-store-@${{ github.run_id }}
           restore-keys: gate-store-@
 
+      # on main, the merged pull request's passes the plan copied in (tools/verify/pr_passes.py), for this unit's jobs
+      - name: 📥 Plan Passes
+        if: github.event_name == 'push'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: passes-plan
+          path: .git/octabam-gate-cache
+
       # the memo this run's plan saved (tools/remix/pack.py); a unit builds its remix in check_shards, which hands its
       # shards this out/cache
       - name: 💾 Restore Build Memo
@@ -412,7 +437,7 @@ jobs:
         with:
           name: passes-${{ strategy.job-index }}
           path: ${{ runner.temp }}/passes-out
-          retention-days: 1
+          retention-days: 7    # main's run after the merge reads them (tools/verify/pr_passes.py)
           overwrite: true      # a re-run of the unit uploads again
 
       - name: 🧮 Check Refhash Baseline Saved

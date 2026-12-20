@@ -476,6 +476,13 @@ omitted units are in the plan's `cached` and on its summary page. A `once` share
 unit uploads the passes it recorded as an artifact and `gates-result` merges them into the entry; a pass unused for 14 days is
 dropped (a cache hit refreshes the file's mtime).
 
+An actions cache is read only by the ref that saved it and by the refs that branch from it, so a pull request's passes
+never reach main's store that way. A push to main also copies in the passes of the pull requests it merged
+(`tools/verify/pr_passes.py`): the `passes-*` artifacts of each one's CI runs, kept 7 days. Only pull requests whose head
+branch is in this repository are read, because a fork's run executes the fork's workflow. A pull request merged on the base
+its CI ran against builds the same images on main, so main's run finds every gate passed and runs none of them. When main
+moved under it, a gate whose inputs moved has a new key and runs.
+
 The build's memo, `out/cache/` (`tools/remix/pack.py`), is carried the same way: the plan job restores the newest
 `build-memo-@<run id>` entry before it builds and saves its own after, and every unit restores this run's entry before it
 builds its remix. An entry is keyed by the sha256 of its whole input, so a stale one is never hit; cold, the packer is most
