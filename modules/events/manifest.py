@@ -19,7 +19,8 @@ FAMILIES = {
 }
 CLIENTS = {
     'transport': (('EUCLID', 'eu_seq', ('start', 'resume')),
-                  ('MIDI FOLLOW', 'bf_seq', ('start', 'resume'))),
+                  ('MIDI FOLLOW', 'bf_seq', ('start', 'resume')),
+                  ('TREMOLO', 'tm_seq', ('start',))),
     'midi': (('MIDI FOLLOW', 'bf_seq', ('note_accepted',)),),
     'edit': (('PLOCKS P2', 'plk_ed', ('held', 'copy_pre', 'held_press')),
              (LOCKS_KEY, 'pg', ('held', 'scene_held', 'copy_pre', 'steps'))),
