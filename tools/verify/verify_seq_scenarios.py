@@ -1509,6 +1509,13 @@ def run_fx_destinations() -> None:
         for _ in range(3):
             port.press("no", settle=80)
         s = SeqPort(port)
+        # A remix that gives FILTER up points its FX1 lookup row at NONE, and NONE's page has no controls; none
+        # of the FX1 effects such a remix offers has six on page 2. SEQ's grouping reads the descriptor the row
+        # names, so the case puts FILTER's stock row back in the port's memory and walks the same twelve.
+        from remix import stock
+        row = 0x400d5f58 + 4 * 4
+        if port.long(row) == 0x400d4618:
+            port.poke(row, (stock.BY_KEY["FILTER"].menu.donor_desc + 0x38).to_bytes(4, "big"))
         part = port.long(DBPTR_ADDR) + u8(port, UI_PART) * PART_STR
         port.poke(part + FX1_OFF, bytes((4, 0, 4)))
         port.poke(part + FX2_OFF, bytes((4, 0, 4)))

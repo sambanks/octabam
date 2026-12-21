@@ -64,6 +64,7 @@ BASE = 0x40000400
 BLOB, BANK_STRIDE, PART_STRIDE, PTN_STRIDE, TRK_STRIDE = 0x400e21e0, 0x9b340, 0x18b2, 0x8ed8, 0x91a
 DBPTR, UI_TRACK, UI_PART = 0x46c82456, 0x100b14cc, 0x100b14cf
 ID2_OFF, P2_OFF, DESC2, LIVE_IDS = 0x8ed88, 0x8f07e, 0x400d5fdc, 0x80000ec4
+DESC1, FX1_NONE = 0x400d5f58, 0x400d4618   # FX1's id lookup and its NONE page (tools/build/build_bus.py)
 LANES = 0x80000810
 CS1, CS1_LEN, NV = 0x10000000, 0x100000, 0x100f8600
 REC, TRACK_B = 12, 64 * 12
@@ -739,7 +740,21 @@ def main():
     # The walk is its own port sessions on its own card; the scenario run
     # below is another: they run side by side (27 Oct 2026: 374 s locally,
     # the walk 135 s of it before the scenarios started).
-    walk = ThreadPoolExecutor(1).submit(display_walk, image, display_card, a.set_name, a.name, STORE, OUT / "display", check)
+    # A remix that gives COMPRESSOR up (on neither menu) points its FX1 lookup row at NONE, so FX1 SETUP draws
+    # NONE's page and there is no slot to lock; and no FX1 effect such a remix offers has a page-2 slot 0 covering
+    # 20..53. The walk measures the drawing of a held page-2 lock, which is the same code for any page, so it
+    # runs on a copy of the image with COMPRESSOR's row as stock has it.
+    display_image = image
+    comp = ot_project._resolve_module("COMPRESSOR")[0]
+    if rd32(DESC1 + 4 * comp) == FX1_NONE:
+        from remix import stock
+        stock_row = stock.BY_KEY["COMPRESSOR"].menu.donor_desc + 0x38
+        patched = bytearray(img)
+        o = DESC1 + 4 * comp - BASE
+        patched[o:o + 4] = stock_row.to_bytes(4, "big")
+        display_image = OUT / "display-mainos.bin"
+        display_image.write_bytes(bytes(patched))
+    walk = ThreadPoolExecutor(1).submit(display_walk, display_image, display_card, a.set_name, a.name, STORE, OUT / "display", check)
     if a.display_only:
         walk.result()
         print(f"verify_plocks_p2 display: {fails} failure(s)")
