@@ -111,13 +111,22 @@ DISK_FLAG = 0x460e76a0          # nonzero while the unit is in USB DISK MODE (mo
 BOOT_SETTLE = 15.0      # 27 Nov 2026, R1 and W4: DISK MODE entered 3 s after a switch returned missed 3 of 4 times; after 15 s or 30 s, 6 of 6 hit
 
 
+def mac_locked():
+    """True while the Mac's screen is locked: macOS then ejects a new volume as it appears, so COMMAND 1 enters the
+    mode and the unit leaves it again about 3 s later (FAILURE_MODES.md). The console session's lock flag, from ioreg."""
+    out = subprocess.run(["ioreg", "-n", "Root", "-d1"], capture_output=True, text=True).stdout
+    return '"CGSSessionScreenIsLocked"=Yes' in out
+
+
 def enter_disk(u, attempts=14):
-    """COMMAND 1 and the card's mount. The unit sometimes clears the flag within 4 s and the card never appears
-    (18 Nov 2026, `octabam-bus` 05 and, later, `octabam-verbs` 05 and `octabam` 05); each attempt is logged. 27 Nov 2026:
-    after a matrix run and a switch it missed for minutes and then worked with no panel action, so the retries run about
-    8 minutes (14 attempts, 30 s apart); a miss leaves the unit's remix list empty until a clean enter and leave."""
+    """COMMAND 1 and the card's mount. Refused while the Mac's screen is locked (mac_locked). The unit sometimes
+    clears the flag within 4 s and the card never appears; each attempt is logged, and the retries run about 8 minutes
+    (14 attempts, 30 s apart); a miss leaves the unit's remix list empty until a clean enter and leave."""
     if os.path.isdir(os.path.join(CARD, "BRAIN")):
         return
+    if mac_locked():
+        sys.exit("the Mac's screen is locked: macOS ejects the card as it mounts. Unlock the Mac and run again "
+                 "(the Octatrack needs no key press)")
     for n in range(1, attempts + 1):
         taken = u.command(ev.CMD_DISK_ENTER)
         t0 = time.monotonic()
@@ -132,7 +141,8 @@ def enter_disk(u, attempts=14):
                 flag = None
             if flag == 0 and time.monotonic() - t0 > 6:
                 break
-        print(f"attempt {n}: COMMAND 1 {'taken' if taken else 'refused'}, disk-mode flag {flag}, no card after {time.monotonic() - t0:.0f} s")
+        print(f"attempt {n}: COMMAND 1 {'taken' if taken else 'refused'}, disk-mode flag {flag}, no card after {time.monotonic() - t0:.0f} s"
+              + ("; the Mac's screen is locked" if mac_locked() else ""))
         time.sleep(30.0)
     sys.exit(f"{CARD} did not mount in {attempts} attempts")
 
