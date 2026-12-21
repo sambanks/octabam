@@ -38,7 +38,7 @@ OURS = ("MODULATION", "SPECTRUM", "CHARACTER", "SHATTER")
 # TRACK PATTERNS change to a shorter pattern leaves its looped page past the pattern's end (issue to its author).
 COLDFIRE = ("SCALES", "OCTA303", "WAVE CF", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
             "RND NAME", "SEQ",
-            "TRACK PATTERNS", "VARISPEED",
+            "TRACK PATTERNS", "VARISPEED", "LFO RELOAD",
             "CHORDS FACTORY", "PAGES", "SCREEN", "SLOW LFO", "BAR LED", "REC CS1 SKIP",
             "LAZY CHOP", "LAZY CHOP TEMPO", "LOCK EDIT", "SRC3 KEY",
             "TRACK TRIG MODE", "XF CURVE", "ZOOM KEEP",
