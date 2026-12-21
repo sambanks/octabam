@@ -273,8 +273,23 @@ def p2_view(part):
     return p2(0), p2(1), cells
 
 
-def judge_p2(res):
-    """Page 2 (SCENES P2): apply and commit, TRACKS, the blend and the saved blend."""
+FX1_IDS, FX1_NONE = 0x400d5f58, 0x400d4618   # FX1's id lookup and its NONE descriptor (tools/build/build_bus.py)
+
+
+def filter_on_fx1(image):
+    """True when the image's FX1 lookup resolves FILTER to its own page. A remix that gives FILTER up points the
+    row at NONE (FX1 SETUP draws NONE for a given-up effect), and NONE's page has no selects to snap."""
+    sys.path.insert(0, str(ROOT / "tools")); import toolpath  # noqa: E402,F401
+    from dsp_modmap import BASE
+    from remix import booted, stock
+    img = booted.image(pathlib.Path(image).read_bytes())
+    a = FX1_IDS + stock.BY_KEY["FILTER"].menu.fx2_id * 4 - BASE
+    return int.from_bytes(img[a:a + 4], "big") != FX1_NONE
+
+
+def judge_p2(res, filter_page=True):
+    """Page 2 (SCENES P2): apply and commit, TRACKS, the blend and the saved blend. FX1 E is FILTER's select of 4
+    and snaps to A when FX1 resolves FILTER's page (filter_page); on NONE's page it blends like F."""
     applied = P2_0[:4] + [1, 20] + P2_0[6:8] + [30] + P2_0[9:]
     seeded = {sc: {k: v for (s2, c), (k, v) in P2_CELLS.items() if s2 == sc} for sc in (0, 8, 3)}
     for tag in ("p2commit", "p2commit.mki"):
@@ -293,16 +308,18 @@ def judge_p2(res):
               t1 == applied and t2 == P2_0[:8] + [40] + P2_0[9:] and cells[0] == {} and cells[8] == {},
               f"T1 {t1}, T2 {t2}, scene A {cells[0]}, B {cells[8]}")
     # the fader at 64: wA = 258 * 64 = 16512, the B side 32768 - wA (SCENES P2's frame pass); E snaps to A
-    blend = P2_0[:4] + [1, MID(20, P2_0[5])] + P2_0[6:8] + [MID(30, 100)] + P2_0[9:]
+    e_mid = 1 if filter_page else MID(1, 3)
+    blend = P2_0[:4] + [e_mid, MID(20, P2_0[5])] + P2_0[6:8] + [MID(30, 100)] + P2_0[9:]
     if "p2blend" in res and res["p2blend"][1]:
         t1, t2, cells = p2_view(res["p2blend"][1])
-        check("p2blend: A + B + YES at the middle: FX2 C and FX1 F the frame pass's blend, the select E "
-              "snapped to A, T2 unchanged; T1's locks leave A and B, T2's and scene 4's stay",
+        check("p2blend: A + B + YES at the middle: FX2 C and FX1 F the frame pass's blend, FX1 E "
+              + ("(FILTER's select) snapped to A" if filter_page else "blended (FILTER given up: NONE's page)")
+              + ", T2 unchanged; T1's locks leave A and B, T2's and scene 4's stay",
               t1 == blend and t2 == P2_0 and cells[0] == {0x12: 40} and cells[8] == {} and cells[3] == seeded[3],
               f"T1 {t1}, want {blend}; T2 {t2}; scene A {cells[0]}, B {cells[8]}")
     if "p2savek" in res and res["p2savek"][1]:
         t1, t2, cells = p2_view(res["p2savek"][1])
-        want = {0x0D: MID(20, P2_0[5]), 0x02: MID(30, 100), 0x0C: 1, 0x12: MID(40, P2_0[8])}
+        want = {0x0D: MID(20, P2_0[5]), 0x02: MID(30, 100), 0x0C: e_mid, 0x12: MID(40, P2_0[8])}
         check("p2savek: A + B + trig 5: scene 5 holds the blend of every page-2 lock in A or B, both tracks; "
               "the Part unchanged", cells[4] == want and t1 == P2_0, f"scene 5 {cells[4]}, want {want}; T1 {t1}")
     if "p2panel" in res and res["p2panel"][1]:
@@ -312,9 +329,9 @@ def judge_p2(res):
               t1[8] < P2_0[8] and 0x02 not in cells[0], f"scene A {cells[0]}, T1 FX2 page 2 {t1[6:]}")
 
 
-def judge(res):
+def judge(res, filter_page=True):
     judge_new(res)
-    judge_p2(res)
+    judge_p2(res, filter_page)
     if "midi" in res and "nothing" in res:
         h, h0 = arm_hits(res["midi"][3]), arm_hits(res["nothing"][3])
         check("midi: SCENE A + YES in MIDI mode is stock's (ARM ALL reached)", h >= 3 and h0 == 1,
@@ -403,7 +420,7 @@ def main():
                                                     if n in names], mkii=False)})
     for n, (rc, part, trk, log) in res.items():
         check(f"{n}: the port ran its script and dumped", rc == 0 and bool(part) and "ended on quit" in log, f"exit {rc}")
-    judge(res)
+    judge(res, filter_on_fx1(a.image))
     print(f"{len(FAILS)} FAILED" if FAILS else "verify_apply_scene: OK")
     return 1 if FAILS else 0
 
