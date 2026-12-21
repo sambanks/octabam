@@ -1,0 +1,1 @@
+- **DELAY REST mixes a resting track two samples at a time** (`modules/delay-rest`). The dry mix of a resting track reads and writes four words with one instruction each, and does half as many loop passes. The output is bit-identical. Eight resting tracks cost about 450 fewer ColdFire instructions a frame. Gate: `verify_delay_rest`.
