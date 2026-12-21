@@ -38,3 +38,5 @@ keep words of their own through the depth.
 
 - An LFO with depth, a HOLD-type mode, RND or a CX OSC destination costs
   what stock costs.
+
+<!-- no-screen: Skips idle LFO waveforms without adding controls. -->

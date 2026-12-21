@@ -46,3 +46,5 @@ skips its apply loop.
 ## Limits
 
 - A trig with locks, or the trig after one, costs what stock costs.
+
+<!-- no-screen: Skips stock lock loops on lock-less trigs without adding controls. -->

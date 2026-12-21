@@ -95,6 +95,8 @@ def _label(m) -> str:
         "part-sram": "Part read from SRAM",
         "part-switch-fix": "Part switch fix",
         "delay-rest": "Delay rest",
+        "lock-skip": "Lock skip",
+        "lfo-rest": "LFO rest",
         "rec-trig-mute": "Recorder trig mute",
         "rlen-plen": "RLEN PLEN",
         "rnd-name": "Random naming",
