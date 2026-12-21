@@ -13,3 +13,5 @@ The detour at `0x4000cbfc` checks all eight longwords. For an empty record it
 advances both cursors to the last pair and lets stock process that pair.
 This leaves the same registers at the ramp update. The loop starts with
 MACSR `0xb0` and clears both interpolation accumulators after each pair.
+
+<!-- no-screen: The frame interrupt skips empty slide records without changing the slide editor or its display. -->

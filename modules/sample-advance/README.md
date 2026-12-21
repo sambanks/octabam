@@ -15,3 +15,5 @@ The shortcut checks those conditions with zero upper words. It adds the chunk
 count in forward playback or subtracts it in reverse playback, then rejoins
 the stock counter and remainder stores. Other ratios and wider values keep
 the stock loop.
+
+<!-- no-screen: The voice renderer advances sample positions without changing playback controls or the LCD. -->
