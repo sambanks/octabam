@@ -78,6 +78,7 @@ nav:
       - Parts, Kits and scenes:
           - Apply Scene: reference/manual/parts/apply-scene.md
           - Kits: reference/manual/parts/kits.md
+          - LFO Reload: reference/manual/parts/lfo-reload.md
           - MIDI Scenes: reference/manual/parts/midi-scenes.md
           - Morph: reference/manual/parts/morph.md
           - Page 2 Parameter Locks: reference/manual/parts/plocks-p2.md

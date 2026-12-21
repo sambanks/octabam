@@ -1,7 +1,7 @@
 """VARISPEED -- STATIC/FLEX TSTR VARI: tempo-locked varispeed, QUAN on PTCH, nothing emulated.
 
 Source: `upstream/` is the sambanks/octatrack-kyoti-fw fork of Zac Kyoti's repository,
-pinned to `c1d74de`. The declaration is
+pinned to `851082a`. The declaration is
 `upstream/octabam-modules/varispeed/manifest.py`: the linked unit `vari_cf`
 (`varispeed.s`, VARISPEED_EMUS's source with VEM_EMUS off and VEM_OCTABAM_POLL on, read from
 `../varispeed-emus/` in the same checkout, with QUAN's rotary switch `tools/ui_switch.s`

@@ -445,8 +445,9 @@ pick section so each is one wave of the port's forked runs; `image:load-meter:op
 reached octabam. A section that needs a project (`Gate.project`) is a project unit itself. A name that is no gate job is
 refused, so the units always cover every gate job once. The shared half is `check-shared` (`SHARED_PART=rest`) and one
 unit per shared module gate, `check-shared (<gate>)` (`SHARED_PART=modules MODULE_GATES_ONLY=<script>`; two modules'
-`verify.py` are `<module dir>/verify`). Past `reach.MATRIX_LIMIT` (250; a GitHub matrix holds 256) a remix's gate jobs share units,
-as few to a unit as fits: `check-remix <remix> (<job> +<n>)`.
+`verify.py` are `<module dir>/verify`). The CI plan (`--lookup`) keeps every gate job a unit of its own until it has
+packed them by time (below). Without the store, past `reach.MATRIX_LIMIT` (250; a GitHub matrix holds 256) a remix's gate
+jobs share units in list order, as few to a unit as fits: `check-remix <remix> (<job> +<n>)`.
 
 The plan job lists the matrix longest first (`reach.longest_first`), by the seconds the gate store recorded for each
 unit's jobs, with an unrecorded unit first: GitHub starts a matrix's jobs about in list order, and a wide plan is past
@@ -459,7 +460,15 @@ in their job list and have the same project flag. A pack is `check-remix <remix>
 one `MODULE_GATES_ONLY=a,b,...`. Each unit costs a runner about 1.5 minutes of setup and an image build before its gate
 starts, so a unit of a few seconds' gate work cost minutes and a place among the 40. A unit's own job plans again
 without the store, so the matrix carries a pack's members (`pack`, `REACH_PACK`) and `reach --only` rebuilds the pack
-from them. An unrecorded unit is never packed. A gate whose own script the change edits counts as unrecorded
+from them.
+
+Then it packs further by time (`reach.fit_runners`): it merges the two shortest units that can share a runner, again and
+again, while the pair's recorded time stays within the plan's longest unit (or `PACK_TARGET_S`), and past that only while
+the plan holds more than `MATRIX_LIMIT` units. A pack no longer than the plan's longest unit leaves the run's wall time
+where it was, and every unit it saves is a runner's setup and a place among the 40. Pairing by list order instead put two
+long jobs on one runner and made the runs' longest units (26 to 29 minutes, where the longest single job is about 22).
+
+An unrecorded unit is never packed. A gate whose own script the change edits counts as unrecorded
 (`reach.stale_times`): its past times say nothing of what it runs now, so it is neither packed nor ordered by them.
 A job's record counts the shared gates `module_gates` skipped on their own pass (`check_shards.inner_cached_seconds`):
 a shared gate is keyed on its modules, not the image, so an image job that skipped it this time runs it in full when
@@ -475,6 +484,13 @@ omitted units are in the plan's `cached` and on its summary page. A `once` share
 `remix_arg=False` gates), so its unit always runs. The passes are one actions-cache entry (`gate-store-@<run id>`): each
 unit uploads the passes it recorded as an artifact and `gates-result` merges them into the entry; a pass unused for 14 days is
 dropped (a cache hit refreshes the file's mtime).
+
+An actions cache is read only by the ref that saved it and by the refs that branch from it, so a pull request's passes
+never reach main's store that way. A push to main also copies in the passes of the pull requests it merged
+(`tools/verify/pr_passes.py`): the `passes-*` artifacts of each one's CI runs, kept 7 days. Only pull requests whose head
+branch is in this repository are read, because a fork's run executes the fork's workflow. A pull request merged on the base
+its CI ran against builds the same images on main, so main's run finds every gate passed and runs none of them. When main
+moved under it, a gate whose inputs moved has a new key and runs.
 
 The build's memo, `out/cache/` (`tools/remix/pack.py`), is carried the same way: the plan job restores the newest
 `build-memo-@<run id>` entry before it builds and saves its own after, and every unit restores this run's entry before it
@@ -495,7 +511,9 @@ reach the cache.
 The units that read `OT_PROJECT` get a project: `tools/hw/ot_fresh.py` boots the port and creates one with the panel script
 (100 s locally, 255 s in CI) in the plan job, once per remix with such a unit, and keeps it in
 `<git common dir>/octabam-fresh-cache/<sha256 of image, port sources, script>` (CI: an actions-cache entry, `fresh-@<run id>`),
-so a rerun for the same inputs is the image build alone (41 s locally). The units download it as the artifact
+so a rerun for the same inputs is the image build alone (41 s locally). The plan builds the remixes' images in turn and
+boots a copy of each in the background (`--image <copy> --name <remix>`), so one remix's boot overlaps the next one's
+build and the other boots. The units download it as the artifact
 `fresh-projects`. The `image:` jobs without `Gate.project` have none: with a project `verify_brain` failed and the one `image` job ran
 2869 s on cxosc-core.
 Each image-stage module gate is a job of its own, `image:<script>` (until 

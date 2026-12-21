@@ -1510,11 +1510,11 @@ def entries(items, jobs, limit=MATRIX_LIMIT):
     the unit runs with the generated project (ci.yml). Past `limit` units the gate jobs of a remix share units, as few
     to a unit as fits (`check-remix <remix> (<job> +<n>)`). A unit is run alone with `--only NAME`, which plans again
     from the same diff: `jobs` must match between the two calls. `identity` still queues the checks of the remixes it
-    names inside its own entry."""
+    names inside its own entry. `limit=None`: one unit per gate job however many (fit_runners packs them by time)."""
     size = 1
     while True:
         out = _entries(items, jobs, size)
-        if len(out) <= limit or size >= 64:
+        if limit is None or len(out) <= limit or size >= 64:
             return out
         size += 1
 
@@ -1696,7 +1696,8 @@ def merge_units(members):
         label = members[0]["name"][members[0]["name"].index("(") + 1:-1]
     prefix = members[0]["name"][:members[0]["name"].index(" (")] if " (" in members[0]["name"] else members[0]["name"]
     out = {"name": f"{prefix} (pack: {label} +{len(members) - 1})", "items": [(kind, command, paths)],
-           "remix": members[0]["remix"], "project": members[0]["project"], "pack": [m["name"] for m in members]}
+           "remix": members[0]["remix"], "project": members[0]["project"], "pack": [m["name"] for m in members],
+           "_members": members}
     if group[0] == "jobs":
         out.update(jobs=names, modules=members[0].get("modules"), gates=members[0].get("gates"))
     return out
@@ -1735,18 +1736,70 @@ def pack_small(units, times):
     return out
 
 
+def fit_runners(units, times, limit=MATRIX_LIMIT):
+    """`units` (after pack_small) packed further by recorded time: the two shortest that can share a runner (one
+    _pack_group) are merged, again and again, while the pair's time stays within the plan's longest unit (or
+    PACK_TARGET_S), and past that only while there are more than `limit`. A unit is a runner with minutes of setup and
+    an image build, and a run's runners count against the account's 40 at once, so fewer units queue less; a pack no
+    longer than the longest unit leaves the run's wall time where it was. entries() met the limit by putting a remix's
+    gate jobs two to a runner in list order, blind to their times: verify_scales mki (15 min) beside another long job
+    made a 29-minute unit, and octa303-ui, paste-guard and load-meter:usb units of 26-28 minutes, the runs' longest. A
+    unit with no record is never merged (it may be the slow one). None when the limit cannot be met that way."""
+    est = [unit_seconds(u, times) for u in units]
+    known = [e for e in est if e is not None]
+    ceiling = max([PACK_TARGET_S] + known)
+    bins = [[u] for u in units]
+    groups = [_pack_group(u) for u in units]
+    alive = set(range(len(units)))
+    while True:
+        cand = sorted((i for i in alive if groups[i] is not None and est[i] is not None), key=lambda i: (est[i], i))
+        pair = None
+        for n, i in enumerate(cand):
+            j = next((j for j in cand[n + 1:] if groups[j] == groups[i]), None)
+            if j is not None and (pair is None or est[i] + est[j] < est[pair[0]] + est[pair[1]]):
+                pair = (i, j)
+            if pair is not None and est[i] * 2 >= est[pair[0]] + est[pair[1]]:
+                break
+        over = len(alive) > limit
+        if pair is None:
+            if over:
+                return None
+            break
+        if not over and est[pair[0]] + est[pair[1]] > ceiling:
+            break
+        i, j = sorted(pair)
+        bins[i] += bins[j]
+        est[i] += est[j]
+        alive.discard(j)
+    out = []
+    for i in sorted(alive):
+        if len(bins[i]) == 1:
+            out.append(bins[i][0])
+        else:
+            out.append(merge_units([m for u in bins[i] for m in (u.get("_members") or [u])]))
+    return out
+
+
 def plan_json(base, merge_base, quick, jobs, remixes, items, lookup=False, log=None):
     """The plan as data, for a caller that fans the gates out (a CI matrix): `gates`, one entry per command in run
     order with the paths that put it there, and `matrix`, the units entries() makes of them, each `{"name",
     "commands", "remix", "project"}`. `projects` is the remixes a project unit needs; `cached` the units left out
     because every gate job of them has a pass recorded (`lookup`; the matrix is then longest_first). `${STRESS_SOURCE}` and `${BASE}` are left in the
     commands as printed; --run substitutes them."""
-    units = entries(items, jobs)
+    # the plan CI runs keys every gate job on a runner of its own, then packs by recorded time (fit_runners)
+    units = entries(items, jobs, limit=None if lookup else MATRIX_LIMIT)
     hits = cached_units(units, log or sys.stderr) if lookup else {}
     live = [e for e in units if e["name"] not in hits]
     if lookup:              # the plan CI runs: small units packed, then the slowest first
         times = stale_times(live, recorded_seconds())
-        live = longest_first(pack_small(live, times), times)
+        fitted = fit_runners(pack_small(live, times), times)
+        if fitted is None:  # too few records to pack by time: a remix's jobs share runners in list order
+            done = {(u["remix"], j) for u in units if u["name"] in hits and "jobs" in u for j in u["jobs"]}
+            live = pack_small([e for e in entries(items, jobs) if e["name"] not in hits
+                               and not ("jobs" in e and all((e["remix"], j) in done for j in e["jobs"]))], times)
+        else:
+            live = fitted
+        live = longest_first(live, times)
     return {"base": base, "merge_base": merge_base, "tier": "quick" if quick else "full", "jobs": jobs,
             "remixes": remixes,
             "gates": [{"kind": k, "command": c, "paths": list(ps)} for k, c, ps in items],
@@ -1847,7 +1900,10 @@ def main(argv=None):
     else:
         items = gated_sharded(items)
     if a.only is not None:
-        by_name = {e["name"]: e for e in entries(items, a.jobs)}
+        # a pack names its members as one-job units (the CI plan, entries(limit=None)); a unit of the capped plan
+        # (`<job> +<n>`) is found as itself
+        by_name = {e["name"]: e for e in entries(items, a.jobs, limit=None)}
+        by_name.update({e["name"]: e for e in entries(items, a.jobs)})
         members = [n for n in a.pack.split(";") if n]
         if a.only not in by_name and members:
             missing = [n for n in members if n not in by_name]
