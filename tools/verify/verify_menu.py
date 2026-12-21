@@ -456,6 +456,20 @@ def main():
         # 0), which the FX1 section above checks entry by entry.
         _skip.update(range(FX1_CHOOSER - BASE, FX1_CHOOSER - BASE + FX1_CHOOSER_LEN))
         _skip.update(range(FX1_ID2POS - BASE, FX1_ID2POS - BASE + 0x80))
+    # A STOCK EFFECT THE REMIX GAVE UP (on neither menu, its dispatch the
+    # null stub) has its FX1 lookup row pointed at NONE by the build, so a
+    # Part still holding its id draws NONE's page, not dead knobs (#1478).
+    # verify_replaces checks that the row is NONE exactly when the effect is
+    # nulled; here such a row is skipped only when it reads NONE and its
+    # stock module is outside the remix.
+    _offered = set(REMIX.modules) | set(REMIX.fx1 or ())
+    for _m in _MODS.values():
+        if not _m.is_stock or _m.menu is None or _m.key in _offered:
+            continue
+        _a = FX1_ID_LOOKUP + _m.menu.fx2_id * 4 - BASE
+        if (int.from_bytes(img[_a:_a + 4], "big") == FX1_NONE
+                and int.from_bytes(stock[_a:_a + 4], "big") != FX1_NONE):
+            _skip.update(range(_a, _a + 4))
     for _eid in _rep_ids:
         _a = FX1_ID_LOOKUP + _eid * 4 - BASE
         _skip.update(range(_a, _a + 4))
