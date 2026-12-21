@@ -1,6 +1,6 @@
 # k1.py LABEL BARS IS_N: A09 by MIDI clock + START; the stopwatch's ring read once a bar, mid-bar. Reads and MIDI only, no USB audio.
 import mido,time,sys,threading,pickle,struct
-S='/private/tmp/claude-501/s/958749806203/scratchpad/'; sys.path[:0]=['tools/hw',S]; import ot_events as ev, load_meter as lm, seg
+S=__import__('os').path.dirname(__import__('os').path.abspath(__file__))+'/'; sys.path[:0]=['tools/hw',S]; import ot_events as ev, load_meter as lm, seg
 lab,N,A=sys.argv[1],int(sys.argv[2]),int(sys.argv[3],16); BPM=147.0417; BAR=240/BPM
 d=lm.libusb_device(); pk=lambda a,n: bytes(d.ctrl_transfer(0xc0,0x58,a>>16,a&0xffff,n,timeout=1000)); st=lambda: list(ev.peek(pk,0x800065b8,9))
 name=ev.peek(pk,0x100f8378,24).split(b'\0')[0]

@@ -1,5 +1,5 @@
 import pickle,statistics as st,collections,sys
-S='/private/tmp/claude-501/s/958749806203/scratchpad/'; sys.path.insert(0,S); import seg
+S=__import__('os').path.dirname(__import__('os').path.abspath(__file__))+'/'; sys.path.insert(0,S); import seg
 D=pickle.load(open(S+'seg_k1.pkl','rb')); sl=D['slots']; n0=D['marks'][0][2]; c=st.median(d['t'][32][0] for d in sl.values())
 B={18:15,19:15.5,20:22,21:2.8,22:7,23:4,24:18}   # each segment without the nested interrupt (max of the per-step medians without it)
 R=[]
