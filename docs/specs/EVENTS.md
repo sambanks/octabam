@@ -45,7 +45,8 @@ save/return guarantee for client data; no such round trip is claimed here.
 ```python
 CLIENTS = {
     'transport': (('EUCLID', 'eu_seq', ('start', 'resume')),
-                  ('MIDI FOLLOW', 'bf_seq', ('start', 'resume'))),
+                  ('MIDI FOLLOW', 'bf_seq', ('start', 'resume')),
+                  ('TREMOLO', 'tm_seq', ('start',))),
     'midi': (('MIDI FOLLOW', 'bf_seq', ('note_accepted',)),),
     'edit': (('PLOCKS P2', 'plk_ed', ('held', 'copy_pre')),
              (LOCKS_KEY, 'pg', ('held', 'scene_held', 'copy_pre', 'steps'))),
