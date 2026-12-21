@@ -1141,14 +1141,21 @@
       "caption": "PATTERN SETTINGS, track T1: MIDI OUT scrolled into view, OFF by default.",
       "remix": "audiomidiout",
       "source": "emulator panel UART",
-      "firmware_sha256": "18470a6c405b0bfd6b5836a95cfb68dacde08740b7be39489f9bd13cd74fa625"
+      "firmware_sha256": "26931b43e82596ea33485532b446f25b6c334739c49a6c475b57b9bfb2ec0ebe"
     },
     "channel": {
       "image": "audiomidiout/channel.png",
       "caption": "PATTERN SETTINGS, track T1: MIDI OUT set to channel 1.",
       "remix": "audiomidiout",
       "source": "emulator panel UART",
-      "firmware_sha256": "18470a6c405b0bfd6b5836a95cfb68dacde08740b7be39489f9bd13cd74fa625"
+      "firmware_sha256": "26931b43e82596ea33485532b446f25b6c334739c49a6c475b57b9bfb2ec0ebe"
+    },
+    "dest": {
+      "image": "audiomidiout/dest.png",
+      "caption": "PATTERN SETTINGS, track T1: MIDI DEST set to DIN, below MIDI OUT on channel 1.",
+      "remix": "audiomidiout",
+      "source": "emulator panel UART",
+      "firmware_sha256": "26931b43e82596ea33485532b446f25b6c334739c49a6c475b57b9bfb2ec0ebe"
     }
   },
   "mushrm": {
