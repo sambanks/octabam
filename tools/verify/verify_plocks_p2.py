@@ -70,6 +70,7 @@ REC, TRACK_B = 12, 64 * 12
 K = dict(no=0x32, fx2=0x26, rec=0x29, play=0x28, stop=0x27, func=0x2d, pattern=0x2e,
          mixer=0x30, right=0x21, down=0x20, yes=0x31, t1=0x00, t2=0x01, t5=0x04)
 REVERBS = (0x14, 0x15, 0x16)            # PLATE, SPRING, DARK
+FX1_IDS, FX1_NONE, COMPRESSOR = 0x400d5f58, 0x400d4618, 0x18   # FX1 id -> descriptor; NONE; COMPRESSOR's id
 
 
 def run(cmd, log):
@@ -334,12 +335,15 @@ def stock_lock_references(card, set_name, project, out, check):
     return refs, timing, pattern_kind
 
 
-def display_walk(image, card, set_name, project, store, out, check):
+def display_walk(image, card, set_name, project, store, out, check,
+                 slots=(("fx2", 6), ("fx1", 0))):
     """Compare native panel pixels with stock held-lock and unheld references.
 
     The disposable card has COMPRESSOR in FX1 and a stock reverb (or
     COMPRESSOR when the reverb id is replaced by an insert) in FX2,
     with slot A's normal value zero. No live RAM writes or draw calls.
+    A remix that gives COMPRESSOR up on FX1 (its id draws NONE, #1478)
+    walks FX2 alone.
     """
     from stems_panel import MenuPort
     from panel_server import setup_window_open
@@ -388,7 +392,7 @@ def display_walk(image, card, set_name, project, store, out, check):
         dial = (61, 17, 79, 35)
         label = (62, 11, 77, 17)
         # Both popup descriptors place slot A at the same LCD coordinates.
-        for slot, offset in (("fx2", 6), ("fx1", 0)):
+        for slot, offset in slots:
             p.press("pg_" + slot, hold=180, settle=180)
             # A double press opens the native SETUP window.
             descriptor = 0x400bc48c if slot == "fx2" else 0x400bc262
@@ -728,7 +732,14 @@ def main():
     if display_project.exists():
         shutil.rmtree(display_project)
     shutil.copytree(copy, display_project)
+    # COMPRESSOR in FX1 is also the stock reference's page-one ATK, so it stays
+    # on the card. A remix that gives COMPRESSOR up on FX1 points its id at
+    # NONE (#1478): there is no FX1 page 2 to walk, and the walk is FX2's.
     ot_project.set_fx(display_project, "fx1", 1, "COMPRESSOR", page2=[0] * 6, guard=False)
+    walk_slots = (("fx2", 6), ("fx1", 0))
+    if rd32(FX1_IDS + 4 * COMPRESSOR) == FX1_NONE:
+        walk_slots = walk_slots[:1]
+        print(f"  [SKIP] display fx1: {a.remix} gives COMPRESSOR up on FX1 (it draws NONE)")
     # Inserts may reuse a reverb id for a small-range selector. The pixel
     # oracle needs a numeric slot covering 20..53, not that selector.
     display_fx2 = fallback if p2count(fallback) >= 54 else "COMPRESSOR"
@@ -739,7 +750,8 @@ def main():
     # The walk is its own port sessions on its own card; the scenario run
     # below is another: they run side by side (27 Oct 2026: 374 s locally,
     # the walk 135 s of it before the scenarios started).
-    walk = ThreadPoolExecutor(1).submit(display_walk, image, display_card, a.set_name, a.name, STORE, OUT / "display", check)
+    walk = ThreadPoolExecutor(1).submit(display_walk, image, display_card, a.set_name, a.name, STORE, OUT / "display", check,
+                                        walk_slots)
     if a.display_only:
         walk.result()
         print(f"verify_plocks_p2 display: {fails} failure(s)")
