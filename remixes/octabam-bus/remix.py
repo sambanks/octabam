@@ -27,7 +27,7 @@ CORE = ("BRAIN", "STORE", "KITS", "MIDI SCENES", "SCENES P2", "PLOCKS P2", "EVEN
 # TRACK PATTERNS change to a shorter pattern leaves its looped page past the pattern's end (issue to its author).
 COLDFIRE = ("OCTA303", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
             "RND NAME", "SEQ",
-            "TRACK PATTERNS", "SCALES", "VARISPEED",
+            "TRACK PATTERNS", "SCALES", "VARISPEED", "LFO RELOAD",
             "CHORDS FACTORY", "PAGES", "SCREEN", "SLOW LFO", "BAR LED", "REC CS1 SKIP",
             "LAZY CHOP", "LAZY CHOP TEMPO", "LOCK EDIT", "SRC3 KEY",
             "TRACK TRIG MODE", "XF CURVE", "ZOOM KEEP",
