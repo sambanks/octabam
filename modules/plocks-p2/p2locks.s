@@ -240,6 +240,8 @@ pe_c1:  addl    %a0@(0x9a),%d1
         ble.s   pe_c2
         movel   %d1,%d0
 pe_c2:  moveb   %d0,%a1@
+        moveq   #1,%d0
+        movel   %d0,PFLAG              | a turn while pushed keeps the lock, as stock (0x40050ef2)
         bra.w   pe_loop
 | A knob push (plk_ed_held_press_handle), as stock's page-1 toggle
 | 0x4005040c: the press locks an unlocked slot to the Part's value and
@@ -440,6 +442,18 @@ plk_refresh_setup:
 prs_done:
         movem.l %sp@,%d0-%d1/%a0-%a1
         lea     %sp@(16),%sp
+        rts
+
+| The trig hold's test before it opens the sample-lock popup (stock's
+| 0x4002ce54: nonzero = leave the screen alone). The popup reuses the SETUP
+| window's record, so on a sample-locked step it closed FX SETUP under the
+| held trig and the knobs went to page 1. An open FX SETUP window stays.
+        .globl  plk_hold_popup
+plk_hold_popup:
+        bsr.w   plk_setup_open
+        bne.s   php_keep
+        jmp     0x4002ce54
+php_keep:
         rts
 
 | Pass stock's held-lock flag to the existing widget renderer. Bit 0
