@@ -1305,5 +1305,21 @@
       "source": "emulator panel UART",
       "firmware_sha256": "5e5533dc7973c7f5280b696951c3b4f52127b7e8fbc75004613f1807baf569b2"
     }
+  },
+  "tremolo": {
+    "setup": {
+      "image": "tremolo/setup.png",
+      "caption": "TREMOLO: effect selection and setup parameters.",
+      "remix": "tremolo",
+      "source": "emulator panel UART",
+      "firmware_sha256": "4a782d28e82980f2e034cf6b741b240fb6e55d874e31bec3ea2bf5fbb25ba5cd"
+    },
+    "main": {
+      "image": "tremolo/main.png",
+      "caption": "TREMOLO: main parameter page.",
+      "remix": "tremolo",
+      "source": "emulator panel UART",
+      "firmware_sha256": "4a782d28e82980f2e034cf6b741b240fb6e55d874e31bec3ea2bf5fbb25ba5cd"
+    }
   }
 }
