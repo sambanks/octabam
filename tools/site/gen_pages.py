@@ -97,6 +97,8 @@ def _label(m) -> str:
         "clock-fix": "Clock fix",
         "timer-fix": "Timer fix",
         "delay-rest": "Delay rest",
+        "sample-advance": "Sample advance",
+        "slide-rest": "Slide rest",
         "rec-trig-mute": "Recorder trig mute",
         "rlen-plen": "RLEN PLEN",
         "rnd-name": "Random naming",

@@ -210,3 +210,6 @@ target_link_libraries(ot_delay_pingpong_test PRIVATE ot_machine)
 
 add_executable(ot_delay_rest_test ../../harness/delay_rest_probe.cpp)
 target_link_libraries(ot_delay_rest_test PRIVATE ot_machine)
+
+add_executable(ot_slide_rest_test EXCLUDE_FROM_ALL ../../harness/slide_rest_probe.cpp)
+target_link_libraries(ot_slide_rest_test PRIVATE ot_machine)

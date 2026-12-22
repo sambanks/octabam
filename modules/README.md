@@ -151,6 +151,8 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**PICKUP XFADE**](pickup-xfade/README.md) | [TWildberger](https://github.com/TWildberger) | Crossfades the Pickup Machine loop seam (`END -> 0`) and overdub punches so Pickup loops play and overdub without boundary clicks. |
 | [**REC CS1 SKIP**](rec-cs1-skip/README.md) | [Bryan T](https://github.com/bryantysinger) | The recorder's per-frame control-record update without its redundant CS1 writes: less ColdFire time per recording track. |
 | [**RECORDER LOOP FIX**](recorder-loop-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Fixes the recorder's loop click: a re-bound sample keeps its place, a take is exactly the arm spacing, and sound-on-sound no longer plays a zero at the seam. |
+| [**SAMPLE ADVANCE**](sample-advance/README.md) | [Sam Banks](https://github.com/sambanks) | Advance sample positions in one operation at a 1:1 ratio. |
+| [**SLIDE REST**](slide-rest/README.md) | [Sam Banks](https://github.com/sambanks) | Skip redundant parameter calculations on tracks with empty slide records. |
 | [**TIMER FIX**](timer-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Keep screens and pop-ups redrawing after a tap tempo with FUNC held. |
 | [**USB RESET FIX**](usb-reset-fix/README.md) | [xynta](https://github.com/xynta) | Fixes stock's USB bus reset leaving the last mass-storage transfer slot active, which hung the unit when a computer reset it with a reply unread (a Mac waking from sleep). |
 
