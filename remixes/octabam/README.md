@@ -81,6 +81,7 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 | | [PART SRAM](../../modules/part-sram/README.md) | the frame interrupt's per-track recorder calls read the current Part from SRAM instead of CS1 |
 | | [PART SWITCH FIX](../../modules/part-switch-fix/README.md) | keep audio trigs playing when a pattern change selects another Part |
 | | [TIMER FIX](../../modules/timer-fix/README.md) | pop-ups and setup pages keep redrawing after a tap tempo with FUNC held |
+| | [CLOCK FIX](../../modules/clock-fix/README.md) | a very busy unit no longer pauses while an external MIDI clock is still arriving |
 | | [DELAY REST](../../modules/delay-rest/README.md) | tracks whose stock DELAY is silent skip the delay routine's ring transfers |
 
 ## Known faults
