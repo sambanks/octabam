@@ -34,7 +34,7 @@ lm_dsp and lm_ot (modules/load-meter/meter.s) and the screen's figures.
   range       a DSP write watch on X:$37F28 (in the claimed $37F10-$37F2F,
               a word the meter never writes) on each core: only payload B's
               boot zero loop writes it
-  calibrate   builds with LM_BURN = 0, 1000 and 3000 (a 1-cycle nop DO
+  calibrate   builds with LM_BURN = 100, 1100 and 3100 (a 1-cycle nop DO
               loop at each core's frame end): each core's mean busy over
               the run rises by the injected cycles in timer-0 counts (CLK/2,
               so N/2), within TOL; the error is printed
@@ -61,7 +61,7 @@ ELF = ROOT / "out/platform/runtime/runtime.elf"
 OUT = ROOT / "out/loadmeter"
 MAIN_LO = 0x80005e63
 TOL = 0.05                       # measured errors 12 Oct 2026: +1.6%, +0.3%, -0.1%, +0.2%
-BURNS = (0, 1000, 3000)
+BURNS = (100, 1100, 3100)
 SECTIONS = ("open", "wrap", "calibrate", "usb")
 
 
@@ -265,7 +265,7 @@ def main():
     if "wrap" in want:
         wrap_check()
     if "calibrate" in want:
-        calibrate_section(a, base_image, run, open_load, range_logs)
+        calibrate_section(a, run, open_load, range_logs)
     range_check(range_logs)
     if "usb" in want:
         usb_section(a, base_image, copy)
@@ -328,7 +328,7 @@ def open_section(a, base_image, run, host_totals, into, open_load, syms, range_l
           and all(abs(x - y) <= 0.01 * max(x, 1) for x, y in zip(open_host, closed_host)))
 
 
-def calibrate_section(a, base_image, run, open_load, range_logs):
+def calibrate_section(a, run, open_load, range_logs):
     # ---- calibration: an injected burn raises busy by N/2 counts ----------------
     # A DO loop of N one-cycle nops costs N core cycles plus the DO's own
     # setup (a constant, gone in the difference between burns); timer 0 counts
@@ -336,10 +336,12 @@ def calibrate_section(a, base_image, run, open_load, range_logs):
     # steps (dsp56kEmu timers.cpp: m_timerupdateInterval = 2,048 instructions),
     # so the figure compared is each core's mean busy over the run (lm_dsum),
     # which the frame length (not a multiple of 2,048) dithers.
+    # LM_BURN=0 omits the DO loop. Keep its setup and code layout in all three images.
+    baseline = BURNS[0]
     busy, runs = {}, {}
     with pool(len(BURNS)) as ex:                        # each burn's run starts as its build lands
         for n in BURNS:
-            img_n, lmd_n = base_image() if n == 0 else build(a.remix, n, f"b{n}")
+            img_n, lmd_n = build(a.remix, n, f"b{n}")
             extra = ("--dsp-watch", "1:X:37f28") if n == BURNS[1] else ()
             runs[n] = (ex.submit(run, f"burn{n}", img_n, lmd_n, open_load, a.frames_ms, extra), extra)
         for n in BURNS:
@@ -349,9 +351,10 @@ def calibrate_section(a, base_image, run, open_load, range_logs):
             busy[n] = (v[15] / max(v[17], 1), v[16] / max(v[17], 1))
     for core in (0, 1):
         for n in BURNS[1:]:
-            rise = busy[n][core] - busy[0][core]
-            want = n / 2
-            check(f"calibrate: core {core} mean busy rises by {rise:.0f} counts for a {n}-cycle burn (expected {want:.0f}; "
+            rise = busy[n][core] - busy[baseline][core]
+            extra_cycles = n - baseline
+            want = extra_cycles / 2
+            check(f"calibrate: core {core} mean busy rises by {rise:.0f} counts for {extra_cycles} extra cycles (expected {want:.0f}; "
                   f"error {100 * (rise - want) / want:+.1f}%, within {TOL:.0%})", abs(rise - want) <= TOL * want)
 
 
