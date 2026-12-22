@@ -83,7 +83,7 @@ REMIX = Remix(
                      "DELAY", "VERBERATION", "SHATTER"),
     name_tag=False,   # names as the manifests spell them; NAMETAG=1 puts the build number back
     # DLCOPY follows the five demand entries (x:$33da3 + 8 k, k = 0..4).
-    window=(("DLCOPY", 0x33DCB), ("KEYBUS", 0x33E55), ("LOAD METER", 0x37DA3),
+    window=(("DLCOPY", 0x33DCB), ("KEYBUS", 0x37EA0), ("LOAD METER", 0x37DA3),
             ("SPECTRUM", 0x33820), ("CHARACTER", 0x37820), ("MODULATION", 0x3B820),
             ("SIDECHAIN_COMPRESSOR", 0x3F820), ("SHATTER", 0x3BE00)),
     # DLPUMP loads in this order, and the first free home wins: SIDECHAIN_COMPRESSOR has one home, the fourth
@@ -98,8 +98,8 @@ REMIX = Remix(
                   ("SPECTRUM", 0x37820), ("SPECTRUM", 0x3B820), ("SPECTRUM", 0x3F820),
                   ("CHARACTER", 0x33820), ("CHARACTER", 0x3B820), ("CHARACTER", 0x3F820),
                   ("SHATTER", 0x33820), ("SHATTER", 0x3F820)),
-    # KEYBUS (27 words) follows DLCOPY with no gap and the loader follows it; SC's bridged stubs then
-    # end at 0x33FFF, the block's last resident word.
+    # The loader follows DLCOPY (164 words, one free word between); SC's bridged stubs then end at 0x33FFE, two
+    # words below the block's end. KEYBUS (27 words) sits in the gap above LOAD METER.
     window_loader=0x33E70,
     fallback="NONE",
     settings={("octabam.usb", "TRACKS"): "PRE", ("octabam.usb", "MAIN"): 1,

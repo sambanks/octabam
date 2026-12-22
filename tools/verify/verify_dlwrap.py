@@ -57,12 +57,12 @@ for i in range(FRAMES * BLOCKS):
 (TMP / "in.raw").write_bytes(b"".join(struct.pack("<i", v) for v in samples))
 
 
-def published(mem, name, lo, hi, k=0):
-    """A copy of the dump with the shared words DLCOPY would have written for effect k: BOUND, the span."""
+def published(mem, name, lo, hi, k=0, bound=MAGIC):
+    """A copy of the dump with the shared words DLCOPY would have written for effect k: BOUND (0 while it copies), the span."""
     blob = mem.read_bytes()
     end = blob.rindex(b"\xff")
     e = 0x33DA3 + 8 * k                                     # the effect's entry (modules/dlcopy/dlcopy.asm)
-    words = {e + 3: lo, e + 4: hi, e: MAGIC}
+    words = {e + 3: lo, e + 4: hi, e: bound}
     rec = b"".join(struct.pack("<BII", 1, a, 1) + struct.pack("<I", w) for a, w in words.items())
     (TMP / f"{name}.mem").write_bytes(blob[:end] + rec + blob[end:])
     return TMP / f"{name}.mem"
@@ -97,7 +97,7 @@ for key, sid, tag, bases, (lo, hi) in [(k, i, t, b, w) for k, i in (("PLATE REV"
     init_w, proc_w = send_probe.entry_points(mem, sid)            # its id now dispatches to the wrapper
     init_n, proc_n = send_probe.entry_points(mem, 0x08)           # the null stub
     # the published spans to try: each demand effect's own, and a synthetic one inside this payload's window slot
-    cases = list(SPANS) + [("syn", lo, hi, 0)]
+    cases = list(SPANS) + [("syn", lo, hi, 0), ("copying", lo, hi, 0)]     # "copying": the span is set, BOUND is not yet
     dry_out, _ = run(mem, init_n, proc_n, 1, f"null{tag}")
     for alloc, base in zip((1, 3, 5, 7), bases):
         d_out, d_y = run(mem, init_p, proc_p, alloc, f"direct{key[:2]}{tag}{alloc}")
@@ -115,7 +115,7 @@ for key, sid, tag, bases, (lo, hi) in [(k, i, t, b, w) for k, i in (("PLATE REV"
         check(f"dry before its init, range clear, buffer at Y:0x{base:05x}: the proc runs the stock init and then equals the stock render",
               r_out == d_out and r_y == d_y)
         for cname, c_lo, c_hi, c_k in cases:
-            loaded = published(mem, f"loaded{key[:2]}{tag}{cname}", c_lo, c_hi, c_k)
+            loaded = published(mem, f"loaded{key[:2]}{tag}{cname}", c_lo, c_hi, c_k, 0 if cname == "copying" else MAGIC)
             w_out, w_y = run(loaded, init_w, proc_w, alloc, f"loaded{key[:2]}{tag}{alloc}{cname}")
             covers = base < c_hi and base + g["extent"] > c_lo
             what = f"span {cname} (P:0x{c_lo:05x}..0x{c_hi:05x})"

@@ -111,6 +111,9 @@ idle:
         move.l  dl_loaded,%d0
         btst    %d6,%d0
         beq.w   4f                              | withdrawn meanwhile: dropped
+        tst.l   dl_rn
+        beq.w   4f                              | the last send has had its wait: DLCOPY copies over up to 27 frames,
+                                                | and the next message would overwrite the staged block
         move.l  dl_rsrc,%d1
         move.l  dl_rlen,%d2
         lea     dl_dg,%a1
@@ -118,7 +121,6 @@ idle:
         move.l  dl_rn,%d3
         subq.l  #1,%d3
         move.l  %d3,dl_rn
-        beq.w   arm                             | the last repeat
         move.l  #REPEAT,%d3
         move.l  %d3,dl_rwait
         bra.w   arm
