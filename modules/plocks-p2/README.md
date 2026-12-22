@@ -12,6 +12,10 @@ a press locks an unlocked step to the Part's value, and a press on a lock
 removes it when the knob is let go. The trig plays the lock and the next trig puts the Part's
 value back, as page 1 does.
 
+A held step's sample lock does not open stock's sample-lock popup while the
+SETUP window is open, so the knobs stay on page 2. On the main pages the
+popup opens as in stock. A turn while the knob is pushed keeps the lock.
+
 Holding a trig shows its lock after the same short delay as page 1, with
 the value area highlighted. Knob edits update immediately. Releasing the
 trig restores the Part display.
