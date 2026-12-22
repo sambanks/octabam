@@ -89,7 +89,7 @@ def on_time(stock, seed):
             m.clock()
         m.tick(PERIOD + rnd.randrange(-PERIOD // 16, PERIOD // 16))
         seen.append((m.count(), m.pauses))
-    assert seen[-1][1] == 1, "a stopped clock did not pause playback"
+    assert seen[-1][0] == 0 and seen[-1][1], "a stopped clock did not pause playback"
     return seen
 
 
