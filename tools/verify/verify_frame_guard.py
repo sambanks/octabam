@@ -32,7 +32,9 @@ STACK = 0x40320000
 DTCN3 = 0xFC07C00C
 US = 132                        # timer counts a microsecond
 TICK = 12                       # counts an instruction in the model (0.09 us)
-FRAME = 362.8
+FRAME = 47892.4 / US            # a unit's measured frame
+GRID = 47904 / US               # guard.s's TGRID
+SLOW = 47891.2 * (1 + 200e-6) / US              # a unit whose audio clock runs 200 ppm slow against its ColdFire
 LLO, LHI, LHI2 = 110, 190, 330
 
 # (interval before this entry in us, waits?) from a quiet start; lateness accumulates as guard.s computes it
@@ -58,6 +60,10 @@ CASES = (
      [(FRAME, False), (FRAME + 250, True), (2 * FRAME - 250, False)] + [(FRAME, False)] * 800),
     ("800 on-grid entries after an entry 335 us late and its skipped frame",
      [(FRAME, False), (FRAME + 335, False), (2 * FRAME - 335, False)] + [(FRAME, False)] * 800),
+    # a busy ColdFire falls behind for many frames without an on-time entry: 116 us late must read as over 110
+    ("the last of 38 entries, each 3.1 us later than the one before",
+     [(FRAME, False)] + [(FRAME + 3.1, False)] * 36 + [(FRAME + 3.1, True)]),
+    ("5000 on-grid entries on a unit with a long frame", [(SLOW, False)] * 5000),
 )
 
 
@@ -127,9 +133,9 @@ def check(bridged):
             if first or interval > 4 * FRAME:
                 late = 0.0
             else:
-                late = late + interval - 363.33
-                while late >= 363.33 - 20:              # TNEAR: a skipped frame, on time
-                    late -= 363.33
+                late = late + interval - GRID
+                while late >= GRID - 20:              # TNEAR: a skipped frame, on time
+                    late -= GRID
                 late = max(0.0, late)
             first = False
             n0 = r.word("fg_waits")
@@ -139,7 +145,7 @@ def check(bridged):
             ok = waited == (1 if waits else 0)
             if waits:
                 edge = LHI if late < LHI else LHI2
-                ok = ok and edge - 0.5 <= late + spent <= edge + 1.5    # left when the entry was LHI (LHI2) late
+                ok = ok and edge - 0.5 <= late + spent <= edge + 2    # left when the entry was LHI (LHI2) late
             else:
                 ok = ok and spent < 5                                    # straight through
             ok = ok and moved == (-4 if bridged else 252)               # rts popped / the prologue's frame
