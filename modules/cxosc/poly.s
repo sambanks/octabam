@@ -2225,8 +2225,13 @@ po_fr_next:
 
 | ---- po_free: track d2's four voices freed (state 0, gain 0) and its limiter gain
 | reset: the safety net when their owner -- the stock voice, or a paraphonic note --
-| is gone, and the chord-memory cut at a start with a shape. Clobbers d0, a0.
+| is gone, and the chord-memory cut at a start with a shape. A track that took no
+| voice since its last po_free is already clear (po_used). Clobbers d0, a0.
 po_free:
+        lea     po_used(%pc),%a0
+        tst.b   (%a0,%d2.l)
+        beq     po_free_out
+        clr.b   (%a0,%d2.l)
         lea     po_voices(%pc),%a0
         move.l  %d2,%d0
         lsl.l   #8,%d0
@@ -2239,6 +2244,7 @@ po_free1:
         lea     V_STRIDE(%a0),%a0
         subq.l  #1,%d0
         bne     po_free1
+po_free_out:
         rts
 
 | ---- po_fade: track d2's active voices go over ONE frame (28 Sep 2026) ---------
@@ -2278,6 +2284,9 @@ po_fade2:
 | The mono record is silent after it (S_GAIN / S_GPREV 0). a3 = the track record,
 | d2 = track. Clobbers d0, d1, a0, a1.
 po_carry:
+        lea     po_used(%pc),%a0
+        moveq   #1,%d0
+        move.b  %d0,(%a0,%d2.l)          | po_free has a voice to clear
         move.l  %d3,-(%sp)
         lea     po_voices(%pc),%a0
         move.l  %d2,%d0
@@ -3114,13 +3123,15 @@ po_alloc:
         movem.l %d3/%d6/%a1,(%sp)
         lea     po_rank(%pc),%a1
 po_al_go:
+        moveq   #4,%d6
+        lea     po_used(%pc),%a6
+        move.b  %d6,(%a6,%d2.l)          | nonzero: po_free has a voice to clear
         lea     po_voices(%pc),%a6
         move.l  %d2,%d0
         lsl.l   #8,%d0
         add.l   %d0,%a6
         move.l  %a6,%a0
         moveq   #-1,%d4                  | the best key so far (unsigned)
-        moveq   #4,%d6
 po_al_loop:
         mvz.b   V_STATE(%a6),%d0
         mvz.b   (%a1,%d0.l),%d0
@@ -6478,6 +6489,8 @@ po_amp:                                  | (2.20) 8 tracks x 4 bytes: ATK, HOLD,
         .fill   8 * 4, 1, 0              | 1 once kept (po_amp_snap)
 po_voices:                               | 8 tracks x 4 voices x 64 bytes
         .fill   8 * 4 * V_STRIDE, 1, 0
+po_used:                                 | 8 tracks: a voice was taken since the last po_free (po_alloc, po_carry)
+        .fill   8, 1, 0
 po_seq:                                  | the allocation stamp
         .long   0
 po_chord:                                | 8 tracks x 32 bytes: the fingered chord being recorded (po_keyrec / po_keyrel)
