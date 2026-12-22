@@ -933,22 +933,20 @@ images, so that reading is withdrawn.
   code's span instead of BOUND, so a reverb cannot run over a block while it is copied.
   **Gates:** `verify_dlstub`, `verify_dlwrap`, `verify_dlload`; none runs two cores, so none can see the stall itself.
 
-## DSP frame count stays at 0 after a project reload that follows a demand-loader phase
+## The DSP stops in USB DISK MODE while the demand loader unloads an effect
 
-MKII, `octabam` BUILD 05 (`5b991c85`), 18 and. A project reload (`ot_card.py load`: DISK MODE, copy, COMMAND 2; the
-NEWPROJ record arrives) after `ot_matrix.py switch` had run `loader01` (30 transitions, SFX_01) left the DSP's record count
-(`dsp.seq`) fixed at 1,510,920 for the 90 s the tool waited and still fixed 20 minutes later, while the ColdFire frame interrupt
-ran at 2,756 a second and the USB device answered. A second reload with the DSP in that state gave the same reading.
-
-- **Seen 3 times:** 18 Nov, `octabam` after `loader02` (the next phase's start read 0 a second, three phases in a row); 18 Nov,
-  `octabam-verbs` after `loader02` (90 s wait); 19 Nov, `octabam` after `loader01`, in a run built to reproduce it.
-- **Not seen:** a reload directly after a boot (every one, on all three images); a reload after `fx01` to `fx04` runs (the loader01 load after `fx03`
-  was fine); `pc-soak`, `kits-identity` and the scene phases after a boot and a load.
-- **Recovery:** COMMAND 3 for the same image (`ot_card.py boot`): the count advanced 0.4 s after the unit returned. No power-cycle.
-- **Not tested:** the same reload from the panel; a reload after `loader01` on `octabam-bus` (it has no loader phases); what state the demand
-  effect's block is in when the reload comes (the phase ends on a SHATTER, CHARACTER or MODULATION layout); DLCOPY's counters
-  (`dl_state.py`) before the reload.
-- **Workaround:** `ot_suite.py run --auto --image "<NAME>.RMX"` boots the image again after each loader phase.
+- **Symptom:** the DSP's frame count (`dsp.seq`) stops during a DISK MODE session and stays fixed after it, also through further
+  project reloads. No sound; the panel and USB still answer. A restart of the image (`ot_card.py boot`) or a power-cycle clears it.
+- **What it needs:** an effect loaded by the demand loader and then unused, so that its 10 s run out in DISK MODE. A reload
+  straight after a boot does not show it.
+- **What the stopped unit showed:** the last frame interrupt was on time and carried the withdrawal's five-word message; the
+  doorbell, due on the next ping-0 frame, was never sent. LOAD METER's interrupts-a-second reading after such a stop is its last full
+  window, not a live rate.
+- **Cause (inferred from those readings):** in DISK MODE (`0x460bb422` set) the stock frame interrupt sends core A `0x8b` instead
+  of `0x8c` and starts none of the frame's transfers (`0x4000ab08`, `0x4000a8fc`). DLPUMP runs before that test and still sent to
+  core B. Why that stops the frame interrupt is open: the port runs on through it.
+- **Fix:** DLPUMP sends and counts nothing while `0x460bb422` is set and for four ping-0 frames after. A message cut short resumes.
+  **Gate:** `verify_dlload` `disk` and `disk-left` (that nothing is sent; the port cannot show the stop).
 
 ## The DSP stops when DARK REV is picked on the tracks while MODULATION is loaded (open)
 

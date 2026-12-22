@@ -78,6 +78,8 @@ resumes (it runs the stock init first if its init never ran).
   Idle: on ping-0 frames it compares the ids on the 16 live FX slots with the effects loaded and arms one message: a load when
   an effect has been used, not loaded, and its block not under a reverb for 200 idle calls in a row (about 145 ms: a project load writes the ids over a stretch of frames, and a reverb that arrives within it keeps the block; `DEBOUNCE` in `pump.s`, port-gated by `verify_dlload` `race`, not measured on a unit); a withdrawal when it is loaded and no slot uses it for 10 s in a row (a project load leaves every id at its default for about 4 s, measured on a unit; the `GRACE` build setting, 2 S for the port gates), or at once when a stock reverb is on the FX2 slot of its block.
   Sending: 100 halfwords per ping-0 frame to core B's `X:0x2901..`, then the doorbell `0xa55a` to `X:0x2900` two frames later.
+  In USB DISK MODE (`0x460bb422` set), and for four ping-0 frames after, it sends and counts nothing: the stock frame interrupt
+  starts no transfers there, and a unit's DSP stopped on a message sent then (`FAILURE_MODES.md`).
   A load is sent three times, 30 idle calls apart (and 30 after the last, while DLCOPY may still be reading the staged block), if the effect is still loaded each time; the copier copies only a send whose
   entry is not already bound at that address, so a load costs one copy when its first send arrives whole. The table of effects, their blocks and the toast
   strings is generated per remix (`remix.inc`, `Linked.include`) from `out/dsp/demand_records.json`; the unit reserves 2,600 code
