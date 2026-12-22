@@ -14,6 +14,8 @@ Remix.window_demand (k):
   grace      effect 0 unused at 2 s and used again at 3 s -> still bound, loaded once
   reverb-takes  effect 0 unused at 2 s, a reverb on its block at 2.5 s -> unbound by 3.4 s, well inside the grace
   pick-reverb-unused  effect 0 loaded and unused: the FX2 chooser accepts a reverb on its block, no toast, effect withdrawn
+  disk       effect 0 unused at 2 s, USB DISK MODE's flag set at 2.1 s -> still bound past DLPUMP's GRACE, nothing sent
+  disk-left  effect 0 used in DISK MODE from before its load; the flag clears at 2 s -> loaded after, by one load
   unused     no track uses any                          -> none bound
   plate-ok / spring-ok  effect 0 in use with PLATE or SPRING REV on its block's track -> loaded, no toast (neither reaches the code)
   race       effect 0 in use, a DARK REV on its block 60 ms later (inside the load debounce) -> never loaded, no block received
@@ -32,7 +34,7 @@ Remix.window_demand (k):
              the chooser leaves T2's FX1 as it was
 
 `--section core|guard|pick|pick-move|pick-stuck|runs[,..]` runs those scenarios only (the CI units,
-reach.SPLIT_GATE_SECTIONS), each part from its own load: `core` is used, withdrawn, grace, unused and the toast text;
+reach.SPLIT_GATE_SECTIONS), each part from its own load: `core` is used, withdrawn, grace, the two DISK MODE scenarios, unused and the toast text;
 `guard` the reverb guard's load and move scenarios (or, with no guard, the stock reverb ids) with `used` for its
 no-toast check; `pick` the effect's chooser scenarios (pick, pick-blocked, pick-both-blocked); `pick-move` the reverb
 picks that move the effect (pick-reverb, pick-reverb-t4); `pick-stuck` the reverb picks where it cannot move
@@ -62,6 +64,7 @@ BANK0, BANK_STRIDE, PART_STRIDE = 0x400E21E0, 0x9B340, 0x18B2
 PARTS = [BANK0 + b * BANK_STRIDE + p * PART_STRIDE for b in range(16) for p in range(4)]
 FILTER, PLATE, SPRING, DARK = 0x04, 0x14, 0x15, 0x16      # DARK REV is the reverb whose buffer reaches the demand effect's code
 KEYS = dict(no=0x32, fx1=0x25, fx2=0x26, down=0x20, yes=0x31, **{f"t{i + 1}": 0x10 + i for i in range(8)})
+MEDIUM = 0x460BB422         # nonzero in USB DISK MODE: DLPUMP waits
 TOAST = 0x4005A2B8          # the firmware's message popup: every decision the loader makes on a chooser ends here
 FAILS = []
 
@@ -151,6 +154,9 @@ def main():
         "used": (every, []),
         "withdrawn": (every, [(2000, poke(FX1_LIVE, FX1_PART, 0, FILTER))]),          # quits past the grace (below)
         "unused": ("", []),
+        "disk": (poke(FX1_LIVE, FX1_PART, 0, mod_id),
+                 [(2000, poke(FX1_LIVE, FX1_PART, 0, FILTER)), (2100, f"{MEDIUM + 3:#x}=1")]),
+        "disk-left": (poke(FX1_LIVE, FX1_PART, 0, mod_id) + f";{MEDIUM + 3:#x}=1", [(2000, f"{MEDIUM + 3:#x}=0")]),
         "plate-ok": (poke(FX1_LIVE, FX1_PART, 0, mod_id) + ";" + poke(FX2_LIVE, FX2_PART, block_track, PLATE), []),      # reverbs the code is clear of
         "spring-ok": (poke(FX1_LIVE, FX1_PART, 0, mod_id) + ";" + poke(FX2_LIVE, FX2_PART, block_track, SPRING), []),
         "race": (poke(FX1_LIVE, FX1_PART, 0, mod_id), [(60, both)]),     # a reverb on every home 60 ms behind the effect
@@ -213,7 +219,7 @@ def main():
             return {"pick"}
         if tag == "used":
             return {"core", "guard"}
-        if tag in ("withdrawn", "grace", "unused"):
+        if tag in ("withdrawn", "grace", "unused", "disk", "disk-left"):
             return {"core"}
         return {"guard"}
     scenarios = {t: v for t, v in scenarios.items() if part(t) & want}
@@ -245,7 +251,7 @@ def main():
         # the script is read in order, so a quit that is earlier than the last key waits for it; after a pick that moves
         # an effect, the reload (the debounce, then three sends) needs a few seconds past the last key
         end = (t + 3000) if tag in ('pick-reverb', 'pick-reverb-t4') else 3400 if tag == 'reverb-takes' else a.ms
-        if tag == "withdrawn":
+        if tag in ("withdrawn", "disk"):
             end = max(end, 2000 + GRACE_MS + 1500)          # unused from 2 s; the withdraw lands in the frames after
         lines.append(f"{end} quit")
         (OUT / f"{tag}.script").write_text("\n".join(lines) + "\n")
@@ -359,6 +365,12 @@ def core_checks(texts, peek, recs, used):
     print("grace:")
     entry = peek("grace", 1, "X", 0x33DA3)
     check(f"{recs[0]['key']} stays loaded through a short gap in use, and is not loaded a second time",
+          entry[:1] == [0xB0A5ED] and entry[5:8] == [3, 0, 3], f"{[hex(w) for w in entry]}")
+    print("disk mode:")
+    entry = peek("disk", 1, "X", 0x33DA3)
+    check(f"{recs[0]['key']} is not withdrawn in USB DISK MODE, however long it is unused", entry[:1] == [0xB0A5ED], f"{[hex(w) for w in entry]}")
+    entry = peek("disk-left", 1, "X", 0x33DA3)
+    check(f"{recs[0]['key']} is loaded once DISK MODE is left, by one load's three sends",
           entry[:1] == [0xB0A5ED] and entry[5:8] == [3, 0, 3], f"{[hex(w) for w in entry]}")
     print("unused:")
     for k, r in enumerate(recs):
