@@ -375,6 +375,43 @@ def rms(xs):
     return math.sqrt(sum(x * x for x in xs) / max(len(xs), 1))
 
 
+def check_sample_start(uc, symbols):
+    """A split START back on FLEX must leave one intact call for stock."""
+    # SAWWW, when installed, follows the three renderers under test.
+    target = symbols.get("sw_render", STOCK_RENDER)
+    # A previously latched OCTA303 reads DMA timer 3 on full render entry.
+    map_range(uc, 0xFC07C000, 4096)
+    machines = {name: dorm for name, dorm in (("o3_state", 496), ("wc_state", 508))
+                if name in symbols}
+    for track in (0, 7):
+        for previous in [None, *machines]:
+            plant_part(uc, track)
+            uc.mem_write(BANK + SIG_OFF + 30 * track, bytes(3))
+            plant_fp(uc, ptch=81, track=track)
+            uc.mem_write(CURSOR_AT, struct.pack(">I", HEADER))
+            uc.mem_write(NIBBLE + track, b"\x10")
+            uc.mem_write(GLIDE_AT, b"\x7f")
+            uc.mem_write(KEYS_AT + track, b"\x42")
+            state = symbols["sy_state"] + 128 * track
+            uc.mem_write(state + 36, b"\x01")  # S_ON
+            for name, dorm in machines.items():
+                for offset in (0, dorm):  # latch and dormancy
+                    uc.mem_write(symbols[name] + 512 * track + offset, struct.pack(">I", int(previous == name)))
+            args = struct.pack(">5I", STOP, track, 0, 3, 16)
+            uc.mem_write(STACK, args)
+            uc.reg_write(UC_M68K_REG_A7, STACK)
+            uc.emu_start(symbols["sy_render"], target, count=2000)
+            assert uc.reg_read(UC_M68K_REG_PC) == target, (track, previous)
+            assert uc.reg_read(UC_M68K_REG_A7) == STACK and uc.mem_read(STACK, len(args)) == args
+            assert uc.mem_read(state + 36, 1) == bytes(1)
+            assert uc.mem_read(state + 40, 4) == struct.pack(">I", 81 << 20)  # PTCH in Q12
+            assert uc.mem_read(KEYS_AT + track, 1) == bytes(1)
+            for name, dorm in machines.items():
+                for offset in (0, dorm):
+                    assert uc.mem_read(symbols[name] + 512 * track + offset, 4) == bytes(4)
+    print("  [PASS] FLEX START through the render chain")
+
+
 def main():
     loaded = load_runtime()
     if loaded is None:
@@ -889,6 +926,7 @@ def main():
         f"note=Unicorn executed instructions, not hardware cycles\n"
     )
     check("cost measured", mean > 100, f"{mean:.0f} insn/frame")
+    check_sample_start(uc, symbols)
     print("  [PASS] verify_cxosc")
     return 0
 

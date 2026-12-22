@@ -200,6 +200,7 @@ does the card and the image switch. Run on an MKII with the three BUILD 05 image
 ```
 python3 tools/hw/ot_card.py copy "OCTABAM-VRB 05.RMX" ...     # files into /BRAIN/REMIXES/, then COMMAND 4; no file: rescan only
 python3 tools/hw/ot_card.py boot "OCTABAM-VRB 05.RMX"         # COMMAND 3, waits for the unit to leave and return
+python3 tools/hw/ot_card.py boot --once "TEST.RMX"            # COMMAND 5: not saved, a power-cycle returns to the saved image
 python3 tools/hw/ot_card.py load out/suite/octabam/SFX_01     # project onto the card, unit reloads it
 python3 tools/hw/ot_card.py fingerprint                       # which image is running
 python3 tools/hw/ot_suite.py run <label> --dest out/suite/<remix> --auto --phase pre-meter,pre-transport,pre-usb,pc-soak

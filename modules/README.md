@@ -44,6 +44,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**TAPE ECHO**](tapeecho/README.md) | [repeat98](https://github.com/repeat98) | Economy CPU tape echo: two biquads, simple FREE slew, snapped BEAT TIME and page-1 AGE. |
 | [**TESTGEN**](testgen/README.md) | [Ignorato](https://github.com/Ignorato) | Measurement source: a sine, sweep, pink or white noise, impulses, a needle pulse train or DC replace the track's audio. |
 | [**TRANSIENT**](transient/README.md) | [Ignorato](https://github.com/Ignorato) | Transient shaper: ATCK and SUST reshape onsets and tails, level-independent. |
+| [**TREMOLO**](tremolo/README.md) | [Bryan T](https://github.com/bryantysinger) | Tremolo to auto-pan (WID): SINE, TRI, SQR or RND, SKEW, start phase, equal-power; FREE, TRIG, CLK or CTRG sync. |
 | [**TUNED COMB**](tuned-comb/README.md) | [Bryan T](https://github.com/bryantysinger) | Stock COMB's page with the pitch held in tune at any LP and FB, on FX1, or FX1 and FX2 (SLOTS). |
 | [**VCA160**](vca160/README.md) | [MaMarko](https://github.com/braikomarko-hub) | Modelled on the dbx 160 compressor: true-RMS detector, threshold, ratio to infinity and beyond, side-chain KEY from any track. |
 | [**VERBERATION**](verberation/README.md) | [Sam Banks](https://github.com/sambanks) | A plate reverb for rooms to halls, after the reverb stage of Mutable Instruments Clouds (Emilie Gillet; Griesinger topology), with a desk-style gate: time, diffusion, gate, high-pass, low-pass, mix; type, size, predelay, modulation depth and rate, input gain. One FX2 slot per instance. |
@@ -151,6 +152,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**RECORDER LOOP FIX**](recorder-loop-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Fixes the recorder's loop click: a re-bound sample keeps its place, a take is exactly the arm spacing, and sound-on-sound no longer plays a zero at the seam. |
 | [**SAMPLE ADVANCE**](sample-advance/README.md) | [Sam Banks](https://github.com/sambanks) | Advance sample positions in one operation at a 1:1 ratio. |
 | [**SLIDE REST**](slide-rest/README.md) | [Sam Banks](https://github.com/sambanks) | Skip redundant parameter calculations on tracks with empty slide records. |
+| [**TIMER FIX**](timer-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Keep screens and pop-ups redrawing after a tap tempo with FUNC held. |
 | [**USB RESET FIX**](usb-reset-fix/README.md) | [xynta](https://github.com/xynta) | Fixes stock's USB bus reset leaving the last mass-storage transfer slot active, which hung the unit when a computer reset it with a reply unread (a Mac waking from sleep). |
 
 ## Settings

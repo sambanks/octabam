@@ -94,6 +94,7 @@ def _label(m) -> str:
         "rec-cs1-skip": "Recorder CS1 skip",
         "part-sram": "Part read from SRAM",
         "part-switch-fix": "Part switch fix",
+        "timer-fix": "Timer fix",
         "delay-rest": "Delay rest",
         "sample-advance": "Sample advance",
         "slide-rest": "Slide rest",
