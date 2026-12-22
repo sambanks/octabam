@@ -480,9 +480,7 @@ sy_render:
         lea     (%a0,%d2.l),%a0
         btst    #4,(%a0)                 | a voice starts this frame
         beq     sy_ison
-        bsr     sy_machine               | d0 := the track's machine (clobbers d0, d1, a0)
-        subq.l  #1,%d0
-        bne     sy_no                    | not FLEX: sample
+| po_signed checks both FLEX and the CX signature in the same Part.
         bsr     po_signed                | CX OSC chosen in the machine list?
         beq     sy_no                    | not chosen: sample (marker path off)
 sy_cold:                                 | a synth starts -- THE START RULE (plan B, 28 Sep 2026): the engine owns
@@ -638,8 +636,11 @@ sy_synth:
         lsl.l   #8,%d1
         lsl.l   #4,%d1
         move.l  %d1,S_CUR(%a3)
-        moveq   #1,%d3
-        bra     sy_set
+        mvz.b   S_ON(%a3),%d0
+        andi.l  #0x08,%d0
+        ori.l   #1,%d0
+        move.b  %d0,S_ON(%a3)
+        bra     sy_ison
 sy_no:
         bsr     po_free                  | not a synth: nothing of ours may sound on this track
         clr.w   S_GPREV(%a3)             | (the mono voice is silent too)
@@ -649,17 +650,13 @@ sy_no:
         lsl.l   #8,%d1                   | record's PTCH word (a lock on the trig lands here; no slide from
         lsl.l   #4,%d1                   | the previous note); the changes that follow slide from it (sy_sample)
         move.l  %d1,S_CUR(%a3)
-        moveq   #0,%d3
-sy_set:
-        tst.l   %d3                      | sample: clear; synth: keep LIVE (bit 3) across the write
-        beq     sy_set_off
-        mvz.b   S_ON(%a3),%d0
-        andi.l  #0x08,%d0
-        ori.l   #1,%d0
-        move.b  %d0,S_ON(%a3)
-        bra     sy_ison
-sy_set_off:
         clr.b   S_ON(%a3)
+| START just snapped S_CUR to the record. The sample needs neither
+| a slew to the same pitch nor a second signature check.
+| S_ON and d4 are clear: no voice processing or restore after the call.
+        movem.l (%sp),%d2-%d7/%a2-%a6
+        lea     48(%sp),%sp
+        jmp     STOCK_RENDER
 sy_ison:
         tst.b   S_ON(%a3)
         beq     sy_sample
@@ -778,18 +775,6 @@ sy_voice:
         lea     VOICE_BASE,%a0
         add.l   %d1,%a0
         lea     V_POS(%a0),%a0
-        rts
-
-| ---- sy_machine: d0 := track d2's machine (the Part's byte: 0 STATIC, 1 FLEX, 2
-| THRU, 3 NEIGHBOR, 4 PICKUP; po_is_synth's read). Clobbers d0, d1, a0. ---------
-sy_machine:
-        movea.l PART_PTR,%a0
-        mvz.b   PART_IDX,%d0
-        move.l  #6322,%d1
-        muls.l  %d1,%d0
-        adda.l  %d0,%a0                  | the Part
-        adda.l  #MACH_OFF,%a0
-        mvz.b   (%a0,%d2.l),%d0
         rts
 
 | ---- the mono voice's frame: the rate, as the stock renderer computes it -----
