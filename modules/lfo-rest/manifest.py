@@ -5,7 +5,7 @@ the write gives the destination its own value back. rest.s keeps the phase advan
 rest of the LFO's frame when nothing later would read what it left out: a live TRIG mode, not RND, and a
 destination below CX OSC's private ones. README.md says what it changes for a musician.
 """
-from remix.schema import Category, Detour, Evidence, Kind, Linked, Module, Level
+from remix.schema import Category, Detour, Evidence, Gate, Kind, Linked, Module, Level
 
 H = bytes.fromhex
 U = "lfrest"
@@ -16,6 +16,7 @@ MODULE = Module(
     evidence=(Evidence(Level.EMULATOR, note="frames under the port, destinations against stock's"),),
     doc="Track LFOs at depth 0 skip their waveform and destination write: less ColdFire time every frame.",
     linked=(Linked(U, "modules/lfo-rest/rest.s", cpu="5475", dram=True),),
+    gates=(Gate("tools/verify/verify_frame_shortcuts.py", venv=True, once=True),),
     detours=(
         Detour(0x4000d014, H("22717c008083"), U, "lfo_rest",
                "the LFO's waveform dispatch, after its phase store: an LFO at depth 0 goes to the loop's tail"),

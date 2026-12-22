@@ -78,6 +78,20 @@ followed by one skipped frame.
 Not measured: what the skipped frame does to audio that is sounding at
 that moment; an MKI; a remix other than `octabam`.
 
+## The grid's length
+
+The module's frame (`TGRID`) is 47,904 timer counts, 0.1 µs over the nominal
+47,891.2, so that an error in the lateness fades. A measured unit's frame is
+47,892.4 counts. Only an entry that is on time clears the lateness, so in a
+run of late entries the excess adds up. At 0.5 µs over, 40 late entries in a
+row read about 20 µs low. An entry 124 µs late then went through, the next
+one was held at 212 µs instead of 190, and the exchange stopped. It took a
+ColdFire at 98 %, with a heavy project and a USB recording. At 0.1 µs the
+same run reads about 4 µs low.
+
+`TGRID` has to stay above the real frame of every unit. Below it, on-time
+entries would add up to a lateness and be held.
+
 ## The second band: 190 to 330 µs
 
 With OCTA-303 or CX OSC on a track playing at START, `octabam-verbs`'s START frame interrupt

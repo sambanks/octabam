@@ -70,10 +70,11 @@ runs there and a COMMAND record (arg = id) follows.
 | 2 | leave it (stock `0x4007eb18`: closes the mode's dialog, whose callback leaves the mode and reloads the project) | pending |
 | 3 | boot `/BRAIN/REMIXES/<name>.RMX` through REMIX SWITCH's YES path (`osw_answer(0)`): file checks, card sync, reset | no REMIX SWITCH; index ≥ list count; hash of the name at that index ≠ `wIndex`; pending |
 | 4 | rescan the list (`osw_scan`), for after a file was copied in disk mode | no REMIX SWITCH; pending |
+| 5 | boot once: as 3, without saving the file as REMIX SWITCH's choice in `BRAIN/card.work`, so the next power-on boots the saved choice. For test images: one that hangs at boot is gone after a power-cycle | as 3 |
 
-Command 3 addressing: `wValue` high byte is the file's index in REMIX SWITCH's list, `wIndex` the 16-bit
+Command 3 and 5 addressing: `wValue` high byte is the file's index in REMIX SWITCH's list, `wIndex` the 16-bit
 hash of its name (`h = h*33 + byte`). The host reads the list with PEEK (`ot_events.remixes`), so it sends
-the order the unit holds; a list that changed since fails the hash. Id 0 and ids ≥ 5 are refused.
+the order the unit holds; a list that changed since fails the hash. Id 0 and ids ≥ 6 are refused.
 
 ## The file sink
 

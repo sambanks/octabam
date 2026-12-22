@@ -38,6 +38,7 @@ from dsp_modmap import BASE  # noqa: E402
 from remix import registry as _reg  # noqa: E402
 from remix import rig as _rig  # noqa: E402
 from remix.schema import NO_FALLBACK as _NO_FALLBACK  # noqa: E402
+from remix import stock as _stock  # noqa: E402
 import idspace  # noqa: E402
 
 STOCK = pathlib.Path("out/raw/section_3_MAIN_OS.bin")
@@ -63,6 +64,7 @@ FX1_ROWCOUNT_AT = 0x40059be6            # FX1's viewport literal
 
 REMIX = _reg.remix(os.environ.get("REMIX"))
 _MODS = _reg.bound(REMIX)               # the remix's own ids
+_ALL = _reg.modules()                   # stock keys too, for what the remix gives up
 FX2_IDS = idspace.fx2_ids(REMIX)        # a 64-id image keeps these two tables elsewhere
 ID2POS = idspace.id2pos(REMIX)
 NO_WIDGET = 0x4005692e          # build_bus.NO_WIDGET: a stock rts, past a host page's slots
@@ -456,20 +458,6 @@ def main():
         # 0), which the FX1 section above checks entry by entry.
         _skip.update(range(FX1_CHOOSER - BASE, FX1_CHOOSER - BASE + FX1_CHOOSER_LEN))
         _skip.update(range(FX1_ID2POS - BASE, FX1_ID2POS - BASE + 0x80))
-    # A STOCK EFFECT THE REMIX GAVE UP (on neither menu, its dispatch the
-    # null stub) has its FX1 lookup row pointed at NONE by the build, so a
-    # Part still holding its id draws NONE's page, not dead knobs (#1478).
-    # verify_replaces checks that the row is NONE exactly when the effect is
-    # nulled; here such a row is skipped only when it reads NONE and its
-    # stock module is outside the remix.
-    _offered = set(REMIX.modules) | set(REMIX.fx1 or ())
-    for _m in _MODS.values():
-        if not _m.is_stock or _m.menu is None or _m.key in _offered:
-            continue
-        _a = FX1_ID_LOOKUP + _m.menu.fx2_id * 4 - BASE
-        if (int.from_bytes(img[_a:_a + 4], "big") == FX1_NONE
-                and int.from_bytes(stock[_a:_a + 4], "big") != FX1_NONE):
-            _skip.update(range(_a, _a + 4))
     for _eid in _rep_ids:
         _a = FX1_ID_LOOKUP + _eid * 4 - BASE
         _skip.update(range(_a, _a + 4))
@@ -481,6 +469,23 @@ def main():
                 _skip.update(range(FX1_CHOOSER - BASE + _o,
                                    FX1_CHOOSER - BASE + _o + 4))
 
+    # A STOCK FX1 EFFECT THIS REMIX GIVES UP (on neither chooser, its code
+    # overwritten, its dispatch the null stub) has its FX1_IDS entry pointed at
+    # NONE, so a Part still holding the id opens NONE's page rather than knobs
+    # that do nothing (#1478). The set is derived as the build and
+    # verify_replaces derive it; an entry is skipped only where it reads NONE,
+    # and verify_replaces checks that every nulled one does.
+    _sp = _stock.p_spans("A")
+    _fx1_all = {k for k in _sp if _ALL[k].menu.fx2_id in _stock.fx1_ids()}
+    _given_up = set(_stock.region_of(_stock.harvested(
+        set(REMIX.modules) | set(REMIX.fx1 or _fx1_all))))
+    _nulled = sorted(_ALL[k].menu.fx2_id for k in _given_up
+                     if rd32(img, FX1_ID_LOOKUP + _ALL[k].menu.fx2_id * 4) == FX1_NONE
+                     and rd32(stock, FX1_ID_LOOKUP + _ALL[k].menu.fx2_id * 4) != FX1_NONE)
+    for _eid in _nulled:
+        _a = FX1_ID_LOOKUP + _eid * 4 - BASE
+        _skip.update(range(_a, _a + 4))
+
     def _same(lo, ln, what):
         bad = [i for i in range(lo, lo + ln)
                if i not in _skip and img[i] != stock[i]]
@@ -488,6 +493,7 @@ def main():
                                f"replacement declared" if bad else ""))
     _except = ([" apart from declared replacements"] if _rep_ids else []) \
         + ([" apart from the rows this remix asked for"] if REMIX.fx1 else [])
+    _except += [f" apart from {len(_nulled)} given-up effect(s) pointed at NONE"] if _nulled else []
     _except = " and".join(_except)
     _same(FX1_ID_LOOKUP - BASE, 0x80,
           "FX1 id lookup table (0x400d5f58, 32 entries) unchanged" + _except)

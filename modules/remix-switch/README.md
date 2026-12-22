@@ -66,6 +66,8 @@ Blob (`octabam.remix-switch`, key 1, 24 bytes) in BRAIN/card.work, with
 the usual card.strd recovery copy at SAVE PROJECT. An absent, malformed or
 missing target leaves the flashed image running. The selected image's
 boot sees the one-shot mailbox's RUN state and does not switch recursively.
+REMOTE's COMMAND 5 boots a file without saving it (`osw_once`), so a
+power-on boots the saved choice; the panel's switch and COMMAND 3 save it.
 The flashed image must contain this fix: it is the image that reads the
 saved selection after power-on. Update the remixes used to change that
 selection as well, since older switchers do not save a new choice.

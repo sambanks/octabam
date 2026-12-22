@@ -7,6 +7,7 @@
     python3 tools/hw/ot_card.py mailbox                              # REMIX SWITCH's mailbox: why the last switch fell back or hung
     python3 tools/hw/ot_card.py load  <project-dir> [--name NAME] [--audio DIR]   # put a project (and samples) on the card, leave DISK MODE
     python3 tools/hw/ot_card.py boot  "<NAME>.RMX"                   # switch image through REMIX SWITCH
+    python3 tools/hw/ot_card.py boot --once "<NAME>.RMX"            # the same, not saved for the next power-on
     python3 tools/hw/ot_card.py copy  <file> [<file> ...]            # files into /BRAIN/REMIXES/, then rescan
 
 `load` enters USB DISK MODE (COMMAND 1), waits for the card to mount, replaces PRESETS/<NAME> with the project,
@@ -15,8 +16,10 @@ Leaving reloads the unit's current project from the card, so NAME must be the pr
 (default RMT_SFX_01). Load it from the panel once to start; every later load is this command. The replaced
 directory is the one NAME names under PRESETS and nothing else.
 
-`boot` sends COMMAND 3 and waits for the unit to leave the bus and return. A unit that does not return in
---wait seconds is stopped on the boot screen (FAILURE_MODES.md): power-cycle it.
+`boot` sends COMMAND 3 and waits for the unit to leave the bus and return. COMMAND 3 saves the image as REMIX
+SWITCH's choice, which every power-on boots. `boot --once` sends COMMAND 5, which does not save it: use it for a
+test image, so a power-cycle returns to the saved image. A unit that does not return in --wait seconds is stopped
+on the boot screen (FAILURE_MODES.md): power-cycle it.
 
 `fingerprint` prints the ring header's three addresses (RMT_TRACE, REMIX SWITCH's name list and its count). They
 are linked addresses, so they differ between images; compare with the line a build's own run printed to see which
@@ -111,13 +114,22 @@ DISK_FLAG = 0x460e76a0          # nonzero while the unit is in USB DISK MODE (mo
 BOOT_SETTLE = 15.0      # 27 Nov 2026, R1 and W4: DISK MODE entered 3 s after a switch returned missed 3 of 4 times; after 15 s or 30 s, 6 of 6 hit
 
 
+def mac_locked():
+    """True while the Mac's screen is locked: macOS then ejects a new volume as it appears, so COMMAND 1 enters the
+    mode and the unit leaves it again about 3 s later (FAILURE_MODES.md). The console session's lock flag, from ioreg."""
+    out = subprocess.run(["ioreg", "-n", "Root", "-d1"], capture_output=True, text=True).stdout
+    return '"CGSSessionScreenIsLocked"=Yes' in out
+
+
 def enter_disk(u, attempts=14):
-    """COMMAND 1 and the card's mount. The unit sometimes clears the flag within 4 s and the card never appears
-    (18 Nov 2026, `octabam-bus` 05 and, later, `octabam-verbs` 05 and `octabam` 05); each attempt is logged. 27 Nov 2026:
-    after a matrix run and a switch it missed for minutes and then worked with no panel action, so the retries run about
-    8 minutes (14 attempts, 30 s apart); a miss leaves the unit's remix list empty until a clean enter and leave."""
+    """COMMAND 1 and the card's mount. Refused while the Mac's screen is locked (mac_locked). The unit sometimes
+    clears the flag within 4 s and the card never appears; each attempt is logged, and the retries run about 8 minutes
+    (14 attempts, 30 s apart); a miss leaves the unit's remix list empty until a clean enter and leave."""
     if os.path.isdir(os.path.join(CARD, "BRAIN")):
         return
+    if mac_locked():
+        sys.exit("the Mac's screen is locked: macOS ejects the card as it mounts. Unlock the Mac and run again "
+                 "(the Octatrack needs no key press)")
     for n in range(1, attempts + 1):
         taken = u.command(ev.CMD_DISK_ENTER)
         t0 = time.monotonic()
@@ -132,7 +144,8 @@ def enter_disk(u, attempts=14):
                 flag = None
             if flag == 0 and time.monotonic() - t0 > 6:
                 break
-        print(f"attempt {n}: COMMAND 1 {'taken' if taken else 'refused'}, disk-mode flag {flag}, no card after {time.monotonic() - t0:.0f} s")
+        print(f"attempt {n}: COMMAND 1 {'taken' if taken else 'refused'}, disk-mode flag {flag}, no card after {time.monotonic() - t0:.0f} s"
+              + ("; the Mac's screen is locked" if mac_locked() else ""))
         time.sleep(30.0)
     sys.exit(f"{CARD} did not mount in {attempts} attempts")
 
@@ -492,10 +505,10 @@ def cmd_boot(a):
             ledger(a.name, prior, "not-listed-full", time.monotonic() - t_start)
             sys.exit(f"{a.name}: not in the unit's list, which is full ({len(names)} names, the image's cap): "
                      f"move older .RMX files out of /BRAIN/REMIXES (the last listed is {names[-1].decode()})")
-    if not ev.boot(u.cmd1, u.ctrl, u.peek1, a.name):
+    if not ev.boot(u.cmd1, u.ctrl, u.peek1, a.name, once=a.once):
         ledger(a.name, prior, "refused", time.monotonic() - t_start)
         sys.exit(f"{a.name}: refused or not in the unit's list (run `copy` or COMMAND 4 first)")
-    print(f"COMMAND 3 taken for {a.name}; waiting for the unit to leave and return (up to {a.wait} s)")
+    print(f"COMMAND {5 if a.once else 3} taken for {a.name}; waiting for the unit to leave and return (up to {a.wait} s)")
     if not u.wait_present(a.wait, gone_first=True):
         if u.present():
             # never left the bus: REMIX SWITCH refused before its reset. With the DSP stopped, osw_quiesce clears
@@ -505,8 +518,9 @@ def cmd_boot(a):
                   "a stopped DSP shows DSP STOPPED: REBOOT")
             ledger(a.name, prior, "refused-no-reset", time.monotonic() - t_start, mbox)
             return 1
-        print(f"STOPPED ON THE BOOT SCREEN? no answer in {a.wait} s: power-cycle the unit, then `ot_card.py mailbox` "
-              "before any switch, and record both in FAILURE_MODES.md")
+        print(f"STOPPED ON THE BOOT SCREEN? no answer in {a.wait} s: power-cycle the unit"
+              + ("" if a.once else " (it boots this image again at power-on: hold FUNC and choose EXIT to skip it)")
+              + ", then `ot_card.py mailbox` before any switch, and record both in FAILURE_MODES.md")
         ledger(a.name, prior, "no-return", time.monotonic() - t_start)
         return 1
     mbox = mailbox_text(u)
@@ -555,6 +569,8 @@ def main():
     p.add_argument("--wait", type=float, default=90.0)
     p = sub.add_parser("boot")
     p.add_argument("name")
+    p.add_argument("--once", action="store_true",
+                   help="COMMAND 5: boot it without saving it as the image a power-on boots (for test images)")
     p.add_argument("--wait", type=float, default=150.0)
     p.add_argument("--settle", type=float, default=BOOT_SETTLE,
                    help="seconds to wait after the unit has returned (0 for none): DISK MODE entered sooner can miss")

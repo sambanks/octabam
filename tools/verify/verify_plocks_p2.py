@@ -64,13 +64,13 @@ BASE = 0x40000400
 BLOB, BANK_STRIDE, PART_STRIDE, PTN_STRIDE, TRK_STRIDE = 0x400e21e0, 0x9b340, 0x18b2, 0x8ed8, 0x91a
 DBPTR, UI_TRACK, UI_PART = 0x46c82456, 0x100b14cc, 0x100b14cf
 ID2_OFF, P2_OFF, DESC2, LIVE_IDS = 0x8ed88, 0x8f07e, 0x400d5fdc, 0x80000ec4
-DESC1, FX1_NONE = 0x400d5f58, 0x400d4618   # FX1's id lookup and its NONE page (tools/build/build_bus.py)
 LANES = 0x80000810
 CS1, CS1_LEN, NV = 0x10000000, 0x100000, 0x100f8600
 REC, TRACK_B = 12, 64 * 12
 K = dict(no=0x32, fx2=0x26, rec=0x29, play=0x28, stop=0x27, func=0x2d, pattern=0x2e,
          mixer=0x30, right=0x21, down=0x20, yes=0x31, t1=0x00, t2=0x01, t5=0x04)
 REVERBS = (0x14, 0x15, 0x16)            # PLATE, SPRING, DARK
+FX1_IDS, FX1_NONE, COMPRESSOR = 0x400d5f58, 0x400d4618, 0x18   # FX1 id -> descriptor; NONE; COMPRESSOR's id
 
 
 def run(cmd, log):
@@ -335,12 +335,15 @@ def stock_lock_references(card, set_name, project, out, check):
     return refs, timing, pattern_kind
 
 
-def display_walk(image, card, set_name, project, store, out, check):
+def display_walk(image, card, set_name, project, store, out, check,
+                 slots=(("fx2", 6), ("fx1", 0))):
     """Compare native panel pixels with stock held-lock and unheld references.
 
     The disposable card has COMPRESSOR in FX1 and a stock reverb (or
     COMPRESSOR when the reverb id is replaced by an insert) in FX2,
     with slot A's normal value zero. No live RAM writes or draw calls.
+    A remix that gives COMPRESSOR up on FX1 (its id draws NONE, #1478)
+    walks FX2 alone.
     """
     from stems_panel import MenuPort
     from panel_server import setup_window_open
@@ -389,7 +392,7 @@ def display_walk(image, card, set_name, project, store, out, check):
         dial = (61, 17, 79, 35)
         label = (62, 11, 77, 17)
         # Both popup descriptors place slot A at the same LCD coordinates.
-        for slot, offset in (("fx2", 6), ("fx1", 0)):
+        for slot, offset in slots:
             p.press("pg_" + slot, hold=180, settle=180)
             # A double press opens the native SETUP window.
             descriptor = 0x400bc48c if slot == "fx2" else 0x400bc262
@@ -540,7 +543,40 @@ def display_walk(image, card, set_name, project, store, out, check):
             held("trig1", False)
             check(f"display {slot}: page-one lock bytes remain untouched",
                   p.peek(db + 0x59, 32) == b"\xff" * 32)
+            # A turn while the knob is pushed on a lock changes it and keeps
+            # it at the release, as stock's page one does (0x40050ef2).
+            held("trig1", True)
+            turn(5)
+            push_a(True)
+            turn(2)
+            push_a(False)
+            kept = p.peek(block + offset, 1)[0]
+            check(f"display {slot}: push and turn on a lock keeps the turned lock ({kept})",
+                  kept not in (0xff, 21))
+            held("trig1", False)
+            # A sample lock on the step: stock's hold opens the sample-lock
+            # popup in the SETUP window's record. SETUP stays open instead,
+            # and the push takes off the page-2 lock.
+            sample_lock = db + 0x59 + 31
+            p.poke(sample_lock, b"\x01")
+            held("trig1", True)
+            p.run(1500)
+            screen(f"{slot}-samplelock-held")
+            check(f"display {slot}: SETUP stays open while a sample-locked step is held",
+                  setup_window_open(p.rt.uc) and p.long(0x460bec60) == 0)
+            push_a(True)
+            push_a(False)
+            check(f"display {slot}: knob push on a sample-locked step removes its page-2 lock",
+                  p.peek(block + offset, 1) == b"\xff"
+                  and p.peek(db + 0x59, 32) == b"\xff" * 31 + b"\x01")
+            held("trig1", False)
             p.press("no")
+            held("trig1", True)
+            p.run(1500)
+            check(f"display {slot}: with SETUP closed the hold still opens the sample-lock popup",
+                  p.long(0x460bec60) != 0)
+            held("trig1", False)
+            p.poke(sample_lock, b"\xff")
 
         # The FX popup object is reused by other native windows. Trig redraws
         # must not paint FX controls over MIXER, TEMPO or MIDI setup pages.
@@ -729,7 +765,14 @@ def main():
     if display_project.exists():
         shutil.rmtree(display_project)
     shutil.copytree(copy, display_project)
+    # COMPRESSOR in FX1 is also the stock reference's page-one ATK, so it stays
+    # on the card. A remix that gives COMPRESSOR up on FX1 points its id at
+    # NONE (#1478): there is no FX1 page 2 to walk, and the walk is FX2's.
     ot_project.set_fx(display_project, "fx1", 1, "COMPRESSOR", page2=[0] * 6, guard=False)
+    walk_slots = (("fx2", 6), ("fx1", 0))
+    if rd32(FX1_IDS + 4 * COMPRESSOR) == FX1_NONE:
+        walk_slots = walk_slots[:1]
+        print(f"  [SKIP] display fx1: {a.remix} gives COMPRESSOR up on FX1 (it draws NONE)")
     # Inserts may reuse a reverb id for a small-range selector. The pixel
     # oracle needs a numeric slot covering 20..53, not that selector.
     display_fx2 = fallback if p2count(fallback) >= 54 else "COMPRESSOR"
@@ -740,21 +783,8 @@ def main():
     # The walk is its own port sessions on its own card; the scenario run
     # below is another: they run side by side (27 Oct 2026: 374 s locally,
     # the walk 135 s of it before the scenarios started).
-    # A remix that gives COMPRESSOR up (on neither menu) points its FX1 lookup row at NONE, so FX1 SETUP draws
-    # NONE's page and there is no slot to lock; and no FX1 effect such a remix offers has a page-2 slot 0 covering
-    # 20..53. The walk measures the drawing of a held page-2 lock, which is the same code for any page, so it
-    # runs on a copy of the image with COMPRESSOR's row as stock has it.
-    display_image = image
-    comp = ot_project._resolve_module("COMPRESSOR")[0]
-    if rd32(DESC1 + 4 * comp) == FX1_NONE:
-        from remix import stock
-        stock_row = stock.BY_KEY["COMPRESSOR"].menu.donor_desc + 0x38
-        patched = bytearray(img)
-        o = DESC1 + 4 * comp - BASE
-        patched[o:o + 4] = stock_row.to_bytes(4, "big")
-        display_image = OUT / "display-mainos.bin"
-        display_image.write_bytes(bytes(patched))
-    walk = ThreadPoolExecutor(1).submit(display_walk, display_image, display_card, a.set_name, a.name, STORE, OUT / "display", check)
+    walk = ThreadPoolExecutor(1).submit(display_walk, image, display_card, a.set_name, a.name, STORE, OUT / "display", check,
+                                        walk_slots)
     if a.display_only:
         walk.result()
         print(f"verify_plocks_p2 display: {fails} failure(s)")

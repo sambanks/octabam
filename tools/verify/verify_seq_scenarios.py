@@ -1501,25 +1501,53 @@ def run_mki_midikey() -> None:
               f"dest={port.long(s.dest)} depth={port.long(s.depth)}")
 
 
+FX1_TBL, FX1_NONE, FILTER = 0x400d5f58, 0x400d4618, 4
+
+
+def fx_controls(port, desc: int) -> list[int]:
+    """The slots (0-11) an FX descriptor draws: its enable nibble set and a name."""
+    masks = (port.long(desc + 0x18e), port.long(desc + 0x18a))
+    return [param for param in range(12)
+            if masks[param >= 8] & (1 << (4 * (param % 8 if param < 8 else param - 8)))
+            and u8(port, desc + 0x16 + param * 6)]
+
+
+def fx1_fixture(port) -> tuple[int, list[int], int]:
+    """The FX1 effect the destination walk uses: (id, its page-2 slots 0-5, the
+    page-2 slot to lock). Stock FILTER where the image keeps it on FX1; a remix
+    that gives FILTER up points its id at NONE (#1478), so the first FX1 effect
+    it offers with a page-2 knob takes its place."""
+    def page2(eid):
+        desc = port.long(FX1_TBL + 4 * eid)
+        if not desc or desc == FX1_NONE:
+            return None, []
+        return desc, [c - 6 for c in fx_controls(port, desc) if c >= 6]
+    desc, p2 = page2(FILTER)
+    if p2:
+        return FILTER, p2, 3
+    for eid in range(1, 32):
+        desc, p2 = page2(eid)
+        knobs = [c for c in p2 if port.long(desc + 0x9a + 4 * (6 + c)) >= 128]
+        if knobs:
+            return eid, p2, knobs[0]
+    raise SystemExit("verify_seq_scenarios: no FX1 effect in the image has a page-2 knob")
+
+
 def run_fx_destinations() -> None:
-    # Stock FILTER has controls on both pages. An empty T2 sits between
-    # two tracks with effects, so a lookup stuck on T1 cannot pass.
+    # Stock FILTER has controls on both pages (fx1_fixture: else the remix's
+    # own FX1 effect). An empty T2 sits between two tracks with effects, so a
+    # lookup stuck on T1 cannot pass.
     with MenuPort(IMAGE, CARD, "OCTABAM", "A", mkii=True) as port:
         port.settle()
         for _ in range(3):
             port.press("no", settle=80)
         s = SeqPort(port)
-        # A remix that gives FILTER up points its FX1 lookup row at NONE, and NONE's page has no controls; none
-        # of the FX1 effects such a remix offers has six on page 2. SEQ's grouping reads the descriptor the row
-        # names, so the case puts FILTER's stock row back in the port's memory and walks the same twelve.
-        from remix import stock
-        row = 0x400d5f58 + 4 * 4
-        if port.long(row) == 0x400d4618:
-            port.poke(row, (stock.BY_KEY["FILTER"].menu.donor_desc + 0x38).to_bytes(4, "big"))
         part = port.long(DBPTR_ADDR) + u8(port, UI_PART) * PART_STR
-        port.poke(part + FX1_OFF, bytes((4, 0, 4)))
+        fx1, fx1_p2, fx1_lock = fx1_fixture(port)
+        print(f"  FX1 fixture: id {fx1:#x}, page-2 slots {fx1_p2}, lock slot {fx1_lock}")
+        port.poke(part + FX1_OFF, bytes((fx1, 0, fx1)))
         port.poke(part + FX2_OFF, bytes((4, 0, 4)))
-        port.poke(0x80000ec4, bytes((4, 0, 4)))
+        port.poke(0x80000ec4, bytes((fx1, 0, fx1)))
         port.poke(0x80000ecc, bytes((4, 0, 4)))
         port.poke(part + SIG_OFF, bytes(3 * 30))
         poke32(port, s.bank + 28 + 8, 44)  # saved FX destination, now absent
@@ -1543,8 +1571,8 @@ def run_fx_destinations() -> None:
 
         port.press("t3", settle=300)
         poke32(port, s.dest, 23)
-        actual = [forward() for _ in range(14)]
-        expected = list(range(35, 41)) + list(range(24, 30)) + [41, 42]
+        expected = [35 + c for c in fx1_p2] + list(range(24, 30)) + [41, 42]
+        actual = [forward() for _ in expected]
         check("T3 groups both pages of FX1 before both pages of FX2",
               port.long(sym("ef_focus")) == 2 and actual == expected, str(actual))
         if actual != expected or port.long(sym("ef_focus")) != 2:
@@ -1562,7 +1590,7 @@ def run_fx_destinations() -> None:
         bank, pattern = u8(port, CUR_BANK), u8(port, UI_PTN)
         store = sym("STORE") + ((bank * 16 + pattern) * 8 + trk) * 64 * 12
         expected_locks = {}
-        for fx, dest in ((2, 44), (1, 38)):
+        for fx, dest in ((2, 44), (1, 35 + fx1_lock)):
             fx_slot = dest - 35
             port.poke(part + 0x8f07e + trk * 30 + fx_slot, bytes((64,)))
             for lane, lane_name in enumerate(("TRIG", "PLCK")):

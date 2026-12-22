@@ -1,0 +1,1 @@
+- **FRAME GUARD** no longer lets a late frame through on a very busy unit. After a long run of late frames it read them about 20 µs less late than they were, and playback could freeze until a power cycle with a heavy project recording over USB. In octabam, octabam-bus and octabam-verbs.

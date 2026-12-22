@@ -2,7 +2,6 @@
 
 Addresses are `P:` / `X:` / `Y:` DSP words, or ColdFire virtual addresses where they start `0x4`.
 
-
 ## What it does
 
 Every stock effect stays and works as stock. Window effects (SPECTRUM, CHARACTER, MODULATION, TRANSIENT, SHATTER; each remix's README lists its own) are in the
@@ -79,7 +78,9 @@ resumes (it runs the stock init first if its init never ran).
   Idle: on ping-0 frames it compares the ids on the 16 live FX slots with the effects loaded and arms one message: a load when
   an effect has been used, not loaded, and its block not under a reverb for 200 idle calls in a row (about 145 ms: a project load writes the ids over a stretch of frames, and a reverb that arrives within it keeps the block; `DEBOUNCE` in `pump.s`, port-gated by `verify_dlload` `race`, not measured on a unit); a withdrawal when it is loaded and no slot uses it for 10 s in a row (a project load leaves every id at its default for about 4 s, measured on a unit; the `GRACE` build setting, 2 S for the port gates), or at once when a stock reverb is on the FX2 slot of its block.
   Sending: 100 halfwords per ping-0 frame to core B's `X:0x2901..`, then the doorbell `0xa55a` to `X:0x2900` two frames later.
-  A load is sent three times, 30 idle calls apart, if the effect is still loaded each time; the copier copies only a send whose
+  In USB DISK MODE (`0x460bb422` set), and for four ping-0 frames after, it sends and counts nothing: the stock frame interrupt
+  starts no transfers there, and a unit's DSP stopped on a message sent then (`FAILURE_MODES.md`).
+  A load is sent three times, 30 idle calls apart (and 30 after the last, while DLCOPY may still be reading the staged block), if the effect is still loaded each time; the copier copies only a send whose
   entry is not already bound at that address, so a load costs one copy when its first send arrives whole. The table of effects, their blocks and the toast
   strings is generated per remix (`remix.inc`, `Linked.include`) from `out/dsp/demand_records.json`; the unit reserves 2,600 code
   words an effect on every link. The FX1 and FX2 choosers' "same effect" test is detoured (the refusals above, with the popup
@@ -88,8 +89,8 @@ resumes (it runs the stock init first if its init never ran).
 - **DLCOPY** (DSP, `modules/dlcopy/dlcopy.asm`), a hook on payload B at `P:0x342` (the frame's end, after the last track and
   before the jump back to the frame wait), in the window. Until the hook was at `P:0x76`, the frame head: the copy
   held core B between its two handshakes with core A, and on a unit core B stopped in the first track of that frame
-  (`FAILURE_MODES.md`, "DSP stall after a demand load during play"). When the doorbell is set it clears the effect's BOUND word, copies the block to the window while summing the code
-  words, compares the sum with the one staged after the code, and only then writes the effect's init and proc and BOUND last. A
+  (`FAILURE_MODES.md`, "DSP stall after a demand load during play"). When the doorbell is set it clears the effect's BOUND word and copies the block to the window, 64 code words a frame, while summing
+  them (MODULATION takes 24 frames, 9 ms). After the last slice it compares the sum with the one staged after the code, and only then writes the effect's init and proc and BOUND last. A
   block whose sum is wrong is not published; the second send replaces it. A message for an entry that is BOUND with the same first
   word (a repeat send) is consumed without a copy: BOUND stays set, and a repeat that arrives damaged cannot unbind resident code
   (since; `verify_dlstub`, not on a unit). A message with N = 0 only clears BOUND and the span.
@@ -108,9 +109,9 @@ Layout (words are `X:` or `P:` as in the window, which aliases):
 |---|---|
 | `x:$33da3 + 8 k` (k = 0..4 in octabam, in the clear gap; DLCOPY follows the last) | effect k's entry: +0 BOUND (`$b0a5ed`), +1 real init, +2 real proc, +3 first window word, +4 the word after |
 | `x:$2900` | staging: doorbell, k, destination offset, N, init offset, proc offset, then 2 N halfwords (code word as high 16 bits, then low 8), then the sum of the code words modulo 2^24 in the same form. Addresses are offsets into the window |
-| `x:$3f00..$3f4c` | the stub's per-instance flags and saved registers; `x:$3dc0..$3e3f` the guard's state words and base cells, `x:$3fd0..$3fea` the trampolines' words, the guard's scratch and the copier's saved `b` |
-| `P:0x33dcb..0x33e55` | DLCOPY (138 words; in `test/dlspike`, with four entries, `0x33dc3..0x33e4d`); in octabam KEYBUS at `0x33e55..0x33e70`; the stub follows at `window_loader` (`0x33e70`; `0x33e56` in `test/dlspike`), then the guard's trampolines for payload A and B with their two shared loaders, the reverbs' records (stock init, stock proc, extent; three words a reverb and payload), then its body, then the hook stubs (to `0x33ffe` in octabam: none free between DLCOPY and KEYBUS, 2 at the top) |
-| `P:0x37da3..0x37eff` | LOAD METER's DSP half (A and B) |
+| `x:$3f00..$3f4c` | the stub's per-instance flags and saved registers; `x:$3dc0..$3e3f` the guard's state words and base cells, `x:$3fd0..$3fea` the trampolines' words, the guard's scratch and the copier's cursor and running sum |
+| `P:0x33dcb..0x33e6f` | DLCOPY (164 words; in `test/dlspike`, with four entries, `0x33dc3..0x33e67`); the stub follows at `window_loader` (`0x33e70`; `0x33e68` in `test/dlspike`), then the guard's trampolines for payload A and B with their two shared loaders, the reverbs' records (stock init, stock proc, extent; three words a reverb and payload), then its body, then the hook stubs (to `0x33ffe` in octabam: 1 free between DLCOPY and the stub, 2 at the top) |
+| `P:0x37da3..0x37eff` | LOAD METER's DSP half, FRAME RECOVERY, and KEYBUS at `0x37ea0..0x37ebb` (octabam) |
 | top of each slot | the effects, not uploaded: SPECTRUM `0x33820` (slot of T7), CHARACTER `0x37820` (T8), MODULATION `0x3b820` (T3), TRANSIENT `0x3fe00` (T4). The loader and LOAD METER sit above `0x33da3` and `0x37da3` in the first two slots, so those hold at most 1,411 words from `0x3820` (SPECTRUM, the larger of the two placed there, is 1,399); the third and fourth hold 2,016 |
 
 The clear gaps are `0x33da3..0x33fff` (605 words) and `0x37da3..0x37eff` (349 words); resident code above `0x37f00` is wiped at
@@ -296,11 +297,6 @@ Each says what it removes and what it costs.
   removes five state words (`dl_rwait`, `dl_rk`, `dl_rn`, `dl_rsrc`, `dl_rlen`), `REPEAT` and the repeat branch. It also
   ends the case where every send is refused and the effect stays dry until it is withdrawn. It changes LOAD METER's record,
   which `COSTS.md`, `verify_load_meter` and BRAIN's LOAD view read, and a hook on payload A, so it needs a unit run.
-- **A slice of the copy per frame.** The copy of a whole block in one frame hook still reads DSP busy 99.7 % (9 Nov). A
-  cursor in the entry (source, destination, words left, the partial sum) and a fixed number of words a frame would bound
-  it: 256 words a frame is about 7,000 to 10,000 cycles (estimated). BOUND is set after the last slice and the sum. The
-  guard would key on the span (+3, +4, written at the first slice) instead of BOUND, or a reverb that arrives during the copy
-  runs over the code. About 15 to 20 more resident words, and the pump waits for the copy before it sends the next message.
 - **A time limit on the pump's wait for each host word** (`dl_xfer`). A DSP that stops taking host words spins the frame
   interrupt for good: a candidate for the freeze of 9 Nov (`FAILURE_MODES.md`). With a limit, the message is dropped and the
   drop counted in `DL_DIAG`; the effect stays dry until it is withdrawn and used again. It is not enough alone: stock's wait
@@ -328,22 +324,14 @@ Each says what it removes and what it costs.
 ## Open
 
 - OPEN, hardware: why a copy at the frame head that bound an effect stopped core B in the first track of that frame ( `FAILURE_MODES.md`, "DSP stall after a demand load during play"). The hook's move to the frame's end removed the
-  stall in 12 runs of 12; the mechanism is not known, and the copy still takes core B to about 80 % of a frame.
-- OPEN, hardware: a move from T4's block freezes the DSP frame loop (`FAILURE_MODES.md`, "DARK REV picked on T4's FX2 ..."). `octabam` still has `window_homes`. A poll caught DSP 1 at 99.8 % in a single frame at the copy of a send (15.544 s): copying a block in one frame takes core B close to a frame.
-  Since the loop is 9 instructions and 10 words a code word instead of 11 and 13, and the two repeats of a send that
-  arrived whole are not copied. Estimated from the code (2 cycles a one-word instruction, as `CHIP.md` measures; 4 assumed for a
-  two-word one; wait states for fetches and P writes in the window not counted): MODULATION's 1,561 words went from about 41,000
-  cycles to about 31,000, against a frame of 72,512. not measured on a unit. On a unit, (`OCTABAMS5`, which has
-  these changes): a switch to MODULATION still read DSP busy 99.7 % in the window of its copy. At full polling the unit stopped
-  once in 118 switches, where `OCTABAMS4` stopped the DSP 3 times in 19 (`FAILURE_MODES.md`, the loader soak). The busy figure
-  is at its ceiling in both images (99.8 % before), so it cannot show the copy's shorter time. Copying a slice per frame (a cursor in the entry, BOUND after the last slice) is the change that
-  would bound it; not made.
+  stall in 12 runs of 12; the mechanism is not known.
+- OPEN, hardware: a move from T4's block freezes the DSP frame loop (`FAILURE_MODES.md`, "DARK REV picked on T4's FX2 ..."). `octabam` still has `window_homes`.
 - The unit: the audible dropout while an effect loads (about 25 ms), and a reverb meeting a loaded effect's block.
 - Core A's stall when sent to, and the mask at the frames that lose their chunk.
 - How long the deferred toasts wait for a page key; whether 2 s (120 ticks) is long enough to read.
 - A dry instance that had run its init (state 3) resuming is not covered by a gate: `dsp_host` cannot change the published span between blocks.
 - The check is blind to a block lost in transit on the unit beyond what the sum catches: the sum is 24 bits.
-- Audio at a load: the stub is dry until the code arrives, about 70 frames (25 ms) for MODULATION.
+- Audio at a load: the stub is dry until the code arrives, about 95 frames (35 ms) for MODULATION.
 - Load cost on the ColdFire frame interrupt: LOAD METER figures.
 - SIDECHAIN_COMPRESSOR: not on a unit. Cold key window: the block is a reverb's buffer before SC loads, so for two generations after a load the
   foreign read can return stale words (a few blocks of wrong key, a duck glitch); GSEED in private Y survives a withdraw and does not reseed.

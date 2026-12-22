@@ -777,7 +777,11 @@ Entries from here to the end of the file were recorded in other documents first;
 - **Fix:** FRAME GUARD (`modules/frame-guard/README.md`), in `octabam`, `octabam-bus` and `octabam-verbs`: 32 first
   STARTs and 192 program changes at 20 channels without a stall. Its second band (190 to 330 µs late) holds the
   entry after an `octabam-verbs` START frame of 570 to 615 µs with OCTA-303 or CX OSC playing, which stalled 210 to
-  250 µs late. **Gate:** `verify_frame_guard`.
+  250 µs late.
+- **The same stall in the middle of play:** a heavy project recording over USB, the ColdFire at 98 %, about 40 late
+  entries in a row. The guard's frame was 0.5 µs too long, so it read the lateness about 20 µs low: an entry 124 µs late
+  went through, the next was held at 212 µs, two more entries, then none. `TGRID` is now 0.1 µs over a frame.
+  **Gate:** `verify_frame_guard`.
 - **Open:** on the test image with 60 µs added and 20 channels (frame interrupt 91 % of the ColdFire), 1 of 16 first
   STARTs stalled with the next entry 209 µs late, and 7 of 16 froze the whole unit 8.2 s after START at the pattern's
   wrap; not seen without the added delay. `octabam-bus` and `octabam-verbs` not run with the guard. The whole-unit
@@ -885,13 +889,17 @@ taken; the unit reset, showed the boot screen and did not return to USB in 150 s
   and the other leaves the unit running without USB. Not known: which image runs in the second kind, whether re-plugging the cable
   brings USB back, what the sync call is waiting for, MB_PARK at a stop (it reads 3 after every boot that returned, 27 of 27).
 
-- **USB DISK MODE from the cable (`COMMAND 1`) does not mount the card after the unit has been idle (27 Nov 2026, MKII, `OCTABAM R1` and the `W4` images).**
-  The unit logs `COMMAND 1`, `BANKW`, then about 3 s later `NEWPROJ` and `BANK 0` with no `COMMAND 2`; the host sees only the `DPS-1` audio and
-  MIDI device, and the unit's remix list reads empty until a clean enter and leave. It keeps refusing (14 attempts over 8 minutes, then 20 more
-  minutes) and clears at once on a panel key press (3 of 3). After a key press it worked for about 216 s, then refused; a REMIX SWITCH at 156 s moved
-  the first refusal to 358 s. A switch entered 3 s after it returned missed 3 of 4; 15 s and 30 s hit 6 of 6. Not the screen saver (its counter and state read
-  awake), the attach watchdog (`wd_fired` 0), the sequencer or the audio capture. Not known: the cause, or whether the panel's USB DISK MODE is affected.
-  `ot_card.py` waits 15 s after a switch and retries for 8 minutes; `docs/contributing/HARDWARE_V06.md` has the measurements.
+- **USB DISK MODE from the cable (`COMMAND 1`) does not mount the card: the Mac's screen is locked.**
+  - **Symptom:** the unit logs `COMMAND 1`, `BANKW`, then about 3 s later `NEWPROJ` and `BANK 0` with no `COMMAND 2`; the
+    card never mounts and the unit's remix list reads empty until a clean enter and leave. It keeps refusing for as long
+    as the Mac stays locked, which after a few idle minutes looks like an idle fault of the unit.
+  - **Cause:** macOS refuses to mount a new volume while the screen is locked: its login window ejects the card within about
+    0.1 s of it appearing (the Mac's unified log shows the refusal). Stock leaves USB DISK MODE when the host ejects the
+    card, and reloads the project. A panel key press on the Octatrack seemed to clear it only because the Mac was
+    unlocked at the same time.
+  - **Fix:** unlock the Mac (or stop it locking during unit runs). The unit needs nothing. A switch entered 3 s after it
+    returned also misses; `ot_card.py` waits 15 s after a switch.
+  - **Gate:** `ot_card.py`'s `enter_disk` refuses to start while the Mac reports a locked screen.
 
 |  |
 
@@ -910,22 +918,36 @@ images, so that reading is withdrawn.
   reload record. A first COMMAND 1 right after an image switch has failed once and mounted on the retry.
 - **Not known:** whether `diskutil mount` hanging is the Mac's or the unit's USB stack's.
 
-## DSP frame count stays at 0 after a project reload that follows a demand-loader phase
+## DSP stall after a demand load in a full project: the whole block was copied in one frame
 
-MKII, `octabam` BUILD 05 (`5b991c85`), 18 and. A project reload (`ot_card.py load`: DISK MODE, copy, COMMAND 2; the
-NEWPROJ record arrives) after `ot_matrix.py switch` had run `loader01` (30 transitions, SFX_01) left the DSP's record count
-(`dsp.seq`) fixed at 1,510,920 for the 90 s the tool waited and still fixed 20 minutes later, while the ColdFire frame interrupt
-ran at 2,756 a second and the USB device answered. A second reload with the DSP in that state gave the same reading.
+- **Symptom:** a pattern change during play brings in MODULATION (or another demand-loaded effect) after 10 s
+  without it. About 0.3 s later the audio stops. The sequencer still steps, USB and the panel answer, STOP and PLAY
+  do not help, and a power-cycle clears it. With FORSAM, CHARACTER on most tracks, one such change in three.
+- **What the stalled unit showed:** DLPUMP had just rung the doorbell for the load's first send; two or three frame
+  interrupts followed, then none. Core B's last record had a period of 1.3 frames. No frame near it was late or held by
+  FRAME GUARD.
+- **Cause (inferred from those readings):** DLCOPY copied the whole block in one frame, about 40 % of core B's frame
+  for MODULATION. With the tracks already using about 60 to 75 %, the frame ran over and core B missed its exchange
+  with core A.
+- **Fix:** DLCOPY copies 64 code words a frame and publishes the effect after the last slice. The reverb guard reads the
+  code's span instead of BOUND, so a reverb cannot run over a block while it is copied.
+  **Gates:** `verify_dlstub`, `verify_dlwrap`, `verify_dlload`; none runs two cores, so none can see the stall itself.
 
-- **Seen 3 times:** 18 Nov, `octabam` after `loader02` (the next phase's start read 0 a second, three phases in a row); 18 Nov,
-  `octabam-verbs` after `loader02` (90 s wait); 19 Nov, `octabam` after `loader01`, in a run built to reproduce it.
-- **Not seen:** a reload directly after a boot (every one, on all three images); a reload after `fx01` to `fx04` runs (the loader01 load after `fx03`
-  was fine); `pc-soak`, `kits-identity` and the scene phases after a boot and a load.
-- **Recovery:** COMMAND 3 for the same image (`ot_card.py boot`): the count advanced 0.4 s after the unit returned. No power-cycle.
-- **Not tested:** the same reload from the panel; a reload after `loader01` on `octabam-bus` (it has no loader phases); what state the demand
-  effect's block is in when the reload comes (the phase ends on a SHATTER, CHARACTER or MODULATION layout); DLCOPY's counters
-  (`dl_state.py`) before the reload.
-- **Workaround:** `ot_suite.py run --auto --image "<NAME>.RMX"` boots the image again after each loader phase.
+## The DSP stops in USB DISK MODE while the demand loader unloads an effect
+
+- **Symptom:** the DSP's frame count (`dsp.seq`) stops during a DISK MODE session and stays fixed after it, also through further
+  project reloads. No sound; the panel and USB still answer. Power-cycle it: REMIX SWITCH can refuse to
+  restart from this state (`DSP STOPPED: REBOOT`).
+- **What it needs:** an effect loaded by the demand loader and then unused, so that its 10 s run out in DISK MODE. A reload
+  straight after a boot does not show it.
+- **What the stopped unit showed:** the last frame interrupt was on time and carried the withdrawal's five-word message; the
+  doorbell, due on the next ping-0 frame, was never sent. LOAD METER's interrupts-a-second reading after such a stop is its last full
+  window, not a live rate.
+- **Cause (inferred from those readings):** in DISK MODE (`0x460bb422` set) the stock frame interrupt sends core A `0x8b` instead
+  of `0x8c` and starts none of the frame's transfers (`0x4000ab08`, `0x4000a8fc`). DLPUMP runs before that test and still sent to
+  core B. Why that stops the frame interrupt is open: the port runs on through it.
+- **Fix:** DLPUMP sends and counts nothing while `0x460bb422` is set and for four ping-0 frames after. A message cut short resumes.
+  **Gate:** `verify_dlload` `disk` and `disk-left` (that nothing is sent; the port cannot show the stop).
 
 ## The DSP stops when DARK REV is picked on the tracks while MODULATION is loaded (open)
 

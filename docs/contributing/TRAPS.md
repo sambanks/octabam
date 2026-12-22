@@ -1341,6 +1341,12 @@ paths now share `plk_setup_open` (descriptor window, open flag, geometry).
 `verify_plocks_p2`'s `samplelock` scenario holds a sample-locked step past
 the popup on the FX2 main page and requires a page-1 lock and no page-2 one.
 
+With SETUP already open, the same hold replaced SETUP with the popup, so the
+knobs went to page 1 and a page-2 lock could not be removed on a
+sample-locked step. `plk_hold_popup` answers stock's test before the popup
+(`0x400588bc`) while FX SETUP is open. The display walk holds a sample-locked
+step on both SETUP pages, and once with SETUP closed.
+
 <a id="trap-page-plane"></a>
 ### The page plane `0x46c7e0ea` is not the screen
 
@@ -2157,7 +2163,7 @@ it as the head (`0x460d1e08`). `UNTIMER` of the head node clears that pointer
 never fired or re-armed. Fix: inside a callback, clear only the slot's callback
 field (`0x460d5a28 + 16*slot + 8`); the dispatcher then unlinks the slot and does
 not re-arm it. Call `UNTIMER` from key handlers and other non-callback code only.
-**Gate:** `tools/morph/test_morph.py` (`no_untimer_in_callback`).
+**Gate:** `tools/morph/test_morph.py` (`no_untimer_in_callback`). Stock does this itself in tap tempo; [TIMER FIX](../../modules/timer-fix/README.md) makes it safe (`verify_timer_fix`).
 
 <a id="trap-timer-slot-reuse"></a>
 
