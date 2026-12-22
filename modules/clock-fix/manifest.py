@@ -9,7 +9,7 @@ MODULE = Module(
     linked=(Linked("clock_fix", "modules/clock-fix/clock.s", dram=True),),
     detours=(
         Detour(0x40056CB6, bytes.fromhex("23c046104cac"), "clock_fix", "clk_tick",
-               "the lost-clock count: it runs out only after real time without a clock", kind="jsr"),
+               "the lost-clock count: it runs out only when no clock byte has arrived for 92 ms", kind="jsr"),
     ),
     gates=(Gate("tools/verify/verify_clock_fix.py", stage="image"),),
 )

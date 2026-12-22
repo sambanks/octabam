@@ -15,7 +15,7 @@ TICK, AFTER = 0x40056C92, 0x40056D38            # the system task's count, for o
 POST, PLAYING, PAUSE = 0x40000C3C, 0x4009B290, 0x4009F5BC
 FOLLOWING, COUNT = 0x46104CA8, 0x46104CAC
 CLOCK_RECEIVE, TRANSPORT = 0x80000028, 0x800065B8
-DTCN3, HZ = 0xFC07C00C, 132_000_000
+CLK_T, DTCN0, HZ = 0x46C8345A, 0xFC07000C, 11_289_600
 PERIOD = HZ // 60
 STACK = 0x46F0F000
 
@@ -31,7 +31,7 @@ class Machine:
         layout = json.loads((OUT / "platform/layout.json").read_text())
         end = max(0x41000000, layout["runtime_end"])
         for base, size in ((0x40000000, (end - 0x40000000 + 4095) & ~4095), (0x46000000, 0x1000000),
-                           (0x80000000, 0x10000), (0x100B1000, 0x1000), (0xFC07C000, 0x1000)):
+                           (0x80000000, 0x10000), (0x100B1000, 0x1000), (0xFC070000, 0x1000)):
             cpu.mem_map(base, size)
         image = "raw/section_3_MAIN_OS.bin" if stock else "mainos_bus.bin"
         cpu.mem_write(0x40000400, (OUT / image).read_bytes())
@@ -48,14 +48,19 @@ class Machine:
     def pause(self, cpu, address, size, data):
         self.pauses += 1
 
+    def arrive(self):
+        """A clock byte's stamp, written by the DIN and USB interrupts (0x4001071e)."""
+        self.cpu.mem_write(CLK_T, word(self.now))
+
     def clock(self):
-        """What stock's clock byte handler leaves (0x40005a66, 0x40005c66)."""
+        """A clock byte that the MIDI task handles at once (0x40005a66, 0x40005c66)."""
+        self.arrive()
         self.cpu.mem_write(FOLLOWING, word(1))
         self.cpu.mem_write(COUNT, word(7))
 
     def tick(self, after):
         self.now += after
-        self.cpu.mem_write(DTCN3, word(self.now))
+        self.cpu.mem_write(DTCN0, word(self.now))
         self.cpu.reg_write(UC_M68K_REG_A7, STACK)
         self.cpu.reg_write(UC_M68K_REG_A3, PLAYING)
         self.cpu.reg_write(UC_M68K_REG_A4, POST)
@@ -91,13 +96,22 @@ def on_time(stock, seed):
 def main():
     late = PERIOD // 40                 # waiting ticks, handled 0.4 ms apart
     assert ticks_to_pause(Machine(True), [late] * 40) == 7, "stock no longer pauses on a burst: retire this module"
-    for start in (0, 0xFFFFFF00, 0xFFFFFFFF - 3 * PERIOD):              # the timer wraps every 32 s
+    for start in (0, 0xFFFFFF00, 0xFFFFFFFF - 3 * PERIOD):              # the timer wraps every 380 s
         m = Machine(False, start)
         for _ in range(20):             # bursts of up to 40 ticks, with the clock arriving between them
             assert ticks_to_pause(m, [late] * 40) is None, "paused on a burst"
             m.clock()
         # the clock stops at the head of a burst: the pause comes once 5.5 ticks of time have passed
-        assert ticks_to_pause(m, [late] * 20 + [PERIOD] * 20) == 26, "a clock lost in a burst"
+        assert ticks_to_pause(m, [late] * 20 + [PERIOD] * 20) == 25, "a clock lost in a burst"
+
+    # the clock keeps arriving, but the MIDI task handles none of it for 3 s while the system task runs
+    for stock in (True, False):
+        m, paused = Machine(stock), None
+        for n in range(1, 181):
+            m.arrive()
+            if m.tick(PERIOD) and paused is None:
+                paused = n
+        assert paused == (7 if stock else None), paused
 
     for seed in range(40):
         assert on_time(True, seed) == on_time(False, seed), f"seed {seed}: differs from stock"
