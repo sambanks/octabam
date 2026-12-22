@@ -12,7 +12,8 @@ track, a Part or a FLEX SRC page (or undoing a paste) that would bring a third
 is refused the same way: nothing is pasted and the clipboard is kept. If a
 loaded project has more than two, the extra tracks load as FLEX. Each playing voice uses a large share of the CPU,
 and running more than two causes the front panel to stop responding while
-audio keeps playing.
+audio keeps playing. When a sample starts on a track with no active OCTA-303
+voice, OCTA-303 checks the machine assignment and skips its voice processing.
 
 On an image without OCTA-303, an OCTA-303 track plays as FLEX. If that image
 has VARISPEED, a track with DRIV at 4 opens on VARI and its TUNE is reset

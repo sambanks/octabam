@@ -480,9 +480,7 @@ sy_render:
         lea     (%a0,%d2.l),%a0
         btst    #4,(%a0)                 | a voice starts this frame
         beq     sy_ison
-        bsr     sy_machine               | d0 := the track's machine (clobbers d0, d1, a0)
-        subq.l  #1,%d0
-        bne     sy_no                    | not FLEX: sample
+| po_signed checks both FLEX and the CX signature in the same Part.
         bsr     po_signed                | CX OSC chosen in the machine list?
         beq     sy_no                    | not chosen: sample (marker path off)
 sy_cold:                                 | a synth starts -- THE START RULE (plan B, 28 Sep 2026): the engine owns
@@ -638,8 +636,11 @@ sy_synth:
         lsl.l   #8,%d1
         lsl.l   #4,%d1
         move.l  %d1,S_CUR(%a3)
-        moveq   #1,%d3
-        bra     sy_set
+        mvz.b   S_ON(%a3),%d0
+        andi.l  #0x08,%d0
+        ori.l   #1,%d0
+        move.b  %d0,S_ON(%a3)
+        bra     sy_ison
 sy_no:
         bsr     po_free                  | not a synth: nothing of ours may sound on this track
         clr.w   S_GPREV(%a3)             | (the mono voice is silent too)
@@ -649,17 +650,13 @@ sy_no:
         lsl.l   #8,%d1                   | record's PTCH word (a lock on the trig lands here; no slide from
         lsl.l   #4,%d1                   | the previous note); the changes that follow slide from it (sy_sample)
         move.l  %d1,S_CUR(%a3)
-        moveq   #0,%d3
-sy_set:
-        tst.l   %d3                      | sample: clear; synth: keep LIVE (bit 3) across the write
-        beq     sy_set_off
-        mvz.b   S_ON(%a3),%d0
-        andi.l  #0x08,%d0
-        ori.l   #1,%d0
-        move.b  %d0,S_ON(%a3)
-        bra     sy_ison
-sy_set_off:
         clr.b   S_ON(%a3)
+| START just snapped S_CUR to the record. The sample needs neither
+| a slew to the same pitch nor a second signature check.
+| S_ON and d4 are clear: no voice processing or restore after the call.
+        movem.l (%sp),%d2-%d7/%a2-%a6
+        lea     48(%sp),%sp
+        jmp     STOCK_RENDER
 sy_ison:
         tst.b   S_ON(%a3)
         beq     sy_sample
@@ -778,18 +775,6 @@ sy_voice:
         lea     VOICE_BASE,%a0
         add.l   %d1,%a0
         lea     V_POS(%a0),%a0
-        rts
-
-| ---- sy_machine: d0 := track d2's machine (the Part's byte: 0 STATIC, 1 FLEX, 2
-| THRU, 3 NEIGHBOR, 4 PICKUP; po_is_synth's read). Clobbers d0, d1, a0. ---------
-sy_machine:
-        movea.l PART_PTR,%a0
-        mvz.b   PART_IDX,%d0
-        move.l  #6322,%d1
-        muls.l  %d1,%d0
-        adda.l  %d0,%a0                  | the Part
-        adda.l  #MACH_OFF,%a0
-        mvz.b   (%a0,%d2.l),%d0
         rts
 
 | ---- the mono voice's frame: the rate, as the stock renderer computes it -----
@@ -2225,8 +2210,13 @@ po_fr_next:
 
 | ---- po_free: track d2's four voices freed (state 0, gain 0) and its limiter gain
 | reset: the safety net when their owner -- the stock voice, or a paraphonic note --
-| is gone, and the chord-memory cut at a start with a shape. Clobbers d0, a0.
+| is gone, and the chord-memory cut at a start with a shape. A track that took no
+| voice since its last po_free is already clear (po_used). Clobbers d0, a0.
 po_free:
+        lea     po_used(%pc),%a0
+        tst.b   (%a0,%d2.l)
+        beq     po_free_out
+        clr.b   (%a0,%d2.l)
         lea     po_voices(%pc),%a0
         move.l  %d2,%d0
         lsl.l   #8,%d0
@@ -2239,6 +2229,7 @@ po_free1:
         lea     V_STRIDE(%a0),%a0
         subq.l  #1,%d0
         bne     po_free1
+po_free_out:
         rts
 
 | ---- po_fade: track d2's active voices go over ONE frame (28 Sep 2026) ---------
@@ -2278,6 +2269,9 @@ po_fade2:
 | The mono record is silent after it (S_GAIN / S_GPREV 0). a3 = the track record,
 | d2 = track. Clobbers d0, d1, a0, a1.
 po_carry:
+        lea     po_used(%pc),%a0
+        moveq   #1,%d0
+        move.b  %d0,(%a0,%d2.l)          | po_free has a voice to clear
         move.l  %d3,-(%sp)
         lea     po_voices(%pc),%a0
         move.l  %d2,%d0
@@ -3114,13 +3108,15 @@ po_alloc:
         movem.l %d3/%d6/%a1,(%sp)
         lea     po_rank(%pc),%a1
 po_al_go:
+        moveq   #4,%d6
+        lea     po_used(%pc),%a6
+        move.b  %d6,(%a6,%d2.l)          | nonzero: po_free has a voice to clear
         lea     po_voices(%pc),%a6
         move.l  %d2,%d0
         lsl.l   #8,%d0
         add.l   %d0,%a6
         move.l  %a6,%a0
         moveq   #-1,%d4                  | the best key so far (unsigned)
-        moveq   #4,%d6
 po_al_loop:
         mvz.b   V_STATE(%a6),%d0
         mvz.b   (%a1,%d0.l),%d0
@@ -6478,6 +6474,8 @@ po_amp:                                  | (2.20) 8 tracks x 4 bytes: ATK, HOLD,
         .fill   8 * 4, 1, 0              | 1 once kept (po_amp_snap)
 po_voices:                               | 8 tracks x 4 voices x 64 bytes
         .fill   8 * 4 * V_STRIDE, 1, 0
+po_used:                                 | 8 tracks: a voice was taken since the last po_free (po_alloc, po_carry)
+        .fill   8, 1, 0
 po_seq:                                  | the allocation stamp
         .long   0
 po_chord:                                | 8 tracks x 32 bytes: the fingered chord being recorded (po_keyrec / po_keyrel)

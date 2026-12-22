@@ -885,13 +885,17 @@ taken; the unit reset, showed the boot screen and did not return to USB in 150 s
   and the other leaves the unit running without USB. Not known: which image runs in the second kind, whether re-plugging the cable
   brings USB back, what the sync call is waiting for, MB_PARK at a stop (it reads 3 after every boot that returned, 27 of 27).
 
-- **USB DISK MODE from the cable (`COMMAND 1`) does not mount the card after the unit has been idle (27 Nov 2026, MKII, `OCTABAM R1` and the `W4` images).**
-  The unit logs `COMMAND 1`, `BANKW`, then about 3 s later `NEWPROJ` and `BANK 0` with no `COMMAND 2`; the host sees only the `DPS-1` audio and
-  MIDI device, and the unit's remix list reads empty until a clean enter and leave. It keeps refusing (14 attempts over 8 minutes, then 20 more
-  minutes) and clears at once on a panel key press (3 of 3). After a key press it worked for about 216 s, then refused; a REMIX SWITCH at 156 s moved
-  the first refusal to 358 s. A switch entered 3 s after it returned missed 3 of 4; 15 s and 30 s hit 6 of 6. Not the screen saver (its counter and state read
-  awake), the attach watchdog (`wd_fired` 0), the sequencer or the audio capture. Not known: the cause, or whether the panel's USB DISK MODE is affected.
-  `ot_card.py` waits 15 s after a switch and retries for 8 minutes; `docs/contributing/HARDWARE_V06.md` has the measurements.
+- **USB DISK MODE from the cable (`COMMAND 1`) does not mount the card: the Mac's screen is locked.**
+  - **Symptom:** the unit logs `COMMAND 1`, `BANKW`, then about 3 s later `NEWPROJ` and `BANK 0` with no `COMMAND 2`; the
+    card never mounts and the unit's remix list reads empty until a clean enter and leave. It keeps refusing for as long
+    as the Mac stays locked, which after a few idle minutes looks like an idle fault of the unit.
+  - **Cause:** macOS refuses to mount a new volume while the screen is locked: its login window ejects the card within about
+    0.1 s of it appearing (the Mac's unified log shows the refusal). Stock leaves USB DISK MODE when the host ejects the
+    card, and reloads the project. A panel key press on the Octatrack seemed to clear it only because the Mac was
+    unlocked at the same time.
+  - **Fix:** unlock the Mac (or stop it locking during unit runs). The unit needs nothing. A switch entered 3 s after it
+    returned also misses; `ot_card.py` waits 15 s after a switch.
+  - **Gate:** `ot_card.py`'s `enter_disk` refuses to start while the Mac reports a locked screen.
 
 |  |
 
@@ -909,6 +913,21 @@ images, so that reading is withdrawn.
   consecutive loads then mounted and reloaded the project, each with the DSP's frame count advancing 0.4 s after the
   reload record. A first COMMAND 1 right after an image switch has failed once and mounted on the retry.
 - **Not known:** whether `diskutil mount` hanging is the Mac's or the unit's USB stack's.
+
+## DSP stall after a demand load in a full project: the whole block was copied in one frame
+
+- **Symptom:** a pattern change during play brings in MODULATION (or another demand-loaded effect) after 10 s
+  without it. About 0.3 s later the audio stops. The sequencer still steps, USB and the panel answer, STOP and PLAY
+  do not help, and a power-cycle clears it. With FORSAM, CHARACTER on most tracks, one such change in three.
+- **What the stalled unit showed:** DLPUMP had just rung the doorbell for the load's first send; two or three frame
+  interrupts followed, then none. Core B's last record had a period of 1.3 frames. No frame near it was late or held by
+  FRAME GUARD.
+- **Cause (inferred from those readings):** DLCOPY copied the whole block in one frame, about 40 % of core B's frame
+  for MODULATION. With the tracks already using about 60 to 75 %, the frame ran over and core B missed its exchange
+  with core A.
+- **Fix:** DLCOPY copies 64 code words a frame and publishes the effect after the last slice. The reverb guard reads the
+  code's span instead of BOUND, so a reverb cannot run over a block while it is copied.
+  **Gates:** `verify_dlstub`, `verify_dlwrap`, `verify_dlload`; none runs two cores, so none can see the stall itself.
 
 ## DSP frame count stays at 0 after a project reload that follows a demand-loader phase
 

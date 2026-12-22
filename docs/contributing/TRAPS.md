@@ -2157,7 +2157,7 @@ it as the head (`0x460d1e08`). `UNTIMER` of the head node clears that pointer
 never fired or re-armed. Fix: inside a callback, clear only the slot's callback
 field (`0x460d5a28 + 16*slot + 8`); the dispatcher then unlinks the slot and does
 not re-arm it. Call `UNTIMER` from key handlers and other non-callback code only.
-**Gate:** `tools/morph/test_morph.py` (`no_untimer_in_callback`).
+**Gate:** `tools/morph/test_morph.py` (`no_untimer_in_callback`). Stock does this itself in tap tempo; [TIMER FIX](../../modules/timer-fix/README.md) makes it safe (`verify_timer_fix`).
 
 <a id="trap-timer-slot-reuse"></a>
 

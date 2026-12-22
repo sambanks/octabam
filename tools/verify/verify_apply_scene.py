@@ -76,7 +76,7 @@ def fixture(image):
     sys.path.insert(0, str(ROOT / "tools")); import toolpath  # noqa: E402,F401
     from hw import ot_project as otp
     for t in (1, 2):
-        otp.set_fx(proj, "fx1", t, "FILTER", page2=P2_0[:6], guard=False)
+        otp.set_fx(proj, "fx1", t, FX1["name"], page2=P2_0[:6], guard=False)
         otp.set_fx(proj, "fx2", t, "DELAY", page2=P2_0[6:], guard=False)
     card = work / "card.img"
     r = subprocess.run([py, str(ROOT / "tools/emu/ot_emu/stage_card.py"), str(proj), "OCTABAM", "RIG",
@@ -105,24 +105,77 @@ QUIT = [(0.8, "quit")]
 
 # Page 2 (SCENES P2): cells poked into Part 1's scenes, (scene, cell) -> (key, value), key = track<<4 | fx1<<3 |
 # slot. The fixture's Part: scene A = 0, B = 8; T1 and T2 FX1 FILTER (page 2: slots A-E selects, F 0..127), FX2 DELAY
-# (slot C 0..127, the rest selects); page 2 j = FX1 slot (0-5), FX2 slot + 6.
+# (slot C 0..127, the rest selects); page 2 j = FX1 slot (0-5), FX2 slot + 6. "E" and "F" below are FX1's select
+# and knob: FILTER's E and F, or another FX1 effect's where the remix gives FILTER up (choose_fx1).
 CELLS = 0x680                          # Part + scene * 0x100 + cell * 0x20: a cell's key, its value at + 1
 P2 = 0x2FE                             # Part + track * 30 + j: page 2
-P2_0 = [0, 0, 1, 0, 3, 0, 0, 1, 127, 1, 0, 0]    # the fixture's page 2 (FILTER, DELAY; fixture() sets it)
-P2_CELLS = {(0, 0): (0x0D, 20),        # A: T1 FX1 F (j 5)
-            (0, 1): (0x02, 30),        # A: T1 FX2 C (j 8)
-            (0, 2): (0x0C, 1),         # A: T1 FX1 E (j 4), a select of 4
-            (0, 3): (0x12, 40),        # A: T2 FX2 C
-            (8, 0): (0x02, 100),       # B: T1 FX2 C
-            (8, 1): (0x0C, 3),         # B: T1 FX1 E
-            (3, 0): (0x0D, 77)}        # scene 4, assigned to neither: T1 FX1 F
+FX1 = {"name": "FILTER", "e": 4, "f": 5}         # choose_fx1 may replace it
+P2_0 = [0, 0, 1, 0, 3, 0, 0, 1, 127, 1, 0, 0]    # the fixture's page 2 (FX1, DELAY; fixture() sets it)
+P2_CELLS = {}
+P2_SEED = "poke P2_SEED"               # p2_seed's place in a case, filled in by run() once FX1 is chosen
+FX1_IDS, FX1_NONE, BASE = 0x400D5F58, 0x400D4618, 0x40000400
 
 
-def p2_seed(knobs=None):
+def set_cells():
+    e, f = 8 | FX1["e"], 8 | FX1["f"]
+    P2_CELLS.clear()
+    P2_CELLS.update({(0, 0): (f, 20),          # A: T1 FX1 F
+                     (0, 1): (0x02, 30),       # A: T1 FX2 C (j 8)
+                     (0, 2): (e, 1),           # A: T1 FX1 E, a select
+                     (0, 3): (0x12, 40),       # A: T2 FX2 C
+                     (8, 0): (0x02, 100),      # B: T1 FX2 C
+                     (8, 1): (e, 3),           # B: T1 FX1 E
+                     (3, 0): (f, 77)})         # scene 4, assigned to neither: T1 FX1 F
+
+
+set_cells()
+
+
+def choose_fx1(remix, image):
+    """FILTER on FX1 where the image keeps it. A remix that gives FILTER up points its id at NONE (#1478), which
+    has no select and no knob to blend, so the fixture takes the remix's first FX1 effect with a page-2 select
+    (4+ values, not its MODE) and a page-2 knob (128 values), from its manifest."""
+    img = pathlib.Path(image).read_bytes()
+    o = FX1_IDS - BASE + 4 * 4
+    if int.from_bytes(img[o:o + 4], "big") != FX1_NONE:
+        return
+    sys.path.insert(0, str(ROOT / "tools")); import toolpath  # noqa: E402,F401
+    from remix import registry
+    r = registry.remix(remix or None)
+    mods = registry.bound(r)
+    for key in r.fx1 or ():
+        m = mods[key]
+        p2 = list(m.params[6:12])
+        mode = m.mode_slot - 6 if getattr(m, "mode_slot", None) is not None else None
+        live = [(j, p) for j, p in enumerate(p2) if p.name and p.active and p.count]
+        e = next((j for j, p in live if 4 <= p.count < 128 and j != mode), None)
+        f = next((j for j, p in live if p.count == 128), None)
+        if e is not None and f is not None:
+            FX1.update(name=key, e=e, f=f)
+            P2_0[:6] = [3 if j == e else 0 for j in range(6)]
+            set_cells()
+            print(f"  FX1 fixture: {key} (FILTER is given up), page 2 select {e}, knob {f}")
+            return
+    sys.exit("verify_apply_scene: FILTER is given up and no FX1 effect has a page-2 select and knob")
+
+
+def p2_seed():
+    return [(0.2, P2_SEED)]
+
+
+def p2_poke(knobs=None):
     pokes = [f"{PART + CELLS + sc * 0x100 + c * 0x20 + i:#x}={b}" for (sc, c), kv in P2_CELLS.items()
              for i, b in enumerate(kv)]
     pokes += [f"{PART + P2 + j:#x}={v}" for j, v in (knobs or {}).items()]
-    return [(0.2, "poke " + ";".join(pokes))]
+    return "poke " + ";".join(pokes)
+
+
+def page2(base, **at):
+    """base with FX1 E and F and page-2 index j (`j8=`) set."""
+    out = list(base)
+    for k, v in at.items():
+        out[FX1[k] if k in FX1 else int(k[1:])] = v
+    return out
 
 
 CASES = {
@@ -173,6 +226,7 @@ def run(a, name, mkii=True):
     t, lines = 0.0, []
     for gap, ev in CASES[name]:
         t += gap
+        ev = p2_poke() if ev == P2_SEED else ev
         lines.append(f"{int(t * 1000)} {ev}")
     script = OUT / f"{name}.script"
     script.write_text("\n".join(lines) + "\n")
@@ -275,7 +329,7 @@ def p2_view(part):
 
 def judge_p2(res):
     """Page 2 (SCENES P2): apply and commit, TRACKS, the blend and the saved blend."""
-    applied = P2_0[:4] + [1, 20] + P2_0[6:8] + [30] + P2_0[9:]
+    applied = page2(P2_0, e=1, f=20, j8=30)
     seeded = {sc: {k: v for (s2, c), (k, v) in P2_CELLS.items() if s2 == sc} for sc in (0, 8, 3)}
     for tag in ("p2commit", "p2commit.mki"):
         if tag in res and res[tag][1]:
@@ -293,7 +347,7 @@ def judge_p2(res):
               t1 == applied and t2 == P2_0[:8] + [40] + P2_0[9:] and cells[0] == {} and cells[8] == {},
               f"T1 {t1}, T2 {t2}, scene A {cells[0]}, B {cells[8]}")
     # the fader at 64: wA = 258 * 64 = 16512, the B side 32768 - wA (SCENES P2's frame pass); E snaps to A
-    blend = P2_0[:4] + [1, MID(20, P2_0[5])] + P2_0[6:8] + [MID(30, 100)] + P2_0[9:]
+    blend = page2(P2_0, e=1, f=MID(20, P2_0[FX1["f"]]), j8=MID(30, 100))
     if "p2blend" in res and res["p2blend"][1]:
         t1, t2, cells = p2_view(res["p2blend"][1])
         check("p2blend: A + B + YES at the middle: FX2 C and FX1 F the frame pass's blend, the select E "
@@ -302,7 +356,8 @@ def judge_p2(res):
               f"T1 {t1}, want {blend}; T2 {t2}; scene A {cells[0]}, B {cells[8]}")
     if "p2savek" in res and res["p2savek"][1]:
         t1, t2, cells = p2_view(res["p2savek"][1])
-        want = {0x0D: MID(20, P2_0[5]), 0x02: MID(30, 100), 0x0C: 1, 0x12: MID(40, P2_0[8])}
+        want = {8 | FX1["f"]: MID(20, P2_0[FX1["f"]]), 0x02: MID(30, 100), 8 | FX1["e"]: 1,
+                0x12: MID(40, P2_0[8])}
         check("p2savek: A + B + trig 5: scene 5 holds the blend of every page-2 lock in A or B, both tracks; "
               "the Part unchanged", cells[4] == want and t1 == P2_0, f"scene 5 {cells[4]}, want {want}; T1 {t1}")
     if "p2panel" in res and res["p2panel"][1]:
@@ -394,6 +449,7 @@ def main():
     if symbol("aps_yes") is None:
         print(f"  [SKIP] verify_apply_scene: {a.remix or 'this image'} has no APPLY SCENE")
         return 0
+    choose_fx1(a.remix, a.image)
     if not a.card:
         a.card = fixture(a.image)
     names = a.case or list(CASES)

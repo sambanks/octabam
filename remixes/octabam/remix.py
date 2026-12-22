@@ -7,7 +7,7 @@ CORE = ("BRAIN", "STORE", "KITS", "MIDI SCENES", "SCENES P2", "PLOCKS P2",
         "QUANTIZE_LIVE_REC_TOGGLE", "REC_TRIG_MUTE", "MUTE_MODES", "PATTERN MUTE",
         "SCALE QUANTIZER", "TUNER", "SCOPE", "DIRECT_JUMP_KYOTI", "RELOAD_FROM_PROJECT", "RLEN PLEN",
         "ATA WRITE GUARD", "ARR ROW CAP", "BROWSE PATH GUARD", "USB RESET FIX", "EVENTS",
-        "LOAD METER", "FRAME GUARD", "FRAME RECOVERY", "PART SRAM", "PART SWITCH FIX", "DELAY REST", "REMOTE")
+        "LOAD METER", "FRAME GUARD", "FRAME RECOVERY", "PART SRAM", "PART SWITCH FIX", "TIMER FIX", "DELAY REST", "REMOTE")
 # COMPRESSOR's row is SIDECHAIN_COMPRESSOR's: stock COMPRESSOR with a side-chain KEY on page 2, its DSP
 # loaded on demand while a track uses COMPRESSOR (docs/contributing/DEMAND_LOADER.md). Out 1 Nov 2026 (433e22e)
 # with TRANSIENT and DISTORX, back 4 Nov 2026: KEY reads "--" while the side-chain is not loaded (#934).
@@ -38,7 +38,7 @@ OURS = ("MODULATION", "SPECTRUM", "CHARACTER", "SHATTER")
 # TRACK PATTERNS change to a shorter pattern leaves its looped page past the pattern's end (issue to its author).
 COLDFIRE = ("SCALES", "OCTA303", "WAVE CF", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
             "RND NAME", "SEQ",
-            "TRACK PATTERNS", "VARISPEED",
+            "TRACK PATTERNS", "VARISPEED", "LFO RELOAD",
             "CHORDS FACTORY", "PAGES", "SCREEN", "SLOW LFO", "BAR LED", "REC CS1 SKIP",
             "LAZY CHOP", "LAZY CHOP TEMPO", "LOCK EDIT", "SRC3 KEY",
             "TRACK TRIG MODE", "XF CURVE", "ZOOM KEEP",
@@ -92,7 +92,7 @@ REMIX = Remix(
                      "DELAY", "PLATE REV", "SPRING REV", "DARK REV", "SHATTER"),
     name_tag=False,   # names as the manifests spell them; NAMETAG=1 puts the build number back
     # DLCOPY follows the five demand entries (x:$33da3 + 8 k, k = 0..4).
-    window=(("DLCOPY", 0x33DCB), ("KEYBUS", 0x33E55), ("LOAD METER", 0x37DA3), ("FRAME RECOVERY", 0x37E60),
+    window=(("DLCOPY", 0x33DCB), ("KEYBUS", 0x37EA0), ("LOAD METER", 0x37DA3), ("FRAME RECOVERY", 0x37E60),
             ("SPECTRUM", 0x33820), ("CHARACTER", 0x37820), ("MODULATION", 0x3B820),
             ("SIDECHAIN_COMPRESSOR", 0x3F820), ("SHATTER", 0x3BE00)),
     # DLPUMP loads in this order, and the first free home wins: SIDECHAIN_COMPRESSOR has one home, the fourth
@@ -110,8 +110,8 @@ REMIX = Remix(
                   ("CHARACTER", 0x33820), ("CHARACTER", 0x3B820), ("CHARACTER", 0x3F820),
                   ("SHATTER", 0x33820), ("SHATTER", 0x3F820)),
     window_guard=("PLATE REV", "DARK REV", "SPRING REV"),
-    # KEYBUS (27 words) follows DLCOPY with no gap and the loader follows it; SC's bridged stubs then
-    # end at 0x33FFF, the block's last resident word.
+    # The loader follows DLCOPY (164 words, one free word between); SC's bridged stubs then end at 0x33FFE, two
+    # words below the block's end. KEYBUS (27 words) sits in the gap above LOAD METER.
     window_loader=0x33E70,
     fallback="NONE",
     settings={("octabam.usb", "TRACKS"): "PRE", ("octabam.usb", "MAIN"): 1,
