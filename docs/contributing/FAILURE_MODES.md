@@ -936,7 +936,8 @@ images, so that reading is withdrawn.
 ## The DSP stops in USB DISK MODE while the demand loader unloads an effect
 
 - **Symptom:** the DSP's frame count (`dsp.seq`) stops during a DISK MODE session and stays fixed after it, also through further
-  project reloads. No sound; the panel and USB still answer. A restart of the image (`ot_card.py boot`) or a power-cycle clears it.
+  project reloads. No sound; the panel and USB still answer. Power-cycle it: REMIX SWITCH can refuse to
+  restart from this state (`DSP STOPPED: REBOOT`).
 - **What it needs:** an effect loaded by the demand loader and then unused, so that its 10 s run out in DISK MODE. A reload
   straight after a boot does not show it.
 - **What the stopped unit showed:** the last frame interrupt was on time and carried the withdrawal's five-word message; the
