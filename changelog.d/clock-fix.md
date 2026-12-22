@@ -1,0 +1,1 @@
+- **CLOCK FIX** (`modules/clock-fix`) keeps a heavy project playing when it follows an external MIDI clock. Stock could take a busy moment for a stopped clock and pause playback, most easily while recording over USB. If the clock really stops, playback still pauses. In octabam, octabam-bus and octabam-verbs.

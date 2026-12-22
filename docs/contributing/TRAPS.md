@@ -1341,6 +1341,12 @@ paths now share `plk_setup_open` (descriptor window, open flag, geometry).
 `verify_plocks_p2`'s `samplelock` scenario holds a sample-locked step past
 the popup on the FX2 main page and requires a page-1 lock and no page-2 one.
 
+With SETUP already open, the same hold replaced SETUP with the popup, so the
+knobs went to page 1 and a page-2 lock could not be removed on a
+sample-locked step. `plk_hold_popup` answers stock's test before the popup
+(`0x400588bc`) while FX SETUP is open. The display walk holds a sample-locked
+step on both SETUP pages, and once with SETUP closed.
+
 <a id="trap-page-plane"></a>
 ### The page plane `0x46c7e0ea` is not the screen
 

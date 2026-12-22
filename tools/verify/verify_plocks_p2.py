@@ -543,7 +543,40 @@ def display_walk(image, card, set_name, project, store, out, check,
             held("trig1", False)
             check(f"display {slot}: page-one lock bytes remain untouched",
                   p.peek(db + 0x59, 32) == b"\xff" * 32)
+            # A turn while the knob is pushed on a lock changes it and keeps
+            # it at the release, as stock's page one does (0x40050ef2).
+            held("trig1", True)
+            turn(5)
+            push_a(True)
+            turn(2)
+            push_a(False)
+            kept = p.peek(block + offset, 1)[0]
+            check(f"display {slot}: push and turn on a lock keeps the turned lock ({kept})",
+                  kept not in (0xff, 21))
+            held("trig1", False)
+            # A sample lock on the step: stock's hold opens the sample-lock
+            # popup in the SETUP window's record. SETUP stays open instead,
+            # and the push takes off the page-2 lock.
+            sample_lock = db + 0x59 + 31
+            p.poke(sample_lock, b"\x01")
+            held("trig1", True)
+            p.run(1500)
+            screen(f"{slot}-samplelock-held")
+            check(f"display {slot}: SETUP stays open while a sample-locked step is held",
+                  setup_window_open(p.rt.uc) and p.long(0x460bec60) == 0)
+            push_a(True)
+            push_a(False)
+            check(f"display {slot}: knob push on a sample-locked step removes its page-2 lock",
+                  p.peek(block + offset, 1) == b"\xff"
+                  and p.peek(db + 0x59, 32) == b"\xff" * 31 + b"\x01")
+            held("trig1", False)
             p.press("no")
+            held("trig1", True)
+            p.run(1500)
+            check(f"display {slot}: with SETUP closed the hold still opens the sample-lock popup",
+                  p.long(0x460bec60) != 0)
+            held("trig1", False)
+            p.poke(sample_lock, b"\xff")
 
         # The FX popup object is reused by other native windows. Trig redraws
         # must not paint FX controls over MIXER, TEMPO or MIDI setup pages.

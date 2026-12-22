@@ -142,6 +142,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**ATA WRITE GUARD**](ata-write-guard/README.md) | [Sam Banks](https://github.com/sambanks) | Keeps the first PIO card sector and its pointer/count update atomic against interrupts; restores the caller's interrupt mask before returning. |
 | [**BATCH_BUGFIXES**](batch-bugfixes/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | Three stock 1.40C bug fixes in one module: MIDI Plays-Free trig, empty-pattern LED, and Part-change carryover. |
 | [**BROWSE PATH GUARD**](browse-path-guard/README.md) | [Sam Banks](https://github.com/sambanks) | The sample browser no longer breaks on a file whose path is longer than the card allows: the file shows ERR and the browser keeps working. |
+| [**CLOCK FIX**](clock-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Keep playing to an external MIDI clock when the unit is very busy. |
 | [**DELAY REST**](delay-rest/README.md) | [Sam Banks](https://github.com/sambanks) | Tracks whose stock DELAY is silent skip the delay's ring transfers: less ColdFire time every frame. |
 | [**FRAME GUARD**](frame-guard/README.md) | [Sam Banks](https://github.com/sambanks) | A late frame interrupt waits out the window in which the DSP's frame exchange stalls at START and at a program change. |
 | [**LOFI AMF FIX**](lofi-amf-fix/README.md) | [Bryan T](https://github.com/bryantysinger) | Fixes stock LO-FI's AMF knob. Ported from bryantysinger/octa-bt-pt. |
