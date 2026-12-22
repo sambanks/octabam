@@ -16,6 +16,12 @@
 | Whether the unit loses the same frames is open. The PHASE build setting ANY sends on every
 | frame (remixes/test/dl-probe-any), to measure it: the copier's sum check counts what arrives.
 |
+| In USB DISK MODE the stock frame interrupt sends the DSP 0x8b instead of 0x8c and starts no
+| transfers (0x4000ab08). A unit's DSP stopped raising the frame interrupt on the frame that carried
+| a withdrawal's message there (FAILURE_MODES.md), so the pump does nothing while MEDIUM is set and for
+| SETTLE frames after: no send, no count toward a load or a withdrawal. A message cut short resumes
+| where it was: the DSP reads the staging only after the doorbell.
+|
 | State, set by arm (dl_state last); every message goes to core B, whose copy is resident for
 | core A too (the window is one memory):
 |   dl_dest  X word address of the first halfword (0x0000..0x3fff)
@@ -34,6 +40,8 @@
         .equ    DEBOUNCE, 200                   | idle calls (about 145 ms) an effect is used on a free block before it is loaded
         .equ    REPEAT, 30                      | idle calls (ping-0 frames) between a load and its second send
         .equ    RING,   0xa55a
+        .equ    MEDIUM, 0x460bb422              | stock's: nonzero while USB DISK MODE gives the host the card
+        .equ    SETTLE, 4                       | ping-0 frames after DISK MODE before the pump goes on
 
         .data
         .include "remix.inc"
@@ -57,7 +65,11 @@ dg_pn:
         bra.w   dg_ok
         .endif
 dg_p0:  addq.l  #1,%a1@(4)                      | [1]: ping 0
-dg_ok:  move.l  dl_state,%d0
+dg_ok:  tst.l   MEDIUM
+        bne.w   dl_disk
+        move.l  dl_hold,%d0
+        bne.w   dl_wait
+        move.l  dl_state,%d0
         beq.w   idle
         moveq   #1,%d4                          | core B
         subq.l  #1,%d0
@@ -96,6 +108,14 @@ dg_ok:  move.l  dl_state,%d0
 8:      moveq   #0,%d0
         move.b  %d0,CSEL                        | the frame code expects core A selected
 9:      rts
+
+dl_disk:
+        moveq   #SETTLE,%d0                     | DISK MODE: nothing is sent or counted
+        bra.b   1f
+dl_wait:
+        subq.l  #1,%d0                          | just left it: the stock frame exchange runs first
+1:      move.l  %d0,dl_hold
+        rts
 
 | Idle: compare the effects the tracks use with the ones loaded, on the frames the port delivers.
 | One message is armed per call: a load (the effect is used, not loaded, and its block is not
@@ -633,6 +653,7 @@ dl_dest:  .long 0
 dl_src:   .long 0
 dl_left:  .long 0
 dl_loaded: .long 0                      | bit k: effect k is loaded
+dl_hold:  .long 0                      | ping-0 frames left before the pump goes on after DISK MODE
 dl_seen:  .rept DL_N                    | per effect: idle calls it has been used, not loaded, on a free block
           .long 0
           .endr

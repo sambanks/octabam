@@ -24,11 +24,12 @@ REMIX = Remix(
     # The window words no stock effect writes (docs/contributing/DEMAND_LOADER.md): the top of each FX2
     # slot from 0x3da3 up, and below 0x37f00, where payload B's boot zero loop starts. DLCOPY is the
     # lowest upload; the stub and the reverb guards follow it (window_loader); LOAD METER's DSP half
-    # fills the next gap. The four effects sit at offset 0x1000 of the four slots (core A tracks 7
-    # and 8, core B tracks 3 and 4) and are not uploaded.
+    # fills the next gap. MODULATION uses the same two homes as dlspike.
+    # PLATE and SPRING end below them. DARK REV forces a move between them.
     window=(("DLCOPY", 0x33DC3), ("LOAD METER", 0x37DA3),
-            ("SPECTRUM", 0x31000), ("MODULATION", 0x35000), ("CHARACTER", 0x39000), ("TRANSIENT", 0x3D000)),
+            ("SPECTRUM", 0x31000), ("CHARACTER", 0x35000), ("MODULATION", 0x3B820), ("TRANSIENT", 0x3D000)),
     window_demand=("MODULATION", "SPECTRUM", "CHARACTER", "TRANSIENT"),
+    window_homes=(("MODULATION", 0x3F820),),
     window_guard=("PLATE REV", "DARK REV", "SPRING REV"),
     window_loader=0x33E68,
     fallback="NONE",
