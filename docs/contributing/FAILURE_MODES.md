@@ -914,6 +914,21 @@ images, so that reading is withdrawn.
   reload record. A first COMMAND 1 right after an image switch has failed once and mounted on the retry.
 - **Not known:** whether `diskutil mount` hanging is the Mac's or the unit's USB stack's.
 
+## DSP stall after a demand load in a full project: the whole block was copied in one frame
+
+- **Symptom:** a pattern change during play brings in MODULATION (or another demand-loaded effect) after 10 s
+  without it. About 0.3 s later the audio stops. The sequencer still steps, USB and the panel answer, STOP and PLAY
+  do not help, and a power-cycle clears it. With FORSAM, CHARACTER on most tracks, one such change in three.
+- **What the stalled unit showed:** DLPUMP had just rung the doorbell for the load's first send; two or three frame
+  interrupts followed, then none. Core B's last record had a period of 1.3 frames. No frame near it was late or held by
+  FRAME GUARD.
+- **Cause (inferred from those readings):** DLCOPY copied the whole block in one frame, about 40 % of core B's frame
+  for MODULATION. With the tracks already using about 60 to 75 %, the frame ran over and core B missed its exchange
+  with core A.
+- **Fix:** DLCOPY copies 64 code words a frame and publishes the effect after the last slice. The reverb guard reads the
+  code's span instead of BOUND, so a reverb cannot run over a block while it is copied.
+  **Gates:** `verify_dlstub`, `verify_dlwrap`, `verify_dlload`; none runs two cores, so none can see the stall itself.
+
 ## DSP frame count stays at 0 after a project reload that follows a demand-loader phase
 
 MKII, `octabam` BUILD 05 (`5b991c85`), 18 and. A project reload (`ot_card.py load`: DISK MODE, copy, COMMAND 2; the
