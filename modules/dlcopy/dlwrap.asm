@@ -114,15 +114,14 @@ dw_ix:
         lua     (r3-64),r4
         rts
 
-; a = 1 when the range [x1, x1 + extent) covers any word of any loaded effect's code, else 0. The build sets the loop's
+; a = 1 when the range [x1, x1 + extent) covers any word of any effect's code that is loaded or being copied, else 0. It
+; reads the entry's span, which DLCOPY writes before the first slice and clears at a withdrawal (0 and 0: no range is
+; covered), not BOUND, which is clear while the slices are copied. The build sets the loop's
 ; count to the remix's entries (4, or more when it has more demand effects).
 dw_over:
         clr     b
         move    #>$33da3,r5
         do      #4,>dw_next
-        move    x:(r5),a
-        cmp     #>$b0a5ed,a
-        bne     dw_skip
         move    x1,a
         move    x:(r5+4),x0
         cmp     x0,a
