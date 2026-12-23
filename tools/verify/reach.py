@@ -600,6 +600,38 @@ class Context:
         keys = remix_selection_change(self.read_base(path), self.read(path))
         return sorted(keys) if keys else None
 
+    def differing(self, gates):
+        """`gates` with the scoped per-remix line of each user remix other than the default cut to where that remix
+        differs from it (QUICK): the named modules, and the couplings the default remix does not carry in the same
+        variants (module_gates.reached). The default remix's check stands for the pairs it has. The keys are written
+        `=KEY`, so the runner follows no coupling again. A line for the default remix, a test remix, a whole half or
+        named gates alone is unchanged."""
+        if not self.quick or DEFAULT_REMIX not in self.remixes:
+            return gates
+        out = []
+        for kind, command in gates:
+            if kind == "check-remix":
+                name, (modules, scripts) = accept_remix(command), remix_scope(command)
+                if modules and name != DEFAULT_REMIX and name in self.remixes and name not in self.test_remixes:
+                    keys = sorted("=" + k for k in self.reached_beyond(name, modules))
+                    kind, command = cmd_check_remix(name, keys or modules, scripts)
+            out.append((kind, command))
+        return out
+
+    @staticmethod
+    def reached_beyond(name, modules):
+        """The module keys a change to `modules` reaches on remix `name` beyond the default remix's own check; none for
+        a remix the registry does not know (a fixture's)."""
+        sys.path.insert(0, str(ROOT / "tools"))
+        import toolpath  # noqa: F401,E402
+        from remix import registry  # noqa: E402
+        import module_gates  # noqa: E402
+        try:
+            selected, default = (registry.selected(registry.remix(r)) for r in (name, DEFAULT_REMIX))
+        except (KeyError, ValueError, FileNotFoundError, SystemExit):
+            return set()
+        return module_gates.reached(set(modules), selected, default)
+
     def cover(self):
         """Greedy set cover of the modules by the remixes: the remix adding
         the most uncovered modules first (ties by name), until every module
@@ -1136,7 +1168,7 @@ def classify(paths, ctx):
         else:
             gates = ctx.every()
             note = f"unclassified: {ctx.floor_note()}"
-        out.append((path, gates, note))
+        out.append((path, ctx.differing(gates), note))
     return out
 
 

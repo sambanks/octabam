@@ -91,20 +91,27 @@ def coupled(a, b):
     return None
 
 
-def reached(keys, modules):
+def reached(keys, modules, checked=()):
     """The selected modules a change to `keys` reaches: those keys and every
     module coupled() to one of them, transitively. A per-remix gate of any
-    other module tests code the change did not touch."""
+    other module tests code the change did not touch. A key written `=KEY`
+    is that module alone: reach.py has already followed its couplings.
+    `checked` is the selection of a remix whose own check stands for the
+    pairs it carries: a coupling between two modules it has too, in the same
+    variants, is not followed again."""
     by_key = {m.key: m for m in modules}
+    alone = {k[1:] for k in keys if k.startswith("=") and k[1:] in by_key}
+    there = {m.key: m for m in checked}
+    same = {k for k, m in by_key.items() if k in there and there[k] == m}
     out = {k for k in keys if k in by_key}
     todo = list(out)
     while todo:
         a = by_key[todo.pop()]
         for m in modules:
-            if m.key not in out and coupled(a, m):
+            if m.key not in out and not (a.key in same and m.key in same) and coupled(a, m):
                 out.add(m.key)
                 todo.append(m.key)
-    return out
+    return out | alone
 
 
 def job_name(gate):
@@ -211,7 +218,7 @@ def main(argv=None):
     ap.add_argument("--modules", default="",
                     help="only the gates of these comma-separated module keys: with --shared those "
                          "modules' own (make check-shared MODULES=...); per remix, those of every module "
-                         "they reach (reached(): make check-remix MODULES=...)")
+                         "they reach (reached(): make check-remix MODULES=...; =KEY is that module alone)")
     ap.add_argument("--only-script", default="",
                     help="only the gates whose script is one of these comma-separated paths (check_shards runs the "
                          "image-stage gates one per job; CI gives a slow shared gate a runner of its own)")

@@ -94,6 +94,26 @@ class Reached(unittest.TestCase):
         self.assertTrue({"STORE", "SCENES P2", "PLOCKS P2"} <= module_gates.reached({"KITS"}, sel))
         self.assertTrue({"REVERB SERVER", "SEND"} <= module_gates.reached({"DELAY SERVER"}, sel))   # the bus
 
+    def test_a_pair_the_checked_remix_carries_is_not_followed(self):
+        from remix import registry
+        octabam, verbs, bus = (registry.selected(registry.remix(r)) for r in ("octabam", "octabam-verbs", "octabam-bus"))
+        # SEQ is octabam's too, in the same variant: its couplings are checked there
+        self.assertGreater(len(module_gates.reached({"SEQ"}, verbs)), 10)
+        self.assertEqual(module_gates.reached({"SEQ"}, verbs, octabam), {"SEQ"})
+        # what octabam lacks keeps its couplings
+        self.assertEqual(module_gates.reached({"VERB PARTS"}, verbs, octabam), module_gates.reached({"VERB PARTS"}, verbs))
+        self.assertTrue({"REVERB SERVER", "SEND", "STORE"} <= module_gates.reached({"DELAY SERVER"}, bus, octabam))
+        # a module in another variant (bus's STORE) counts as one octabam lacks
+        o, b = ({m.key: m for m in sel} for sel in (octabam, bus))
+        self.assertNotEqual(o["STORE"], b["STORE"])
+        self.assertIn("KITS", module_gates.reached({"STORE"}, bus, octabam))
+
+    def test_a_key_alone_follows_nothing(self):
+        from remix import registry
+        sel = registry.selected(registry.remix("octabam-bus"))
+        self.assertEqual(module_gates.reached({"=KITS"}, sel), {"KITS"})
+        self.assertEqual(module_gates.reached({"=KITS", "RIG HOSTS", "=NOT HERE"}, sel), {"KITS", "RIG HOSTS"})
+
 
 class Ledger(unittest.TestCase):
     def test_first_fail_takes_the_fail_line(self):

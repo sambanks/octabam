@@ -473,6 +473,19 @@ class PlanTests(unittest.TestCase):
         cmds = [c for _, c, _ in reach.plan(rows)]
         self.assertEqual(cmds, ['make check-shared REMIXES="bamsep26 miniverb"'])
 
+    def test_quick_cuts_another_user_remix_to_where_it_differs_from_octabam(self):
+        gates = [reach.cmd_check_remix("octabam", ["SEQ"]), reach.cmd_check_remix("octabam-verbs", ["SEQ"]),
+                 reach.cmd_check_remix("octabam-verbs"), reach.cmd_check_shared(["octabam-verbs"], ["SEQ"]),
+                 reach.cmd_check_remix("octabam-verbs", gates=["tools/verify/verify_verb_parts.py"])]
+        c = reach.Context.from_registry(quick=True, include_tests=False)
+        self.assertEqual(c.differing(gates), [gates[0], reach.cmd_check_remix("octabam-verbs", ["=SEQ"]), *gates[2:]])
+        import check_shards
+        cut, was = (check_shards.job_names("octabam-verbs", [k]) for k in ("=SEQ", "SEQ"))
+        self.assertTrue(set(cut) < set(was))
+        self.assertTrue({"cycles", "dirty-state", "menu", "set", "usb", "image:seq"} <= set(cut))
+        full = reach.Context.from_registry(quick=False, include_tests=False)
+        self.assertEqual(full.differing(gates), gates)
+
     def test_per_remix_lines_carry_their_modules_into_the_shards(self):
         rows = [("modules/send/a.asm", [reach.cmd_check_remix("bamsep26", ["SEND"])], ""),
                 ("modules/character/b.asm", [reach.cmd_check_remix("bamsep26", ["CHARACTER"])], "")]
