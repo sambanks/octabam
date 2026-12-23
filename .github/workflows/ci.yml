@@ -22,9 +22,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A pull request's new push cancels its running CI. A push to main never cancels: each merge's run is the check of
+# the tree it merged into (a pull request merges without updating its branch when main changed none of its files).
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Each PR job compares the checked-out merge commit to its event base.
 # origin/main can move between planning and a queued worker starting.
 jobs:
@@ -596,7 +598,11 @@ jobs:
       # (make test-acceptance); lsof is the card inspection tool's
       - name: ✅ Acceptance Runner Tests
         if: ${{ !cancelled() && needs.classify.outputs.acceptance == 'true' }}
-        run: sudo apt-get update && sudo apt-get install -y lsof && make test-acceptance
+        # a failed third-party source fails apt-get update as a whole (scripts/setup-linux.sh apt_update)
+        run: |
+          sudo apt-get update || true
+          sudo apt-get install -y lsof
+          make test-acceptance
 
       - name: 📦 Install Site Dependencies
         if: github.event_name == 'pull_request' && needs.classify.outputs.site == 'true'
