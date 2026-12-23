@@ -19,6 +19,7 @@ Skips without OT_PROJECT (a stock project directory to copy; it is not modified)
 """
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/harness"))
 from ab_fixture import prepare  # noqa: E402  (Analog BD's: FLEX tracks, no signatures, no FX)
+from side_by_side import side_by_side  # noqa: E402
 
 OUT = pathlib.Path(os.environ.get("WCF_UI_OUT", ROOT / "out/wavecf/ui-gate")).resolve()
 PART = 0x40170F60            # part 0's Part' (BANK + 0x8ed80); found again from the dumped BANK pointer
@@ -53,6 +55,9 @@ def run(name, card, image, script, steps=(), extra=()):
     global PART
     d = OUT / name
     d.mkdir(parents=True, exist_ok=True)
+    # each boot its own copy of the staged card: the port writes the card, and the boots run side by side
+    shutil.copyfile(card, d / "card.img")
+    card = d / "card.img"
     spans = (f"{PART:#x},6322={d}/part.bin;{SHADOW:#x},6322={d}/shadow.bin;0x46c82456,4={d}/bank.bin;"
              f"{LANE:#x},600={d}/lane.bin;{PB_TABLE5:#x},4={d}/page.bin;0x460e738e,16={d}/nav.bin")
     cmd = [os.environ.get("WCF_EMU", str(ROOT / "out/emu/ot_emu")), "--image", str(image), "--card", str(card),
@@ -134,102 +139,120 @@ def main():
     print(f"PASS select: FLEX signed W V 1, PLAYBACK defaults {want_pb} and SETUP {want_su}, AMP ATK HOLD REL {want_amp} in the Part, its shadow and the live lane; "
           f"UI type {o3_row} = WAVE's record")
 
+    # Every check below is one boot of its own, independent of the others once `select` has found the Part:
+    # they run side by side (OCTABAM_GATE_JOBS at once, default 3, 0 = all) and report in this order.
+    checks = []
+    check = checks.append
+    flex = image.read_bytes()[0x400D320C - 0x40000400:][:12]   # the FLEX descriptor's defaults: PLAYBACK, SETUP
+
     # 1b. the SRC page: the page resolver (0x40031ed6, after its table load) hands back WAVE's record, not FLEX's
     #     (OCTA303's resolver once clobbered a1 and, for an empty slot, never passed the track on: stock labels)
-    rd, log, d = run("srcpage", card, image, SELECT + key(0x32, 1.5, 0.4) + key(0x22, 1.5, 0.5) + [(4.0, "poke 0x100b14cf=0")],
-                     extra=("--watch-pc", "0x40031ed6"))
-    assert "ended on quit" in log, "srcpage: the script did not finish"
-    import re as _re
-    ret = [int(m.group(1), 16) for m in _re.finditer(r"at 0x40031ed6 d0=(?:0x)?([0-9a-f]+)", log)]
-    assert ret, ("srcpage: the page resolver was never reached", log[-800:])
-    assert rec in ret, ("srcpage: the resolver never returned WAVE's record", hex(rec), sorted({hex(x) for x in ret})[:6])
-    print(f"PASS srcpage: pressing SRC on the WAVE track, the page resolver returns WAVE's record ({ret.count(rec)} of {len(ret)} calls)")
+    @check
+    def srcpage():
+        rd, log, d = run("srcpage", card, image, SELECT + key(0x32, 1.5, 0.4) + key(0x22, 1.5, 0.5) + [(4.0, "poke 0x100b14cf=0")],
+                         extra=("--watch-pc", "0x40031ed6"))
+        assert "ended on quit" in log, "srcpage: the script did not finish"
+        ret = [int(m.group(1), 16) for m in re.finditer(r"at 0x40031ed6 d0=(?:0x)?([0-9a-f]+)", log)]
+        assert ret, ("srcpage: the page resolver was never reached", log[-800:])
+        assert rec in ret, ("srcpage: the resolver never returned WAVE's record", hex(rec), sorted({hex(x) for x in ret})[:6])
+        return f"PASS srcpage: pressing SRC on the WAVE track, the page resolver returns WAVE's record ({ret.count(rec)} of {len(ret)} calls)"
 
     # 1c. HOOKS machine_ui: the side column draws WAVE's own letter for T1, and a [TRACK] double-tap
     #     opens the machine list on WAVE's row (stock's focus opened the FLEX slot list: type 1)
     if "hk_mu_glyph_own" in sym:
         tap = [(0.6, "key 0x10 down"), (0.06, "key 0x10 up"), (0.15, "key 0x10 down"), (0.06, "key 0x10 up")]
-        rd, log, d = run("doubletap", card, image, SELECT + key(0x32) + tap + [(0.8, "poke 0x100b14cf=0")],
-                         extra=("--watch-pc", f"{sym['hk_mu_glyph_own']:#x}"))
-        assert "ended on quit" in log, "doubletap: the script did not finish"
-        hits = [l for l in log.splitlines() if l.startswith("watch-pc") and "hit(s)" in l]
-        n = int(hits[0].split(":")[1].split()[0]) if hits else 0
-        assert n > 0, "doubletap: the side column never drew a machine's own letter"
-        navb = rd("nav.bin")              # the machine window's cursor (0x460e738e): row, ..., column
-        assert int.from_bytes(navb[:4], "big") == o3_row and int.from_bytes(navb[12:16], "big") == 0, \
-            ("doubletap: the machine list did not open on WAVE's row", navb.hex())
-        print(f"PASS doubletap: WAVE's letter drawn ({n}x); [TRACK] twice opens the machine list on row {o3_row}")
+
+        @check
+        def doubletap():
+            rd, log, d = run("doubletap", card, image, SELECT + key(0x32) + tap + [(0.8, "poke 0x100b14cf=0")],
+                             extra=("--watch-pc", f"{sym['hk_mu_glyph_own']:#x}"))
+            assert "ended on quit" in log, "doubletap: the script did not finish"
+            hits = [l for l in log.splitlines() if l.startswith("watch-pc") and "hit(s)" in l]
+            n = int(hits[0].split(":")[1].split()[0]) if hits else 0
+            assert n > 0, "doubletap: the side column never drew a machine's own letter"
+            navb = rd("nav.bin")              # the machine window's cursor (0x460e738e): row, ..., column
+            assert int.from_bytes(navb[:4], "big") == o3_row and int.from_bytes(navb[12:16], "big") == 0, \
+                ("doubletap: the machine list did not open on WAVE's row", navb.hex())
+            return f"PASS doubletap: WAVE's letter drawn ({n}x); [TRACK] twice opens the machine list on row {o3_row}"
+
         # the control: T1's signature cleared before the taps, a FLEX track; stock's focus, not WAVE's row
-        clear = ";".join(f"{b + 0x3C + i:#x}=0" for b in (PART, SHADOW) for i in range(3))
-        rd, log, d = run("doubletap-control", card, image, SELECT + key(0x32) + [(0.5, f"poke {clear}")] + tap
-                         + [(0.8, "poke 0x100b14cf=0")])
-        assert "ended on quit" in log, "doubletap-control: the script did not finish"
-        navb = rd("nav.bin")
-        assert not (int.from_bytes(navb[:4], "big") == o3_row and int.from_bytes(navb[12:16], "big") == 0), \
-            ("doubletap-control: a FLEX track's double-tap reached WAVE's row: the check above proves nothing", navb.hex())
-        print(f"PASS doubletap-control: a FLEX track's double-tap keeps stock's focus ({navb.hex()})")
+        @check
+        def doubletap_control():
+            clear = ";".join(f"{b + 0x3C + i:#x}=0" for b in (PART, SHADOW) for i in range(3))
+            rd, log, d = run("doubletap-control", card, image, SELECT + key(0x32) + [(0.5, f"poke {clear}")] + tap
+                             + [(0.8, "poke 0x100b14cf=0")])
+            assert "ended on quit" in log, "doubletap-control: the script did not finish"
+            navb = rd("nav.bin")
+            assert not (int.from_bytes(navb[:4], "big") == o3_row and int.from_bytes(navb[12:16], "big") == 0), \
+                ("doubletap-control: a FLEX track's double-tap reached WAVE's row: the check above proves nothing", navb.hex())
+            return f"PASS doubletap-control: a FLEX track's double-tap keeps stock's focus ({navb.hex()})"
 
     # 2. select, then another machine
-    rd, log, _ = run("unsign", card, image, SELECT + key(0x32) + FUNC_SRC +
-                     [e for _ in range(4) for e in key(0x33, 0.25, 0.25)] + key(0x31))
-    part, shadow = rd("part.bin"), rd("shadow.bin")
-    assert part[0x3C:0x3F] == bytes(3) and shadow[0x3C:0x3F] == bytes(3), \
-        ("signature not cleared", part[0x3C:0x3F], shadow[0x3C:0x3F])
-    flex = image.read_bytes()[0x400D320C - 0x40000400:][:12]   # the FLEX descriptor's defaults: PLAYBACK, SETUP
-    for nm, p in (("part", part), ("shadow", shadow)):
-        assert p[0x30:0x36] == flex[:6] and p[0x1E0:0x1E6] == flex[6:], \
-            (nm, "FLEX bytes after leaving", list(p[0x30:0x36]), list(p[0x1E0:0x1E6]), "want", list(flex))
-    print("PASS unsign: choosing another machine clears the signature in both copies and gives FLEX its defaults")
+    @check
+    def unsign():
+        rd, log, _ = run("unsign", card, image, SELECT + key(0x32) + FUNC_SRC +
+                         [e for _ in range(4) for e in key(0x33, 0.25, 0.25)] + key(0x31))
+        part, shadow = rd("part.bin"), rd("shadow.bin")
+        assert part[0x3C:0x3F] == bytes(3) and shadow[0x3C:0x3F] == bytes(3), \
+            ("signature not cleared", part[0x3C:0x3F], shadow[0x3C:0x3F])
+        for nm, p in (("part", part), ("shadow", shadow)):
+            assert p[0x30:0x36] == flex[:6] and p[0x1E0:0x1E6] == flex[6:], \
+                (nm, "FLEX bytes after leaving", list(p[0x30:0x36]), list(p[0x1E0:0x1E6]), "want", list(flex))
+        return "PASS unsign: choosing another machine clears the signature in both copies and gives FLEX its defaults"
 
     # 2b. select, then FLEX itself (the second row: STATIC is the top, machine 0), with T1's LFO and AMP
     #     moved off their defaults first: FLEX gets its own defaults, not WAVE CF's knobs, and each
     #     machine change gives the track the stock new-track AMP, AMP SETUP, LFO and LFO SETUP (CX OSC's
     #     rule) and keeps FX1 / FX2
-    img = image.read_bytes()
-    dflt = lambda a, n: img[a - 0x40000400:a - 0x40000400 + n]
-    lfo, amp = dflt(0x400D37F6 + 0x5E, 12), dflt(0x400D3988 + 0x5E, 12)
-    want_p1 = lfo[:6] + amp[:6]
-    want_p2 = bytes(lfo[6 + (i & 1)] for i in range(6)) + amp[6:12]
-    want_mt = bytes(lfo[8 + (i & 1)] for i in range(6))
-    moved = []
-    for base in (PART, SHADOW):
-        moved += [f"{base + 0x11A + 0:#x}={want_p1[0] ^ 0x11}", f"{base + 0x11A + 9:#x}={want_p1[9] ^ 0x20}",
-                  f"{base + 0x11A + 12:#x}=55", f"{base + 0x2F2 + 0:#x}={want_p2[0] ^ 0x05}",
-                  f"{base + 0x2F2 + 7:#x}={want_p2[7] ^ 0x01}", f"{base + 0x2F2 + 26:#x}={want_mt[2] ^ 0x03}"]
-    rd, log, _ = run("toflex", card, image, [(1.0, "poke " + ";".join(moved))] + SELECT + key(0x32) + FUNC_SRC +
-                     [e for _ in range(rows + 2) for e in key(0x33, 0.25, 0.25)] + key(0x20, 0.25, 0.06) + key(0x31))
-    part, shadow = rd("part.bin"), rd("shadow.bin")
-    for nm, p in (("part", part), ("shadow", shadow)):
-        assert p[0x22] == 1 and p[0x3C:0x3F] == bytes(3), (nm, "machine / signature", p[0x22], p[0x3C:0x3F])
-        assert p[0x30:0x36] == flex[:6] and p[0x1E0:0x1E6] == flex[6:], \
-            (nm, "FLEX bytes", list(p[0x30:0x36]), list(p[0x1E0:0x1E6]), "want", list(flex))
-        assert p[0x11A:0x126] == want_p1, (nm, "LFO / AMP page", list(p[0x11A:0x126]), "want", list(want_p1))
-        assert p[0x2F2:0x2FE] == want_p2 and p[0x30A:0x310] == want_mt, \
-            (nm, "LFO SETUP / AMP SETUP", list(p[0x2F2:0x2FE]), list(p[0x30A:0x310]))
-        assert p[0x11A + 12] == 55, (nm, "FX1 page 1 kept", p[0x11A + 12])
-    print("PASS to-FLEX: WAVE CF then FLEX leaves FLEX's own defaults and the stock new-track AMP, AMP SETUP, "
-          "LFO and LFO SETUP in both copies; FX1 kept")
+    @check
+    def toflex():
+        img = image.read_bytes()
+        dflt = lambda a, n: img[a - 0x40000400:a - 0x40000400 + n]
+        lfo, amp = dflt(0x400D37F6 + 0x5E, 12), dflt(0x400D3988 + 0x5E, 12)
+        want_p1 = lfo[:6] + amp[:6]
+        want_p2 = bytes(lfo[6 + (i & 1)] for i in range(6)) + amp[6:12]
+        want_mt = bytes(lfo[8 + (i & 1)] for i in range(6))
+        moved = []
+        for base in (PART, SHADOW):
+            moved += [f"{base + 0x11A + 0:#x}={want_p1[0] ^ 0x11}", f"{base + 0x11A + 9:#x}={want_p1[9] ^ 0x20}",
+                      f"{base + 0x11A + 12:#x}=55", f"{base + 0x2F2 + 0:#x}={want_p2[0] ^ 0x05}",
+                      f"{base + 0x2F2 + 7:#x}={want_p2[7] ^ 0x01}", f"{base + 0x2F2 + 26:#x}={want_mt[2] ^ 0x03}"]
+        rd, log, _ = run("toflex", card, image, [(1.0, "poke " + ";".join(moved))] + SELECT + key(0x32) + FUNC_SRC +
+                         [e for _ in range(rows + 2) for e in key(0x33, 0.25, 0.25)] + key(0x20, 0.25, 0.06) + key(0x31))
+        part, shadow = rd("part.bin"), rd("shadow.bin")
+        for nm, p in (("part", part), ("shadow", shadow)):
+            assert p[0x22] == 1 and p[0x3C:0x3F] == bytes(3), (nm, "machine / signature", p[0x22], p[0x3C:0x3F])
+            assert p[0x30:0x36] == flex[:6] and p[0x1E0:0x1E6] == flex[6:], \
+                (nm, "FLEX bytes", list(p[0x30:0x36]), list(p[0x1E0:0x1E6]), "want", list(flex))
+            assert p[0x11A:0x126] == want_p1, (nm, "LFO / AMP page", list(p[0x11A:0x126]), "want", list(want_p1))
+            assert p[0x2F2:0x2FE] == want_p2 and p[0x30A:0x310] == want_mt, \
+                (nm, "LFO SETUP / AMP SETUP", list(p[0x2F2:0x2FE]), list(p[0x30A:0x310]))
+            assert p[0x11A + 12] == 55, (nm, "FX1 page 1 kept", p[0x11A + 12])
+        return ("PASS to-FLEX: WAVE CF then FLEX leaves FLEX's own defaults and the stock new-track AMP, AMP SETUP, "
+                "LFO and LFO SETUP in both copies; FX1 kept")
 
     # 3. the Part validator
-    P = PART
-    values = [70, 127, 31, 3, 127, 127]
-    setup = [127, 127, 2, 127, 127, 1]
-    pk = [f"{P + 0x3C:#x}=0x57", f"{P + 0x3D:#x}=0x56", f"{P + 0x3E:#x}=1"]
-    for i, v in enumerate(values):
-        pk.append(f"{P + 0x30 + i:#x}={v}")                   # T1, signed
-        pk.append(f"{P + 0x30 + 30 + i:#x}={v}")              # T2, the same bytes unsigned
-    for i, v in enumerate(setup):
-        pk.append(f"{P + 0x1E0 + i:#x}={v}")
-        pk.append(f"{P + 0x1E0 + 30 + i:#x}={v}")
-    rd, log, _ = run("validate", card, image, None,
-                     (f"-:poke:{';'.join(pk)}", f"-:call:0x40002318,{P:#x}", f"-:dump:{P:#x},6322={OUT}/validate/after.bin"))
-    after = rd("after.bin")
-    assert list(after[0x30:0x36]) == values, ("a signed track's PLAYBACK was clamped", list(after[0x30:0x36]))
-    assert list(after[0x1E0:0x1E6]) == setup, ("a signed track's SETUP was clamped", list(after[0x1E0:0x1E6]))
-    assert list(after[0x1E0 + 30:0x1E6 + 30]) != setup, ("the validator clamps no SETUP byte: this check proves nothing",
-                                                         list(after[0x1E0 + 30:0x1E6 + 30]))
-    print(f"PASS validate: a signed track keeps PLAYBACK {values} and SETUP {setup}; the same SETUP bytes unsigned become "
-          f"{list(after[0x1E0 + 30:0x1E6 + 30])} (the stock validator's FLEX ranges)")
+    @check
+    def validate():
+        P = PART
+        values = [70, 127, 31, 3, 127, 127]
+        setup = [127, 127, 2, 127, 127, 1]
+        pk = [f"{P + 0x3C:#x}=0x57", f"{P + 0x3D:#x}=0x56", f"{P + 0x3E:#x}=1"]
+        for i, v in enumerate(values):
+            pk.append(f"{P + 0x30 + i:#x}={v}")                   # T1, signed
+            pk.append(f"{P + 0x30 + 30 + i:#x}={v}")              # T2, the same bytes unsigned
+        for i, v in enumerate(setup):
+            pk.append(f"{P + 0x1E0 + i:#x}={v}")
+            pk.append(f"{P + 0x1E0 + 30 + i:#x}={v}")
+        rd, log, _ = run("validate", card, image, None,
+                         (f"-:poke:{';'.join(pk)}", f"-:call:0x40002318,{P:#x}", f"-:dump:{P:#x},6322={OUT}/validate/after.bin"))
+        after = rd("after.bin")
+        assert list(after[0x30:0x36]) == values, ("a signed track's PLAYBACK was clamped", list(after[0x30:0x36]))
+        assert list(after[0x1E0:0x1E6]) == setup, ("a signed track's SETUP was clamped", list(after[0x1E0:0x1E6]))
+        assert list(after[0x1E0 + 30:0x1E6 + 30]) != setup, ("the validator clamps no SETUP byte: this check proves nothing",
+                                                             list(after[0x1E0 + 30:0x1E6 + 30]))
+        return (f"PASS validate: a signed track keeps PLAYBACK {values} and SETUP {setup}; the same SETUP bytes unsigned "
+                f"become {list(after[0x1E0 + 30:0x1E6 + 30])} (the stock validator's FLEX ranges)")
 
     # 4. the limit: at most MC_LIMIT machines a Part, a third pick is refused with the stock toast
     NOTIFY = 0x4005A2B8
@@ -238,7 +261,8 @@ def main():
     cases = [("limit", ((0, (0x57, 0x56, 1)), (1, (0x57, 0x56, 1)))), ("limit-control", ((0, (0x57, 0x56, 1)),))]
     if rows - 5 >= 2:                                  # beside OCTA303 (remix wavecf-octa303)
         cases += [("limit-mixed", ((0, (0x54, 0x42, 1)), (1, (0x57, 0x56, 1)))), ("limit-mixed-control", ((0, (0x54, 0x42, 1)),))]
-    for name, signed in cases:
+
+    def limit(name, signed):
         pokes = ";".join(x for t, b in signed for base in (PART, SHADOW) for x in sig(base, t, b))
         rd, log, d = run(name, card, image, [(0.5, f"poke {pokes}")] + pick_t3, extra=("--watch-pc", f"{NOTIFY:#x}"))
         assert "ended on quit" in log, f"{name}: the script did not finish"
@@ -249,29 +273,37 @@ def main():
         if len(signed) == 2:
             assert t3 == (bytes(3), bytes(3)), (name, "T3 was signed past the limit", t3)
             assert n > 0, (name, "no toast: NOTIFY was not called")
-            print(f"PASS {name}: two machines in the Part, T3 refused (no signature in either copy), toast called {n}x")
-        else:
-            assert t3 == (b"WV\x01", b"WV\x01"), (name, "control: T3 should be signed with one other machine", t3)
-            print(f"PASS {name}: one other machine, T3 is signed")
+            return f"PASS {name}: two machines in the Part, T3 refused (no signature in either copy), toast called {n}x"
+        assert t3 == (b"WV\x01", b"WV\x01"), (name, "control: T3 should be signed with one other machine", t3)
+        return f"PASS {name}: one other machine, T3 is signed"
+
+    for name, signed in cases:
+        check(lambda name=name, signed=signed: limit(name, signed))
 
     # 5. the validator unsigns a third signed track of a loaded Part
-    pk = [x for t in (0, 1, 2) for x in sig(PART, t)]
-    rd, log, _ = run("limit-validate", card, image, None,
-                     (f"-:poke:{';'.join(pk)}", f"-:call:0x40002318,{PART:#x}", f"-:dump:{PART:#x},6322={OUT}/limit-validate/after.bin"))
-    after = rd("after.bin")
-    for t in (0, 1):
-        assert after[0x3C + 30 * t:0x3F + 30 * t] == b"WV\x01", ("limit-validate", f"T{t + 1} lost its signature")
-    assert after[0x3C + 60:0x3F + 60] == bytes(3), ("limit-validate", "T3 still signed", after[0x3C + 60:0x3F + 60])
-    print("PASS limit-validate: the Part validator keeps the first two signed tracks and unsigns the third")
+    @check
+    def limit_validate():
+        pk = [x for t in (0, 1, 2) for x in sig(PART, t)]
+        rd, log, _ = run("limit-validate", card, image, None,
+                         (f"-:poke:{';'.join(pk)}", f"-:call:0x40002318,{PART:#x}", f"-:dump:{PART:#x},6322={OUT}/limit-validate/after.bin"))
+        after = rd("after.bin")
+        for t in (0, 1):
+            assert after[0x3C + 30 * t:0x3F + 30 * t] == b"WV\x01", ("limit-validate", f"T{t + 1} lost its signature")
+        assert after[0x3C + 60:0x3F + 60] == bytes(3), ("limit-validate", "T3 still signed", after[0x3C + 60:0x3F + 60])
+        return "PASS limit-validate: the Part validator keeps the first two signed tracks and unsigns the third"
 
     if rows - 5 >= 2:
-        pk = [x for t, b in ((0, (0x54, 0x42, 1)), (1, (0x57, 0x56, 1)), (2, (0x57, 0x56, 1))) for x in sig(PART, t, b)]
-        rd, log, _ = run("limit-mixed-validate", card, image, None,
-                         (f"-:poke:{';'.join(pk)}", f"-:call:0x40002318,{PART:#x}", f"-:dump:{PART:#x},6322={OUT}/limit-mixed-validate/after.bin"))
-        after = rd("after.bin")
-        assert after[0x3C:0x3F] == b"TB\x01" and after[0x3C + 30:0x3F + 30] == b"WV\x01", ("limit-mixed-validate", "a kept track lost its signature")
-        assert after[0x3C + 60:0x3F + 60] == bytes(3), ("limit-mixed-validate", "T3 still signed", after[0x3C + 60:0x3F + 60])
-        print("PASS limit-mixed-validate: T1 OCTA-303 and T2 WAVE kept, a third WAVE track unsigned")
+        @check
+        def limit_mixed_validate():
+            pk = [x for t, b in ((0, (0x54, 0x42, 1)), (1, (0x57, 0x56, 1)), (2, (0x57, 0x56, 1))) for x in sig(PART, t, b)]
+            rd, log, _ = run("limit-mixed-validate", card, image, None,
+                             (f"-:poke:{';'.join(pk)}", f"-:call:0x40002318,{PART:#x}", f"-:dump:{PART:#x},6322={OUT}/limit-mixed-validate/after.bin"))
+            after = rd("after.bin")
+            assert after[0x3C:0x3F] == b"TB\x01" and after[0x3C + 30:0x3F + 30] == b"WV\x01", ("limit-mixed-validate", "a kept track lost its signature")
+            assert after[0x3C + 60:0x3F + 60] == bytes(3), ("limit-mixed-validate", "T3 still signed", after[0x3C + 60:0x3F + 60])
+            return "PASS limit-mixed-validate: T1 OCTA-303 and T2 WAVE kept, a third WAVE track unsigned"
+
+    side_by_side(checks)
 
 
 if __name__ == "__main__":

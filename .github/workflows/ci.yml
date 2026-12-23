@@ -22,9 +22,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A pull request's new push cancels its running CI. A push to main never cancels: each merge's run is the check of
+# the tree it merged into (a pull request merges without updating its branch when main changed none of its files).
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Each PR job compares the checked-out merge commit to its event base.
 # origin/main can move between planning and a queued worker starting.
 jobs:
