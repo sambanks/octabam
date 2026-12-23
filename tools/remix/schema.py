@@ -764,6 +764,9 @@ class DspSection:
     r7_latch_slot: int | None = None           # rotation-latch state word
     gate_label: str | None = None              # where the housekeeping gate jumps
     override_markers: tuple[str, ...] = ()     # ";_OVERRIDE" hooks it honours
+    # The `mpy` sites dsp_asm encodes as `mpysu`, as (operands, count) pairs, once each second operand is
+    # shown non-negative. The build refuses a count that differs (build_bus.MPYSU_AUDITED holds the other modules').
+    mpysu_audited: tuple[tuple[str, int], ...] = ()
     # A TABLE the module reads with p:(rN) -- the source's one `$fab1e0`
     # literal is rewritten by the build to wherever it put the words, the
     # reverb's LFOTAB mechanism made declarative (12 Sep 2026: Spectrum's
@@ -1214,8 +1217,8 @@ class Gate:
     `once` is for a gate whose subject is the module's own code, the same
     in every carrier (a ColdFire module's panel scenarios under the port):
     it takes a remix name but runs once per run, in the shared half, on
-    the named remix with the fewest modules that carries the module,
-    instead of once per carrying remix (KITS: 29 port scenarios, 371 s
+    octabam when it carries the module, else on the named remix with the
+    fewest modules that does, instead of once per carrying remix (KITS: 29 port scenarios, 371 s
     emulated, on bottleservice AND ok-ms, 6 Oct 2026).
     """
 

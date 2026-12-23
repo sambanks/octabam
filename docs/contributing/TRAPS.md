@@ -35,7 +35,7 @@ branches before taking any instruction span for a detour.
 `mpysu`** — found with `mpy x0,y0`, confirmed for `mpy x1,y1`
 and `mpy x0,x1` too (every shipping site is audited safe because its second
 operand is always positive, which is the only reason the engine works; the
-sites are counted per module in `build_bus.MPYSU_AUDITED`, and every `assemble()` round-trips its bytes through the disassembler and
+sites are counted per module in `build_bus.MPYSU_AUDITED` or the module's own `mpysu_audited`, and every `assemble()` round-trips its bytes through the disassembler and
 stops on any other mismatch or on a count that differs from the table). `mpysu` treats the SECOND operand as unsigned, so
 a negative multiplier there is silently corrupted. `mpy x0,y1` and
 `mpy y0,x0` encode signed. Both assemble clean and do the wrong thing.
@@ -2209,3 +2209,11 @@ before measuring; log it on every poll. **Gate:** none.
 new project's `auxbus.work` is still loading: for about 5 s the BUS channel (`ax_channel`) and the Part table read the
 old project's values (channel 1 against the fixture's 16, sends all zero). **Fix:** wait until the channel and a known
 stored value read as the loaded project's, twice 2 s apart, before sending. **Gate:** none.
+
+<a name="trap-writeback-blocks"></a>
+
+### A closed file's block count changes when the kernel writes it back
+
+**A PASSED GATE FAILED IN ITS CARD CLEANUP** with `card changed during cleanup; stopped`. `card_retention` compared each
+card's `st_blocks`, and ext4 changes that count when it writes the page cache to disk, with the size, mtime and ctime as
+they were. **Fix:** identify a file by device, inode, size, mtime and ctime. **Gate:** `test_card_retention`.

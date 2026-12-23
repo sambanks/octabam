@@ -632,7 +632,8 @@ TAIL_CEILING = 0x2000
 # (AGENTS.md). Sites per assemble() call, by module label and operands. A
 # build whose count differs from this table stops with the site list: a new
 # site needs its operand audited and this table updated; a vanished site
-# needs the table updated so the count stays exact.
+# needs the table updated so the count stays exact. A module can declare its
+# own row instead, in its manifest (schema.DspSection.mpysu_audited).
 MPYSU_AUDITED = {
     "CHARACTER":     {"x1,y1,b": 1},
     "CHARACTER TXTR": {"x1,y1,b": 1},   # the same chtube site, in its copy of the source
@@ -714,7 +715,9 @@ def _roundtrip(list_out, blob, org, label):
         sys.exit(f"disassemble-what-you-assemble: dsp_asm wrote bytes{who} that "
                  f"do not decode to the instruction typed:\n{detail}")
     found = {k: len(v) for k, v in mpysu.items()}
-    audited = MPYSU_AUDITED.get(label, {})
+    module = remix_registry.modules().get(label)
+    audited = dict(module.dsp.mpysu_audited) if module and module.dsp else {}
+    audited = audited or MPYSU_AUDITED.get(label, {})
     if any(os.environ.get(k) for k in _VARIANT_FLAGS):
         if found:
             print(f"  mpysu{who} (variant build, table not enforced): {found}")
@@ -726,7 +729,7 @@ def _roundtrip(list_out, blob, org, label):
         sys.exit(f"mpysu audit{who}: found {found or 'none'}, MPYSU_AUDITED says "
                  f"{audited or 'none'}. Every mpy encoded as mpysu needs its "
                  f"second operand shown non-negative (AGENTS.md), then the table "
-                 f"in tools/build/build_bus.py updated:\n{sites or '    (no sites)'}")
+                 f"in tools/build/build_bus.py, or the module's mpysu_audited, updated:\n{sites or '    (no sites)'}")
 
 
 def assemble_syms(src_text, org, label=""):
@@ -3242,9 +3245,9 @@ mkgo:""",
             for key in ("DELAY SERVER", "REVERB SERVER"):
                 _texts[key] = aux_returns(_texts[key])
         if "AUX FRAME" in REMIX.modules:
-            from remix.geom import frame_engine as _frame_engine
+            from remix.geom import frame_engine
             for key in ("DELAY SERVER", "REVERB SERVER"):
-                _texts[key] = _frame_engine(_texts[key])
+                _texts[key] = frame_engine(_texts[key])
 
         # ---- HOSTGUARD: a HIDDEN engine runs on its host slot only --------
         # A hidden engine (schema.Remix.hidden) is hosted by the project's
