@@ -6,7 +6,7 @@
 # module gate) and leaves out the ones whose pass is recorded for the same image
 # and inputs; `gates` is the matrix over the rest, a runner each, and `gates-result`
 # is the one check that stands for all of them and writes the pass store. It runs
-# for pushes to main and for every pull request, fork PRs included: a fork PR's code
+# for pushes to main and for every pull request that is not a draft, fork PRs included: a fork PR's code
 # runs with the firmware on the runner's disk, and the repository's approval policy
 # for fork PR workflows (first_time_contributors) decides who is held first.
 # Each job is one make target, so a red job reproduces with the same command.
@@ -17,6 +17,8 @@
 name: ✅ CI
 on:
   pull_request:
+    # a draft runs classify, docs and the unit tests; its gates run when it is marked ready (`plan` below)
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -81,9 +83,12 @@ jobs:
     # hands it to those units as an artifact; the bytes are not cached outside the runner's own .git, not printed.
     name: 🗺️ Plan Gates
     needs: classify
+    # Not on a draft pull request: pushes to a draft superseded its running gates (cancelled runs were a fifth of the
+    # runner hours), and marking it ready runs them.
     if: >-
       (github.event_name == 'push' || github.event_name == 'pull_request')
       && needs.classify.outputs.reach == 'true'
+      && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -177,21 +182,10 @@ jobs:
           ls .git/octabam-fresh-cache > "$RUNNER_TEMP/fresh-before"
           python3 tools/verify/reach.py --json --jobs 3 --base "$base" > "$RUNNER_TEMP/plan0.json"
           projects="$(python3 -c "import json,sys; print(' '.join(json.load(open(sys.argv[1]))['projects']))" "$RUNNER_TEMP/plan0.json")"
-          # Each remix's image is built in turn (one out/), copied, and its project made from the copy in the background:
-          # a boot under the port (about 80 s on a miss) overlaps the next remix's build and the other boots. In turn,
-          # three remixes that missed took 11.7 minutes of a 16-minute plan (run 50538675804).
-          pids=""
-          for r in $projects; do
-            make bus REMIX="$r" > "$RUNNER_TEMP/bus-$r.log" 2>&1 || { tail -60 "$RUNNER_TEMP/bus-$r.log"; exit 1; }
-            cp out/mainos_bus.bin "$RUNNER_TEMP/fresh-$r.bin"
-            .venv/bin/python3 tools/hw/ot_fresh.py --image "$RUNNER_TEMP/fresh-$r.bin" --name "$r" --out out/fresh \
-              > "$RUNNER_TEMP/fresh-$r.log" 2>&1 &
-            pids="$pids $!"
-          done
-          fresh=0
-          for p in $pids; do wait "$p" || fresh=1; done
-          for r in $projects; do echo "== ot_fresh $r"; cat "$RUNNER_TEMP/fresh-$r.log"; rm -f "$RUNNER_TEMP/fresh-$r.bin"; done
-          [ "$fresh" = 0 ] || exit 1
+          # Each remix's image is built at once, the first in this tree and the others in worktrees of their own, and
+          # its project made from a copy as soon as it is built (tools/verify/plan_images.py). In turn, three remixes that
+          # missed the build memo took about 9 minutes of builds and boots (run 51199389382).
+          python3 tools/verify/plan_images.py --logs "$RUNNER_TEMP/plan-images" $projects
           python3 tools/verify/reach.py --json --lookup --jobs 3 --base "$base" > "$RUNNER_TEMP/plan.json"
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
@@ -468,6 +462,7 @@ jobs:
       always()
       && (github.event_name == 'push' || github.event_name == 'pull_request')
       && needs.classify.outputs.reach == 'true'
+      && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
