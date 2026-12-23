@@ -4140,8 +4140,10 @@ hostquit:
             _f1 = FX1_IDS + eid * 4
             if not DEV and rd32(_f1) == _MODS[donor].menu.donor_desc + 0x38:
                 wr32(_f1, FX1_NONE)
-            # With AUX FRAME the same on FX2: a dry page, its settings kept, the
-            # chooser's cursor on a row that exists.
+            # With AUX FRAME the same on FX2, the chooser's cursor on a row that
+            # exists. The Part validator clamps a page to its descriptor's ranges,
+            # so stock's own page would change the settings of a module that uses
+            # the id in another remix (SIDECHAIN_COMPRESSOR is COMPRESSOR's).
             if _dry and eid not in {NEW_IDS[n] for n in CARRIED if n in NEW_IDS}:
                 wr32(FX2_IDS + eid * 4, FX1_NONE)
                 wr32(ID2POS + eid * 4, fb_pos)
