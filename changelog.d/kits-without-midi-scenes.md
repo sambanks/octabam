@@ -1,0 +1,1 @@
+- **A custom remix with KITS and without MIDI SCENES builds again** (`modules/kits`). The assembler stopped at `".endif" without ".if"`. Every image that built is unchanged.

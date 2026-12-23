@@ -3890,7 +3890,8 @@ bus_sync:
         bsr.s   kax_clear
         .endif
         moveq   #0,%d2
-2:      .if     AXKIT
+2:
+        .if     AXKIT
         movel   %d2,%d0
         lsrl    #3,%d0
         lea     BUSMARK,%a0

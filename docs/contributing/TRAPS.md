@@ -35,7 +35,7 @@ branches before taking any instruction span for a detour.
 `mpysu`** — found with `mpy x0,y0`, confirmed for `mpy x1,y1`
 and `mpy x0,x1` too (every shipping site is audited safe because its second
 operand is always positive, which is the only reason the engine works; the
-sites are counted per module in `build_bus.MPYSU_AUDITED`, and every `assemble()` round-trips its bytes through the disassembler and
+sites are counted per module in `build_bus.MPYSU_AUDITED` or the module's own `mpysu_audited`, and every `assemble()` round-trips its bytes through the disassembler and
 stops on any other mismatch or on a count that differs from the table). `mpysu` treats the SECOND operand as unsigned, so
 a negative multiplier there is silently corrupted. `mpy x0,y1` and
 `mpy y0,x0` encode signed. Both assemble clean and do the wrong thing.
@@ -1068,6 +1068,14 @@ with `> log; echo $?`.
 assemble PC-relative (write `lea SYM:l`); small `move.l #imm` becomes
 `moveq`; a `-Ttext` that is 2 mod 4 gets a leading `nop`. All correct code,
 all oracle failures.
+
+<a name="trap-as-label-if"></a>
+### A conditional on a label's line is not counted in a skipped block
+
+- **Symptom:** a remix without a module (MIDI SCENES) stops at `".endif" without ".if"`, far from the cause; every remix with it assembles.
+- **Cause:** while GNU as skips a false `.if` block it counts a nested `.if` only when the directive starts the line, but always counts its `.endif`. `2:  .if AXKIT` inside `.if MSCKIT` ended the outer block early in KITS.
+- **Fix:** the label on a line of its own.
+- **Gate:** `tools/verify/tests/test_label_conditionals.py`.
 
 <a name="trap-loader-regs"></a>
 
