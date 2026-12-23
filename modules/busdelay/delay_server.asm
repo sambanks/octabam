@@ -537,8 +537,8 @@ dwarmz:
 dwarmq:                                                                    ; @B
         move    b,x:(r7+$27)
         move    b,x:(r7+$28)
-        move    b,x:(r7+$2e)
-        move    b,x:(r7+$2f)
+        move    b,x:(r7+$7)
+        move    b,x:(r7+$8)
 ; ---- ONE LOOP CLEARS RAW $27..$5e: the LFO phases, the TIME ramp, the
 ; GRAIN records and age, REVERSE's phase, and the free slots between them
         move    r7,a
@@ -760,10 +760,10 @@ stpdn:
 ; skips to slew2 above); the harness's 15-frame blocks land a sixteenth of
 ; a step short and re-base, under two samples at the fastest glide.
         move    y0,x1                   ; last block's state
-        move    x1,x:(r7-$23)           ; the ramp starts there
+        move    x1,x:(r7+$4)           ; the ramp starts there
         sub     x1,b                    ; this block's step, Q8
         asr     #$4,b,b                 ; per sample, over 16
-        move    b,x:(r7+$1b)            ; the increment
+        move    b,x:(r7+$3)            ; the increment
 
 ; FDBK, TONE, PING and WET glide too (20 Sep 2026): each coefficient
 ; moves an eighth of the way to its knob per block (~130 samples to settle)
@@ -783,15 +783,15 @@ stpdn:
         add     b,a
         move    a,x:(r7-$16)            ; FDBK, glided
         move    a,y1
-        move    x:(r7+$2a),b            ; the run value
+        move    x:(r7+$c),b            ; the run value
         sub     b,a
         asr     #$4,a,a
         move    a,x1                    ; a0 holds the shifted-out bits: a
         move    x1,a                    ; clean reload, so Z reads a1 alone
         tst     a
         teq     y1,b                    ; a step of 0: on the glide
-        move    b,x:(r7+$2a)
-        move    a,x:(r7-$13)            ; its step per sample
+        move    b,x:(r7+$c)
+        move    a,x:(r7+$b)            ; its step per sample
 
         move    x:(r6+$3),x0            ; TONE: slot 3 (one-aux re-slot)
         move    #$70,y1  
@@ -803,15 +803,15 @@ stpdn:
         add     b,a
         move    a,x:(r7-$15)            ; TONE, glided
         move    a,y1
-        move    x:(r7+$29),b
+        move    x:(r7+$6),b
         sub     b,a
         asr     #$4,a,a
         move    a,x1                    ; a0 holds the shifted-out bits: a
         move    x1,a                    ; clean reload, so Z reads a1 alone
         tst     a
         teq     y1,b
-        move    b,x:(r7+$29)
-        move    a,x:(r7-$12)
+        move    b,x:(r7+$6)
+        move    a,x:(r7+$5)
 
         move    x:(r6+$4),x0            ; PING: slot 4 (one-aux re-slot)
         move    x0,a                    ; target, 0 .. ~0.99
@@ -821,19 +821,15 @@ stpdn:
         add     b,a
         move    a,x:(r7-$14)            ; PING, glided
         move    a,y1
-        move    x:(r7+$2b),b
+        move    x:(r7+$a),b
         sub     b,a
         asr     #$4,a,a
         move    a,x1                    ; a0 holds the shifted-out bits: a
         move    x1,a                    ; clean reload, so Z reads a1 alone
         tst     a
         teq     y1,b
-        move    b,x:(r7+$2b)
-        move    a,x:(r7-$1a)            ; PING's step per sample
-        move    b,x0
-        move    #>$7fffff,a
-        sub     x0,a
-        move    a,x:(r7+$37)            ; 1 - PING, from the run value
+        move    b,x:(r7+$a)
+        move    a,x:(r7+$9)            ; PING's step per sample
 
         move    x:(r6+$5),x0            ; WET, slot 5
         move    x0,a                    ; target
@@ -844,10 +840,10 @@ stpdn:
         move    a,x:(r7+$24)            ; WET, glided (raw $6d since 21 Sep
                                         ; 2026: raw $85 was in the $84..$8a
                                         ; range that hardware does not keep)
-        move    b,x:(r7-$2d)            ; the per-sample ramp: from last
+        move    b,x:(r7+$10)            ; the per-sample ramp: from last
         sub     b,a                     ; block's glided value ($1c) by this
         asr     #$4,a,a                 ; block's change over 16 frames ($1d)
-        move    a,x:(r7-$2c)
+        move    a,x:(r7+$f)
 
 ; DLY: how much of the repeats goes into the reverb, BusVerb's page-2 slot
 ; 10 knob field, which the reverb publishes to y:$982 every block. Glided and
@@ -861,13 +857,13 @@ stpdn:
         asr     #$3,a,a
         add     b,a
         move    a,x:(r7-$28)            ; DLY, glided
-        move    b,x:(r7-$2b)            ; the per-sample ramp starts ($1e)
+        move    b,x:(r7+$e)            ; the per-sample ramp starts ($1e)
         sub     b,a
         asr     #$4,a,a
-        move    a,x:(r7-$2a)            ; ... and its step ($1f)
+        move    a,x:(r7+$d)            ; ... and its step ($1f)
         bra     slewdn
 slew2:
-        move    x:(r7-$23),a            ; the ramp's running value, Q8
+        move    x:(r7+$4),a            ; the ramp's running value, Q8
         asr     #$8,a,a
         move    a,x:(r7+$2c)            ; TIME for the per-block consumers below
 slewdn:
@@ -993,18 +989,14 @@ drevcnt:
         move    #>$7fff,x0
         teq     x0,a                    ; the flag survives the moves
         move    a,x:(r7+$22)            ; the L ring's mask
-        move    x:(r7+$2b),a
+        move    x:(r7+$a),a
         move    #$0,x0 
         teq     x0,a
-        move    a,x:(r7+$2b)            ; PING 0 in REVERSE
-        move    x:(r7+$37),a
-        move    #>$7fffff,x0
-        teq     x0,a
-        move    a,x:(r7+$37)            ; 1 - PING = 1 in REVERSE
-        move    x:(r7-$1a),a
+        move    a,x:(r7+$a)            ; PING 0 in REVERSE
+        move    x:(r7+$9),a
         move    #$0,x0
         teq     x0,a
-        move    a,x:(r7-$1a)            ; and PING's ramp stands
+        move    a,x:(r7+$9)            ; and PING's ramp stands
 
 ; ---- SIZE select (the PTCH slot until v5): the raw index for GRAIN and ----
 ; REVERSE, both of which read it as a SIZE. Page-2 slot 9's companion field,
@@ -1114,10 +1106,6 @@ drevcnt:
 gvlag:
         add     x0,a                    ; min(TIME, cap) = lag
         move    a,x:(r7-$d)            ; park lag for the pitch ceiling
-        move    x:(r7-$11),x0
-        add     x0,a                    ; + G - 1
-        add     #>$3,a                  ; + 3 = lag + G + 2
-        move    a,x:(r7-$e)            ; the read distance base
 ; ---- GRAIN PITCH: rstep, the grain's read advance per sample, Q9 ----------
 ; 512 = unity. From the RATE knob, +-2 octaves: r = 2^((RATE-64)/32), 64 =
 ; unison, 96 = +12, 32 = -12. From a latched MIDI note when one has ever
@@ -1315,15 +1303,16 @@ gvrdone:
         move    x:(r7+$22),x0           ; the L ring's mask ($7fff in REVERSE)
         and     x0,a
         move    x:(r7-$18),x0           ; LineL base
-        move    x0,n1                   ; ... for the block
-        move    a1,r1
-        move    (r1)+n1                 ; LineL write pointer = base + phase
+        move    x0,n1                   ; ... for the block: the write
+        move    x0,n5                   ; ... and the reads
+        move    a1,r1                   ; LineL write PHASE
 
         move    #>$4000,a               ; LineR base: the private region   ; @B
         move    x:(r7-$18),a            ; LineR base = LineL base + 0x4000 ; @DEV
         move    #>$4000,x0                                                 ; @DEV
         add     x0,a                                                       ; @DEV
-        move    a,n2                    ; ... for the block
+        move    a,n2                    ; ... for the block: the write
+        move    a,n6                    ; ... and the reads
 
         move    x:(r7+$28),a            ; LineR phase
         move    #>$7fff,x0                                                 ; @B
@@ -1362,8 +1351,8 @@ dkeyrun:
         move    x:(r7+$1a),a
         move    a,r3                    ; the ACC read pointer
         move    #>$ffffff,m3
-        move    x:(r7-$23),a
-        move    a,n4                    ; the TIME ramp, Q8, walked per sample
+        lua     (r7+$3),r4              ; the per-sample state table
+        move    n7,x:(r7-$23)           ; the frame count: n7 is x_in in the loop
 ; AUX_BEGIN
 ; AUX         move    x:(r7-$29),a
 ; AUX         and     #>$70,a
@@ -1372,28 +1361,18 @@ dkeyrun:
 ; AUX         move    x:(r7+$1e),x0
 ; AUX         add     x0,a
 ; AUX         add     x0,a
+; AUX ; HOSTED_BEGIN
 ; AUX         move    a,x:>$36400
+; AUX ; HOSTED_END
+; AUX ; FRAME         move    a,r0                    ; the ring: no host to walk
 ; AUX_END
         do      n7,>dlyend
-; ---- the coefficient ramps: FDBK TONE PING (1 - PING) one step each -------
-        move    x:(r7+$2a),a
-        move    x:(r7-$13),x0
-        add     x0,a
-        move    a,x:(r7+$2a)            ; FDBK
-        move    x:(r7+$29),a
-        move    x:(r7-$12),x0
-        add     x0,a
-        move    a,x:(r7+$29)            ; TONE
-        move    x:(r7+$2b),a
-        move    x:(r7-$1a),x0
-        add     x0,a
-        move    a,x:(r7+$2b)            ; PING
-        move    a,x0
-        move    #>$7fffff,a
-        sub     x0,a
-        move    a,x:(r7+$37)            ; 1 - PING, from the run (a running
-                                        ; difference drifted a few LSB)
-
+; ---- THE SAMPLE LOOP. Register plan: r4 walks the per-sample state table
+; (raw $4c, the header map) in the order the loop uses it and is put back
+; at the end; r1/r2 the two write phases, n1/n2 the line bases (GRAIN
+; borrows both for its wet sums); r5/n5 and r6/n6 the reads of line L and
+; line R; r3 the ACC read; n7 x_in. The two lines run side by side: one
+; line's instruction sits in the idle cycle the other's result needs.
 ; HOSTED_BEGIN
 ; ---- input: own dry mono sum + shared DELAY bus accumulator --------------
         move    x:(r0),a
@@ -1437,420 +1416,339 @@ dkeyrun:
 ; FRAME         move    y:(r3)+,x0              ; last block's fully-summed sends
         move    x:(r7+$36),y1           ; this block's bus gain 1/sqrt(N); N
                                         ; counts us (the resolve block)
-        mpy     x0,y1,a                 ; x0 is a bus sample and can be
-                                        ; negative, y1 (the gain) never
+        mpy     x0,y1,a     x:(r4)+,x0  ; x0 is a bus sample and can be
+                                        ; negative, y1 (the gain) never ; TIME's step
         asl     #$3,a,a                 ; undo the writers' 3-bit headroom
-        move    a,n6                    ; x_in = the averaged bus, us included:
-                                        ; the line writes and the output stage
-                                        ; read it back from n6
+        move    x:(r4),b                ; TIME, Q8
+        move    a,n7                    ; x_in = the averaged bus, us included
 
 ; ---- the loop's tap: the read at lag TIME, every mode --------------------
 ; The loop recirculates this tap in every mode; GRAIN and REVERSE replace
 ; the OUTPUT wet only, after the lines are written, so nothing of theirs
-; re-enters the loop. (The tape wow and flutter that rode this lag went 26
-; Sep 2026, WOW's slot to TIME; at WOW 0 they added exactly 0, so the lag
-; is the one they left.)
+; re-enters the loop.
 ; ---- this sample's lag: the glided TIME, Q8, kept inside the line: never
 ; nearer the write head than 8, never past the ring's oldest valid sample
 ; (32760; the hatch's 16376); a wrap would be a full-lap discontinuity.
-        move    n4,a                    ; the ramped TIME, Q8
-        move    x:(r7+$1b),x0           ; this block's per-sample increment
-        add     x0,a
-        move    a,n4                    ; ... advanced for the next sample
+        add     x0,b                    ; ramped by this block's increment
         move    #>$800,x0               ; 8 samples
-        cmp     x0,a
-        tlt     x0,a
+        move    b,x:(r4)+               ; ... kept for the next sample
+        cmp     x0,b
+        tlt     x0,b
         move    #>$7ff800,x0            ; 32760 samples                     ; @B
         move    #>$3ff800,x0            ; 16376 samples                     ; @DEV
-        cmp     x0,a
-        tgt     x0,a
-        move    a,b
-        asr     #$8,a,a
-        move    a,x1                    ; the lag, integer samples (modtap's)
-        move    b,a
-        and     #>$ff,a                 ; the low 8 bits (a is positive: a2 stays clean)
-        asl     #$f,a,a                 ; -> Q23, 0 .. 255/256
-        move    a,y0                    ; the fraction (modtap's)
-; ---- Line L: the read at the lag, then the loop's one-pole damping -------
-; s += c*(d-s); fL is this sample's wet L in every mode until an arm
-; replaces it.
-        move    r1,a
-        move    n1,n5                   ; the line base, for modtap's reads
-        bsr     modtap                  ; a = dL, the loop's own tap
-        move    x:(r7+$2e),b            ; state L
-        sub     b,a
-        move    a,x0
-        move    x:(r7+$29),y1           ; TONE coefficient
-        mpy     x0,y1,a
-        add     b,a
-        move    a,x:(r7+$2e)            ; new state L
-        move    a,x:(r7+$32)            ; fL
-; ---- Line R: the read at the lag ------------------------------------------
-        move    x:(r7+$23),a            ; skipR (REVERSE-32K): R's read would
-        tst     a                       ; land in the mono ring's upper half
-        bne     rskipr
+        cmp     x0,b
+        tgt     x0,b
+        asr     #$8,b,a                 ; a1 = the lag, a0 = the fraction << 16
+        move    r1,b
+        move    a1,x1                   ; the lag, integer samples
+        move    a0,a
+        move    x:(r7+$22),x0           ; the ring's mask
+        lsr     a
+; ---- both lines at the lag: t0 there, t1 one sample older, lerped by the
+; fraction (y0, 0 .. 255/256 in Q23). In REVERSE the R read is discarded.
+        sub     x1,b
+        move    a1,y0
         move    r2,a
-        move    n2,n5
-        bsr     modtap
-        move    a,x:(r7+$31)            ; dR (in REVERSE the damping below
-                                        ; keeps reading the last one written)
-rskipr:
-; ---- one-pole damping, line R: s += c*(d-s) -------------------------------
-        move    x:(r7+$2f),b            ; state R
-        move    x:(r7+$31),a            ; dR
-        sub     b,a
+        and     x0,b
+        sub     x1,a
+        move    b1,r5
+        and     x0,a
+        sub     #1,b                    ; lag + 1: one sample older
+        move    a1,r6
+        and     x0,b
+        sub     #1,a
+        move    y:(r5+n5),y1            ; L t0
+        and     x0,a        y:(r6+n6),x1  ; R t0
+        move    b1,r5
+        move    a1,r6
+        move    x:(r4)+,x0              ; TONE's step
+        move    x:(r4),b                ; TONE
+        add     x0,b        y:(r5+n5),a ; L t1
+        sub     y1,a
+        move    b,x:(r4)+
         move    a,x0
-        mpy     x0,y1,a
-        add     b,a
-        move    a,x:(r7+$2f)            ; new state R
-        move    a,x:(r7+$33)            ; fR
+        mpy     y0,x0,a                 ; (signed y0,x0) frac * (t1 - t0)
+        add     y1,a        b,y1        ; dL, the loop's own tap ; TONE
+; ---- one-pole damping: s += c*(d-s). sL is this sample's wet L in every
+; mode until an arm replaces it; sR the same for R.
+        move    y:(r6+n6),b             ; R t1
+        sub     x1,b        x:(r4),x0   ; state L
+        sub     x0,a
+        move    b,x0
+        mpy     y0,x0,b
+        move    a,x0
+        add     x1,b        x:(r4),a    ; dR
+        mac     x0,y1,a
+        move    b,x1                    ; dR, limited
+        move    x:(r7+$23),b            ; skipR: REVERSE leaves here
+        move    a,x:(r4)+               ; new state L
+        tst     b
+        bne     rmode
+        move    x1,x:(r7+$31)           ; the last dR, for REVERSE's damping
+        move    a,x0                    ; fL
+        move    x1,a
+        move    x:(r4),b                ; state R
+        sub     b,a
+        move    x:(r4+1),y0             ; PING's step
+        move    a,x1
+        mac     y1,x1,b
+        move    x:(r4+2),a              ; PING
+        move    b,x:(r4)+               ; new state R
 
 ; ---- ping-pong crossfeed matrix, feedback path only -----------------------
-        move    a,x0                    ; fR
-        move    x:(r7+$37),y1           ; 1-PING
-        mpy     x0,y1,a                 ; fR*(1-P)
-        move    x:(r7+$2b),y1           ; PING
-        mpy     x0,y1,b                 ; fR*P
-        move    x:(r7+$32),x0           ; fL
-        mac     x0,y1,a                 ; fbIntoR = fR*(1-P) + fL*P
-        move    x:(r7+$37),y1           ; 1-PING
-        mac     x0,y1,b     a,y0        ; fbIntoL = fR*P + fL*(1-P) ; fbIntoR, parked
+        add     y0,a        b,x1        ; fR
+        move    (r4)+
+        move    a,x:(r4)+
+        move    a,y0                    ; PING
+        move    #>$7fffff,a
+        sub     y0,a
+        mpy     x1,y0,b                 ; fR*P
+        move    a,y1                    ; 1-PING, from the run (a running
+                                        ; difference drifted a few LSB)
+        mpy     y1,x1,a                 ; fR*(1-P)
+        mac     y0,x0,a                 ; fbIntoR = fR*(1-P) + fL*P
+        mac     x0,y1,b     x:(r4)+,y0  ; fbIntoL = fR*P + fL*(1-P) ; FDBK's step
+        move    a,x1                    ; fbIntoR
+        move    x:(r4),a                ; FDBK
+        add     y0,a        b,x0        ; fbIntoL
 
 ; ---- write both lines: LineL takes x_in in full, LineR scaled by 1-PING.
 ; Each write is a limiting store (the sum can exceed full scale and a raw
 ; a1 would wrap); |y| <= |w|, so no FDBK setting can self-oscillate.
-        move    b,x0                    ; fbIntoL
-        move    x:(r7+$2a),y1           ; FDBK
-        mpy     x0,y1,a
-        move    n6,b                    ; x_in
-        add     b,a
-        move    a,x0                    ; limit
-        move    x0,a
-        move    a,y:(r1)+               ; LineL write, advance
-
-        move    x:(r7+$23),a            ; skipR (REVERSE-32K): no R write, it
-        tst     a                       ; would land in the mono ring's upper half
-        bne     rskipw
-        move    y0,a                    ; fbIntoR
-        move    a,x0
-        mpy     x0,y1,a                 ; * FDBK
-        move    n6,b
-        move    b,x0                    ; x_in
-        move    x:(r7+$37),y1           ; 1 - PING
-        mac     x0,y1,a                 ; + the direct input's share
-        move    a,x0                    ; limit
-        move    x0,a
+        move    n7,b                    ; x_in
+        move    a,x:(r4)+
+        move    a,y0                    ; FDBK
+        mac     y0,x0,b                 ; + fbIntoL * FDBK
+        move    n7,x0
+        mpy     x1,y0,a                 ; fbIntoR * FDBK
+        mac     x0,y1,a     b,y:(r1+n1) ; + the direct input's share ; LineL write
+        move    (r1)+                   ; advance the phase
         move    a,y:(r2+n2)             ; LineR write (phase + base)
-        move    (r2)+                   ; advance the phase
-rskipw:
-
+        move    (r2)+
         move    r1,a
         move    x:(r7+$22),x0
+        move    r2,b
         and     x0,a
-        move    a1,r1                   ; the masked phase (a1 needs no A2-clean)
-        move    (r1)+n1                 ; + LineL base
-        move    r2,a
-        and     #>$7fff,a                                                  ; @B
-        and     #>$3fff,a                                                  ; @DEV
-        move    a1,r2                   ; the wrapped phase (base-relative)
+        and     x0,b
+        move    a1,r1                   ; the wrapped phases (base-relative;
+        move    b1,r2                   ; a1 needs no A2-clean)
 
 ; ---- MODE dispatch -------------------------------------------------------
 ; 0 and every unknown value run the loop's clean taps alone -- a wrong select
-; degrades to the trad delay, never to silence (the stage-1 rule). The
-; compare is the safe `cmp x0,a` form.
+; degrades to the trad delay, never to silence (the stage-1 rule). REVERSE
+; has left for its own arm above (skipR is its flag). An arm leaves the
+; output stage wet L in x0 and wet R in x1.
 ; MODEFORK_BEGIN -- cycle_count.py: BEGIN..first MID is the dispatch and
 ; always runs; each MID..next is one mutually exclusive alternative, and the
 ; tool charges dispatch + the WORST alternative, never every engine summed.
         move    x:(r7+$20),a
-        move    #$1,x0               ; 1 << 16 = GRAIN
+        move    #$1,x0                  ; 1 << 16 = GRAIN
         cmp     x0,a
         beq     gmode
-        move    #$2,x0               ; 2 << 16 = REVERSE
-        cmp     x0,a
-        beq     rmode
-        bra     pdone                   ; CLEAN, and every unknown value
+        move    x:(r7+$7),x0            ; CLEAN, and every unknown value: fL
+        move    x:(r7+$8),x1            ; fR
+        bra     pdone
 ; MODEFORK_MID -- alternative 1: GRAIN
 
+; GRAIN: four grains, each read from both lines. Both lines' grains share
+; one record, one window and one read distance: only the write phase the
+; distance counts back from differs (REVERSE holds LineR's still).
 gmode:
-        move    n6,a
-        move    a,x:(r7+$34)            ; x_in parked: n6 is the wet sum here
-; the read distance base per sample from the TIME ramp: min(TIME, 28670 -
-; mask) + G + 2 on this sample's ramped TIME (the block's own write of $-e
-; is overwritten).
-        move    n4,a                    ; the ramped TIME, Q8 (this sample's)
-        asr     #$8,a,a
-        move    #>28670,b               ; 32767 - 4096 - 1                 ; @B
-        move    #>12286,b               ; 16383 - 4096 - 1                 ; @DEV
-        move    x:(r7-$11),y1           ; mask = G - 1
-        sub     y1,b                    ; the lag cap for this G
-        move    b,x0
-        cmp     x0,a
-        tgt     x0,a                    ; min(TIME, cap) = lag
-        add     y1,a                    ; + G - 1
-        add     #>$3,a                  ; + 3 = lag + G + 2
-        move    a,x:(r7-$e)            ; the read distance base
 ; ---- PRNG advance: BusDelay's 23-bit xorshift 15/15/8 -------------------
+; The logical shifts work on A1 alone, so the stale A2 an `and` leaves is
+; never read.
         move    x:(r7-$31),a            ; state
+        move    #>$7fffff,y1
         move    a1,x0
-        asl     #$f,a,a
-        and     #>$7fffff,a
+        lsl     #$f,a
+        move    x:(r7-$17),b            ; the age
+        and     y1,a
+        move    x:(r7-$11),x1           ; G - 1
         eor     x0,a                    ; x ^= (x << 15)
+        add     #1,b
         move    a1,x0
-        move    x0,a
-        asr     #$f,a,a                 ; state is always positive, so the
-        eor     x0,a                    ; arithmetic shift IS a logical one
-        move    a1,x0
-        move    x0,a
-        asl     #$8,a,a
-        and     #>$7fffff,a
+        lsr     #$f,a
+        eor     x0,a                    ; x ^= (x >> 15)
+        and     x1,b                    ; age advance, masked by G-1 (also
+        move    a1,x0                   ; swallows size changes)
+        lsl     #$8,a
+        and     y1,a        b1,x1       ; the age: grain 0's phase
         eor     x0,a                    ; x ^= (x << 8)
-        move    a1,x0
-        move    x0,a                    ; A2 clean before the store
-        move    a,x:(r7-$31)
-        move    a,b                     ; the state, for the density bits
-; ---- this sample's scatter candidate: prng * SPRAY -> 0..4095 samples ----
+        move    x1,x:(r7-$17)
+        move    a1,x:(r7-$31)
+; ---- a grain latches at its own wrap, phase 0. The grains sit G/4 apart,
+; so one of them is there only when the age is a whole number of quarters:
+; the rare sample that walks the records.
+        move    x:(r7-$10),b            ; G/4
+        sub     #1,b
+        and     x1,b
+        bne     gvlt
+; the scatter: prng * SPRAY -> 0..4095 samples
+        move    x:(r7-$31),a
         move    a,x0                    ; state, 0 .. ~1.0 (always positive)
         move    x:(r7+$13),y1           ; SPRAY, Q23
-        mpy     x0,y1,a                 ; both operands non-negative
-        asr     #$b,a,a                 ; fraction -> integer samples
-        and     #>$fff,a                ; belt and braces: it IS 0..4095
-        move    a1,x0
-        move    x0,a
-        move    a,x:(r7+$f)
-; ---- this sample's window-multiplier candidate: 2^(23-k), or 0 if muted --
-        asr     #$5,b,b
-        and     #>$7,b
-        move    b1,x1                   ; bits, 0..7
+        mpy     x0,y1,b                 ; both operands non-negative
+        asr     #$b,b,b                 ; fraction -> integer samples
+        and     #>$fff,b                ; belt and braces: it IS 0..4095
+        move    b1,y0
+; the window multiplier: 2^(23-k), or 0 if muted
+        asr     #$5,a,a
+        and     #>$7,a
+        move    a1,x0                   ; bits, 0..7
         clr     b                       ; the muted form, BEFORE the compare
-        move    x:(r7-$d),a            ; dens3
-        sub     x1,a                    ; N SET == muted
-        move    x:(r7-$f),x0           ; the live multiplier
+        move    x:(r7-$d),a             ; dens3
+        sub     x0,a                    ; N SET == muted
+        move    x:(r7-$f),x0            ; the live multiplier
         tpl     x0,b                    ; not muted -> take it
-        move    b,x:(r7+$10)
-; ---- age advance, masked by G-1 (also swallows size changes) -------------
-        move    x:(r7-$17),a
-        add     #>$1,a
+        move    b,y1
+        lua     (r7-$9),r4              ; the records, raw $40
+        move    x1,b                    ; grain 0's phase
+; GRAINCNT
+        do      #4,>gvlat
+        move    x:(r4),a
+        move    #$0,x0
+        tst     b                       ; Z SET == its wrap; moves and Tcc's
+        teq     y1,a                    ; between here and the last teq
+        move    a,x:(r4)+               ; w
+        move    x:(r4),a
+        teq     x0,a                    ; the read advance restarts
+        move    a,x:(r4)+               ; acc
+        move    x:(r4),a
+        teq     y0,a
+        move    a,x:(r4)+               ; s
+        move    x:(r7-$10),x0           ; next grain: a quarter further round
+        add     x0,b
         move    x:(r7-$11),x0
-        and     x0,a
-        move    a1,x0
-        move    x0,a
-        move    a,x:(r7-$17)
-        move    a,r6                    ; the phase cursor = age (grain 0's)
+        and     x0,b
+gvlat:
+gvlt:
         move    x:(r7-$1b),a            ; rstep, one step
         move    x:(r7-$19),x0
         add     x0,a
+        move    x:(r7-$e),x0            ; the lag cap for this G
         move    a,x:(r7-$1b)
-; ---- READER, line L: four grains, rolled -----------------------------------
-; Records of THREE words at raw $40: s (latched scatter), w (window
-; multiplier, 0 = muted), acc (read advance, Q14.9). Every latch is a Tcc
-; reading the ONE `tst` of this grain's phase, with nothing but moves between
-; them; the `add` that advances acc comes AFTER the last of them. The phase
-; cursor walks r6 by G/4 per trip; the wet sum accumulates in n6; b is the
-; latch register, then acc, then frac, then t0.
-        move    r7,a                    ; records at raw $40 = r7 - 9
-        sub     #>$9,a                  ; (r7 is rebased by $49 here)
-        move    a,r4                    ; (m4 is linear from the block preamble)
-        move    n1,n5                   ; this line's base for the reads
-        clr     a
-        move    a,n6                    ; wet L = 0
+; the read distance base per sample from the TIME ramp: min(TIME, 28670 -
+; mask) + G + 2 on this sample's ramped TIME.
+        move    x:(r7+$4),a             ; the ramped TIME, Q8 (this sample's)
+        asr     #$8,a,a
+        cmp     x0,a
+        tgt     x0,a                    ; min(TIME, cap) = lag
+        move    x:(r7-$11),x0
+        add     x0,a                    ; + G - 1
+        add     #3,a                    ; + 3 = lag + G + 2
+        clr     b
+        move    a,x:(r7-$c)
+        move    b,n1                    ; the two wet sums
+        move    b,n2
+        lua     (r7-$9),r4              ; the records, raw $40
+        move    (r1)-                   ; the line writes above advanced them
+        move    (r2)-
+; ---- THE READER, rolled ----------------------------------------------------
+; Records of THREE words at raw $40: w (window multiplier, 0 = muted), acc
+; (read advance, Q14.9), s (latched scatter). x1 is the grain's phase.
 ; GRAINCNT
         do      #4,>gvlz
-        move    r6,a                    ; this grain's phase
-        tst     a                       ; Z SET == its wrap
-        move    a,x1                    ; phase, kept for the distance
-        move    x:(r7+$f),x0           ; candidate scatter
-        move    x:(r4),b
-        teq     x0,b
-        move    b,x:(r4)+               ; s
-        move    b,y0                    ; s
-        move    x:(r7+$10),x0           ; candidate multiplier (0 = muted)
-        move    x:(r4),b
-        teq     x0,b
-        move    b,x:(r4)+               ; w
-        move    b,y1                    ; w, the window multiplier
-        move    #$0,x0 
-        move    x:(r4),b
-        teq     x0,b                    ; acc restarts at the wrap
+        move    x:(r4)+,y0              ; w
+        mpy     x1,y0,a     x:(r4),b    ; a0 = wrap(2*phase/G), signed Q23 ; acc
         move    x:(r7-$1b),x0           ; rstep, this sample's
-        add     x0,b                    ; acc += rstep
-        move    b,x:(r4)+               ; -> the next record
-        move    a,x0                    ; phase
-        mpy     x0,y1,a                 ; a0 = wrap(2*phase/G), signed Q23
-        move    a0,x0
-        move    x0,a                    ; reloaded clean: A2 consistent
+        add     x0,b        a0,a        ; acc += rstep
         abs     a
-        move    a,y1                    ; the window gain
-        move    b,a                     ; acc
-        asr     #$9,a,a                 ; integer samples advanced
-        move    a1,x0
-        move    b,a
-        and     #>$1ff,a                ; the fraction
-        asl     #$e,a,a                 ; -> Q23
-        move    a,b                     ; frac
-        move    x:(r7-$e),a            ; lag + G + 2
-        sub     x0,a                    ; - advance
-        add     y0,a                    ; + s
-        add     x1,a                    ; + phase = dist: W moves one sample
-                                        ; per sample, so a distance that does
-                                        ; not grow with the phase reads an
-                                        ; octave up at unity
+        move    b,x0                    ; limited: a high pitch on a long
+        tfr     x0,b        x0,x:(r4)+  ; grain stops there
+        asr     #$9,b,b                 ; b1 = whole samples advanced, b0 = the
+        move    a,n0                    ; rest << 15 ; the window gain
+        move    x:(r7-$c),a             ; lag + G + 2
+        add     x1,a        x:(r4)+,x0  ; + phase: W moves one sample per
+                                        ; sample, so a distance that does not
+                                        ; grow with the phase reads an octave
+                                        ; up at unity ; s
+        add     x0,a                    ; + s
+        sub     b,a         b0,b        ; - advance = dist. The fraction of a
+                                        ; sample it takes too falls below W -
+                                        ; dist's units and no clamp sees it
+        lsr     b
         move    #>$2,x0
         cmp     x0,a                    ; never the head's own slot ...
+        move    b1,y0                   ; the fraction, Q23
         tlt     x0,a
         move    #>$7fff,x0                                                 ; @B
         move    #>$3fff,x0                                                 ; @DEV
         cmp     x0,a                    ; ... and never past the line's end
-        tgt     x0,a                    ; (a low pitch on a long grain pins
-                                        ; at the oldest sample: a flat spot,
-                                        ; not a wrap)
-        move    a,x0
-        move    r1,a                    ; the line's write pointer
-        sub     #>1,a                   ; the line write above advanced it
-        sub     x0,a                    ; W - dist
-        and     #>$7fff,a                                                  ; @B
-        and     #>$3fff,a                                                  ; @DEV
-        move    a1,r5                   ; a1 straight in: no limiter, no A2 to clean
-        move    b,y0                    ; frac (s is consumed); spaces the r5 write
-        move    y:(r5+n5),b             ; t0 (the line base in n5)
-        add     #>$1,a                  ; one sample NEWER
-        and     #>$7fff,a                                                  ; @B
-        and     #>$3fff,a                                                  ; @DEV
-        move    a1,r5
-        move    y:(r5+n5),a             ; t1
-        sub     b,a                     ; t1 - t0, signed
-        move    a1,x0                   ; -> the signed operand
-        mpy     y0,x0,a                 ; frac * (t1 - t0)
-        add     b,a                     ; tap = t0 + frac*(t1-t0)
-        move    a,x0                    ; LIMITING move
-        mpy     x0,y1,a                 ; * the window gain
-        move    a,x0
-        move    n6,a
-        add     x0,a
-        move    a,n6                    ; wet +=
-        move    x1,a                    ; next grain: a quarter further round
-        move    x:(r7-$10),x0
-        add     x0,a
-        move    x:(r7-$11),x0
+        move    r1,b                    ; (a low pitch on a long grain pins
+        move    r2,y1                   ; at the oldest sample: a flat spot,
+        tgt     x0,a                    ; not a wrap)
+        sub     a,b                     ; L: W - dist
+        neg     a
+        and     x0,b
+        add     y1,a                    ; R: W - dist
+        move    b1,r5
         and     x0,a
-        move    a1,r6                   ; a1 straight in (the loop top reads r6 back)
+        add     #1,b                    ; one sample NEWER
+        move    a1,r6
+        and     x0,b
+        add     #1,a
+        and     x0,a        y:(r5+n5),x0  ; L t0
+        move    b1,r5
+        move    x:(r7-$11),y1           ; G - 1
+        move    x1,b
+        move    y:(r6+n6),x1            ; R t0
+        move    a1,r6
+        move    x:(r7-$10),a            ; next grain: a quarter further round
+        add     a,b         y:(r5+n5),a ; L t1
+        and     y1,b
+        sub     x0,a                    ; t1 - t0, signed
+        move    b1,n7
+        move    y:(r6+n6),b             ; R t1
+        sub     x1,b        a1,y1
+        mpy     y1,y0,a                 ; frac * (t1 - t0)
+        add     x0,a        b1,y1       ; tap = t0 + frac*(t1-t0)
+        mpy     y1,y0,b
+        add     x1,b        a,x0        ; LIMITING move
+        move    n0,y1
+        mpy     x0,y1,a     b,x1        ; * the window gain
+        mpy     y1,x1,b
+        move    a,x0
+        move    n1,a
+        add     x0,a        b,x1
+        move    n2,b
+        add     x1,b
+        move    a,n1                    ; wet +=
+        move    n7,x1                   ; the next grain's phase
+        move    b,n2
 gvlz:
-; ---- wet L = sum of four * makeup --------------------------------------
+; ---- wet = sum of four * makeup ----------------------------------------
 ; four windows at quarter offsets sum to exactly 2, so the makeup coeff's
 ; 1/2 at full density is unity and its 1.0 top is +6 dB for the sparsest
 ; gate.
-        move    n6,a
-        move    a,x0
         move    x:(r7+$11),a            ; makeup coeff, stepped per sample
         move    x:(r7+$12),y1
         add     y1,a
+        move    n1,x0
         move    a,x:(r7+$11)
         move    a,y1
         mpy     x0,y1,b
 ; GRAINMK
-        move    b,x:(r7+$32)            ; wet L
-; ---- READER, line R: the same four grains on the R records ---------------
-        move    r7,a                    ; records at raw $4c = r7 + 3
-        add     #>$3,a                  ; (r7 is rebased by $49 here)
-        move    a,r4
-        move    x:(r7-$17),a
-        move    a,r6                    ; cursor = age (grain 0's phase)
-        move    n2,n5                   ; this line's base for the reads
-        clr     a
-        move    a,n6                    ; wet R = 0
-; GRAINCNT
-        do      #4,>gvrz
-        move    r6,a                    ; this grain's phase
-        tst     a                       ; Z SET == its wrap
-        move    a,x1                    ; phase, kept for the distance
-        move    x:(r7+$f),x0           ; candidate scatter
-        move    x:(r4),b
-        teq     x0,b
-        move    b,x:(r4)+               ; s
-        move    b,y0                    ; s
-        move    x:(r7+$10),x0           ; candidate multiplier (0 = muted)
-        move    x:(r4),b
-        teq     x0,b
-        move    b,x:(r4)+               ; w
-        move    b,y1                    ; w, the window multiplier
-        move    #$0,x0 
-        move    x:(r4),b
-        teq     x0,b                    ; acc restarts at the wrap
-        move    x:(r7-$1b),x0           ; rstep, this sample's
-        add     x0,b                    ; acc += rstep
-        move    b,x:(r4)+               ; -> the next record
-        move    a,x0                    ; phase
-        mpy     x0,y1,a                 ; a0 = wrap(2*phase/G), signed Q23
-        move    a0,x0
-        move    x0,a                    ; reloaded clean: A2 consistent
-        abs     a
-        move    a,y1                    ; the window gain
-        move    b,a                     ; acc
-        asr     #$9,a,a                 ; integer samples advanced
-        move    a1,x0
-        move    b,a
-        and     #>$1ff,a                ; the fraction
-        asl     #$e,a,a                 ; -> Q23
-        move    a,b                     ; frac
-        move    x:(r7-$e),a            ; lag + G + 2
-        sub     x0,a                    ; - advance
-        add     y0,a                    ; + s
-        add     x1,a                    ; + phase = dist: W moves one sample
-                                        ; per sample, so a distance that does
-                                        ; not grow with the phase reads an
-                                        ; octave up at unity
-        move    #>$2,x0
-        cmp     x0,a                    ; never the head's own slot ...
-        tlt     x0,a
-        move    #>$7fff,x0                                                 ; @B
-        move    #>$3fff,x0                                                 ; @DEV
-        cmp     x0,a                    ; ... and never past the line's end
-        tgt     x0,a                    ; (a low pitch on a long grain pins
-                                        ; at the oldest sample: a flat spot,
-                                        ; not a wrap)
-        move    a,x0
-        move    r2,a                    ; the line's write pointer
-        sub     #>1,a                   ; the line write above advanced it
-        sub     x0,a                    ; W - dist
-        and     #>$7fff,a                                                  ; @B
-        and     #>$3fff,a                                                  ; @DEV
-        move    a1,r5                   ; a1 straight in: no limiter, no A2 to clean
-        move    b,y0                    ; frac (s is consumed); spaces the r5 write
-        move    y:(r5+n5),b             ; t0 (the line base in n5)
-        add     #>$1,a                  ; one sample NEWER
-        and     #>$7fff,a                                                  ; @B
-        and     #>$3fff,a                                                  ; @DEV
-        move    a1,r5
-        move    y:(r5+n5),a             ; t1
-        sub     b,a                     ; t1 - t0, signed
-        move    a1,x0                   ; -> the signed operand
-        mpy     y0,x0,a                 ; frac * (t1 - t0)
-        add     b,a                     ; tap = t0 + frac*(t1-t0)
-        move    a,x0                    ; LIMITING move
-        mpy     x0,y1,a                 ; * the window gain
-        move    a,x0
-        move    n6,a
-        add     x0,a
-        move    a,n6                    ; wet +=
-        move    x1,a                    ; next grain: a quarter further round
-        move    x:(r7-$10),x0
-        add     x0,a
-        move    x:(r7-$11),x0
-        and     x0,a
-        move    a1,r6                   ; a1 straight in (the loop top reads r6 back)
-gvrz:
-; ---- wet R -------------------------------------------------------------
-        move    n6,a
-        move    a,x0
-        move    x:(r7+$11),y1           ; makeup coeff, this sample's
-        mpy     x0,y1,b
+        move    n2,x1
+        move    b,x0                    ; wet L
+        mpy     y1,x1,b
 ; GRAINMK
-        move    b,x:(r7+$33)            ; wet R
-        move    x:(r7+$34),a
-        move    a,n6                    ; x_in back
+        lua     (r7+$d),r4              ; back on the state table: DLY
+        move    b,x1                    ; wet R
+        move    (r1)+
+        move    (r2)+
+        move    n5,n1                   ; the line bases back
+        move    n6,n2
+; HOSTED_BEGIN
+        move    #$1,n0                  ; and the host's frame stride
+; HOSTED_END
         bra     pdone
 ; MODEFORK_MID -- alternative 2: REVERSE
 
 ; ---- REVERSE: windowed backward reads --------------------------------------
+; The two 16K lines are one 32K mono ring in the hatch, and the shipping
+; lines run the same way: LineR is neither read nor written, its damping
+; keeps running on the last tap read, and PING is held at 0, so line L's
+; feedback is fL alone.
 ; A phase runs 0..2^23 per segment; the segment-local sample index is
 ; p = phase*S/2^23, which a fractional mpy of the phase by S computes
 ; exactly, so p advances by exactly 1 per sample and every read lands on a
@@ -1859,91 +1757,97 @@ gvrz:
 ; Two heads half a segment apart, complementary-triangle windowed on the
 ; phase and smoothstepped, so g0 + g1 == 1 exactly and the splice at each
 ; segment restart happens where that head's gain is 0. One phase for both
-; heads; the R line is not read or written in this mode (the two lines are
-; one 32K mono ring) and the output is mono to both channels. Output only,
-; never in the loop. mpy orientation: the tap (possibly negative) is the
-; signed operand: y0,x0 for head 0, x0,y1 for head 1.
+; heads, and the output is mono to both channels. Output only, never in the
+; loop. mpy orientation: the tap (possibly negative) is the signed operand:
+; y0,x0 for head 0, x0,y1 for head 1.
 rmode:
+        move    a,x0                    ; fL
+        move    x:(r7+$31),a            ; the last dR
+        move    x:(r4),b                ; state R
+        sub     b,a
+        move    #>$7fffff,y0            ; 1 - PING
+        move    a,x1
+        mac     y1,x1,b
+        mpy     y0,x0,a                 ; fbIntoL
+        move    b,x:(r4)+               ; new state R
+        move    (r4)+                   ; PING stands at 0
+        move    (r4)+
+        move    x:(r4)+,y0              ; FDBK's step
+        move    a,x0
+        move    x:(r4),a                ; FDBK
+        add     y0,a
+        move    n7,b                    ; x_in
+        move    a,x:(r4)+
+        move    a,y0
+        mac     y0,x0,b
+        move    x:(r7+$22),x0
+        move    b,y:(r1+n1)             ; LineL write
+        move    (r1)+                   ; advance the phase
+        move    r1,a
+        and     x0,a
+        move    x:(r7-$1f),x0           ; the cap, 32704 - 2S
+        move    a1,r1
 ; RLAG0 per sample from the TIME ramp: min(TIME, cap) on this sample's
 ; ramped TIME (a per-block value stepped the heads by the whole glide step
 ; at every block edge).
-        move    n4,a                    ; the ramped TIME, Q8 (this sample's)
+        move    x:(r7+$4),a             ; the ramped TIME, Q8 (this sample's)
         asr     #$8,a,a
-        move    x:(r7-$1f),x0           ; the cap, 32704 - 2S
         cmp     x0,a
         tgt     x0,a                    ; min(TIME, cap)
+        move    x:(r7+$18),x0           ; step = 2^23 / S
         move    a,x1                    ; RLAG0 for this sample
         move    x:(r7+$15),a            ; segment phase
-        move    x:(r7+$18),x0           ; step = 2^23 / S
         add     x0,a
         and     #>$7fffff,a             ; wrap: one segment
+        move    x:(r7+$17),y1           ; S, non-negative
         move    a1,x0
         move    x0,a                    ; A2-clean; boot garbage dies here
-        move    a,x:(r7+$15)
+        move    x0,x:(r7+$15)
         move    a,b                     ; the phase, kept for head 1
 ; ---- head 0: lag from the phase -------------------------------------------
-        move    a1,x0                   ; phase
-        move    x:(r7+$17),y1           ; S, non-negative
         mpy     x0,y1,a                 ; p = phase*S/2^23, EXACT (the
                                         ; product is a whole multiple of
                                         ; 2^23, so nothing is rounded)
         asl     #$1,a,a                 ; 2p -- the write pointer's run-away
-        move    a1,x0
-        move    x1,a                    ; RLAG0
-        add     x0,a
-        move    a,r6                    ; lag0, shared by both lines
+        add     x1,a                    ; RLAG0
+        move    #$40,x0
+        move    a,r6                    ; lag0
 ; ---- head 1: half a segment further on, same machinery -------------------
         move    b,a
-        move    #$40,x0  
         add     x0,a
         and     #>$7fffff,a
         move    a1,x0
-        move    x0,a
-        move    a,y0                    ; phase1, kept for its window
-        move    a1,x0
-        mpy     x0,y1,a                 ; (y1 = S)
+        mpy     x0,y1,a     x0,y0       ; (y1 = S) ; phase1, kept for its window
         asl     #$1,a,a
-        move    a1,x0
-        move    x1,a
-        add     x0,a
+        add     x1,a
         move    a,x1                    ; lag1
 ; ---- the windows: complementary triangles, smoothstepped, g0 + g1 == 1 ---
         move    b,a                     ; the phase
         bsr     smoothw                 ; s = g^2*(3-2g)
-        move    a1,x0
-        move    x0,a
-        move    a,b                     ; g0
+        move    a1,b                    ; g0
         move    y0,a                    ; phase1
         move    b,y0                    ; g0
         bsr     smoothw
-        move    a1,x0
-        move    x0,a
-        move    a,y1                    ; g1
+        move    a1,y1                   ; g1
 ; ---- Line L: both heads, windowed and summed -----------------------------
-        move    n1,n5                   ; the L base (the ring's, in REVERSE)
-        move    r6,a                    ; lag0
-        move    a,x0
-        move    r1,a                    ; LineL write pointer
-        sub     #>1,a                   ; the line write above advanced it
+        move    r6,x0                   ; lag0
+        move    r1,a                    ; the write phase
+        sub     #1,a                    ; the line write above advanced it
+        move    a,b
         sub     x0,a
         and     #>$7fff,a               ; read phase in the 32K MONO ring
-        move    a1,r5                   ; (the base is 0x8000-aligned too)
-        move    y:(r5+n5),a             ; tap, head 0
-        move    a,x0                    ; possibly negative -> the signed operand
+        sub     x1,b                    ; - lag1
+        move    a1,r5
+        and     #>$7fff,b
+        move    y:(r5+n5),x0            ; tap, head 0
+        move    b1,r5
         mpy     y0,x0,a                 ; * g0
         move    a,b
-        move    r1,a
-        sub     #>1,a
-        sub     x1,a                    ; - lag1
-        and     #>$7fff,a
-        move    a1,r5
-        move    y:(r5+n5),a             ; tap, head 1
-        move    a,x0
+        move    y:(r5+n5),x0            ; tap, head 1
         mpy     x0,y1,a                 ; * g1
         add     b,a
-        move    a,x:(r7+$32)            ; wet L
-        move    a,x:(r7+$33)            ; ... and R: the reverse is MONO (the
-                                        ; R line is not written in this mode)
+        move    a,x0                    ; wet L
+        move    a,x1                    ; ... and R: the reverse is MONO
 ; MODEFORK_END
 pdone:
 
@@ -1951,78 +1855,76 @@ pdone:
 ; prints wet*WET under its own dry; the mono average of wet*DLY per channel
 ; goes to the CHAIN buffer, the reverb's view of the repeats (the sends
 ; themselves reach the reverb through REV, 25 Sep 2026). Every mpy
-; is an audited-signed order: y0,x0 or x0,y1.
-        move    x:(r7+$32),x0           ; wet L = fL
-        move    x0,a
-        move    x0,b
-        asr     #$1,b,b                 ; wet/2 -> x1.5 both channels (R58)
-        add     b,a
+; is an audited-signed order: y0,x0, x0,y1 or x1,x0. DLY and WET ramp per
+; sample.
+        tfr     x0,a        x:(r4)+,y0  ; wet L ; DLY's step
+        asr     a           x:(r4),b    ; wet/2 -> x1.5 both channels ; DLY
+        add     x0,a
+        add     y0,b
         move    a,x0                    ; wet L, final
-        move    x:(r7-$2b),a            ; DLY, ramped per sample
-        move    x:(r7-$2a),y1
-        add     y1,a
-        move    a,x:(r7-$2b)
-        move    a,y1
-        mpy     x0,y1,a                 ; wet * DLY
-        move    a,x1                    ; the chain's L, parked for the mono
-                                        ; average
-        move    x:(r7-$2d),a            ; WET, ramped per sample
-        move    x:(r7-$2c),y1
-        add     y1,a
-        move    a,x:(r7-$2d)
-        move    a,y1
+        move    b,x:(r4)+
+        move    b,y0                    ; DLY
+        mpy     y0,x0,a     x:(r4)+,y1  ; wet * DLY ; WET's step
+        move    x:(r4),b                ; WET
+        add     y1,b
+        move    a,n7                    ; the chain's L, parked
+        move    b,x:(r4)
+        move    b,y1                    ; WET
         mpy     x0,y1,a                 ; wet * WET
+        lua     (r7+$3),r4              ; the state table, for the next sample
         move    a,x0                    ; x0 = wet*WET: what the host prints
 ; AUX_BEGIN
         move    x:(r0),b                ; dry L, still in place
         add     x0,b                    ; + dry at unity
         move    b,x:(r0)                ; L in place -- dry + wet*WET
+; AUX ; HOSTED_BEGIN
 ; AUX         move    x:>$36400,b
 ; AUX         move    b,r5
 ; AUX         nop
 ; AUX         move    x0,y:(r5)+
+; AUX ; HOSTED_END
+; AUX ; FRAME         move    x0,y:(r0)+
 ; AUX_END
-        move    x:(r7+$33),x0           ; wet R = fR
-        move    x0,a
-        move    x0,b
-        asr     #$1,b,b                 ; wet/2 -> x1.5, matching L
-        add     b,a
-        move    x:(r7+$2b),y1           ; PING
-        mpy     x0,y1,b                 ; wet*PING (signed order)
-        asr     #$1,b,b
+        move    x:(r7+$a),x0            ; PING
+        mpy     x1,x0,b                 ; wet*PING (signed order)
+        tfr     x1,a
+        asr     a                       ; wet/2 -> x1.5, matching L
+        asr     b
+        add     x1,a
         add     b,a                     ; + wet*PING/2
-        asr     #$1,b,b
+        asr     b
         add     b,a                     ; + wet*PING/4 -> R shelf 0.75*PING
+        move    n7,b                    ; the chain's L
         move    a,x0                    ; wet R, final
-        move    x:(r7-$2b),y1           ; DLY, this sample's
-        mpy     x0,y1,a                 ; wet * DLY
-        move    a,b                     ; b = the chain's R
-        move    x:(r7-$2d),y1           ; WET, this sample's
+        mpy     y0,x0,a                 ; wet * DLY
+        nop
+        move    a,x1                    ; the chain's R
         mpy     x0,y1,a                 ; wet * WET
+        nop
         move    a,x0                    ; x0 = wet*WET
 ; AUX_BEGIN
         move    x:(r0+n0),a             ; dry R
         add     x0,a                    ; + dry at unity
         move    a,x:(r0+n0)             ; R in place -- dry + wet*WET
+; AUX ; HOSTED_BEGIN
 ; AUX         move    x0,y:(r5)+
 ; AUX         move    r5,x:>$36400
+; AUX ; HOSTED_END
+; AUX ; FRAME         move    x0,y:(r0)+
 ; AUX_END
 ; ---- the CHAIN buffer: mono average of wet*DLY ---------------------------
-        move    x1,a                    ; out L
-        add     b,a                     ; + out R
-        asr     #$1,a,a                 ; mono
-        move    a,y:(r3+n3)             ; CHAIN[write][i] = the stage output --
-                                        ; a STORE, not an accumulate: one
-                                        ; writer, and nobody clears this buffer
-
+        add     x1,b                    ; out L + out R
+        asr     b                       ; mono
 ; HOSTED_BEGIN
         move    (r0)+n0                 ; advance one stereo frame: two
         move    (r0)+n0                 ; steps, n0 stays 1 (14 Sep 2026)
 ; HOSTED_END
+; FRAME         nop
+        move    b,y:(r3+n3)             ; CHAIN[write][i] = the stage output --
+                                        ; a STORE, not an accumulate: one
+                                        ; writer, and nobody clears this buffer
 dlyend:
-        move    n4,a
-        move    a,x:(r7-$23)            ; the ramp, where the next call's
-                                        ; per-block section rewrites it
+        move    x:(r7-$23),n7           ; the frame count, as it came
 ; ---- publish T1's key level: the peak and a counter Character reads to
 ; tell a live host from a stale word (one writer, stored every call)
 ; HOSTED_BEGIN
