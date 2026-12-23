@@ -213,6 +213,15 @@ CASES = [
      dict(layout="RDS", pick="D", rdel=100, split=5, inall=True, dur=0.3)),
 ]
 
+# A case whose sound a change alters on purpose, with the sha256 of the BusVerb source it changes from. Against
+# that base (--base) the case has to differ; against any other base it has to match like the rest, so an entry
+# stops applying once the change is on main. The case has to drive the changed knob, and only it.
+VOICED = {
+    "RS PLATE the reverb's PLATE mode with the shimmer":
+        "4db2fea1f1b08a61b647af38d930068ed0099a26374e4950929e635ca6d3bce1",
+}
+VOICED_SRC = "modules/busverb/reverb_server.asm"
+
 # Knobs held away from their defaults so the paths under test are actually
 # carrying signal -- a case rendered at FDBK 0 through a silent send proves
 # nothing about the accumulator it never reads.
@@ -242,6 +251,7 @@ def render(mem, case, bump_level=0, extra_send="", silent_send=False):
     rev = list(send_probe.REV_PARAMS)
     rev[rk["time"]] = 40
     rev[rk["mix"]] = kw["mix"]                   # the stage crossfade
+    rev[rk["shmr"]] = 0                          # REV_PARAMS holds 127 there; the RS PLATE case drives it
     rev[rk["raux"]] = kw["raux"]                 # 0 unless a case drives it:
                                                  # a phantom host client must
                                                  # NOT leak into every case
@@ -344,6 +354,7 @@ def main():
                          "at the same buffer generation as the reference.")
     a = ap.parse_args()
 
+    voiced = set()
     if a.base:
         from image_identity import base_tree, git
         mb = git("merge-base", a.base, "HEAD", check=False)
@@ -363,6 +374,8 @@ def main():
         REF.parent.mkdir(parents=True, exist_ok=True)
         REF.write_text(json.dumps(refd, indent=1, sort_keys=True))
         a.mem = str(DEV_MEM)
+        src = hashlib.sha256((base / VOICED_SRC).read_bytes()).hexdigest()
+        voiced = {name for name, sha in VOICED.items() if sha == src}
 
     mem = pathlib.Path(a.mem)
     if not mem.exists():
@@ -438,7 +451,13 @@ def main():
         if r is None:
             print(f"  NEW   {name:52s} (not in the reference)")
             continue
-        if c["sha"] == r["sha"]:
+        if name in voiced:
+            if c["sha"] == r["sha"]:
+                print(f"  FAIL  {name:52s} declared in VOICED and did not change")
+                bad.append(name)
+            else:
+                print(f"  VOICED {name:51s} peak {c['peak']:8d} vs ref {r['peak']:8d}  (changed on purpose)")
+        elif c["sha"] == r["sha"]:
             print(f"  ok    {name:52s} peak {c['peak']:8d}")
         elif a.allow_lag:
             lag = lag_match(c["lr"], refsamp[name], a.allow_lag)
@@ -472,7 +491,8 @@ def main():
               f"lag {lags} samples.")
         print("  That is a LATENCY change and nothing else -- every sample of "
               "those\n  renders is the reference's, just later.")
-    print(f"\n  all {len(CASES)} cases bit-identical to the reference.")
+    print(f"\n  {len(CASES) - len(voiced)} of {len(CASES)} cases bit-identical to the reference"
+          + (f"; {len(voiced)} changed on purpose (VOICED)." if voiced else "."))
     print("  ⚠️  This proves the bus still DOES the same thing. It does NOT\n"
           "     prove anything about the cross-core race -- this gate runs\n"
           "     one core, and even two emulated cores are never the chip's timing.")
