@@ -396,6 +396,15 @@ MODE DEFAULTS share the page writer `0x40054cd8`), or through state one
 reads and the other writes at run time; the floor's set gate boots the
 whole image under the port for every carrying remix.
 
+In QUICK, `octabam`'s check stands for the couplings it carries. On another
+user remix a scoped line follows a coupling only when `octabam` lacks one of the
+two modules, or has it in another variant; `reach` writes the result as
+`MODULES="=A,=B"`, where `=KEY` is that module's own gates and nothing it is
+coupled to. WAVE CF added to octabam-verbs runs the floor and WAVE CF's gates
+there. What this cannot see: a fault that needs two modules `octabam` also
+carries together with that remix's own layout; the floor builds the layout and
+the set gate boots it. `FULL=1` follows every coupling.
+
 **One remix splits too.** With `JOBS` above 1 (QUICK's default is 2), a
 change that reaches one remix runs its shared half and then its per-remix
 half through `check_shards.py` split by gate, instead of a serial
