@@ -219,6 +219,11 @@ def check_image(name, img, pristine, fails):
             for kind, nul in ((0, nul_i), (1, nul_p)):
                 got = idspace.dispatch_word(img, tag, kind, eid)
                 want = idspace.dispatch_word(pristine, tag, kind, eid)
+                if "AUX FRAME" in remix.modules and eff.key in _given_up and got != nul:
+                    fails.append(
+                        f"{name}: payload {tag} dispatch[0x{eid:02x}] ({eff.key}) is 0x{got:05x}, not the null "
+                        f"stub 0x{nul:05x} -- with AUX FRAME an effect the remix lacks is dry on every track")
+                    continue
                 if got == want:
                     continue
                 if got == nul and eff.key in _given_up:

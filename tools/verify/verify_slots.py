@@ -25,8 +25,8 @@ HOW.
   * Liveness WRAPS: the r7 block persists across calls, so a write near the
     end of proc is read by next call's top. The scan runs the file twice and only trusts kills seen in the first
     pass that a first-pass-or-second-pass read did not interrupt.
-- Slots accessed through COMPUTED pointers (the fbA/fbB walks derive r4/r5
-  from `move r7,a / add`) can be read invisibly to this parser, so they are
+- Slots accessed through COMPUTED pointers (the tank loop walks r4 and r5
+  from a `lua`) can be read invisibly to this parser, so they are
   exempt from kill reports. The exemption list is explicit and each entry
   says why. Adding a slot here to silence a report is the wrong move unless a
   pointer walk really reaches it -- write the reason down.
@@ -52,12 +52,8 @@ SRC = sys.argv[1] if len(sys.argv) > 1 else registry.asm("busverb")
 # Slots reachable through computed pointers, invisible to the direct-address
 # parser. Each entry: why it is exempt.
 POINTER_EXEMPT = {
-    **{s: "u0..u7: written by the tank loop through r4 (lua (r7+$16)), read by the fbA/fbB loops through r4"
+    **{s: "l0..l7: written by the tank loop through r4 (lua (r7+$16)), read by the wet sums and the Hadamard"
        for s in range(0x16, 0x1E)},
-    **{s: "fb scratch 0..3: written by fbA via walked r5 (lua (r7+$3a)), read by Step 2/3/4"
-       for s in range(0x3A, 0x3E)},
-    **{s: "fb scratch 4..7: read by Step 4 via walked r5 (lua (r4+$27) = r7+$41)"
-       for s in range(0x41, 0x45)},
 }
 
 WRITE_RE = re.compile(r"^\s*move\s+\S+,x:\(r7\+\$([0-9a-fA-F]{1,2})\)")
