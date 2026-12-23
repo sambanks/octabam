@@ -76,7 +76,7 @@ runs `dsp_asm -list` against an independent `dsp56kDisassemble` decode of
 the same bytes and compares mnemonics (Jannik Aßfalg): a mismatch fails the build. `mpy` encoded as `mpysu` is the one
 mismatch the shipping code carries on purpose ([TRAPS.md](TRAPS.md#trap-asm): second operand
 always non-negative at every site); those sites are counted per module in
-`build_bus.MPYSU_AUDITED`, a count that differs from the table fails the
+`build_bus.MPYSU_AUDITED` or the module's own `mpysu_audited`, a count that differs from the table fails the
 build with the site list, and a matching count prints nothing. A build
 under a flag that substitutes source (`PROBE`, `NOSHIM`, `MARKER`, a
 candidate engine) prints its counts instead of enforcing the table.

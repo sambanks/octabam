@@ -764,6 +764,9 @@ class DspSection:
     r7_latch_slot: int | None = None           # rotation-latch state word
     gate_label: str | None = None              # where the housekeeping gate jumps
     override_markers: tuple[str, ...] = ()     # ";_OVERRIDE" hooks it honours
+    # The `mpy` sites dsp_asm encodes as `mpysu`, as (operands, count) pairs, once each second operand is
+    # shown non-negative. The build refuses a count that differs (build_bus.MPYSU_AUDITED holds the other modules').
+    mpysu_audited: tuple[tuple[str, int], ...] = ()
     # A TABLE the module reads with p:(rN) -- the source's one `$fab1e0`
     # literal is rewritten by the build to wherever it put the words, the
     # reverb's LFOTAB mechanism made declarative (12 Sep 2026: Spectrum's

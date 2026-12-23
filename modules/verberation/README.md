@@ -99,13 +99,13 @@ its knobs to the matching mode (PLATE REV in PLATE, SPRING REV in ROOM, DARK REV
 the firmware loads the Part. The three ids stay in the image as hidden rows, [VERB PLATE](../verberation-plate/README.md),
 [VERB ROOM](../verberation-room/README.md) and [VERB HALL](../verberation-hall/README.md): no chooser row, no code of
 their own (`MenuEntry.dsp_of` points each id at this module's init and proc), and each mode's defaults for VERB
-PARTS' table. One copy of the code, 822 words a payload, serves all four ids.
+PARTS' table. One copy of the code, 907 words a payload, serves all four ids.
 
 ## What differs from Clouds
 
 - **Lengths scaled by 0.9682, and the tank by a further 0.9.** The four input allpasses keep 0.9682 of Clouds' lengths
-  (109, 157, 233, 386); the six tank lines are 0.9 of that again (1,440, 1,776, 2,973, 1,667, 1,449, 4,167). With the nine
-  one-word gaps the ring is 14,366 words and ends at slot offset `0x381D`, below `0x3820`, where `octabam`'s demand-loaded code
+  (109, 157, 233, 386); the six tank lines are 0.9 of that again (1,440, 1,776, 2,973, 1,667, 1,449, 4,167). With six
+  one-word gaps between the later lines the ring is 14,366 words and ends at slot offset `0x381D`, below `0x3820`, where `octabam`'s demand-loaded code
   starts in the four window slots (T3, T4, T7, T8), with DLCOPY, LOAD METER, SIDECHAIN_COMPRESSOR's window and the mailbox above it
   (`Claims.buffer_words = 14366`, checked by the ledger and by `dsp_host -guard 14366`). That is what lets `octabam-verbs` carry it
   beside the loader. The extra 0.9 came on 6 Nov 2026 and shortens every tail by about 10 % at the same TIME (TIME 64: RT60 2.80 s
@@ -117,8 +117,9 @@ PARTS' table. One copy of the code, 822 words a payload, serves all four ids.
   updated once a block (16 samples), at the same rates (0.5 Hz on the first allpass smear, 0.3 Hz on the second delay), with the
   same depths scaled with the lengths (60 samples for the smear, 97 for the delay, centred at 4068 since 6 Nov 2026, 4531 before).
 - **Smoothing.** The five coefficients move a sixteenth of the way to their target each block (Clouds changes them as they arrive).
-- **Memory.** A modulo ring of 14,366 words (`m5 = 14365`). It is not a power of two. Stock code uses small non-power-of-2 moduli
-  (6, 10 and 30), but nothing uses one this size with `(Rn+Nn)` addressing; this is the first thing to check on a unit.
+- **Memory.** A modulo ring of 14,366 words (`14365` in m1, m2, m4 and m5). It is not a power of two. Stock code uses small non-power-of-2
+  moduli (6, 10 and 30). Four pointers walk the lines, each stepping to its next line with `(Rn)+Nn`; the steps are worked
+  out once a block from the read offsets.
 
 ## Credit
 

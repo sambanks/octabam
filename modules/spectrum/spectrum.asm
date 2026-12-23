@@ -619,68 +619,58 @@ fs_svf:
         move    #>$ffffff,m2
         move    #$0,r5                  ; the input peak
         do      n7,>fs_sz
-        move    r4,r1                   ; the stream (first: the input peak below
-        move    r6,r2                   ; the states  covers the AGU's wait)
 ; ---- input peak for the envelope follower (mono, pre-filter) --------------
         move    x:(r0),a
         move    x:(r0+n0),x0
-        add     x0,a
-        asr     #$1,a,a
-        abs     a
-        move    r5,b
+        add     x0,a         r4,r1      ; the stream (first: the input peak below
+        asr     a            r6,r2      ; the states  covers the AGU's wait)
+        abs     a            r5,b
         max     a,b                     ; peak = max(peak, |mono|)
-        move    b1,r5
 ; ---- the cutoff ramp: g2run += dg, once per sample for both channels -------
         move    x:(r1)+,x0              ; dg
         move    x:(r7+$2e),a
-        add     x0,a
+; ---- the stream's ramps: c4 d kLP kHP kBP, one step each (r3 walks the steps)
+        add     x0,a         b1,r5
+        move    n3,r3
         move    a,x:(r7+$2e)            ; g2run (never past the rail: the
                                         ; target is <= 0.91 and the ramp
                                         ; stops at it)
-; ---- the stream's ramps: c4 d kLP kHP kBP, one step each (r3 walks the steps)
-        move    n3,r3
         bsr     fs_r3                   ; c4 d kLP
         move    x:(r3)+,x0
         move    x:(r1),a
         add     x0,a    x:(r3)+,x0
         move    a,x:(r1)+               ; kHP
         move    x:(r1),a
-        add     x0,a
+        add     x0,a         r0,r3
         move    a,x:(r1)+               ; kBP
 ; ---- channels L then R: one body (27 Sep 2026; two copies before), the same
 ; five stream words for both, the states walked on by r2; r3 (spent by the
 ; ramps above) walks the frame. It paid for SHPE's crossfade in words; the
 ; SVF loop is Spectrum's cheapest, and ISO's prices the station.
-        move    r0,r3
         do      #2,>fs_sch
         move    r4,r1
-        move    (r1)+                   ; on c4
         move    x:(r3),x1               ; x
         move    x:(r2)+,x0              ; s0
         move    x0,y0                   ; s0, kept for bp
+        move    (r1)+                   ; on c4
         move    x:(r1)+,y1              ; c4 = (R + g2)/2
-        mpy     x0,y1,a
+        mpy     x0,y1,a      x:(r2)-,x0 ; s1 (r2 back on s0)
         asl     #$2,a,a                 ; (2R + g) * s0
-        move    x:(r2)-,x0              ; s1 (r2 back on s0)
         add     x0,a  x1,b              ; b = x
-        sub     a,b                     ; t
+        sub     a,b          x:(r1)+,y1 ; t; d
         asr     #$3,b,b
         move    b,x0                    ; t8, |t8| <= 0.63
-        move    x:(r1)+,y1              ; d
         mpy     x0,y1,a
         asl     #$3,a,a
-        move    a,x0                    ; hp, limited -- the resonance clamp
-        move    a,x1                    ; hp, kept for the tap (x is spent)
         move    x:(r7+$2e),y1           ; g2 = g2run this sample
-        mpy     x0,y1,b
+        move    a,x0                    ; hp, limited -- the resonance clamp
+        mpy     x0,y1,b      a,x1       ; hp, kept for the tap (x is spent)
         asl     b  y0,a                 ; p = g*hp; a = s0
         add     b,a                     ; bp
         add     b,a  a,y0               ; s0'; y0 = bp, limited, kept for the tap
-        move    a,x:(r2)+               ; s0' (r2 -> s1)
         move    y0,x0
-        mpy     x0,y1,b                 ; y1 is still g2
-        asl     #$1,b,b                 ; q = g*bp
-        move    x:(r2),a                ; s1
+        mpy     x0,y1,b      a,x:(r2)+  ; y1 is still g2; s0' (r2 -> s1)
+        asl     b            x:(r2),a   ; q = g*bp; s1
         add     b,a                     ; lp
         add     b,a  a,x0               ; s1'; x0 = lp, limited, for the tap
         move    a,x:(r2)+               ; s1' (r2 -> the next channel's s0)
@@ -698,10 +688,9 @@ fs_sch:
         move    x:(r0),a                ; L
         move    x:(r0+n0),x0            ; R
         add     x0,a
-        asr     #$1,a,a
+        asr     a            x:(r1)+,y1 ; side gain / 2
         sub     x0,a        a,x1        ; mid ; mid - R = (L - R)/2, floor
         move    a,x0                    ; side
-        move    x:(r1)+,y1              ; side gain / 2
         mpy     x0,y1,a
         asl     #$1,a,a
         move    a,y0                    ; scaled side
@@ -767,8 +756,7 @@ fs_vbz:
         move    x:(r0+n0),x0
         add     x0,a
         asr     #$1,a,a
-        abs     a
-        move    r6,b
+        abs     a            r6,b
         max     a,b
         move    b1,r6
 ; ---- the stream's ramps: b0 m1 a2 per formant and vg/8, one step each (r3
@@ -783,27 +771,23 @@ fs_vbz:
         move    (r1)+
         move    x:(r3)+,x0
         move    x:(r1),a
-        add     x0,a
+        add     x0,a         r7,r3      ; states at $00
         move    a,x:(r1)+               ; vg/8
 ; ===================== channel L =====================
         move    x:(r0),x1               ; x
-        move    r7,r3                   ; states at $00
-        move    r5,r1                   ; the stream
 ; dx/2 = (x - x2)/2, shared by the three resonators; then x2 <- x1 <- x
         move    x:(r3),y0               ; x1
         move    x1,x:(r3)+              ; x1 <- x
         move    x:(r3),x0               ; x2
-        move    y0,x:(r3)+              ; x2 <- x1; r3 -> formant 0's y1
         move    x1,a
-        sub     x0,a
-        asr     #$1,a,a
+        sub     x0,a         r5,r1      ; the stream
+        asr     a            y0,x:(r3)+ ; x2 <- x1; r3 -> formant 0's y1
         move    a,x1                    ; dx/2 (|.| <= 1)
 ; formant 0: y = 2*b0*(dx/2) + 2*m1*y1 - a2*y2; then y2 <- y1 <- y
         move    x1,x0                   ; dx/2
         move    x:(r1)+,y1              ; b0
         mpy     x0,y1,a  x:(r3)+,x0     ; x0 = y1
-        asl     #$1,a,a
-        move    x:(r1)+,y1              ; m1 = -a1/2
+        asl     a            x:(r1)+,y1 ; m1 = -a1/2
         mpy     x0,y1,b
         asl     #$1,b,b
         add     b,a  x0,b               ; b = y1, for the shift
@@ -815,14 +799,12 @@ fs_vbz:
         move    a,x:(r3)+n3             ; y1 <- y (limited); on to the next pair
         move    a,x0                    ; y, limited
         move    x:(r1)+,y1              ; the formant's gain, halved
-        mpy     x0,y1,a
-        move    a,y0                    ; the sum so far (halved)
 ; formant 1
-        move    x1,x0                   ; dx/2
+        mpy     x0,y1,a      x1,x0      ; dx/2
         move    x:(r1)+,y1              ; b0
+        move    a,y0                    ; the sum so far (halved)
         mpy     x0,y1,a  x:(r3)+,x0     ; x0 = y1
-        asl     #$1,a,a
-        move    x:(r1)+,y1              ; m1
+        asl     a            x:(r1)+,y1 ; m1
         mpy     x0,y1,b
         asl     #$1,b,b
         add     b,a  x0,b
@@ -834,15 +816,12 @@ fs_vbz:
         move    a,x:(r3)+n3
         move    a,x0
         move    x:(r1)+,y1              ; gain
-        mpy     x0,y1,a
-        add     y0,a
+        mpy     x0,y1,a      x:(r1)+,y1
+        add     y0,a         x1,x0
         move    a,y0
 ; formant 2
-        move    x1,x0
-        move    x:(r1)+,y1
         mpy     x0,y1,a  x:(r3)+,x0
-        asl     #$1,a,a
-        move    x:(r1)+,y1
+        asl     a            x:(r1)+,y1
         mpy     x0,y1,b
         asl     #$1,b,b
         add     b,a  x0,b
@@ -861,29 +840,25 @@ fs_vbz:
 ; NOT an asl: a0 still holds the last product's low bits and a shift would
 ; carry its top bit into a1; the add leaves a2:a1 exactly as the shift of the
 ; reloaded sum did
-        add     y0,a
+        add     y0,a         x:(r1)+,y1 ; vg/8
         move    a,x0                    ; wetA (limited)
-        move    x:(r1)+,y1              ; vg/8
         mpy     x0,y1,a
         asl     #$3,a,a                 ; wetA * vg, the store limits
         move    a,x:(r0)                ; out (limited)
 ; ===================== channel R =====================
         move    x:(r0+n0),x1            ; x
-        move    r5,r1                   ; the stream (r3 is on R's states)
         move    x:(r3),y0               ; x1
         move    x1,x:(r3)+
         move    x:(r3),x0               ; x2
-        move    y0,x:(r3)+
         move    x1,a
-        sub     x0,a
-        asr     #$1,a,a
+        sub     x0,a         r5,r1      ; the stream (r3 is on R's states)
+        asr     a            y0,x:(r3)+
         move    a,x1                    ; dx/2
 ; formant 0
         move    x1,x0
         move    x:(r1)+,y1
         mpy     x0,y1,a  x:(r3)+,x0
-        asl     #$1,a,a
-        move    x:(r1)+,y1
+        asl     a            x:(r1)+,y1
         mpy     x0,y1,b
         asl     #$1,b,b
         add     b,a  x0,b
@@ -895,14 +870,12 @@ fs_vbz:
         move    a,x:(r3)+n3
         move    a,x0
         move    x:(r1)+,y1
-        mpy     x0,y1,a
-        move    a,y0
 ; formant 1
-        move    x1,x0
+        mpy     x0,y1,a      x1,x0
         move    x:(r1)+,y1
+        move    a,y0
         mpy     x0,y1,a  x:(r3)+,x0
-        asl     #$1,a,a
-        move    x:(r1)+,y1
+        asl     a            x:(r1)+,y1
         mpy     x0,y1,b
         asl     #$1,b,b
         add     b,a  x0,b
@@ -914,15 +887,12 @@ fs_vbz:
         move    a,x:(r3)+n3
         move    a,x0
         move    x:(r1)+,y1
-        mpy     x0,y1,a
-        add     y0,a
+        mpy     x0,y1,a      x:(r1)+,y1
+        add     y0,a         x1,x0
         move    a,y0
 ; formant 2
-        move    x1,x0
-        move    x:(r1)+,y1
         mpy     x0,y1,a  x:(r3)+,x0
-        asl     #$1,a,a
-        move    x:(r1)+,y1
+        asl     a            x:(r1)+,y1
         mpy     x0,y1,b
         asl     #$1,b,b
         add     b,a  x0,b
@@ -937,9 +907,8 @@ fs_vbz:
         mpy     x0,y1,a
         add     y0,a
         move    a,y0
-        add     y0,a
+        add     y0,a         x:(r1)+,y1 ; vg/8
         move    a,x0                    ; wetA (limited)
-        move    x:(r1)+,y1              ; vg/8
         mpy     x0,y1,a
         asl     #$3,a,a
         move    a,x:(r0+n0)             ; out (limited)
@@ -947,10 +916,9 @@ fs_vbz:
         move    x:(r0),a
         move    x:(r0+n0),x0
         add     x0,a
-        asr     #$1,a,a
+        asr     a            x:(r1)+,y1 ; side gain / 2
         sub     x0,a        a,x1        ; mid
         move    a,x0                    ; side
-        move    x:(r1)+,y1              ; side gain / 2
         mpy     x0,y1,a
         asl     #$1,a,a
         move    a,y0
@@ -1026,21 +994,19 @@ fs_ladr:
         move    x:(r0+n0),x0
         add     x0,a
         asr     #$1,a,a
-        abs     a
-        move    r4,b
+        abs     a            r4,b
         max     a,b
-        move    b1,r4
 ; ---- the ramp: Grun += dG; G' = Grun into the stream ----------------------
         move    r2,r1
+        move    n4,a
+        move    n3,r3
         move    (r1)+
         move    x:(r1)+,x0              ; dG (r1 -> G^3(1-G))
-        move    n4,a
-        add     x0,a
+        add     x0,a         b1,r4
+        move    (r1)+n1                 ; r1 -> k/4
         move    a1,n4
         move    a,x:(r2)                ; G' (slot 0)
 ; ---- the stream's ramps: k/4 d/2 M/4, one step each (r3 walks the steps)
-        move    (r1)+n1                 ; r1 -> k/4
-        move    n3,r3
         bsr     fs_r3                   ; k/4 d/2 M/4
         move    r6,r1                   ; back on G^3(1-G)
 ; ===================== channel L =====================
@@ -1049,12 +1015,11 @@ fs_ladr:
         bsr     fs_lcore
         move    a,x0                    ; wetA (limited)
         move    x:(r1)+,y1              ; M/4, the RES makeup
-        mpy     x0,y1,a
+        mpy     x0,y1,a      r6,r1      ; the same stream (r3 is on R's states)
         asl     #$2,a,a
         move    a,x:(r0)                ; out (limited)
 ; ===================== channel R =====================
         move    x:(r0+n0),b
-        move    r6,r1                   ; the same stream (r3 is on R's states)
         bsr     fs_lcore
         move    a,x0
         move    x:(r1)+,y1
@@ -1065,10 +1030,9 @@ fs_ladr:
         move    x:(r0),a
         move    x:(r0+n0),x0
         add     x0,a
-        asr     #$1,a,a
+        asr     a            x:(r1)+,y1 ; side gain / 2
         sub     x0,a        a,x1        ; mid
         move    a,x0                    ; side
-        move    x:(r1)+,y1              ; side gain / 2
         mpy     x0,y1,a
         asl     #$1,a,a
         move    a,y0
@@ -1151,10 +1115,8 @@ fs_cap:
         move    x:(r0+n0),x0
         add     x0,a
         asr     #$1,a,a
-        abs     a
-        move    r4,b
+        abs     a            r4,b
         max     a,b
-        move    b1,r4
 ; the rotation: count = (count + 1) mod 6 picks which two of the five moving
 ; pole pairs join pole A this sample (B or C, then D, E or F); o1 -> n4,
 ; o2 -> n6 from the table.
@@ -1163,6 +1125,7 @@ fs_cap:
         cmp     #$6,a                   ; (6-bit immediate)
         move    #$0,x1
         tge     x1,a
+        move    b1,r4
         move    a1,n6                   ; n6 first: one move between it and the read
         move    a1,n2
         move    x:(r6+n6),a             ; o2 = 3, 4 or 5
@@ -1170,10 +1133,10 @@ fs_cap:
         move    n2,a
         and     #$1,a                   ; (6-bit immediate)
         add     #$1,a                   ; o1 = 1 or 2 (6-bit immediate)
-        move    a1,n4
 ; ===================== channel L =====================
-        move    x:(r0),a
         move    r7,r3                   ; L states: hp A..F at $00, lp A..F at $06
+        move    a1,n4
+        move    x:(r0),a
         bsr     fs_ccore
         move    a,x:(r0)                ; out (limited)
 ; ===================== channel R =====================
@@ -1187,8 +1150,8 @@ fs_cap:
         add     x0,a
         asr     #$1,a,a
         sub     x0,a        a,x1        ; mid
-        move    a,x0                    ; side
         move    x:(r7+$2c),y1           ; side gain / 2
+        move    a,x0                    ; side
         mpy     x0,y1,a
         asl     #$1,a,a
         move    a,y0
@@ -1328,84 +1291,65 @@ fs_ccore:
         move    a,x1                    ; x (the dry drives the dielectric)
         move    a,x0
         move    x:(r2)+,y1              ; gn/16
-        move    (r5)+n5                 ; -> the lowpass states (n5 loaded three back: no wait)
-        mpy     x0,y1,a                 ; g x / (16 nl)
+        mpy     x0,y1,a      (r5)+n5    ; g x / (16 nl); -> the lowpass states (n5 loaded three back: no wait)
         asl     #$3,a,a                 ; g x / (2 nl)
         neg     a
         add     #>$400000,a             ; 1/2 - g x/(2 nl)
-        abs     a
+        abs     a            x:(r2)+,y1 ; hpBase
         move    a,x0                    ; scale/2, 0 .. 1 (clipped: the plugin's own bound)
-        move    x:(r2)+,y1              ; hpBase
         mpy     x0,y1,a
-        move    a,x:(r1)+               ; ring 0: hpAmt/2
-        asl     #$1,a,a
+        asl     a            a,x:(r1)+  ; ring 0: hpAmt/2
         neg     a
         add     #>$7fffff,a
         move    a,x:(r1)+               ; ring 1: 1 - hpAmt
         move    x:(r2)+,y1              ; lpBase
         mpy     x0,y1,a
-        move    a,x:(r1)+               ; ring 2: lpAmt/2
-        asl     #$1,a,a
-        neg     a
+        asl     a            a,x:(r1)+  ; ring 2: lpAmt/2
+        neg     a            x1,x0      ; x
         add     #>$7fffff,a
         move    a,x:(r1)+               ; ring 3: 1 - lpAmt (-1 .. 1); r1 round to ring 0
 ; pole A (offset 0 / 6)
-        move    x1,x0                   ; x
         move    x:(r1)+,y1              ; hpAmt/2
         mpy     x0,y1,a
         mac     x0,y1,a  x:(r3),x0      ; x0 = hp state
         move    x:(r1)+,y1              ; 1 - hpAmt
         mac     x0,y1,a                 ; s'
-        move    a,x:(r3)
         move    x1,b
-        sub     a,b                     ; x - s'
-        move    b,x1
+        sub     a,b          a,x:(r3)   ; x - s'
         move    x:(r1)+,x0  b,y1        ; lpAmt/2 ; x (mpy x0,y1: the signed order)
-        mpy     x0,y1,a
+        mpy     x0,y1,a      b,x1
         mac     x0,y1,a  x:(r5),x0      ; x0 = lp state
         move    x:(r1)+,y1              ; 1 - lpAmt
-        mac     x0,y1,a
+        mac     x0,y1,a      n4,n3
         move    a,x:(r5)
-        move    a,x1                    ; x = s'
 ; the o1 pair (B or C)
-        move    n4,n3
-        move    n4,n5
         move    x:(r1)+,x0  a,y1        ; hpAmt/2 ; x (= s', still in a)
-        mpy     x0,y1,a
-        mac     x0,y1,a
+        mpy     x0,y1,a      a,x1       ; x = s'
+        mac     x0,y1,a      n4,n5
         move    x:(r3+n3),x0            ; hp state
         move    x:(r1)+,y1              ; 1 - hpAmt
-        mac     x0,y1,a
-        move    a,x:(r3+n3)
-        move    x1,b
+        mac     x0,y1,a      x1,b
         sub     a,b
-        move    b,x1
+        move    a,x:(r3+n3)
         move    x:(r1)+,x0  b,y1        ; lpAmt/2 ; x
-        mpy     x0,y1,a
-        mac     x0,y1,a
+        mpy     x0,y1,a      b,x1
+        mac     x0,y1,a      x:(r1)+,y1 ; 1 - lpAmt
         move    x:(r5+n5),x0            ; lp state
-        move    x:(r1)+,y1              ; 1 - lpAmt
-        mac     x0,y1,a
+        mac     x0,y1,a      n6,n3
         move    a,x:(r5+n5)
-        move    a,x1
 ; the o2 pair (D, E or F)
-        move    n6,n3
-        move    n6,n5
         move    x:(r1)+,x0  a,y1        ; hpAmt/2 ; x
-        mpy     x0,y1,a
-        mac     x0,y1,a
+        mpy     x0,y1,a      a,x1
+        mac     x0,y1,a      n6,n5
         move    x:(r3+n3),x0
         move    x:(r1)+,y1
-        mac     x0,y1,a
-        move    a,x:(r3+n3)
-        move    x1,b
+        mac     x0,y1,a      x1,b
         sub     a,b
-        move    b,x1
+        move    a,x:(r3+n3)
         move    x:(r1)+,x0  b,y1        ; lpAmt/2 ; x
-        mpy     x0,y1,a
-        mac     x0,y1,a
+        mpy     x0,y1,a      b,x1
+        mac     x0,y1,a      x:(r1)+,y1
         move    x:(r5+n5),x0
-        move    x:(r1)+,y1
         mac     x0,y1,a
         move    a,x:(r5+n5)
         move    a,x0                    ; x = s'
@@ -1431,24 +1375,21 @@ fs_lcore:
         move    x:(r1)+,y1              ; G(1-G)
         mac     x0,y1,a  x:(r3)+,x0     ; x0 = s3/2; r3 -> the next channel
         move    x:(r1)+,y1              ; 1-G
-        mac     x0,y1,a                 ; S/2
+        mac     x0,y1,a      x:(r1)+,y1 ; S/2; k/4
         asr     #$2,a,a                 ; S/8, <= 0.6
         move    a,x0
 ; u = (x - k S) d: k S = 32 (k/4)(S/8); the accumulator holds the sum
-        move    x:(r1)+,y1              ; k/4
         mpy     x0,y1,a                 ; (k/4)(S/8)
         asl     #$5,a,a                 ; k S
-        sub     a,b                     ; x - k S (b = x from the caller)
+        sub     a,b          x:(r1)+,y1 ; x - k S (b = x from the caller); d/2
         asr     #$5,b,b                 ; /32, <= 0.6
         move    b,x0
-        move    x:(r1)+,y1              ; d/2
         mpy     x0,y1,a                 ; (x - k S) d / 64
         asl     #$5,a,a                 ; u/2
         move    a,x1                    ; v/2 (limited: u within +-2)
-        move    x:(r2),y1               ; G' for the four stages
 ; stage 0: y/2 = G'(v-s)/2 + s/2 ; s'/2 = y - s/2  (x1 = v/2 in, y/2 out)
         tfr     x1,a  x:(r5),y0         ; v/2 ; s/2
-        sub     y0,a                    ; (v - s)/2
+        sub     y0,a         x:(r2),y1  ; (v - s)/2; G' for the four stages
         asr     #$1,a,a                 ; (v - s)/4
         move    a,x0
         mpy     x0,y1,a                 ; G'(v - s)/4

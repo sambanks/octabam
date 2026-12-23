@@ -368,8 +368,9 @@ FX2 copy overwrites it. Measured on the unit (images
 32-38, `docs/contributing/FAILURE_MODES.md`): core 1's pull reaches T1's 64
 words about 4.5 samples after T1's proc entry, jittering by half a
 sample or more with the pattern position (the port models +0.26). A
-module whose proc ends inside it tears its block; BusDelay pads its exit
-by 8,192 cycles (image 43). Core 1's frame-loop head (`P:0x51`, 16 words)
+module whose proc ends inside it tears its block; BusDelay on a track's FX2
+pads its exit by 8,192 cycles. Under AUX FRAME it runs after track 4 and
+returns to no copy, so it carries no pad. Core 1's frame-loop head (`P:0x51`, 16 words)
 and `P:0x80` (64 words) are word-by-word handshakes with core 0 through
 the inter-core port, the wait `brclr #$1,y:<<$ffffd3` being each loop's
 last instruction: core 1 has no idle of its own between frames; after each FX2 call (`P:0x50d`)
