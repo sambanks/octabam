@@ -774,12 +774,11 @@ ch_sinfl:
 ; y = 2e gx (1 - |gx|) + (1 - e) x2; out = 2y. e = DRV/128; g and t = 1 - |gx|
 ; live halved. Stateless; the ring holds e/2, 1 - e. Clobbers x0, x1, y1, a, b.
         abs     a           a,x1
-        move    a,x0                    ; |x2|
         move    #$20,y1                 ; 0.25
-        mpy     x0,y1,a
+        move    a,x0                    ; |x2|
+        mpy     x0,y1,a      x1,x0      ; x2
         add     #>$300000,a             ; g/2 = 0.375 + 0.25*|x2|
         move    a,y1
-        move    x1,x0                   ; x2
         mpy     x0,y1,a
         asl     #$1,a,a                 ; gx = g*x2
         abs     a           a,x0        ; gx
@@ -787,12 +786,10 @@ ch_sinfl:
         neg     a
         add     #>$400000,a             ; t/2 = 0.5 - |gx|/2, in [0.25, 0.5]
         move    a,y1
-        mpy     x0,y1,a                 ; gx * t/2
+        mpy     x0,y1,a      x:(r6)+,y1 ; gx * t/2; e/2
         move    a,x0
-        move    x:(r6)+,y1              ; e/2
-        mpy     x0,y1,a                 ; gx * t/2 * e/2
+        mpy     x0,y1,a      x1,x0      ; gx * t/2 * e/2; x2
         asl     #$3,a,a                 ; 2e * gx * t
-        move    x1,x0                   ; x2
         move    x:(r6)+,y1              ; 1 - e
         mac     x0,y1,a                 ; + (1 - e)*x2 = y
         asl     a           x:(r6)+,y1  ; out = 2y ; the output scale
@@ -804,12 +801,11 @@ ch_sinfl:
         mpy     x0,y1,a
         asl     #$2,a,a                 ; x2
         abs     a           a,x1
-        move    a,x0                    ; |x2|
         move    #$20,y1                 ; 0.25
-        mpy     x0,y1,a
+        move    a,x0                    ; |x2|
+        mpy     x0,y1,a      x1,x0      ; x2
         add     #>$300000,a             ; g/2 = 0.375 + 0.25*|x2|
         move    a,y1
-        move    x1,x0                   ; x2
         mpy     x0,y1,a
         asl     #$1,a,a                 ; gx = g*x2
         abs     a           a,x0        ; gx
@@ -817,12 +813,10 @@ ch_sinfl:
         neg     a
         add     #>$400000,a             ; t/2 = 0.5 - |gx|/2, in [0.25, 0.5]
         move    a,y1
-        mpy     x0,y1,a                 ; gx * t/2
+        mpy     x0,y1,a      x:(r6)+,y1 ; gx * t/2; e/2
         move    a,x0
-        move    x:(r6)+,y1              ; e/2
-        mpy     x0,y1,a                 ; gx * t/2 * e/2
+        mpy     x0,y1,a      x1,x0      ; gx * t/2 * e/2; x2
         asl     #$3,a,a                 ; 2e * gx * t
-        move    x1,x0                   ; x2
         move    x:(r6)+,y1              ; 1 - e
         mac     x0,y1,a                 ; + (1 - e)*x2 = y
         asl     a           x:(r6)+,y1  ; out = 2y ; the output scale
@@ -896,10 +890,9 @@ ch_nosat:
         add     x1,a        x:(r5)+,b   ; L + R ; the KEY word
         asr     a                       ; mono in
         abs     a           b,x1        ; |mono| ; the KEY word
-        tst     b                       ; nothing but moves before the Tcc
+        tst     b            x:(r3),b   ; nothing but moves before the Tcc; level_s
         tpl     x1,a                    ; T1: its level
         move    a,x0                    ; level
-        move    x:(r3),b                ; level_s
         tfr     x0,a        x:(r5)+,x1  ; attack
         sub     b,a         x:(r5)+,b   ; d = level - level_s ; release
         tst     a           a,x0        ; nothing between this and the Tcc
@@ -1025,8 +1018,8 @@ chtube:
         move    b1,n2
         and     #>$3ffff,a              ; the 18 bits under the step
         asl     #$5,a,a                 ; frac, Q23
-        move    a,x0
         move    p:(r1+n1),b             ; UP[idx] = u^P / 2
+        move    a,x0
         move    p:(r2+n2),y1            ; its slope, UP[idx+1] - UP[idx]  (>= 0)
         mac     x0,y1,b     y0,a        ; u^P / 2 = UP[idx] + frac * slope ; u/2
         sub     b,a         x:(r6)+,y1  ; T/2 = (u - u^P)/2 ; d
@@ -1040,8 +1033,8 @@ chtube:
         move    a,x0
         mpy     x0,y1,a     x:(r6)+,y1  ; y*comp/4 ; k = 1.0
         asl     #$2,a,a                 ; *4 -> y*comp: the JSFX's -6 dB default
-        move    a,x0                    ; x, the DC blocker's input (LIMITING)
         mpy     x1,y1,b                 ; k*x1 (mpysu: y1 is positive)
+        move    a,x0                    ; x, the DC blocker's input (LIMITING)
         tfr     x0,a        x0,x:(r3)+  ; x1 <- x
         sub     b,a         x:(r3),x0   ; x - k*x1 ; the blocker's y1
         move    x:(r6)+,y1              ; R = 0.999
