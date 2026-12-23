@@ -46,6 +46,22 @@ class CardRetention(unittest.TestCase):
         self.assertEqual(__import__("json").loads((self.root / "out/card-retention.json").read_text())["files"],
                          {"out/gate/card.img": 4})
 
+    def test_writeback_during_cleanup_is_not_a_change(self):
+        """ext4 changes a closed card's block count when it writes the page cache back; its times stay."""
+        before = card_retention.snapshot(self.root)
+        card = self.card("gate/card.img")
+        lstat, blocks = pathlib.Path.lstat, iter(range(8, 10000, 8))
+
+        def moving(path):
+            s = lstat(path)
+            if path.name != "card.img":
+                return s
+            return SimpleNamespace(st_blocks=next(blocks), **{k: getattr(s, k) for k in (
+                "st_mode", "st_nlink", "st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")})
+        with mock.patch.object(pathlib.Path, "lstat", moving):
+            self.assertEqual(card_retention.clean_new(self.root, before, "gate"), (1, 4))
+        self.assertFalse(card.exists())
+
     def test_complete_suite_can_remove_changed_cards(self):
         card = self.card("reused.img", b"old")
         before = card_retention.snapshot(self.root)

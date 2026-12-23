@@ -295,6 +295,7 @@ moment it costs real work, and add its line here.
 - [The port plays silence until a crossfader message arrives](docs/contributing/TRAPS.md#trap-port-xfader) — the gain table `0x80003c60` is zero until CC 48 or a `pot`; send one before any audio check.
 - [A MIDI start sent 0.1 s after a program change did not start the sequencer](docs/contributing/TRAPS.md#trap-start-after-pc) — wait 3 s and require `0x800065b8` byte 3 = 1 before measuring.
 - [`wait_running` returns before the loaded project's own state has arrived](docs/contributing/TRAPS.md#trap-load-settle) — wait for the BUS channel and a stored value to read as the new project's before sending.
+- [A closed file's block count changes when the kernel writes it back](docs/contributing/TRAPS.md#trap-writeback-blocks) — `card_retention` failed a passed gate; never compare `st_blocks` to tell whether a file changed.
 
 ## How docs are written here
 

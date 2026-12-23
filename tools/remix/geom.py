@@ -61,8 +61,10 @@ def frame_engine(src: str) -> str:
     between '; HOSTED_BEGIN' and '; HOSTED_END' (the host's own dry and sends,
     and the delay's wait for the read-back pull) goes, and each line behind
     '; FRAME ' takes its place. Runs after aux_returns, whose text carries
-    markers of its own.
+    markers of its own. A source with no such markers is returned as it is.
     """
+    if "; HOSTED_" not in src:
+        return src
     src, count = re.subn(r"^; HOSTED_BEGIN\n.*?^; HOSTED_END\n", "", src, flags=re.S | re.M)
     if not count or "HOSTED_BEGIN\n" in src or "HOSTED_END\n" in src:
         raise ValueError("no hosted site, or an unpaired marker")
