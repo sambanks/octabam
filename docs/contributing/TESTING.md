@@ -490,7 +490,8 @@ never reach main's store that way. A push to main also copies in the passes of t
 (`tools/verify/pr_passes.py`): the `passes-*` artifacts of each one's CI runs, kept 7 days. Only pull requests whose head
 branch is in this repository are read, because a fork's run executes the fork's workflow. A pull request merged on the base
 its CI ran against builds the same images on main, so main's run finds every gate passed and runs none of them. When main
-moved under it, a gate whose inputs moved has a new key and runs.
+moved under it, a gate whose inputs moved has a new key and runs: that run is the check of a pull request merged without
+updating its branch (`CONTRIBUTING.md`, "Before you open a PR").
 
 The build's memo, `out/cache/` (`tools/remix/pack.py`), is carried the same way: the plan job restores the newest
 `build-memo-@<run id>` entry before it builds and saves its own after, and every unit restores this run's entry before it

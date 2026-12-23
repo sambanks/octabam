@@ -93,6 +93,7 @@ PLACE = {
     "LOFI AMF FIX": "fixes", "RECORDER LOOP FIX": "fixes", "BATCH_BUGFIXES": "fixes",
     "ERASE_EMPTY_TRIGLESS_LOCKS": "fixes", "ATA WRITE GUARD": "fixes", "FRAME GUARD": "fixes",
     "REC CS1 SKIP": "fixes", "PART SRAM": "fixes", "PART SWITCH FIX": "fixes", "TIMER FIX": "fixes", "CLOCK FIX": "fixes", "DELAY REST": "fixes",
+    "LOCK SKIP": "fixes", "LFO REST": "fixes",
     "EVENTS": "inside", "STORE": "inside", "HOOKS": "inside", "MEMORY": "inside",
     "DLPUMP": "inside", "DLCOPY": "inside", "LOAD METER": "inside", "KEYBUS": "inside",
     "PAGES": "inside", "REMOTE": "inside", "SC KEYBUS BRIDGE": "inside", "SC LOAD METER BRIDGE": "inside",
