@@ -482,11 +482,25 @@ class PlanTests(unittest.TestCase):
         self.assertEqual([c for _, c, _ in reach.plan(rows)], ["make check-remix REMIX=bamsep26"])
         items = reach.sharded([("check-remix", 'make check-remix REMIX=bamsep26 MODULES="CHARACTER,SEND"', ["p"]),
                                ("check-remix", 'make check-remix REMIX=usb MODULES="SEND"', ["p"])], 3)
-        self.assertEqual(items[0][1], 'python3 tools/verify/check_shards.py --jobs 3 --modules "CHARACTER,SEND" bamsep26 usb')
-        self.assertEqual(reach.shards_line(items[0][1]), (["bamsep26", "usb"], ["CHARACTER", "SEND"]))
+        # each remix keeps its scope: a line per scope
+        self.assertEqual([c for _, c, _ in items],
+                         ['python3 tools/verify/check_shards.py --jobs 3 --modules "CHARACTER,SEND" bamsep26',
+                          'python3 tools/verify/check_shards.py --jobs 3 --modules "SEND" usb'])
+        self.assertEqual(reach.shards_line(items[0][1]), (["bamsep26"], ["CHARACTER", "SEND"]))
         self.assertEqual([c for _, c, _ in reach.unsharded(items)],
                          ['make check-remix REMIX=bamsep26 MODULES="CHARACTER,SEND"',
-                          'make check-remix REMIX=usb MODULES="CHARACTER,SEND"'])
+                          'make check-remix REMIX=usb MODULES="SEND"'])
+
+    def test_a_whole_remix_does_not_widen_a_scoped_one(self):
+        items = [("check-shared", 'make check-shared REMIXES="octabam octabam-bus"', ["a"]),
+                 ("check-remix", "make check-remix REMIX=octabam", ["a"]),
+                 ("check-remix", 'make check-remix REMIX=octabam-bus MODULES="SEND"', ["b"]),
+                 ("check-remix", "make check-remix REMIX=usb", ["c"])]
+        out = reach.sharded(items, 3)
+        self.assertEqual(out[1:], [
+            ("check-remix", "python3 tools/verify/check_shards.py --jobs 3 octabam usb", ["a", "c"]),
+            ("check-remix", 'python3 tools/verify/check_shards.py --jobs 3 --modules "SEND" octabam-bus', ["b"])])
+        self.assertEqual(sorted(c for _, c, _ in reach.unsharded(out)), sorted(c for _, c, _ in items))
 
     def test_a_variant_only_gate_is_a_gate_of_its_module(self):
         from remix import registry
@@ -1094,10 +1108,11 @@ class VerifierAloneTests(unittest.TestCase):
         self.assertEqual(reach.shards_line(items[0][1]), (["usb"], None))
         self.assertEqual(reach.shards_gates(items[0][1]), ["tools/verify/verify_burn.py"])
         self.assertEqual([c for _, c, _ in reach.unsharded(items)], [gated[1]])
-        # beside a module change on another remix: one check_shards line, both switches
+        # beside a module change on another remix: a line each, with its own switch
         items = reach.sharded([gated, ("check-remix", 'make check-remix REMIX=bamsep26 MODULES="SEND"', ["q"])], 3)
-        self.assertEqual(items[0][1], 'python3 tools/verify/check_shards.py --jobs 3 --modules "SEND" '
-                                      '--gates "tools/verify/verify_burn.py" usb bamsep26')
+        self.assertEqual([c for _, c, _ in items],
+                         ['python3 tools/verify/check_shards.py --jobs 3 --gates "tools/verify/verify_burn.py" usb',
+                          'python3 tools/verify/check_shards.py --jobs 3 --modules "SEND" bamsep26'])
         # one shard (FULL): `make check-remix` cannot run a gate alone, so the gated lines still go through check_shards
         one = reach.gated_sharded([("check-shared", 'make check-shared REMIXES="usb"', ["s"]), gated,
                                    ("check-remix", 'make check-remix REMIX=bamsep26 GATES="tools/verify/verify_x.py"', ["q"])])
