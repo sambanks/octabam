@@ -182,8 +182,10 @@ def prep(name):
         # the first payload's values: a module is priced once
         src = _m.dsp.source_for(sorted(_m.dsp.payloads)[0], src)
     if name in ("delay_server", "reverb_server") and "AUX RETURNS" in registry.remix(os.environ.get("REMIX")).modules:
-        from remix.geom import aux_returns
+        from remix.geom import aux_returns, frame_engine
         src = aux_returns(src)
+        if "AUX FRAME" in registry.remix(os.environ.get("REMIX")).modules:
+            src = frame_engine(src)
     if name == "delay_server":
         from remix import geom as _geom
         src = _geom.select(src, False)          # the shipping geometry
