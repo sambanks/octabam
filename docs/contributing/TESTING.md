@@ -511,9 +511,9 @@ reach the cache.
 The units that read `OT_PROJECT` get a project: `tools/hw/ot_fresh.py` boots the port and creates one with the panel script
 (100 s locally, 255 s in CI) in the plan job, once per remix with such a unit, and keeps it in
 `<git common dir>/octabam-fresh-cache/<sha256 of image, port sources, script>` (CI: an actions-cache entry, `fresh-@<run id>`),
-so a rerun for the same inputs is the image build alone (41 s locally). The plan builds the remixes' images in turn and
-boots a copy of each in the background (`--image <copy> --name <remix>`), so one remix's boot overlaps the next one's
-build and the other boots. The units download it as the artifact
+so a rerun for the same inputs is the image build alone (41 s locally). The plan builds the remixes' images at once
+(`tools/verify/plan_images.py`: the first in its own tree, each other in a worktree of its own, sharing the build memo)
+and boots a copy of each as soon as it is built (`--image <copy> --name <remix>`). The units download it as the artifact
 `fresh-projects`. The `image:` jobs without `Gate.project` have none: with a project `verify_brain` failed and the one `image` job ran
 2869 s on cxosc-core.
 Each image-stage module gate is a job of its own, `image:<script>` (until 
