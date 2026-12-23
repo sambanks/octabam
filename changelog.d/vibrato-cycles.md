@@ -1,0 +1,1 @@
+- **VIBRATO: a little less DSP load, same sound.** `modules/vibrato`: the same sums in an order that waits less, 3.9 % to 3.7 % of a DSP core per instance by the cycle model.

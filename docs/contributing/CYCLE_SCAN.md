@@ -218,8 +218,8 @@ FX1 and FX2 rows of one setting price the same and are shown once.
 | SHATTER | CHAOS (max) | 171.2 | 253.2 | 5.6 % | 14.6 | branches 40, arithmetic stalls 12, displaced moves 11 |
 | VERBERATION | ROOM, PLAT, HALL (def) | 186.2 | 227.8 | 5.0 % | 15.9 | displaced moves 16, arithmetic stalls 14, two-word forms 6 |
 | VERBERATION | 80S (def) | 186.1 | 227.2 | 5.0 % | 15.9 | displaced moves 16, arithmetic stalls 14, two-word forms 6 |
-| VIBRATO | SHP=SINE, SHP=TRI, SHP=SQR (max) | 113.1 | 175.7 | 3.9 % | 16.2 | displaced moves 16, calls 16, arithmetic stalls 11 |
-| VIBRATO | SHP=RND (max) | 110.7 | 170.8 | 3.8 % | 15.9 | displaced moves 16, calls 15, arithmetic stalls 11 |
+| VIBRATO | SHP=SINE, SHP=TRI, SHP=SQR (max) | 108.8 | 168.2 | 3.7 % | 13.7 | displaced moves 16, calls 16, arithmetic stalls 9 |
+| VIBRATO | SHP=RND (max) | 106.3 | 164.0 | 3.6 % | 13.5 | displaced moves 16, calls 15, arithmetic stalls 8 |
 | VOCODER | INT, EXT (def) | 753.1 | 1190.3 | 26.3 % | 149.8 | P reads (movem) 151, arithmetic stalls 127, displaced moves 96 |
 | VOID | SHPE=SIN, SHPE=SQR, SHPE=SAW (dear) | 279.9 | 493.8 | 10.9 % | 59.4 | displaced moves 94, arithmetic stalls 46, branches 36 |
 | BBD | STGS=1024, STGS=4096 (dear) | 365.2 | 520.3 | 11.5 % | 54.3 | displaced moves 50, arithmetic stalls 40, two-word forms 17 |
@@ -484,17 +484,16 @@ The sites of each effect's dearest setting, largest first (the full list:
 | 1.00 | arith | `move b,x:(r0)+` at gv_p2a+418 | `mac -y0,x0,b` at gv_p2a+417 |
 | 1.00 | arith | `tfr x1,a b,x0` at gv_p2a+425 | `mac y0,x0,b x:(r3)+,y0` at gv_p2a+424 |
 
-**VIBRATO**, SHP=TRI (max): 175.7 cycles a sample, 16.2 of them stalls (after
-the stall pass; 207.0 and 36.2 before).
+**VIBRATO**, SHP=TRI (max): 168.6 cycles a sample, 13.8 of them stalls.
 
 | stall/sample | kind | the instruction that waits | waits on |
 |---|---|---|---|
 | 4.00 | agu | `move (r5)+n5` at vb_tap+12 | `move a1,n5` at vb_tap+10 |
 | 2.00 | arith | `move a,x0` at vb_tap+16 | `sub b,a` at vb_tap+15 |
-| 1.00 | arith | `move a1,y0` at vb_mixd+20 | `and #>$3ff,a` at vb_mixd+18 |
-| 1.00 | arith | `move a,x:(r7+$12)` at vb_mixd+24 | `add x0,a` at vb_mixd+23 |
-| 1.00 | arith | `move a,x:(r7+$5)` at vb_mixd+28 | `add x0,a` at vb_mixd+27 |
-| 1.00 | arith | `move a,x:(r0)+` at vb_mixd+46 | `add b,a` at vb_mixd+45 |
+| 1.00 | arith | `move a,x:(r7+$5)` at vb_mixd+28 | `add x0,a r2,r5` at vb_mixd+27 |
+| 1.00 | arith | `move a,x:(r0)+` at vb_mixd+44 | `add b,a` at vb_mixd+43 |
+| 1.00 | arith | `move a,x:(r7+$6)` at vb_mixd+48 | `add x0,a r6,r5` at vb_mixd+47 |
+| 1.00 | arith | `move a,x:(r0)+` at vb_mixd+64 | `add b,a` at vb_mixd+63 |
 
 **VOCODER**, INT (def): 1190.3 cycles a sample, 149.8 of them stalls (after the
  pass; 1245.8 and 204.8 before).
