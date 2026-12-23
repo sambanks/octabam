@@ -4122,6 +4122,11 @@ hostquit:
         kept = [d for d, (a, _n) in _hv.items()
                 if not any(_written(w) for w in range(a, a + _n))
                 and d not in _replaced]
+        # With AUX FRAME an effect the remix lacks is dry on every track. Whether
+        # our code reached its words in this payload must not decide that:
+        # COMB FILTER played on tracks 1-4 (payload B) and was dry on 5-8.
+        if _dry:
+            kept = [d for d in kept if d in STOCK_ROWS]
         # A harvested reader of the curve bank whose code the stream never
         # reached would keep its stock dispatch and read our tables as its
         # curves. Its code is untouched, its data is not: null it, and say so.
