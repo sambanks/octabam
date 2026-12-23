@@ -221,7 +221,7 @@ rs_fbd:
         move    x:(r4)+,a
 ; one Chamberlin band a pass. In: a = low, y0 = f, r4 -> band. The next pass's two reads
 ; fill this one's waits.
-        do      #<$4,>rs_bl
+        do      #$4,>rs_bl
         move    x:(r4)-,x0              ; band
         mac     y0,x0,a x1,b            ; low += f*band
         mac     -x0,y1,b                ; high = drive - damp*band ...
@@ -281,7 +281,7 @@ rs_bl:
         move    n0,r1                   ; the sum
         move    x:(r3),y0
         move    x:(r4)+,a
-        do      #<$4,>rs_br
+        do      #$4,>rs_br
         move    x:(r4)-,x0              ; band
         mac     y0,x0,a x1,b            ; low += f*band
         mac     -x0,y1,b                ; high = drive - damp*band ...
