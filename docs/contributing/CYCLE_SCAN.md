@@ -240,17 +240,20 @@ FX1 and FX2 rows of one setting price the same and are shown once.
 
 ### The bus
 
-The servers' figures are one instance; SEND's is one client. COSTS.md does
+The servers' figures are one instance on a track's FX2 slot, and the delay's
+include its 512-cycle exit pad (8,192 NOPs a block). Under AUX FRAME, as in
+`octabam-bus`, the engines run without that pad and without the host-input
+work, about 570 cycles a sample less for the delay. SEND's is one client. COSTS.md does
 not bound the bus remixes, and these are the first figures for the servers
 since the burn sweep's reverb (`CHIP.md` section 2: about 1,650 cycles a
 sample for an older engine).
 
 | effect | setting (variant) | instr/sample | cycles/sample | % of a frame | stalls | where the cycles above one an instruction go |
 |---|---|---|---|---|---|---|
-| REVERB SERVER | ROOM, PLATE, BIG (min) | 1009.4 | 1593.1 | 35.2 % | 261.9 | arithmetic stalls 185, displaced moves 125, two-word forms 64 |
-| DELAY SERVER | CLEAN (min) | 775.1 | 976.2 | 21.5 % | 70.2 | displaced moves 65, arithmetic stalls 45, branches 26 |
-| DELAY SERVER | GRAIN (min) | 1424.1 | 1966.2 | 43.4 % | 256.2 | arithmetic stalls 157, displaced moves 137, two-word forms 78 |
-| DELAY SERVER | REVRS (min) | 851.1 | 1078.2 | 23.8 % | 87.2 | displaced moves 69, arithmetic stalls 57, branches 22 |
+| REVERB SERVER | ROOM, PLATE, BIG (def) | 625.6 | 796.6 | 17.6 % | 27.4 | displaced moves 60, two-word forms 33, program-memory reads 18 |
+| DELAY SERVER | CLEAN (def) | 732.1 | 828.9 | 18.3 % | 17.9 | displaced moves 32, branches 17, arithmetic stalls 13 |
+| DELAY SERVER | GRAIN (def) | 1034.7 | 1198.3 | 26.4 % | 17.9 | displaced moves 62, long displacements 26, branches 21 |
+| DELAY SERVER | REVRS (def) | 798.2 | 917.1 | 20.2 % | 29.9 | displaced moves 33, arithmetic stalls 24, two-word forms 15 |
 | SEND | defaults (def) | 36.1 | 51.5 | 1.1 % | 2.9 | displaced moves 6, two-word forms 2, branches 2 |
 
 ### The stock effects
@@ -606,27 +609,14 @@ the tap pass; 608.8 and 150.3 before).
 | 1.00 | transfer | `move a,x:(r7+$2f)` at st25+2 | `move y:(r4)+,a` at st25+1 |
 | 1.00 | transfer | `move a,x:(r7+$30)` at st25+4 | `move y:(r4)+,a` at st25+3 |
 
-**REVERB SERVER**, ROOM (min): 1593.1 cycles a sample, 261.9 of them stalls.
+**REVERB SERVER**, ROOM (def): 796.6 cycles a sample, 27.4 of them stalls.
 
 | stall/sample | kind | the instruction that waits | waits on |
 |---|---|---|---|
-| 8.00 | agu | `move y:(r5+n5),b` at lfrol+375 | `move y:(r6)+,n5` at lfrol+372 |
-| 8.00 | arith | `move a,r5` at lfrol+378 | `add x0,a` at lfrol+377 |
-| 8.00 | arith | `move a,x0` at lfrol+381 | `sub b,a b,y:(r6)+` at lfrol+380 |
-| 8.00 | arith | `move a,x0` at lfrol+385 | `sub b,a` at lfrol+384 |
-| 8.00 | arith | `move a,y:(r6)+` at lfrol+388 | `add b,a` at lfrol+387 |
-| 8.00 | arith | `move a,x0` at lfrol+392 | `sub b,a` at lfrol+391 |
+| 3.00 | agu | `move y:(r5),b` at lfrol+319 | `move x:(r7+$6a),r5` at lfrol+317 |
+| 3.00 | agu | `move y:(r3),r5` at lfrol+332 | `move r5,n3` at lfrol+331 |
 
-**DELAY SERVER**, GRAIN (min): 1966.2 cycles a sample, 256.2 of them stalls.
-
-| stall/sample | kind | the instruction that waits | waits on |
-|---|---|---|---|
-| 12.00 | agu | `move y:(r5+n5),a` at proc+1117 | `move a1,r5` at proc+1116 |
-| 12.00 | agu | `move y:(r5+n5),a` at proc+1214 | `move a1,r5` at proc+1213 |
-| 8.00 | agu | `move y:(r5+n5),b` at proc+1111 | `move a1,r5` at proc+1109 |
-| 8.00 | agu | `move y:(r5+n5),b` at proc+1208 | `move a1,r5` at proc+1206 |
-| 6.00 | agu | `move y:(r5+n5),b` at proc+1409 | `move a1,r5` at proc+1408 |
-| 6.00 | agu | `move y:(r5+n5),a` at proc+1414 | `move a1,r5` at proc+1413 |
+**DELAY SERVER**, GRAIN (def): 1198.3 cycles a sample, 17.9 of them stalls, none above one cycle.
 
 **SEND**, defaults (def): 51.5 cycles a sample, 2.9 of them stalls (after the pass; 57.5 and 6.9 before).
 
