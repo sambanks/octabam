@@ -121,7 +121,7 @@ the base literal per payload); 65,536 words per server:
 | `shared+0x1000..0x1fff` | 4096 | former pre-delay: cleared by the warm-up, never read or written otherwise |
 | `shared+0x2000..0x3fff` | 4 × 2048 | input allpasses, taps 641/1051/1511/1949 |
 | `shared+0x4000` / `0x4200` | 2 × 512 | in-loop allpasses |
-| `shared+0x4500..0x453f` | 8 × 6 + 8 × 2 | tank state table A (tap loop: read offset, fraction, d0 carry, damping state, LO state, output) at `+0x4500`, table B (feedback: weight, gain) at `+0x4530` |
+| `shared+0x4500..0x4547` | 72 | per-block tables: line state (4 words a line) at `+0x4500`, diffuser and bloom pointers `+0x4520`, line read pointers `+0x4527`, gains `+0x4530`, in-loop allpass words `+0x4538`, feedback matrix outputs `+0x4540` |
 | `shared+0x4800` / `0x5000` | 2 × 2048 | bloom allpasses (output branch), taps 1801/1291 |
 
 `shared+0x0800..0x57FF` is declared as `Claims.dsp_ranges` (payload A:
@@ -133,11 +133,8 @@ capped 0x100), `$83` write phase; the asm header is the slot map, from a
 census of the source (23 Sep 2026: sixteen slots unreferenced, listed
 there). The warm-up zeroes the allocation 128 words a block over 256
 blocks and outputs dry until warm. One BusVerb per bank (role lock); a
-second instance returns as a passthrough. In the sample loop r0 is the
-audio, r1–r3 the line-0..2 pointers (lines 3–7 are addressed from r3 by
-stride), r4/r5/r6 walk the u vectors, the feedback tables and the state
-table, n0 carries the allpass phase and n2/n3 the aux write/read
-pointers; n1 is the line stride, n4–n6 table strides and taps.
+second instance returns as a passthrough. The sample loop's register use is
+in the asm header.
 
 ## Engine rules
 
