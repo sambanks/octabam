@@ -872,6 +872,11 @@ slew2:
         move    a,x:(r7+$2c)            ; TIME for the per-block consumers below
 slewdn:
 
+; ---- HOSTED: the frame engine's twin (AUX FRAME, tools/remix/geom.py) has no
+; host: its input is silence and its DEL and REV stay 0, so the build drops
+; what sits between HOSTED_BEGIN and HOSTED_END and puts in the '; FRAME '
+; lines instead. Every dropped piece adds or stores 0 there.
+; HOSTED_BEGIN
 ; ---- SEND: this host's own send level into the aux --------------------------
         move    x:(r6),a                ; SEND, slot 0
         and     #>$7f0000,a
@@ -951,6 +956,7 @@ slewdn:
         add     b,a
         move    a,y:(r5)                ; REV count += 1 ONLY if sending
 drevcnt:
+; HOSTED_END
 
 ; ---- MODE: engine select, page-2 slot 6's knob field ($c bits 16-23) ------
 ; MSB-aligned, the same convention as BusVerb's MODE. The dispatch in the
@@ -1340,6 +1346,7 @@ gvrdone:
 ; from x:>$208 / x:>$419 before every proc call (payload B P:0x29c..0x2f8);
 ; m6 is not, and stays untouched.
 
+; HOSTED_BEGIN
 ; ---- T1's key level (29 Sep 2026): the peak |mono in| of this block, for
 ; Character's KEY. Zeroed on the block's first call (frame offset 0), held
 ; in raw $79 through the loop, published at y:$990 after it.
@@ -1349,6 +1356,7 @@ gvrdone:
         clr     b
         move    b,x:(r7+$30)            ; the key peak (raw $79)
 dkeyrun:
+; HOSTED_END
         move    #$1,n0                  ; the frame stride (a byte lands
                                         ; LOW in an address register)
         move    x:(r7+$1a),a
@@ -1386,6 +1394,7 @@ dkeyrun:
         move    a,x:(r7+$37)            ; 1 - PING, from the run (a running
                                         ; difference drifted a few LSB)
 
+; HOSTED_BEGIN
 ; ---- input: own dry mono sum + shared DELAY bus accumulator --------------
         move    x:(r0),a
         move    x:(r0+n0),x0
@@ -1424,6 +1433,8 @@ dkeyrun:
         move    y:(r3)+,x0              ; last block's fully-summed sends
         add     x0,a                    ; the full sum, our own share included
         move    a,x0
+; HOSTED_END
+; FRAME         move    y:(r3)+,x0              ; last block's fully-summed sends
         move    x:(r7+$36),y1           ; this block's bus gain 1/sqrt(N); N
                                         ; counts us (the resolve block)
         mpy     x0,y1,a                 ; x0 is a bus sample and can be
@@ -2004,15 +2015,20 @@ pdone:
                                         ; a STORE, not an accumulate: one
                                         ; writer, and nobody clears this buffer
 
+; HOSTED_BEGIN
         move    (r0)+n0                 ; advance one stereo frame: two
         move    (r0)+n0                 ; steps, n0 stays 1 (14 Sep 2026)
+; HOSTED_END
 dlyend:
         move    n4,a
         move    a,x:(r7-$23)            ; the ramp, where the next call's
                                         ; per-block section rewrites it
 ; ---- publish T1's key level: the peak and a counter Character reads to
 ; tell a live host from a stale word (one writer, stored every call)
+; HOSTED_BEGIN
         move    x:(r7+$30),a
+; HOSTED_END
+; FRAME         clr     a
         move    a,y:>$990               ; the peak |mono in| so far this block
         move    y:>$991,x0              ; (boot garbage may have bit 23 set)
         move    #>$7fff,a
@@ -2030,6 +2046,7 @@ dlyend:
         move    #>$3fff,x0                                                 ; @DEV
         and     x0,a
         move    a,x:(r7+$28)
+; HOSTED_BEGIN
 ; ---- READ-BACK PAD (25 Sep 2026, image 43) --------------------------------
 ; The ColdFire pulls core 1's read-back (DMA channel 1, X:$2600/$4600) about
 ; 4.5 samples after T1's proc entry, jittering by half a sample or more,
@@ -2042,10 +2059,13 @@ dlyend:
 ; dispatcher's idle instead (images 39-42) killed core 1: its idle is a
 ; word-by-word handshake with core 0, not free time. So the copy waits
 ; here, past the pull: 8,192 NOPs, two samples, 11 % of the frame.
+; The frame engine runs after track 4 and the record swap and returns to no
+; copy of a track's block, so it has nothing to wait for.
         move    #>$2000,x0
         do      x0,pad_end
         nop
 pad_end:
+; HOSTED_END
 dry:
         move    r7,a                    ; the r7 REBASE undone: the raw
         sub     #>$49,a                 ; state block goes back to the

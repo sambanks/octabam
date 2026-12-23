@@ -375,6 +375,10 @@ bus_mine:
         move    a,x:(r7+$28)            ; this call's chain read address
         add     #>$80,a                 ; the REV accumulator sits $80 above
         move    a,x:(r7+$63)            ; this call's REV read address
+; ---- HOSTED: the frame engine (AUX FRAME) has no host. Its input is silence
+; and its DEL and REV stay 0, so the build drops what sits between
+; HOSTED_BEGIN and HOSTED_END there (tools/remix/geom.py): it adds 0.
+; HOSTED_BEGIN
 ; ---- this call's REV ACC write address: the host's own SEND ---------------
 ; SEND's recipe: the REV base + write offset (x1, 0/16/../112) + the
 ; split-aware frame offset (b). The loop walks it in n2; the level is the
@@ -384,6 +388,7 @@ bus_mine:
         add     x1,a
         add     b,a
         move    a,x:(r7+$6a)            ; this call's REV ACC write address
+; HOSTED_END
 
 ; ---- bus auto-gain: resolve 1/sqrt(N) for this block's READ buffer ------
 ; ---- the module's P table: n4 holds its base for the block --
@@ -446,6 +451,7 @@ bus_mine:
 ; own core-private words ($0901-$0904, $0907-$090d).
         move    a1,y:>$09f0             ; REV level, for the loop
 
+; HOSTED_BEGIN
 ; ---- DEL: this host's own send into the delay's aux (26 Sep 2026) --------
 ; SEND's DEL recipe (modules/send/send_client.asm): the level ramped per
 ; sample from where the last block's ramp ended (core-private y:$09f4, zeroed
@@ -496,6 +502,7 @@ bus_mine:
         add     b,a
         move    a,y:(r5)                ; AUX count += 1 ONLY if sending
 rvdelcnt:
+; HOSTED_END
 
 ; ---- DLY: how much of the delay's repeats the chain carries ---------------
 ; Page-2 slot 10, $e's KNOB field, published to y:$982 every block (one
@@ -782,7 +789,7 @@ mdcpy:
                                             ; setup and move n0,b is 1 word where
                                             ; move #>$1000,b is 2.
             move    x:(r7+$00),x0           ; this MODE's line 0 fraction
-            mpy     x0,x1,a
+            mpy     x1,x0,a
             asr     #$a,a,a                 ; back to an integer tap (4096-word lines)
             or      y1,a                    ; force the tap ODD. y1 = 1, hoisted
                                             ; above: SIZE scales and truncates the
@@ -796,21 +803,21 @@ mdcpy:
             move    b,x:(r7+$45)            ; line 0 (all four lines read
                                             ; through the interpolated path)
             move    x:(r7+$01),x0           ; this MODE's line 1 fraction
-            mpy     x0,x1,a
+            mpy     x1,x0,a
             asr     #$a,a,a                 ; back to an integer tap (4096-word lines)
             or      y1,a                    ; force the tap ODD (as line 0)
             move    n0,b
             sub     a,b                     ; 4096 - tap, for the modulated read
             move    b,x:(r7+$78)
             move    x:(r7+$02),x0           ; this MODE's line 2 fraction
-            mpy     x0,x1,a
+            mpy     x1,x0,a
             asr     #$a,a,a                 ; back to an integer tap (4096-word lines)
             or      y1,a                    ; force the tap ODD (as line 0)
             move    n0,b
             sub     a,b                     ; 4096 - tap, for the modulated read
             move    b,x:(r7+$79)
             move    x:(r7+$03),x0           ; this MODE's line 3 fraction
-            mpy     x0,x1,a
+            mpy     x1,x0,a
             asr     #$a,a,a                 ; back to an integer tap (4096-word lines)
             move    n0,b
             sub     a,b                     ; 4096 - tap
@@ -820,28 +827,28 @@ mdcpy:
             mpy     x1,y0,a                 ; x1 is dead after this block (the
             move    a,x1                    ; decay block reloads it at ~1300)
             move    x:(r7+$00),x0           ; this MODE's line 0 fraction, rescaled
-            mpy     x0,x1,a
+            mpy     x1,x0,a
             asr     #$a,a,a                 ; back to an integer tap (4096-word lines)
             or      y1,a                    ; force the tap ODD (y1=1)
             move    n0,b
             sub     a,b                     ; 4096 - tap
             move    b,x:(r7+$08)            ; line 4
             move    x:(r7+$01),x0           ; this MODE's line 1 fraction, rescaled
-            mpy     x0,x1,a
+            mpy     x1,x0,a
             asr     #$a,a,a
             or      y1,a                    ; force the tap ODD (y1=1)
             move    n0,b
             sub     a,b
             move    b,x:(r7+$71)            ; line 5
             move    x:(r7+$02),x0           ; this MODE's line 2 fraction, rescaled
-            mpy     x0,x1,a
+            mpy     x1,x0,a
             asr     #$a,a,a
             or      y1,a                    ; force the tap ODD (y1=1)
             move    n0,b
             sub     a,b
             move    b,x:(r7+$4e)            ; line 6
             move    x:(r7+$03),x0           ; this MODE's line 3 fraction, rescaled
-            mpy     x0,x1,a
+            mpy     x1,x0,a
             asr     #$a,a,a
             move    n0,b
             sub     a,b                     ; 4096 - tap
@@ -1005,7 +1012,7 @@ mdcpy:
         mac     x0,y1,a                 ; than mpy + add, and the same 56 bits
         move    a,x1                    ; scale by MODE's damping constant
         move    x:(r7+$72),y1           ; before it lands. The scale is <= 1.0,
-        mpy     x1,y1,a                 ; so c stays inside its safe range and
+        mpy     y1,x1,a                 ; so c stays inside its safe range and
         move    x:(r7+$1f),x0           ; the knob still spans within a mode;
         sub     x0,a                    ; glided: an eighth of the way per
         asr     #$3,a,a                 ; block (20 Sep 2026)
@@ -1147,7 +1154,7 @@ shfst:
         add     #>$180,a                
         move    a,x1                    ; fold in MODE's LFO rate scale, which the
         move    x:(r7+$2f),y1           ; md_ block parked here. SPEED still spans
-        mpy     x1,y1,a                 ; its full range inside each character, the
+        mpy     y1,x1,a                 ; its full range inside each character, the
         move    a,x:(r7+$2f)            ; same shape as MOD depth and damping.
 
 ; (the RATE speed select on slot 11 went with the MOD knob, 15 Sep 2026:
@@ -1520,7 +1527,9 @@ lfrol:
         move    y:(r5+n5),a
         move    a,x:(r7+$26)
         move    #>$7ff,m5               ; back to the diffusers' 2048
+; HOSTED_BEGIN
         move    x:(r7+$6a),n2           ; this call's AUX write address and
+; HOSTED_END
         move    x:(r7+$63),n3           ; read address: the loop walks them
                                         ; through n2/n3 (free: the priming's
                                         ; use of n2/n3 is over)
@@ -1538,6 +1547,7 @@ lfrol:
         do      n7,>rvend
 
 ; ---- input: mono sum, plus the shared REVERB bus accumulator (BUS.md) ----
+; HOSTED_BEGIN
         move    x:(r0)+,a               ; L
         move    x:(r0)-,x0              ; R, and r0 back on L (m0 linear)
         add     x0,a
@@ -1568,13 +1578,14 @@ lfrol:
         move    a,y:(r5)+               ; AUX ACC[write][i] += contribution
         move    r5,b
         move    b,y:>$09f6
-        mpy     x1,y1,a
+        mpy     y1,x1,a
         asr     #$3,a,a                 ; 3 bits of bus headroom
         move    n2,r5                   ; this call's REV write address
         move    y:(r5),b
         add     b,a
         move    a,y:(r5)+               ; REV ACC[write][i] += contribution
         move    r5,n2                   ; advanced one sample
+; HOSTED_END
         move    n3,r5                   ; this sample's REV read address
         move    x:(r7+$0c),y1           ; auto-gain 1/sqrt(N) (spaces the r5
                                         ; write)
@@ -1583,7 +1594,7 @@ lfrol:
                                         ; (m5 = $7ff: the accumulators and the
                                         ; chain sit inside one 2048-aligned
                                         ; block, no wrap)
-        mpy     x1,y1,a
+        mpy     y1,x1,a
         move    x:(r7+$28),r5           ; this sample's chain read address
         move    x:(r7+$65),y1           ; 1/8 while the delay is live, else 0
                                         ; (spaces the r5 write)
@@ -1680,10 +1691,10 @@ lfrol:
         move    x:(r7+$7b),y0           ; g, both bloom APs: 0.40 .. 0.86 with
         move    y:(r5+n5),b             ; d
         move    b,x0
-        mpy     x0,y0,a
+        mpy     y0,x0,a
         add     y1,a                    ; v = x + g*d (y1 = the chain out)
         move    a,x0                    ; x0 = v, limited as the store was
-        mpy     x0,y0,a
+        mpy     y0,x0,a
         sub     a,b                     ; out = d - g*v
         move    x0,y:(r5)               ; write v (AP a)
         move    b,x1                    ; AP a out -> AP b in
@@ -1693,11 +1704,11 @@ lfrol:
         move    #>757,n5                ; 2048 - 1291 (29 ms)
         move    y:(r5+n5),b             ; d
         move    b,x0
-        mpy     x0,y0,a
+        mpy     y0,x0,a
         move    x1,x0
         add     x0,a                    ; v = x + g*d
         move    a,x0                    ; x0 = v, limited as the store was
-        mpy     x0,y0,a
+        mpy     y0,x0,a
         sub     a,b                     ; out = d - g*v
         move    b,x:(r7+$08)            ; -> the bloom component, for the sums
         move    x0,y:(r5)               ; write v (AP b)
@@ -1742,7 +1753,7 @@ lfrol:
         add     b,a         y:(r6),b    ; + d0 -> the interpolated tap ; w3: damping state
         sub     b,a
         move    a,x0
-        mpy     x0,y0,a                 ; y0 = DAMP, held across every line
+        mpy     y0,x0,a                 ; y0 = DAMP, held across every line
         add     b,a
         move    a,y:(r6)+               ; damping state back
     ; -- LO: one-pole high-pass on the damped tap, still inside the loop --
@@ -1750,7 +1761,7 @@ lfrol:
         move    y:(r6),b                ; w4: LO state
         sub     b,a                     ; y - lo
         move    a,x0
-        mpy     x0,x1,a                 ; x1 = the LO coefficient
+        mpy     x1,x0,a                 ; x1 = the LO coefficient
         add     b,a                     ; lo += cl*(y - lo)
         move    a,y:(r6)+               ; LO state back
         move    a,x0                    ; the low-passed part
@@ -2160,7 +2171,7 @@ shd1:
         sub     x1,a                    ; t1 - t0
         move    a1,x0
         move    x:(r7+$38),y0           ; frac (write index in y0 is dead now)
-        mpy     x0,y0,a                 ; frac*(t1-t0) -- mpysu, y0 >= 0: safe
+        mpy     y0,x0,a                 ; frac*(t1-t0) -- mpysu, y0 >= 0: safe
         add     x1,a                    ; interpolated tap 1
         move    a1,x0
         mpy     x0,y1,a                 ; g1 * tap
@@ -2196,7 +2207,7 @@ shd1:
                                        ; discarded is the live per-line gain.
                                        ; ALWAYS POSITIVE (>= min($1e, 1/√8)),
                                        ; so mpy-as-mpysu is harmless here
-        mpy     x0,y0,a                ; u[k] * G_k  (a PLAIN product -- the
+        mpy     y0,x0,a                ; u[k] * G_k  (a PLAIN product -- the
                                        ; multiplies here do NOT double; see
                                        ; the priming block's accounting)
         add     b,a                    ; fb = u*G_k + input*weight
@@ -2217,7 +2228,7 @@ fbA:
         mpy     x0,y1,b     x:(r4)+,a   ; input * weight[k] (y1 from group A) ; u[k]
         move    a,x0
         move    y:(r6)+,y0             ; gain[k], as in fbA
-        mpy     x0,y0,a                ; u[k] * G_k
+        mpy     y0,x0,a                ; u[k] * G_k
         add     b,a                    ; fb = u*G_k + input*weight
         move    a,x:(r5)+              ; store fb[k] to scratch
         nop
@@ -2330,7 +2341,7 @@ fbB:
         asr     #$1,a,a
         move    a,x0
         move    #$60,y0                 ; w = 0.75
-        mpy     x0,y0,a
+        mpy     y0,x0,a
         move    a,x1                    ; w*S
 
 ; ---- wet high-cut --------------------------------------------
@@ -2339,7 +2350,7 @@ fbB:
         sub     b,a
         move    a,x0
         move    x:(r7+$04),y0           ; per-mode wet high-cut coefficient
-        mpy     x0,y0,a                 ; c*(x - y)
+        mpy     y0,x0,a                 ; c*(x - y)
         add     b,a                     ; y += c*(x - y)
         move    a,x:(r7+$2a)
         move    a,y1                    ; M, high-cut
@@ -2347,7 +2358,7 @@ fbB:
         move    x:(r7+$2b),b            ; state, S channel
         sub     b,a
         move    a,x0
-        mpy     x0,y0,a
+        mpy     y0,x0,a
         add     b,a
         move    a,x:(r7+$2b)
         move    a,x1                    ; w*S, high-cut
@@ -2419,7 +2430,9 @@ fbB:
 ; AUX         move    b,r5
 ; AUX         nop
 ; AUX         move    a,y:(r5)+
+; AUX ; HOSTED_BEGIN
 ; AUX         move    (r0)+
+; AUX ; HOSTED_END
 ; AUX_END
         move    y1,a
         sub     x1,a
@@ -2448,7 +2461,9 @@ fbB:
         move    a,x:(r0)+               ; R in place -- dry + wet; r0 on to
 ; AUX         move    a,y:(r5)+
 ; AUX         move    r5,x:>$36401
+; AUX ; HOSTED_BEGIN
 ; AUX         move    (r0)+
+; AUX ; HOSTED_END
 ; AUX_END
                                         ; the next frame (n0 is not used)
         move    (r1)+                   ; the three line pointers advance
@@ -2485,7 +2500,7 @@ apbody:
         nop                             ; spaces the caller's r5 write
         move    y:(r5+n5),b             ; d, at (phase - tap) mod 2048
         move    b,x0
-        mpy     x0,y0,a
+        mpy     y0,x0,a
         add     y1,a                    ; v = x + g*d
         move    a,x1                    ; x1 = v (a register move limits
                                         ; exactly as a store does)

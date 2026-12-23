@@ -634,7 +634,6 @@ TAIL_CEILING = 0x2000
 # site needs its operand audited and this table updated; a vanished site
 # needs the table updated so the count stays exact.
 MPYSU_AUDITED = {
-    "REVERB SERVER": {"x0,y0,a": 12, "x0,x1,a": 9, "x1,y1,a": 4},
     "CHARACTER":     {"x1,y1,b": 1},
     "CHARACTER TXTR": {"x1,y1,b": 1},   # the same chtube site, in its copy of the source
     "SPECTRUM":      {"x1,y1,b": 1},
@@ -3242,6 +3241,10 @@ mkgo:""",
             from remix.geom import aux_returns
             for key in ("DELAY SERVER", "REVERB SERVER"):
                 _texts[key] = aux_returns(_texts[key])
+        if "AUX FRAME" in REMIX.modules:
+            from remix.geom import frame_engine as _frame_engine
+            for key in ("DELAY SERVER", "REVERB SERVER"):
+                _texts[key] = _frame_engine(_texts[key])
 
         # ---- HOSTGUARD: a HIDDEN engine runs on its host slot only --------
         # A hidden engine (schema.Remix.hidden) is hosted by the project's
