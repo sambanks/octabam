@@ -834,7 +834,9 @@ class PlanJsonTests(unittest.TestCase):
         self.assertEqual(copy["items"][0][1], base + " SHARED_PART=modules MODULE_GATES_ONLY=tools/verify/verify_copy_project.py")
         self.assertEqual((copy["remix"], copy["project"]), ("octabam", True))       # a once gate: the carrier
         rnd = got["check-shared (rnd-name)"]
-        self.assertEqual((rnd["remix"], rnd["project"]), ("rnd-name", True))
+        self.assertEqual((rnd["remix"], rnd["project"]), ("octabam", True))         # octabam over a smaller remix
+        rnd = self.shared("bbd rnd-name")["check-shared (rnd-name)"]
+        self.assertEqual((rnd["remix"], rnd["project"]), ("rnd-name", True))        # not named: the smallest carrier
         self.assertFalse(got["check-shared (test-morph)"]["project"])
         self.assertIn("check-shared (scenes)", got)       # runs here without a project, as before; its project run is a check-remix unit
         self.assertIn("check-shared (trackpatterns/verify)", got)        # two modules' `verify.py`
