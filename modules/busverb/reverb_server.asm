@@ -1650,10 +1650,9 @@ lfrol:
 ; the write index, because a function of the ring index alone plays every
 ; slot twice and doubles the echoes. The window over age is 0 at 0, a
 ; smoothstep up over 256, full to 1024, down again by 1280 and 0 beyond.
-; ⚠️ HEAD 1 IS NOT WINDOWED ON ITS OWN AGE: it takes head 0's window (its
-; plain linear ramp inside the two ramps). So both heads sound together for
-; 1280 words of the lap and neither for the other 768. The engine has been
-; voiced with this; giving head 1 its own window changes the sound.
+; The heads are 1024 apart, so the two windows always sum to 1: the YOUNGER
+; head (age 0..1023) plays alone from 256 on, and under 256 it fades in as
+; the older one fades out. The older head is read only in that crossfade.
 ; STATE: $0f phase mod 4096, $0a the one-pole, y:$0905 read phase, y:$0906
 ; HP state. $3a the ring, $3b/$3c/$3d this block's wobble (set above).
         move    x:(r7+$0f),a            ; phase, mod 4096. May be GARBAGE on
@@ -1723,72 +1722,60 @@ lfrol:
         move    b1,x1                   ; pos0
         sub     x1,a
         and     #>$7ff,a                ; age0 (the AND of the two's complement
-        tfr     x1,b                    ; low bits is the value mod 2048)
+        move    x:(r7+$3a),y0           ; low bits is the value mod 2048)
+        tfr     x1,b
         move    a1,x0
-        tfr     x0,a                    ; A2-CLEAN: write - pos goes negative
-        beq     shidle                  ; age 0: silent
-        cmp     #>$500,a
-        bge     shidle                  ; 1280 and over: silent
-; both heads' interpolated taps, half a ring apart: y0 and x1
-        move    x:(r7+$3a),y0
         add     y0,b
+        tfr     x0,a                    ; A2-CLEAN: write - pos goes negative
         move    #>$400,n5
+        cmp     #>$400,a
         move    b,r5
-        sub     #>$100,a                ; age0 - 256, for the window below
+        blt     shyng                   ; head 0 is the younger
+        sub     #>$400,a                ; head 1 is: 1024 on, 1024 younger
+        nop
+        nop
+        move    (r5)+n5
+; the younger head's interpolated tap; a = its age, 0..1023
+shyng:
+        nop
+        nop
         move    y:(r5)+,x1              ; t0
         move    y:(r5)-,b               ; t1
         sub     x1,b
-        move    (r5)+n5
+        move    (r5)+n5                 ; the older head
         move    b1,x0
         tfr     x1,b
         mac     x0,y1,b                 ; t0 + frac*(t1 - t0)
+        cmp     #>$100,a
+        bge     shsum                   ; it plays alone
+; the crossfade: g = age/256, s = g^2 + 2*g^2*(1-g), out = s*young + (1-s)*old
         move    y:(r5)+,x1
-        move    b1,y0
+        move    b1,y0                   ; the younger tap
         move    y:(r5),b
         sub     x1,b
-        nop
+        asl     #$f,a,a                 ; g
         move    b1,x0
         tfr     x1,b
         mac     x0,y1,b
-        tst     a
-        move    b1,x1
-; the window. Inside a ramp K = its distance from the silent end, 1..255.
-        blt     shramu                  ; climbing: K = age0
-        cmp     #>$300,a
-        ble     shfull
-        neg     a                       ; falling: K = 1280 - age0
-        add     #>$300,a
-shramu:
-        add     #>$100,a
-        asl     #$f,a,a                 ; g = K/256
-        nop
-        move    a,x0
-        tfr     x0,b            x0,y1
-        mpy     x0,y1,a                 ; g^2
-        sub     #$1,b
-        nop
-        move    b,x0
-        mpy     x1,x0,b                 ; head 1: the linear ramp
-        move    a,x0
-        move    #>$7fffff,a
-        sub     y1,a                    ; 1 - g
-        nop
         move    a,y1
+        move    a,x0
+        move    b1,x1                   ; the older tap
+        mpy     x0,y1,a                 ; g^2
+        move    #>$7fffff,b
+        sub     y1,b                    ; 1 - g
+        move    a,x0
+        move    b,y1
         mpy     x0,y1,a
         asl     a                       ; 2*g^2*(1-g)
-        add     x0,a                    ; s = g^2 + 2*g^2*(1-g)
-        nop
+        add     x0,a                    ; s
+        move    #>$7fffff,b
         move    a1,x0
-        mpy     y0,x0,a                 ; head 0: the smoothstep
-        bra     shsum
-shfull:
-        move    #>$7fffff,x0
-        mpy     y0,x0,a
-        mpy     x1,x0,b
-shsum:
+        sub     x0,b                    ; 1 - s
         nop
-        move    a,x0
-        add     x0,b                    ; the shifted signal
+        move    b,y1
+        mpy     y0,x0,b
+        mac     y1,x1,b
+shsum:
 ; ---- back into the tank input -------------------------------------------
         move    x:(r7+$0e),x0           ; SHMR
         move    b1,x1
