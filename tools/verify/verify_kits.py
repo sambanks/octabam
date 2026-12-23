@@ -1694,8 +1694,8 @@ def main():
         if exists("blank"):
             clean("blank")
             cs1 = (OUT / "blank_cs1.bin").read_bytes()
-            check("blank: CS1 holds the KCS1 header (the empty library, saved at the boot)",
-                  cs1[:4] == b"KCS1")
+            check("blank: CS1 holds the KCS2 header (the empty library, saved at the boot)",
+                  cs1[:4] == b"KCS2")
             cur = (OUT / "blank_cur.bin").read_bytes()
             check(f"blank: the boot took the stock blank path (project {cur.hex()})",
                   cur == b"\x40\x0e\x21\xe0")
