@@ -34,7 +34,7 @@ lm_dsp and lm_ot (modules/load-meter/meter.s) and the screen's figures.
   range       a DSP write watch on X:$37F28 (in the claimed $37F10-$37F2F,
               a word the meter never writes) on each core: only payload B's
               boot zero loop writes it
-  calibrate   builds with LM_BURN = 100, 1100 and 3100 (a 1-cycle nop DO
+  calibrate   builds with LM_BURN = 100, 2100 and 4000 (a 1-cycle nop DO
               loop at each core's frame end): each core's mean busy over
               the run rises by the injected cycles in timer-0 counts (CLK/2,
               so N/2), within TOL; the error is printed
@@ -61,7 +61,9 @@ ELF = ROOT / "out/platform/runtime/runtime.elf"
 OUT = ROOT / "out/loadmeter"
 MAIN_LO = 0x80005e63
 TOL = 0.05                       # measured errors 12 Oct 2026: +1.6%, +0.3%, -0.1%, +0.2%
-BURNS = (100, 1100, 3100)
+# The port's 1,024-count timer steps leave up to about 26 counts of error in a difference of two means, whatever the
+# burn. 1,000 extra cycles are 500 counts, so that alone could pass 5%; 2,000 are 1,000. LM_BURN's limit is 4,095.
+BURNS = (100, 2100, 4000)
 SECTIONS = ("open", "wrap", "calibrate", "usb")
 
 

@@ -46,8 +46,10 @@ import hashlib
 import json
 import os
 import pathlib
+import struct
 import subprocess
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401  (every tools/ dir on sys.path)
@@ -211,6 +213,15 @@ CASES = [
      dict(layout="RDS", pick="D", rdel=100, split=5, inall=True, dur=0.3)),
 ]
 
+# A case whose sound a change alters on purpose, with the sha256 of the BusVerb source it changes from. Against
+# that base (--base) the case has to differ; against any other base it has to match like the rest, so an entry
+# stops applying once the change is on main. The case has to drive the changed knob, and only it.
+VOICED = {
+    "RS PLATE the reverb's PLATE mode with the shimmer":
+        "4db2fea1f1b08a61b647af38d930068ed0099a26374e4950929e635ca6d3bce1",
+}
+VOICED_SRC = "modules/busverb/reverb_server.asm"
+
 # Knobs held away from their defaults so the paths under test are actually
 # carrying signal -- a case rendered at FDBK 0 through a silent send proves
 # nothing about the accumulator it never reads.
@@ -240,6 +251,7 @@ def render(mem, case, bump_level=0, extra_send="", silent_send=False):
     rev = list(send_probe.REV_PARAMS)
     rev[rk["time"]] = 40
     rev[rk["mix"]] = kw["mix"]                   # the stage crossfade
+    rev[rk["shmr"]] = 0                          # REV_PARAMS holds 127 there; the RS PLATE case drives it
     rev[rk["raux"]] = kw["raux"]                 # 0 unless a case drives it:
                                                  # a phantom host client must
                                                  # NOT leak into every case
@@ -287,13 +299,29 @@ def lag_match(cur_lr, ref_lr, max_lag):
     return None
 
 
+def clean_blocks(mem, out):
+    """Copy the dump to `out` with X:0x6e00..0x7bff zeroed: the state blocks of the
+    cases' positions past the fourth. No unit has them (a core runs four
+    tracks); stock tables sit there in the dump, and an engine glides from
+    whatever its block held, so two engines that lay their block out
+    differently would start from different garbage."""
+    blob = pathlib.Path(mem).read_bytes()
+    body, term = blob[:-9], blob[-9:]
+    assert term[0] == 0xff, f"{mem}: not a .mem dump"
+    n = 0x7c00 - 0x6e00
+    out.write_bytes(body + struct.pack("<BII", 1, 0x6e00, n) + b"\0" * (4 * n) + term)
+    return out
+
+
 def collect(mem, keep_samples=False, **kw):
     out = {}
-    for name, case in CASES:
-        digest, peak, n, lr = render(mem, case, **kw)
-        out[name] = dict(sha=digest, peak=peak, n=n)
-        if keep_samples:
-            out[name]["lr"] = lr
+    with tempfile.TemporaryDirectory(prefix="verify_bus_") as d:
+        mem = clean_blocks(mem, pathlib.Path(d) / "clean.mem")
+        for name, case in CASES:
+            digest, peak, n, lr = render(mem, case, **kw)
+            out[name] = dict(sha=digest, peak=peak, n=n)
+            if keep_samples:
+                out[name]["lr"] = lr
     return out
 
 
@@ -326,6 +354,7 @@ def main():
                          "at the same buffer generation as the reference.")
     a = ap.parse_args()
 
+    voiced = set()
     if a.base:
         from image_identity import base_tree, git
         mb = git("merge-base", a.base, "HEAD", check=False)
@@ -345,6 +374,8 @@ def main():
         REF.parent.mkdir(parents=True, exist_ok=True)
         REF.write_text(json.dumps(refd, indent=1, sort_keys=True))
         a.mem = str(DEV_MEM)
+        src = hashlib.sha256((base / VOICED_SRC).read_bytes()).hexdigest()
+        voiced = {name for name, sha in VOICED.items() if sha == src}
 
     mem = pathlib.Path(a.mem)
     if not mem.exists():
@@ -420,7 +451,13 @@ def main():
         if r is None:
             print(f"  NEW   {name:52s} (not in the reference)")
             continue
-        if c["sha"] == r["sha"]:
+        if name in voiced:
+            if c["sha"] == r["sha"]:
+                print(f"  FAIL  {name:52s} declared in VOICED and did not change")
+                bad.append(name)
+            else:
+                print(f"  VOICED {name:51s} peak {c['peak']:8d} vs ref {r['peak']:8d}  (changed on purpose)")
+        elif c["sha"] == r["sha"]:
             print(f"  ok    {name:52s} peak {c['peak']:8d}")
         elif a.allow_lag:
             lag = lag_match(c["lr"], refsamp[name], a.allow_lag)
@@ -454,7 +491,8 @@ def main():
               f"lag {lags} samples.")
         print("  That is a LATENCY change and nothing else -- every sample of "
               "those\n  renders is the reference's, just later.")
-    print(f"\n  all {len(CASES)} cases bit-identical to the reference.")
+    print(f"\n  {len(CASES) - len(voiced)} of {len(CASES)} cases bit-identical to the reference"
+          + (f"; {len(voiced)} changed on purpose (VOICED)." if voiced else "."))
     print("  ⚠️  This proves the bus still DOES the same thing. It does NOT\n"
           "     prove anything about the cross-core race -- this gate runs\n"
           "     one core, and even two emulated cores are never the chip's timing.")

@@ -47,9 +47,10 @@ def id_inc(modules, remix):
 MODULE = Module(
     name="verberation", key="VERBERATION", kind=Kind.DSP_EFFECT,
     category=Category.TRACK, author="sambanks", author_url="https://github.com/sambanks",
-    evidence=(Evidence(Level.RENDER,
-        note="`verify_verberation` (dsp_host, against a float model); not run on a unit. Its predecessor GATE VERB"
-             " had cursory testing on Sam's MKII (owner report, 16 Oct 2026)"),),
+    evidence=(Evidence(Level.UNIT, unit="MKII", who="sambanks", image="V-NEW.RMX", date="2026-12-23", commit="cbb74c9f",
+        note="octabam-verbs booted once by REMIX SWITCH: VERBERATION on FX2 of all 8 tracks at its dear settings, playing "
+             "with no skipped frames, DSP 47.5 / 36.2 %; then beside RESONATOR and SHATTER, 60 s of USB audio, every track "
+             "sounding, no bursts. Not judged by ear; `verify_verberation` checks it against a float model"),),
     doc="A plate reverb for rooms to halls, after the reverb stage of Mutable Instruments Clouds (Emilie Gillet; Griesinger topology), with a desk-style gate: time, diffusion, gate, high-pass, low-pass, mix; type, size, predelay, modulation depth and rate, input gain. One FX2 slot per instance.",
     menu=MenuEntry(fx2_id=0x1a, donor_desc=0x400d5594,
                    abbr=b"VRBN", fullname=b"VERBERATION", build_tag=False),
