@@ -46,8 +46,10 @@ import hashlib
 import json
 import os
 import pathlib
+import struct
 import subprocess
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401  (every tools/ dir on sys.path)
@@ -287,13 +289,29 @@ def lag_match(cur_lr, ref_lr, max_lag):
     return None
 
 
+def clean_blocks(mem, out):
+    """Copy the dump to `out` with X:0x6e00..0x7bff zeroed: the state blocks of the
+    cases' positions past the fourth. No unit has them (a core runs four
+    tracks); stock tables sit there in the dump, and an engine glides from
+    whatever its block held, so two engines that lay their block out
+    differently would start from different garbage."""
+    blob = pathlib.Path(mem).read_bytes()
+    body, term = blob[:-9], blob[-9:]
+    assert term[0] == 0xff, f"{mem}: not a .mem dump"
+    n = 0x7c00 - 0x6e00
+    out.write_bytes(body + struct.pack("<BII", 1, 0x6e00, n) + b"\0" * (4 * n) + term)
+    return out
+
+
 def collect(mem, keep_samples=False, **kw):
     out = {}
-    for name, case in CASES:
-        digest, peak, n, lr = render(mem, case, **kw)
-        out[name] = dict(sha=digest, peak=peak, n=n)
-        if keep_samples:
-            out[name]["lr"] = lr
+    with tempfile.TemporaryDirectory(prefix="verify_bus_") as d:
+        mem = clean_blocks(mem, pathlib.Path(d) / "clean.mem")
+        for name, case in CASES:
+            digest, peak, n, lr = render(mem, case, **kw)
+            out[name] = dict(sha=digest, peak=peak, n=n)
+            if keep_samples:
+                out[name]["lr"] = lr
     return out
 
 

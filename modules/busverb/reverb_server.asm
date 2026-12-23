@@ -3,9 +3,8 @@
 ; 4096-word lines (spacing 0x1000, modulo 0xFFF) with an 8x8 fast
 ; Walsh-Hadamard, one-pole damping and a low cut inside the feedback path,
 ; an interpolated LFO on every line, a shimmer pitch shifter, a gate and
-; mid/side width. The tank tap loop and the write-back loop are rolled over
-; a per-line state table in absolute Y; lines 0 and 1 carry an in-loop
-; allpass, lines 2-7 do not.
+; mid/side width. The tank tap loop runs over a per-line state table in
+; absolute Y; lines 0 and 1 carry an in-loop allpass, lines 2-7 do not.
 ;
 ; The buffer base is the literal Y:0x4000, every instance: the bank's whole
 ; FX2 allocation (0x4000..0xBFFF) is the eight lines. Every other buffer is
@@ -20,96 +19,62 @@
 ;                                           641/1051/1511/1949
 ;   shimmer    shared+0x0800 ..             2048 words (NOSHIM=1 excises it)
 ;   in-loop AP shared+0x4000/0x4200         512 words each, taps 298 446
-;   tank state shared+0x4500 .. 0x453f      table A (6 words/line) at +0x4500,
-;                                           table B (2 words/line) at +0x4530
+;   tank state shared+0x4500 .. 0x4547      the per-call tables: read
+;                                           pointers, line state, gains
+;                                           (laid out where they are built,
+;                                           "the per-call tables")
 ;   bloom APs  shared+0x4800/0x5000         2048 words each, taps 1801/1291
 ;
 ; Tap constants are fractions of the line length ($3DD800 = 1979/2048), so a
 ; re-layout moves only the modulo, the spacing and the shift counts.
 ;
-; The tank state tables, 64 words:
-;   table A, five words per line, walked at stride 5 by the tank loop
-;   (six until 5 Oct 2026: +5 held the line's output, collected into the
-;   Hadamard slots after the loop; the loop writes them there now):
-;     +0  read offset   (4096 - tap) - LFO offset        per block
-;     +1  interpolation fraction                         per block
-;     +2  d0 carry: last sample's tap                    per sample, seeded per block
-;     +3  damping state                                  PERSISTENT
-;     +4  LO state                                       PERSISTENT
-;     +5  this line's output                             per sample
-;   table B, two words per line, walked by the feedback loops fbA/fbB:
-;     +0  input weight  (+1, -1 or 0, scaled)            per block
-;     +1  line gain G_k                                  per block
-; The persistent words need no save/restore (one REVERB SERVER per bank; the
-; warm-up zeroes the whole allocation, these tables included).
+; Only the damping and LO states in there persist, with no save/restore (one
+; REVERB SERVER per bank; the warm-up zeroes the whole allocation, these
+; tables included).
 ;
-; State in the per-instance r7 block ($00..$83; $84+ hangs the DSP). A slot
-; census of the source, 23 Sep 2026:
-;   r7+$00..$07   LFO int/frac, lines 4..7 ($00/$01 line 4, ...)   per block
-;   r7+$08        line 4's (4096 - tap) (per block); the bloom output (per
-;                 sample, for the wet sums)
-;   r7+$09/$0a    (4096 - tap), lines 5/6                          per block
-;   r7+$0b/$0d    table A / table B base                           per block
-;   r7+$0c        REV bus auto-gain 1/sqrt(N)                      per block
-;   r7+$0e        SHMR, glided                                     per block
-;   r7+$0f        shimmer write phase (persistent, masked)
-;   r7+$14        the dispatcher's call flag; a shimmer park (head 0's t0)
-;   r7+$15        the tank input (per sample)
-;   r7+$16..$1d   Hadamard u0..u7 (lines 0..7), written by the tank loop,
-;                 walked by pointer (u4..u7 at $3a..$3d until 5 Oct 2026)
-;   r7+$1e        k_mode, the TIME law's mode constant
-;   r7+$1f        DAMP coefficient, glided
-;   r7+$20        wet gain (wgain/2)
-;   r7+$21..$24   LFO int/frac, lines 0/1                          per block
-;   r7+$28        tank modulation depth (pinned, scaled per mode)
-;   r7+$29        GHOLD; $30 GCNT; $62 GLVL (the gate)
-;   r7+$2a/$2b    (4096 - tap), lines 1/2                          per block
-;   r7+$2c        SHFT's read-phase step
-;   r7+$2d/$2e    wet L / R (per sample)
-;   r7+$2f        LFO base increment
-;   r7+$31        the private line base
-;   r7+$32..$35   input diffuser bases; $36/$37/$4c/$4d line 4..7 bases
-;   r7+$38        shimmer read fraction (per sample)
-;   r7+$3a..$3d   feedback scratch fb0..fb3 (fbA writes, the APs and the
-;                 write-back read)
-;   r7+$3e/$4f/$50/$51/$47/$48/$49/$4a   LFO phase, lines 0..7 (persistent)
-;   r7+$3f        DIFF's mode offset; $6d g, glided
-;   r7+$40        LO coefficient, glided
-;   r7+$41..$44   feedback scratch fb4..fb7
-;   r7+$45/$46    (4096 - tap), lines 0/3; $4b line 7              per block
-;   r7+$4e        shimmer one-pole state
-;   r7+$52..$55   in-loop AP LFO int/frac, A / B                   per block
-;   r7+$56..$59   LFO int/frac, lines 2/3                          per block
-;   r7+$5a/$5b    LFO triangle stash, lines 0/1                    per block
-;   r7+$5c/$5d    in-loop AP d1 carry, A / B (per sample)
-;   r7+$5e/$5f    in-loop AP bases; $60/$61 their (512 - tap)
-;   r7+$63/$6a    this call's REV ACC read / write address (the loop walks
-;                 them in n3 / n2)
-;   r7+$64/$65    this call's chain read address (walked in the slot) / the
-;                 chain gain, 1/8 while the delay is live, else 0
-;   r7+$67        this call's frame offset; $6b last-seen rotation
-;   r7+$6c        lines 4-7 tap scale; $6f SIZE's mode scale
-;   r7+$70        WET, glided; $72/$73 damping / modulation scale per mode
-;   r7+$74..$77   this mode's line fractions
-;   r7+$78/$79    wet high-cut states M / S (persistent); $7a its coefficient
-;   r7+$7b        bloom g; $7e..$81 the diffuser taps (n5 values)
-;   r7+$82        warm-up counter, $2c0000 | blocks, capped at 0x100
-;   r7+$83        write phase (persistent, masked on load as well as save)
-;   $71 WET ramped per sample, $7c its per-sample step (per block)
-;   r7+$10        TIME's t, glided (per block, 26 Sep 2026)
-;   r7+$11..$13   wet limiter: gain (persistent), y parked, |yR| for the
-;                 next sample's detector
-;   (27 Sep 2026: four per-block slots moved into the one-word displacement
-;   range for the wet limiter's words -- $6d -> $25, $67 -> $26, $62 -> $27,
-;   $5e -> $39; the lines above still name them by their old numbers, the
-;   code reads the new ones)
-;   (27 Sep 2026, the second pass: thirteen more swaps, per-sample slot <->
-;   per-block slot, so the sample loop's displaced accesses are one word:
-;   $71<->$09, $4e<->$0a, $5c<->$10, $5d<->$26, $64<->$28, $78<->$2a,
-;   $79<->$2b, $52<->$31, $53<->$33, $54<->$34, $55<->$35, $40<->$36,
-;   $5f<->$37. Read the map above through this table.)
-;   free: $5e, $62, $66, $67, $68, $69, $6d, $6e, $7d
-;   (fourteen; $25/$26 and $39 went to registers 23 Sep 2026)
+; State in the per-instance r7 block ($00..$83; $84+ hangs the DSP). Per
+; block unless it says otherwise; "persistent" survives between blocks.
+;   $00..$03      this MODE's line fractions
+;   $04           per-mode wet high-cut coefficient
+;   $05..$07/$3e  the diffuser taps, 2048 - tap
+;   $08           line 4's (4096 - tap); then the bloom output, per sample
+;   $09/$7c       WET ramped per sample / its step; $70 WET, glided
+;   $0a/$0f       shimmer: the one-pole / the write phase (persistent)
+;   $0b/$0d       the per-call tables / the line gains in them
+;   $0c           REV bus auto-gain 1/sqrt(N)
+;   $0e           SHMR, glided
+;   $11/$13       wet limiter: gain (persistent) / |yR| for the next sample
+;   $14           the dispatcher's call flag
+;   $15           parks; the tank input, per sample
+;   $16..$1d      the tank's outputs l0..l7, per sample, walked by pointer
+;   $1e           the TIME law: k_mode, then line gain at a full line
+;   $1f/$36       DAMP / LO coefficients, glided
+;   $20           wet gain (wgain/2)
+;   $21/$22 $23/$24 $56/$57 $58/$59 $74/$75 $76/$77 $7a/$7e $7f/$80
+;                 LFO int/frac, lines 1, 0, 2 .. 7
+;   $25           DIFF's g, glided; $3f its mode offset
+;   $27/$29/$30   the gate: GLVL, GHOLD, GCNT (GLVL and GCNT persistent)
+;   $28/$63       this call's chain / REV ACC read address; $6a the REV ACC
+;                 write address (walked per sample; none under AUX FRAME)
+;   $2a/$2b       wet high-cut states M / S (persistent)
+;   $2c           SHFT's read-phase step
+;   $2f           LFO base increment; $64 the tank modulation depth
+;   $31/$33 $34/$35  in-loop AP LFO int/frac, A / B
+;   $3a..$3d      the shimmer's ring and this block's wobble
+;   $45 $78 $79 $46 $08 $71 $4e $4b  (4096 - tap), lines 0..7
+;   $81 $4f $50 $51 $47 $48 $49 $4a  LFO phase, lines 0..7 (persistent)
+;   $52           the private line base
+;   $5a/$5b       LFO triangle stash, lines 0/1
+;   $5c           TIME's t, glided
+;   $5d           this call's frame offset; $6b last-seen rotation
+;   $65           the chain gain, 1/8 while the delay is live, else 0
+;   $6c/$6f       lines 4-7 tap scale / SIZE's mode scale
+;   $72/$73       damping / modulation scale per mode
+;   $7b           bloom g
+;   $82           warm-up counter, $2c0000 | blocks, capped at 0x100
+;   $83           write phase (persistent, masked on load as well as save)
+;   free: $10 $12 $26 $2d $2e $32 $37..$39 $40..$44 $4c $4d $53..$55
+;         $5e..$62 $66..$69 $6d $6e $7d
 ;
 ; Parameters (page 1 slots 0-5, page 2 slots 6-11):
 ;   p0 DEL  -> this host's own dry send into the delay (the AUX
@@ -628,67 +593,16 @@ warmdone:
 ; ($10..$13, lines 0-3's bare bases, were still stored here until 14 Sep
 ; 2026 -- 20 words with no reader in this file, the roll source or the
 ; build's LFO slot tables.)
-; $36/$37 are line bases the rolled tap loop no longer reads.
-; r1..r4 carry lines 0..3 inside the sample loop (built from the saved
-; phase, below). $36/$37 and $4c/$4d carry the four new lines for the
-; state-table priming carry seed -- those are the only places that need
-; a bare line base (without phase) for lines 4..7.
-        move    #>$4000,a               ; line 4 base (4 * 0x1000)
-        add     x0,a
-        move    a,x:(r7+$40)
-        move    #>$5000,a               ; line 5 base (5 * 0x1000)
-        add     x0,a
-        move    a,x:(r7+$5f)
-        move    #>$6000,a               ; line 6 base (6 * 0x1000)
-        add     x0,a
-        move    a,x:(r7+$4c)
-        move    #>$7000,a               ; line 7 base (7 * 0x1000)
-        add     x0,a
-        move    a,x:(r7+$4d)
-
 ; ---- everything that is NOT a tank line: the shared window --------------
 ; x0 is reloaded with the shared base and every derivation below keeps the
 ; same `add x0,a` shape it had against the private base.
         move    #>$30000,x0             ; -> $38000 on payload B (see above)
-; Input allpasses, 2048 words apart: their taps are 641/1051/1511/1949
-; (manifest _MODE_COMMON, as 2048 - tap), so 2048 is the smallest power of
-; two that holds them.
-        move    #>$2000,a
-        add     x0,a
-        move    a,x:(r7+$32)
-        move    #>$2800,a
-        add     x0,a
-        move    a,x:(r7+$53)
-        move    #>$3000,a
-        add     x0,a
-        move    a,x:(r7+$54)
-        move    #>$3800,a
-        add     x0,a
-        move    a,x:(r7+$55)
         move    #>$4500,a
         add     x0,a
         move    a,x:(r7+$0b)            ; the tank's per-line state table A
         move    #>$4530,a
         add     x0,a
-        move    a,x:(r7+$0d)            ; table B: write-back params (8x2=16 words)
-
-; ---- prime table B: input injection weight and allpass flag, all 8 lines --
-        move    x:(r7+$0d),r1           ; straight to r1: one word cheaper than
-                                        ; loading a and copying it across
-        move    #2,n1                   ; SHORT immediate: 1 word, and safe
-        clr     a
-        move    a,y:(r1)+n1             ; line 0 weight  0
-        move    a,y:(r1)+n1             ; line 1 weight  0
-        move    a,y:(r1)+n1             ; line 2 weight  0
-        move    #$7f,a
-        move    a,y:(r1)+n1             ; line 3 weight  +1  (shortest, group A)
-        clr     a
-        move    a,y:(r1)+n1             ; line 4 weight  0
-        move    a,y:(r1)+n1             ; line 5 weight  0
-        move    a,y:(r1)+n1             ; line 6 weight  0
-        move    #$7f,a
-        neg     a
-        move    a,y:(r1)+n1             ; line 7 weight  -1  (shortest, group B)
+        move    a,x:(r7+$0d)            ; the line gains (their order is below)
 
 ; ---- state lives in r7, which is already per-instance and persistent ----
 ; ---- rebuild the four delay pointers from the saved phase ----------------
@@ -706,20 +620,12 @@ warmdone:
         move    x:(r7+$52),x0
         add     x0,a                    ; base + LINE_OFF(0x0)
         move    a,r1                    ; line 0
-        move    #>$1000,x0
-        add     x0,a
-        move    a,r2                    ; line 1
-        add     x0,a
-        move    a,r3                    ; line 2
-        add     x0,a
-        move    a,r4                    ; line 3
-        move    #>$fff,m1               ; MODULO 4096: r1..r4 are the four line
-        move    #>$fff,m2               ; pointers and each wraps inside its own
-        move    #>$fff,m3               ; line (the priming reads y:(rN+nN)
-        move    #>$fff,m4               ; through them). Bases are base+0/0x1000/
-                                        ; 0x2000/0x3000 and base is the literal
-                                        ; 0x4000, so every line is 4096-aligned
-                                        ; as modulo requires.
+        move    #>$fff,m1               ; MODULO 4096: r1 is line 0's write
+        move    #>$fff,m2               ; pointer, r2 walks the lines' read
+                                        ; pointers. The base is the literal
+                                        ; 0x4000 and the lines are 0x1000
+                                        ; apart, so each is 4096-aligned as
+                                        ; modulo requires.
 
 ; ---- MODE: character select, page-2 slot 6 ($c bits 16-23) ----------------
         move    x:(r6+$c),a
@@ -919,9 +825,9 @@ mdcpy:
         add     #>$2d413c,a             ; $1e = a - d
         move    a,x:(r7+$1e)
 
-        move    x:(r7+$0d),a            ; table B base
-        add     #>$1,a                
-        move    a,r5                    ; -> line 0's gain word
+        move    x:(r7+$0d),r5           ; -> line 0's gain. The feedback stage
+                                        ; reads them in the order its
+                                        ; butterflies come out: 0 4 1 5 2 6 3 7
         move    #2,n5                   ; stride 2 (short immediate: address
                                         ; register, zero-extended -- safe)
         move    #>$2d413c,x1            ; anchor a = 1/sqrt(8), held for sub/add
@@ -948,12 +854,14 @@ mdcpy:
         asl     a
         add     x1,a
         move    a,y:(r5)+n5             ; line 3 gain
+        move    x:(r7+$0d),r5           ; lines 4-7 take the odd words
 ; Lines 4-7 share the fractions, scaled by $6c: r_i = 2*frac_i*scale. The
 ; scale folds into y1 once (plain product again -- no asr compensation, the
 ; first build's asr was undoing a doubling that never happens).
         move    x:(r7+$6c),x0           ; lines 4-7 tap scale (positive)
         mpy     x0,y1,a                 ; scale*($1e-a)
         move    a,y1                    ; group B's multiplier
+        move    (r5)+
         move    x:(r7+$00),x0
         mpy     x0,y1,a
         asl     a
@@ -1322,218 +1230,260 @@ lfrol:
 ; at block boundaries -- the divergence lived entirely inside the block.
         move    #>$fff,m5               ; the priming's wrap, put back
 
-; ---- in-loop allpass setup ------------------------------------------------
-; Dattorro puts a MODULATED allpass inside each tank half, before the long
-; delay -- not in the input diffusion chain (that placement measured
-; worse). An allpass in the feedback path multiplies echo density on every
-; circulation, which is how a smooth tail comes out of finite memory. We had
-; none at all: one echo per line per pass, where Dattorro gets a burst.
-;
-; Two of them, 512 words each, now in the SHARED WINDOW at +0x4000/+0x4200.
-; They share m5 = $7ff with the input diffusers, so no M write.
-;
-; x0 held the PRIVATE base from the two AGU-clearing loads above, and the
-; private allocation now carries tank lines only, so it is reloaded here.
-; Those two loads still have to happen -- they exist to space the AGU write,
-; not to deliver a value -- so this costs one instruction, not three.
-        move    #>$30000,x0             ; -> $38000 on payload B
-        move    #>$4000,a
-        add     x0,a
-        move    a,x:(r7+$39)            ; allpass A base, on line 0
-        move    #>$4200,a
-        add     x0,a
-        move    a,x:(r7+$37)            ; allpass B base, on line 1
-        move    #>214,a
-        move    a,x:(r7+$60)            ; 512 - 298    (9.7% of the longest line)
-        move    #>66,a
-        move    a,x:(r7+$61)            ; 512 - 446    (14.5%)
-
-; ---- STAGE 2: read offsets for the four modulo-indexed line reads -------
-        move    #3,n6                   ; w2 -> the NEXT line's w0 (short:
-                                        ; an address register, zero-extended)
-        move    x:(r7+$0b),a            ; the per-line state table
-        move    a,r6
-        move    #>$1,x1                 ; "one sample further back", hoisted:
-                                        ; `move x1,x0` is one word, `move
-                                        ; #>$1,x0` is two, and it is used
-                                        ; once per line
-        move    x:(r7+$45),a            ; -- line 0: (4096 - tap)
-        move    x:(r7+$23),x0           ;    its own LFO integer offset
+; ---- the per-call tables, y:TB = shared+0x4500 (x:$0b) -------------------
+; Everything the sample loop walks, rebuilt here from this block's taps and
+; LFO offsets. The loop keeps ABSOLUTE read pointers: a read is `y:(rN)+`
+; under the buffer's modulo, and the pointer goes back in the table advanced,
+; so no line and no allpass works out an address per sample.
+;   TB+$00  8 x (last sample's tap, fraction, damping state, LO state)
+;   TB+$20  the diffusers' write pointer, their 4 read pointers, the 2 blooms'
+;   TB+$27  the 8 lines' read pointers, and one spare (a valid address: the
+;           tank loop fetches one line ahead of itself)
+;   TB+$30  the 8 line gains, 0 4 1 5 2 6 3 7
+;   TB+$38  the in-loop allpasses' write pointer, then 2 x (read pointer,
+;           fraction, last sample's tap)
+;   TB+$40  the 8 Hadamard outputs, 0 4 1 5 2 6 3 7
+; "Last sample's tap" is each interpolator's other neighbour: the pointer
+; moves one word a sample, so this sample's older word is the last one's
+; newer word. It is seeded here one word further back, because the offsets
+; step with their LFO between blocks.
+        move    x:(r7+$0b),r6           ; TB
+        move    r1,a                    ; line 0's base + the phase
+        and     #>$fff,a
+        sub     #$1,a
+        move    a,x1                    ; the phase, one word back
+        move    x:(r7+$52),b            ; line 0's base
+        lua     (r6+$27),r3
+        move    #>$1000,y1              ; to the next line
+        move    #3,n6                   ; fraction -> the next line's tap
+        move    x:(r7+$45),a            ; line 0: 4096 - tap
+        move    x:(r7+$23),x0           ; its LFO's whole samples
         sub     x0,a
-        move    a,y:(r6)+               ; w0: the read offset
-        move    x1,x0
-        sub     x0,a
-        move    a,n1                    ; primed one sample further back
-        move    x:(r7+$24),a            ; w1: the interpolation fraction --
-        move    a,y:(r6)+               ;     and it spaces the n1 write
-        move    y:(r1+n1),a
-        move    a,y:(r6)+n6             ; w2: seed the interpolation carry
-        move    x:(r7+$78),a            ; -- line 1
+        add     x1,a
+        and     #>$fff,a                ; (never negative: the tap leaves 55 words)
+        add     b,a
+        move    a,r5
+        add     y1,b
+        move    x:(r7+$24),y0           ; the fraction
+        move    y:(r5)+,x0              ; seeds the interpolator; r5 on the tap
+        move    x0,y:(r6)+
+        move    y0,y:(r6)+n6
+        move    r5,y:(r3)+
+        move    x:(r7+$78),a            ; line 1: 4096 - tap
         move    x:(r7+$21),x0
         sub     x0,a
-        move    a,y:(r6)+
-        move    x1,x0
-        sub     x0,a
-        move    a,n2
-        move    x:(r7+$22),a
-        move    a,y:(r6)+
-        move    y:(r2+n2),a
-        move    a,y:(r6)+n6
-        move    x:(r7+$79),a            ; -- line 2
+        add     x1,a
+        and     #>$fff,a
+        add     b,a
+        move    a,r5
+        add     y1,b
+        move    x:(r7+$22),y0
+        move    y:(r5)+,x0
+        move    x0,y:(r6)+
+        move    y0,y:(r6)+n6
+        move    r5,y:(r3)+
+        move    x:(r7+$79),a            ; line 2: 4096 - tap
         move    x:(r7+$56),x0
         sub     x0,a
-        move    a,y:(r6)+
-        move    x1,x0
-        sub     x0,a
-        move    a,n3
-        move    x:(r7+$57),a
-        move    a,y:(r6)+
-        move    y:(r3+n3),a
-        move    a,y:(r6)+n6
-        move    x:(r7+$46),a            ; -- line 3
+        add     x1,a
+        and     #>$fff,a
+        add     b,a
+        move    a,r5
+        add     y1,b
+        move    x:(r7+$57),y0
+        move    y:(r5)+,x0
+        move    x0,y:(r6)+
+        move    y0,y:(r6)+n6
+        move    r5,y:(r3)+
+        move    x:(r7+$46),a            ; line 3: 4096 - tap
         move    x:(r7+$58),x0
         sub     x0,a
-        move    a,y:(r6)+
-        move    x1,x0
-        sub     x0,a
-        move    a,n4
-        move    x:(r7+$59),a
-        move    a,y:(r6)+
-        move    y:(r4+n4),a
-        move    a,y:(r6)+n6
-; ---- lines 4..7 (8-line) -- same priming, new lines -----------------------
-; Line bases are in $36/$37/$4c/$4d (init), LFO offsets in $00-$07, tap
-; bases in $08-$0a/$4b. n1..n4 are free after line 3's priming and are
-; reused here for the carry-seed index; the stride reload below will
-; overwrite them anyway.
-;
-; Phase comes from r1 (all eight lines share one write phase, stored in
-; $83, and r1 was rebuilt from it). The priming reads from the delay line
-; at (line_base + phase + offset), one sample before the block's first
-; tap, under m5 = $fff -- same modulo the sample loop's tank walk uses.
-        move    x:(r7+$08),a            ; -- line 4: (4096 - tap)
-        move    x:(r7+$74),x0           ;    its LFO integer offset
-        sub     x0,a
-        move    a,y:(r6)+               ; w0
-        move    x1,x0
-        sub     x0,a
-        move    a,n5                    ; carry seed index (reuses n5)
-        move    x:(r7+$75),a            ; w1: the interpolation fraction
-        move    a,y:(r6)+
-        move    r1,a                    ; line 0 base + phase
-        and     #>$fff,a                ; just the phase (m5=$fff wraps it)
-        move    x:(r7+$40),x0           ; line 4 base
-        add     x0,a
+        add     x1,a
+        and     #>$fff,a
+        add     b,a
         move    a,r5
-        move    y:(r5+n5),a
-        move    a,y:(r6)+n6             ; w2: seed the interpolation carry
-        move    x:(r7+$71),a            ; -- line 5
+        add     y1,b
+        move    x:(r7+$59),y0
+        move    y:(r5)+,x0
+        move    x0,y:(r6)+
+        move    y0,y:(r6)+n6
+        move    r5,y:(r3)+
+        move    x:(r7+$08),a            ; line 4: 4096 - tap
+        move    x:(r7+$74),x0
+        sub     x0,a
+        add     x1,a
+        and     #>$fff,a
+        add     b,a
+        move    a,r5
+        add     y1,b
+        move    x:(r7+$75),y0
+        move    y:(r5)+,x0
+        move    x0,y:(r6)+
+        move    y0,y:(r6)+n6
+        move    r5,y:(r3)+
+        move    x:(r7+$71),a            ; line 5: 4096 - tap
         move    x:(r7+$76),x0
         sub     x0,a
-        move    a,y:(r6)+
-        move    x1,x0
-        sub     x0,a
-        move    a,n5
-        move    x:(r7+$77),a
-        move    a,y:(r6)+
-        move    r1,a
+        add     x1,a
         and     #>$fff,a
-        move    x:(r7+$5f),x0           ; line 5 base
-        add     x0,a
+        add     b,a
         move    a,r5
-        move    y:(r5+n5),a
-        move    a,y:(r6)+n6
-        move    x:(r7+$4e),a            ; -- line 6
+        add     y1,b
+        move    x:(r7+$77),y0
+        move    y:(r5)+,x0
+        move    x0,y:(r6)+
+        move    y0,y:(r6)+n6
+        move    r5,y:(r3)+
+        move    x:(r7+$4e),a            ; line 6: 4096 - tap
         move    x:(r7+$7a),x0
         sub     x0,a
-        move    a,y:(r6)+
-        move    x1,x0
-        sub     x0,a
-        move    a,n5
-        move    x:(r7+$7e),a
-        move    a,y:(r6)+
-        move    r1,a
+        add     x1,a
         and     #>$fff,a
-        move    x:(r7+$4c),x0           ; line 6 base
-        add     x0,a
+        add     b,a
         move    a,r5
-        move    y:(r5+n5),a
-        move    a,y:(r6)+n6
-        move    x:(r7+$4b),a            ; -- line 7
+        add     y1,b
+        move    x:(r7+$7e),y0
+        move    y:(r5)+,x0
+        move    x0,y:(r6)+
+        move    y0,y:(r6)+n6
+        move    r5,y:(r3)+
+        move    x:(r7+$4b),a            ; line 7: 4096 - tap
         move    x:(r7+$7f),x0
         sub     x0,a
-        move    a,y:(r6)+
-        move    x1,x0
-        sub     x0,a
-        move    a,n5
-        move    x:(r7+$80),a
-        move    a,y:(r6)+
-        move    r1,a
+        add     x1,a
         and     #>$fff,a
-        move    x:(r7+$4d),x0           ; line 7 base
-        add     x0,a
+        add     b,a
         move    a,r5
-        move    y:(r5+n5),a
-        move    a,y:(r6)+n6
-; n1 now carries the LINE STRIDE, not a read offset: the rolled loop steps its
-; single read pointer from one line to the next by adding 0x1000, and the eight
-; lines are 0x1000 apart by construction (base is the literal 0x4000 and every
-; line is 4096-aligned, which is what modulo addressing requires anyway).
-        move    #>$1000,a
-        move    a,n1
-
-; ---- prime the IN-LOOP ALLPASS interpolation carries ---------------------
-; The same seeding the four tank lines get above, for the same reason, and
-; the allpasses did not have until later.
-;
-; The carried d1 is only "last sample's d0" while the READ OFFSET holds
-; still. Inside a block it does: r5 walks one per sample and n5 is fixed.
-; Across a block boundary the AP offsets ($52/$54) step with their LFO, and
-; then the carry is off by one -- it is d0 or d2, not d1. On a DOWNWARD step
-; the fraction is near 1.0, so the interpolator outputs that wrong neighbour
-; almost in full: a one-sample error at tail amplitude, fed straight back
-; into the loop by the allpass it sits in. Once per block per allpass, at
-; the LFO's integer-crossing rate.
-;
-; Priming costs ~26 instructions per BLOCK -- under 2 cycles/sample
-; amortised, against the measured spare (make cycles) -- and needs no extra N register, which
-; is what the in-loop comment ("no other way to do this") ruled out. That
-; was true per SAMPLE; it is not true once per block.
-        move    x:(r7+$60),a            ; allpass A: (512 - tap) - offset - 1
-        move    x:(r7+$31),x0
-        sub     x0,a
-        sub     #>$1,a                
-        move    a,n5
-        move    #>$1ff,m5               ; the in-loop allpasses are 512
-        move    r1,a                    ; the AP phase IS the tank phase
-        and     #>$1ff,a                ; (same derivation as $39 in the loop)
-        move    x:(r7+$39),x0           ; base A
-        add     x0,a
-        move    a,r5
-        move    x:(r7+$61),b            ; spaces the r5 write, and preloads
-        move    y:(r5+n5),a             ; d1 for the block's first sample
-        move    a,x:(r7+$10)
-        move    x:(r7+$34),x0           ; allpass B: b still holds (512 - tap)
+        add     y1,b
+        move    x:(r7+$80),y0
+        move    y:(r5)+,x0
+        move    x0,y:(r6)+
+        move    y0,y:(r6)+n6
+        move    r5,y:(r3)+
+        move    r1,y:(r3)               ; the spare: any line address
+; r6 is on TB+$20 now: the diffusers and the blooms, 2048 words each
+        move    #>$7ff,m5
+        move    #>$30000,x0             ; -> $38000 on payload B
+        move    r1,a
+        and     #>$7ff,a                ; the phase in a 2048-word buffer: the
+        move    a,x1                    ; line base is aligned, so r1 masked
+        move    #>$2000,b
+        add     x0,b                    ; diffuser 0's buffer
+        move    #>$800,y1
         move    b,a
-        sub     x0,a
-        sub     #>$1,a                
-        move    a,n5
+        add     x1,a
+        move    a,y:(r6)+               ; the write pointer
+        move    x:(r7+$05),a            ; diffuser 0: 2048 - this MODE's tap
+        add     x1,a
+        and     #>$7ff,a
+        add     b,a
+        add     y1,b
+        move    a,y:(r6)+
+        move    x:(r7+$06),a            ; diffuser 1: 2048 - this MODE's tap
+        add     x1,a
+        and     #>$7ff,a
+        add     b,a
+        add     y1,b
+        move    a,y:(r6)+
+        move    x:(r7+$07),a            ; diffuser 2: 2048 - this MODE's tap
+        add     x1,a
+        and     #>$7ff,a
+        add     b,a
+        add     y1,b
+        move    a,y:(r6)+
+        move    x:(r7+$3e),a            ; diffuser 3: 2048 - this MODE's tap
+        add     x1,a
+        and     #>$7ff,a
+        add     b,a
+        add     y1,b
+        move    a,y:(r6)+
+        move    b,y0                    ; shared+0x4000, the in-loop APs
+        add     y1,b                    ; shared+0x4800, bloom AP a
+        move    #>247,a            ; 2048 - 1801 (41 ms)
+        add     x1,a
+        and     #>$7ff,a
+        add     b,a
+        add     y1,b
+        move    a,y:(r6)+
+        move    #>757,a            ; 2048 - 1291 (29 ms)
+        add     x1,a
+        and     #>$7ff,a
+        add     b,a
+        move    a,y:(r6)+
+; ---- the in-loop allpasses, 512 words each, on lines 0 and 1 -------------
+; Dattorro puts a MODULATED allpass inside each tank half, before the long
+; delay: an allpass in the feedback path multiplies echo density on every
+; circulation, which is how a smooth tail comes out of finite memory.
+        lua     (r6+$11),r4             ; TB+$38
+        move    #>$1ff,m5
         move    r1,a
         and     #>$1ff,a
-        move    x:(r7+$37),x0           ; base B
-        add     x0,a
+        move    a,x1
+        add     y0,a
+        move    a,y:(r4)+               ; the write pointer
+        move    #>213,a                 ; 512 - 298, one word back
+        move    x:(r7+$31),x0           ; its LFO's whole samples
+        sub     x0,a
+        add     x1,a
+        and     #>$1ff,a
+        add     y0,a
         move    a,r5
-        move    x:(r7+$10),b            ; spaces the r5 write
-        move    y:(r5+n5),a
-        move    a,x:(r7+$26)
-        move    #>$7ff,m5               ; back to the diffusers' 2048
-; HOSTED_BEGIN
-        move    x:(r7+$6a),n2           ; this call's AUX write address and
-; HOSTED_END
-        move    x:(r7+$63),n3           ; read address: the loop walks them
-                                        ; through n2/n3 (free: the priming's
-                                        ; use of n2/n3 is over)
+        move    x:(r7+$33),y1           ; the fraction
+        nop
+        move    y:(r5)+,b
+        move    r5,y:(r4)+
+        move    y1,y:(r4)+
+        move    b,y:(r4)+
+        move    #>65,a                  ; 512 - 446, one word back
+        move    x:(r7+$34),x0           ; its LFO's whole samples
+        sub     x0,a
+        add     x1,a
+        and     #>$1ff,a
+        add     y0,a
+        add     #>$200,a                ; allpass B's buffer
+        move    a,r5
+        move    x:(r7+$35),y1           ; the fraction
+        nop
+        move    y:(r5)+,b
+        move    r5,y:(r4)+
+        move    y1,y:(r4)+
+        move    b,y:(r4)+
+; ---- the shimmer's block constants ---------------------------------------
+        move    y0,a
+        sub     #>$3800,a
+        move    a,x:(r7+$3a)            ; its buffer, shared+0x0800
+        move    x:(r7+$21),a            ; line 0's LFO offset wobbles the read
+        and     #>$3,a                  ; too, at a quarter: 11.12 words
+        asl     #$15,a,a
+        move    a,x:(r7+$3c)            ; the offset's quarter-words, in Q23
+        move    x:(r7+$22),b
+        asr     #$2,b,b
+        add     b,a
+        move    a,x:(r7+$3b)            ; ... plus the fraction's share (< 1)
+        move    x:(r7+$21),a
+        asr     #$2,a,a
+        move    a,x:(r7+$3d)            ; the offset's whole words, 0..31
 
+; ---- the loop's registers ------------------------------------------------
+;   r0  the host's audio (none under AUX FRAME)
+;   r1  line 0's write pointer, modulo 4096
+;   r2  the lines' read pointers, modulo 4096
+;   r3  the table walker; the in-loop allpasses' pointer, modulo 512
+;   r4  linear    r5  modulo 2048    r6  linear
+;   n0  the wet return's write pointer (AUX RETURNS)
+;   n1  TB+$20    n2  the chain read pointer    n3  the REV read pointer
+;   n4  $1000     n6  $800
+        move    #>$7ff,m5
+        move    #>$1ff,m3
+        move    #>$ffffff,m4
+        move    #>$ffffff,m6
+        move    #>$1000,n4
+        move    #>$800,n6
+        move    x:(r7+$0b),a
+        add     #$20,a
+        move    a,n1
+        move    x:(r7+$28),n2
+        move    x:(r7+$63),n3
 ; AUX_BEGIN
 ; AUX         move    y:>$36000,a
 ; AUX         and     #>$70,a
@@ -1542,7 +1492,7 @@ lfrol:
 ; AUX         move    x:(r7+$5d),x0
 ; AUX         add     x0,a
 ; AUX         add     x0,a
-; AUX         move    a,x:>$36401
+; AUX         move    a,n0
 ; AUX_END
         do      n7,>rvend
 
@@ -1553,13 +1503,11 @@ lfrol:
         add     x0,a
         asr     #$1,a,a
 ; The host's own sends: dry mono x DEL into the delay's AUX accumulator, and
-; dry mono x REV (the knob's copy at y:$09f0: r6 walks the state table in
-; this loop) into this call's REV ACC slot, each with the writers' 3-bit
-; headroom; the REV bus is read back three blocks on through the auto-gain,
-; so the host is one client among N. mpy x1,y1 is the mpysu-encoded order:
-; safe because y1 = REV >= 0. The pointers advance
-; through r5's post-increment under m5 = $7ff: the accumulators sit inside
-; one 2048-aligned block, so the modulo never wraps there.
+; dry mono x REV (the knob's copy at y:$09f0) into this call's REV ACC slot,
+; each with the writers' 3-bit headroom; the REV bus is read back three
+; blocks on through the auto-gain, so the host is one client among N. The
+; pointers advance through r5's post-increment under m5 = $7ff: the
+; accumulators sit inside one 2048-aligned block, so the modulo never wraps.
         move    a,x1
 ; DEL: the dry x the ramped DEL level into the delay's aux
         move    y:>$09f4,a              ; DEL, ramped per sample
@@ -1568,7 +1516,7 @@ lfrol:
         move    a,y:>$09f4
         move    a,y1
         move    x1,x0
-        mpy     x0,y1,a                 ; dry x DEL: x0 signed, y1 >= 0
+        mpy     x0,y1,a                 ; dry x DEL
         asr     #$3,a,a                 ; 3 bits of bus headroom
         move    y:>$09f6,b              ; the AUX write pointer
         move    b1,r5
@@ -1580,811 +1528,393 @@ lfrol:
         move    b,y:>$09f6
         mpy     y1,x1,a
         asr     #$3,a,a                 ; 3 bits of bus headroom
-        move    n2,r5                   ; this call's REV write address
+        move    x:(r7+$6a),r5           ; this call's REV write address
         move    y:(r5),b
         add     b,a
         move    a,y:(r5)+               ; REV ACC[write][i] += contribution
-        move    r5,n2                   ; advanced one sample
+        move    r5,x:(r7+$6a)           ; advanced one sample
 ; HOSTED_END
         move    n3,r5                   ; this sample's REV read address
-        move    x:(r7+$0c),y1           ; auto-gain 1/sqrt(N) (spaces the r5
-                                        ; write)
+        move    n2,r2                   ; ... and the chain's
+        move    x:(r7+$0c),y1           ; auto-gain 1/sqrt(N)
+        move    n1,r3                   ; TB+$20
         move    y:(r5)+,x1              ; the fully-summed REV sends three
-        move    r5,n3                   ; blocks back, the pointer advanced
-                                        ; (m5 = $7ff: the accumulators and the
+                                        ; blocks back (the accumulators and the
                                         ; chain sit inside one 2048-aligned
-                                        ; block, no wrap)
-        mpy     y1,x1,a
-        move    x:(r7+$28),r5           ; this sample's chain read address
-        move    x:(r7+$65),y1           ; 1/8 while the delay is live, else 0
-                                        ; (spaces the r5 write)
-        move    y:(r5)+,x0              ; the repeats x DLY, three blocks back
-        move    r5,x:(r7+$28)
-        mac     x0,y1,a                 ; the signed order (x1,y1 encodes macsu)
+                                        ; block: no wrap)
+        mpy     y1,x1,a         y:(r2)+,x1      ; the repeats x DLY
+        move    r2,n2
+        move    r5,n3
+        move    y:(r3),r5               ; the diffusers' write pointer
+        move    x:(r7+$65),y0           ; 1/8 while the delay is live, else 0
+        mac     x1,y0,a
+        move    r5,r6                   ; held for this sample's writes ...
         asl     #$3,a,a                 ; undo the writers' 3-bit headroom
-        move    a,y1                    ; the averaged input, feeding the tank:
-                                        ; the chain word, held in y1 through
-                                        ; the four diffusers
+        move    (r5)+                   ; ... and on, for the next
+        move    a,y1                    ; the tank's input, held in y1 through
+                                        ; the gate and the first diffuser
+        move    r5,y:(r3)+
 
+; ---- the gate's envelope -------------------------------------------------
         move    x:(r7+$30),a            ; GCNT
-        sub     #>$1,a                  ; GCNT - 1  (sets N)
+        move    y:(r3),r5               ; diffuser 0's read pointer
+        sub     #$1,a                   ; GCNT - 1  (sets N)
         move    #0,x0
-        tmi     x0,a                    ; if < 0, floor to 0
-        move    a,x1                    ; counted-down candidate
+        tmi     x0,a                    ; floored at 0
+        tfr     y1,b
+        abs     b               a,x1    ; |input| ; counted-down candidate
 ; B. retrigger: if |input| >= threshold, GCNT := GHOLD (else the countdown).
-;    A `move` does not touch the condition codes, so the sub's N reaches tmi.
-        move    y1,a                    ; full tank input (bus/send too)
-        abs     a
-        move    #>$008000,x0            ; threshold ~0.004 (-48 dBFS). WAS
-        sub     x0,a                    ; N = 0 (plus) when triggered
+;    A `move` does not touch the condition codes.
         move    x:(r7+$29),a            ; GHOLD
+        cmp     #>$008000,b             ; threshold ~0.004 (-48 dBFS)
         tmi     x1,a                    ; NOT triggered -> counted-down
-        move    a,x:(r7+$30)            ; GCNT
 ; C. target = FULL if GCNT > 0 else 0:
+        move    x:(r7+$27),b            ; GLVL
+        move    a,x:(r7+$30)            ; GCNT
         tst     a                       ; Z = (GCNT == 0)
         move    #>$7fffff,a             ; FULL
-        move    #0,x0
         teq     x0,a                    ; GCNT == 0 -> target 0
 ; D. one-pole smooth toward target -- the slam ramp:
-        move    x:(r7+$27),b            ; GLVL
         sub     b,a                     ; delta = target - GLVL  (N=1 if closing)
+        move    #>$002500,x1            ; RELEASE coeff ~20 ms
         move    a,x0                    ; delta
         move    #$02,a                  ; ATTACK coeff ~1.4 ms -- fast, keeps the
-        move    #>$002500,x1            ; bloom's punch; RELEASE coeff ~20 ms
-        tmi     x1,a                    ; delta<0 (closing) -> ease with release
-        move    a,y0                    ; the moves above don't touch N, so tmi
-        mpy     y0,x0,a                 ; sees the sub's flag. coeff * delta
-        add     b,a
-        move    a,x:(r7+$27)            ; GLVL += coeff*(target - GLVL)
+        tmi     x1,a                    ; bloom's punch; delta<0 (closing) ->
+                                        ; ease with release
+        nop
+        move    a,y0
+        mac     y0,x0,b                 ; GLVL += coeff*(target - GLVL)
 
-        move    r1,a                    ; the allpass phase IS the tank phase:
-        and     #>$7ff,a                ; both advance by 1 a sample, and the
-                                        ; line base is aligned, so r1 masked is
-                                        ; it. $7ff ON PURPOSE, not the lines'
-                                        ; $fff: the diffusers and in-loop APs
-                                        ; are 2048/512-word SHARED buffers, so
-                                        ; this truncates the 0..4095 tank phase
-                                        ; to their own wrap. Masking $fff here
-                                        ; would walk r5 into the neighbouring
-                                        ; buffer for half of every lap.
-        move    a,n0                    ; the phase, held in n0 for the loop
-
-; The four diffusers sit 2048 words apart ($32..$35 = shared+0x2000 +
-; 0x800 k), so allpasses 1-3 address from allpass 0's r5 + 0x800 each:
-; apbody leaves r5 where it found it.
-        move    x:(r7+$05),n5        ; this MODE's allpass 0
-        move    n0,a                    ; phase   (also spaces the n5 write)
-        move    x:(r7+$32),x0            ; base
-        add     x0,a
-        move    a,r5                    ; = write address
-        move    x:(r7+$25),y0           ; g, from DIFFUSION; held across all
-                                        ; four input allpasses
-        bsr     apbody                  ; the rolled allpass body
-
-        move    x:(r7+$06),n5        ; this MODE's allpass 1
-        move    r5,a
-        add     #>$800,a
-        move    a,r5                    ; = write address
-        bsr     apbody
-
-        move    x:(r7+$07),n5        ; this MODE's allpass 2
-        move    r5,a
-        add     #>$800,a
-        move    a,r5                    ; = write address
-        bsr     apbody
-
-        move    x:(r7+$3e),n5        ; this MODE's allpass 3
-        move    r5,a
-        add     #>$800,a
-        move    a,r5                    ; = write address
-        bsr     apbody
-
-; ---- BLOOM ALLPASSES ------------------------------------------
-        move    x:(r7+$39),a            ; in-loop AP A base = shared+0x4000
-        add     #>$800,a                  ; -> shared+0x4800  (bloom AP a)
-        move    a,x0
-        move    n0,a                    ; phase mod 2048
-        add     x0,a
-        move    a,r5
-        move    #247,n5                 ; 2048 - 1801 (41 ms; SHORT immediate,
-                                        ; zero-extended in an address register)
-        move    x:(r7+$7b),y0           ; g, both bloom APs: 0.40 .. 0.86 with
-        move    y:(r5+n5),b             ; d
-        move    b,x0
-        mpy     y0,x0,a
-        add     y1,a                    ; v = x + g*d (y1 = the chain out)
-        move    a,x0                    ; x0 = v, limited as the store was
-        mpy     y0,x0,a
-        sub     a,b                     ; out = d - g*v
-        move    x0,y:(r5)               ; write v (AP a)
-        move    b,x1                    ; AP a out -> AP b in
-        move    r5,a                    ; base_a + phase, still intact ...
-        add     #>$800,a                  ; ... + 0x800 = base_b + phase
-        move    a,r5
-        move    #>757,n5                ; 2048 - 1291 (29 ms)
-        move    y:(r5+n5),b             ; d
-        move    b,x0
-        mpy     y0,x0,a
-        move    x1,x0
-        add     x0,a                    ; v = x + g*d
-        move    a,x0                    ; x0 = v, limited as the store was
-        mpy     y0,x0,a
-        sub     a,b                     ; out = d - g*v
-        move    b,x:(r7+$08)            ; -> the bloom component, for the sums
-        move    x0,y:(r5)               ; write v (AP b)
-
-        move    y1,a                    ; the diffused chain
+; ---- four input diffusers, then two bloom allpasses ----------------------
+; Each is v = in + g*d, out = d - g*v, v written at the shared phase. A
+; value crossing a register limits exactly as a store does. x0 is the next
+; delayed word, y0 = g; r3 walks the read pointers, r6 the writes, one
+; buffer (n6 = $800) apart.
+        tfr     y1,a            y:(r5)+,x0
+        move    b,x:(r7+$27)            ; GLVL
+        move    x:(r7+$25),y0           ; g, from DIFFUSION
+        mac     y0,x0,a         r5,y:(r3)+      ; diffuser 0
+        tfr     x0,b            y:(r3),r5
+        move    a,x1
+        mac     -x1,y0,b        x1,y:(r6)+n6
+        nop
+        move    y:(r5)+,x0
+        move    b,a
+        mac     y0,x0,a         r5,y:(r3)+      ; diffuser 1
+        tfr     x0,b            y:(r3),r5
+        move    a,x1
+        mac     -x1,y0,b        x1,y:(r6)+n6
+        nop
+        move    y:(r5)+,x0
+        move    b,a
+        mac     y0,x0,a         r5,y:(r3)+      ; diffuser 2
+        tfr     x0,b            y:(r3),r5
+        move    a,x1
+        mac     -x1,y0,b        x1,y:(r6)+n6
+        nop
+        move    y:(r5)+,x0
+        move    b,a
+        mac     y0,x0,a         r5,y:(r3)+      ; diffuser 3
+        tfr     x0,b            y:(r3),r5
+        move    a,x1
+        mac     -x1,y0,b        x1,y:(r6)+n6
+        move    (r6)+n6                 ; past the in-loop APs' 2048 words
+        move    y:(r5)+,x0
+        move    b,y1                    ; the diffused chain
+        move    x:(r7+$7b),y0           ; the blooms' g: 0.40 .. 0.86 with TIME
+        tfr     y1,a
+        mac     y0,x0,a         r5,y:(r3)+      ; bloom AP a
+        tfr     x0,b            y:(r3),r5
+        move    a,x1
+        mac     -x1,y0,b        x1,y:(r6)+n6
+        nop
+        move    y:(r5)+,x0
+        move    b,a
+        mac     y0,x0,a         r5,y:(r3)+      ; bloom AP b
+        tfr     x0,b
+        move    a,x1
+        mac     -x1,y0,b        x1,y:(r6)
 ; ---- TANK INPUT ATTENUATION: -12 dB of headroom -------------------------
+        tfr     y1,a
         asr     #$2,a,a                 ; -12 dB
+        move    b,y1                    ; the bloom component
+        move    y1,x:(r7+$08)           ; -> the wet sums
         move    a,x:(r7+$15)            ; diffused input -> tank
-; ---- STAGE 3b: coefficients held in registers across all eight lines ----
-; y0 = DAMP and x1 = the LO coefficient. Neither is clobbered between here
-; and the write-back: the line reads use y1, the damping uses y0, the LO
-; uses x1. Both were being re-fetched once per line. The allpasses above do
-; use y0 and x1, which is why this sits after them.
-        move    x:(r7+$1f),y0           ; DAMP, for all eight lines
-        move    x:(r7+$36),x1           ; LO coefficient, for all eight lines
 
-; ---- the tank's eight taps, damped and low-cut inside the feedback path --
-        move    #>$fff,m5               ; r5 walks a 4096-word LINE now
-        move    x:(r7+$0b),a            ; the per-line state table
-        move    a,r6
-        move    r1,x0                   ; line 0: base + phase, the same
-        move    x0,r5                   ; pointer r1 has always been
-        lua     (r7+$16),r4             ; the Hadamard slots u0..u7 (m4 = $fff:
-                                        ; eight words inside one block)
-        do      #8,>tankend
-        move    y:(r6)+,n5              ; w0: this line's read offset
-        move    y:(r6)+,y1              ; w1: its interpolation fraction
-        move    n1,x0                   ; the line stride, 0x1000
-        move    y:(r5+n5),b             ; d0 -- the AGU wraps inside the line
-        move    r5,a
+; SHIMMER_BEGIN
+; ---- SHIMMER: the bloom, pitch-shifted, back into the tank's input --------
+; A 2048-word ring at shared+0x0800, written once per TWO samples (the write
+; index is phase >> 1) and read by two heads half a ring apart, both stepped
+; by SHFT's $2c in 11.12 words per sample: step/0.5 is the pitch ratio.
+; Each head is windowed on the AGE of the data under it, its distance behind
+; the write index, because a function of the ring index alone plays every
+; slot twice and doubles the echoes. The window over age is 0 at 0, a
+; smoothstep up over 256, full to 1024, down again by 1280 and 0 beyond.
+; ⚠️ HEAD 1 IS NOT WINDOWED ON ITS OWN AGE: it takes head 0's window (its
+; plain linear ramp inside the two ramps). So both heads sound together for
+; 1280 words of the lap and neither for the other 768. The engine has been
+; voiced with this; giving head 1 its own window changes the sound.
+; STATE: $0f phase mod 4096, $0a the one-pole, y:$0905 read phase, y:$0906
+; HP state. $3a the ring, $3b/$3c/$3d this block's wobble (set above).
+        move    x:(r7+$0f),a            ; phase, mod 4096. May be GARBAGE on
+        add     #$1,a                   ; the first call: the mask cleans it
+        and     #>$fff,a                ; (A1 only, hence the reload below)
+        move    x:(r7+$3a),x0           ; the ring
+        move    a1,x1
+        tfr     x1,a
+        asr     a                       ; the write index, 0..2047
+        move    x1,x:(r7+$0f)
+        move    a1,y0
+        tfr     y0,a
         add     x0,a
-        move    a,r5                    ; on to the next line
-; The interpolation partner needs no second address: the read pointer advances
-; one per sample, so d1 THIS sample is d0 LAST sample. The write head stays
-; >=55 samples away even at the longest tap and deepest modulation, so the
-; carried value is never overwritten. Seeded one sample further back before
-; the loop, so sample 0 is exact too.
-        move    y:(r6),a                ; w2: d1 = last sample's d0
-        sub     b,a         b,y:(r6)+   ; carry forward ; d1 - d0
+        move    y:>$0906,b              ; HP state s
+        move    a,r5                    ; the write address
+; the input: a one-pole high-pass at ~280 Hz, then a one-pole low-pass at
+; ~4.2 kHz: the anti-alias filter for the decimated write and the shimmer's
+; own HF rolloff in one.
+        tfr     y1,a                    ; the bloom component
+        asr     #$2,a,a                 ; -12 dB: 4x hotter than the tank input
+        sub     b,a                     ; x - s
+        move    #$05,y1                 ; c ~0.039
         move    a,x0
-        mpy     x0,y1,a                 ; f*(d1-d0)
-        add     b,a         y:(r6),b    ; + d0 -> the interpolated tap ; w3: damping state
+        mac     x0,y1,b                 ; s' = s + c*(x - s)
+        tfr     x0,a                    ; the HP output feeds the LP
+        move    #>$399999,y1            ; c = 0.45
+        move    b,y:>$0906
+        move    x:(r7+$0a),b
         sub     b,a
+        nop
         move    a,x0
-        mpy     y0,x0,a                 ; y0 = DAMP, held across every line
-        add     b,a
-        move    a,y:(r6)+               ; damping state back
-    ; -- LO: one-pole high-pass on the damped tap, still inside the loop --
-        move    a,y1                    ; park y, the damped tap
-        move    y:(r6),b                ; w4: LO state
-        sub     b,a                     ; y - lo
-        move    a,x0
-        mpy     x1,x0,a                 ; x1 = the LO coefficient
-        add     b,a                     ; lo += cl*(y - lo)
-        move    a,y:(r6)+               ; LO state back
-        move    a,x0                    ; the low-passed part
-        move    y1,a                    ; y again
-        sub     x0,a                    ; y - lo, the low cut
-        move    a,x:(r4)+               ; this line's output, straight into its
-                                        ; Hadamard slot
-tankend:
+        mac     x0,y1,b
+        move    y:>$0905,a              ; read phase, 11.12
+        move    b,y1
+        move    y1,x:(r7+$0a)
+        move    y1,y:(r5)
 
-        move    #>$7ff,m5               ; back to the input diffusers' 2048
+; ---- READ PHASE: the heads' own fractional phase, stepped by SHFT ---------
+        move    x:(r7+$2c),x0           ; STEP
+        add     x0,a
+        and     #>$7fffff,a             ; wrap (2048 words)
+        move    x:(r7+$0e),b            ; SHMR, glided
+        move    a1,x1
+        move    x1,y:>$0905
+        tst     b                       ; at 0 the heads add nothing: the ring,
+        beq     shidle                  ; its filters and phases still run
+; position = read phase + the wobble (line 0's LFO offset, a quarter of it):
+        tfr     x1,a
+        and     #>$fff,a                ; the fraction field
+        asl     #$b,a,a                 ; -> Q23
+        move    x:(r7+$3b),x0
+        add     x0,a                    ; the fraction sum, < 2
+        move    x:(r7+$3c),b
+        move    a1,x0                   ; raw: bit 23 is the carry
+        and     #>$7fffff,a
+        sub     x0,b
+        asr     #$17,b,b                ; its whole words
+        move    a1,y1                   ; frac, for both heads' lerped reads
+        move    b1,x0
+        tfr     x1,b
+        asr     #$c,b,b                 ; the read phase's whole words
+        add     x0,b
+        move    x:(r7+$3d),x0
+        add     x0,b
+        and     #>$7ff,b
+        tfr     y0,a                    ; the write index
+        move    b1,x1                   ; pos0
+        sub     x1,a
+        and     #>$7ff,a                ; age0 (the AND of the two's complement
+        tfr     x1,b                    ; low bits is the value mod 2048)
+        move    a1,x0
+        tfr     x0,a                    ; A2-CLEAN: write - pos goes negative
+        beq     shidle                  ; age 0: silent
+        cmp     #>$500,a
+        bge     shidle                  ; 1280 and over: silent
+; both heads' interpolated taps, half a ring apart: y0 and x1
+        move    x:(r7+$3a),y0
+        add     y0,b
+        move    #>$400,n5
+        move    b,r5
+        sub     #>$100,a                ; age0 - 256, for the window below
+        move    y:(r5)+,x1              ; t0
+        move    y:(r5)-,b               ; t1
+        sub     x1,b
+        move    (r5)+n5
+        move    b1,x0
+        tfr     x1,b
+        mac     x0,y1,b                 ; t0 + frac*(t1 - t0)
+        move    y:(r5)+,x1
+        move    b1,y0
+        move    y:(r5),b
+        sub     x1,b
+        nop
+        move    b1,x0
+        tfr     x1,b
+        mac     x0,y1,b
+        tst     a
+        move    b1,x1
+; the window. Inside a ramp K = its distance from the silent end, 1..255.
+        blt     shramu                  ; climbing: K = age0
+        cmp     #>$300,a
+        ble     shfull
+        neg     a                       ; falling: K = 1280 - age0
+        add     #>$300,a
+shramu:
+        add     #>$100,a
+        asl     #$f,a,a                 ; g = K/256
+        nop
+        move    a,x0
+        tfr     x0,b            x0,y1
+        mpy     x0,y1,a                 ; g^2
+        sub     #$1,b
+        nop
+        move    b,x0
+        mpy     x1,x0,b                 ; head 1: the linear ramp
+        move    a,x0
+        move    #>$7fffff,a
+        sub     y1,a                    ; 1 - g
+        nop
+        move    a,y1
+        mpy     x0,y1,a
+        asl     a                       ; 2*g^2*(1-g)
+        add     x0,a                    ; s = g^2 + 2*g^2*(1-g)
+        nop
+        move    a1,x0
+        mpy     y0,x0,a                 ; head 0: the smoothstep
+        bra     shsum
+shfull:
+        move    #>$7fffff,x0
+        mpy     y0,x0,a
+        mpy     x1,x0,b
+shsum:
+        nop
+        move    a,x0
+        add     x0,b                    ; the shifted signal
+; ---- back into the tank input -------------------------------------------
+        move    x:(r7+$0e),x0           ; SHMR
+        move    b1,x1
+        mpy     x1,x0,a
+        move    x:(r7+$15),x0
+        add     x0,a
+        nop
+        move    a,x:(r7+$15)            ; tank input, with the octave folded in
+shidle:
+; SHIMMER_END
+; ---- the tank's eight taps, damped and low-cut inside the feedback path --
+; Per line: tap = d0 + f*(d1 - d0); damp += DAMP*(tap - damp);
+; lo += LO*(damp - lo); out = damp - lo. y0 = DAMP and x1 = LO throughout.
+; The write head stays >= 55 samples away even at the longest tap and the
+; deepest modulation, so d1 is never overwritten.
+        move    y:(r3),r2               ; line 0's read pointer
+        lua     (r3-$27),r6             ; TB
+        move    x:(r7+$1f),y0           ; DAMP
+        move    x:(r7+$36),x1           ; LO
+        lua     (r7+$16),r4             ; the line outputs l0..l7
+        lua     (r7+$16),r5             ; ... for the wet sums
+        move    y:(r2)+,b               ; line 0's d0
+        do      #8,>tankend
+        move    y:(r6),a                ; d1 = last sample's d0
+        sub     b,a             b,y:(r6)+
+        move    y:(r6)+,y1              ; the fraction
+        move    a,x0
+        mac     x0,y1,b         y:(r6)+,a       ; the tap ; damping state
+        sub     a,b             r2,y:(r3)+
+        move    y:(r3),r2               ; the next line's pointer
+        move    b,x0
+        mac     y0,x0,a         y:(r6)-,b       ; damped ; LO state
+        nop
+        sub     b,a             a,y1            ; y - lo ; y
+        move    y1,y:(r6)+              ; damping state back
+        move    a,x0
+        mac     x1,x0,b         y1,a    ; lo += cl*(y - lo) ; y
+        nop
+        move    b,x0
+        sub     x0,a            x0,y:(r6)+      ; the low cut ; LO state back
+        move    y:(r2)+,b               ; the next line's d0
+        move    a,x:(r4)+               ; this line's output
+tankend:
 
 ; ---- wet output: eight lines summed per channel -------------------------
 ; L = l0 - l1 + l2 + l3/2 + l4 - l5 + l6 + bloom/8; R = l0 + l1 - l2 + l4 +
 ; l5 - l6 + l7/2 + bloom/8 (l3/l7, the driven lines, split L/R keep the
-; image wide; the bloom at 0.5x). 56-bit sums, so the order is free.
-        lua     (r7+$16),r4
-        lua     (r7+$1a),r5
+; image wide; the bloom at 0.5x). With c = l0 + l4 + bloom/8 and
+; d = l1 - l2 + l5 - l6 that is c - d + l3/2 and c + d + l7/2: 56-bit sums,
+; so the order is free.
+        move    (r3)+                   ; past the spare: the line gains
         move    x:(r7+$08),b            ; the bloom, pre-filter
         asr     #$3,b,b
-        move    x:(r4)+,a               ; line 0
-        add     b,a         x:(r4)+,x0  ; line 1
-        sub     x0,a        x:(r4)+,x0  ; line 2
-        add     x0,a        x:(r4)+,b   ; line 3 (driven)
-        asr     #$1,b,b
-        add     b,a         x:(r5)+,x0  ; line 4
-        add     x0,a        x:(r5)+,x0  ; line 5
-        sub     x0,a        x:(r5)+,x0  ; line 6
-        add     x0,a
-        move    a,x:(r7+$2d)            ; wet L
-        lua     (r7+$16),r4
-        lua     (r7+$1a),r5
-        move    x:(r7+$08),b            ; the bloom again
-        asr     #$3,b,b
-        move    x:(r4)+,a               ; line 0
-        add     b,a         x:(r4)+,x0  ; line 1
-        add     x0,a        x:(r4)+,x0  ; line 2
-        sub     x0,a        x:(r5)+,x0  ; line 4
-        add     x0,a        x:(r5)+,x0  ; line 5
-        add     x0,a        x:(r5)+,x0  ; line 6
-        sub     x0,a        x:(r5)+,b   ; line 7 (driven), R side
-        asr     #$1,b,b
-        add     b,a
-        move    a,x:(r7+$2e)            ; wet R
-
-; ---- 8x8 Fast Walsh-Hadamard Transform, in place ---------------------------
-; Stage 1 pairs neighbours (r4 reads, r5 writes one pair behind); stage 2
-; pairs (0,2)/(1,3) with the four values in registers; stage 3 pairs the
-; groups (r4/r6 on $16.., r5 on $3a..). A register park limits exactly as
-; the stores it replaces.
-        lua     (r7+$16),r4
-        lua     (r7+$16),r5
-        move    x:(r4)+,a               ; d0
-        move    x:(r4)+,x0              ; d1
-        move    a,b
-        add     x0,a
-        sub     x0,b        a,x:(r5)+   ; u0 = d0+d1
-        move    b,x:(r5)+               ; u1 = d0-d1
-        move    x:(r4)+,a               ; d2
-        move    x:(r4)+,x0              ; d3
-        move    a,b
-        add     x0,a
-        sub     x0,b        a,x:(r5)+   ; u2 = d2+d3
-        move    b,x:(r5)+               ; u3 = d2-d3
-
-        move    x:(r4)+,a               ; d4 (both pointers are on u4 now)
-        move    x:(r4)+,x0              ; d5
-        move    a,b
-        add     x0,a
-        sub     x0,b        a,x:(r5)+   ; u4 = d4+d5
-        move    b,x:(r5)+               ; u5 = d4-d5
-        move    x:(r4)+,a               ; d6
-        move    x:(r4)+,x0              ; d7
-        move    a,b
-        add     x0,a
-        sub     x0,b        a,x:(r5)+   ; u6 = d6+d7
-        move    b,x:(r5)+               ; u7 = d6-d7
-
-        lua     (r7+$16),r4
-        lua     (r7+$16),r5
-        move    x:(r4)+,x0              ; u0
-        move    x:(r4)+,x1              ; u1
-        move    x:(r4)+,a               ; u2
-        move    a,b
-        add     x0,a                    ; u0+u2
-        neg     b
-        add     x0,b        a,x:(r5)+   ; u0-u2 ; u0' = u0+u2
-        move    b,y0                    ; u2' = u0-u2, parked
-        move    x:(r4)+,a               ; u3
-        move    a,b
-        add     x1,a                    ; u1+u3
-        neg     b
-        add     x1,b        a,x:(r5)+   ; u1-u3 ; u1' = u1+u3
-        move    y0,x:(r5)+              ; u2'
-        move    b,x:(r5)+               ; u3' = u1-u3
-
-        move    x:(r4)+,x0              ; u4 (both pointers are on it)
-        move    x:(r4)+,x1              ; u5
-        move    x:(r4)+,a               ; u6
-        move    a,b
-        add     x0,a
-        neg     b
-        add     x0,b        a,x:(r5)+   ; u4' = u4+u6
-        move    b,y0                    ; u6' = u4-u6, parked
-        move    x:(r4)+,a               ; u7
-        move    a,b
-        add     x1,a
-        neg     b
-        add     x1,b        a,x:(r5)+   ; u5' = u5+u7
-        move    y0,x:(r5)+              ; u6'
-        move    b,x:(r5)+               ; u7' = u5-u7
-
-        lua     (r7+$16),r4
-        lua     (r7+$1a),r5
-        lua     (r7+$16),r6
-        move    x:(r4)+,a               ; u0
-        move    x:(r5),x0               ; u4
-        move    a,b
-        add     x0,a
-        sub     x0,b        a,x:(r6)+   ; u0' = u0+u4
-        move    b,x:(r5)+               ; u4' = u0-u4
-        move    x:(r4)+,a               ; u1
-        move    x:(r5),x0               ; u5
-        move    a,b
-        add     x0,a
-        sub     x0,b        a,x:(r6)+   ; u1' = u1+u5
-        move    b,x:(r5)+               ; u5' = u1-u5
-        move    x:(r4)+,a               ; u2
-        move    x:(r5),x0               ; u6
-        move    a,b
-        add     x0,a
-        sub     x0,b        a,x:(r6)+   ; u2' = u2+u6
-        move    b,x:(r5)+               ; u6' = u2-u6
-        move    x:(r4)+,a               ; u3
-        move    x:(r5),x0               ; u7
-        move    a,b
-        add     x0,a
-        sub     x0,b        a,x:(r6)+   ; u3' = u3+u7
-        move    b,x:(r5)+               ; u7' = u3-u7
-
-; ⚠️ The marker below said "excised unless SHIMMER=1" until 30 Aug 2026.
-; Both halves were wrong: the shimmer is IN by default, build_bus.py
-; excises it only when NOSHIM=1, and there is no SHIMMER flag. That exact
-; belief polluted every measured voicing round up to Round 12.
-; ⚠️ Do not add lines between SHIMMER_BEGIN and SHIMMER_END without
-; expecting the NOSHIM build report to change -- it prints the line count.
-; SHIMMER_BEGIN
-; ---- SHIMMER v3: +12 octave up, half-traverse windows (2026-08-09) -------
-; WHAT WAS ACTUALLY WRONG, found with an impulse and nothing else. Feed the
-; shifter ONE sample and count what comes out:
-;
-;   v101 / v127 window:  4 events, +18/41/64/87 ms, ALL AT -25 dB
-;   this window:         2 events, +18/41 ms,       both at -13 dB
-;
-; Four equal copies of every transient at 23 ms spacing IS the stutter. Sam,
-; 9 Aug, on a same-buffer same-loudness A/B of exactly this one change:
-; "B sounded like a single pitch shifted tone where A had the stutter."
-;
-; WHY FOUR. A slot lives 2N samples (the write pointer advances half a slot a
-; sample) and a read head crosses the whole buffer in N, so each head passes
-; every slot TWICE before it is overwritten -- 4 passes for 2 heads. The old
-; window was a function of the head's ABSOLUTE BUFFER INDEX, so head 1 read
-; slot k at the SAME gain on both passes and nothing was ever suppressed.
-;
-; THE FIX: window on the AGE of the data under the head -- its distance behind
-; the write pointer -- and make that window ZERO over half the age range. Each
-; head then emits a given slot on one pass and mutes it on the other, so two
-; copies come out instead of four. Head 2's age runs exactly 1024 behind head
-; 1's, so the halves are complementary and one head is always live: no gap.
-;
-; TWO COPIES IS THE FLOOR, not a compromise. Doubling pitch in the time domain
-; means replaying every piece of material once -- that is what the algorithm
-; IS. A phase vocoder would avoid it and does not fit in this budget.
-;
-; RETRACTED ALONG THE WAY, all measured better on a metric and all inaudible
-; or worse to Sam: a longer buffer (1024 vs 2048 "basically the same"), the
-; crossfade period (made it much worse -- moved lap energy onto a bare 86 Hz
-; drone), and an equal-power crossfade law ("sounds the same"). The 1.83 dB
-; midpoint dip a linear crossfade causes is real and is NOT what was audible.
-; Only the copy count ever mattered. Measure the impulse response first.
-;
-; WINDOW SHAPE. g(age) = clamp01( (512 - |age-512|) / 256 ): a trapezoid that
-; rises over age 0..256, holds at 1 to 768, falls to zero by 1024, and stays
-; zero for the whole upper half. Zero AT age 0 is what puts the splice where
-; the head is silent -- age 0 is exactly where the head sits on the write
-; pointer's discontinuity. The flat top is what keeps the pair summing to ~1;
-; a pure triangle over the half-range would dip to zero twice a lap.
-;
-; TRAP (AGENTS.md): `cmp a,b` has silently encoded as `max a,b`, which updates
-; only C while bge tests N^V. No cmp here at all -- the two comparisons are
-; done as `sub` + branch, which sets N and V properly. Every mpy is x0,y1 or
-; x1,x0 (signed) except head 1's frac multiply, an audited mpysu (y0 >= 0).
-;
-; STATE: r7+$0e SHMR (glided per block), r7+$0f phase mod 4096, r7+$4e
-; one-pole, y:$0905 read phase, y:$0906 HP state.
-; BUFFER: shared+0x0800, 2048 words, 2048-aligned so the AGU wraps it free.
-
-        move    x:(r7+$39),a            ; in-loop allpass A base = shared+0x4000,
-        sub     #>$3800,a                  ; the shimmer buffer at shared+0x0800,
-        move    a,r5                    ; 2048-ALIGNED, as the AGU wrap requires
-                                        ; (m5 = $7ff). Derived from
-                                        ; $5e because the r7 block has no slot
-                                        ; to cache it, and still the only reason
-                                        ; the two are placed 0x3800 apart.
-
-        move    x:(r7+$0f),a            ; phase, mod 4096 = 2N. May be GARBAGE
-        add     #>$1,a                  ; it, which is why no init is needed ; on the first call -- the mask cleans
-        and     #>$fff,a                  ; from the phase rather than kept as a ; and why every address here is DERIVED
-        move    a1,x1                   ; walking pointer (AND cleans A1 only;
-        move    x1,x:(r7+$0f)           ; x1 is 24-bit so this IS the value)
-
-; ---- one-pole, then the decimated write ---------------------------------
-; c = 0.35 -> corner ~2.7 kHz. It sits BEFORE the shift, so it lands ~5.4 kHz
-; on the way out, and below the SR/4 the decimation folds about: this is the
-; anti-alias filter and the shimmer path's HF rolloff doing one job twice.
-        move    x:(r7+$08),a            ; BLOOM BRANCH (R18): single-octave feed.
-        asr     #$2,a,a                 ; -12 dB: $08 is raw chain scale, 4x
-                                        ; hotter than $15 (see the bloom-sum
-                                        ; >>3), so SHMR's range is unchanged
-        move    y:>$0906,x0             ; HP state s
-        sub     x0,a                    ; x - s
-        move    a,x0                    ; the HP output, held in x0 across
-                                        ; the state update (no $14 park)
-        move    #$05,y1                 ; c ~0.039 -> corner ~280 Hz (Sam,
-        mpy     x0,y1,a                 ; c*(x - s)   [audited-signed x0,y1]
-        move    y:>$0906,b
-        add     b,a                     ; s' = s + c*(x - s)
-        move    a,y:>$0906
-        move    x0,a                    ; HP output feeds the LP below
-        move    x:(r7+$0a),b            ; previous filter output
-        sub     b,a
-        move    a,x0
-        move    #>$399999,y1            ; c = 0.45 (R18; was 0.35). Corner ~4.2k
-        mpy     x0,y1,a
-        add     b,a                     ; y = y_prev + c*(x - y_prev)
-        move    a,x:(r7+$0a)
-        move    a,y1                    ; hold the filtered sample
-
-        move    x1,a
-        asr     #$1,a,a                 ; write index = phase >> 1, 0..2047 --
-        move    a1,y0                   ; advances once per TWO samples, which
-        move    a1,n5                   ; IS the decimation. y0 keeps it: every
-        move    y1,a                    ; age below is measured against it and
-        move    a,y:(r5+n5)             ; nothing past here clobbers y0.
-
-; ---- READ PHASE: the heads' own fractional phase, stepped by SHFT ---------
-        move    y:>$0905,a              ; read phase
-        move    x:(r7+$2c),x0           ; STEP
-        add     x0,a
-        and     #>$7fffff,a             ; wrap (2048 words)
-        move    a1,x0
-        move    x0,a                    ; A2-clean
-        move    a,y:>$0905
-        move    a,x1                    ; parked for the int/frac splits below
-; frac_total = wobble frac + read-phase frac, carry out:
-        move    x:(r7+$21),a           ; line-0 LFO offset (x MOD depth)
-        and     #>$3,a                  ; sub-word bits of the sample offset
-        asl     #$15,a,a               ; ($21 & 3) << 21 = x0.25 in Q23
-        move    x:(r7+$22),b           ; the paired interpolation fraction
-        asr     #$2,b,b                ; samples -> words
-        add     b,a                    ; wobble frac (<= $7fffff, no carry)
-        move    a,b                    ; park it (< 1: the move cannot limit)
-        move    x1,a                   ; read phase (a2 = 0: wrapped above)
-        and     #>$fff,a               ; its frac field
-        asl     #$b,a,a                ; -> Q23
-        add     b,a                    ; frac sum; a1 bit 23 = the carry
-        move    a1,x0                  ; raw sum, unlimited
-        and     #>$7fffff,a            ; frac_total (a2 still 0)
-        move    a,x:(r7+$38)           ; frac for both heads' lerped reads
-; integer read position = read words + wobble words + carry:
-        move    x0,a                   ; raw sum, sign-extended
-        asr     #$17,a,a               ; carry -> 0 or -1 (sign-extended)
-        neg     a                      ; -> 0 or +1
-        move    x:(r7+$21),b
-        asr     #$2,b,b                ; wobble integer words, 0..31
-        add     b,a
-        move    a1,x0
-        move    x1,a                   ; read phase again
-        asr     #$c,a,a                ; integer words, 0..2047
-        add     x0,a
-        move    a1,x1                  ; read position for both head reads
-                                       ; (heads mask $7ff, exactly as before)
-
-; ---- head 0: pos = phase & $7ff, age = (write - pos) & $7ff -------------
-        move    x1,a
-        and     #>$7ff,a                
-        move    a1,n5                   ; n5 = pos0, held across the gain
-        move    a1,x0
-        move    y0,a                    ; write index
-        sub     x0,a                    ; write - pos0, may go negative
-        and     #>$7ff,a                  ; age0 (AND of the two's complement low
-                                        ; bits IS the correct value mod 2048)
-        move    a1,x0                   ; A2-CLEAN. `and` masks A1 and leaves A2
-        move    x0,a                    ; alone, and wr-pos is NEGATIVE for most
-                                        ; of the lap (wr = p>>1, pos = p & $7ff,
-                                        ; so it is -p/2 over the first half), so
-                                        ; A2 is $ff here. The `sub #640` below
-                                        ; works on the WHOLE accumulator and
-                                        ; would see a huge negative number.
-                                        ; Reloading through a 24-bit register
-                                        ; zero-extends (bit 23 is clear at <2048)
-                                        ; and clears A2. Same dance as $39 at the
-                                        ; in-loop allpasses, and the same class
-                                        ; of fault as the masked $83 load that
-                                        ; froze two tracks (reverb55).
-        move    #>640,x0
-        sub     x0,a
-        abs     a
-        neg     a
-        add     x0,a                    ; t = 640 - |age-640|
-        tst     a
-        bgt     shp0                    ; t > 0 -> the LIVE half of the age
-        clr     a                       ; range. The upper half is silent, and
-        bra     shd0                    ; that zero is what turns 4 copies
-shp0:                                   ; into 2 -- the whole fix.
-        move    #>256,x0
-        sub     x0,a                    ; t - 256
-        blt     shr0                    ; still climbing the ramp
-        move    #>$7fffff,a             ; past it -> full gain. The flat top is
-        bra     shd0                    ; what keeps the pair summing to ~1;
-shr0:                                   ; a pure triangle would dip to zero
-        add     x0,a                    ; twice a lap.
-        asl     #$f,a,a                 ; g = t/256 in Q23 (linear ramp)
-        move    a,x0                    ; g
-        move    a,y1                    ; g
-        mpy     x0,y1,a                 ; g^2  (mpy x0,y1 = signed)
-        move    a,b                     ; park g^2 (x1 is the read position)
-        move    #>$7fffff,a
-        sub     x0,a                    ; 1 - g
-        move    a,y1                    ; 1 - g
-        move    b,x0                    ; g^2
-        mpy     x0,y1,a                 ; g^2*(1-g)
-        asl     #$1,a,a                 ; 2*g^2*(1-g)
-        add     x0,a                    ; s = g^2 + 2*g^2*(1-g)
-shd0:
-        move    a1,b                    ; park g0
-        move    y:(r5+n5),a             ; t0
-        move    a,x:(r7+$14)
-        move    n5,a
-        move    #>1,x0
-        add     x0,a
-        and     #>$7ff,a                  ; pos0 + 1, wrapped
-        move    a1,n5
-        move    y:(r5+n5),a             ; t1
-        move    x:(r7+$14),x0
-        sub     x0,a                    ; t1 - t0
-        move    a1,x0
-        move    x:(r7+$38),y1           ; frac
-        mpy     x0,y1,a                 ; frac*(t1-t0)  (signed x frac)
-        move    x:(r7+$14),x0
-        add     x0,a                    ; interpolated tap 0
-        move    a1,x0
-        move    b,y1                    ; g0 back
-        mpy     x0,y1,a
-        move    a,b                     ; b = head 0's contribution
-
-; ---- head 1: half a buffer on, so its age runs 1024 behind head 0's -----
-        move    x1,a
-        move    #>1024,x0
-        add     x0,a
-        and     #>$7ff,a                  ; MASKED -- a modulo offset larger than
-        move    a1,n5                   ; the buffer is undefined (REVERB.md)
-        move    a1,x0
-        move    y0,a
-        sub     x0,a
-        and     #>$7ff,a                  ; age1
-        move    a1,x0                   ; A2-CLEAN, exactly as head 0 above
-        move    x0,a
-        move    #>640,x0
-        sub     x0,a
-        abs     a
-        neg     a
-        add     x0,a
-        tst     a
-        bgt     shp1                    ; t > 0 -> the LIVE half of the age
-        clr     a                       ; range. The upper half is silent, and
-        bra     shd1                    ; that zero is what turns 4 copies
-shp1:                                   ; into 2 -- the whole fix.
-        move    #>256,x0
-        sub     x0,a                    ; t - 256
-        blt     shr1                    ; still climbing the ramp
-        move    #>$7fffff,a             ; past it -> full gain. The flat top is
-        bra     shd1                    ; what keeps the pair summing to ~1;
-shr1:                                   ; a pure triangle would dip to zero
-        add     x0,a                    ; twice a lap.
-        asl     #$f,a,a                 ; g = t/256 in Q23 (linear ramp)
-; SMOOTHSTEP, same as head 0
-        move    a,x0                    ; g
-        move    a,y1                    ; g
-        mpy     x0,y1,a                 ; g^2
-        move    a,x1                    ; save g^2
-        move    #>$7fffff,a
-        sub     x0,a                    ; 1 - g
-        move    a,y1                    ; 1 - g
-        move    x1,x0                   ; g^2
-        mpy     x0,y1,a                 ; g^2*(1-g)
-        asl     #$1,a,a                 ; 2*g^2*(1-g)
-        add     x1,a                    ; s = g^2 + 2*g^2*(1-g)
-shd1:
-        move    y:(r5+n5),a             ; t0
-        move    a,x1                    ; parked (x1 is free from here on)
-        move    n5,a
-        move    #>1,x0
-        add     x0,a
-        and     #>$7ff,a                  ; pos1 + 1, wrapped
-        move    a1,n5
-        move    y:(r5+n5),a             ; t1
-        sub     x1,a                    ; t1 - t0
-        move    a1,x0
-        move    x:(r7+$38),y0           ; frac (write index in y0 is dead now)
-        mpy     y0,x0,a                 ; frac*(t1-t0) -- mpysu, y0 >= 0: safe
-        add     x1,a                    ; interpolated tap 1
-        move    a1,x0
-        mpy     x0,y1,a                 ; g1 * tap
-        add     b,a                     ; the octave-up signal, g0+g1 ~= 1
-
-; ---- back into the tank input -------------------------------------------
-        move    a1,x1
-        move    x:(r7+$0e),x0           ; SHMR (glided per block; r6 walks the
-        mpy     x1,x0,a                 ; state table in this loop, so the knob
-        move    x:(r7+$15),x0           ; is never read here)
-        add     x0,a
-        move    a,x:(r7+$15)            ; tank input, with the octave folded in
-; SHIMMER_END
-
-; ---- feedback and write back (ROLLED, 8-line) ----------------------------
-
-        move    x:(r7+$0d),a            ; table B base
-        move    a,r6
-
-; -- Step 1a: rolled feedback, group A (u[0..3] at $16..$19) --------------
-; r4 walks u[0..3] (post-increment), r5 walks scratch[0..3] ($3a..$3d).
-; r6 already walks table B (weight + gain, 2 words per line). The tank input
-; sits in y1 across both groups: nothing in either body writes y1.
-        lua     (r7+$16),r4             ; r4 -> u0
-        lua     (r7+$3a),r5             ; r5 -> scratch0
-        move    x:(r7+$15),y1           ; input, also spaces the r5 write
-        nop
-        do      #4,>fbA
-        move    y:(r6)+,x0             ; weight[k]
-        mpy     x0,y1,b     x:(r4)+,a   ; input * weight[k] ; u[k]
-        move    a,x0
-        move    y:(r6)+,y0             ; gain[k]: the read that used to be
-                                       ; discarded is the live per-line gain.
-                                       ; ALWAYS POSITIVE (>= min($1e, 1/√8)),
-                                       ; so mpy-as-mpysu is harmless here
-        mpy     y0,x0,a                ; u[k] * G_k  (a PLAIN product -- the
-                                       ; multiplies here do NOT double; see
-                                       ; the priming block's accounting)
-        add     b,a                    ; fb = u*G_k + input*weight
-        move    a,x:(r5)+              ; store fb[k] to scratch
-        nop                            ; one instruction between r5 write and use
-fbA:
-
-; -- Step 1b: rolled feedback, group B (u[4..7] at $1a..$1d) --------------
-; r4 walks u[4..7], r5 walks scratch[4..7] ($41..$44).
-        lua     (r7+$1a),r4             ; r4 -> u4
-        nop                             ; spaces the r4 write
-        lua     (r4+$27),r5             ; r5 -> scratch4 = r7+$41, past
-                                        ; lua's 7-bit displacement
-        nop                             ; r5 is first read ten
-                                        ; instructions into the loop
-        do      #4,>fbB
-        move    y:(r6)+,x0             ; weight[k]
-        mpy     x0,y1,b     x:(r4)+,a   ; input * weight[k] (y1 from group A) ; u[k]
-        move    a,x0
-        move    y:(r6)+,y0             ; gain[k], as in fbA
-        mpy     y0,x0,a                ; u[k] * G_k
-        add     b,a                    ; fb = u*G_k + input*weight
-        move    a,x:(r5)+              ; store fb[k] to scratch
-        nop
-fbB:
-
-; -- Step 2: in-loop allpass, line 0: diffuses the feedback before storage --
-        move    #>$1ff,m5               ; these two are 512. The input
-                                        ; diffusers share m5, so it is switched
-                                        ; here and put back after line 1.
-        move    x:(r7+$3a),a            ; fb0 from scratch
-        move    a,x1                    ; x = the value bound for the line
-        move    x:(r7+$60),a
-        move    x:(r7+$31),x0           ; LFO integer offset -- the allpass is
-        sub     x0,a                    ; MODULATED now, not static
-        move    a,n5                    ; (512 - tap) - offset
-        move    n0,a                    ; phase (masked to $7ff above)
-        and     #>$1ff,a                ; ...but these buffers are 512. A2 is
-                                        ; already 0 (the phase loads positive),
-                                        ; so no A2-clean dance is needed here.
-        move    x:(r7+$39),x0
-        add     x0,a
-        move    a,r5                    ; = write address
-        move    x:(r7+$25),y0           ; g, held in y0 across both lines
-        move    y:(r5+n5),b             ; d0
-; Interpolate against the PREVIOUS sample's d0.
-        move    x:(r7+$10),a            ; d1 = last sample's d0
-        move    b,x:(r7+$10)            ; carry forward
-        sub     b,a                     ; d1 - d0
-        move    a,x0
-        move    x:(r7+$33),y1           ; fraction
-        mpy     x0,y1,a                 ; f*(d1-d0)
-        add     b,a                     ; + d0 -> interpolated tap
-        move    a,b
-        move    b,x0
-        mpy     y0,x0,a     x1,x0       ; g*d, signed (y0,x0)
-        add     x0,a                    ; v = x + g*d
-        move    a,x0                    ; x0 = v, limited as the store was
-        mpy     y0,x0,a                 ; g*v
-        sub     a,b                     ; out = d - g*v
-        move    x0,y:(r5)               ; store v
-        move    b,a                     ; out -> the line
-        move    a,y:(r1)             ; write at the line's own modulo pointer
-
-; -- Step 3: in-loop allpass, line 1 --
-        move    x:(r7+$3b),a            ; fb1 from scratch
-        move    a,x1                    ; x = the value bound for the line
-        move    x:(r7+$61),a
-        move    x:(r7+$34),x0           ; LFO integer offset -- the allpass is
-        sub     x0,a                    ; MODULATED now, not static
-        move    a,n5                    ; (512 - tap) - offset
-        move    n0,a                    ; phase (masked to $7ff above)
-        and     #>$1ff,a                ; ...but these buffers are 512
-        move    x:(r7+$37),x0
-        add     x0,a
-        move    a,r5                    ; = write address
-        move    y:(r5+n5),b             ; d0
-        move    x:(r7+$26),a            ; d1 = last sample's d0
-        move    b,x:(r7+$26)            ; carry forward
-        sub     b,a                     ; d1 - d0
-        move    a,x0
-        move    x:(r7+$35),y1           ; fraction
-        mpy     x0,y1,a                 ; f*(d1-d0)
-        add     b,a                     ; + d0 -> interpolated tap
-        move    a,b
-        move    b,x0
-        mpy     y0,x0,a     x1,x0       ; g*d (y0 = g from line 0)
-        add     x0,a                    ; v = x + g*d
-        move    a,x0                    ; x0 = v, limited as the store was
-        mpy     y0,x0,a                 ; g*v
-        sub     a,b                     ; out = d - g*v
-        move    x0,y:(r5)               ; store v
-        move    #>$7ff,m5               ; back to the input diffusers' 2048
-        move    b,a                     ; out -> the line
-        move    a,y:(r2)             ; write at the line's own modulo pointer
-
-        move    r3,x0
-        move    x0,r5                   ; start at line 2's pointer
-        move    n1,x0                   ; line stride, hoisted
-        move    r5,b                    ; b carries the ADDRESS from here down
-        move    x:(r7+$3c),a            ; fb2
-        add     x0,b        a,y:(r5)    ; write to line 2
-        move    b,r5                    ; -> line 3
-        move    x:(r7+$3d),a            ; fb3
-        add     x0,b        a,y:(r5)    ; write to line 3
-        move    b,r5                    ; -> line 4
-        move    x:(r7+$41),a            ; fb4
-        add     x0,b        a,y:(r5)
-        move    b,r5                    ; -> line 5
-        move    x:(r7+$42),a            ; fb5
-        add     x0,b        a,y:(r5)
-        move    b,r5                    ; -> line 6
-        move    x:(r7+$43),a            ; fb6
-        add     x0,b        a,y:(r5)
-        move    b,r5                    ; -> line 7
-        move    x:(r7+$44),a            ; fb7
-        move    a,y:(r5)             ; write to line 7
+        move    x:(r5)+,x0              ; l0
+        add     x0,b            x:(r5)+,a       ; l1
+        move    x:(r5)+,x0              ; l2
+        sub     x0,a            x:(r5)+,y1      ; l3 (driven)
+        move    x:(r5)+,x0              ; l4
+        add     x0,b            x:(r5)+,x0      ; l5
+        add     x0,a            x:(r5)+,x0      ; l6
+        sub     x0,a            x:(r5)+,x0      ; l7 (driven)
+        add     b,a             #$40,y0         ; c + d
+        asl     b
+        sub     a,b                     ; c - d
+        mac     y0,x0,a                 ; wet R
+        mac     y1,y0,b                 ; wet L
 
 ; ---- WIDTH: mid/side, then the wet high-cut, WET, then onto the dry ------
 ; M = (L+R)/2, S = (L-R)/2, out = M +/- w*S. The width w is pinned at 0.75
-; (the knob is SHFT; $2c carries its step). M, w*S and their high-cut
-; values live in y1/x1 (a register move limits exactly as the parked store
-; did); the wet gain sits in b and is moved into y0 per channel.
-        move    x:(r7+$2d),a
-        move    x:(r7+$2e),x0
-        add     x0,a
-        asr     #$1,a,a
+; (the knob is SHFT; $2c carries its step). A value crossing a register
+; limits exactly as a parked store would.
+        move    a,x0                    ; R
+        move    b,x1                    ; L
+        tfr     x1,a
+        add     x0,a            a,b
+        sub     x0,b            #$60,y0         ; w = 0.75
+        asr     a
+        asr     b
         move    a,y1                    ; M
-        move    x:(r7+$2d),a
-        sub     x0,a
-        asr     #$1,a,a
-        move    a,x0
-        move    #$60,y0                 ; w = 0.75
+        move    b,x0
         mpy     y0,x0,a
-        move    a,x1                    ; w*S
-
-; ---- wet high-cut --------------------------------------------
-        move    y1,a                    ; M
-        move    x:(r7+$2a),b            ; high-cut state, M channel
+        move    x:(r7+$2b),b            ; high-cut state, S channel
+        move    a,x0                    ; w*S
+        tfr     x0,a
         sub     b,a
-        move    a,x0
         move    x:(r7+$04),y0           ; per-mode wet high-cut coefficient
-        mpy     y0,x0,a                 ; c*(x - y)
-        add     b,a                     ; y += c*(x - y)
-        move    a,x:(r7+$2a)
-        move    a,y1                    ; M, high-cut
-        move    x1,a                    ; w*S
-        move    x:(r7+$2b),b            ; state, S channel
-        sub     b,a
         move    a,x0
-        mpy     y0,x0,a
-        add     b,a
-        move    a,x:(r7+$2b)
-        move    a,x1                    ; w*S, high-cut
-        move    x:(r7+$20),b            ; wet gain (wgain/2)
+        mac     y0,x0,b                 ; y += c*(x - y)
+        tfr     y1,a
+        move    b,x1                    ; w*S, high-cut
+        move    x:(r7+$2a),b            ; state, M channel
+        sub     b,a
+        move    x1,x:(r7+$2b)
+        move    a,x0
+        mac     y0,x0,b
+        move    x:(r7+$20),y0           ; wet gain (wgain/2)
+        move    b,y1                    ; M, high-cut
+        move    y1,x:(r7+$2a)
 
 ; ---- L = M + w*S, R = M - w*S, each * wgain * GLVL * WET * 2, + dry -----
-        move    y1,a
+; x0 carries L and x1 R through the gains, y0 the gain.
+        tfr     y1,a
         add     x1,a
+        tfr     y1,b
+        sub     x1,b
         move    a,x0
-        move    b,y0
-        mpy     y0,x0,a                 ; * (wgain/2), signed (y0,x0)
-        asl     #$1,a,a                 ; wet makeup: doubled in full precision
-        move    a,x0                    ; GATE: scale the wet by the gate level
-        move    x:(r7+$27),y0           ; GLVL (0..1)
-        mpy     y0,x0,a                 ; signed (y0,x0): wet * gate
-        move    a,x0                    ; gated wet L
-; THE HOST PRINT: dry + wet*WET, in place. The chain input (the aux, or
-; the delay's output while it is live) feeds the tank only; the dry the
-; host hears is its own.
+        move    b,x1
+        mpy     y0,x0,a                 ; * (wgain/2)
+        mpy     x1,y0,b
+        asl     a                       ; wet makeup: doubled in full precision
+        asl     b
+        move    x:(r7+$27),y0           ; GLVL (0..1), the gate
+        move    a,x0
+        move    b,x1
         move    x:(r7+$09),a            ; WET, ramped per sample: + this
-        move    x:(r7+$7c),y0           ; block's step
-        add     y0,a
-        move    a,x:(r7+$09)
-        move    a,y0
-        mpy     y0,x0,a                 ; wet * WET
-; ---- WET LIMITER, L: a feedback peak limiter on the wet at half scale
+        move    x:(r7+$7c),y1           ; block's step
+        add     y1,a
+        mpy     x1,y0,b                 ; R * gate
+        move    a,y1
+        mpy     y0,x0,a                 ; L * gate
+        move    y1,x:(r7+$09)
+        move    a,x0
+        move    b,x1
+        mpy     x0,y1,a                 ; wet * WET
+        mpy     y1,x1,b
+; ---- WET LIMITER: a feedback peak limiter on the wet at half scale
 ; (before the x2 makeup), stereo-linked. y = wet * g; while max(|yL|,
 ; |yR| of the previous sample) is over the ceiling (0.398 here = 0.797 =
 ; -2 dBFS after the x2) g steps down x0.9 per sample; while it is under
@@ -2394,83 +1924,220 @@ fbB:
 ; at the ceiling is not modulated sample by sample (the first cut, with
 ; no hold, chattered: -54 dBFS of it on a steady 0.3 FS tone, the
 ; knob-click gate's floor is -70). Three candidates are computed first, the
-; compares last, and two tmi pick (27 Sep 2026: at a 0 dBFS send PLATE
-; railed 7,463 samples on L and 11,762 on R in 9 s; no div/rep -- neither
-; has a stock site). Slots: $11 g (persistent, warm-up sets it), $12 y
-; parked across the detector, $13 |yR| for the next sample (all three
-; inside the one-word displacement range).
-        move    x:(r7+$11),x0           ; g
-        move    a,y0                    ; wet L, half scale
-        mpy     y0,x0,a                 ; y = wet * g, signed (y0,x0)
-        move    a,x:(r7+$12)            ; parked
-        move    #$73,y0                 ; 0.9 (a gentler 0.953 flagged SHMR
-        mpy     y0,x0,b     x0,a        ; b = g * 0.9, the attack candidate  ; on the knob-click gate as well)
-        add     #>$000080,a             ; a = g + 2^-16, the release
-        move    a,y0
-        move    x:(r7+$12),a
-        abs     a                       ; |yL|
-        move    x:(r7+$13),x0           ; |yR|, the previous sample's
-        cmp     x0,a                    ; N: |yL| < |yR|
-        tmi     x0,a                    ; a = max(|yL|, |yR|)
-        move    x:(r7+$11),x0           ; g, the hold candidate (b = attack,
-                                        ; y0 = release)
-        cmp     #>$330000,a             ; - the ceiling
-        tmi     x0,b                    ; under it -> hold (over: attack)
-        cmp     #>$280000,a             ; - the lower threshold
-        tmi     y0,b                    ; under it -> release
-        move    b,x:(r7+$11)            ; g' (limited to 1.0 by the store)
-        move    x:(r7+$12),a            ; y, on to the makeup
-        asl     #$1,a,a                 ; x2: WET 127 = +6 dB (the stores
+; compares last, and two tmi pick (no div/rep: neither has a stock site).
+; Slots: $11 g (persistent, warm-up sets it), $13 |yR| for the next
+; sample's detector.
+        move    x:(r7+$11),y0           ; g, the hold candidate
+        move    a,x0                    ; wet L, half scale
+        move    b,x1                    ; wet R
+        mpy     y0,x0,a                 ; yL = wet * g
+        lua     (r7+$16),r4             ; the Hadamard's inputs, below
+        move    a,y1                    ; yL
+        tfr     y1,a
+        asl     a                       ; x2: WET 127 = +6 dB (the stores
                                         ; below limit)
 ; AUX_BEGIN
         move    x:(r0),x0               ; dry L, still in place
         add     x0,a                    ; + dry at unity
+        move    #$73,x0                 ; 0.9, the limiter's attack
         move    a,x:(r0)+               ; L in place -- dry + wet; r0 on to R
-; AUX         move    x:>$36401,b
-; AUX         move    b,r5
+; AUX         move    n0,r2
+; AUX         move    #$73,x0
 ; AUX         nop
-; AUX         move    a,y:(r5)+
+; AUX         nop
+; AUX         move    a,y:(r2)+
 ; AUX ; HOSTED_BEGIN
 ; AUX         move    (r0)+
 ; AUX ; HOSTED_END
 ; AUX_END
-        move    y1,a
-        sub     x1,a
+        mpy     y0,x0,b                 ; g * 0.9 (a gentler 0.953 flagged
+                                        ; SHMR on the knob-click gate as well)
+        tfr     y0,a
+        add     #>$000080,a             ; g + 2^-16, the release
+        nop
         move    a,x0
-        move    x:(r7+$20),y0           ; wgain/2 again (b held the limiter's
-                                        ; envelope on the left)
-        mpy     y0,x0,a                 ; * (wgain/2)
-        asl     #$1,a,a                 ; wet makeup, right channel
-        move    a,x0                    ; GATE: same gate level on the right
-        move    x:(r7+$27),y0           ; GLVL
-        mpy     y0,x0,a                 ; wet * gate
-        move    a,x0                    ; gated wet R
-        move    x:(r7+$09),y0           ; WET, this sample's
-        mpy     y0,x0,a                 ; wet * WET
+        tfr     y1,a
+        abs     a                       ; |yL|
+        move    x:(r7+$13),y1           ; |yR|, the previous sample's
+        cmp     y1,a                    ; N: |yL| < |yR|
+        tmi     y1,a                    ; a = max(|yL|, |yR|)
+        cmp     #>$330000,a             ; - the ceiling
+        tmi     y0,b                    ; under it -> hold (over: attack)
+        cmp     #>$280000,a             ; - the lower threshold
+        tmi     x0,b                    ; under it -> release
+        lua     (r3+$10),r5             ; TB+$40, for the Hadamard
+        move    b,y0                    ; g' (limited to 1.0 by the move)
+        move    y0,x:(r7+$11)
 ; ---- WET LIMITER, R: the same g; |yR| feeds the next sample's detector
-        move    x:(r7+$11),x0           ; g
-        move    a,y0                    ; wet R
-        mpy     y0,x0,a                 ; y = wet * g
-        move    a,b                     ; (y fits: a register move limits)
+        mpy     x1,y0,a                 ; yR
+        nop
+        move    a,x0
+        asl     a                       ; x2, as on L
+        tfr     x0,b
         abs     b
-        move    b,x:(r7+$13)            ; |yR|
-        asl     #$1,a,a                 ; x2, as on L
 ; AUX_BEGIN
         move    x:(r0),x0               ; dry R, still in place
         add     x0,a                    ; + dry at unity
+        nop
         move    a,x:(r0)+               ; R in place -- dry + wet; r0 on to
-; AUX         move    a,y:(r5)+
-; AUX         move    r5,x:>$36401
+                                        ; the next frame
+; AUX         move    a,y:(r2)+
+; AUX         move    r2,n0
 ; AUX ; HOSTED_BEGIN
 ; AUX         move    (r0)+
 ; AUX ; HOSTED_END
 ; AUX_END
-                                        ; the next frame (n0 is not used)
-        move    (r1)+                   ; the three line pointers advance
-        move    (r2)+                   ; together and each wraps inside its
-        move    (r3)+                   ; own line under m1..m3 = $fff (r4 is
-                                        ; the feedback walker now, rebuilt by
-                                        ; lua every sample)
+        move    b,x:(r7+$13)            ; |yR|
+
+; ---- 8x8 Fast Walsh-Hadamard Transform -----------------------------------
+; Four lines at a time: stages 1 and 2 in registers (a value crossing a
+; register limits, stage by stage), the results into TB+$40 on every other
+; word, so stage 3's pairs (k, k+4) come out side by side.
+        move    #2,n5
+        move    x:(r4)+,a               ; l0
+        move    x:(r4)+,x0              ; l1
+        add     x0,a            a,b     ; u0
+        sub     x0,b            x:(r4)+,y0      ; u1 ; l2
+        move    a,x1
+        tfr     y0,a            b,y1
+        move    x:(r4)+,x0              ; l3
+        add     x0,a            a,b     ; u2
+        sub     x0,b                    ; u3
+        move    a,x0
+        tfr     x1,a            b,y0
+        add     x0,a                    ; v0 = u0 + u2
+        tfr     y1,b
+        add     y0,b            a,y:(r5)+n5     ; v1 = u1 + u3
+        tfr     x1,a
+        sub     x0,a            b,y:(r5)+n5     ; v2 = u0 - u2
+        tfr     y1,b
+        sub     y0,b            a,y:(r5)+n5     ; v3 = u1 - u3
+        nop
+        move    b,y:(r5)+n5
+        lua     (r3+$11),r5             ; the odd words
+        move    x:(r4)+,a               ; l4
+        move    x:(r4)+,x0              ; l5
+        add     x0,a            a,b     ; u4
+        sub     x0,b            x:(r4)+,y0      ; u5 ; l6
+        move    a,x1
+        tfr     y0,a            b,y1
+        move    x:(r4)+,x0              ; l7
+        add     x0,a            a,b     ; u6
+        sub     x0,b                    ; u7
+        move    a,x0
+        tfr     x1,a            b,y0
+        add     x0,a                    ; v4 = u4 + u6
+        tfr     y1,b
+        add     y0,b            a,y:(r5)+n5     ; v5 = u5 + u7
+        tfr     x1,a
+        sub     x0,a            b,y:(r5)+n5     ; v6 = u4 - u6
+        tfr     y1,b
+        sub     y0,b            a,y:(r5)+n5     ; v7 = u5 - u7
+        nop
+        move    b,y:(r5)+n5
+
+; ---- stage 3, feedback and write-back ------------------------------------
+; w[k] = v[k] + v[k+4], w[k+4] = v[k] - v[k+4], each times its line's gain
+; into the line at its write pointer. The tank input goes into lines 3 and 7
+; only, the shortest, with opposite signs. Lines 0 and 1 are written raw
+; here: their in-loop allpasses below take them from there.
+        lua     (r3+$10),r5
+        move    r1,a
+        add     #>$4000,a
+        move    r1,r6                   ; line 0's write pointer
+        move    n4,n6                   ; $1000, line to line
+        move    a,r4                    ; line 4's
+        move    y:(r5)+,a
+        move    y:(r5)+,x0
+        add     x0,a            a,b
+        sub     x0,b            y:(r3)+,y0      ; line 0
+        move    a,x0
+        mpy     y0,x0,a         y:(r3)+,y1
+        move    b,x1
+        mpy     y1,x1,b         a,y:(r6)+n6     ; line 4
+        move    y:(r5)+,a
+        move    r6,r2                   ; line 1's pointer, for its allpass
+        move    b,y:(r4)+n4
+        move    y:(r5)+,x0
+        add     x0,a            a,b
+        sub     x0,b            y:(r3)+,y0      ; line 1
+        move    a,x0
+        mpy     y0,x0,a         y:(r3)+,y1
+        move    b,x1
+        mpy     y1,x1,b         a,y:(r6)+n6     ; line 5
+        move    y:(r5)+,a
+        nop
+        move    b,y:(r4)+n4
+        move    y:(r5)+,x0
+        add     x0,a            a,b
+        sub     x0,b            y:(r3)+,y0      ; line 2
+        move    a,x0
+        mpy     y0,x0,a         y:(r3)+,y1
+        move    b,x1
+        mpy     y1,x1,b         a,y:(r6)+n6     ; line 6
+        move    y:(r5)+,a
+        nop
+        move    b,y:(r4)+n4
+        move    y:(r5)+,x0
+        add     x0,a            a,b
+        sub     x0,b            y:(r3)+,y0      ; line 3
+        move    a,x0
+        mpy     y0,x0,a         y:(r3)+,y1
+        move    b,x1
+        mpy     y1,x1,b                 ; line 7
+        move    x:(r7+$15),x0           ; the tank input
+        move    #$7f,y0
+        mac     y0,x0,a
+        mac     -y0,x0,b
+        move    r3,r5                   ; TB+$38, the allpasses' words
+        move    a,y:(r6)
+        move    b,y:(r4)
+
+; ---- the in-loop allpasses, lines 0 and 1 --------------------------------
+; They diffuse the feedback before storage: d = the interpolated tap,
+; v = x + g*d, out = d - g*v; the line word is x, then out.
+        move    y:(r5),r3               ; their write pointer, modulo 512
+        move    r5,r4
+        move    x:(r7+$25),y0           ; g, held across both
+        move    r3,r5
+        move    (r3)+
+        move    y:(r1),x1               ; x, line 0
+        move    r3,y:(r4)+
+        move    y:(r4),r3               ; A's read pointer
+        move    #>$200,n5               ; B's buffer
+        move    #>$800,n6               ; the diffusers' step, put back
+        move    y:(r3)+,b               ; d0
+        move    r3,y:(r4)+
+        move    y:(r4)+,y1              ; the fraction
+        move    y:(r4),a                ; d1 = last sample's d0
+        sub     b,a             b,y:(r4)+
+        move    y:(r4),r3               ; B's read pointer
+        move    a,x0
+        mac     x0,y1,b                 ; the interpolated tap
+        tfr     x1,a
+        move    b,x0
+        mac     y0,x0,a         y:(r2),x1       ; x, line 1
+        tfr     x0,b
+        move    a,y1                    ; v
+        mac     -y1,y0,b        y1,y:(r5)+n5
+        nop
+        move    b,y:(r1)+               ; line 0, and on to the next sample
+        move    y:(r3)+,b
+        move    r3,y:(r4)+
+        move    y:(r4)+,y1
+        move    y:(r4),a
+        sub     b,a             b,y:(r4)+
+        nop
+        move    a,x0
+        mac     x0,y1,b
+        tfr     x1,a
+        move    b,x0
+        mac     y0,x0,a
+        tfr     x0,b
+        move    a,y1
+        mac     -y1,y0,b        y1,y:(r5)
+        nop
+        move    b,y:(r2)                ; line 1
 rvend:
 
 noloop:
@@ -2488,26 +2155,6 @@ dry:
         move    #>$ffffff,m3
         move    #>$ffffff,m4
         move    #>$ffffff,m5
-        rts
-
-; ---- apbody: one input-diffuser allpass ------------------------------------
-; In: r5 = write address, n5 = this allpass's tap (m5 = $7ff modulo held by
-; the caller), y0 = g (held across all four calls), y1 = chain in.
-; Out: y1 = chain out, v written at y:(r5). Clobbers a/b/x0/x1.
-; The mpy x0,y0 encodes as mpysu: safe because the SECOND operand y0 = g is
-; always positive.
-apbody:
-        nop                             ; spaces the caller's r5 write
-        move    y:(r5+n5),b             ; d, at (phase - tap) mod 2048
-        move    b,x0
-        mpy     y0,x0,a
-        add     y1,a                    ; v = x + g*d
-        move    a,x1                    ; x1 = v (a register move limits
-                                        ; exactly as a store does)
-        mpy     x1,y0,a
-        sub     a,b                     ; out = d - g*v
-        move    x1,y:(r5)               ; write v at base + phase
-        move    b,y1                    ; chain out
         rts
 
 ; ---- stampgr: a clear-on-read liveness stamp with 3 blocks of grace -------

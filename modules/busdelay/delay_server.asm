@@ -60,54 +60,44 @@
 ;                       scatter word on line L, rewritten every block
 ;   r7+$18              grain PRNG state, 23-bit xorshift (persistent, seeded
 ;                       nonzero at warm-up)
-;   r7+$19/$1b          SEND ramped per sample / its per-sample step
-;   r7+$1c/$1d          WET ramped per sample / its per-sample step
-;   r7+$1e/$1f          DLY (the repeats into the reverb) ramped per
-;                       sample / its per-sample step
+;   r7+$19/$1b          SEND ramped per sample / its per-sample step (none
+;                       under AUX FRAME)
 ;   r7+$21              DLY coefficient, glided (per block)
-;   r7+$17, $20, $22..$25  free (23 Sep 2026: the per-sample parks went to
-;                       registers)
-;   r7+$26              TIME, Q8: the ramp's running value at a call's start
-;                       and end (the loop walks it in n4); the glide state
-;                       itself is the core-private TIME word
-;   r7+$27/$28          free (the tape wow's LFO phases until 26 Sep 2026)
+;   r7+$26              the call's frame count, while the loop runs (n7 is
+;                       x_in there)
 ;   r7+$2e/$30          GRAIN rstep's run value (the readers') / its
 ;                       per-sample step (26 Sep 2026)
 ;   r7+$29              REV, this block's level (per block)
 ;   r7+$2b/$2c          REV ramped per sample / its per-sample step
 ;   r7+$2d              this call's REV ACC write pointer (walked per sample)
-;   r7+$2f              PING's per-sample step
 ;   r7+$31              LineL base
 ;   r7+$32              GRAIN base age, Q11.12 (persistent, masked on load
 ;                       and save); each grain is a fixed quarter cycle off it
-;   r7+$33/$34/$35      FDBK, TONE, PING glided (per block; the loop reads
-;                       run values at $73/$72/$74/$80)
-;   r7+$36/$37          FDBK / TONE per-sample steps
+;   r7+$33/$34/$35      FDBK, TONE, PING glided (per block; the loop steps
+;                       their run values in the table at $4c)
 ;   r7+$38/$39/$3a      GRAIN mask G-1, G/4 (grain-to-grain phase offset),
 ;                       window multiplier 2^(23-k) (per block, from SIZE)
-;   r7+$3b              GRAIN read distance base lag + G + 2 (the block
-;                       writes the first sample's; the loop re-derives it per
-;                       sample from the ramped TIME; lag capped so lag +
-;                       scatter + G stays inside the line)
-;   r7+$3c/$3d          GRAIN density and makeup coefficient (per block; $3d
-;                       is the PITCH decode's f park before the makeup lands)
+;   r7+$3b              GRAIN lag cap: lag + scatter + G stays inside the
+;                       line (per block)
+;   r7+$3c              GRAIN density (per block)
+;   r7+$3d              GRAIN read distance base, lag + G + 2, re-derived per
+;                       sample from the ramped TIME (the PITCH decode and the
+;                       makeup park here per block)
 ;   r7+$3e/$3f          GRAIN rstep (read advance per sample, Q9) / 2^(32-k)
 ;                       (per block)
-;   r7+$40..$4b         GRAIN line-L records: s, w, acc x 4 grains
-;                       (persistent, latched at each grain's own wrap;
+;   r7+$40..$4b         GRAIN records, one set for both lines: w, acc, s x 4
+;                       grains (persistent, latched at each grain's own wrap;
 ;                       cleared by the warm-up)
-;   r7+$4c..$57         GRAIN line-R records. Until 23 Sep 2026 the SIZE
-;                       decode wrote the REVERSE lag cap to raw $56 (grain
-;                       3's window multiplier) every block, in every mode
-;   r7+$58/$59          this sample's scatter / window-multiplier candidates
+;   r7+$4c..$59         the loop's per-sample state, walked by r4 in the
+;                       order it is used: each run value behind its step.
+;                       TIME (Q8), TONE, then the damping states of line L
+;                       and line R (persistent), PING, FDBK, DLY, WET
 ;   r7+$5a/$5b          GRAIN makeup's run value / its per-sample step
 ;   r7+$5c              SCTR, knob<<16 (per block)
-;   r7+$5d              free (the GRAIN phase cursor is r6 in the loop)
 ;   r7+$5e              REVERSE segment phase, 23-bit (persistent, masked on
 ;                       load and save); one phase for both heads
 ;   r7+$5f              SIZE select index, raw 0..3 (per block)
 ;   r7+$60/$61          REVERSE segment length S / phase step 2^23/S
-;   r7+$62              free
 ;   r7+$0c              last-seen rotation (the gated housekeeping block's)
 ;   r7+$20              this block's resolved write offset (0..112);
 ;                       every bus address derives from it (the ROTLATCH slot)
@@ -115,11 +105,9 @@
 ;   r7+$6d              WET coefficient, glided (per block)
 ;   r7+$83              this call's CHAIN write address ($9d8 + rotation +
 ;                       frame offset); the loop writes at (r3+n3)
-;   r7+$63/$64          this call's ACC read address (the loop walks it in
-;                       r3) / the TIME ramp's per-sample increment (Q8)
-;   r7+$65/$66          free
+;   r7+$63              this call's ACC read address (the loop walks it in
+;                       r3)
 ;   r7+$67              this call's frame offset, from r0 (shared mechanism)
-;   r7+$68              free
 ;   r7+$69              MODE, MSB-aligned select (per block; 0 = CLEAN,
 ;                       1 = GRAIN, 2 = REVERSE; anything else = CLEAN)
 ;   r7+$6a              this block's MIDI note for GRAIN (0 = none)
@@ -127,25 +115,21 @@
 ;                       $7fff in REVERSE)
 ;   r7+$6c              skipR: 1 in REVERSE (the R line's read and write are
 ;                       skipped per sample; the output is mono to both)
-;   r7+$6e/$6f          free
 ;   r7+$70/$71          LineL/LineR write-pointer phase (persistent, masked
 ;                       on load and save: garbage with bit 23 set saturates
 ;                       the AGU and hangs the bus)
-;   r7+$72/$73/$74/$75  TONE coefficient, FDBK coefficient, PING (run values,
-;                       stepped per sample), TIME (per block)
+;   r7+$75              TIME (per block)
 ;   r7+$76              SEND, this host's own send level (per block)
-;   r7+$77/$78          TONE filter state, line L / R (persistent)
 ;   r7+$79              T1's key peak |mono in| this block, zeroed at frame
 ;                       offset 0, published to y:$990 (Character's KEY)
 ;   r7+$7a              dR, line R's raw tap (per sample; REVERSE skips the
 ;                       read and the damping keeps reading the last one)
-;   r7+$7b/$7c          fL/fR, the damped taps == this sample's wet (GRAIN
-;                       and REVERSE overwrite them with their own)
-;   r7+$7d              GRAIN: x_in parked while n6 holds the wet sum
-;   r7+$7e, $81         free
 ;   r7+$7f              bus auto-gain 1/sqrt(N) (per block; read per sample)
-;   r7+$80              1 - PING, from PING's run value per sample
 ;   r7+$82              warm-up tagged counter
+;   free: $00..$0b, $0d..$14 below the call flag, $17, $1a, $1c..$1f,
+;                       $22..$25, $27, $28, $2f, $36, $37, $5d, $62,
+;                       $64..$66, $68, $6e, $6f, $72..$74, $77, $78,
+;                       $7b..$7e, $80, $81
 ;   $84..$8a            NEVER WRITTEN (21 Sep 2026). Until then the chain write
 ;                       address, the WET glide state, the write offset, the
 ;                       REVERSE cap and the last-seen rotation sat at $84..$88:
@@ -753,9 +737,9 @@ stpdn:
 ; for the ~1 s a big TIME move glides (measured under dsp_host and the
 ; port, image 38: 24 second-difference spikes per 1,000 samples for the
 ; whole glide, 0 at rest). Each sample splits the ramped Q8 value into
-; the lag and a fraction; modtap reads
-; BETWEEN samples at that fraction. Raw $26 holds the running value (r7
-; is rebased by $49 here and in the loop), raw $64 the per-sample increment.
+; the lag and a fraction and reads
+; BETWEEN samples at it. Raw $4d holds the running value (r7 is rebased
+; by $49 here and in the loop), raw $4c the per-sample increment.
 ; A split block's two calls walk the same ramp end to end (the a=1 call
 ; skips to slew2 above); the harness's 15-frame blocks land a sixteenth of
 ; a step short and re-base, under two samples at the fastest glide.
@@ -1295,10 +1279,8 @@ gvrdone:
 ; bit 23 set would sign-extend and saturate the following move a,rN to
 ; $800000, which hangs the bus forever (the two-track-freeze mechanism).
 ; THE LINE BASES LIVE IN n1 / n2 FOR THE BLOCK: a base add is
-; `move a1,rN / move (rN)+nN` (a1 straight into the pointer: no limiter, so
-; no A2 to clean), a line read is `move a1,r5 / move y:(r5+n5),a` with n5
-; staged from n1 or n2 at the site. The $68 stash and modtap's $30 staging
-; slot went with their readers. n1/n2 were unused; the reverb writes n1 too.
+; `y:(rN+nN)` with a phase moved in from a1 (no limiter, so no A2 to
+; clean): r5/n5 read line L, r6/n6 line R.
         move    x:(r7+$27),a            ; LineL phase
         move    x:(r7+$22),x0           ; the L ring's mask ($7fff in REVERSE)
         and     x0,a
@@ -1319,19 +1301,15 @@ gvrdone:
         move    #>$3fff,x0                                                 ; @DEV
         and     x0,a
         move    a1,r2                   ; LineR write PHASE -- r2 stays
-                                        ; base-relative: the private base is
-                                        ; only 16K-aligned, so the absolute
-                                        ; pointer cannot be masked (the L
-                                        ; base is 32K-aligned and r1 can);
-                                        ; n2 supplies the base at the write
+                                        ; base-relative, as r1 does: the
+                                        ; private base is only 16K-aligned,
+                                        ; so an absolute pointer could not be
+                                        ; masked
 
 ; No AGU modulo on the lines: m1/m2 stay at the linear invariant ($ffffff),
 ; the read address is computed per sample and the write pointers are
-; wrapped by hand below. n1/n2 hold the line bases for the block. In the
-; loop: r3 walks the ACC read (n3 = the CHAIN write's offset from it), n4
-; is the TIME ramp, n6 is x_in (GRAIN: the wet sum, x_in parked in raw
-; $7d), r6 is GRAIN's phase cursor / REVERSE's lag0, r4 GRAIN's record
-; walker, r5/n5 the line reads. r6 is the dispatcher's page pointer, reloaded
+; wrapped by hand below. The register plan is at the head of the loop.
+; r6 is the dispatcher's page pointer, reloaded
 ; from x:>$208 / x:>$419 before every proc call (payload B P:0x29c..0x2f8);
 ; m6 is not, and stays untouched.
 
@@ -1977,27 +1955,6 @@ dry:
                                         ; (m0/m4/m5 are set linear every block
                                         ; above and never changed: their
                                         ; restores here were no-ops)
-        rts
-
-; ---- modtap: the line read at this sample's lag, shared by both lines -----
-; In: a = line write pointer (LineR's is base-relative), n5 = the line's
-; base, x1 = the lag (integer samples), y0 = the fraction (Q23). Out: a =
-; the sample at the lag: t0 at the integer lag, t1 one sample older, lerped
-; by the fraction. Clobbers b, x0, r5.
-modtap:
-        sub     x1,a
-        move    x:(r7+$22),x0           ; the ring's mask
-        and     x0,a
-        move    a1,r5
-        move    y:(r5+n5),b             ; t0
-        sub     #>1,a                   ; lag + 1: one sample older
-        and     x0,a
-        move    a1,r5
-        move    y:(r5+n5),a             ; t1
-        sub     b,a                     ; t1 - t0
-        move    a,x0
-        mpy     y0,x0,a                 ; (signed y0,x0) frac * (t1 - t0)
-        add     b,a                     ; t0 + frac * (t1 - t0)
         rts
 
 ; ---- smoothw: smoothstepped triangle window from a phase ------------------
