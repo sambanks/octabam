@@ -22,11 +22,11 @@
 ; Unity below ceiling, no makeup gain; approximately 63 ms block release.
 ; The second pass controls the first transient without nested DO/div.
 ;
-; r7: $00 fb L  $01 fb R  $02 hold L  $03 hold R  $04 srr phase
+; r7: $02 hold L  $03 hold R  $04 srr phase
 ;     $05 tone L  $06 tone R  $07 polarity (+1/-1)  $08 chaos phase
-;     $09 srr wrap (1 this sample)  $0a brr n (0..12)  $0b srr inc
+;     $0a brr n (0..12)  $0b srr inc
 ;     $0c clip thresh  $0d lim level_s  $19 lim thresh (0 = LIM off)
-;     $1a lim gain  $1b mixed L  $1c mixed R  $1d block peak  $1e block start
+;     $1a lim gain  $1d block peak  $1e block start  $20..$2b the sample loop's table
 ;     $1f DRV/FOLD gain compensation (computed once per block)
 ;     $10..$18 per-block: drv, fold, clip, crsh, fdbk, mix, mode, tone, rate
 ; Multipliers use audited signed/nonnegative operand pairs. No rep. init preserves r1.
@@ -35,23 +35,18 @@
 
 init:
         clr     a
-        move    a,x:(r7+$00)
-        move    a,x:(r7+$01)
         move    a,x:(r7+$02)
         move    a,x:(r7+$03)
         move    a,x:(r7+$04)
         move    a,x:(r7+$05)
         move    a,x:(r7+$06)
         move    a,x:(r7+$08)
-        move    a,x:(r7+$09)
         move    a,x:(r7+$0a)
         move    a,x:(r7+$0b)            ; srr inc (set each block)
         move    a,x:(r7+$0c)            ; clip thresh
         move    a,x:(r7+$0d)            ; lim level_s
         move    a,x:(r7+$19)            ; lim thresh (0 = off)
         move    a,x:(r7+$1a)            ; lim gain
-        move    a,x:(r7+$1b)            ; mixed L stash
-        move    a,x:(r7+$1c)            ; mixed R stash
         move    a,x:(r7+$1f)            ; DRV/FOLD gain compensation
         move    #>$7fffff,x0            ; polarity +1
         move    x0,x:(r7+$07)
@@ -211,59 +206,103 @@ shc0:
         clr     a
         move    a,x:(r7+$08)
 sh00:
-        move    #$1,n0
+; ---- block setup: what the sample loop holds in registers (none of them addresses memory)
+; n1 FOLD, n2 the clip threshold, n6 its negative, n3 CLIP, n4 MODE - 1, r5 CRSH, n5 the bits
+; to drop, r1 the block's peak, r2 the hold's wrap flag; and the table r3 walks, one half a channel.
+        clr     a
+        move    x:(r7+$0c),x0
+        sub     x0,a
+        move    x0,n2
+        move    a,n6
+        move    x:(r7+$11),n1
+        move    x:(r7+$12),n3
+        move    x:(r7+$0a),n5
+        move    x:(r7+$16),a
+        sub     #$1,a
+        move    a1,n4
+        move    x:(r7+$13),r5
+        move    x:(r7+$10),x0
+        move    x0,x:(r7+$20)
+        move    x0,x:(r7+$26)
+        move    x:(r7+$14),x0
+        move    x0,x:(r7+$21)
+        move    x0,x:(r7+$27)
+        move    x:(r7+$07),x0
+        move    x0,x:(r7+$22)
+        move    x0,x:(r7+$28)
+        move    x:(r7+$17),x0
+        move    x0,x:(r7+$23)
+        move    x0,x:(r7+$29)
+        move    x:(r7+$1f),x0
+        move    x0,x:(r7+$24)
+        move    x0,x:(r7+$2a)
+        move    x:(r7+$15),x0
+        move    x0,x:(r7+$25)
+        move    x0,x:(r7+$2b)
+        lua     (r7+$20),r3
+        clr     a
+        move    a,r1
+        move    a,r2
 ; LIMIT_PREPARE
         do      n7,>sh16
-; ---- dry * (1+8*DRV) + feedback (fb not driven) ---------------------------
-        move    x:(r0),x0               ; dry L
-        move    x:(r7+$10),y0           ; DRV (>=0)
-        mpy     y0,x0,a                 ; DRV * dry
-        asl     #$3,a,a                 ; 8 * DRV * dry
-        add     x0,a                    ; dry * (1 + 8*DRV)
-        move    a,b
-        move    x:(r7+$00),x0           ; fb tone L
-        move    x:(r7+$14),y1           ; fdbk (>=0)
-        mpy     x0,y1,a
-        move    a,x0
-        move    x:(r7+$07),y1           ; polarity (+/-1)
-        mpy     x0,y1,a
-        add     b,a                     ; driven dry + undriven fb
-        move    a,y0
-; ---- FOLD (skip at 0 = unity; otherwise compensate measured drive gain)
-        move    x:(r7+$11),a
-        tst     a
-        beq     sh01
-        move    y0,x0                   ; v
-        move    a,y1                    ; FOLD
-        mpy     x0,y1,a     #$40,b      ; FOLD*v ; 0.5
-        asl     #$3,a,a                 ; 8*FOLD*v
-        add     x0,a                    ; v*(1+8*FOLD)  (>= v)
-        add     b,a                     ; +0.5 into triangle fold
+        lua     (r7+$05),r4
+; ---- CRSH's phase ($400000 = 1.0): one for both channels ------------------
+        move    r5,b
+        tst     b
+        beq     sh05
+        move    x:(r7+$04),b
+        move    x:(r7+$0b),x0
+        add     x0,b
+        move    #$40,x1                 ; (short immediate: bits 23-16)
+        move    b,a
+        sub     x1,a
+        move    a,y1
+        tge     y1,b
+        move    #$00,a                  ; move #imm keeps the sub's CC (clr would not) (short immediate: bits 23-16)
+        move    #>$1,x0
+        tge     x0,a
+        move    b1,x:(r7+$04)
+        move    a,r2
+sh05:
+; ============================= L channel ===================================
+        move    x:(r0),x0               ; dry
+        move    x:(r3)+,y0              ; DRV
+        mpy     y0,x0,a      x:(r4),y1  ; DRV * dry; the feedback tone
+        asl     #$3,a,a
+        add     x0,a         x:(r3)+,x0 ; dry * (1 + 8*DRV); FDBK
+        mpy     x0,y1,b
+        move    a,x1                    ; the driven dry, limited
+        move    x:(r3)+,y1              ; polarity (+/-1)
+        tfr     x1,a         b,x0
+        mac     x0,y1,a                 ; + undriven fb
+; FOLD: 0 is unity, skipped
+        move    n1,b
+        tst     b            a,y0
+        beq     sh1l
+        move    n1,y1
+        mpy     y1,y0,a      y0,b       ; FOLD*v; v
+        asl     #$3,a,a
+        add     b,a          #$40,b     ; v*(1+8*FOLD); 0.5
+        add     b,a                     ; +0.5 into the triangle fold
         move    a1,x1
         move    x1,a
         abs     a
         sub     b,a
         asl     a
-        move    a,y0                    ; folded L in [-1,1)
-sh01:
-; ---- CLIP (skip at 0; leave y0 alone) ------------------------------------
-        move    x:(r7+$12),a            ; raw CLIP
-        tst     a
-        beq     sh03
-        move    x:(r7+$0c),x0           ; thresh
-        move    y0,a
-        abs     a
-        cmp     x0,a
+        move    a,y0                    ; folded, in [-1,1)
+sh1l:
+; CLIP: 0 skips it
+        move    n3,b
+        tst     b            y0,a
+        beq     sh3l
+        move    n2,x0                   ; the threshold
+        cmp     x0,a         n6,y1      ; and its negative
         tgt     x0,a
-        move    y0,b
+        cmp     y1,a
+        tlt     y1,a
+        move    n4,b                    ; MODE - 1
         tst     b
-        bpl     sh02
-        neg     a
-sh02:
-        move    x:(r7+$16),b            ; MODE
-        move    #>$1,x0
-        cmp     x0,b
-        bne     sh18                    ; HARD/CHAOS
+        bne     sh2l                    ; HARD, CHAOS
 ; SOFT: cubic on the hard-limited value
         move    a,x0
         mpy     x0,x0,b
@@ -271,181 +310,137 @@ sh02:
         mpy     x0,y1,b
         asr     #$2,b,b
         sub     b,a
-sh18:
+sh2l:
         move    a,y0
-sh03:
-; ---- CRSH: SRR ($400000 phase) then BRR asr/asl --------------------------
-        clr     a
-        move    a,x:(r7+$09)
-        move    x:(r7+$13),b
+sh3l:
+; CRSH: hold a sample until the phase wraps, then drop bits (asr/asl); 0 skips it
+        move    r5,b
         tst     b
-        beq     sh08
-        move    x:(r7+$04),b
-        move    x:(r7+$0b),x0
-        add     x0,b
-        move    #$40,x1                  ; (short immediate: bits 23-16)
-        move    b,a
-        sub     x1,a
-        move    a,y1
-        tge     y1,b
-        move    b1,x:(r7+$04)
-        move    #$00,a                   ; move #imm keeps the sub's CC (clr would not) (short immediate: bits 23-16)
-        move    #>$1,x0
-        tge     x0,a
-        move    a,x:(r7+$09)
-        tst     a
-        beq     sh06
-        move    y0,x:(r7+$02)
-sh06:
+        beq     sh4l
+        move    r2,b                    ; 1 on a wrap
         move    x:(r7+$02),a
         move    y0,x0
+        tst     b
+        tne     x0,a
         tst     a
         teq     x0,a                    ; first samples: hold still 0
+        move    n5,y1
         move    a,x:(r7+$02)
-        move    x:(r7+$0a),y1           ; BRR n
-        move    y1,b
-        tst     b
-        beq     sh07
         asr     y1,a,a
         asl     y1,a,a
-sh07:
         move    a,y0
-sh08:
-; ---- feedback tone LP + MIX L ---------------------------------------------
-        move    x:(r7+$05),a
-        move    a,x0                   ; prev lp
+sh4l:
+; the feedback tone, then the gain compensation and MIX. The feedback state is before the
+; compensation, so DRV still drives CLIP and FOLD.
+        move    x:(r4),b
         move    y0,a
-        sub     x0,a                    ; in - lp
-        move    a,x0                    ; (in-lp) for mpy
-        move    x:(r7+$17),y1
-        mpy     x0,y1,b
-        move    x:(r7+$05),a            ; restore lp
-        add     b,a
-        move    a,x:(r7+$05)
-        move    a,x:(r7+$00)
-; Compensate after the nonlinear chain so DRV still drives CLIP and FOLD.
-; The feedback state above remains pre-compensation.
-        move    x:(r7+$1f),y1
-        mpy     y0,y1,a
-        move    a,y0
-        move    x:(r0),b                ; dry L
-        move    y0,a
-        sub     b,a                     ; wet - dry
+        sub     b,a          x:(r3)+,y1 ; in - lp; TONE
         move    a,x0
-        move    x:(r7+$15),y1           ; MIX
-        mpy     x0,y1,a
-        add     b,a
-        move    a,x:(r7+$1b)            ; mixed L stash; r0 stays on L
+        mac     x0,y1,b      x:(r3)+,y1 ; the compensation
+        mpy     y1,y0,a      x:(r0),x0  ; dry
+        move    b,x:(r4)+
+        move    a,y0
+        tfr     y0,a         x0,b
+        sub     b,a          x:(r3)+,y1 ; wet - dry; MIX
+        move    a,x0
+        mac     x0,y1,b
+        move    r1,a                    ; the block's peak, for LIM
+        move    b,x:(r0)+    b,y0
+        move    y0,b
+        abs     b
+        cmp     a,b
+        tlt     a,b
+        move    b,r1
 ; ============================= R channel ===================================
-; Dry R via (r0+n0); r0 stays on L until the unified write below.
-        move    x:(r0+n0),x0            ; dry R
-        move    x:(r7+$10),y0           ; DRV
-        mpy     y0,x0,a
-        asl     #$3,a,a                 ; 8 * DRV * dry
-        add     x0,a                    ; dry * (1 + 8*DRV)
-        move    a,b
-        move    x:(r7+$01),x0
-        move    x:(r7+$14),y1
-        mpy     x0,y1,a
-        move    a,x0
-        move    x:(r7+$07),y1
-        mpy     x0,y1,a
-        add     b,a                     ; driven dry + undriven fb
-        move    a,y0
-        move    x:(r7+$11),a
-        tst     a
-        beq     sh09
-        move    y0,x0                   ; v
-        move    a,y1                    ; FOLD
-        mpy     x0,y1,a     #$40,b      ; FOLD*v ; 0.5
-        asl     #$3,a,a                 ; 8*FOLD*v
-        add     x0,a                    ; v*(1+8*FOLD)
-        add     b,a
+        move    x:(r0),x0               ; dry
+        move    x:(r3)+,y0              ; DRV
+        mpy     y0,x0,a      x:(r4),y1  ; DRV * dry; the feedback tone
+        asl     #$3,a,a
+        add     x0,a         x:(r3)+,x0 ; dry * (1 + 8*DRV); FDBK
+        mpy     x0,y1,b
+        move    a,x1                    ; the driven dry, limited
+        move    x:(r3)+,y1              ; polarity (+/-1)
+        tfr     x1,a         b,x0
+        mac     x0,y1,a                 ; + undriven fb
+; FOLD: 0 is unity, skipped
+        move    n1,b
+        tst     b            a,y0
+        beq     sh1r
+        move    n1,y1
+        mpy     y1,y0,a      y0,b       ; FOLD*v; v
+        asl     #$3,a,a
+        add     b,a          #$40,b     ; v*(1+8*FOLD); 0.5
+        add     b,a                     ; +0.5 into the triangle fold
         move    a1,x1
         move    x1,a
         abs     a
         sub     b,a
         asl     a
-        move    a,y0
-sh09:
-; CLIP R
-        move    x:(r7+$12),a
-        tst     a
-        beq     sh11
-        move    x:(r7+$0c),x0
-        move    y0,a
-        abs     a
-        cmp     x0,a
+        move    a,y0                    ; folded, in [-1,1)
+sh1r:
+; CLIP: 0 skips it
+        move    n3,b
+        tst     b            y0,a
+        beq     sh3r
+        move    n2,x0                   ; the threshold
+        cmp     x0,a         n6,y1      ; and its negative
         tgt     x0,a
-        move    y0,b
+        cmp     y1,a
+        tlt     y1,a
+        move    n4,b                    ; MODE - 1
         tst     b
-        bpl     sh10
-        neg     a
-sh10:
-        move    x:(r7+$16),b
-        move    #>$1,x0
-        cmp     x0,b
-        bne     sh19
+        bne     sh2r                    ; HARD, CHAOS
+; SOFT: cubic on the hard-limited value
         move    a,x0
         mpy     x0,x0,b
         move    b,y1
         mpy     x0,y1,b
         asr     #$2,b,b
         sub     b,a
-sh19:
+sh2r:
         move    a,y0
-sh11:
-; CRSH R (phase/wrap already done on L)
-        move    x:(r7+$13),b
+sh3r:
+; CRSH: hold a sample until the phase wraps, then drop bits (asr/asl); 0 skips it
+        move    r5,b
         tst     b
-        beq     sh15
-        move    x:(r7+$09),a
-        tst     a
-        beq     sh13
-        move    y0,x:(r7+$03)
-sh13:
+        beq     sh4r
+        move    r2,b                    ; 1 on a wrap
         move    x:(r7+$03),a
         move    y0,x0
-        tst     a
-        teq     x0,a
-        move    a,x:(r7+$03)
-        move    x:(r7+$0a),y1
-        move    y1,b
         tst     b
-        beq     sh14
+        tne     x0,a
+        tst     a
+        teq     x0,a                    ; first samples: hold still 0
+        move    n5,y1
+        move    a,x:(r7+$03)
         asr     y1,a,a
         asl     y1,a,a
-sh14:
         move    a,y0
-sh15:
-        move    x:(r7+$06),a
-        move    a,x0                    ; prev lp
+sh4r:
+; the feedback tone, then the gain compensation and MIX. The feedback state is before the
+; compensation, so DRV still drives CLIP and FOLD.
+        move    x:(r4),b
         move    y0,a
-        sub     x0,a                    ; in - lp
+        sub     b,a          x:(r3)+,y1 ; in - lp; TONE
         move    a,x0
-        move    x:(r7+$17),y1
-        mpy     x0,y1,b
-        move    x:(r7+$06),a
-        add     b,a
-        move    a,x:(r7+$06)
-        move    a,x:(r7+$01)
-        move    x:(r7+$1f),y1
-        mpy     y0,y1,a
+        mac     x0,y1,b      x:(r3)+,y1 ; the compensation
+        mpy     y1,y0,a      x:(r0),x0  ; dry
+        move    b,x:(r4)+
         move    a,y0
-        move    x:(r0+n0),b             ; dry R (r0 still on L)
-        move    y0,a
-        sub     b,a
+        tfr     y0,a         x0,b
+        sub     b,a          x:(r3)+,y1 ; wet - dry; MIX
         move    a,x0
-        move    x:(r7+$15),y1
-        mpy     x0,y1,a
-        add     b,a
-        move    a,x:(r7+$1c)            ; mixed R stash (LIM)
-; LIMIT_COLLECT
-        move    x:(r7+$1b),a
-        move    a,x:(r0)+n0
-        move    x:(r7+$1c),a
-        move    a,x:(r0)+
+        mac     x0,y1,b
+        move    r1,a                    ; the block's peak, for LIM
+        move    b,x:(r0)+    b,y0
+        move    y0,b
+        abs     b
+        cmp     a,b
+        tlt     a,b
+        move    b,r1
+        lua     (r7+$20),r3
 sh16:
         nop
+        move    r1,x:(r7+$1d)
 ; LIMIT_FINISH
         rts
