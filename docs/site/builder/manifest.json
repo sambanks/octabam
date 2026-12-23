@@ -1,36 +1,46 @@
 {
- "version": "v0.7.2",
- "commit": "a711f9ac4b1a2b800e3f3ec79e0b949c80adbb8c",
+ "version": "v0.7.3",
+ "commit": "638510ad9bd3ca52d480885421aa4e2eaf0d7a91",
  "dev": false,
- "build": "72",
- "date": "2026-12-20",
+ "build": "73",
+ "date": "2026-12-23",
  "remixes": [
   {
    "name": "octabam",
    "title": "octabam",
-   "version": "OCTABAM72",
-   "imageName": "OCTABAM 72",
+   "version": "OCTABAM73",
+   "imageName": "OCTABAM 73",
    "patch": "patches/octabam.obp",
-   "patchBytes": 358597,
-   "sha256": "1c639cae0f0256ffebb6fde337dd06bb657c52b0d5d966acd40cac65d1b53c0f"
+   "patchBytes": 364404,
+   "sha256": "3e71921da346963a2da0d47ee811322578bf3fc1dcfa24a41e2e5db904838e26"
   },
   {
    "name": "octabam-verbs",
    "title": "octabam-verbs",
-   "version": "OCTABAM72",
-   "imageName": "OCTABAM-VRB 72",
+   "version": "OCTABAM73",
+   "imageName": "OCTABAM-VRB 73",
    "patch": "patches/octabam-verbs.obp",
-   "patchBytes": 348821,
-   "sha256": "0bc7004d5c32eb063311c589d12f1635e6a63c53f1661c8421dff990e86938f8"
+   "patchBytes": 367483,
+   "sha256": "0310026cd361ee4b8b2c714286976466d4f2ab6e3d5819826e512012aaf0b6e5"
   },
   {
    "name": "octabam-bus",
    "title": "octabam-bus",
-   "version": "OCTABAM72",
-   "imageName": "OCTABAM-BUS 72",
+   "version": "OCTABAM73",
+   "imageName": "OCTABAM-BUS 73",
    "patch": "patches/octabam-bus.obp",
-   "patchBytes": 341299,
-   "sha256": "3912fa29f954b6f2a40a27dd64ba0854990a5ba1284f87c1b30d7195426e2b32"
+   "patchBytes": 358996,
+   "sha256": "5d83875cca3c92676cc36bcd7d64194efd6627f8124beecec4ac5ad1f3c596e2"
+  },
+  {
+   "name": "cxosc-core",
+   "title": "cxosc-core",
+   "version": "OCTABAM73",
+   "imageName": "CXOSC-CORE 73",
+   "patch": "patches/cxosc-core.obp",
+   "patchBytes": 121017,
+   "sha256": "dcc77aac945827e704336b1e148ef5daf906fa02d1a6e5ee58a1bc37bdd76969",
+   "community": true
   }
  ]
 }
