@@ -1,0 +1,1 @@
+- **KITS: a new library's file header has no stray bytes** (`modules/kits`). Bytes 28 to 63 of a new `kits.work` were whatever that memory held. No Kit was affected: every reader skips them. They are now zero. Gate: `verify_kits`.

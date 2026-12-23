@@ -4238,9 +4238,11 @@ forget_bank:
 
 | lib_empty: no Kit, no assignment, no slot holds one.
 lib_empty:
-        clrl    FLAGS
-        clrl    BUSMARK
-        clrl    BUSMARK+4
+        lea     FLAGS,%a0               | FLAGS, BUSMARK and the spare words: write_kits
+        moveq   #(HDR_LEN-16)/4-1,%d1   | writes the whole header, and the RAM is not
+1:      clrl    %a0@+                   | zero before this
+        subql   #1,%d1
+        bpl.s   1b
         lea     KIMG+O_ASSIGN,%a0
         moveq   #-1,%d0
         moveq   #63,%d1
