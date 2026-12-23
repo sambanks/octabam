@@ -395,6 +395,8 @@ see: two modules coupled through a stock routine both call (TEMPO BUS and
 MODE DEFAULTS share the page writer `0x40054cd8`), or through state one
 reads and the other writes at run time; the floor's set gate boots the
 whole image under the port for every carrying remix.
+Each remix keeps its own scope: `reach` writes one `check_shards` line per scope,
+so a remix checked whole does not widen the others.
 
 In QUICK, `octabam`'s check stands for the couplings it carries. On another
 user remix a scoped line follows a coupling only when `octabam` lacks one of the
