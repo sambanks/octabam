@@ -141,7 +141,7 @@ SIDECHAIN_COMPRESSOR, MULTIBCOMP.
 
 Modeled, not read (`tools/build/interlock_scan.py`, [CYCLE_SCAN.md](CYCLE_SCAN.md), the core manual's
 cycle table and pipeline stalls on the executed path; where a unit figure exists, the model is a mean 3 % above it and
-never more than 0.2 % below): VOCODER 27.5 %, CHARACTER TXTR 15.4 %, RESONATOR 14.5 %, VERBERATION 5.0 %, VIBRATO
+never more than 0.2 % below): VOCODER 27.5 %, CHARACTER TXTR 15.4 %, RESONATOR 6.7 %, VERBERATION 5.0 %, VIBRATO
 3.7 %, MULTIBCOMP about 0.1 % (a stub path in the stock image). The servers, one instance: REVERB SERVER 17.6 %,
 DELAY SERVER 18.3 % (CLEAN) to 26.4 % (GRAIN), of which 11.3 % is the exit pad it carries only on a track's own FX2 slot (not under AUX FRAME), SEND 1.3 %. The model has no term for the shared window's fetch wait
 state, so a window effect may cost more. The catalog takes only readings, so none of these is in
