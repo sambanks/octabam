@@ -65,7 +65,10 @@ Never claim something works because it assembled or linked. `make check` (run by
 the floor; `docs/contributing/TESTING.md` says what each gate proves and what
 none of them can see.
 
-**Before opening a PR:** rebase onto `origin/main`. **Merging:** one PR at
+**Before opening a PR:** rebase onto `origin/main`. A draft PR runs no
+gates (only classify, docs and the unit tests); marking it ready runs them,
+so open a draft while you still expect to push to it, and mark it ready
+when the next push is the last one. **Merging:** one PR at
 a time, oldest ready first. Update a PR's branch once, just before its
 merge, and only when main has changed a file the PR also changed since its
 last green run (`git diff --name-only $(git merge-base origin/main HEAD)

@@ -269,7 +269,9 @@ make verify-docs                                # if you changed manifests, remi
 git push fork <branch>
 ```
 
-Then open the PR and monitor CI. Only run `make check REMIX=<name>` or
+Then open the PR and monitor CI. A draft PR runs no gates: CI runs them
+when it is marked ready for review, so a PR you are still pushing to can wait
+as a draft without holding runners. Only run `make check REMIX=<name>` or
 `make reach RUN=1` locally if you need to reproduce a CI failure that the single
 gate script does not catch. (`make reach` without `RUN=1` only prints the plan
 and runs quickly.) First-time contributors' CI runs wait for maintainer

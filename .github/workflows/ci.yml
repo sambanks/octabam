@@ -6,7 +6,7 @@
 # module gate) and leaves out the ones whose pass is recorded for the same image
 # and inputs; `gates` is the matrix over the rest, a runner each, and `gates-result`
 # is the one check that stands for all of them and writes the pass store. It runs
-# for pushes to main and for every pull request, fork PRs included: a fork PR's code
+# for pushes to main and for every pull request that is not a draft, fork PRs included: a fork PR's code
 # runs with the firmware on the runner's disk, and the repository's approval policy
 # for fork PR workflows (first_time_contributors) decides who is held first.
 # Each job is one make target, so a red job reproduces with the same command.
@@ -17,6 +17,8 @@
 name: ✅ CI
 on:
   pull_request:
+    # a draft runs classify, docs and the unit tests; its gates run when it is marked ready (`plan` below)
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -81,9 +83,12 @@ jobs:
     # hands it to those units as an artifact; the bytes are not cached outside the runner's own .git, not printed.
     name: 🗺️ Plan Gates
     needs: classify
+    # Not on a draft pull request: pushes to a draft superseded its running gates (cancelled runs were a fifth of the
+    # runner hours), and marking it ready runs them.
     if: >-
       (github.event_name == 'push' || github.event_name == 'pull_request')
       && needs.classify.outputs.reach == 'true'
+      && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -457,6 +462,7 @@ jobs:
       always()
       && (github.event_name == 'push' || github.event_name == 'pull_request')
       && needs.classify.outputs.reach == 'true'
+      && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
