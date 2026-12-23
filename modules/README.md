@@ -145,6 +145,8 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**CLOCK FIX**](clock-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Keep playing to an external MIDI clock when the unit is very busy. |
 | [**DELAY REST**](delay-rest/README.md) | [Sam Banks](https://github.com/sambanks) | Tracks whose stock DELAY is silent skip the delay's ring transfers: less ColdFire time every frame. |
 | [**FRAME GUARD**](frame-guard/README.md) | [Sam Banks](https://github.com/sambanks) | A late frame interrupt waits out the window in which the DSP's frame exchange stalls at START and at a program change. |
+| [**LFO REST**](lfo-rest/README.md) | [Sam Banks](https://github.com/sambanks) | Track LFOs at depth 0 skip their waveform and destination write: less ColdFire time every frame. |
+| [**LOCK SKIP**](lock-skip/README.md) | [Sam Banks](https://github.com/sambanks) | A trig with no parameter locks skips stock's lock loops: less ColdFire time in every frame a note starts. |
 | [**LOFI AMF FIX**](lofi-amf-fix/README.md) | [Bryan T](https://github.com/bryantysinger) | Fixes stock LO-FI's AMF knob. Ported from bryantysinger/octa-bt-pt. |
 | [**PART SRAM**](part-sram/README.md) | [Sam Banks](https://github.com/sambanks) | The frame interrupt's 16 per-track recorder calls read the current Part from SRAM, not CS1: less ColdFire time every frame. |
 | [**PART SWITCH FIX**](part-switch-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Keep audio trigs playing when a pattern change selects a different Part. |

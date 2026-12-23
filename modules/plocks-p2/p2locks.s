@@ -676,7 +676,17 @@ ap_apply:
         mulu.l  %d4,%d0
         lea     P2REC,%a3
         addal   %d0,%a3                | a3 = the trig's page-2 record
-        moveq   #0,%d3
+        .if     REC - 12
+        .error  "the all-0xff test below reads three longs: REC is 12"
+        .endif
+        moveq   #-1,%d0                | a record of 0xff holds no lock: nothing to apply
+        cmpl    %a3@,%d0
+        bne.s   1f
+        cmpl    %a3@(4),%d0
+        bne.s   1f
+        cmpl    %a3@(8),%d0
+        beq.s   ap_out
+1:      moveq   #0,%d3
         movew   %a2@,%d3
         moveq   #0,%d2
 ap_loop:

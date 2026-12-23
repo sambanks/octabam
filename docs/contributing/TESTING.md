@@ -335,7 +335,7 @@ than the binary.
 |---|---|
 | `modules/<name>/` | the shared half scoped to the module (`MODULES=<key>`: its own shared module gates and its knob census, plus the registry steps), the per-remix half and `make accept` for every remix that carries the module |
 | `modules/<name>/README.md`, or a manifest edit to display fields only (`doc`, `evidence`, `author`, `author_url`, `category`, docstrings) | `verify_docs` |
-| `remixes/<name>/remix.py` (or `remixes/test/...`) | `make check` and `make accept` for that remix; an edit to `doc`, `evidence` or a docstring only, or a README alone, reaches `verify_docs`; a removed remix the selftest and `verify_docs` |
+| `remixes/<name>/remix.py` (or `remixes/test/...`) | `make check` and `make accept` for that remix; an edit to `doc`, `evidence` or a docstring only, or a README alone, reaches `verify_docs`; a removed remix the selftest and `verify_docs`; in QUICK, a user remix other than `octabam` whose change only adds or removes modules, that remix's floor and those modules' gates (`MODULES=`): `octabam` carries the test load, and the others are checked where they differ |
 | the build (`build_bus.py`, `cycle_count.py`, `dsp/`) or anything it imports | `scripts/refhash.sh check`, `make identity`, `make test-acceptance`, `make check-shared` for the cover |
 | `tools/remix/selftest.py` | the registry selftest once, included in any shared check already selected |
 | another gate of the shared half | `make check-shared` for the cover |
@@ -490,7 +490,8 @@ never reach main's store that way. A push to main also copies in the passes of t
 (`tools/verify/pr_passes.py`): the `passes-*` artifacts of each one's CI runs, kept 7 days. Only pull requests whose head
 branch is in this repository are read, because a fork's run executes the fork's workflow. A pull request merged on the base
 its CI ran against builds the same images on main, so main's run finds every gate passed and runs none of them. When main
-moved under it, a gate whose inputs moved has a new key and runs.
+moved under it, a gate whose inputs moved has a new key and runs: that run is the check of a pull request merged without
+updating its branch (`CONTRIBUTING.md`, "Before you open a PR").
 
 The build's memo, `out/cache/` (`tools/remix/pack.py`), is carried the same way: the plan job restores the newest
 `build-memo-@<run id>` entry before it builds and saves its own after, and every unit restores this run's entry before it
