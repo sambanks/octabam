@@ -160,6 +160,7 @@ MODULE = Module(
                                           # rotation flip and latches nothing
         gate_label="bus_notfirst",
         override_markers=("; MODE_OVERRIDE",),
+        mpysu_audited=(("x0,y0,a", 12), ("x0,x1,a", 9), ("x1,y1,a", 4)),
         ptable=_table(),                  # the reciprocals + MODE rows, above
     ),
     # The eight tank lines are hardcoded into Y:0x4000-0xBFFF, the per-core

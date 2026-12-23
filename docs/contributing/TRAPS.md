@@ -35,7 +35,7 @@ branches before taking any instruction span for a detour.
 `mpysu`** — found with `mpy x0,y0`, confirmed for `mpy x1,y1`
 and `mpy x0,x1` too (every shipping site is audited safe because its second
 operand is always positive, which is the only reason the engine works; the
-sites are counted per module in `build_bus.MPYSU_AUDITED`, and every `assemble()` round-trips its bytes through the disassembler and
+sites are counted per module in `build_bus.MPYSU_AUDITED` or the module's own `mpysu_audited`, and every `assemble()` round-trips its bytes through the disassembler and
 stops on any other mismatch or on a count that differs from the table). `mpysu` treats the SECOND operand as unsigned, so
 a negative multiplier there is silently corrupted. `mpy x0,y1` and
 `mpy y0,x0` encode signed. Both assemble clean and do the wrong thing.
