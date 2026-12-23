@@ -54,6 +54,15 @@ class OnceGates(unittest.TestCase):
         pick = module_gates.carrier("K", [big, other, small], selected=lambda r: sel[r.name])
         self.assertIs(pick, small)
 
+    def test_octabam_carries_a_once_gate_over_a_smaller_remix(self):
+        """#1528: a KITS check that fails on octabam ran on octabam-bus, the smaller image, and passed."""
+        octabam = types.SimpleNamespace(name="octabam", family="octabam")
+        bus = types.SimpleNamespace(name="octabam-bus", family="octabam")
+        sel = {"octabam": [module("K"), module("X"), module("Y")], "octabam-bus": [module("K"), module("B")]}
+        for named in ([bus, octabam], [octabam, bus]):
+            self.assertIs(module_gates.carrier("K", named, selected=lambda r: sel[r.name]), octabam)
+        self.assertIs(module_gates.carrier("B", [octabam, bus], selected=lambda r: sel[r.name]), bus)
+
     def test_a_probe_remix_carries_only_when_nothing_else_does(self):
         """#1124: `cfmeter` (family probes) was the smallest carrier of SCALE QUANTIZER, and its gate failed there."""
         probe = types.SimpleNamespace(name="probe", family="probes")

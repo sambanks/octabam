@@ -1214,8 +1214,8 @@ class Gate:
     `once` is for a gate whose subject is the module's own code, the same
     in every carrier (a ColdFire module's panel scenarios under the port):
     it takes a remix name but runs once per run, in the shared half, on
-    the named remix with the fewest modules that carries the module,
-    instead of once per carrying remix (KITS: 29 port scenarios, 371 s
+    octabam when it carries the module, else on the named remix with the
+    fewest modules that does, instead of once per carrying remix (KITS: 29 port scenarios, 371 s
     emulated, on bottleservice AND ok-ms, 6 Oct 2026).
     """
 

@@ -16,9 +16,9 @@ those once for the union of the modules across the named remixes
 the rest for one remix (`make verify-remix`). Without either, a stage runs
 both kinds for one remix (`make check` on its own).
 A gate with `once=True` takes a remix name but checks the module's own
-code, the same in every carrier: `--shared` runs it once, on the named
-remix with the fewest modules that carries the module (the smallest image
-that proves it); `--remix-only` leaves it out. A single remix without
+code, the same in every carrier: `--shared` runs it once, on octabam when
+it is named and carries the module, else on the named remix with the fewest
+modules that does; `--remix-only` leaves it out. A single remix without
 either flag runs it on that remix.
 The runner exports REMIX and BUILD; a gate with `remix_arg` gets the remix
 name as argv[1]; one with `venv` runs under .venv/bin/python3 when that
@@ -43,6 +43,8 @@ import card_retention  # noqa: E402
 from remix import registry  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+# the remix the tests centre on (reach.DEFAULT_REMIX): once-per-run gates run on it
+DEFAULT_REMIX = "octabam"
 
 
 def _globals(m):
@@ -151,8 +153,11 @@ def union(remixes):
 
 
 def carrier(module_key, remixes, selected=None):
-    """The remix among `remixes` carrying `module_key` with the fewest
-    modules (the first on a tie): where a once-per-run gate runs. A probe
+    """The remix among `remixes` where a once-per-run gate of `module_key`
+    runs: octabam when it carries the module, the remix the tests centre on,
+    else the carrier with the fewest modules (the first on a tie). By size
+    alone a check that fails on octabam ran on octabam-bus and passed (#1528,
+    fixed by #1538). A probe
     remix (`family="probes"`) carries a module only when no other remix in
     `remixes` does: a probe is built for one measurement and its setup is
     not a carrier's. On `cfmeter` (CF METER IDLE, the USB readout) the port
@@ -164,8 +169,8 @@ def carrier(module_key, remixes, selected=None):
     for i, r in enumerate(remixes):
         sel = selected(r)
         if any(m.key == module_key for m in sel):
-            carrying.append((getattr(r, "family", None) == "probes", len(sel), i, r))
-    return min(carrying)[3]
+            carrying.append((getattr(r, "family", None) == "probes", r.name != DEFAULT_REMIX, len(sel), i, r))
+    return min(carrying)[4]
 
 
 def python_for(gate, root=ROOT):
