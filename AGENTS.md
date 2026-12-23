@@ -70,12 +70,14 @@ gates (only classify, docs and the unit tests); marking it ready runs them,
 so open a draft while you still expect to push to it, and mark it ready
 when the next push is the last one. **Merging:** one PR at
 a time, oldest ready first. Update a PR's branch once, just before its
-merge, and only when main has moved under it since its last green run: a
-file both changed (`git diff --name-only $(git merge-base origin/main
-HEAD) origin/main` against the PR's files), or a module, hook, cave or
-remix its gates build with. Otherwise merge it as it stands. Updating every
-open PR after every merge costs a full CI run each, which re-proves what
-no merge touched. CI's reach job runs the gates the diff reaches, and the
+merge, and only when main has changed a file the PR also changed since its
+last green run (`git diff --name-only $(git merge-base origin/main HEAD)
+origin/main` against the PR's files). Otherwise merge it as it stands, even
+when main moved a module, hook, cave or remix its gates build with: main's
+push run checks the merged tree, and a red main is fixed or reverted before
+the next merge. Almost every merge moves octabam's image, so updating for
+that would re-run every octabam gate on every PR, a full wide run each.
+CI's reach job runs the gates the diff reaches, and the
 `refhash` bit-identity pass for a build change, on every push to `main` and every
 PR, fork PRs included, on a runner that downloads the 1.40C for that run
 (`CONTRIBUTING.md` "Before you open a PR" is the rule and the reason); the

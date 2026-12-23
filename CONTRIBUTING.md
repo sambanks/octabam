@@ -280,9 +280,9 @@ gate from its log. If a remix includes a DSP module without `dear` metadata,
 `make accept` will report `blocked` and name the module—note that in the PR.
 
 Pull requests merge one at a time, oldest ready first. Before merging,
-maintainers only rebase a PR if `main` has changed a file the PR touches or a
-module, hook, cave, or remix that its gates depend on; otherwise it merges as
-is.
+maintainers only rebase a PR if `main` has changed a file the PR touches;
+otherwise it merges as is. CI's run on `main` after the merge checks the
+combined tree, and a red `main` is fixed or reverted before the next merge.
 
 Write the change's changelog entry in a new file, `changelog.d/<topic>.md`,
 not in `CHANGELOG.md`. Each pull request adding its own file means two PRs in
