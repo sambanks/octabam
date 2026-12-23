@@ -19,7 +19,9 @@ def probe():
         def entry(name):
             return bus.send_probe.entry_points(mems[core], bus.registry.by_key(name).menu.fx2_id)
         send.append(entry("SEND"))
-        assert entry(key) == send[-1], "legacy id still enters an engine"
+        # A Part from before the frame engines can hold their ids: such a track is dry. Id 1 is no effect's.
+        null = bus.send_probe.entry_points(mems[core], 1)
+        assert null != send[-1] and entry(key) == null, "legacy id does not enter the null stub"
     bus.tone_file(bus.SCRATCH / "tone.raw", bus.BLOCKS, amp=0.1)
 
     def render(delivery, hosts, skew):
