@@ -26,7 +26,7 @@ CORE = ("BRAIN", "STORE", "KITS", "MIDI SCENES", "SCENES P2", "PLOCKS P2", "EVEN
 # SRC3 KEY, TRACK TRIG MODE, XF CURVE and ZOOM KEEP. TRIG MUTE is not here: its trig + FUNC takes the
 # trig-held FUNC + knob turn that removes a lock (PLOCKS P2's page 2 included). PAGE LOOP is not here: a
 # TRACK PATTERNS change to a shorter pattern leaves its looped page past the pattern's end (issue to its author).
-COLDFIRE = ("OCTA303", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
+COLDFIRE = ("OCTA303", "WAVE CF", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
             "RND NAME", "SEQ",
             "TRACK PATTERNS", "SCALES", "VARISPEED", "LFO RELOAD",
             "CHORDS FACTORY", "PAGES", "SCREEN", "SLOW LFO", "BAR LED", "REC CS1 SKIP",
@@ -39,7 +39,7 @@ REMIX = Remix(
     family="rig", evidence=(Evidence(Level.EMULATOR),),
     doc="CORE + the extra ColdFire modules of octabam + the delay and reverb bus on independent stereo returns: T1-T7 play and send, and TEMPO and the BUS channel's CCs edit the bus per Part. SPECTRUM, CHARACTER and MODULATION on FX1.",
     modules=("LOFI AMF FIX", "REVERB SERVER", "DELAY SERVER", "SEND", "SPECTRUM", "CHARACTER", "MODULATION",
-             "AUX RETURNS", "AUX FRAME", "AUX CONTROL", "TEMPO SYNC", "MODE DEFAULTS", "RIG HOSTS", "TEMPO BUS",
+             "AUX RETURNS", "AUX FRAME", "AUX CONTROL", "TEMPO SYNC", "MODE DEFAULTS", "RIG HOSTS", "BUS PARTS", "TEMPO BUS",
              "DELAY") + CORE + COLDFIRE,   # the chooser cannot change any track's FX2
     # Core A's internal P is full without these two: the homes are octabam's.
     window=(("LOAD METER", 0x37DA3), ("FRAME RECOVERY", 0x37E60), ("AUX RETURNS", 0x37EA0)),
