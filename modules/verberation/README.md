@@ -99,7 +99,7 @@ its knobs to the matching mode (PLATE REV in PLATE, SPRING REV in ROOM, DARK REV
 the firmware loads the Part. The three ids stay in the image as hidden rows, [VERB PLATE](../verberation-plate/README.md),
 [VERB ROOM](../verberation-room/README.md) and [VERB HALL](../verberation-hall/README.md): no chooser row, no code of
 their own (`MenuEntry.dsp_of` points each id at this module's init and proc), and each mode's defaults for VERB
-PARTS' table. One copy of the code, 822 words a payload, serves all four ids.
+PARTS' table. One copy of the code, 907 words a payload, serves all four ids.
 
 ## What differs from Clouds
 
