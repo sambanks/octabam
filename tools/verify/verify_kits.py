@@ -120,6 +120,12 @@ level, so a project made by tools/hw/ot_fresh.py serves (sambanks/octabam#1125).
             power cycle of it (poolpower, `--cs1-in`, `--no-post`): PTN+TRIG
             4 brings Kit 10 back with the edit, unsaved, as editback does
             without the load between (sambanks/octabam#1366).
+  v3keep    base's kits.work as version 3 with bus settings in Kit 12: LOAD
+            KIT, SAVE PROJECT: they are in the library and in the file,
+            whether or not the image has the bus.
+  csempty   saveproj's card powered up with an empty copy in the battery
+            RAM, and csother with another project's: the file's
+            assignments stay.
   lcopy     LOAD KIT open on the current Kit: FUNC+REC, UP, FUNC+STOP:
             the Kit above is a copy; FUNC+STOP again: it is back.
   lclear    SAVE KIT open, DOWN x3, FUNC+PLAY: that Kit is empty; again:
@@ -220,6 +226,7 @@ REC, O_ASSIGN, O_VALID, O_RESID, O_LIB = 6338, 64, 320, 352, 416
 REC1 = REC
 AX = 416
 IMG_LEN = O_LIB + 256 * REC
+O_CS1A, O_CS1B = 0xf85a0, 0xffe00         # KITS' copy in the CS1 dump: magic, RESID, sum; ASSIGN
 TRK = 0x8000182a
 CS1, CS1_LEN = 0x10000000, 0x100000
 STATE = ("READY KDIRTY NOWRITE PENDING ISR NOSLOT INVALID IOERR BADFILE "
@@ -242,6 +249,7 @@ NEWKNOB = (5, 11)                        # knob A turns on patterns 2 and 3 of t
 MKI = dict(midi=0x35, bank=0x2f, recab=0x2b)   # held with FUNC on the MKI panel
 MENU = 0x460e5e28                         # the stock list: callbacks, labels, object, &selection
 PSET, TEXTED = 0x460fab34, 0x460e7612     # PATTERN SETTINGS' window, the text editor (nonzero: open)
+V3_WET, V3_LOCK = 41, 73                  # v3keep's bus settings
 LCD = 0x46c7e0ea                          # the 1-bpp plane (tools/emu/README.md "The screen")
 
 
@@ -388,9 +396,7 @@ def main():
     remix = registry.remix(a.remix)
     global REC, IMG_LEN
     if "MIDI SCENES" in remix.modules:        # a Kit record carries its Part's lock table (kits.work version 2)
-        REC = REC1 + 4096
-        if "AUX CONTROL" in remix.modules:    # and its bus controls and locks, 416 B (version 3)
-            REC += AX
+        REC = REC1 + 4096 + AX                # and its bus controls and locks, 416 B (version 3), AUX CONTROL or not
         IMG_LEN = O_LIB + 256 * REC
     if "KITS" not in remix.modules:
         print(f"  [ -- ] verify_kits: {a.remix} carries no KITS"); return 0
@@ -761,9 +767,11 @@ def main():
 
     def loadkit(s):
         s.tap("no"); s.tap("part", 800); s.tap("up", 200); s.tap("up", 200); s.tap("yes", 1500)
-    s = Script(); loadkit(s)
-    s.tap(0x1c, 1000); s.tap("right", 700); s.tap("down", 500); s.tap("yes", 1100); s.tap("yes", 400)  # PROJ: SAVE PROJECT
-    s.until(KS + 4, "00000000", "eq", 60000); s.wait(SAVE_MARGIN)       # kits.work written (KDIRTY clear), then the rest of the save
+
+    def saveproject(s):
+        s.tap(0x1c, 1000); s.tap("right", 700); s.tap("down", 500); s.tap("yes", 1100); s.tap("yes", 400)  # PROJ: SAVE PROJECT
+        s.until(KS + 4, "00000000", "eq", 60000); s.wait(SAVE_MARGIN)   # kits.work written (KDIRTY clear), then the rest of the save
+    s = Script(); loadkit(s); saveproject(s)
     add("saveproj", s, extra=["--card-out", OUT / "saved.img"],
         more_dumps=f";{CS1:#x},{CS1_LEN:#x}={OUT / 'cs1_saved.bin'}")
     # The edit pool over a save: editback's start leaves Kit 10's edit in the pool; STOP, SAVE PROJECT.
@@ -925,6 +933,11 @@ def main():
              "--load-ms", "90000", "--mkii", "--live-script", OUT / "newboot.script", "--card-out", OUT / "newboot.img",
              "--mem-dump", dumps("newboot") + newb.replace("NAME", "newboot")], OUT / "newboot.txt")
 
+    def busless(im):
+        """The library image as the file KITS writes for it when no Kit has bus settings: version 2."""
+        body = im[64:O_LIB] + b"".join(im[O_LIB + k * REC:O_LIB + (k + 1) * REC - AX] for k in range(256))
+        return struct.pack(">4sIII", b"KITS", 2, 64 + len(body), zlib.crc32(body)) + bytes(48) + body
+
     def kits_src():
         """The project v1up and krefuse stage their kits.work into: the strand project when it is there, else the
         gate's own. Neither case reads the strand bank file; with no strand project they crashed on its path
@@ -936,8 +949,9 @@ def main():
         kw = next((v for k, v in emu_card.extract_image((OUT / "base.img").read_bytes()).items()
                    if k.lower().endswith("/kits/kits.work")), b"")
         body = kw[64:O_LIB]
+        rec = (len(kw) - O_LIB) // 256
         for k in range(256):
-            body += kw[O_LIB + k * REC:O_LIB + k * REC + REC1]
+            body += kw[O_LIB + k * rec:O_LIB + k * rec + REC1]
         v1 = struct.pack(">4sIII", b"KITS", 1, O_LIB + 256 * REC1, zlib.crc32(body)) + bytes(48) + body
         (OUT / "v1up_kits").mkdir(exist_ok=True)
         f = OUT / "v1up_kits/kits.work"; f.write_bytes(v1)
@@ -945,10 +959,47 @@ def main():
         run([EMU, "--image", image, "--card", c, "--set", "OCTABAM", "--project", "V1UP", "--load-ms", "90000",
              "--live-script", s1, "--mem-dump", dumps("v1up")], OUT / "v1up.txt")
 
+    def v3keep_run():
+        """base's file as version 3, Kit 12 with bus settings and a bus scene lock: loaded, the current pattern's
+        Kit changed, SAVE PROJECT."""
+        kw = next(v for k, v in emu_card.extract_image((OUT / "base.img").read_bytes()).items()
+                  if k.lower().endswith("/kits/kits.work"))
+        rec, defaults = (len(kw) - O_LIB) // 256, (OUT / "base_img.bin").read_bytes()[O_LIB + REC - AX:O_LIB + REC]
+        kits = [kw[O_LIB + k * rec:O_LIB + (k + 1) * rec][:REC - AX] + defaults for k in range(256)]
+        bus = bytearray(defaults); bus[17], bus[32 + 17] = V3_WET, V3_LOCK
+        kits[BANK * 4 + 3] = kits[BANK * 4 + 3][:REC - AX] + bytes(bus)
+        body = kw[64:O_LIB] + b"".join(kits)
+        (OUT / "v3keep_kits").mkdir(exist_ok=True)
+        f = OUT / "v3keep_kits/kits.work"
+        f.write_bytes(struct.pack(">4sIII", b"KITS", 3, 64 + len(body), zlib.crc32(body)) + bytes(48) + body)
+        c = stage(pdir, "V3KEEP", extra=[f])
+        s = Script(); loadkit(s); saveproject(s)
+        (OUT / "v3keep.script").write_text(s.text())
+        run([EMU, "--image", image, "--card", c, "--set", "OCTABAM", "--project", "V3KEEP", "--load-ms", "90000", "--mkii",
+             "--live-script", OUT / "v3keep.script", "--mem-dump", dumps("v3keep"), "--card-out", OUT / "v3keep.img"],
+            OUT / "v3keep.txt")
+
+    def cs1_copy(tag, magic, resid, assign, extra=0):
+        """saveproj's CS1 with another copy of KITS' in it, whole by its own sum."""
+        cs = bytearray((OUT / "cs1_saved.bin").read_bytes())
+        total = (sum(struct.unpack(">16I", resid)) + sum(struct.unpack(">64I", assign)) + extra) & 0xffffffff
+        cs[O_CS1A:O_CS1A + 72] = magic + resid + struct.pack(">I", total)
+        cs[O_CS1B:O_CS1B + 256] = assign
+        f = OUT / f"cs1_{tag}.bin"; f.write_bytes(bytes(cs))
+        return f
+
+    def csempty_run():
+        boot("csempty", OUT / "saved.img", cs1_copy("csempty", b"KCS1", b"\xff" * 64, b"\xff" * 256))
+
+    def csother_run():
+        want = (OUT / "saveproj_img.bin").read_bytes()
+        assign = bytes(BANK * 4 if x == 0xff else x ^ 1 for x in want[O_ASSIGN:O_VALID])
+        boot("csother", OUT / "saved.img", cs1_copy("csother", b"KCS2", want[O_RESID:O_LIB], assign, 0x12345))
+
     def clampload_run():
         kw = bytearray(next((v for k, v in emu_card.extract_image((OUT / "base.img").read_bytes()).items()
                              if k.lower().endswith("/kits/kits.work")), b""))
-        kw[O_LIB + BANK * 4 * REC + 16 + CLAMP_OFF] = 0xff           # Kit 9: bank 3's Part 1, resident in its slot 1
+        kw[O_LIB + BANK * 4 * ((len(kw) - O_LIB) // 256) + 16 + CLAMP_OFF] = 0xff           # Kit 9: bank 3's Part 1, resident in its slot 1
         kw[12:16] = struct.pack(">I", zlib.crc32(bytes(kw[64:])))
         (OUT / "clampload_kits").mkdir(exist_ok=True)
         f = OUT / "clampload_kits/kits.work"; f.write_bytes(bytes(kw))
@@ -1018,6 +1069,10 @@ def main():
     defer("newboot", ("newsave",), newboot_run)
     if (not only or "v1up" in only) and "MIDI SCENES" in remix.modules:
         defer("v1up", ("base",), v1up_run)
+    if (not only or "v3keep" in only) and "MIDI SCENES" in remix.modules:
+        defer("v3keep", ("base",), v3keep_run)
+    defer("csempty", ("saveproj",), csempty_run)
+    defer("csother", ("saveproj",), csother_run)
     if (not only or "krefuse" in only) and "store_answer_cb" in sym:
         defer("krefuse", ("base",), krefuse_run)
     if not only or "clampload" in only:
@@ -1090,7 +1145,11 @@ def main():
         files = emu_card.extract_image((OUT / "base.img").read_bytes())
         kw = next((v for k, v in files.items() if k.lower().endswith("/kits/kits.work")), b"")
         check(f"base: kits.work on the card ({len(kw)} B), CRC-32 holds",
-              len(kw) == IMG_LEN and struct.unpack(">I", kw[12:16])[0] == zlib.crc32(kw[64:]))
+              len(kw) in (IMG_LEN, IMG_LEN - 256 * AX * (REC > REC1))
+              and struct.unpack(">I", kw[12:16])[0] == zlib.crc32(kw[64:]))
+        if REC > REC1:
+            check(f"base: no Kit has bus settings, so kits.work is version 2 ({kw[4:8].hex()}), which every release reads",
+                  kw == busless(im))
         ok = all(kit(im, BANK * 4 + p) == slot(b, p) for p in range(4))
         check("base: Kits 9-12 are bank 3's working Parts", ok)
         names = [im[O_LIB + (BANK * 4 + p) * REC:O_LIB + (BANK * 4 + p) * REC + 7].split(b"\0")[0] for p in range(4)]
@@ -1515,9 +1574,14 @@ def main():
         for ext in ("work", "strd"):
             d = next((v for k, v in files.items() if k.lower().endswith(f"/kits/kits.{ext}")), b"")
             check(f"saveproj: kits.{ext} holds the loaded Kit's assignment",
-                  len(d) == IMG_LEN and d[O_ASSIGN + BANK * 16] == want[O_ASSIGN + BANK * 16])
-        for n in ("reboot", "power", "powerun"):
+                  len(d) >= IMG_LEN - 256 * AX * (REC > REC1) and d[O_ASSIGN + BANK * 16] == want[O_ASSIGN + BANK * 16])
+        for n in ("reboot", "power", "powerun", "csempty", "csother"):
             joined(n)
+        for tag, what in (("csempty", "an empty copy"), ("csother", "another project's copy")):
+            if exists(tag):
+                clean(tag)
+                check(f"{tag}: a power cycle with {what} in the battery RAM: the file's assignments stay",
+                      img(tag)[O_ASSIGN:O_VALID] == want[O_ASSIGN:O_VALID])
         for tag, ref in (("reboot", "saveproj"), ("power", "saveproj"), ("powerun", "unsaved")):
             if not exists(tag):
                 continue
@@ -1539,16 +1603,17 @@ def main():
                 magic, ver, rec, crc = struct.unpack(">4I", d[:EHDR])
                 edk = d[EHDR:EHDR + NEDIT]
                 used = [i for i, x in enumerate(edk) if x]
-                at = next((EHDR + NEDIT + n * REC for n, i in enumerate(used) if edk[i] == BANK * 4 + 2), None)
+                at = next((EHDR + NEDIT + n * rec for n, i in enumerate(used) if edk[i] == BANK * 4 + 2), None)
                 why = (f"{magic:#x} v{ver} REC {rec}, entries {[edk[i] for i in used]}, CRC "
                        f"{'holds' if crc == zlib.crc32(d[EHDR:]) else 'fails'}, Kit 10's edit "
                        f"{d[at + 16 + EDIT_OFF]:#x}" if at is not None and len(d) > at + 16 + EDIT_OFF else "absent")
-                ok = ((magic, ver, rec) == (EMAGIC, EVERSION, REC) and len(d) == EHDR + NEDIT + len(used) * REC
+                ok = ((magic, ver, rec) == (EMAGIC, EVERSION, REC if aux_pool else REC - AX * (REC > REC1))
+                      and len(d) == EHDR + NEDIT + len(used) * rec
                       and crc == zlib.crc32(d[EHDR:]) and at is not None and d[at + 16 + EDIT_OFF] == EDIT_VAL + 1)
             else:
                 ok = False
             if aux_pool and ok:
-                bus = at + REC - AX
+                bus = at + rec - AX
                 check(f"Kit 10 WET and scene lock in kitsedit.{ext}",
                       (d[bus + 17], d[bus + 32 + 17]) == (wet, locked))
             check(f"poolsave: kitsedit.{ext} ({len(d)} B) holds the pool with Kit 10's edit ({why})", ok)
@@ -1684,14 +1749,24 @@ def main():
         clean("v1up")
         im, b0 = img("v1up"), img("base")
         same = all(im[O_LIB + k * REC:O_LIB + k * REC + REC1] == b0[O_LIB + k * REC:O_LIB + k * REC + REC1] for k in range(256))
-        blank = all(im[O_LIB + k * REC + REC1:O_LIB + k * REC + REC1 + 4096] == b"\xff" * 4096 for k in range(256))
-        if REC > REC1 + 4096:                 # the bus part: the same defaults in every Kit, no locks
-            ax0 = im[O_LIB + REC1 + 4096:O_LIB + REC1 + 4096 + 32]
-            blank = blank and all(im[O_LIB + k * REC + REC1 + 4096:O_LIB + k * REC + REC1 + 4096 + 32] == ax0
-                                  and im[O_LIB + k * REC + REC1 + 4128:O_LIB + (k + 1) * REC] == b"\xff" * 384
-                                  for k in range(256))
+        ax0 = im[O_LIB + REC1 + 4096:O_LIB + REC1 + 4096 + 32]           # the bus part: the same defaults in every Kit, no locks
+        blank = all(im[O_LIB + k * REC + REC1:O_LIB + (k + 1) * REC] == b"\xff" * 4096 + ax0 + b"\xff" * 384 for k in range(256))
         check(f"v1up: the version 1 file read ({len(v1)} B): every Kit as in the version 2 file ({same}), "
               f"every table empty ({blank})", same and blank)
+
+    # ---- a Kit with bus settings, on an image with or without AUX CONTROL ---------
+    if (not only or "v3keep" in only) and "MIDI SCENES" in remix.modules and exists("base"):
+        joined("v3keep")
+        clean("v3keep")
+        im, k = img("v3keep"), BANK * 4 + 3
+        bus = im[O_LIB + (k + 1) * REC - AX:O_LIB + (k + 1) * REC]
+        check(f"v3keep: a version 3 file read: Kit 12's bus settings and bus scene lock ({bus[17]}, {bus[32 + 17]})",
+              (bus[17], bus[32 + 17]) == (V3_WET, V3_LOCK))
+        files = emu_card.extract_image((OUT / "v3keep.img").read_bytes())
+        for ext in ("work", "strd"):
+            d = next((v for n, v in files.items() if n.lower().endswith(f"/v3keep/kits.{ext}")), b"")
+            check(f"v3keep: LOAD KIT, SAVE PROJECT: kits.{ext} is version 3 ({len(d)} B), its CRC-32 holds, and is the library",
+                  d[4:8] == b"\0\0\0\3" and struct.unpack(">I", d[12:16])[0] == zlib.crc32(d[64:]) and d[64:] == im[64:])
 
     # ---- a refused kits.work: listed by STORE, kept; OVERWRITE and BACKUP --------
     if (not only or "krefuse" in only) and exists("base") and "store_answer_cb" in sym:

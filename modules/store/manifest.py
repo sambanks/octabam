@@ -41,6 +41,9 @@ def present(key, modules):
 CLIENTS = (
     ("PLOCKS P2", "plk", ("loadall_pre", "loadmask_pre", "newproj", "bankw_pre",
                           "bankcopy", "tocs1", "fromcs1")),
+    # Before KITS: a Kit's bus settings go over what auxbus.work gave its slot (kits.s bus_sync).
+    ("AUX CONTROL", "ax", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post",
+                           "pstore_pre", "pstore_post", "preload_post", "fromcs1", "partsaved", "partclear")),
     ("KITS", "kits", ("loadall_pre", "loadall_post", "loadmask_pre", "loadmask_post",
                       "newproj", "bankw_post", "pstore_pre", "pstore_post",
                       "preload_post", "partsaved", "partclear")),
@@ -85,8 +88,6 @@ CLIENTS = (
                       "pstore_post", "preload_post", "fromcs1")),
     ("LOCKS", "lks", ("loadall_post", "loadmask_post", "newproj", "bankw_post", "pstore_pre",
                       "pstore_post", "preload_post", "partsaved", "partclear")),
-    ("AUX CONTROL", "ax", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post",
-                           "pstore_pre", "pstore_post", "preload_post", "fromcs1", "partsaved", "partclear")),
     ("CLYPS", "cl", ("loadmask_pre", "loadmask_post", "fromcs1", "partsaved")),
 )
 

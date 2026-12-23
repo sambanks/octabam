@@ -1,4 +1,4 @@
-"""tools/hw/ot_kits.py on a version-2 kits.work built here (the layout is modules/kits/README.md "Files"):
+"""tools/hw/ot_kits.py on a kits.work built here (the layout is modules/kits/README.md "Files"):
 parse, assignment, the CRC kept right, and rotate moving patterns along the Kits in use."""
 import pathlib
 import struct
@@ -56,6 +56,17 @@ class KitsFile(unittest.TestCase):
         d = self.with_kits(2)
         self.assertEqual(struct.unpack(">I", d[12:16])[0], zlib.crc32(d[64:]) & 0xFFFFFFFF)
         self.assertEqual(struct.unpack(">I", d[8:12])[0], len(d))                 # the length field is not the CRC
+
+    def test_version_3_records_end_in_the_bus_record(self):
+        k, d2 = self.k, self.with_kits(3)
+        d = bytearray(d2[:k.O_REC])
+        for i in range(256):
+            d += d2[k.O_REC + i * k.REC:k.O_REC + (i + 1) * k.REC] + bytes(k.BUS)
+        d[4:12] = struct.pack(">II", 3, len(d))
+        k.fix_crc(d)
+        self.assertEqual(k.parse(d)["assign"][:4], [0, 1, 2, 0xFF])
+        self.assertEqual([k.kit_name(d, i) for i in range(3)], ["K000", "K001", "K002"])
+        self.assertEqual(k.parse(k.set_assign(d, {9: 2}))["assign"][9], 2)
 
     def test_valid_bits_and_names(self):
         d = self.with_kits(10)

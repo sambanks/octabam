@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read and rewrite a project's kits.work (KITS, version 2: with MIDI SCENES in the remix).
+"""Read and rewrite a project's kits.work (KITS, versions 2 and 3: with MIDI SCENES in the remix).
 
     python3 tools/hw/ot_kits.py show PROJECT_DIR                  # Kits present, the pattern assignment
     python3 tools/hw/ot_kits.py from-card CARD_AFTER.img OUT_DIR  # the kits.work the firmware wrote, out of a card image
@@ -7,10 +7,10 @@
     python3 tools/hw/ot_kits.py migrate PROJECT_DIR REMIX [--rotate N]   # the firmware makes the Kits (port), installs kits.work
     python3 tools/hw/ot_kits.py rotate PROJECT_DIR N [--patterns 0-3,16-19,...]   # pattern i plays Kit (i's Kit + N)
 
-Layout (modules/kits/README.md "Files", version 2): 64-byte header (`KITS`, version, length, CRC-32 of everything
+Layout (modules/kits/README.md "Files"): 64-byte header (`KITS`, version, length, CRC-32 of everything
 after the header, an unused word; big-endian), ASSIGN (256 bytes, a Kit number per pattern, 0xff none), VALID (32
 bytes, Kit k is bit k % 8 of byte k // 8), RESID (64 bytes, the Kit resident in each Part slot, 0xff none), then 256
-records of an 8-byte name, 8 reserved bytes, the 6,322-byte Part and a 4,096-byte lock table (version 2).
+records of an 8-byte name, 8 reserved bytes, the 6,322-byte Part and a 4,096-byte lock table; in version 3 the Part's 416-byte bus record follows.
 `.strd` is written as a byte copy of `.work`, as the project store does.
 
 A Kit is a saved Part and the stimuli projects of `ot_matrix.py proj` stamp one Part per layout: after the firmware's
@@ -26,7 +26,13 @@ import zlib
 HDR, ASSIGN, VALID, RESID, REC = 64, 256, 32, 64, 10434
 O_ASSIGN, O_VALID, O_RESID, O_REC = HDR, HDR + ASSIGN, HDR + ASSIGN + VALID, HDR + ASSIGN + VALID + RESID
 NKITS = 256
+BUS = 416                                # version 3: the bus record at each record's end
 LENGTH_V2 = O_REC + NKITS * REC          # 2,671,520
+LENGTH = {2: LENGTH_V2, 3: O_REC + NKITS * (REC + BUS)}
+
+
+def rec_size(data):
+    return REC + (BUS if struct.unpack(">I", data[4:8])[0] == 3 else 0)
 
 
 def parse(data):
@@ -37,8 +43,8 @@ def parse(data):
         raise ValueError(f"header length {length}, file {len(data)}")
     if zlib.crc32(data[HDR:]) & 0xFFFFFFFF != crc:
         raise ValueError("CRC-32 of the body does not match the header")
-    if version != 2 or length != LENGTH_V2:
-        raise ValueError(f"version {version}, {length} bytes: only version 2 ({LENGTH_V2} bytes) is handled")
+    if LENGTH.get(version) != length:
+        raise ValueError(f"version {version}, {length} bytes: only versions 2 and 3 ({LENGTH[2]} and {LENGTH[3]} bytes) are handled")
     return {"version": version, "assign": list(data[O_ASSIGN:O_ASSIGN + ASSIGN]), "valid": data[O_VALID:O_VALID + VALID],
             "resid": list(data[O_RESID:O_RESID + RESID])}
 
@@ -48,7 +54,8 @@ def is_valid(data, k):
 
 
 def kit_name(data, k):
-    return bytes(data[O_REC + k * REC:O_REC + k * REC + 8]).rstrip(b"\x00 ").decode("latin1")
+    at = O_REC + k * rec_size(data)
+    return bytes(data[at:at + 8]).rstrip(b"\x00 ").decode("latin1")
 
 
 def fix_crc(data):
