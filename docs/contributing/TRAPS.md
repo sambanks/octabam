@@ -2209,3 +2209,11 @@ before measuring; log it on every poll. **Gate:** none.
 new project's `auxbus.work` is still loading: for about 5 s the BUS channel (`ax_channel`) and the Part table read the
 old project's values (channel 1 against the fixture's 16, sends all zero). **Fix:** wait until the channel and a known
 stored value read as the loaded project's, twice 2 s apart, before sending. **Gate:** none.
+
+<a name="trap-writeback-blocks"></a>
+
+### A closed file's block count changes when the kernel writes it back
+
+**A PASSED GATE FAILED IN ITS CARD CLEANUP** with `card changed during cleanup; stopped`. `card_retention` compared each
+card's `st_blocks`, and ext4 changes that count when it writes the page cache to disk, with the size, mtime and ctime as
+they were. **Fix:** identify a file by device, inode, size, mtime and ctime. **Gate:** `test_card_retention`.
