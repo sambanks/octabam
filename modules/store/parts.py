@@ -149,7 +149,8 @@ def additions(modules):
         hooks += (Detour(0x4004af20,bytes.fromhex('4fefffd448d77cfc'),'storepartsetup','store_part_note_confirm','preserve live native Part settings on NOTE SETUP YES',pad_to=8),)
     flags = any(MIDI_BASE+36*t+12 in writes for t in range(8))
     return dict(linked=linked,detours=hooks,
-                pokes=(Poke(0x400d4082,bytes.fromhex('00000001'),bytes.fromhex('00000010'),'native MIDI SETUP shared flags range'),) if flags else (),
+                # with or without a module that writes the flags: a route MIDI LOOPBACK stored stays in the Part
+                pokes=(Poke(0x400d4082,bytes.fromhex('00000001'),bytes.fromhex('00000010'),'native MIDI SETUP shared flags range'),),
                 claims=Claims(part_window=tuple((MIDI_BASE+36*t+12,1,'shared MIDI SETUP flags') for t in range(8))) if flags else Claims(),
                 gates=tuple(Gate(f'tools/verify/verify_store_part{suffix}.py',stage='image',venv=True)
                             for suffix in ('','_copy','_boot','_activation','_settings','_selection')))

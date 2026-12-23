@@ -36,7 +36,10 @@
 | * kitsedit.work / kitsedit.strd beside them: the edit pool (write_pool),
 |   written with kits.work when the pool changed and on SAVE PROJECT, read
 |   after a kits.work that was accepted.
-| * CS1 keeps RESID and ASSIGN over a power-off (KCS1A, KCS1B).
+| * CS1 keeps RESID and ASSIGN over a power-off (KCS1A, KCS1B), with the
+|   name of the project they belong to: another project's are not used.
+| * Every image with MIDI SCENES keeps a Kit's bus settings (R_AX), with
+|   AUX CONTROL or without it, so a project can move between them.
 |
 | No `illegal`; a refused or failed step takes the stock path and counts.
 
@@ -108,12 +111,11 @@
         .include "remix.inc"            | MSCKIT, SCKIT (manifest.kits_inc)
         .set    REC1,       6338            | name 8, flags 4, reserved 4 (with SCKIT the Part scale), payload
         .set    R_MSC,      REC1            | with MIDI SCENES: the Part's lock table (4,096 B) follows
+        .set    REC2,       REC1+4096
         .set    AXSZ,       416             | AUX CONTROL's Part record: 32 B of values, 384 B of scene locks
-        .set    R_AX,       REC1+4096       | with AUX CONTROL: the Part's bus controls and locks follow
-        .if     AXKIT
-        .set    REC,        REC1+4096+AXSZ
-        .elseif MSCKIT
-        .set    REC,        REC1+4096
+        .set    R_AX,       REC2            | the Part's bus controls and locks follow, carried without AUX CONTROL too
+        .if     MSCKIT
+        .set    REC,        REC2+AXSZ
         .else
         .set    REC,        REC1
         .endif
@@ -125,12 +127,13 @@
         .set    O_LIB,      O_RESID+64
         .set    IMG_LEN,    O_LIB+NKITS*REC
         .set    IMG1_LEN,   O_LIB+NKITS*REC1
-        .set    IMG2_LEN,   O_LIB+NKITS*(REC1+4096)
+        .set    IMG2_LEN,   O_LIB+NKITS*REC2
         .set    MAGIC,      0x4b495453      | 'KITS'
         .set    EMAGIC,     0x4b544544      | 'KTED': kitsedit.work
         .set    EVERSION,   1
         .set    EHDR_LEN,   16
         .set    FLAGS,      KIMG+16         | header word: unused, zero in a new library
+        .set    BUSMARK,    KIMG+20         | header, 64 bits: slots given a Kit by an image without AUX CONTROL
         .set    LROWS,      NUSE+1         | UNDO KIT (LOAD) or SAVE ALL KITS (SAVE), the Kits
         .set    CLIPBUF,    0x460c8122      | stock's clipboard
         .set    UNDOBUF,    0x460bf218      | stock's undo buffer
@@ -157,16 +160,17 @@
         .set    PTN_USED,   0x460d173e      | nonzero: PTN's release opens no SELECT PATTERN
         .set    KSTOP,      0x27
         .set    KPTN,       0x2e
-        .if     AXKIT
-        .set    VERSION,    3
-        .elseif MSCKIT
-        .set    VERSION,    2
+        .if     MSCKIT
+        .set    VERSION,    3               | written as version 2 while no Kit has bus settings (write_kits)
         .else
         .set    VERSION,    1
         .endif
         .set    KCS1A,      0x100f85a0      | CS1: magic, RESID, sum (72 B)
         .set    KCS1B,      0x100ffe00      | CS1: ASSIGN (256 B)
-        .set    CS1MAGIC,   0x4b435331      | 'KCS1'
+        .set    CS1MAGIC,   0x4b435332      | 'KCS2': the sum includes the project's name (cs1_tag)
+        .set    CS1OLD,     0x4b435331      | 'KCS1': it does not
+        .set    SETPATH,    0x100f8480      | the set's path and the project's name, as PROJDIR reads them
+        .set    PROJNAME,   0x100f8378
         .set    V3_REC,     0x1a00          | Em's v3 record
         .set    V3_RECS,    0x600
 
@@ -315,8 +319,18 @@ kits_bootblank:
 | SAVE PROJECT): kits.work when a Kit or an assignment changed.
 | kitsedit.work when the pool changed.
 kits_st_bankw_post:
+        bsr.s   cs1_name
         bsr.w   write_if_dirty
         bra.w   pool_if_dirty
+
+| cs1_name: a save under another name leaves CS1's copy named for the old
+| project: written again.
+cs1_name:
+        tstl    READY
+        beq.s   1f
+        tstl    NOWRITE
+        beq.w   cs1_save
+1:      rts
 
 | pstore_pre / pstore_post: the project store (.work -> .strd). kits.work
 | and kitsedit.work first (the pool whether or not it changed, so the
@@ -353,6 +367,9 @@ kits_st_preload_post:
         tstl    %d0
         bne.s   1f
         clrl    KDIRTY
+        .if     MSCKIT
+        bsr.w   bus_sync
+        .endif
         bsr.w   ed_clear
         lea     FMT_EWORK,%a0
         lea     FMT_ESTRD,%a1
@@ -383,6 +400,14 @@ kits_st_partsaved:
         clrl    CLEARING
         moveq   #-1,%d0
         moveb   %d0,%a2@(0,%d2:l)
+        .if     MSCKIT
+        .if     !AXKIT
+        movel   %d2,%d0
+        bsr.w   kax_at
+        moveal  %a1,%a0
+        bsr.w   ax_kit_blank
+        .endif
+        .endif
         bra.w   cs1_save
 1:      moveq   #0,%d3
         moveb   %a2@(0,%d2:l),%d3       | d3 = the Kit
@@ -3290,10 +3315,23 @@ wk_nb:
         movel   %d0,%a0@(4)
         movel   #IMG_LEN,%d0
         movel   %d0,%a0@(8)
+        .if     MSCKIT
+        bsr.w   lib_nobus
+        movel   %d0,WK_V2
+        beq.s   1f
+        lea     KIMG,%a0                | no Kit has bus settings: a version 2 file,
+        moveq   #2,%d0                  | which every release with MIDI SCENES reads
+        movel   %d0,%a0@(4)
+        movel   #IMG2_LEN,%d0
+        movel   %d0,%a0@(8)
+        bsr.w   v2_crc
+        bra.s   2f
+1:
+        .endif
         lea     KIMG+HDR_LEN,%a0
         movel   #IMG_LEN-HDR_LEN,%d0
         bsr.w   crc32
-        movel   %d0,KIMG+12
+2:      movel   %d0,KIMG+12
         lea     FMT_WORK,%a0
         lea     PATH,%a1
         bsr.w   path
@@ -3302,11 +3340,18 @@ wk_nb:
         bsr.w   fopen
         tstl    %d0
         bmi.s   8f
+        .if     MSCKIT
+        tstl    WK_V2
+        beq.s   3f
+        bsr.w   v2_write
+        bra.s   4f
+3:
+        .endif
         lea     KIMG,%a0
         movel   #IMG_LEN,%d0
         lea     F_WRITE,%a1
         bsr.w   fio
-        movel   %d0,%d2
+4:      movel   %d0,%d2
         bsr.w   fclose
         subql   #1,%d2
         bne.s   8f
@@ -3316,6 +3361,87 @@ wk_nb:
         moveq   #-1,%d0
 9:      movel   %sp@+,%d2
         rts
+
+        .if     MSCKIT
+| lib_nobus -> d0 = 1 when every record's bus settings are the defaults.
+| Keeps d2-d7/a2-a6.
+lib_nobus:
+        movel   %d2,%sp@-
+        lea     AXBLK,%a0
+        jsr     ax_kit_blank
+        lea     KIMG+O_LIB+R_AX,%a0
+        movel   #NKITS,%d2
+1:      bsr.s   rec_nobus
+        tstl    %d0
+        beq.s   9f
+        lea     %a0@(REC),%a0
+        subql   #1,%d2
+        bne.s   1b
+9:      movel   %sp@+,%d2
+        rts
+
+| rec_nobus: a0 = a record's bus settings -> d0 = 1 when they are AXBLK's,
+| the defaults. Keeps a0, d2-d7/a2-a6.
+rec_nobus:
+        movel   %a0,%sp@-
+        lea     AXBLK,%a1
+        moveq   #AXSZ/4,%d1
+1:      movel   %a0@+,%d0
+        cmpl    %a1@+,%d0
+        bne.s   2f
+        subql   #1,%d1
+        bne.s   1b
+        moveq   #1,%d0
+        bra.s   3f
+2:      moveq   #0,%d0
+3:      moveal  %sp@+,%a0
+        rts
+
+| v2_crc -> d0 = the CRC-32 of KIMG as a version 2 file holds it: each
+| record without its bus settings. Keeps d2-d7/a2-a6.
+v2_crc:
+        movel   %d2,%sp@-
+        movel   %a2,%sp@-
+        lea     KIMG+HDR_LEN,%a0
+        movel   #O_LIB-HDR_LEN,%d0
+        bsr.w   crc32
+        lea     KIMG+O_LIB,%a2
+        movel   #NKITS,%d2
+1:      moveal  %a2,%a0
+        movel   #REC2,%d0
+        bsr.w   crc_more
+        lea     %a2@(REC),%a2
+        subql   #1,%d2
+        bne.s   1b
+        moveal  %sp@+,%a2
+        movel   %sp@+,%d2
+        rts
+
+| v2_write: KIMG into the open file as version 2 -> d0 (1 = done). Keeps
+| d2-d7/a2-a6.
+v2_write:
+        movel   %d2,%sp@-
+        movel   %a2,%sp@-
+        lea     KIMG,%a0
+        movel   #O_LIB,%d0
+        lea     F_WRITE,%a1
+        bsr.w   fio
+        lea     KIMG+O_LIB,%a2
+        movel   #NKITS,%d2
+1:      moveq   #1,%d1
+        cmpl    %d0,%d1
+        bne.s   2f
+        moveal  %a2,%a0
+        movel   #REC2,%d0
+        lea     F_WRITE,%a1
+        bsr.w   fio
+        lea     %a2@(REC),%a2
+        subql   #1,%d2
+        bne.s   1b
+2:      moveal  %sp@+,%a2
+        movel   %sp@+,%d2
+        rts
+        .endif
 
 | read_kits -> d0 = 0 read and checked, 1 missing, 2 present but refused.
 | A refused file leaves KIMG unknown; the caller decides.
@@ -3345,8 +3471,6 @@ read_kits:
         moveq   #1,%d0
         cmpl    %a0@(4),%d0
         beq.w   rk_v1
-        .endif
-        .if     AXKIT
         moveq   #2,%d0
         cmpl    %a0@(4),%d0
         beq.w   rk_v2
@@ -3378,7 +3502,7 @@ read_kits:
         rts
         .if     MSCKIT
 | a version 1 file: read as it is, checked as it is, then each Kit moves to
-| its version 2 place with an empty table; the file is due for rewriting.
+| its place in KIMG with an empty table; the file is due for rewriting.
 rk_v1:  movel   %a0@(8),%d0
         cmpil   #IMG1_LEN,%d0
         bne.w   7b
@@ -3401,8 +3525,6 @@ rk_v1:  movel   %a0@(8),%d0
         movel   %d0,KDIRTY
         moveq   #0,%d0
         bra.w   9b
-        .endif
-        .if     AXKIT
 | a version 2 file: its Kits keep their tables and get no bus controls.
 rk_v2:  movel   %a0@(8),%d0
         cmpil   #IMG2_LEN,%d0
@@ -3419,11 +3541,9 @@ rk_v2:  movel   %a0@(8),%d0
         bsr.w   crc32
         cmpl    KIMG+12,%d0
         bne.w   6b
-        movel   #REC1+4096,%d0
+        movel   #REC2,%d0
         movel   %d0,EXPSRC
         bsr.w   kmsc_expand
-        moveq   #1,%d0
-        movel   %d0,KDIRTY
         moveq   #0,%d0
         bra.w   9b
         .endif
@@ -3432,8 +3552,9 @@ rk_v2:  movel   %a0@(8),%d0
 | ================================================= the edit pool's file ====
 | kitsedit.work: a 16-byte header (EMAGIC, EVERSION, REC, the CRC-32 of
 | what follows), EDK (NEDIT bytes), then the record of each entry in use,
-| in EDK's order. A file whose REC differs (MIDI SCENES in one remix and
-| not the other) is refused: the pool stays empty.
+| in EDK's order. EDLEN is a record's length in the file: with MIDI SCENES
+| REC2 while no entry has bus settings, else REC; a file of either, or of
+| REC1, is read. Any other is refused: the pool stays empty.
 
 | copy: a0 = the destination's format, a1 = the source's -> d0 (< 0:
 | failed). Clobbers d1, a0, a1.
@@ -3486,7 +3607,7 @@ pool_crc:
         movel   %d2,%d0
         bsr.s   pool_rec
         movel   %sp@+,%d1
-        movel   #REC,%d0
+        movel   EDLEN,%d0
         bsr.w   crc_more
 2:      addql   #1,%d2
         moveq   #NEDIT,%d0
@@ -3507,7 +3628,7 @@ pool_io:
         movel   %d2,%d0
         bsr.s   pool_rec
         movel   %a1,%sp@-
-        movel   #REC,%d0
+        movel   EDLEN,%d0
         bsr.w   fio
         moveal  %sp@+,%a1
         subql   #1,%d0
@@ -3525,6 +3646,29 @@ pool_io:
 | (CNT_IOERR). Keeps d2-d7/a2-a6.
 write_pool:
         movel   %d2,%sp@-
+        movel   #REC,%d0
+        movel   %d0,EDLEN
+        .if     MSCKIT
+        lea     AXBLK,%a0
+        jsr     ax_kit_blank
+        moveq   #0,%d2
+1:      lea     EDK,%a0
+        tstb    %a0@(0,%d2:l)
+        beq.s   2f
+        movel   %d2,%d0
+        bsr.w   pool_rec
+        lea     %a0@(R_AX),%a0
+        bsr.w   rec_nobus
+        tstl    %d0
+        beq.s   3f
+2:      addql   #1,%d2
+        moveq   #NEDIT,%d0
+        cmpl    %d2,%d0
+        bne.s   1b
+        movel   #REC2,%d0               | no entry has bus settings
+        movel   %d0,EDLEN
+3:
+        .endif
         bsr.w   pool_crc
         lea     EDHDR,%a0
         movel   %d0,%a0@(12)
@@ -3532,7 +3676,7 @@ write_pool:
         movel   %d0,%a0@
         moveq   #EVERSION,%d0
         movel   %d0,%a0@(4)
-        movel   #REC,%d0
+        movel   EDLEN,%d0
         movel   %d0,%a0@(8)
         lea     FMT_EWORK,%a0
         lea     PATH,%a1
@@ -3575,33 +3719,58 @@ read_pool:
         lea     MODE_R,%a1
         bsr.w   fopen
         tstl    %d0
-        bmi.s   9f
+        bmi.w   9f
         lea     EDHDR,%a0
         moveq   #EHDR_LEN+NEDIT,%d0
         lea     F_READ,%a1
         bsr.w   fio
         subql   #1,%d0
-        bne.s   7f
+        bne.w   7f
         lea     EDHDR,%a0
         movel   %a0@,%d0
         cmpil   #EMAGIC,%d0
-        bne.s   7f
+        bne.w   7f
         moveq   #EVERSION,%d0
         cmpl    %a0@(4),%d0
-        bne.s   7f
-        movel   #REC,%d0
-        cmpl    %a0@(8),%d0
-        bne.s   7f
-        moveq   #0,%d2
+        bne.w   7f
+        movel   %a0@(8),%d0
+        movel   %d0,EDLEN
+        cmpil   #REC,%d0
+        beq.s   1f
+        .if     MSCKIT
+        cmpil   #REC2,%d0
+        beq.s   1f
+        cmpil   #REC1,%d0
+        beq.s   1f
+        .endif
+        bra.w   7f
+1:      moveq   #0,%d2
         lea     F_READ,%a1
         bsr.w   pool_io
         subql   #1,%d0
-        bne.s   7f
+        bne.w   7f
         bsr.w   fclose
         bsr.w   pool_crc
         cmpl    EDHDR+12,%d0
+        bne.s   6f
+        .if     MSCKIT
+        moveq   #0,%d2                  | what a shorter record lacks: no locks, the bus defaults
+1:      movel   %d2,%d0
+        bsr.w   pool_rec
+        movel   EDLEN,%d0
+        cmpil   #REC,%d0
         beq.s   8f
-        bra.s   6f
+        cmpil   #REC2,%d0
+        beq.s   2f
+        bsr.w   kmsc_blank
+        bra.s   3f
+2:      bsr.w   kax_blank
+3:      addql   #1,%d2
+        moveq   #NEDIT,%d0
+        cmpl    %d2,%d0
+        bne.s   1b
+        .endif
+        bra.s   8f
 7:      bsr.w   fclose
 6:      bsr.w   ed_clear
         addql   #1,CNT_BADFILE
@@ -3619,40 +3788,179 @@ read_pool:
         .extern scn_slot_ptr, scn_slot_changed
         .if     AXKIT
         .extern ax_kit_put, ax_kit_get, ax_kit_eq, ax_kit_none, ax_kit_blank
+        .else
+| Without AUX CONTROL the five calls below keep each slot's bus settings as
+| its Kit gave them (KAXS), for the Kit it is saved into. Each keeps
+| d2-d7/a2-a6; a0 = a Kit's bus record, d0 = bank, d1 = Part.
+
+| kax_at: d0 = a slot, 0..63 -> a1 = its bus settings. Clobbers d0, d1.
+kax_at: movel   #AXSZ,%d1
+        mulu.l  %d1,%d0
+        lea     KAXS,%a1
+        addal   %d0,%a1
+        rts
+kax_slot:
+        lsll    #2,%d0
+        addl    %d1,%d0
+        bra.s   kax_at
+kax_copy:                               | a0 -> a1. Clobbers d0, d1, a0, a1.
+        moveq   #AXSZ/4,%d1
+1:      movel   %a0@+,%d0
+        movel   %d0,%a1@+
+        subql   #1,%d1
+        bne.s   1b
+        rts
+ax_kit_put:                             | the slot's into the record
+        movel   %a0,%sp@-
+        bsr.s   kax_slot
+        moveal  %a1,%a0
+        moveal  %sp@+,%a1
+        bra.s   kax_copy
+ax_kit_get:                             | the record's into the slot
+        movel   %d0,%sp@-
+        movel   %d1,%sp@-
+        bsr.s   kax_slot
+        bsr.s   kax_copy
+        movel   %sp@+,%d1
+        movel   %sp@+,%d0
+        lsll    #2,%d0
+        addl    %d1,%d0
+        bra.w   bus_mark                | auxbus.work holds another Kit's for this slot now
+ax_kit_eq:                              | -> d0 = 1 when they are the same
+        bsr.s   kax_slot
+kax_cmp:
+        moveq   #AXSZ/4,%d1
+1:      movel   %a0@+,%d0
+        cmpl    %a1@+,%d0
+        bne.s   2f
+        subql   #1,%d1
+        bne.s   1b
+        moveq   #1,%d0
+        rts
+2:      moveq   #0,%d0
+        rts
+ax_kit_none:                            | -> d0 = 1 when the slot's are the defaults
+        bsr.s   kax_slot
+        lea     KAXDEF,%a0
+        bra.s   kax_cmp
+ax_kit_blank:                           | a0 = a record: the defaults. Keeps a1.
+        movel   %a1,%sp@-
+        moveal  %a0,%a1
+        lea     KAXDEF,%a0
+        bsr.s   kax_copy
+        moveal  %sp@+,%a1
+        rts
         .endif
+
+        .if     !AXKIT
+kax_clear:                              | every slot's: the defaults. Clobbers d0, d1, a0.
+        movel   %d2,%sp@-
+        movel   %a2,%sp@-
+        lea     KAXS,%a2
+        moveq   #64,%d2
+1:      moveal  %a2,%a0
+        bsr.s   ax_kit_blank
+        lea     %a2@(AXSZ),%a2
+        subql   #1,%d2
+        bne.s   1b
+        moveal  %sp@+,%a2
+        movel   %sp@+,%d2
+        rts
+        .endif
+
+| bus_mark: d0 = a slot, 0..63: its bus settings come from its Kit at the
+| next load with AUX CONTROL. Clobbers d0, d1, a0.
+bus_mark:
+        movel   %d0,%d1
+        lsrl    #3,%d1
+        lea     BUSMARK,%a0
+        addal   %d1,%a0
+        andil   #7,%d0
+        bset    %d0,%a0@
+        rts
+
+| bus_sync: after the library and RESID are read. With AUX CONTROL each
+| slot marked in the file gets its Kit's bus settings, which auxbus.work
+| cannot know, and the marks go. Without it, each slot's copy is its
+| Kit's. Keeps d2-d7/a2-a6.
+bus_sync:
+        lea     %sp@(-12),%sp
+        movem.l %d2-%d3/%a2,%sp@
+        .if     !AXKIT
+        bsr.s   kax_clear
+        .endif
+        moveq   #0,%d2
+2:      .if     AXKIT
+        movel   %d2,%d0
+        lsrl    #3,%d0
+        lea     BUSMARK,%a0
+        moveb   %a0@(0,%d0:l),%d1
+        movel   %d2,%d0
+        andil   #7,%d0
+        btst    %d0,%d1
+        beq.s   3f
+        .endif
+        lea     KIMG+O_RESID,%a0
+        moveq   #0,%d3
+        moveb   %a0@(0,%d2:l),%d3
+        cmpil   #NUSE,%d3
+        bcc.s   3f
+        movel   %d3,%d0
+        bsr.w   kit_at
+        lea     %a0@(R_AX),%a0
+        .if     AXKIT
+        movel   %d2,%d0
+        lsrl    #2,%d0
+        movel   %d2,%d1
+        andil   #3,%d1
+        jsr     ax_kit_get
+        moveq   #1,%d0
+        movel   %d0,KDIRTY              | the file still has the marks
+        .else
+        moveal  %a0,%a2
+        movel   %d2,%d0
+        bsr.w   kax_at
+        moveal  %a2,%a0
+        bsr.w   kax_copy
+        .endif
+3:      addql   #1,%d2
+        moveq   #64,%d0
+        cmpl    %d2,%d0
+        bne.s   2b
+        .if     AXKIT
+        clrl    BUSMARK
+        clrl    BUSMARK+4
+        .endif
+        movem.l %sp@,%d2-%d3/%a2
+        lea     %sp@(12),%sp
+        rts
 
 | kmsc_s2k: d0 = bank, d1 = Part, a3 = a Kit's record: the slot's table into
 | the Kit. Keeps d2-d7/a2-a6.
 kmsc_s2k:
-        .if     AXKIT
         movel   %d0,%sp@-
         movel   %d1,%sp@-
-        .endif
         jsr     scn_slot_ptr
         pea     4096
         movel   %a0,%sp@-
         pea     %a3@(R_MSC)
         jsr     MEMCPY
         lea     %sp@(12),%sp
-        .if     AXKIT
         movel   %sp@+,%d1
         movel   %sp@+,%d0
         lea     %a3@(R_AX),%a0
         jsr     ax_kit_put
-        .endif
         rts
 
 | kmsc_k2s: d0 = bank, d1 = Part, a3 = a Kit's record: the Kit's table into
 | the slot. Keeps d2-d7/a2-a6.
 kmsc_k2s:
-        .if     AXKIT
         movel   %d0,%sp@-
         movel   %d1,%sp@-
         lea     %a3@(R_AX),%a0
         jsr     ax_kit_get
         movel   %sp@+,%d1
         movel   %sp@+,%d0
-        .endif
         movel   %d0,%sp@-
         jsr     scn_slot_ptr
         pea     4096
@@ -3667,10 +3975,8 @@ kmsc_k2s:
 | kmsc_eq: d0 = bank, d1 = Part, a1 = a Kit's table -> d0 = 1 when the
 | slot's table equals it. Keeps d2-d7/a2-a6.
 kmsc_eq:
-        .if     AXKIT
         movel   %d0,%sp@-
         movel   %d1,%sp@-
-        .endif
         movel   %a1,%sp@-
         jsr     scn_slot_ptr
         moveal  %sp@+,%a1
@@ -3681,29 +3987,21 @@ kmsc_eq:
         bne.s   2f
         subql   #1,%d2
         bne.s   1b
-        .if     AXKIT
         movel   %sp@(4),%d1             | the table's end is the Kit's bus record
         movel   %sp@(8),%d0
         moveal  %a1,%a0
         jsr     ax_kit_eq
-        .else
-        moveq   #1,%d0
-        .endif
         bra.s   3f
 2:      moveq   #0,%d0
 3:      movel   %sp@+,%d2
-        .if     AXKIT
         lea     %sp@(8),%sp
-        .endif
         rts
 
 | kmsc_none: d0 = bank, d1 = Part -> d0 = 1 when the slot's table holds no
 | lock. Clobbers d0, d1, a0.
 kmsc_none:
-        .if     AXKIT
         movel   %d0,%sp@-
         movel   %d1,%sp@-
-        .endif
         jsr     scn_slot_ptr
         movel   #1024,%d1
 1:      moveq   #-1,%d0
@@ -3711,18 +4009,11 @@ kmsc_none:
         bne.s   2f
         subql   #1,%d1
         bne.s   1b
-        .if     AXKIT
         movel   %sp@+,%d1
         movel   %sp@+,%d0
         jmp     ax_kit_none
-        .else
-        moveq   #1,%d0
-        rts
-        .endif
 2:
-        .if     AXKIT
         lea     %sp@(8),%sp
-        .endif
         moveq   #0,%d0
         rts
 
@@ -3734,16 +4025,10 @@ kmsc_blank:
 1:      movel   %d0,%a0@+
         subql   #1,%d1
         bne.s   1b
-        .if     AXKIT
         jmp     ax_kit_blank            | a0 is the record's bus part now
-        .else
-        rts
-        .endif
-        .if     AXKIT
 kax_blank:
         lea     %a0@(R_AX),%a0
         jmp     ax_kit_blank
-        .endif
 
 | kmsc_expand: KIMG holds the records of an older file, EXPSRC bytes each:
 | each moves to its place in this version, last first, with an empty table
@@ -3773,15 +4058,11 @@ kmsc_expand:
         subql   #1,%d2
         bne.s   2b
         moveal  %a1,%a0                 | the loop left a1 at the record's start
-        .if     AXKIT
         cmpil   #REC1,%d4
         bne.s   5f
         bsr.w   kmsc_blank
         bra.s   6f
 5:      bsr.s   kax_blank
-        .else
-        bsr.w   kmsc_blank
-        .endif
 6:      subql   #1,%d3
         bpl.s   1b
         movel   %sp@,%d4
@@ -3868,7 +4149,14 @@ pl_d:   tstl    %d0
 3:      tstl    %d7
         beq.s   4f
         bsr.w   cs1_load
-4:      bsr.w   rescue_k256             | a kits.work saved into Kit 256
+4:
+        .if     MSCKIT
+        tstl    NOWRITE
+        bne.s   6f
+        bsr.w   bus_sync
+6:
+        .endif
+        bsr.w   rescue_k256             | a kits.work saved into Kit 256
         tstl    %d0
         beq.s   5f
         moveq   #1,%d0
@@ -3951,6 +4239,8 @@ forget_bank:
 | lib_empty: no Kit, no assignment, no slot holds one.
 lib_empty:
         clrl    FLAGS
+        clrl    BUSMARK
+        clrl    BUSMARK+4
         lea     KIMG+O_ASSIGN,%a0
         moveq   #-1,%d0
         moveq   #63,%d1
@@ -4384,12 +4674,14 @@ cs1_save:
         subql   #1,%d1
         bpl.s   2b
         bsr.s   cs1_sum
+        bsr.s   cs1_tag
         movel   %d0,KCS1A+68
         movel   #CS1MAGIC,%d0
         movel   %d0,KCS1A
         movem.l %sp@,%d0-%d1/%a0
         lea     %sp@(12),%sp
         rts
+| cs1_sum -> d0 = the sum of CS1's RESID and ASSIGN. Clobbers d1, a0.
 cs1_sum:
         moveq   #0,%d0
         lea     KCS1A+4,%a0
@@ -4403,29 +4695,99 @@ cs1_sum:
         subql   #1,%d1
         bpl.s   2b
         rts
-| cs1_load: the CS1 copy, when whole, over RESID and ASSIGN.
+| cs1_tag: d0 = the sum -> d0 = it with the loaded project's set and name in
+| it. Read from stock's CS1 strings: PROJDIR formats into a buffer another
+| task may be using. Clobbers d1, a0.
+cs1_tag:
+        movel   %d2,%sp@-
+        movel   %d3,%sp@-
+        moveq   #0,%d2
+        lea     SETPATH,%a0
+        bsr.s   ct_str
+        lea     PROJNAME,%a0
+        bsr.s   ct_str
+        addl    %d2,%d0
+        movel   %sp@+,%d3
+        movel   %sp@+,%d2
+        rts
+ct_str: movel   #260,%d3                | d2 = d2 * 33 + each byte, the NUL too
+1:      moveq   #0,%d1
+        moveb   %a0@+,%d1
+        addl    %d2,%d1
+        lsll    #5,%d2
+        addl    %d1,%d2
+        tstb    %a0@(-1)
+        beq.s   2f
+        subql   #1,%d3
+        bne.s   1b
+2:      rts
+
+| cs1_load: the CS1 copy over RESID and ASSIGN when it is whole, is the
+| loaded project's (one written by an earlier release does not say) and
+| names a Kit this library holds. An empty copy (a blank project's, the
+| boot's after an EMPTY RESET) never replaces assignments a file has.
 cs1_load:
-        movel   KCS1A,%d0
-        cmpil   #CS1MAGIC,%d0
-        bne.s   9f
+        lea     %sp@(-12),%sp
+        movem.l %d2-%d4,%sp@
         bsr.s   cs1_sum
-        cmpl    KCS1A+68,%d0
+        movel   KCS1A,%d1
+        cmpil   #CS1OLD,%d1
+        beq.s   1f
+        cmpil   #CS1MAGIC,%d1
+        bne.w   9f
+        bsr.s   cs1_tag
+1:      cmpl    KCS1A+68,%d0
+        bne.w   9f
+        moveq   #0,%d4                  | d4 = 1: the file assigns a Kit
+        moveq   #0,%d2
+2:      moveq   #0,%d0
+        lea     KCS1B,%a0
+        moveb   %a0@(0,%d2:l),%d0
+        bsr.w   is_valid
+        tstl    %d0
+        bne.s   4f
+        moveq   #0,%d0
+        lea     KIMG+O_ASSIGN,%a0
+        moveb   %a0@(0,%d2:l),%d0
+        cmpil   #0xff,%d0
+        beq.s   3f
+        moveq   #1,%d4
+3:      addql   #1,%d2
+        cmpil   #256,%d2
+        bne.s   2b
+        tstl    %d4
         bne.s   9f
-        lea     KCS1A+4,%a0
+4:      lea     KCS1A+4,%a0
+        moveq   #0,%d2
+5:      moveq   #0,%d3
+        moveb   %a0@(0,%d2:l),%d3
         lea     KIMG+O_RESID,%a1
-        moveq   #15,%d1
-1:      movel   %a0@+,%a1@+
-        subql   #1,%d1
-        bpl.s   1b
+        moveq   #0,%d0
+        moveb   %a1@(0,%d2:l),%d0
+        cmpl    %d0,%d3
+        beq.s   6f
+        moveb   %d3,%a1@(0,%d2:l)
+        .if     MSCKIT
+        movel   %d2,%d0                 | staged since the file was written: so was its bus
+        movel   %a0,%sp@-
+        bsr.w   bus_mark
+        moveal  %sp@+,%a0
+        .endif
+6:      addql   #1,%d2
+        moveq   #64,%d0
+        cmpl    %d2,%d0
+        bne.s   5b
         lea     KCS1B,%a0
         lea     KIMG+O_ASSIGN,%a1
         moveq   #63,%d1
-2:      movel   %a0@+,%a1@+
+7:      movel   %a0@+,%a1@+
         subql   #1,%d1
-        bpl.s   2b
+        bpl.s   7b
         moveq   #1,%d0
         movel   %d0,KDIRTY
-9:      rts
+9:      movem.l %sp@,%d2-%d4
+        lea     %sp@(12),%sp
+        rts
 
 | ============================================================ helpers ======
 
@@ -4446,8 +4808,13 @@ name6:  moveq   #7,%d1
         bne.s   2b
         rts
 
-| kinit: the CRC table once.
+| kinit: the edit pool empty, each slot's bus settings the defaults, the CRC table once.
 kinit:  bsr.w   ed_clear
+        .if     MSCKIT
+        .if     !AXKIT
+        bsr.w   kax_clear
+        .endif
+        .endif
         tstl    CRCREADY
         bne.s   9f
         lea     CRCTAB,%a0
@@ -4685,6 +5052,14 @@ LM_MODE:   .long   0
 JUSTLOADED: .long  0               | a LOAD PROJECT's banks are what RESID says
 LI_SAVEDONLY: .long 0
 EXPSRC: .long   0
+WK_V2:     .long   0               | write_kits: this file is version 2
+EDLEN:     .long   REC             | a record's length in kitsedit.work
+        .if     MSCKIT
+        .if     !AXKIT
+KAXDEF: KITS_BUS_DEFAULTS               | a Part's bus settings as AUX CONTROL starts them
+        .fill   AXSZ-32,1,0xff
+        .endif
+        .endif
 MSEL:      .long   0
 MOWN:      .long   0               | 1 LOAD KIT, 2 SAVE KIT list opened last
 SWALLOW:   .long   0
@@ -4727,6 +5102,12 @@ EDHDR:  .space  EHDR_LEN                | kitsedit.work's header, EDK follows it
 EDK:    .space  NEDIT                   | the edit pool: Kit + 1 per entry, 0 free
         .align  4
 EDREC:  .space  NEDIT*REC               | its records: the Part at R_PAY (+ locks at R_MSC)
+        .if     MSCKIT
+AXBLK:  .space  AXSZ                    | the default bus settings, compared with
+        .if     !AXKIT
+KAXS:   .space  64*AXSZ                 | each slot's bus settings
+        .endif
+        .endif
 LBUF:   .space  NKITS*16
 REFD:   .space  32
 REFRESH: .space 64

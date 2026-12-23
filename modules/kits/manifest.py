@@ -19,12 +19,17 @@ _CLIENT_API=runpy.run_path(str(Path(__file__).with_name('clients.py')))
 
 def kits_inc(modules, remix):
     """MSCKIT: 1 with MIDI SCENES in the remix: a Kit record then carries the Part's
-    lock table and kits.work is version 2. AXKIT: 1 with MIDI SCENES and AUX CONTROL:
-    the record also carries the Part's bus controls and locks (kits.work version 3). SCKIT: 1 with SCALES: a Kit record's
-    reserved bytes carry the Part scale (scales.s sc_kit_put / sc_kit_get)."""
+    lock table and bus settings (kits.work version 3, or 2 while no Kit has bus settings).
+    AXKIT: 1 with MIDI SCENES and AUX CONTROL, whose controls the bus settings are; without it KITS
+    only keeps them, and KITS_BUS_DEFAULTS is what AUX CONTROL gives a new Part. SCKIT: 1 with SCALES:
+    a Kit record's reserved bytes carry the Part scale (scales.s sc_kit_put / sc_kit_get)."""
     msc = 'MIDI SCENES' in modules
+    from remix import registry
+    every = registry.modules()
+    bus = [p.default or 0 for k in ("DELAY SERVER", "REVERB SERVER") for p in every[k].params]
     return (f"        .set    MSCKIT, {1 if msc else 0}\n"
             f"        .set    AXKIT, {1 if msc and 'AUX CONTROL' in modules else 0}\n"
+            f"        .macro  KITS_BUS_DEFAULTS\n        .byte   {','.join(map(str, bus + [0] * 8))}\n        .endm\n"
             f"        .set    SCKIT, {1 if 'SCALES' in modules else 0}\n" + _CLIENT_API["client_inc"](modules))
 
 
@@ -91,5 +96,6 @@ MODULE = Module(
     # and ASSIGN, over a power-off.
     claims=Claims(sram=((0x100F85A0, 0x48, "KITS: which Kit each Part slot holds"),
                         (0x100FFE00, 0x100, "KITS: each pattern's Kit"))),
-    gates=(Gate('tools/verify/verify_kits.py', once=True, project=True),),
+    gates=(Gate('tools/verify/verify_kits.py', once=True, project=True),
+           Gate('tools/verify/verify_part_moves.py', venv=True),),
 )

@@ -5,7 +5,8 @@ A remix of Octatrack OS 1.40C, built from your own copy of it, that adds a
 (SPECTRUM, CHARACTER, MODULATION), and the
 [core modules](../octabam/README.md#the-core-modules) and the extra ColdFire
 modules of `octabam` (see `remix.py`). The USB settings are at their defaults
-here (TRACKS PRE, MAIN, CUE, MIDI on). The 13 stock effects other than DELAY
+here (TRACKS PRE, MAIN, CUE, MIDI on). The WAVE, OCTA-303 and CX OSC machines are the same three as `octabam`'s.
+The 13 stock effects other than DELAY
 give up their DSP code to the bus; the FX1 chooser lists NONE and the three
 new effects.
 
@@ -41,7 +42,8 @@ its Kit. Edit scene locks on the engine screen.
 ## Limits
 
 - The original SEND effect in FX2 still feeds the buses pre-fader. Its levels add to the mixer sends. Start with one source per track to avoid doubling a send. The automatic gain stops compensating after eight active sends per bus. Older projects start with all mixer sends at zero.
-- A Kit includes the Part's bus settings and scene locks. `kits.work` is version 3; an `octabam-bus` image refuses it and leaves it untouched.
+- A Kit includes the Part's bus settings and scene locks. `octabam` and `octabam-verbs` keep them with the Kit. An image from release 0.7.2 or earlier refuses a `kits.work` that holds bus settings and leaves it untouched, except `octabam-bus` 0.7.1 and 0.7.2.
+- An effect this remix lacks is dry: its page is NONE, and the Part keeps the effect and its knobs for the remix that has it.
 - Bus settings from an `octabam-bus` project are not imported; the buses start at their defaults.
 - A send, tap or engine CC edits the Part that is current when it arrives. One sent as the Part changes goes to the Part that was playing; send it again after the change.
 

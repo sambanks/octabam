@@ -39,13 +39,14 @@ def registrations():
         assert ('storepartsetup' in {u.label for u in m.linked})==setup
         assert len(m.pokes)==1 and len(m.claims.part_window)==8
         assert all('MIDI PART STATE' not in x.requires for x in registry.selected(r))
-    # SCALES only reads the Part window: the copy/init wrappers, no setup walk, no poke, no window claim.
+    # SCALES only reads the Part window: the copy/init wrappers, no setup walk, no window claim. The flags
+    # byte's range is widened all the same: a route MIDI LOOPBACK stored in another remix stays in the Part.
     for remix in ('octabam-bus','scales'):
         r=registry.remix(remix);m=registry.bound(r)['STORE']
         assert len(m.detours)==len(base.detours)+3
         assert len({d.site for d in m.detours})==len(m.detours)
         assert 'storepartsetup' not in {u.label for u in m.linked}
-        assert m.pokes==base.pokes and len(m.claims.part_window)==0
+        assert [p.addr for p in m.pokes if p not in base.pokes]==[0x400d4082] and len(m.claims.part_window)==0
     malformed=[{'X': (((0,0),),())}, {'X': (((-1,2),),())},
                {'X': (((0x18b1,2),),())}, {'X': (((0,1),),(1,))},
                {'X': (((0,1),),(0,0))}]

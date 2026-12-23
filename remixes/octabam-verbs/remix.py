@@ -42,7 +42,7 @@ VERB_PARTS = ("VERB PARTS",)
 # SRC3 KEY, TRACK TRIG MODE, XF CURVE and ZOOM KEEP. TRIG MUTE is not here: its trig + FUNC takes the
 # trig-held FUNC + knob turn that removes a lock (PLOCKS P2's page 2 included). PAGE LOOP is not here: a
 # TRACK PATTERNS change to a shorter pattern leaves its looped page past the pattern's end (issue to its author).
-COLDFIRE = ("SCALES", "OCTA303", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
+COLDFIRE = ("SCALES", "OCTA303", "WAVE CF", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
             "RND NAME", "SEQ",
             "TRACK PATTERNS", "VARISPEED", "LFO RELOAD",
             "CHORDS FACTORY", "PAGES", "SCREEN", "SLOW LFO", "BAR LED", "REC CS1 SKIP",

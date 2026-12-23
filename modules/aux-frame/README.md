@@ -8,8 +8,10 @@ to feed the buses. A track using FILTER instead has no send. T8 cannot
 send the master mix back into the effects.
 
 The engines start with the knob defaults from their manifests. Only the
-per-track send levels have panel controls in this fixture. The old server
-IDs dispatch SEND, so their first two knobs still feed the buses.
+per-track send levels have panel controls in this fixture. The engines' own
+ids, and the ids of effects the remix lacks, run the null stub: a track that
+holds one is dry. [BUS PARTS](../bus-parts/README.md) turns an older bus
+project's engine hosts into SEND.
 Other saved host settings and scene locks do not control the new engines.
 
 ## Frame processing

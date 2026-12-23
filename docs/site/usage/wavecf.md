@@ -16,7 +16,7 @@ converts the extra tracks to FLEX. Each playing machine takes a significant
 share of processor time, and running more than two causes the front panel to
 stop responding even while audio continues to play.
 
-On an image without WAVE, a WAVE track plays as FLEX. If that image has
+WAVE is in Octabam, Octabam Verbs and Octabam Bus. On an image without it, a WAVE track plays as FLEX. If that image has
 VARISPEED, a track with COMP at 4 opens on VARI and its TUNE is reset
 ([VARISPEED](varispeed.md#notes)).
 

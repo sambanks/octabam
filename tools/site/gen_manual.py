@@ -107,7 +107,8 @@ BY_CATEGORY = {
 FOLD = {
     "RIG HOSTS": "SEND", "FX2 LOCK": "SEND", "TEMPO SYNC": "DELAY SERVER",
     "VERB PLATE": "VERBERATION", "VERB ROOM": "VERBERATION", "VERB HALL": "VERBERATION",
-    "VERB PARTS": "VERBERATION", "MIDI LOOPBACK SCENES": "MIDI LOOPBACK",
+    "VERB PARTS": "VERBERATION", "STOCK VERB PARTS": "VERBERATION", "BUS PARTS": "SEND",
+    "MIDI LOOPBACK SCENES": "MIDI LOOPBACK",
 }
 # A page title in the manual where the Feature Directory's label tells two modules apart.
 MANUAL_LABEL = {"direct-jump-kyoti": "Direct Jump", "onehandfill": "One Hand Fill", "src3-key": "SRC3 Key", "xfcurve": "XF Curve"}

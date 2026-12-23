@@ -95,8 +95,8 @@ site, so the build refuses a remix with both until the site is bridged in HOOKS.
 
 [`octabam-verbs`](../../remixes/octabam-verbs/README.md) gives up PLATE REV, SPRING REV and DARK REV. A Part saved
 with one opens on this module: [VERB PARTS](../verb-parts/README.md) rewrites the track's FX2 id to VERBERATION's and
-its knobs to the matching mode's defaults (PLATE REV in PLATE, SPRING REV in ROOM, DARK REV in HALL) as the firmware
-applies the Part. The three ids stay in the image as hidden rows, [VERB PLATE](../verberation-plate/README.md),
+its knobs to the matching mode (PLATE REV in PLATE, SPRING REV in ROOM, DARK REV in HALL) at the nearest settings as
+the firmware loads the Part. The three ids stay in the image as hidden rows, [VERB PLATE](../verberation-plate/README.md),
 [VERB ROOM](../verberation-room/README.md) and [VERB HALL](../verberation-hall/README.md): no chooser row, no code of
 their own (`MenuEntry.dsp_of` points each id at this module's init and proc), and each mode's defaults for VERB
 PARTS' table. One copy of the code, 822 words a payload, serves all four ids.

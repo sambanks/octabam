@@ -2208,8 +2208,13 @@ def main():
     # stock effect; absent our replacement, it goes back to being one.
     _restored = [m for m in _omitted if m.menu.replaces]
     _omitted = [m for m in _omitted if not m.menu.replaces]
+    # With AUX FRAME every track sends from the mixer, whatever its FX2 is, so an
+    # effect this remix lacks need not become a SEND: it is dry, its page is NONE
+    # and the Part keeps its settings for the remix that has it. As a SEND it fed
+    # the buses with its first two knobs.
+    _dry = "AUX FRAME" in REMIX.modules and not NO_FB
     for _m in _omitted:
-        wr32(FX2_IDS + _m.menu.fx2_id * 4, fb_desc)
+        wr32(FX2_IDS + _m.menu.fx2_id * 4, FX1_NONE if _dry else fb_desc)
         wr32(ID2POS + _m.menu.fx2_id * 4, fb_pos)
     if _restored:
         print(f"  not in this remix, LEFT STOCK: "
@@ -2219,7 +2224,7 @@ def main():
     if _omitted:
         print(f"  not in this remix: "
               f"{', '.join(sorted(m.key for m in _omitted))} -- their ids "
-              f"alias to {REMIX.fallback}")
+              f"alias to {'NONE' if _dry else REMIX.fallback}")
     if delayprobe:
         wr32(ID2POS + STOCK_DELAY_ID * 4, len(real) - 1)
         if rd32(FX2_IDS + STOCK_DELAY_ID * 4) != STOCK_DELAY_P:
@@ -3973,7 +3978,8 @@ hostquit:
                 continue
             if name == frame_engine:
                 frame_entries = init_a, proc_a
-                init_a, proc_a = fb_init, fb_proc
+                # the engine runs off the tracks: a track holding its id is dry
+                init_a, proc_a = (pp["nul_i"], pp["nul_p"]) if _dry else (fb_init, fb_proc)
             wrw_p(pp["xtab"] + NEW_IDS[name] * 3, init_a)
             wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[name]) * 3, proc_a)
             if name == REMIX.fallback:
@@ -3991,8 +3997,8 @@ hostquit:
         for _m in _omitted:
             # Same fail-safe on the DSP side: the id resolves to the fallback's
             # entry points rather than to whatever occupies its dispatch slot.
-            wrw_p(pp["xtab"] + _m.menu.fx2_id * 3, fb_init)
-            wrw_p(pp["xtab"] + (PROC_OFF + _m.menu.fx2_id) * 3, fb_proc)
+            wrw_p(pp["xtab"] + _m.menu.fx2_id * 3, pp["nul_i"] if _dry else fb_init)
+            wrw_p(pp["xtab"] + (PROC_OFF + _m.menu.fx2_id) * 3, pp["nul_p"] if _dry else fb_proc)
 
         for _abs in absent:
             # The absent engine's id must still dispatch to something on this
@@ -4000,6 +4006,12 @@ hostquit:
             # nothing stops it being selected here. Point it at the SEND client
             # already placed above: same fail-safe id 0 uses, and a track that
             # selects the "wrong" server becomes a send to the right one.
+            if _dry:
+                wrw_p(pp["xtab"] + NEW_IDS[_abs] * 3, pp["nul_i"])
+                wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[_abs]) * 3, pp["nul_p"])
+                print(f"  {_abs:13} NOT PLACED on this core -- id 0x{NEW_IDS[_abs]:02x} -> null stub "
+                      f"P:0x{pp['nul_i']:05x} (a track holding it is dry)")
+                continue
             wrw_p(pp["xtab"] + NEW_IDS[_abs] * 3, fb_init)
             wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[_abs]) * 3, fb_proc)
             print(f"  {_abs:13} NOT PLACED on this core -- id "
@@ -4128,6 +4140,13 @@ hostquit:
             _f1 = FX1_IDS + eid * 4
             if not DEV and rd32(_f1) == _MODS[donor].menu.donor_desc + 0x38:
                 wr32(_f1, FX1_NONE)
+            # With AUX FRAME the same on FX2, the chooser's cursor on a row that
+            # exists. The Part validator clamps a page to its descriptor's ranges,
+            # so stock's own page would change the settings of a module that uses
+            # the id in another remix (SIDECHAIN_COMPRESSOR is COMPRESSOR's).
+            if _dry and eid not in {NEW_IDS[n] for n in CARRIED if n in NEW_IDS}:
+                wr32(FX2_IDS + eid * 4, FX1_NONE)
+                wr32(ID2POS + eid * 4, fb_pos)
         if not kept:
             # ⚠️ WORDING FROZEN for the default harvest: the build report is
             # API (refhash hashes it, and verify_* parse it). Every shipping

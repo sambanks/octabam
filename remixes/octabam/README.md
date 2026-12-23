@@ -20,6 +20,10 @@ the effect is loaded. A song that sets both by another route leaves the reverb o
 effect dry, and says which at the next page key. The design:
 [DEMAND_LOADER.md](../../docs/contributing/DEMAND_LOADER.md).
 
+A project from `octabam-verbs` opens with its VERBERATION tracks on the nearest stock
+reverb ([STOCK VERB PARTS](../../modules/verb-parts-back/README.md)). A Kit from
+`octabam-bus` keeps its bus settings here for the way back.
+
 | effect | FX1 | FX2 | id | what it is | module |
 |---|---|---|---|---|---|
 | SPECTRUM | ✓ | ✓ | 0x0f | filter: Moog ladder, SEM, Capacitor2, formants | [`spectrum`](../../modules/spectrum/README.md) |

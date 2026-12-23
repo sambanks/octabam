@@ -70,6 +70,7 @@ REC, TRACK_B = 12, 64 * 12
 K = dict(no=0x32, fx2=0x26, rec=0x29, play=0x28, stop=0x27, func=0x2d, pattern=0x2e,
          mixer=0x30, right=0x21, down=0x20, yes=0x31, t1=0x00, t2=0x01, t5=0x04)
 REVERBS = (0x14, 0x15, 0x16)            # PLATE, SPRING, DARK
+DELAY = 0x08                            # the one stock effect octabam-bus keeps on FX2
 FX1_IDS, FX1_NONE, COMPRESSOR = 0x400d5f58, 0x400d4618, 0x18   # FX1 id -> descriptor; NONE; COMPRESSOR's id
 
 
@@ -662,6 +663,8 @@ def main():
     def p2count(fx_id):
         """FX2 id fx_id's page-2 slot 0 value count: the image's descriptor, else the manifest's."""
         p = rd32(DESC2 + 4 * fx_id)
+        if p == FX1_NONE:
+            return 0                     # an effect the remix gives up: its page is NONE
         return (rd32(p + 0x9a + 4 * 6) if p else 0) or reg_count.get(fx_id, 0)
 
     def page2_ok(fx_id):
@@ -689,7 +692,7 @@ def main():
     # it then records no lock even though the descriptor probe looks valid.
     sys.path.insert(0, str(ROOT / "tools/hw"))
     import ot_project
-    fallback = next((i for i in REVERBS if page2_ok(i)), None)
+    fallback = next((i for i in (*REVERBS, DELAY) if page2_ok(i)), None)
     if fallback is None:
         sys.exit("verify_plocks_p2: no FX2 page-2 slot 0 available for the fixture")
     for bankfile in sorted(copy.glob("bank*.work")):
@@ -750,7 +753,7 @@ def main():
     fx_id, knob = (pr / "id.bin").read_bytes()[0], (pr / "p2.bin").read_bytes()[0]
     pokes = []
     if not page2_ok(fx_id):
-        fx_id = next((i for i in REVERBS if page2_ok(i)), None)
+        fx_id = next((i for i in (*REVERBS, DELAY) if page2_ok(i)), None)
         if fx_id is None:
             sys.exit("verify_plocks_p2: no FX2 in the image with a page-2 slot 0 to lock")
         pokes = [f"{pwin + ID2_OFF + trk:#x}={fx_id:#x}", f"{LIVE_IDS + 8 + trk:#x}={fx_id:#x}"]
@@ -776,6 +779,12 @@ def main():
     # Inserts may reuse a reverb id for a small-range selector. The pixel
     # oracle needs a numeric slot covering 20..53, not that selector.
     display_fx2 = fallback if p2count(fallback) >= 54 else "COMPRESSOR"
+    # A remix with neither (octabam-bus: stock DELAY's first page-2 knob is a switch)
+    # has no such page to walk.
+    if display_fx2 == "COMPRESSOR" and rd32(DESC2 + 4 * COMPRESSOR) == FX1_NONE:
+        walk_slots = walk_slots[1:]
+        display_fx2 = fallback
+        print(f"  [SKIP] display fx2: no FX2 effect of {a.remix} has a numeric first knob on page 2")
     ot_project.set_fx(display_project, "fx2", 1, display_fx2, page2=[0] * 6, guard=False)
     display_card = OUT / "display-card.img"
     run([PY, ROOT / "tools/emu/ot_emu/stage_card.py", display_project, a.set_name, a.name,

@@ -191,7 +191,8 @@ def main():
     delay, character = mods["DELAY"], mods["CHARACTER"]
     # T1's FX2: DELAY SERVER is the bus remix's core-B FX2 by construction; a remix without it is given MODULATION there
     # (live on FX2 with SLOTS FX1+FX2, a page 2 with a MODE, and no card record of its own to collide with).
-    bus = "DELAY SERVER" in remix.modules
+    # (With AUX FRAME no track hosts it: BUS PARTS makes such a track a SEND as the Part loads.)
+    bus = "DELAY SERVER" in remix.modules and "AUX FRAME" not in remix.modules
     t1 = mods["DELAY SERVER"] if bus else mods["MODULATION"]
     if not bus:
         ot_project.set_fx(copy, "fx2", 1, t1.key, page=[q.default or 0 for q in t1.params[:6]],
@@ -259,7 +260,7 @@ def main():
     bd = mods["DELAY SERVER"]
     # T1's FX2 hosts a module the image carries: DELAY SERVER where the remix has the bus, CHARACTER (page 2: SAT
     # of 3 values, KEY of 2) where it does not. Two page-2 slots with a count, planted past it.
-    host = bd if "DELAY SERVER" in remix.modules else mods["CHARACTER"]
+    host = bd if "DELAY SERVER" in remix.modules and "AUX FRAME" not in remix.modules else mods["CHARACTER"]
     counted = [i - 6 for i, q in enumerate(host.params[6:12], 6) if q.count and q.count < 128][:2]
 
     # ---- save: SAVE FX DEFAULT writes card.work, SAVE PROJECT card.strd ----
