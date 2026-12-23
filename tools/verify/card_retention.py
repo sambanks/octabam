@@ -30,7 +30,8 @@ def _stamp(path):
     s = path.lstat()
     if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1:
         return None
-    return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns, s.st_blocks)
+    # not st_blocks: ext4 changes it when it writes the page cache back, on a file nobody touches
+    return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
 
 
 def _safe_path(root, relative):
