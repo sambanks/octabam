@@ -109,6 +109,42 @@ class DefaultRemixTests(unittest.TestCase):
         without = self.quick({"CHARACTER": ["bamsep26"], "SEND": ["bamsep26"], "MINIVERB": ["miniverb"]}, ["bamsep26", "miniverb"])
         self.assertEqual(without.floor, ["bamsep26"])
 
+    REMIX_SRC = """from remix.schema import Remix
+REMIX = Remix(name="usb", family="rig", modules=({mods}), fallback="CHARACTER", doc={doc!r}, name_tag={tag})
+"""
+
+    def selection(self, base_mods, head_mods, doc="a", tag=False, name="usb"):
+        src = lambda mods, d, t: self.REMIX_SRC.format(mods="".join(f"{m!r}, " for m in mods), doc=d, tag=t)
+        files = {f"remixes/{name}/remix.py": (src(base_mods, "a", False), src(head_mods, doc, tag))}
+        return reach.Context(
+            module_key={"character": "CHARACTER", "scope": "SCOPE", "miniverb": "MINIVERB"},
+            remixes_of={"CHARACTER": ["octabam", "usb"], "SCOPE": ["octabam"], "MINIVERB": ["usb"]},
+            gate_owners={}, remixes=["octabam", "usb"], deps={}, shared_scripts=(), remix_scripts=(), quick=True,
+            test_remixes=(), make_base=MAKE_BASE, make_head=MAKE_BASE, exists=lambda path: True,
+            read=lambda path: files[path][1] if path in files else None,
+            read_base=lambda path: files[path][0] if path in files else None)
+
+    def test_a_user_remix_whose_selection_changed_checks_its_floor_and_those_modules(self):
+        # octabam carries the test load; usb runs where it differs
+        for added in (("SCOPE",), ("MINIVERB",), ("SCOPE", "MINIVERB")):
+            c = self.selection(("CHARACTER",), ("CHARACTER",) + added, doc="a, and more")
+            keys = ",".join(sorted(added))
+            self.assertEqual(commands(["remixes/usb/remix.py"], c=c),
+                             [f'make check-shared REMIXES="usb" MODULES="{keys}"',
+                              f'make check-remix REMIX=usb MODULES="{keys}"',
+                              'make accept REMIX=usb STRESS_SOURCE=${STRESS_SOURCE}'])
+        c = self.selection(("CHARACTER", "SCOPE"), ("CHARACTER",))
+        self.assertIn("modules SCOPE added or removed", note("remixes/usb/remix.py", c))
+
+    def test_any_other_remix_change_checks_the_whole_remix(self):
+        whole = ["make check REMIX=usb", "make accept REMIX=usb STRESS_SOURCE=${STRESS_SOURCE}"]
+        # a setting beside the module
+        c = self.selection(("CHARACTER",), ("CHARACTER", "SCOPE"), tag=True)
+        self.assertEqual(commands(["remixes/usb/remix.py"], c=c), whole)
+        # the default remix itself
+        c = self.selection(("CHARACTER",), ("CHARACTER", "SCOPE"), name="octabam")
+        self.assertEqual(commands(["remixes/octabam/remix.py"], c=c)[0], "make check REMIX=octabam")
+
     def test_full_checks_every_carrier_and_the_cover(self):
         c = reach.Context(module_key={"character": "CHARACTER"}, remixes_of={"CHARACTER": ["bamsep26", "octabam"]},
                           gate_owners={}, remixes=["bamsep26", "octabam"], deps={}, shared_scripts=(),

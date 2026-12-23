@@ -44,7 +44,9 @@ HOW A PATH IS PLACED (28 Sep 2026; before, by directory):
   modules/<name>/           the remixes carrying the module: the shared half
                             scoped to the module (MODULES=<key>), the
                             per-remix half and make accept for each
-  remixes/<name>/remix.py   that remix (remixes/test/<name>/ and remixes/community/<name>/ too)
+  remixes/<name>/remix.py   that remix (remixes/test/<name>/ and remixes/community/<name>/ too); QUICK, a
+                            user remix other than octabam whose change only adds or removes modules:
+                            its floor and those modules' gates (MODULES)
   tools/, scripts/          by DEPENDENCY: the Python imports (`from remix
                             import`, `import send_probe`) and the
                             `tools/x/y.py` path strings in every tools/ file
@@ -586,6 +588,18 @@ class Context:
         count = self._modules_of()
         return [min(remixes, key=lambda r: (count.get(r, 0), r))]
 
+    def selection_scope(self, name, path):
+        """The sorted module keys to scope `name`'s check to when its remix.py (path) changed only by adding or
+        removing modules (QUICK, a user remix other than the default), else None: the whole remix. The default
+        remix carries the test load; another user remix runs its floor and the gates of what its selection
+        changed, which is where it differs."""
+        if not self.quick or name == DEFAULT_REMIX or name in self.test_remixes:
+            return None
+        if name not in self.remixes or DEFAULT_REMIX not in self.remixes:
+            return None
+        keys = remix_selection_change(self.read_base(path), self.read(path))
+        return sorted(keys) if keys else None
+
     def cover(self):
         """Greedy set cover of the modules by the remixes: the remix adding
         the most uncovered modules first (ties by name), until every module
@@ -919,6 +933,37 @@ def manifest_display_only(base_src, head_src):
         return False
 
 
+def remix_selection_change(base_src, head_src):
+    """The module keys a remix.py change adds or removes, when that is all it changes: the two files' REMIX are
+    the same but for `modules` and the display fields (DISPLAY_FIELDS, `family`). None for any other change, a new
+    remix or one that does not load."""
+    if base_src is None or head_src is None:
+        return None
+    import dataclasses
+    import types
+    tools = str(ROOT / "tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+
+    def load(src):
+        ns = types.ModuleType("remix_sel_compare")
+        exec(compile(src, "remix.py", "exec"), ns.__dict__)
+        return ns.REMIX
+
+    try:
+        base, head = load(base_src), load(head_src)
+    except Exception:  # noqa: BLE001  (a remix that does not load is a real change)
+        return None
+    if not dataclasses.is_dataclass(base) or type(base) is not type(head):
+        return None
+    skip = DISPLAY_FIELDS | {"family", "modules"}
+    for f in dataclasses.fields(base):
+        if f.name not in skip and getattr(base, f.name) != getattr(head, f.name):
+            return None
+    changed = set(base.modules) ^ set(head.modules)
+    return changed or None
+
+
 PORT_STAMP = "out/emu/.sources.sha256"      # written by `make emu-cf`: the digest of the sources it built
 
 
@@ -1070,6 +1115,12 @@ def classify(paths, ctx):
             elif name in ctx.test_remixes and not ctx.include_tests:
                 note = "a test remix: not checked (TESTS=1 runs it)"
                 gates = [CMD["selftest"], CMD["verify_docs"]]
+            elif (keys := ctx.selection_scope(name, path)):
+                # QUICK: a user remix other than the default gains or loses modules and nothing else of it changed.
+                # The default remix carries the test load; this one runs its floor and the gates the changed
+                # modules reach (MODULES, with every module coupled to them), not every gate of every module again.
+                gates = [cmd_check_shared([name], keys), cmd_check_remix(name, keys), cmd_accept(name)]
+                note = f"{name}: modules {', '.join(keys)} added or removed (the floor and their gates)"
             else:
                 gates = [cmd_check(name), cmd_accept(name)]
         elif top in ("tools", "scripts", "dsp"):
