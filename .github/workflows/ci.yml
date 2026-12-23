@@ -597,7 +597,10 @@ jobs:
       - name: ✅ Acceptance Runner Tests
         if: ${{ !cancelled() && needs.classify.outputs.acceptance == 'true' }}
         # a failed third-party source fails apt-get update as a whole (scripts/setup-linux.sh apt_update)
-        run: { sudo apt-get update || true; } && sudo apt-get install -y lsof && make test-acceptance
+        run: |
+          sudo apt-get update || true
+          sudo apt-get install -y lsof
+          make test-acceptance
 
       - name: 📦 Install Site Dependencies
         if: github.event_name == 'pull_request' && needs.classify.outputs.site == 'true'
