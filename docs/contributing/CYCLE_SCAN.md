@@ -212,14 +212,14 @@ FX1 and FX2 rows of one setting price the same and are shown once.
 | CHARACTER TXTR | SAT=TAPE (max) | 416.1 | 676.0 | 14.9 % | 114.6 | arithmetic stalls 88, P reads (movem) 41, calls 26 |
 | CHARACTER TXTR | SAT=TUBE (max) | 411.1 | 696.3 | 15.4 % | 111.8 | arithmetic stalls 83, P reads (movem) 61, branches 28 |
 | CHARACTER TXTR | SAT=INFL (max) | 385.8 | 634.7 | 14.0 % | 107.8 | arithmetic stalls 81, P reads (movem) 41, branches 28 |
-| TRANSIENT | defaults (def) | 162.0 | 242.9 | 5.4 % | 16.5 | displaced moves 27, P reads (movem) 21, two-word forms 16 |
+| TRANSIENT | defaults (def) | 169.0 | 266.9 | 5.9 % | 33.5 | displaced moves 27, P reads (movem) 21, arithmetic stalls 19 |
 | SHATTER | HARD (max) | 201.9 | 362.7 | 8.0 % | 33.0 | branches 59, displaced moves 52, arithmetic stalls 24 |
 | SHATTER | SOFT (max) | 213.9 | 380.7 | 8.4 % | 37.0 | branches 59, displaced moves 52, arithmetic stalls 28 |
 | SHATTER | CHAOS (max) | 202.3 | 363.7 | 8.0 % | 33.1 | branches 59, displaced moves 52, arithmetic stalls 24 |
 | VERBERATION | ROOM, PLAT, HALL (def) | 237.5 | 393.5 | 8.7 % | 49.8 | displaced moves 58, arithmetic stalls 30, (rn+nn) addresses 22 |
 | VERBERATION | GATE (def) | 237.4 | 393.1 | 8.7 % | 49.8 | displaced moves 58, arithmetic stalls 30, (rn+nn) addresses 22 |
-| VIBRATO | SHP=SINE, SHP=TRI, SHP=SQR (max) | 108.8 | 168.2 | 3.7 % | 13.7 | displaced moves 16, calls 16, arithmetic stalls 9 |
-| VIBRATO | SHP=RND (max) | 106.3 | 164.0 | 3.6 % | 13.5 | displaced moves 16, calls 15, arithmetic stalls 8 |
+| VIBRATO | SHP=SINE, SHP=TRI, SHP=SQR (max) | 113.1 | 175.7 | 3.9 % | 16.2 | displaced moves 16, calls 16, arithmetic stalls 11 |
+| VIBRATO | SHP=RND (max) | 110.7 | 170.8 | 3.8 % | 15.9 | displaced moves 16, calls 15, arithmetic stalls 11 |
 | VOCODER | INT, EXT (def) | 753.1 | 1190.3 | 26.3 % | 149.8 | P reads (movem) 151, arithmetic stalls 127, displaced moves 96 |
 | VOID | SHPE=SIN, SHPE=SQR, SHPE=SAW (dear) | 279.9 | 493.8 | 10.9 % | 59.4 | displaced moves 94, arithmetic stalls 46, branches 36 |
 | BBD | STGS=1024, STGS=4096 (dear) | 365.2 | 520.3 | 11.5 % | 54.3 | displaced moves 50, arithmetic stalls 40, two-word forms 17 |
@@ -387,7 +387,7 @@ have.
 - **DISTORX** (8.3 % at RAT and TURB). Displaced moves (70), arithmetic stalls
   (35). The pass (its README) loaded fifteen constants in one word,
   in the template: 15 words, 0.5 cycles a sample.
-- **TRANSIENT** (5.4 %; 6.0 % before its passes, its README: five
+- **TRANSIENT** (5.9 %; 6.0 % before its passes, its README: five
   constants in one word, 5 words and 3.1 cycles a sample) and **EUCLID** (4.9 %;
   5.1 % before EUCLID's pass, its README: the frame advance one
   `lua` in both loops, the parked input taken from its register, three constants
@@ -456,16 +456,17 @@ the pass; 428.3 before).
 | 2.00 | agu-lua | `move x:(r3)+,x0` at ch_rdone+4 | `lua (r4+$3d),r3` at ch_rdone+2 |
 | 2.00 | arith | `move a,b` at chtx2+2 | `abs a` at chtx2+1 |
 
-**TRANSIENT**, defaults (def): 242.9 cycles a sample, 16.5 of them stalls.
+**TRANSIENT**, defaults (def): 266.9 cycles a sample, 33.5 of them stalls (after the
+ pass, its README: four constants in one word; 270.0 before).
 
 | stall/sample | kind | the instruction that waits | waits on |
 |---|---|---|---|
 | 1.00 | arith | `move b,x0` at proc+63 | `abs b` at proc+62 |
 | 1.00 | arith-tcc | `move a,x1` at proc+66 | `tlt x0,a` at proc+65 |
-| 1.00 | arith | `move a1,n5` at proc+89 | `asr #$12,a,a` at proc+88 |
-| 1.00 | arith | `move b,y1` at proc+100 | `sub a,b` at proc+99 |
-| 1.00 | arith-tcc | `move a,x0` at proc+114 | `tgt x0,a` at proc+113 |
-| 1.00 | arith-tcc | `move a,x0` at proc+126 | `tgt x0,a` at proc+125 |
+| 1.00 | transfer | `move a1,x0` at proc+69 | `move x:(r7+$6),a0` at proc+68 |
+| 1.00 | arith-tcc | `move a1,x:(r7+$4)` at proc+75 | `tlt x1,a` at proc+74 |
+| 1.00 | arith | `move a1,x1` at proc+88 | `asl #$1,a,a` at proc+87 |
+| 1.00 | arith | `move a1,n5` at proc+90 | `asr #$12,a,a` at proc+89 |
 
 **SHATTER**, SOFT (max): 380.7 cycles a sample, 37.0 of them stalls (after the pass; 383.1 before).
 
@@ -490,16 +491,17 @@ the pass; 428.3 before).
 | 1.00 | arith | `move a,x0` at gv_p2a+91 | `sub b,a` at gv_p2a+90 |
 | 1.00 | arith | `move a,y:(r5+n5)` at gv_p2a+95 | `add b,a` at gv_p2a+94 |
 
-**VIBRATO**, SHP=TRI (max): 168.6 cycles a sample, 13.8 of them stalls.
+**VIBRATO**, SHP=TRI (max): 175.7 cycles a sample, 16.2 of them stalls (after
+the stall pass; 207.0 and 36.2 before).
 
 | stall/sample | kind | the instruction that waits | waits on |
 |---|---|---|---|
 | 4.00 | agu | `move (r5)+n5` at vb_tap+12 | `move a1,n5` at vb_tap+10 |
 | 2.00 | arith | `move a,x0` at vb_tap+16 | `sub b,a` at vb_tap+15 |
-| 1.00 | arith | `move a,x:(r7+$5)` at vb_mixd+28 | `add x0,a r2,r5` at vb_mixd+27 |
-| 1.00 | arith | `move a,x:(r0)+` at vb_mixd+44 | `add b,a` at vb_mixd+43 |
-| 1.00 | arith | `move a,x:(r7+$6)` at vb_mixd+48 | `add x0,a r6,r5` at vb_mixd+47 |
-| 1.00 | arith | `move a,x:(r0)+` at vb_mixd+64 | `add b,a` at vb_mixd+63 |
+| 1.00 | arith | `move a1,y0` at vb_mixd+20 | `and #>$3ff,a` at vb_mixd+18 |
+| 1.00 | arith | `move a,x:(r7+$12)` at vb_mixd+24 | `add x0,a` at vb_mixd+23 |
+| 1.00 | arith | `move a,x:(r7+$5)` at vb_mixd+28 | `add x0,a` at vb_mixd+27 |
+| 1.00 | arith | `move a,x:(r0)+` at vb_mixd+46 | `add b,a` at vb_mixd+45 |
 
 **VOCODER**, INT (def): 1190.3 cycles a sample, 149.8 of them stalls (after the
  pass; 1245.8 and 204.8 before).
