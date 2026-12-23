@@ -1069,6 +1069,14 @@ assemble PC-relative (write `lea SYM:l`); small `move.l #imm` becomes
 `moveq`; a `-Ttext` that is 2 mod 4 gets a leading `nop`. All correct code,
 all oracle failures.
 
+<a name="trap-as-label-if"></a>
+### A conditional on a label's line is not counted in a skipped block
+
+- **Symptom:** a remix without a module (MIDI SCENES) stops at `".endif" without ".if"`, far from the cause; every remix with it assembles.
+- **Cause:** while GNU as skips a false `.if` block it counts a nested `.if` only when the directive starts the line, but always counts its `.endif`. `2:  .if AXKIT` inside `.if MSCKIT` ended the outer block early in KITS.
+- **Fix:** the label on a line of its own.
+- **Gate:** `tools/verify/tests/test_label_conditionals.py`.
+
 <a name="trap-loader-regs"></a>
 
 ### A loader draft clobbered d0 across its copy loop and reused a0 after the hash
