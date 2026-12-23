@@ -1,1 +1,0 @@
-- **TRANSIENT: a little less DSP load, same sound.** `modules/transient`: the same sums in an order that waits less, 5.9 % to 5.4 % of a DSP core per instance by the cycle model.

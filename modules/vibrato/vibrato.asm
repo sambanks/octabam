@@ -367,16 +367,17 @@ vb_mixd:
         move    y0,a                    ; 0..1023, so phase + 1 is 1..1024: a2 = 0
         add     #$1,a                    ; (6-bit immediate)
         and     #>$3ff,a
-        move    x:(r7+$13),x0
         move    a1,y0
+        move    x:(r7+$13),x0
         move    x:(r7+$12),a
         add     x0,a
+        move    a,x:(r7+$12)
 ; ---- L: the tap, the line write, the blend ---------------------------------
         move    x:(r7+$07),x0
-        move    a,x:(r7+$12)
         move    x:(r7+$05),a
-        add     x0,a         r2,r5
+        add     x0,a
         move    a,x:(r7+$05)            ; delay L, Q11.12
+        move    r2,r5
         bsr     vb_tap
         move    a,x1                    ; tap L
         move    y0,n5                   ; the write phase (a 24-bit word: no limiter)
@@ -384,7 +385,8 @@ vb_mixd:
         move    x:(r0),b                ; dry L
         move    x1,a
         sub     b,a
-        asr     a            (r5)+n5    ; line L at the write phase (r5 loaded 3 cycles back)
+        move    (r5)+n5                 ; line L at the write phase (r5 loaded 3 cycles back)
+        asr     #$1,a,a
         move    b,y:(r5)                ; write line L (in the shift's gap)
         move    a,x0                    ; (tap - dry)/2
         move    x:(r7+$12),y1           ; m
@@ -395,8 +397,9 @@ vb_mixd:
 ; ---- R ---------------------------------------------------------------------
         move    x:(r7+$08),x0
         move    x:(r7+$06),a
-        add     x0,a         r6,r5
+        add     x0,a
         move    a,x:(r7+$06)            ; delay R
+        move    r6,r5
         bsr     vb_tap
         move    a,x1                    ; tap R
         move    y0,n5
@@ -404,7 +407,8 @@ vb_mixd:
         move    x:(r0),b                ; dry R
         move    x1,a
         sub     b,a
-        asr     a            (r5)+n5    ; line R at the write phase
+        move    (r5)+n5                 ; line R at the write phase
+        asr     #$1,a,a
         move    b,y:(r5)                ; write line R
         move    a,x0
         move    x:(r7+$12),y1
@@ -466,8 +470,8 @@ vb_tab:
         move    x1,a
         and     #>$03ff00,a
         asl     #$5,a,a
-        move    (r5)+n5
         move    a1,x0                   ; f
+        move    (r5)+n5
         move    p:(r5)+,y0              ; T[i]
         move    p:(r5),b                ; T[i+1]
         move    y0,a
@@ -482,8 +486,9 @@ vb_tab:
 ; normalised delay offset, -1..1 (LIMITED). Uses x0 x1 y1 b r4 n4 m4.
 ; ---------------------------------------------------------------------------
 vb_shape:
+        move    a1,x1                   ; phi
         move    x:(r7+$10),b
-        tst     b            a1,x1      ; phi
+        tst     b
         beq     vbs_sin
         cmp     #>$10000,b
         beq     vbs_tri
@@ -491,12 +496,12 @@ vb_shape:
         move    x1,a
         add     #>$200000,a
         and     #>$7fffff,a
-        move    #>$7fffff,b
         move    a1,x0
         move    x0,a                    ; clean
         sub     #>$400000,a             ; v - 1/2
         abs     a
         asl     #$2,a,a                 ; 0 .. 2, in the guard bits
+        move    #>$7fffff,b
         sub     a,b                     ; 1 - 4|v - 1/2|
         move    b,a                     ; (limited: -1 at the bottom)
         rts
@@ -513,7 +518,8 @@ vbs_tri:
         asl     #$2,a,a
         move    a,y1                    ; g = 4u(1-u) (limited)
         move    y1,a
-        neg     a            x1,b       ; -g
+        neg     a                       ; -g
+        move    x1,b
         and     #>$400000,b             ; phi >= 1/2 ?
         teq     y1,a                    ; first half: +g
         rts
@@ -526,8 +532,8 @@ vbs_sin:
         move    x1,a
         and     #>$001fff,a
         asl     #$a,a,a
-        move    #>$6c00,r4
         move    a1,x0                   ; f, Q23
+        move    #>$6c00,r4
         nop
         nop
         move    (r4)+n4
@@ -571,30 +577,33 @@ vblfz:
 ; +-S. r1 r3 r4 step one.
 ; ---------------------------------------------------------------------------
 vb_knot:
+        move    x:(r7+$1c),y1           ; c
         move    x:(r3),a                ; raw
         move    x:(r1),b                ; off
         sub     b,a                     ; raw - off (|.| <= 2H < 1/2)
-        move    x:(r7+$1c),y1           ; c
         move    a,x0
         mpy     x0,y1,a
         add     b,a                     ; off + c (raw - off)
         move    x:(r7+$14),b
-        tst     b            x:(r3)+,b
+        tst     b
+        move    x:(r3)+,b
         teq     b,a                     ; the first block: off = raw
-        move    #>$2000,x0              ; never under 2 samples (a shrinking H
         move    a,x:(r1)+
         move    x:(r7+$02),b            ; H
         add     #>$2000,b               ; + 2 samples
         add     a,b                     ; the knot
+        move    #>$2000,x0              ; never under 2 samples (a shrinking H
         cmp     x0,b                    ; under a slewed offset could reach it)
         tlt     x0,b
         move    #>$3f8000,x0            ; never over 1,016
         cmp     x0,b
         tgt     x0,b
         move    x:(r7+$14),a
-        tst     a            x:(r4),a   ; the delay now (moves keep the flags)
+        tst     a
+        move    x:(r4),a                ; the delay now (moves keep the flags)
         teq     b,a                     ; the first block: on the knot
-        sub     a,b          a,x:(r4)
+        move    a,x:(r4)
+        sub     a,b
         add     #$8,b                    ; rounded: a floor leaves the walk 8 LSB short (6-bit immediate)
         asr     #$4,b,b                 ; the slope per sample
         move    x:(r7+$1e),x0           ; ... limited to +-S

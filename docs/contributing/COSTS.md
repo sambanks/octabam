@@ -142,7 +142,7 @@ SIDECHAIN_COMPRESSOR, MULTIBCOMP.
 Modeled, not read (`tools/build/interlock_scan.py`, [CYCLE_SCAN.md](CYCLE_SCAN.md), the core manual's
 cycle table and pipeline stalls on the executed path; where a unit figure exists, the model is a mean 3 % above it and
 never more than 0.2 % below): VOCODER 27.5 %, CHARACTER TXTR 15.4 %, RESONATOR 14.5 %, VERBERATION 10.1 %, VIBRATO
-3.7 %, MULTIBCOMP about 0.1 % (a stub path in the stock image). The servers, one instance: REVERB SERVER 35.2 %,
+4.6 %, MULTIBCOMP about 0.1 % (a stub path in the stock image). The servers, one instance: REVERB SERVER 35.2 %,
 DELAY SERVER 21.5 % (CLEAN) to 43.4 % (GRAIN), SEND 1.3 %. The model has no term for the shared window's fetch wait
 state, so a window effect may cost more. The catalog takes only readings, so none of these is in
 `slot_costs.json`. They replace the `make cycles` estimates (static price x about 1.4, inferred): VOCODER about 24 %,

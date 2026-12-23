@@ -118,22 +118,23 @@ proc:
 ; dependence in verify_transient, 3 Oct 2026).
         move    x:(r7+$04),a
         move    x:(r7+$06),a0
-        move    #>$004a38,y1            ; 1 - r, r = exp(-1/441)
         move    a1,x0                   ; pk, high word
+        move    #>$004a38,y1            ; 1 - r, r = exp(-1/441)
         mac     -x0,y1,a                ; pk*r
         cmp     x1,a
         tlt     x1,a                    ; pk*r < d -> d (a0 cleared)
-        move    #>$000080,x0            ; 2^-16
         move    a1,x:(r7+$04)
         move    a0,x:(r7+$06)
 ; ---- v = log2(max(pk, 2^-16)) / 32 ------------------------------------------
+        move    #>$000080,x0            ; 2^-16
         cmp     x0,a
         tlt     x0,a
         clb     a,b                     ; b1 = floor(log2 pk) + 1, in -15..0
         normf   b1,a                    ; a = the mantissa m, in [0.5, 1)
-        sub     #>$400000,a             ; u = 2*(m - 0.5), in [0, 1)
-        asl     a            r4,r5      ; the table base
         move    b1,x:(r7+$05)
+        move    r4,r5                   ; the table base
+        sub     #>$400000,a             ; u = 2*(m - 0.5), in [0, 1)
+        asl     #$1,a,a
         move    a1,x1
         asr     #$12,a,a                ; idx = bits 22..18 of u
         move    a1,n5
@@ -152,24 +153,25 @@ proc:
         move    x:(r7+$05),b
         asl     #$12,b,b                ; count * 2^18 = count/32
         add     b,a                     ; v
+        move    a,x1                    ; v, kept for the three followers
 ; ---- F: 0.5 ms up, 50 ms down -----------------------------------------------
         move    x:(r7+$00),b
-        sub     b,a          a,x1       ; v - F; v, kept for the three followers
-        move    #>$05ace2,x0            ; 0.5 ms
+        sub     b,a                     ; v - F
         move    a,y0
         move    #>$000edb,a             ; 50 ms
+        move    #>$05ace2,x0            ; 0.5 ms
         tgt     x0,a                    ; rising -> the attack coefficient
         move    a,x0
         mpy     y0,x0,a
         add     b,a
-; ---- S: TIME up, 50 ms down, then S >= F - 2 bits ------------------------------
-        move    x:(r7+$01),b
         move    a,x:(r7+$00)            ; F
+; ---- S: TIME up, 50 ms down, then S >= F - 2 bits ------------------------------
         move    x1,a
+        move    x:(r7+$01),b
         sub     b,a                     ; v - S
-        move    x:(r7+$14),x0           ; TIME's coefficient
         move    a,y0
         move    #>$000edb,a
+        move    x:(r7+$14),x0           ; TIME's coefficient
         tgt     x0,a
         move    a,x0
         mpy     y0,x0,a
@@ -179,18 +181,19 @@ proc:
         move    b,x0
         cmp     x0,a
         tlt     x0,a                    ; S' < F - 2 bits -> F - 2 bits
-; ---- H: 0.5 ms up, 500 ms down, 48-bit state ----------------------------------
-        move    x:(r7+$02),b
         move    a,x:(r7+$01)            ; S
+; ---- H: 0.5 ms up, 500 ms down, 48-bit state ----------------------------------
         move    x1,a
+        move    x:(r7+$02),b
         move    x:(r7+$03),b0
         sub     b,a                     ; v - H
-        move    #>$05ace2,x0            ; 0.5 ms
         move    a,y0
         move    #>$00017c,a             ; 500 ms
+        move    #>$05ace2,x0            ; 0.5 ms
         tgt     x0,a
         move    a,x0
         mpy     y0,x0,a
+        add     b,a
 ; a rising input starts its own tail: while v > F, H may not exceed v. Without
 ; this a quieter hit inside a louder one's tail took the tail's gain on its
 ; onset (+12 dB on every onset of a drum loop at SUST +63; heard, then
@@ -198,26 +201,28 @@ proc:
 ; A new hit means v above F by 0.5 bit (3 dB): ripple in a tail stays below
 ; it. With no margin the tails clicked (19 gain steps of up to 12 dB on the
 ; drum loop; heard, then measured, 3 Oct 2026).
-        add     b,a          x1,b
+        move    x1,b
         sub     #>$040000,b             ; v - 0.5 bit
+        move    b,y1                    ; the cap, if this is a new hit: with the
         move    x:(r7+$00),x0           ; cap at v the margin itself was gain
-        cmp     x0,b         b,y1       ; (v - 0.5 bit) - F; the cap, if this is a new hit: with the
+        cmp     x0,b                    ; (v - 0.5 bit) - F
         move    #>$7fffff,b             ; no cap
         tgt     y1,b                    ; a new hit -> the cap is v - 0.5 bit
         move    b,y1
         cmp     y1,a                    ; H - cap
         tgt     y1,a                    ; H > cap -> cap (a0 cleared)
-        move    x:(r7+$01),x0
         move    a1,x:(r7+$02)           ; H, both words
         move    a0,x:(r7+$03)
 ; ---- the gain: g = ATCK*max(F-S,0) + SUST*max(H-F,0), clamped, + OUT --------
         move    x:(r7+$00),a
+        move    x:(r7+$01),x0
         sub     x0,a                    ; F - S
         move    #0,x0
         tmi     x0,a                    ; max(., 0)
-        move    x:(r7+$10),x0           ; ATCK
         move    a,y0
-        mpy     y0,x0,b      x1,a
+        move    x:(r7+$10),x0           ; ATCK
+        mpy     y0,x0,b
+        move    x1,a
         sub     #>$040000,a             ; v - 0.5 bit
         move    x:(r7+$00),x0           ; F
         cmp     x0,a
@@ -227,8 +232,8 @@ proc:
         sub     x0,a                    ; H - max(F, v - 0.5 bit)
         move    #0,x0
         tmi     x0,a
-        move    x:(r7+$11),x0           ; SUST
         move    a,y0
+        move    x:(r7+$11),x0           ; SUST
         mac     y0,x0,b                 ; g in bits/32
         move    #$08,x0                  ; +2 bits (short immediate: bits 23-16)
         cmp     x0,b
@@ -237,15 +242,16 @@ proc:
         cmp     x0,b
         tlt     x0,b
         move    x:(r7+$12),x0           ; OUT
+        add     x0,b
 ; ---- 2^g from EXP: u = 4*g/32 + 0.5, in [0, 1) ---------------------------------
-        add     x0,b         r4,r5      ; the table base
         asl     #$2,b,b
         add     #>$400000,b
         move    b1,x1                   ; u
+        move    r4,r5                   ; the table base
         asr     #$12,b,b                ; idx
         add     #$000021,b               ; + 33, EXP (6-bit immediate)
-        move    x1,a
         move    b1,n5
+        move    x1,a
         and     #>$3ffff,a
         asl     #$5,a,a                 ; frac
         move    (r5)+n5
@@ -256,16 +262,17 @@ proc:
         sub     a,b
         move    b,y1
         mpy     x0,y1,a
-        add     y0,a         x:(r0),b   ; 2^g / 16; L, dry
+        add     y0,a                    ; 2^g / 16
         move    a,y0
 ; ---- apply to L, then R: out = x + MIX*(x*2^g - x) -----------------------------
+        move    x:(r0),b                ; L, dry
         move    b,x0
         mpy     y0,x0,a
         asl     #$4,a,a                 ; L * 2^g
         sub     b,a
         asr     #$1,a,a                 ; (wet - dry)/2, so the move below
-        move    x:(r7+$13),y1           ; MIX
         move    a,x0                    ; limits only past +6 dBFS of wet
+        move    x:(r7+$13),y1           ; MIX
         mpy     x0,y1,a
         asl     #$1,a,a
         add     b,a
@@ -276,8 +283,8 @@ proc:
         asl     #$4,a,a
         sub     b,a
         asr     #$1,a,a
-        move    x:(r7+$13),y1
         move    a,x0
+        move    x:(r7+$13),y1
         mpy     x0,y1,a
         asl     #$1,a,a
         add     b,a
