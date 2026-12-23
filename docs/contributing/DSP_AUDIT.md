@@ -425,7 +425,9 @@ RS1 and RS3: about -19 and -14 words; with RS2, up to -59 (14.5 % → 13.2 %).
 estimated, -10 words), RS3 (`9d8afa3b`, the five zero loads, -4, -5 words) and
 three short-form constants (`7ddcd5f3`), each IDENTICAL under the wider gate
 (27 renders). The scan: 655.9 → 636.6 cycles a sample (14.5 % → 14.0 %); words
-451 → 433. Left: RS2 (the `rs_one` stalls), RS4.
+451 → 433. Then RS2 and RS4: `rs_one` inline in two four-pass loops with the
+coefficients and the sum in registers, and LIM's peak measured in the same loop.
+The scan: 627.5 → 290.2 cycles a sample (13.8 % → 6.4 %).
 
 #### LOFI2 (Bryan T): 654.2, 14.4 %
 
@@ -521,8 +523,11 @@ state (`1402651f`, -21: a load moves only past instructions that cannot store
 to its word), VB2 (`672b6c59`, -4, -2 words) and three short-form constants
 (`397ac067`), each IDENTICAL under the wider gate (58 renders). The scan: 455.7
 → 394.5 cycles a sample (10.1 % → 8.7 %, under the 9.07 % cap on the model);
-words 644 → 639. Left: the `$2e`, `$48` and `$42` offsets (3 each), VB3 (needs
-a parallel-immediate form), VB4.
+words 644 → 639. Then VB1 to VB4 together: four pointers walk the ring by steps
+worked out once a block, the loop's constants come from one table in the order
+it reads them, and the four input allpasses and `dap1a` overlap by a cell, so a
+read and the next write share a pointer. The scan: 429.9 → 227.8 cycles a
+sample (9.5 % → 5.0 %).
 
 #### DISTORX (MaMarko): 375.9, 8.3 %
 
