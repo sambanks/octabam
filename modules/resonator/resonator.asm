@@ -30,11 +30,11 @@
 ;
 ; r7: $00..$0f L 4*(low,band), $10..$1f R same,
 ;     $20 fx2-dry  $21 MIX  $22 damp  $23 exc
-;     $25/$26 prev L/R  $27 drive  $28 edge scratch
+;     $25/$26 prev L/R
 ;     $29 lim thresh (0 = off)  $2a lim level_s  $2b lim gain
-;     $2c mixed L  $2d mixed R  $2e block peak  $2f block start
+;     $2e block peak  $2f block start
 ;     $30..$33 f0..f3  $34..$37 g0..g3  $38 SCAL Q23  $40..$43 pit<<16
-;     $4b i  $58 wet-acc  $5a P-base
+;     $4b i  $5a P-base
 ;
 ; CYCLES_FORWARD_BRANCHES -- LIM 0 skips the envelope/GR path after MIX
 ; ---------------------------------------------------------------------------
@@ -59,15 +59,11 @@ init:
 rs_iz:
         move    a,x:(r7+$25)
         move    a,x:(r7+$26)
-        move    a,x:(r7+$27)
-        move    a,x:(r7+$28)
         move    a,x:(r7+$29)            ; lim thresh (0 = off)
         move    a,x:(r7+$2a)            ; lim level_s
         move    #>$7fffff,a
         move    a,x:(r7+$2b)            ; lim gain starts at unity
         clr     a
-        move    a,x:(r7+$2c)            ; mixed L
-        move    a,x:(r7+$2d)            ; mixed R
         move    a,x:(r7+$38)
         rts
 
@@ -191,168 +187,143 @@ proc:
         add     #$1,a                    ; (6-bit immediate)
         move    a,x:(r7+$4b)
 rs_fbd:
-; samples
-        move    #>$1,n0
+; samples. Held across the loop: n0 = 0, n2 = SCAL's factor, n3 = 0.05, n5 = 0.02, r5 = $7fffff.
+; None of them addresses memory. r1 holds the band sum, n1 the block's peak.
+        move    #<$0,n0
+        move    x:(r7+$38),n2
+        move    #>$066666,n3
+        move    #>$028f5c,n5
+        move    #>$7fffff,r5
+        move    n0,n1                   ; the block peak
 ; LIMIT_PREPARE
         do      n7,>rs_sz
+; left: the drive. x while the previous sample is under 0.05 and this one over
+; 0.02 (an edge), else exc*x.
         move    x:(r0),x1
-        move    x:(r7+$25),y1
-        move    x1,x0
         move    x:(r7+$23),y0
-        mpy     y0,x0,b                 ; exc*x (y0,x0 encodes as mpy, not mpysu)
-        move    b,x:(r7+$27)
-        move    y1,a
-        abs     a
-        move    #>$066666,x0
-        cmp     x0,a
-        move    #$00,a                  ; 0, one word (a move: the flags stay the cmp's)
-        move    #>$7fffff,x0
-        tmi     x0,a
-        move    a,x:(r7+$28)
-        move    x1,a
-        abs     a
-        move    #>$028f5c,x0
-        cmp     x0,a
-        move    #$00,a                  ; 0, one word (a move: the flags stay the cmp's)
-        move    #>$7fffff,x0
-        tgt     x0,a
-        move    x:(r7+$28),x0
-        move    a,y0
-        mpy     y0,x0,b
-        move    x:(r7+$27),a
-        tst     b
-        move    x1,y0
-        tne     y0,a
-        move    a,x:(r7+$27)
+        mpy     x1,y0,b x1,a
+        abs     a       n3,x0           ; |x|; 0.05
+        move    b,y1                    ; exc*x, limited
+        move    x:(r7+$25),b
+        abs     b       n0,y0           ; |previous x|; 0
+        cmp     x0,b    n5,x0           ; 0.02
+        tge     y0,a
+        cmp     x0,a    y1,b
+        tgt     x1,b
         move    x1,x:(r7+$25)
         move    r7,r4
-        lua     (r7+$30),r3             ; the coefficients ($30) and the gains ($34),
-        lua     (r7+$34),r2             ; one lua each (rs_one steps them by one)
-        clr     a
-        move    a,x:(r7+$58)
-        bsr     rs_one
-        bsr     rs_one
-        bsr     rs_one
-        bsr     rs_one
-        move    x:(r7+$58),a
-        asl     #$2,a,a
-        move    a,y0
-        move    y0,x1
-        move    x:(r0),a
-        move    x1,b
-        sub     a,b
+        move    b,x1                    ; the drive
+        lua     (r7+$30),r3             ; the coefficients
+        lua     (r7+$34),r2             ; the gains
+        move    x:(r7+$22),y1           ; damp
+        move    n0,r1                   ; the sum
+        move    x:(r3),y0
+        move    x:(r4)+,a
+; one Chamberlin band a pass. In: a = low, y0 = f, r4 -> band. The next pass's two reads
+; fill this one's waits.
+        do      #$4,>rs_bl
+        move    x:(r4)-,x0              ; band
+        mac     y0,x0,a x1,b            ; low += f*band
+        mac     -x0,y1,b                ; high = drive - damp*band ...
+        move    a,x:(r4)+ a,y0
+        sub     y0,b    x:(r3)+,y0      ; ... - low; f again
+        move    x:(r4),a
         move    b,x0
+        mac     y0,x0,a x:(r2)+,x0      ; band += f*high; the gain
+        move    r1,b
+        move    a,x:(r4)+ a,y0
+        mpy     y0,x0,a n2,y0           ; band*GN/128; SCAL's factor
+        move    a,x0
+        mpy     y0,x0,a
+        asl     #$5,a,a                 ; x32
+        add     a,b     x:(r3),y0
+        move    x:(r4)+,a
+        move    b,r1                    ; the sum, limited
+rs_bl:
+; dry + MIX*(wet - dry); MIX 127 is the wet alone
+        move    r1,a
+        asl     #$2,a,a
+        move    x:(r0),x0
+        move    a,y1                    ; wet
+        move    y1,b
+        sub     x0,b    x0,a
         move    x:(r7+$21),y0
-        mpy     y0,x0,b                 ; MIX*(wet-dry)
-        add     b,a
-        move    #>$7fffff,x0
-        move    x:(r7+$21),b
+        move    b,x0
+        mac     y0,x0,a r5,x0
+        move    y0,b
         cmp     x0,b
-        move    x1,y0
-        teq     y0,a
-        move    a,x:(r7+$2c)            ; stash L; advance to R without write
-        move    (r0)+
+        teq     y1,a
+        move    n1,b                    ; the block's peak, for LIM
+        move    a,x:(r0)+ a,y0
+        move    y0,a
+        abs     a
+        cmp     b,a
+        tlt     b,a
+        move    a,n1
+; right, as the left
         move    x:(r0),x1
-        move    x:(r7+$26),y1
-        move    x1,x0
         move    x:(r7+$23),y0
-        mpy     y0,x0,b
-        move    b,x:(r7+$27)
-        move    y1,a
-        abs     a
-        move    #>$066666,x0
-        cmp     x0,a
-        move    #$00,a                  ; 0, one word (a move: the flags stay the cmp's)
-        move    #>$7fffff,x0
-        tmi     x0,a
-        move    a,x:(r7+$28)
-        move    x1,a
-        abs     a
-        move    #>$028f5c,x0
-        cmp     x0,a
-        move    #$00,a                  ; 0, one word (a move: the flags stay the cmp's)
-        move    #>$7fffff,x0
-        tgt     x0,a
-        move    x:(r7+$28),x0
-        move    a,y0
-        mpy     y0,x0,b
-        move    x:(r7+$27),a
-        tst     b
-        move    x1,y0
-        tne     y0,a
-        move    a,x:(r7+$27)
+        mpy     x1,y0,b x1,a
+        abs     a       n3,x0           ; |x|; 0.05
+        move    b,y1                    ; exc*x, limited
+        move    x:(r7+$26),b
+        abs     b       n0,y0           ; |previous x|; 0
+        cmp     x0,b    n5,x0           ; 0.02
+        tge     y0,a
+        cmp     x0,a    y1,b
+        tgt     x1,b
         move    x1,x:(r7+$26)
         lua     (r7+$10),r4             ; the second bank's states
-        lua     (r7+$30),r3
-        lua     (r7+$34),r2
-        clr     a
-        move    a,x:(r7+$58)
-        bsr     rs_one
-        bsr     rs_one
-        bsr     rs_one
-        bsr     rs_one
-        move    x:(r7+$58),a
-        asl     #$2,a,a
-        move    a,y0
-        move    y0,x1
-        move    x:(r0),a
-        move    x1,b
-        sub     a,b
+        move    b,x1                    ; the drive
+        lua     (r7+$30),r3             ; the coefficients
+        lua     (r7+$34),r2             ; the gains
+        move    x:(r7+$22),y1           ; damp
+        move    n0,r1                   ; the sum
+        move    x:(r3),y0
+        move    x:(r4)+,a
+        do      #$4,>rs_br
+        move    x:(r4)-,x0              ; band
+        mac     y0,x0,a x1,b            ; low += f*band
+        mac     -x0,y1,b                ; high = drive - damp*band ...
+        move    a,x:(r4)+ a,y0
+        sub     y0,b    x:(r3)+,y0      ; ... - low; f again
+        move    x:(r4),a
         move    b,x0
+        mac     y0,x0,a x:(r2)+,x0      ; band += f*high; the gain
+        move    r1,b
+        move    a,x:(r4)+ a,y0
+        mpy     y0,x0,a n2,y0           ; band*GN/128; SCAL's factor
+        move    a,x0
+        mpy     y0,x0,a
+        asl     #$5,a,a                 ; x32
+        add     a,b     x:(r3),y0
+        move    x:(r4)+,a
+        move    b,r1                    ; the sum, limited
+rs_br:
+        move    r1,a
+        asl     #$2,a,a
+        move    x:(r0),x0
+        move    a,y1                    ; wet
+        move    y1,b
+        sub     x0,b    x0,a
         move    x:(r7+$21),y0
-        mpy     y0,x0,b                 ; MIX*(wet-dry)
-        add     b,a
-        move    #>$7fffff,x0
-        move    x:(r7+$21),b
+        move    b,x0
+        mac     y0,x0,a r5,x0
+        move    y0,b
         cmp     x0,b
-        move    x1,y0
-        teq     y0,a
-        move    a,x:(r7+$2d)            ; stash R (r0 still on R)
-; LIMIT_COLLECT
-        ; r0 on R: write R, back to L, write L, step past R (no n0 #>)
-        move    x:(r7+$2d),a
-        move    a,x:(r0)-               ; write R, r0 → L
-        move    x:(r7+$2c),a
-        move    a,x:(r0)+               ; write L, r0 → R
-        lua     (r0+1),r0               ; past R for next frame
+        teq     y1,a
+        move    n1,b                    ; the block's peak, for LIM
+        move    a,x:(r0)+ a,y0
+        move    y0,a
+        abs     a
+        cmp     b,a
+        tlt     b,a
+        move    a,n1
 rs_sz:
         nop
+        move    n1,x:(r7+$2e)
 ; LIMIT_FINISH
 rs_end:
-        rts
-
-; one Chamberlin BP: state at r4, f at r3+, gain at r2+, drive $27, damp $22
-; f stays in y0 (signed mpy y0,x0); no $59 spill; 2 words x 8 calls.
-rs_one:
-        move    x:(r3)+,y0              ; f
-        move    x:(r4)+,a               ; low
-        move    x:(r4)-,x0              ; band
-        mpy     y0,x0,b                 ; f*band (signed)
-        add     b,a
-        move    a,x:(r4)+               ; store low, r4 → band
-        move    a,x0                    ; low
-        move    x:(r7+$27),a            ; drive/exc
-        move    x0,b
-        sub     b,a                     ; high = exc - low
-        move    x:(r7+$22),x0
-        move    x:(r4),y1
-        mpy     x0,y1,b                 ; damp*band (x0,y1 encodes as mpy)
-        sub     b,a
-        move    a,x0                    ; high
-        move    x:(r4),a                ; band
-        mpy     y0,x0,b                 ; f*high (signed; y0 still f)
-        add     b,a
-        move    a,x:(r4)+
-        move    a,x0
-        move    x:(r2)+,y1              ; GN kn/128
-        mpy     x0,y1,a                 ; band*(GN/128)
-        move    a,x0
-        move    x:(r7+$38),y1           ; SCAL factor Q23
-        mpy     x0,y1,a                 ; *(SCAL factor)
-        asl     #$5,a,a                 ; ×32 → g=(GN/128)*SCAL_FACTOR*32
-        move    x:(r7+$58),b
-        add     a,b
-        move    b,x:(r7+$58)
         rts
 
 ; Look up f for pit word at $40+$4b into (r1)+
