@@ -1458,7 +1458,7 @@ def run_scenarios() -> int:
                   port.peek(mirror, 8) == port.peek(midi_record, 8))
 
     run_mki_midikey()
-    run_fx_destinations()
+    run_fx_destinations(remix)
     run_fx_store_bounds()
     run_fx_descriptor_matrix(remix.name)
     print(f"SEQ scenarios: {FAILS} failed checks")
@@ -1533,7 +1533,16 @@ def fx1_fixture(port) -> tuple[int, list[int], int]:
     raise SystemExit("verify_seq_scenarios: no FX1 effect in the image has a page-2 knob")
 
 
-def run_fx_destinations() -> None:
+def fx2_fixture(port, remix) -> tuple[int, list[int], int]:
+    """The same for FX2: stock FILTER, or stock DELAY (its DIR is a knob) in a
+    remix that gives FILTER up."""
+    import idspace
+    tbl = idspace.fx2_ids(remix)
+    eid, lock = (FILTER, 3) if port.long(tbl + 4 * FILTER) != FX1_NONE else (8, 2)
+    return eid, [c - 6 for c in fx_controls(port, port.long(tbl + 4 * eid)) if c >= 6], lock
+
+
+def run_fx_destinations(remix) -> None:
     # Stock FILTER has controls on both pages (fx1_fixture: else the remix's
     # own FX1 effect). An empty T2 sits between two tracks with effects, so a
     # lookup stuck on T1 cannot pass.
@@ -1544,11 +1553,13 @@ def run_fx_destinations() -> None:
         s = SeqPort(port)
         part = port.long(DBPTR_ADDR) + u8(port, UI_PART) * PART_STR
         fx1, fx1_p2, fx1_lock = fx1_fixture(port)
+        fx2, fx2_p2, fx2_lock = fx2_fixture(port, remix)
         print(f"  FX1 fixture: id {fx1:#x}, page-2 slots {fx1_p2}, lock slot {fx1_lock}")
+        print(f"  FX2 fixture: id {fx2:#x}, page-2 slots {fx2_p2}, lock slot {fx2_lock}")
         port.poke(part + FX1_OFF, bytes((fx1, 0, fx1)))
-        port.poke(part + FX2_OFF, bytes((4, 0, 4)))
+        port.poke(part + FX2_OFF, bytes((fx2, 0, fx2)))
         port.poke(0x80000ec4, bytes((fx1, 0, fx1)))
-        port.poke(0x80000ecc, bytes((4, 0, 4)))
+        port.poke(0x80000ecc, bytes((fx2, 0, fx2)))
         port.poke(part + SIG_OFF, bytes(3 * 30))
         poke32(port, s.bank + 28 + 8, 44)  # saved FX destination, now absent
         s.open_seq("t2")
@@ -1571,18 +1582,18 @@ def run_fx_destinations() -> None:
 
         port.press("t3", settle=300)
         poke32(port, s.dest, 23)
-        expected = [35 + c for c in fx1_p2] + list(range(24, 30)) + [41, 42]
+        expected = [35 + c for c in fx1_p2] + list(range(24, 30)) + [41 + c for c in fx2_p2[:2]]
         actual = [forward() for _ in expected]
         check("T3 groups both pages of FX1 before both pages of FX2",
               port.long(sym("ef_focus")) == 2 and actual == expected, str(actual))
         if actual != expected or port.long(sym("ef_focus")) != 2:
             return
         actual = [forward() for _ in range(2)]
-        check("T3 moves forward through FX2 in order", actual == [43, 44], str(actual))
-        if actual != [43, 44]:
+        check("T3 moves forward through FX2 in order", actual == [41 + c for c in fx2_p2[2:4]], str(actual))
+        if actual != [41 + c for c in fx2_p2[2:4]]:
             return
         end = [forward() for _ in range(4)]
-        check("T3 stops at the last FX2 control", end == [45, 46, 46, 46], str(end))
+        check("T3 stops at the last FX2 control", end == [41 + c for c in (fx2_p2[4:] + fx2_p2[-1:] * 4)[:4]], str(end))
         # Generate locks through YES and read the live parameter as the
         # pattern plays. Keep the other FX slot's generated lock as a canary.
         trk = 2
@@ -1590,7 +1601,7 @@ def run_fx_destinations() -> None:
         bank, pattern = u8(port, CUR_BANK), u8(port, UI_PTN)
         store = sym("STORE") + ((bank * 16 + pattern) * 8 + trk) * 64 * 12
         expected_locks = {}
-        for fx, dest in ((2, 44), (1, 35 + fx1_lock)):
+        for fx, dest in ((2, 41 + fx2_lock), (1, 35 + fx1_lock)):
             fx_slot = dest - 35
             port.poke(part + 0x8f07e + trk * 30 + fx_slot, bytes((64,)))
             for lane, lane_name in enumerate(("TRIG", "PLCK")):
@@ -1742,7 +1753,7 @@ def main() -> int:
         run_fx_store_bounds()
         return int(FAILS != 0)
     if "--fx-only" in sys.argv:
-        run_fx_destinations()
+        run_fx_destinations(ensure_card())
         return int(FAILS != 0)
     # The fixture uses stock effects on any supported remix.
     return 0 if run_scenarios() == 0 else 1
