@@ -2,6 +2,7 @@
   "ata-write-guard": "Storage fix. It adds no LCD page or panel control.",
   "batch-bugfixes": "Changes MIDI triggering, Part changes, and a trig LED. It adds no LCD page.",
   "boot-trace": "Diagnostic MIDI output during boot. It adds no LCD page.",
+  "bus-parts": "Changes an older bus project's FX2 effect to SEND as it loads. It has no separate screen; the FX2 page shows SEND.",
   "cc-feedback": "Changes outgoing MIDI CC messages. It adds no LCD page or panel control.",
   "cc-map": "Maps incoming MIDI CC messages to existing parameter pages. It adds no LCD page.",
   "cfmeter-idle": "Supplies idle-time measurements to CF Meter; it has no separate screen. See the CF Meter captures.",

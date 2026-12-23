@@ -19,7 +19,11 @@ RATE, and GAIN.
 
 Existing Parts saved with a stock reverb automatically map to VERBERATION in
 the matching mode (PLATE REV becomes PLATE, SPRING REV becomes ROOM, and DARK
-REV becomes HALL) using that mode's default settings. Unlike standard Octabam,
+REV becomes HALL) at the nearest settings: the same decay time, MIX and
+predelay, and the closest HP, LP and GATE. Opening the project in Octabam again
+turns VERBERATION back into the nearest stock reverb, and 80S into PLATE REV with
+its gate on. Trig locks and scene locks keep their values, so check any on TIME.
+Unlike standard Octabam,
 where stock reverbs cannot coexist with on-demand effects, VERBERATION has no
 such conflict and can run on any track's FX2 alongside any loaded effect.
 
@@ -38,8 +42,7 @@ effects:
 
 SPECTRUM, CHARACTER, MODULATION, SHATTER, and the sidechain compressor load on
 demand just like in Octabam. All other features from
-[Octabam](remix-octabam.md#what-else-you-get) are included except SCOPE and the
-WAVE machine. Unlike standard Octabam, this remix does not keep the three stock
+[Octabam](remix-octabam.md#what-else-you-get) are included. Unlike standard Octabam, this remix does not keep the three stock
 reverbs.
 
 Both effect menus list the stock effects first, then SPECTRUM, CHARACTER,

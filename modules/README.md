@@ -7,6 +7,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | module | author | what it does |
 |---|---|---|
 | [**AUX CONTROL**](aux-control/README.md) | [Sam Banks](https://github.com/sambanks) | Edit the bus engines in TEMPO, with scene locks and the crossfader; saved with each bank and Part. |
+| [**BUS PARTS**](bus-parts/README.md) | [Sam Banks](https://github.com/sambanks) | A Part from an older bus project, with an engine hosted on T1's or T5's FX2, opens with SEND there at the same levels. |
 | [**DELAY SERVER**](busdelay/README.md) | [Sam Banks](https://github.com/sambanks) | Multi-mode delay: CLEAN / pitched GRAIN cloud / REVERSE, tape wow. |
 | [**REVERB SERVER**](busverb/README.md) | [Sam Banks](https://github.com/sambanks) | Eight-line FDN reverb: ROOM/PLATE/BIG, shimmer, gate, mid/side width. |
 | [**FX2 LOCK**](fx2-lock/README.md) | [Sam Banks](https://github.com/sambanks) | Locks each track's FX2 effect: the FX2 chooser cannot change it. |
@@ -112,8 +113,9 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**MIDI SCENES**](midi-scenes/README.md) | [bkkbrls-del](https://github.com/bkkbrls-del) | Scene locks for the MIDI tracks (hold-to-lock, readout, unlock, lock LEDs, XF morph, scene clear / copy / paste), kept per Part in scenes.work and CS1. Port of bkkbrls-del's midisc project. |
 | [**MORPH**](morph/README.md) | [MaMarko](https://github.com/braikomarko-hub) | Hold a track key and press UP: the window; YES and from the next step that track's scene morph runs by itself, A -> B -> A over STEPS x x steps, starting on A; the other tracks keep the crossfader. Then the track key held ~1 s turns it on and off. Track + DOWN finishes the cycle on A and parks the track there until the crossfader reaches A. D, E, F: how it comes back (RET, CURV) and whether it loops, plays once or stays on B (END). Settings saved with the project. Inspired by the Korg Electribe's Motion Sequence. |
 | [**SCENES P2**](scenes-p2/README.md) | [Sam Banks](https://github.com/sambanks) | Scene locks and the crossfader on FX1/FX2 page 2 (hold a scene, turn a page-2 knob). |
+| [**STOCK VERB PARTS**](verb-parts-back/README.md) | [Sam Banks](https://github.com/sambanks) | A Part saved with VERBERATION opens on PLATE, SPRING or DARK REV, whichever its mode is nearest to, at the nearest settings. |
 | [**STORE**](store/README.md) | [Sam Banks](https://github.com/sambanks) | Platform: the stock save, load, copy, CS1 and Part sites STORE clients share. |
-| [**VERB PARTS**](verb-parts/README.md) | [Sam Banks](https://github.com/sambanks) | A Part saved with PLATE, SPRING or DARK REV opens on VERBERATION, in PLATE, ROOM or HALL mode at its defaults. |
+| [**VERB PARTS**](verb-parts/README.md) | [Sam Banks](https://github.com/sambanks) | A Part saved with PLATE, SPRING or DARK REV opens on VERBERATION, in PLATE, ROOM or HALL mode at the nearest settings. |
 | [**XF CURVE**](xfcurve/README.md) | [Bryan T](https://github.com/bryantysinger) | The crossfader's curve, chosen in BRAIN: LINEAR (stock), four S-curves (S SOFT to S HARD), their inverses (INV SOFT to INV HARD), CUT, CUT A, CUT B, SLOW A or SLOW B. Applies to scene locks, XVOL and the playback morph alike. |
 
 ## MIDI and USB

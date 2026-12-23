@@ -77,3 +77,8 @@ Kit.
 - A Kit saved on another image or remix can hold a setting outside the range
   its effect has now. KITS brings it inside the range when the Kit loads, as
   the OS does for a Part.
+- Kits move between Octabam, Octabam Bus and Octabam Verbs. The bus settings in
+  a Kit are kept on the remixes without the bus and are there again on Octabam
+  Bus. An Octabam or Octabam Verbs image from v0.7.2 or earlier cannot read a
+  `kits.work` that holds bus settings: it shows no Kits and leaves the file as
+  it is.
