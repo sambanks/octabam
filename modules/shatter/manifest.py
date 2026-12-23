@@ -83,7 +83,7 @@ MODULE = Module(
     mode_slot=6,
     dsp=DspSection(
         asm="modules/shatter/shatter.asm",
-        subst={pl: peak_limiter_source("shpk", 0x19, 0xd, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, knob=0xd, collect=False) for pl in ("A", "B")},
+        subst={pl: peak_limiter_source("shpk", 0x19, 0xd, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, knob=0xd) for pl in ("A", "B")},
         priority=18,
         ptable=FOLD_GAIN,
         bus_role=BusRole.NONE,

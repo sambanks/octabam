@@ -4,15 +4,11 @@ The effect writes its mixed block first. A second pass applies one linked
 attenuation, computed from that same block, so the first transient is covered.
 No makeup gain. Its default ceiling range is 0.75 to 0.25 FS; callers may
 choose a lower floor. Quiet input below the active ceiling retains unity gain.
-
-collect=False: the module's sample loop measures the block's peak itself and
-leaves it in the peak cell, so its source has no LIMIT_COLLECT line and the
-left and right cells are unused.
 """
 
 
 def source(prefix, threshold, level, gain, left, right, peak, start, knob,
-           min_ceiling=0.25, smooth_bypass=False, collect=True):
+           min_ceiling=0.25, smooth_bypass=False):
     span_word = round((0.75 - min_ceiling) * (1 << 23))
     ceiling_note = ("ceiling range 0.75 to 0.25 FS" if min_ceiling == 0.25
                     else f"ceiling span {0.75 - min_ceiling:.3f} FS")
@@ -39,12 +35,10 @@ def source(prefix, threshold, level, gain, left, right, peak, start, knob,
 {prefix}ready:
 """
     prepare = f"""        move    r0,{s}
-"""
-    if collect:
-        prepare += f"""        clr     a
+        clr     a
         move    a,{p}
 """
-    measure = f"""        move    {l},a
+    collect = f"""        move    {l},a
         abs     a
         move    a,x1
         move    {r},a
@@ -126,6 +120,5 @@ def source(prefix, threshold, level, gain, left, right, peak, start, knob,
 {prefix}done:
 """
     return {"; LIMIT_THRESHOLD": threshold_code,
-            "; LIMIT_PREPARE": prepare,
-            **({"; LIMIT_COLLECT": measure} if collect else {}),
+            "; LIMIT_PREPARE": prepare, "; LIMIT_COLLECT": collect,
             "; LIMIT_FINISH": finish}
