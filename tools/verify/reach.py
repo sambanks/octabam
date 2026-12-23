@@ -1254,9 +1254,9 @@ def remixes_reached(rows):
 
 
 def sharded(items, jobs):
-    """The check-remix lines as one `check_shards.py --jobs N` line, in
-    the first one's place: each remix's half in its own worktree, N at a
-    time (the halves all write out/mainos_bus.bin, so one tree runs one).
+    """The check-remix lines as `check_shards.py --jobs N` lines, one per
+    scope, in the first one's place: each remix's half in its own worktree,
+    N at a time (the halves all write out/mainos_bus.bin, so one tree runs one).
     An accept line over several remixes gets `JOBS=N`: the runner runs
     their per-remix halves the same way."""
     items = [(k, c + f" JOBS={jobs}", p) if k == "accept" and "REMIXES=" in c and "JOBS=" not in c else (k, c, p)
@@ -1273,19 +1273,23 @@ def sharded(items, jobs):
             halves.append((k, c, p))
     items = halves
     lines = [c for k, c, _ in items if k == "check-remix"]
-    remixes = [accept_remix(c) for c in lines]
-    if not remixes:
+    if not lines:
         return items
-    # one module list and one gate list for the run: the unions, or every
-    # gate when any remix is checked whole
-    modules, gates = merge_scopes([remix_scope(c) for c in lines])
+    # A line per scope: each remix keeps its own (modules, gates). check_shards takes one scope a run, and a single line
+    # over scopes that differ could only take their union, or every gate when one remix is checked whole: an edit to
+    # octabam's remix.py then ran every gate of octabam-bus and octabam-verbs too, whatever their own scope.
+    groups = {}
+    for c in lines:
+        groups.setdefault(tuple(tuple(x) if x else None for x in remix_scope(c)), []).append(accept_remix(c))
     out, done = [], False
     for kind, command, paths in items:
         if kind != "check-remix":
             out.append((kind, command, paths))
         elif not done:
-            all_paths = sorted({p for k, _, ps in items if k == "check-remix" for p in ps})
-            out.append(("check-remix", shards_command(jobs, remixes, modules, gates), all_paths))
+            for (modules, gates), remixes in groups.items():
+                scope_paths = sorted({p for k, c, ps in items if k == "check-remix" and accept_remix(c) in remixes
+                                      for p in ps})
+                out.append(("check-remix", shards_command(jobs, remixes, modules, gates), scope_paths))
             done = True
     return out
 
@@ -2055,7 +2059,9 @@ def main(argv=None):
         # order.
         group = [(kind, command)]
         if kind in OVERLAP:
-            while queue and (queue[0][0] in OVERLAP or is_shards(queue[0])):
+            # one check_shards line in a group: two at once would share out/shards/
+            while queue and (queue[0][0] in OVERLAP or is_shards(queue[0]) and not any(
+                    is_shards((k, c, None)) for k, c in group)):
                 group.append(queue.pop(0)[:2])
         if len(group) > 1:
             # the scratch trees are made inside each step's own thread (a
