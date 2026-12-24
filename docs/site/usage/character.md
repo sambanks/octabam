@@ -13,7 +13,7 @@ Press FX1 or FX2 on a track; CHARACTER appears in the effect chooser alongside t
 - KEY on page 2 selects the compressor's sidechain key. SELF uses the track's own input; when no external key source is present, T1 also behaves as SELF.
 - TONE tilts the tonal balance: 0 (center) is flat, positive values brighten the signal, and negative values darken it.
 - WDTH adjusts stereo width: 0 leaves stereo unchanged, −64 sums to mono, and +63 doubles the side signal. MIX at 127 is 100% wet.
-- With CHARACTER loaded on all eight tracks, DSP load sits at about 36% at default settings and rises to about 77% at maximum settings (compared to about 31% for an empty project). Exceeding 100% stalls the unit until you power-cycle it.
+- With CHARACTER loaded on all eight tracks, DSP load sits at about 36% at default settings and rises to about 77% at maximum settings (compared to about 31% for an empty project). TXTR adds to that: with everything else at maximum on all eight tracks, TXTR between 1 and 50 goes over 100%, so use it on at most two or three of tracks 1–4 and two or three of tracks 5–8. Exceeding 100% stalls the unit until you power-cycle it.
 
 ## Parameters
 
