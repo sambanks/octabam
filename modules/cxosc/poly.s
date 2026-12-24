@@ -654,6 +654,7 @@ sy_no:
 | START just snapped S_CUR to the record. The sample needs neither
 | a slew to the same pitch nor a second signature check.
 | S_ON and d4 are clear: no voice processing or restore after the call.
+sy_passthrough:
         movem.l (%sp),%d2-%d7/%a2-%a6
         lea     48(%sp),%sp
         jmp     STOCK_RENDER
@@ -747,6 +748,14 @@ sy_nat_end:
         moveq   #0,%d0
         bra     sy_called
 sy_stock:
+| An ordinary sample needs no work after the next renderer. Keep the
+| original call frame for both halves of a split render. A live CX voice
+| or a neutralised parameter record still needs the return path below.
+        tst.l   %d4
+        bne.s   sy_stock_call
+        tst.b   S_ON(%a3)
+        beq     sy_passthrough
+sy_stock_call:
         move.l  64(%sp),-(%sp)
         move.l  64(%sp),-(%sp)
         move.l  64(%sp),-(%sp)

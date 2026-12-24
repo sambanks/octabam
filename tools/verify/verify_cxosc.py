@@ -409,7 +409,21 @@ def check_sample_start(uc, symbols):
             for name, dorm in machines.items():
                 for offset in (0, dorm):
                     assert uc.mem_read(symbols[name] + 512 * track + offset, 4) == bytes(4)
-    print("  [PASS] FLEX START through the render chain")
+
+        # Once the sample is running, both render calls pass the original
+        # stack through. Only the last call applies the new pitch.
+        uc.mem_write(NIBBLE + track, bytes(1))
+        uc.mem_write(GLIDE_AT, bytes(1))
+        plant_fp(uc, ptch=78, track=track)
+        for start, end, pitch in ((0, 3, 81), (3, 16, 78)):
+            args = struct.pack(">5I", STOP, track, 0, start, end)
+            uc.mem_write(STACK, args)
+            uc.reg_write(UC_M68K_REG_A7, STACK)
+            uc.emu_start(symbols["sy_render"], target, count=2000)
+            assert uc.reg_read(UC_M68K_REG_PC) == target, (track, start, end)
+            assert uc.reg_read(UC_M68K_REG_A7) == STACK and uc.mem_read(STACK, len(args)) == args
+            assert uc.mem_read(state + 40, 4) == struct.pack(">I", pitch << 20)
+    print("  [PASS] FLEX START and continued playback through the render chain")
 
 
 def main():

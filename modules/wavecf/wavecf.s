@@ -157,15 +157,13 @@ wc_render:
 | (the full path below then only calls STOCK_RENDER and returns its value). It finds the same four arguments
 | at the same offsets and returns to our caller; d1, a0, a1 and the flags are a call's scratch.
         move.l  4(%sp),%d0              | track
-        moveq   #NTRACKS-1,%d1
-        cmp.l   %d1,%d0
-        bhi     .Lfast                  | (never: the packer renders tracks 0..7; the full path only calls stock)
+        cmp.l   #NTRACKS-1,%d0
+        bhi     .Lfast                  | outside tracks 0..7
         move.l  %d0,%d1
-        lsl.l   #8,%d1                  | track * ST_SIZE (512: 8 + 1)
-        add.l   %d1,%d1
         lea     wc_state,%a0
-        add.l   %d1,%a0
-        moveq   #16,%d1                 | here, between the add and the load: no address-use stall
+        lsl.l   #7,%d1                  | ST_SIZE = 128 * 4
+        lea     (%a0,%d1.l*4),%a0
+        moveq   #16,%d1
         tst.l   S_LATCHED(%a0)
         bne     .Llat                   | latched: the full path (or the silent one)
         cmp.l   16(%sp),%d1             | the frame's last call?

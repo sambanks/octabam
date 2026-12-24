@@ -7,10 +7,8 @@
         .globl  rlf_hold_xfade_a
 rlf_hold_xfade_a:
 stub:   movea.l (%sp)+,%a1              | return address
-        movea.l (4,%sp),%a0             | the fetched index
-        bsr     fix
+        .include "modules/recorder-loop-fix/fix.inc"
         movea.l %d0,%a3                 | displaced
         move.l  %d1,%d4                 | displaced
         move.l  (76,%a2),-(%sp)         | displaced
         jmp     (%a1)
-        .include "modules/recorder-loop-fix/fix.inc"

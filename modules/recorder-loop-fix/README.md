@@ -69,7 +69,9 @@ places:
 
 - Three fetch caves (`hold_copy.s`, `hold_xfade_a.s`, `hold_xfade_b.s`, with
   `fix.inc`), hooked at `0x400086c2`, `0x4000853e` and `0x4000854e`: an
-  empty fetch of END becomes a fetch of END − 1 with a count of one.
+  mapped block goes straight to the copy. Only an unmapped block needs
+  the recorder checks. A forward fetch at END retries at END − 1 and
+  returns one sample if that fetch succeeds.
 - Two guard caves (`hold_guard.s`, `hold_xguard.s`), hooked at `0x40008716`
   (plain copy) and `0x400085d8` (crossfade copy): at END, the copy takes
   one sample from END − 1 instead of stopping the voice.
