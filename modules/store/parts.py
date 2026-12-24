@@ -27,6 +27,8 @@ PART_CLIENTS = {
     'SCALES': (((MIDI_BASE, MIDI_SIZE),), ()),
     # Reads the edited Part's CHAN of the UI track (the atelier's preview); writes nothing.
     'CHORDS FACTORY': (((MIDI_BASE, MIDI_SIZE),), ()),
+    # Reads the engines' and the editor's Part contexts only (its values live in lfophs.work).
+    'LFO PHASE SMOOTH': ((), ()),
 }
 # Optional companions extend replacement handling without owning native hooks.
 # snapshot_pre gets d0=bank address before publication; replace_pre gets
