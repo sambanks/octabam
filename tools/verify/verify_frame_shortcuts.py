@@ -1,9 +1,10 @@
 """Compare LOCK SKIP and LFO REST with the stock ColdFire loops."""
 import pathlib
+import random
 import subprocess
 import tempfile
 
-from unicorn import Uc, UC_ARCH_M68K, UC_MODE_BIG_ENDIAN
+from unicorn import Uc, UC_ARCH_M68K, UC_HOOK_CODE, UC_MODE_BIG_ENDIAN
 from unicorn import m68k_const as reg
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -13,7 +14,7 @@ A, D = reg.UC_M68K_REG_A0, reg.UC_M68K_REG_D0
 
 def machine(source):
     cpu = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN, reg.UC_CPU_M68K_CFV4E)
-    cpu.mem_map(0x40000000, 0x200000)
+    cpu.mem_map(0x40000000, 0x400000)
     cpu.mem_write(0x40000400, (ROOT / "out/raw/section_3_MAIN_OS.bin").read_bytes())
     cpu.mem_map(RAM, 0x10000)
     cpu.mem_map(CODE, 0x1000)
@@ -33,41 +34,58 @@ def run(cpu, start, end):
 
 
 def locks():
+    """The restore (0x4000c436..0x4000c59e) and the apply (0x4000c5a4..0x4000c614) against stock's: every byte of SRAM
+    and of the stack, and a4, which the code after them reads. Its other registers are loaded again."""
     cpu, sym = machine("lock-skip/skip.s")
-    cpu.mem_write(0x40171252, bytes(range(1, 27)))
+    rng = random.Random(1)
+    parts = 0x40170f70
+    cpu.mem_write(parts, rng.randbytes(635712 + 4 * 6322))
+    steps = [0]
+    cpu.hook_add(UC_HOOK_CODE, lambda *_: steps.__setitem__(0, steps[0] + 1), begin=0x40000000, end=0x7fffffff)
 
-    def execute(track, slot, retain, patched):
-        for r in range(A, D + 8):
-            cpu.reg_write(r, 0)
-        cpu.mem_write(RAM, bytes(0x10000))
+    def execute(case, patched):
+        mask, record, track, bank, part, flags, live = case
+        cpu.mem_write(RAM, live)
+        for r in range(8):
+            cpu.reg_write(A + r, 0x80007000)
+            cpu.reg_write(D + r, 0x5a5a5a5a)
         cpu.reg_write(A + 7, STACK)
-        cpu.reg_write(A + 4, retain)
-        mask = RAM + 0x1538 + 4 * track
-        cpu.mem_write(STACK + 184, mask.to_bytes(4, "big"))
-        cpu.mem_write(STACK + 114, track.to_bytes(4, "big"))
-        record = RAM + 0x1558 + 32 * track
-        cpu.mem_write(record, b"\xff" * 32)
-        if slot >= 0:
-            cpu.mem_write(record + slot, b"\0")
-        run(cpu, sym["lskip_apply"] if patched else 0x4000c5a4, 0x4000c614)
-        assert int.from_bytes(cpu.mem_read(mask, 4), "big") == (0 if slot < 0 else 1 << slot)
-        applied = cpu.mem_read(RAM, 0x1700), [cpu.reg_read(r) for r in range(A, D + 8)]
-        # Stock's second restore loop starts at parameter 6.
-        cpu.reg_write(A, 0)
-        cpu.reg_write(A + 1, RAM + 0x810 + 72 * track + 6)
-        cpu.reg_write(A + 2, RAM + 0x2000)
-        cpu.mem_write(RAM + 0x2000, bytes(range(20, 46)))
-        cpu.reg_write(D + 2, RAM + 0xa50 + 64 * track + 12)
-        cpu.reg_write(D + 5, 6)
-        run(cpu, sym["lskip_rest"] if patched else 0x4000c52e, 0x4000c562)
-        return applied, cpu.mem_read(RAM, 0x1700), [cpu.reg_read(r) for r in range(A, D + 8)]
+        cpu.reg_write(A + 4, flags)
+        cpu.reg_write(D + 6, bank)
+        cpu.reg_write(D + 7, part)
+        where = RAM + 0x1538 + 4 * track
+        for at, value in ((STACK + 114, track), (STACK + 184, where), (STACK + 208, RAM + 0x82f + 72 * track),
+                          (where, mask)):
+            cpu.mem_write(at, value.to_bytes(4, "big"))
+        cpu.mem_write(RAM + 0x1558 + 32 * track, record)
+        out = []
+        for start, end in (("lskip_rest", 0x4000c59e), ("lskip_apply", 0x4000c614)):
+            steps[0] = 0
+            stock = {"lskip_rest": 0x4000c436, "lskip_apply": 0x4000c5a4}[start]
+            run(cpu, sym[start] if patched else stock, end)
+            out.append((cpu.mem_read(RAM, 0x10000), cpu.reg_read(A + 4), cpu.reg_read(A + 7)))
+            count[patched][start] = steps[0]
+            if start == "lskip_rest":
+                cpu.mem_write(where, before.to_bytes(4, "big"))   # the apply adds to a mask it finds
+        return out
 
-    for track in range(8):
-        for slot in range(-1, 32):
-            for retain in (0, 4):
-                args = track, slot, retain
-                assert execute(*args, False) == execute(*args, True), args
-    print("LOCK SKIP passed 528 stock comparisons")
+    count = {False: {}, True: {}}
+    for n in range(1024):
+        share = (0, 1, 3, 8, 32)[n % 5]
+        locked = set(rng.sample(range(32), share))
+        mask = sum(1 << i for i in locked)
+        record = bytes(rng.randrange(128) if i in locked else 255 for i in range(32))
+        bank, part, track = rng.randrange(2), rng.randrange(4), n % 8
+        cpu.mem_write(parts + bank * 635712 + part * 6322 + 0x12 + track, bytes([rng.randrange(5)]))
+        before = rng.choice((0, rng.getrandbits(32)))
+        case = mask, record, track, bank, part, rng.choice((0, 4, 0x23, 0x27)), rng.randbytes(0x10000)
+        assert execute(case, False) == execute(case, True), case[:6]
+        for loop in count[True]:
+            saved = count[False][loop] - count[True][loop]
+            assert saved > (0 if share == 32 else 100), (loop, share, count)
+        if n < 5:
+            print(f"  {share} locks: stock {sum(count[False].values())} instructions, LOCK SKIP {sum(count[True].values())}")
+    print("LOCK SKIP passed 1024 stock comparisons")
 
 
 def lfos():
