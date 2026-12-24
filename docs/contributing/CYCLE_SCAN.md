@@ -218,7 +218,7 @@ FX1 and FX2 rows of one setting price the same and are shown once.
 | CHARACTER TXTR | SAT=TAPE (max) | 416.1 | 676.0 | 14.9 % | 114.6 | arithmetic stalls 88, P reads (movem) 41, calls 26 |
 | CHARACTER TXTR | SAT=TUBE (max) | 411.1 | 696.3 | 15.4 % | 111.8 | arithmetic stalls 83, P reads (movem) 61, branches 28 |
 | CHARACTER TXTR | SAT=INFL (max) | 385.8 | 634.7 | 14.0 % | 107.8 | arithmetic stalls 81, P reads (movem) 41, branches 28 |
-| TRANSIENT | defaults (def) | 169.0 | 266.9 | 5.9 % | 33.5 | displaced moves 27, P reads (movem) 21, arithmetic stalls 19 |
+| TRANSIENT | defaults (def) | 162.0 | 242.9 | 5.4 % | 16.5 | displaced moves 27, P reads (movem) 21, two-word forms 16 |
 | SHATTER | HARD (max) | 170.8 | 252.2 | 5.6 % | 14.6 | branches 40, arithmetic stalls 12, displaced moves 11 |
 | SHATTER | SOFT (max) | 182.8 | 270.2 | 6.0 % | 18.6 | branches 40, arithmetic stalls 16, displaced moves 11 |
 | SHATTER | CHAOS (max) | 171.2 | 253.2 | 5.6 % | 14.6 | branches 40, arithmetic stalls 12, displaced moves 11 |
@@ -391,7 +391,7 @@ have.
 - **DISTORX** (8.3 % at RAT and TURB). Displaced moves (70), arithmetic stalls
   (35). The pass (its README) loaded fifteen constants in one word,
   in the template: 15 words, 0.5 cycles a sample.
-- **TRANSIENT** (5.9 %; 6.0 % before its passes, its README: five
+- **TRANSIENT** (5.4 %; 6.0 % before its passes, its README: five
   constants in one word, 5 words and 3.1 cycles a sample) and **EUCLID** (4.9 %;
   5.1 % before EUCLID's pass, its README: the frame advance one
   `lua` in both loops, the parked input taken from its register, three constants
@@ -458,17 +458,16 @@ The sites of each effect's dearest setting, largest first (the full list:
 | 2.00 | agu-lua | `move x:(r3)+,x0` at ch_rdone+4 | `lua (r4+$3d),r3` at ch_rdone+2 |
 | 2.00 | arith | `move a,b` at chtx2+2 | `abs a` at chtx2+1 |
 
-**TRANSIENT**, defaults (def): 266.9 cycles a sample, 33.5 of them stalls (after the
- pass, its README: four constants in one word; 270.0 before).
+**TRANSIENT**, defaults (def): 242.9 cycles a sample, 16.5 of them stalls.
 
 | stall/sample | kind | the instruction that waits | waits on |
 |---|---|---|---|
 | 1.00 | arith | `move b,x0` at proc+63 | `abs b` at proc+62 |
 | 1.00 | arith-tcc | `move a,x1` at proc+66 | `tlt x0,a` at proc+65 |
-| 1.00 | transfer | `move a1,x0` at proc+69 | `move x:(r7+$6),a0` at proc+68 |
-| 1.00 | arith-tcc | `move a1,x:(r7+$4)` at proc+75 | `tlt x1,a` at proc+74 |
-| 1.00 | arith | `move a1,x1` at proc+88 | `asl #$1,a,a` at proc+87 |
-| 1.00 | arith | `move a1,n5` at proc+90 | `asr #$12,a,a` at proc+89 |
+| 1.00 | arith | `move a1,n5` at proc+89 | `asr #$12,a,a` at proc+88 |
+| 1.00 | arith | `move b,y1` at proc+100 | `sub a,b` at proc+99 |
+| 1.00 | arith-tcc | `move a,x0` at proc+114 | `tgt x0,a` at proc+113 |
+| 1.00 | arith-tcc | `move a,x0` at proc+126 | `tgt x0,a` at proc+125 |
 
 **SHATTER**, SOFT (max): 270.2 cycles a sample, 18.6 of them stalls.
 

@@ -64,6 +64,9 @@ make reverb IN=loop.wav ARGS='--wet --mode all'
 Never claim something works because it assembled or linked. `make check` (run by CI) is
 the floor; `docs/contributing/TESTING.md` says what each gate proves and what
 none of them can see.
+`docs/contributing/TESTING_MAP.md` is where to start: which instrument
+answers which question, what to run for each kind of change, and how to
+drive a unit over USB (REMOTE, REMIX SWITCH, LOAD METER) without the panel.
 
 **Before opening a PR:** rebase onto `origin/main`. A draft PR runs no
 gates (only classify, docs and the unit tests); marking it ready runs them,
