@@ -4,6 +4,29 @@ What changed for a player in each release since v0.7. Your build shows its
 version under **SYSTEM STATUS → OS VERSION**. To update,
 [build and install](web-builder.md) again.
 
+## v0.7.4
+
+Heavy projects get more room again, and CHARACTER gets its texture knob back.
+
+- **CHARACTER has TXTR again.** One knob on
+  [page 2](reference/manual/effects/character.md) adds lo-fi texture: lower bit
+  depth and held samples. 0 turns it off.
+- **More effects at once.** MODULATION and CHARACTER use much less of the audio
+  processor, and so does RESONATOR in Octabam Verbs. SHATTER, TRANSIENT and
+  VIBRATO use a little less.
+- **Less work for the main processor** from scenes, parameter locks and sample
+  playback.
+- **Octabam Bus** plays its delay and reverb at the same level every time you
+  switch on. On some boots they were a little quieter.
+- **Bus Reverb:** SHMR holds a note steady and on pitch, so a project with SHMR up
+  sounds different.
+- **Fixes:** a late MIDI clock tick over USB no longer makes the tempo jump. An FX2
+  delay or reverb on track 4 no longer disturbs SHATTER.
+
+!!! warning "Before you go back to an older version"
+    Opening and saving a project in an older version can reset TXTR. Check the
+    knob when you come back.
+
 ## v0.7.3
 
 Heavy projects run out of room less often, and projects move between the three
