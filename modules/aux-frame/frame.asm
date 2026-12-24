@@ -36,7 +36,10 @@ aux_run:
 ; frame's label and this frame's is one block on. Written into the delay's
 ; own slot, r7+$20, which every core B SEND copies.
 aux_label:
-        move    y:>$36000,a
+        move    #>$36000,r1             ; r1 is free: stock loads it next
+        nop
+        move    y:(r1),y0
+        move    y0,a
         add     #>$10,a
         and     #>$70,a
         move    a1,x:>$36620
