@@ -28,11 +28,15 @@ them back to FLEX.
 ## Writing a client
 
 1. Add the module to `CLIENTS` in `manifest.py`: key, prefix, signature,
-   name, base, whether it plays the base's slot, and its hooks.
+   name, base, whether it plays the base's slot, its hooks, and its limit (how
+   many of its tracks a Part may hold, 0 for none: a choice past it shows
+   MACHINE LIMIT and stores the base).
 2. Declare `requires=("MACHINES",)` in the module's manifest, and claim none of
    the sites in the spec.
 3. Export `<prefix>_mc_defaults` (12 bytes) and `<prefix>_mc_page`, plus
-   `<prefix>_mc_tick` and `<prefix>_mc_keep` when named.
+   `<prefix>_mc_tick`, `<prefix>_mc_keep` and `<prefix>_mc_sign` when named.
+   `sign(Part, track)` runs on a track's first signing, on the working Part
+   and then its battery copy.
 4. Where the client needs its row, read `<prefix>_mc_row`.
 
 DRUMMER (`modules/drummer/adapter.c`) and ANALOG BD
@@ -48,6 +52,7 @@ is FLEX and carries a client's signature, else the stored machine.
 - the signatures;
 - the defaults;
 - the flags (base, slot);
+- the limits;
 - the hooks;
 - the name table;
 - each client's row word.
@@ -61,8 +66,8 @@ OCTA303 and WAVE CF each carried a copy of, and from HOOKS's scrolling list
 
 ## Gate
 
-`verify.py` runs MACHINES under Unicorn with two test clients, for one client
-and for two. It checks:
+`verify.py` runs MACHINES under Unicorn with up to three test clients (TB has
+a sign hook and a limit of one). It checks:
 
 - the rows and names;
 - the list's drawer and box over every top row;
@@ -70,7 +75,9 @@ and for two. It checks:
 - the slot-list pick;
 - SETUP's editor and drawer;
 - the page resolver and LFO names;
-- the tick and the validator.
+- the tick and the validator;
+- the limit: a refused choice from the list and SRC SETUP, the same client
+  again, a client without a limit, and a loaded Part over the limit.
 
 It also checks that the real clients define every hook they name, and that
 each site in a built image holds MACHINES's jump.
