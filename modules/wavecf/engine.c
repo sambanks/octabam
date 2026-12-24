@@ -197,11 +197,16 @@ static void run2(const int16_t *cur, int32_t *o, uint32_t ph, uint32_t inc, int3
 static void render(Engine *e, int32_t *out, int n)
 {
     /* the pitch LFO, once a call: +-2 semitones at full depth (CHOMPI's pitchLfo, 2^(lfo * 2 / 12)) */
+    /* and the pitch bend, in octaves, added to it */
     int32_t pmul = 1 << 30;
-    if (e->lfo_amp) {
-        int32_t pl = mul(tri30(e->lfo_ph), e->lfo_amp);
-        pmul = exp2_30(mul(pl, 357913941));        /* x 1/6 */
-        e->lfo_ph += e->lfo_inc * (uint32_t)n;
+    if (e->lfo_amp || e->bend) {
+        int32_t oct = e->bend;
+        if (e->lfo_amp) {
+            int32_t pl = mul(tri30(e->lfo_ph), e->lfo_amp);
+            oct += mul(pl, 357913941);             /* x 1/6 */
+            e->lfo_ph += e->lfo_inc * (uint32_t)n;
+        }
+        pmul = exp2_30(oct);
     }
     for (int k = 0; k < NV; ++k) {
         Voice *v = &e->v[k];

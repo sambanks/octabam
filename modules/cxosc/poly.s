@@ -126,7 +126,7 @@
 
         .text
         .global sy_render, po_lfo3, po_lfo3b, po_lfopage
-        .global po_mon, po_moff, po_mgate, po_mogate, po_mrec, po_mtrig
+        .global po_mon, po_moff, po_mgate, po_mogate, po_mrec, po_mtrig, po_is_keyed
         .global po_ampstage, po_ampdraw1, po_ampdraw2, po_ampdraw3, po_ampedit, po_amplane
         .global po_assign, po_machwin, po_machlist, po_loadsel, po_stop, po_kill
         .global po_retrig

@@ -103,6 +103,44 @@ for future shared MIDI settings. DEST 3 or invalid flags decode as EXT. `lb_rout
 runtime cache; tools must use `lb_dest_write(track, route)` to edit native
 settings. `lb_set_route` remains the low-level cache/cleanup helper.
 
+### CHAN T1..T8
+
+Bits 4–7 of the same flags byte hold an audio-track target (1..8), valid only
+while the Part's CHAN is 0 (OFF); `lb_target_at` reads it and `lb_targets[8]`
+caches the playing Part's. NOTE SETUP's CHAN count (`0x400d3ef0`) runs to 24;
+17..24 show as T1..T8 (`lb_channel_format`, and `lb_stage_open` at NOTE SETUP's
+open). Every CHAN commit (`lb_slot_commit`: the press, its release, ROUTING's
+key records) and NOTE SETUP's YES (STORE's `note_confirm` callback) run
+`lb_note_confirm` first: it writes the target and stages CHAN 0, so the stock
+commit stores OFF and sends no bank/program for the track.
+
+`lb_part_sync` gives a target track its own number as a live channel
+(`0x46c76de0 + 68t`), so stock produces its notes, and routes it INT. In
+`lb_capture`, a target track's notes are marked in ring byte 3 (`0x80 | audio
+track`), and so are its CCs in `lb_target_ccs` (those stock's audio CC handler
+`0x4000e79c` applies through a channel's track mask); `lb_next` switches AUDIO
+CC IN (`0x80000049`) on for a marked CC and restores it at the next delivery.
+Its PB becomes the target's bend (`lb_bend_in`, see the README). Its other
+messages and unowned releases are dropped. An owned release
+takes its owner's target; a target change flushes first. A note is folded by
+octaves into 72..96 unless `po_is_keyed` (CX OSC, weak) says the track takes
+the whole range. `lb_next` publishes the mark as `lb_rx_target`; `lb_rx_map`
+then gives every channel the one audio track's bit, with no auto channel and no
+MIDI track. Three receiver detours act only on a marked message: `0x4000e34c`
+(note-on without AUDIO NOTE IN), `0x4000e3b0` (the STANDARD map, whatever
+AUDIO NOTE IN is) and `0x4000e002` (the release without AUDIO NOTE IN). The
+note handlers are reached only from the MIDI task's dispatch table
+(`0x400d6490`), so the mark is always the current message's. STOP panic skips
+target tracks: their stand-in channel is no one's to silence. A target change
+clears the old target's bend (`lb_bend_clear`).
+
+On a target track, the CTRL pages' value formatters for AT and CC1..CC10
+(`lb_ctrl_at`, `lb_ctrl_cc1..10`, in place of stock's at `P+0xca` of CTL1
+`0x400d42f4` and CTL2 `0x400d4486`) print `--` for AT and for a CC number not
+in `lb_target_ccs`; NOTE SETUP's BANK, SBNK and PROG (`lb_setup_format`, in
+place of `0x4003b928`) print `--`. The knobs still edit the stored values.
+`verify_midi_loopback_tracks` is the gate.
+
 Boundaries:
 
 | Boundary | Purpose |
@@ -151,11 +189,11 @@ sizing. Combined selections compute their own reservation; consult
 
 ## Author source
 
-Pinned source: the `upstream` submodule gitlink beside this document.
-Review both modules in that narrow author history alongside these adapters.
-The cold-entry reference is enforced at build time; the combined cross-unit
-runtime reference is enforced by `verify_midi_loopback_reference.py`. A native
-source build and the adapter build are compared at the same upstream base.
+The sources beside this document are a local fork of radiohagen's module at
+`0ebe11e7` (`NOTICE`). The `upstream` submodule beside them is the same commit
+and now serves MIDI LOOPBACK SCENES only. A later fix of theirs is brought in by
+hand. The combined cross-unit runtime reference is enforced by
+`verify_midi_loopback_reference.py`.
 
 ## Current routing and startup qualification
 

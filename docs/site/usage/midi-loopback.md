@@ -1,6 +1,7 @@
 Route each MIDI track to external MIDI, the Octatrack's internal MIDI receiver,
 or both. For example, an internal MIDI track can sequence audio-track CC
-controls while another MIDI track drives external equipment.
+controls while another MIDI track drives external equipment. A MIDI track can
+also play one audio track directly: set its CHAN to T1..T8.
 
 ## Operation
 
@@ -10,7 +11,35 @@ controls while another MIDI track drives external equipment.
 4. Press A, YES or NO to close. Track/page keys close the window first.
 
 CHAN shows an I or B suffix for INT or BOTH. CHAN OFF still disables sequencer
-output. Receiver channel assignments and receive switches still apply.
+output.
+
+## Play an audio track (T1..T8)
+
+Turn CHAN past 16 to T1..T8, then press A. The MIDI track's notes, arp and
+chords now play that audio track, and nothing else:
+
+- The audio track needs no MIDI channel and AUDIO NOTE IN can stay OFF.
+- No note leaves the DIN or USB ports. Other tracks, whatever channel they
+  listen on, and the auto channel never hear these notes.
+- The audio track plays them as the chromatic keys do. CX OSC, WAVE and
+  OCTA-303 tracks play every note in semitones. Any other machine gets notes
+  outside 72..96 folded by octaves into that range, so no note triggers
+  samples or mutes the way the STANDARD note map does.
+- Pitch bend bends the audio track by up to 2 semitones either way, smoothly,
+  on sample tracks and on CX OSC, WAVE and OCTA-303. The bend stays until the
+  MIDI track sends another, and goes when CHAN leaves T*n*.
+- The CCs that control one audio track reach it: level (7 and 46), balance
+  (8), the track parameters (16-45), cue level (47), the track functions
+  (49-53, 57-58) and notes by CC (59-60). AUDIO CC IN can stay OFF.
+- Aftertouch, bank and program changes, and the CCs that act on every track
+  (the crossfader, scenes, bank select, 61 and 112-127) or that CC MAP
+  takes, go nowhere. Their values show `--` on the CTRL pages and on NOTE
+  SETUP's BANK, SBNK and PROG.
+
+![MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.](../../img/midi-loopback/ctrl-target.png)
+
+ROUTING shows the audio track in place of DEST. Choose a channel or OFF to go
+back to normal routing. Receiver channel assignments and receive switches still apply.
 DEST is saved per MIDI track in each native Part. Fresh Parts use EXT.
 
 ## Notes
@@ -33,8 +62,10 @@ Clock, transport, SysEx and project-wide program-change sync stay global.
 
 Stock 1.40C cold project load resets the destination flags to zero (EXT) in
 both working and saved Parts. The native flags field accepts only zero on stock,
-whereas STORE allows 0–15; INT/BOTH occupy bits 2–3.
-Saving that bank on stock loses its INT/BOTH settings. Other bank files stay
+whereas STORE allows 0–0x90; INT/BOTH occupy bits 2–3 and T1..T8 bits 4–7.
+A T1..T8 track is stored as CHAN OFF, so stock loads it silent: it sends
+nothing to external gear. Saving that bank on stock loses its INT/BOTH and
+T1..T8 settings. Other bank files stay
 unchanged until saved; keep a separate backup before returning to stock.
 
 
