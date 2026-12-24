@@ -22,6 +22,19 @@ two signed tracks kept and the rest unsigned by the Part validator. The count is
 `mc_sig_table`: every present machine's three signature bytes). ANALOG BD and CX OSC are counted by it, but their
 own choose-a-machine code is a submodule's and does not enforce it.
 
+### Beside MACHINES
+
+With MACHINES in the remix (`WC_CLIENT`), WAVE is one of its clients (`modules/machines` `CLIENTS`:
+`("WAVE CF", "wc", b"WV\x01", "WAVE", FLEX, False, ("page", "sign"), 2)`), so it shares an image with DRUMMER and
+ANALOG BD. MACHINES then holds the machine list, SRC SETUP, the Part validator and the pages; WAVE's manifest
+`_select` keeps only its engine's two detours (the CHROMATIC keys, the START's command byte) and its renderer, and
+drops its own list detours and pokes. WAVE answers MACHINES with `wc_mc_page` (its PLAYBACK record),
+`wc_mc_defaults` (`wc_mdefs`) and `wc_mc_sign`: on a first signing, the finite AMP (ATK 0, HOLD 40, REL 56) in the
+copy signed and, for the playing Part, the live lane. `wc_type` reads its row from `wc_mc_row`. The limit there
+counts WAVE tracks only, two a Part (MACHINES's `limit`); HOOKS' paste guard keeps it on paste and undo through
+`wc_admit`. MACHINES conflicts with OCTA303 and CX OSC, so WAVE beside MACHINES has neither. Without MACHINES, WAVE's
+build is byte-identical to a build without this mode. Test remix: `test/wavecf-machines`.
+
 ## Using it
 
 1. Double-tap the track key (the machine list), choose **WAVE**, **YES**. FUNC + SRC opens the same list.

@@ -12,7 +12,7 @@ Part, its shadow, the live lane and the published page record:
    clamps on an unsigned track (SETUP: FLEX's ranges).
 4. The limit: a Part holds at most MC_LIMIT machines, counted over every kind; a third pick is refused.
 5. The validator unsigns a third signed track of a loaded Part.
-6. Beside OCTA303 (image of remix wavecf-octa303): T1 OCTA-303 and T2 WAVE, a third pick is refused; with
+6. Beside OCTA303 (its o3_type in the image, remix wavecf-octa303): T1 OCTA-303 and T2 WAVE, a third pick is refused; with
    T1 alone it is not.
 
 Skips without OT_PROJECT (a stock project directory to copy; it is not modified).
@@ -259,7 +259,8 @@ def main():
     sig = lambda base, t, b=(0x57, 0x56, 1): [f"{base + 0x3C + 30 * t + i:#x}={v:#x}" for i, v in enumerate(b)]
     pick_t3 = key(0x12) + SELECT[len(key(0x10)):]
     cases = [("limit", ((0, (0x57, 0x56, 1)), (1, (0x57, 0x56, 1)))), ("limit-control", ((0, (0x57, 0x56, 1)),))]
-    if rows - 5 >= 2:                                  # beside OCTA303 (remix wavecf-octa303)
+    mixed = "o3_type" in sym                           # beside OCTA303 (remix wavecf-octa303), not DRUMMER
+    if mixed:
         cases += [("limit-mixed", ((0, (0x54, 0x42, 1)), (1, (0x57, 0x56, 1)))), ("limit-mixed-control", ((0, (0x54, 0x42, 1)),))]
 
     def limit(name, signed):
@@ -292,7 +293,7 @@ def main():
         assert after[0x3C + 60:0x3F + 60] == bytes(3), ("limit-validate", "T3 still signed", after[0x3C + 60:0x3F + 60])
         return "PASS limit-validate: the Part validator keeps the first two signed tracks and unsigns the third"
 
-    if rows - 5 >= 2:
+    if mixed:
         @check
         def limit_mixed_validate():
             pk = [x for t, b in ((0, (0x54, 0x42, 1)), (1, (0x57, 0x56, 1)), (2, (0x57, 0x56, 1))) for x in sig(PART, t, b)]
