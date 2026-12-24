@@ -3503,6 +3503,8 @@ hostquit:
                 _wa = WINDOW[_wk]
                 if _wd.tail or _wd.pins:
                     sys.exit(f"{name}: placed in the shared window, so it has no tail or pins")
+                if _wd.window_x_tables:
+                    src, _ = _p2x(src, name)
                 _wt = list(_wd.ptable)
                 if _wt and (PTABLE_MARK not in src or src.count(PTABLE_MARK) != 1):
                     sys.exit(f"payload {tag}: {name}: a DspSection.ptable and exactly one "
