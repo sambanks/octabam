@@ -9,7 +9,7 @@
     .global lb_owned, lb_internal_held, lb_ring, lb_current
     .global lb_owned_counts
     .global lb_wake, lb_wake_pending, lb_external_turn, lb_rx_internal, lb_rx_target
-    .global lb_bend_st, lb_bend_w, lb_bend_any, lb_bend_frame, lb_bend_clear
+    .global lb_bend_st, lb_bend_w, lb_bend_any, lb_bend_frame, lb_bend_clear, lb_target_ccs
     .weak po_is_keyed
 .set MIDI_Q, 0x46c7e974
 .set POST, 0x40000c3c

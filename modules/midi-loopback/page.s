@@ -6,6 +6,8 @@
     .global lb_channel_press,lb_channel_format,lb_page_open,lb_page_close
     .global lb_page_noop,lb_page_encoder,lb_page_draw,lb_page_win,lb_page_track
     .global lb_dest_format,lb_note_confirm,lb_stage_open,lb_slot_commit
+    .global lb_ctrl_at,lb_ctrl_cc1,lb_ctrl_cc2,lb_ctrl_cc3,lb_ctrl_cc4,lb_ctrl_cc5
+    .global lb_ctrl_cc6,lb_ctrl_cc7,lb_ctrl_cc8,lb_ctrl_cc9,lb_ctrl_cc10,lb_setup_format
 .set CHAN_STAGE, 0x460d5cb4
 /* CHAN 17..24 (T1..T8) is stored as CHAN OFF plus the target in the flags
  * byte: commit the stage as OFF, then show the target again. */
@@ -333,6 +335,114 @@ lb_channel_format:
 .channel_done:
     move.l (%sp)+,%a2
     rts
+/* The CTRL pages' value formatters, fmt(buf, value), on a T1..T8 track:
+ * AT, and a CC that stock applies to every audio track or CC MAP takes
+ * (not in lb_target_ccs), show "--": nothing of theirs reaches the target.
+ * PB and the per-track CCs show as stock. d1 = the control (1 AT, 2..11
+ * CC1..CC10), a1 = stock's formatter for the slot. */
+lb_ctrl_at:
+    moveq #1,%d1
+    move.l #0x4003c62c,%a1
+    bra.w .ctrl_fmt
+lb_ctrl_cc1:
+    moveq #2,%d1
+    move.l #0x4003c5b8,%a1
+    bra.w .ctrl_fmt
+lb_ctrl_cc2:
+    moveq #3,%d1
+    move.l #0x4003c544,%a1
+    bra.w .ctrl_fmt
+lb_ctrl_cc3:
+    moveq #4,%d1
+    move.l #0x4003c4d0,%a1
+    bra.w .ctrl_fmt
+lb_ctrl_cc4:
+    moveq #5,%d1
+    move.l #0x4003c45c,%a1
+    bra.w .ctrl_fmt
+lb_ctrl_cc5:
+    moveq #6,%d1
+    move.l #0x4003c3e4,%a1
+    bra.w .ctrl_fmt
+lb_ctrl_cc6:
+    moveq #7,%d1
+    move.l #0x4003c36c,%a1
+    bra.w .ctrl_fmt
+lb_ctrl_cc7:
+    moveq #8,%d1
+    move.l #0x4003c2f8,%a1
+    bra.w .ctrl_fmt
+lb_ctrl_cc8:
+    moveq #9,%d1
+    move.l #0x4003c284,%a1
+    bra.w .ctrl_fmt
+lb_ctrl_cc9:
+    moveq #10,%d1
+    move.l #0x4003c20c,%a1
+    bra.w .ctrl_fmt
+lb_ctrl_cc10:
+    moveq #11,%d1
+    move.l #0x4003c194,%a1
+    bra.w .ctrl_fmt
+.ctrl_fmt:
+    lea -12(%sp),%sp
+    movem.l %d2-%d3/%a2,(%sp)
+    move.l %a1,%a2
+    move.l %d1,%d3
+    moveq #0,%d0
+    move.b 0x100b14cc,%d0
+    jsr lb_target_get
+    tst.l %d0
+    beq.s .ctrl_stock
+    cmpi.l #1,%d3
+    beq.s .ctrl_dash
+    jsr store_part_ui_context
+    move.l %d0,%d1
+    moveq #0,%d0
+    move.b 0x100b14cc,%d0
+    moveq #18,%d2              /* CC1..CC10's numbers: MIDI SETUP fields 20..29 */
+    add.l %d3,%d2
+    jsr store_part_midi_read
+    tst.l %d0
+    bmi.s .ctrl_stock
+    cmpi.l #127,%d0
+    bhi.s .ctrl_dash
+    move.l %d0,%d1
+    lsr.l #3,%d1
+    lea lb_target_ccs,%a0
+    move.b (%a0,%d1.l),%d1
+    andi.l #7,%d0
+    btst %d0,%d1
+    bne.s .ctrl_stock
+.ctrl_dash:
+    pea .ctrl_none
+    move.l 20(%sp),-(%sp)
+    jsr 0x40013a08
+    addq.l #8,%sp
+    movem.l (%sp),%d2-%d3/%a2
+    lea 12(%sp),%sp
+    rts
+.ctrl_stock:
+    move.l %a2,%a1
+    movem.l (%sp),%d2-%d3/%a2
+    lea 12(%sp),%sp
+    jmp (%a1)
+
+/* NOTE SETUP's BANK, SBNK and PROG formatter (stock 0x4003b928): "--" on a
+ * T1..T8 track, whose bank and program changes reach no one. */
+lb_setup_format:
+    moveq #0,%d0
+    move.b 0x100b14cc,%d0
+    jsr lb_target_get
+    tst.l %d0
+    beq.s 1f
+    pea .ctrl_none
+    move.l 8(%sp),-(%sp)
+    jsr 0x40013a08
+    addq.l #8,%sp
+    rts
+1:  jmp 0x4003b928
+.ctrl_none: .asciz "--"
 .page_dest_label: .asciz "DEST"
 .page_target: .asciz "T%d"
 .page_title: .asciz "ROUTING M%d"

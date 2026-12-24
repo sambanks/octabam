@@ -59,7 +59,21 @@ MODULE = Module(
         ) for site in sites) + (
         SymbolRef(0x400bc556, 0x4004ae08, "loopbackpage", "lb_channel_press", "confirm CHAN then open MIDI ROUTING"),
         SymbolRef(0x400bc55a, 0x4004ae08, "loopbackpage", "lb_slot_commit", "CHAN release commits T1..T8 as CHAN OFF + target"),
-        SymbolRef(0x400d3f20, 0x4003c770, "loopbackpage", "lb_channel_format", "CHAN internal/both marker"),),
+        SymbolRef(0x400d3f20, 0x4003c770, "loopbackpage", "lb_channel_format", "CHAN internal/both marker"),
+        *(SymbolRef(site, 0x4003b928, "loopbackpage", "lb_setup_format", "BANK/SBNK/PROG show -- on a T1..T8 track")
+          for site in (0x400d3f24, 0x400d3f28, 0x400d3f30)),
+        *(SymbolRef(site, stock, "loopbackpage", symbol, "a control that cannot reach a T1..T8 target shows --")
+          for site, stock, symbol in ((0x400d43c2, 0x4003c62c, "lb_ctrl_at"),
+                                      (0x400d43c6, 0x4003c5b8, "lb_ctrl_cc1"),
+                                      (0x400d43ca, 0x4003c544, "lb_ctrl_cc2"),
+                                      (0x400d43ce, 0x4003c4d0, "lb_ctrl_cc3"),
+                                      (0x400d43d2, 0x4003c45c, "lb_ctrl_cc4"),
+                                      (0x400d4550, 0x4003c3e4, "lb_ctrl_cc5"),
+                                      (0x400d4554, 0x4003c36c, "lb_ctrl_cc6"),
+                                      (0x400d4558, 0x4003c2f8, "lb_ctrl_cc7"),
+                                      (0x400d455c, 0x4003c284, "lb_ctrl_cc8"),
+                                      (0x400d4560, 0x4003c20c, "lb_ctrl_cc9"),
+                                      (0x400d4564, 0x4003c194, "lb_ctrl_cc10"))),),
     gates=(Gate('tools/verify/verify_midi_loopback_reference.py', stage='image', venv=True),
            Gate("tools/verify/verify_midi_loopback_producers.py", venv=True, stage="image"),
            Gate('tools/verify/verify_midi_loopback_settings.py', venv=True, stage='image'),

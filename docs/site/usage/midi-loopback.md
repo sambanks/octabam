@@ -25,8 +25,18 @@ chords now play that audio track, and nothing else:
   OCTA-303 tracks play every note in semitones. Any other machine gets notes
   outside 72..96 folded by octaves into that range, so no note triggers
   samples or mutes the way the STANDARD note map does.
-- Only notes are sent. The MIDI track's CCs, pitch bend, pressure and
-  bank/program changes go nowhere.
+- Pitch bend bends the audio track by up to 2 semitones either way, smoothly,
+  on sample tracks and on CX OSC, WAVE and OCTA-303. The bend stays until the
+  MIDI track sends another, and goes when CHAN leaves T*n*.
+- The CCs that control one audio track reach it: level (7 and 46), balance
+  (8), the track parameters (16-45), cue level (47), the track functions
+  (49-53, 57-58) and notes by CC (59-60). AUDIO CC IN can stay OFF.
+- Aftertouch, bank and program changes, and the CCs that act on every track
+  (the crossfader, scenes, bank select, 61 and 112-127) or that CC MAP
+  takes, go nowhere. Their values show `--` on the CTRL pages and on NOTE
+  SETUP's BANK, SBNK and PROG.
+
+![MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.](../../img/midi-loopback/ctrl-target.png)
 
 ROUTING shows the audio track in place of DEST. Choose a channel or OFF to go
 back to normal routing. Receiver channel assignments and receive switches still apply.

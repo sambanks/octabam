@@ -597,6 +597,8 @@ def capture_midi_loopback(p,r):
     shot(p,'midi-loopback','channel-target','MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.',r)
     press_encoder(p,0)
     shot(p,'midi-loopback','routing-target','ROUTING: a T1..T8 track shows its audio track in place of DEST.',r)
+    press_encoder(p,0);press(p,'no');press(p,'pg_fx1')
+    shot(p,'midi-loopback','ctrl-target','MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.',r)
 
 
 def capture_midi_scales(p,r):

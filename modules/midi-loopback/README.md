@@ -36,9 +36,23 @@ channel hears them. The audio track plays them as the chromatic keys do (the
 STANDARD map whatever AUDIO NOTE IN is set to). A track that is not a keyboard
 for MIDI notes gets notes outside 72..96 folded by octaves into that range;
 CX OSC, WAVE and OCTA-303 tracks play every note in semitones (`po_is_keyed` in
-CX OSC). Only notes go: the track's CCs, bend, pressure and bank/program
-changes are dropped. ROUTING shows the target in place of DEST, which cannot
+CX OSC). Pitch bend bends the target ±2 semitones. The CCs stock's audio
+CC handler applies through a channel's track mask reach the target alone,
+with AUDIO CC IN switched on for that one message (7, 8, 16-47, 49-53,
+57-60). Aftertouch, bank and program changes, the global CCs (0, 48, 54-56,
+61, 112-127) and CC MAP's are dropped, and their values show `--` on the CTRL
+pages and NOTE SETUP. ROUTING shows the target in place of DEST, which cannot
 be edited while a target is set.
+
+The bend never enters the ring: stock's PB handler serves MIDI tracks only.
+LOOPBACK keeps it per audio track (`lb_bend_st`, Q8 semitones; `lb_bend_w`, in
+the PTCH word's units: 5 a semitone on a sample track, 1 on a track
+`po_is_keyed` names) and adds it to the track's PTCH word right after the
+frame's LFOs (`lb_bend_frame`, the detour at `0x4000d0a0`), where every voice
+builder reads it. WAVE fixes a note's pitch at its START, so it takes the bend
+back out of a new note and bends its sounding voices in its engine
+(`wc_bend`, `wcf_bend`). With no bend anywhere the hook costs 3 instructions a
+frame; a bent track about 58, and 6 more for each further one.
 
 Inside, the MIDI track keeps its own number as a stand-in channel, so stock
 produces its notes, and LOOPBACK marks each note for its audio track. Another

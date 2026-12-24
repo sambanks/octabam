@@ -685,6 +685,13 @@
       "remix": "midi-loopback",
       "source": "emulator panel UART",
       "firmware_sha256": "930e634b21e361a6f529cd4759d61b0d5b0980b817ff4f12b876a6ae155d7858"
+    },
+    "ctrl-target": {
+      "image": "midi-loopback/ctrl-target.png",
+      "caption": "MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.",
+      "remix": "midi-loopback",
+      "source": "emulator panel UART",
+      "firmware_sha256": "4addaac54620f7b61cc707593a9c7f3e3ad213a2d08f7ba402ecd211dff8653f"
     }
   },
   "copy-project": {

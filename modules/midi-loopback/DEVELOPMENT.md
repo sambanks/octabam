@@ -117,7 +117,11 @@ commit stores OFF and sends no bank/program for the track.
 `lb_part_sync` gives a target track its own number as a live channel
 (`0x46c76de0 + 68t`), so stock produces its notes, and routes it INT. In
 `lb_capture`, a target track's notes are marked in ring byte 3 (`0x80 | audio
-track`); its other messages and unowned releases are dropped. An owned release
+track`), and so are its CCs in `lb_target_ccs` (those stock's audio CC handler
+`0x4000e79c` applies through a channel's track mask); `lb_next` switches AUDIO
+CC IN (`0x80000049`) on for a marked CC and restores it at the next delivery.
+Its PB becomes the target's bend (`lb_bend_in`, see the README). Its other
+messages and unowned releases are dropped. An owned release
 takes its owner's target; a target change flushes first. A note is folded by
 octaves into 72..96 unless `po_is_keyed` (CX OSC, weak) says the track takes
 the whole range. `lb_next` publishes the mark as `lb_rx_target`; `lb_rx_map`
@@ -127,7 +131,14 @@ MIDI track. Three receiver detours act only on a marked message: `0x4000e34c`
 AUDIO NOTE IN is) and `0x4000e002` (the release without AUDIO NOTE IN). The
 note handlers are reached only from the MIDI task's dispatch table
 (`0x400d6490`), so the mark is always the current message's. STOP panic skips
-target tracks: their stand-in channel is no one's to silence.
+target tracks: their stand-in channel is no one's to silence. A target change
+clears the old target's bend (`lb_bend_clear`).
+
+On a target track, the CTRL pages' value formatters for AT and CC1..CC10
+(`lb_ctrl_at`, `lb_ctrl_cc1..10`, in place of stock's at `P+0xca` of CTL1
+`0x400d42f4` and CTL2 `0x400d4486`) print `--` for AT and for a CC number not
+in `lb_target_ccs`; NOTE SETUP's BANK, SBNK and PROG (`lb_setup_format`, in
+place of `0x4003b928`) print `--`. The knobs still edit the stored values.
 `verify_midi_loopback_tracks` is the gate.
 
 Boundaries:

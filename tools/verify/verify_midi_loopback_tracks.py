@@ -100,6 +100,27 @@ def linked():
         assert bytes(m.u.mem_read(lb.MSG, len(text) + 2)) == text + b"\0?", (value, text)
     print("[ok] NOTE SETUP: T5 commits as CHAN OFF + target, 7 and OFF clear it, open shows T5, CHAN reads T1..T8")
 
+    # "--" for what cannot reach a target: AT, a CC stock applies to every track (48) or CC MAP takes (14),
+    # BANK/SBNK/PROG; PB and a per-track CC (16) show as stock, and so does everything on a track with no target.
+    def text(name, value):
+        m.u.mem_write(lb.MSG, b"?" * 16)
+        m.call(name, (lb.MSG, value))
+        return bytes(m.u.mem_read(lb.MSG, 16)).split(b"\0")[0]
+    for target in (0x51, 0x01):
+        flags(0, target)
+        dash = target == 0x51
+        assert (text("lb_ctrl_at", 5) == b"--") == dash, "AT"
+        assert (text("lb_setup_format", 5) == b"--") == dash, "PROG"
+        for cc, blocked in ((16, False), (48, True), (14, True), (7, False)):
+            m.put(setup(0, 20), cc, 1)
+            m.put(setup(0, 29), cc, 1)
+            for name in ("lb_ctrl_cc1", "lb_ctrl_cc10"):
+                assert (text(name, 5) == b"--") == (dash and blocked), (name, cc, target)
+    m.put(setup(0, 20), 7, 1)
+    m.put(setup(0, 29), 76, 1)
+    print("[ok] CTRL and NOTE SETUP: AT, global and CC MAP CCs, BANK/SBNK/PROG show -- on a T track; PB-side "
+          "per-track CCs and a track with no target show as stock")
+
     # The applied cache: target, internal route and the stand-in channel (the track's own number).
     flags(0, 0x30)
     m.put(LIVE, 0, 1)
