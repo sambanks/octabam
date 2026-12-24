@@ -50,6 +50,13 @@ from remix.schema import Category, Evidence, Level, Detour, Gate, Kind, Linked, 
 _ARENA = (("ARENA_BASE", 0x40a955e0),)
 
 
+HOLD_BYTES = {
+    "hold_copy": bytes.fromhex("225f0c8040a955e0660000544a816f00004e4a2a00156c000046206f0004b1ea00646600003a538820086b00002c2f012f092f002f0a206effbc4e90508f225f0c8040a955e06700000e4a816f000008588f72016008221f203c40a955e0508f26004a814ed1"),
+    "hold_xfade_a": bytes.fromhex("225f0c8040a955e0660000544a816f00004e4a2a00156c000046206f0004b1ea00646600003a538820086b00002c2f012f092f002f0a206effbc4e90508f225f0c8040a955e06700000e4a816f000008588f72016008221f203c40a955e0264028012f2a004c4ed1"),
+    "hold_xfade_b": bytes.fromhex("225f0c8040a955e0660000544a816f00004e4a2a00156c000046206f0004b1ea00646600003a538820086b00002c2f012f092f002f0a206effbc4e90508f225f0c8040a955e06700000e4a816f000008588f72016008221f203c40a955e02e004fef00104a844ed1"),
+}
+
+
 def _ref(pinned):
     """The ratified bytes as a Linked.reference: position-independent, so
     linked anywhere; 0x400d7000 is a ROM address the caves floated to."""
@@ -115,11 +122,11 @@ MODULE = Module(
         Linked("rlf_spacing", "modules/recorder-loop-fix/spacing_cave.s", dram=True, defsyms=_ARENA,
                reference=_ref(SPACING_CAVE_BYTES)),       # memoised (2 Nov 2026): spacing_cave.s
         Linked("rlf_hold_copy", "modules/recorder-loop-fix/hold_copy.s", dram=True, defsyms=_ARENA,
-               reference=_ref(bytes.fromhex("225f206f0004508f6100000826004a814ed10c8040a955e0660000504a816f00004a4a2a00156c000042b1ea00646600003a538820086b00002c2f012f092f002f0a206effbc4e90508f225f0c8040a955e06700000e4a816f000008588f72014e75221f203c40a955e04e75"))),
+               reference=_ref(HOLD_BYTES["hold_copy"])),
         Linked("rlf_hold_xfade_a", "modules/recorder-loop-fix/hold_xfade_a.s", dram=True, defsyms=_ARENA,
-               reference=_ref(bytes.fromhex("225f206f00046100000c264028012f2a004c4ed10c8040a955e0660000504a816f00004a4a2a00156c000042b1ea00646600003a538820086b00002c2f012f092f002f0a206effbc4e90508f225f0c8040a955e06700000e4a816f000008588f72014e75221f203c40a955e04e75"))),
+               reference=_ref(HOLD_BYTES["hold_xfade_a"])),
         Linked("rlf_hold_xfade_b", "modules/recorder-loop-fix/hold_xfade_b.s", dram=True, defsyms=_ARENA,
-               reference=_ref(bytes.fromhex("225f206f00046100000c2e004fef00104a844ed10c8040a955e0660000504a816f00004a4a2a00156c000042b1ea00646600003a538820086b00002c2f012f092f002f0a206effbc4e90508f225f0c8040a955e06700000e4a816f000008588f72014e75221f203c40a955e04e75"))),
+               reference=_ref(HOLD_BYTES["hold_xfade_b"])),
         Linked("rlf_hold_guard", "modules/recorder-loop-fix/hold_guard.s", dram=True, defsyms=_ARENA,
                reference=_ref(bytes.fromhex("588f93c0b3c26c00000424094a826e000040b3fc00000000660000364a816f000030202a006453806b0000262f012f002f0a206effbc4e90508f0c8040a955e06700000c4a816f00000626007401221f4ef94000871e"))),
         Linked("rlf_hold_xguard", "modules/recorder-loop-fix/hold_xguard.s", dram=True, defsyms=_ARENA,
