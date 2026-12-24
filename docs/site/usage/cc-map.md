@@ -13,5 +13,5 @@ With AUDIO CC IN enabled, send any of the CCs above on the target track's MIDI c
 
 ## Notes
 
-- FX1 page 2 works on any FX1 effect except NONE. FX2 page 2 only applies when a track's FX2 slot hosts a bus delay or reverb server, so in remixes without those servers, only the FX1 CCs take effect.
+- FX1 page 2 works on any FX1 effect except NONE. The FX2 page 2 CCs have no effect in Octabam, Octabam Verbs or Octabam Bus. In Octabam Bus, the delay and reverb have [CCs of their own](aux-control.md).
 - Values are written directly to the same memory locations used by the front-panel page-2 editor, so the effect updates on the next audio frame.

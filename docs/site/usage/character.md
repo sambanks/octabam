@@ -10,8 +10,8 @@ Press FX1 or FX2 on a track; CHARACTER appears in the effect chooser alongside t
 - FOLD controls the wavefolder, introducing stronger overtones as you turn it up.
 - COMP compresses the signal after the distortion stage. On the master track (T8), it automatically uses a slower, soft-knee glue response; on tracks T1–T7, it uses a faster response. There is no knob to switch between them.
 - KEY on page 2 selects the compressor's sidechain key. SELF uses the track's own input; when no external key source is present, T1 also behaves as SELF.
-- TONE tilts the tonal balance: 64 (center) is flat, higher values brighten the signal, and lower values darken it.
-- WDTH adjusts stereo width: 64 leaves stereo unchanged, 0 sums to mono, and 127 doubles the side signal. MIX at 127 is 100% wet.
+- TONE tilts the tonal balance: 0 (center) is flat, positive values brighten the signal, and negative values darken it.
+- WDTH adjusts stereo width: 0 leaves stereo unchanged, −64 sums to mono, and +63 doubles the side signal. MIX at 127 is 100% wet.
 - With CHARACTER loaded on all eight tracks, DSP load sits at about 29% at default settings and rises up to 83% at maximum settings (compared to about 24% for an empty project). Exceeding 100% stalls the unit until you power-cycle it.
 
 ## Parameters

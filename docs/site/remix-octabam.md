@@ -1,10 +1,10 @@
-# Octabam v0.7.3
+# Octabam %VERSION%
 
 ![BRAIN in the main menu, added by Octabam](img/brain/pane.png)
 
 *BRAIN in the main menu, added by Octabam*
 
-Octabam adds core workflow features, four new effects, and two new machines to
+Octabam adds core workflow features, four new effects, and three new synth machines to
 Octatrack OS 1.40C. All 14 stock effects stay in both effect menus as usual,
 with stock LO-FI's AMF knob fixed. The
 [Octabam Manual](reference/manual/index.md) documents every feature across all
@@ -74,6 +74,8 @@ prevents selecting both at once and shows a warning message.
 - [OCTA-303](reference/manual/machines/octa303.md): a TB-303 synth machine.
 - [WAVE](reference/manual/machines/wavecf.md): a 4-voice wavetable synth machine
   with chords. A Part can hold up to two OCTA-303 or WAVE machines in total.
+- [CX OSC](reference/manual/machines/cxosc.md): a complex oscillator machine with FM
+  and a wavefolder.
 - [SEQ](reference/manual/sequencer/seq.md) (**[TRACK]** + **[PAGE]**):
   Euclidean rhythm, parameter-lock, and melody generator.
 - [One hand fill](reference/manual/sequencer/onehandfill.md): hold **[PAGE]**

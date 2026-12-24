@@ -87,6 +87,8 @@ the knob tables come from the manifest, and so are its development sections
 sibling link in a fragment (`kits.md`) points at that module's page or
 section, or loses its link when the module is not in the manual. A module
 with no fragment shows its manifest line, so the manual has no hole.
+An engine that runs off the tracks (the bus delay and reverb) has a list of its
+settings in place of the knob pages.
 `HIDE_SHOTS` in `gen_manual.py` lists a screenshot not to show.
 
 `verify_docs.py` refuses a manual page that carries build or test text
@@ -105,6 +107,16 @@ The pages are listed by hand under the manual in `mkdocs.yml`:
 `python3 tools/site/gen_manual.py --nav` prints the block. `verify_docs.py`
 refuses a nav that differs from the pages the manifests produce, naming the
 page.
+
+## Release version, search and theme
+
+`hooks.py` (`hooks` in `mkdocs.yml`) puts `release.VERSION` where a page says
+`%VERSION%`; never type the version into a page. It also leaves the page of a
+module that is in the manual out of the search, since it repeats the manual
+page. `theme/` overrides two templates of the shadcn theme: the phone menu,
+which lists the pages of every section, and the head tags, which add the site's
+name and a description. Compare them with the theme's own when its version in
+`docs/site/requirements.txt` changes.
 
 ## The web builder
 

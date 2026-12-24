@@ -1,28 +1,27 @@
-BUSDELAY is the bus delay engine, permanently assigned to track 1's FX2 slot (locked so the FX2 chooser cannot replace it). It offers three modes: CLEAN, GRAIN (a pitched granular cloud over the delay lines), and REVERSE, with tape wow applied to the loop tap in all modes. Delay repeats output on track 1 and can also be routed into the bus reverb via the reverb's DLY knob. The delay follows the project tempo.
+The bus delay is shared by every track and plays on its own stereo return. It has three modes: CLEAN, GRAIN (a pitched granular cloud over the delay lines) and REVERSE, with tape wow in all of them. It follows the project tempo, and its repeats can also feed the bus reverb.
+
+The return plays into MAIN, or into track 8's input with MASTER TRACK on.
 
 ## Access
 
-Track 1's FX2 page displays only DEL and REV. All other parameters are in the TEMPO window: press [TEMPO], then use LEFT and RIGHT to select the DELAY box.
+Press [TEMPO] and use LEFT to select the DELAY box. Press [TEMPO] again for the [sends page](aux-control.md), where each track's DEL send and the delay's return level are. The settings belong to the Part and travel with its Kit.
 
 ## Adjust the sound
 
-- On track 1, DEL sends track 1's dry signal into the delay, and REV sends it into the reverb.
 - TIME controls the delay time as a free dial that gently snaps to tempo divisions.
-- FDBK sets feedback, TONE adjusts loop brightness, PING controls ping-pong stereo bounce, and WET sets the wet output level.
+- FDBK sets feedback, TONE adjusts the brightness of the repeats, PING controls ping-pong stereo bounce, and WET sets the return level.
 - MODE selects CLEAN, GRAIN, or REVRS:
-  - In **GRAIN** mode, SCTR sets how far apart the grains read, DENS controls grain density (level-compensated), SIZE selects the grain length (GLEN 46 / 93 / 23 ms, or XTRM 186 ms), and PTCH shifts pitch by ±2 octaves (64 is unison; holding a MIDI note overrides PTCH).
-  - In **REVERSE** mode, SIZE sets the segment length (SLEN, with XTRM = 371 ms). The output is mono and PING is forced off.
+  - In **GRAIN** mode, SCTR sets how far apart the grains read, DENS controls grain density without changing the level, SIZE selects the grain length (46, 93 or 23 ms, or XTRM for 186 ms), and PTCH shifts pitch by ±2 octaves (64 is unison).
+  - In **REVERSE** mode, SIZE sets the segment length (XTRM is 371 ms). The output is mono and PING is off.
 
 ## Parameters
 
 | Page | Knob | Function |
 |---|---|---|
-| 1 | DEL | This track's dry send into the delay |
-| 1 | REV | This track's dry send into the reverb |
 | 1 | FDBK | Feedback |
 | 1 | TONE | Loop tone |
 | 1 | PING | Ping-pong; forced off in REVERSE |
-| 1 | WET | Wet level |
+| 1 | WET | Return level |
 | 2 | MODE | CLEAN / GRAIN / REVRS |
 | 2 | SCTR | GRAIN: how far apart the grains read |
 | 2 | DENS | GRAIN: density, level-flat |

@@ -1,13 +1,14 @@
-Set a scale and root for pitch controls and chromatic keys. The settings are
-stored with the project and survive a power cycle.
+The PTCH knob, parameter locks and CHROMATIC trig keys follow the scale, and
+notes can glide.
 
-## Set the scale, root, and glide
+## Set the scale and glide
 
-In PROJECT > CONTROL > SEQUENCER, this module adds three rows: SCALE (OFF,
-followed by 24 scales), ROOT (C through B), and GLIDE (OFF, or 1..127).
+- **Scale and root:** hold FUNC and push encoder F to choose the Part scale. Its
+  tonic is the root. See [SCALES](scales.md).
+- **Glide:** turn GLIDE in PROJECT > CONTROL > SEQUENCER (OFF, or 1 to 127).
 
-When [SCALES](scales.md) is in the remix, the scale is the Part scale (FUNC +
-push encoder F) and its tonic is the root: SEQUENCER has the GLIDE row only.
+In an image without SCALES, the same menu also has SCALE (OFF, then 24 scales)
+and ROOT (C through B), kept with the project.
 
 ## What the settings control
 
@@ -19,4 +20,4 @@ push encoder F) and its tonic is the root: SEQUENCER has the GLIDE row only.
   (controlled by the LEG option on AMP SETUP).
 - On a synth track with VOIC set to 2–4, polyphonic chromatic keys also snap
   to the scale.
-- SCALE, ROOT, and GLIDE survive a power cycle.
+- The settings survive a power cycle.

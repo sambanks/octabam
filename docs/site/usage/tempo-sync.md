@@ -4,6 +4,4 @@ set to a musical subdivision, and milliseconds otherwise.
 
 ## Operation
 
-There is no menu; it works automatically wherever the bus delay runs. MIDI
-notes held on the delay track's channel are forwarded to the delay, and in
-GRAIN mode they set the grain pitch in place of PTCH.
+There is no menu; it is always on.

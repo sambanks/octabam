@@ -24,9 +24,9 @@ Page 2 parameters use the CC numbers defined by CC MAP.
 
 The following parameters are not transmitted: LEVEL (CC 46), AMP VOL outside the AMP page, MUTE and SOLO (CC 49 and 50), the crossfader (CC 48), and PLAYBACK and AMP page 2 (which have no assigned CC numbers).
 
-## BUS2
+## Octabam Bus
 
-In octabam-bus, **PROJECT → MIDI → CHANNELS → BUS** sets the shared
+In Octabam Bus, **PROJECT → MIDI → CHANNELS → BUS** sets the shared
 channel for the two bus engines and the sends mixer. Reserve that channel
 for your controller. AUTO sends feedback on the first enabled audio track
 channel unused by MIDI tracks. OFF disables bus CCs in both directions.

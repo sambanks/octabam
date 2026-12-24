@@ -329,7 +329,7 @@ def module_page(m, mods, book) -> str:
         n = html.escape(name)
         names.append(f'<a href="{html.escape(url)}">{n}</a>' if url else n)
     byline = ", ".join(names)
-    lines = ["---", "not_in_nav: true", "---", "", f"# {_label(m)}", "", f'<p class="byline">By {byline}</p>', ""]
+    lines = ["---", "not_in_nav: true", f"in_manual: {str(m.key in book.has).lower()}", "---", "", f"# {_label(m)}", "", f'<p class="byline">By {byline}</p>', ""]
     import gen_manual
     import release
     v = release.VERSION

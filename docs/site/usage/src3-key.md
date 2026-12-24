@@ -12,5 +12,5 @@ On an Octatrack MKI, [MIDI] in the audio editor becomes the SRC3 record key, so 
 
 - With SRC3 set to `-`, [MIDI] records nothing and says so.
 - Outside the editor, [MIDI] opens the MIDI tracks as usual.
-- With lazy-chop.md in LIVE CHOP, [MIDI] starts the recording and TRIG 1 chops it as it comes in.
+- With [LAZY CHOP](lazy-chop.md) in LIVE CHOP, [MIDI] starts the recording and TRIG 1 chops it as it comes in.
 - To get stock's [MIDI] everywhere, turn off BRAIN > SETTINGS > SRC3 KEY > MIDI = SRC3.
