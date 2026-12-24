@@ -788,6 +788,11 @@ class DspSection:
     # X data each block goes into the first run it fits, so a table larger
     # than any one run is declared as two blocks. Requires `ptable`.
     ptable2: tuple[int, ...] = ()
+    # In the shared window, read the tables from X instead of P: the window is
+    # one memory, and an X read is 2 cycles where a P read is 6. The build
+    # rewrites the `p:(` reads as it does for the curve bank. Off, a window
+    # copy reads P as its source says.
+    window_x_tables: bool = False
     # Entries into this section from STOCK code (schema.DspHook). A section
     # with hooks and no MenuEntry is placed on `payloads` only and takes no
     # dispatch entry; one with a menu may carry hooks as well.
@@ -853,6 +858,9 @@ class DspSection:
         if self.tail and (self.pins or self.ptable or self.ptable2):
             raise ValueError(f"{self.asm}: tail places the section whole in a "
                              f"record of its own; it takes no pins and no ptable")
+        if self.window_x_tables and not self.ptable:
+            raise ValueError(f"{self.asm}: window_x_tables without ptable -- "
+                             f"there is no table to read")
         if self.ptable2 and not self.ptable:
             raise ValueError(f"{self.asm}: ptable2 without ptable -- the "
                              f"second block follows the first")
