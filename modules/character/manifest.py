@@ -102,7 +102,7 @@ MODULE = Module(
               doc="key: SELF (own input) or T1..T8's level, not on master; T2..T8 need KEYBUS"),
         Param(b"KLVL", 64, 128, active=True, formatter=_PLAIN,
               doc="how hard the keyed track drives the compressor: 64 is unity, 127 is x2"),
-        Param(b"TXTR", 0, active=True, formatter=_PLAIN,
+        Param(b"TXTR", 0, 128, active=True, formatter=_PLAIN,
               doc="Airwindows Pockey2 (MIT): mu-law 16 to 4 bits, 0 to 31 sample hold; 0 is off"),
         _BLANK, _BLANK,
     ),

@@ -176,7 +176,7 @@ cross-core key window (4 tracks x 4 generations x 32 words, plus GSEED/GCNT, on 
 standalone, KYOTI and Modwerk images pinned to their sha256.
 
 **Where.** The free space above offset `0x3820` is 1,411 words in blocks 0 and 1 (the loader and LOAD METER sit above) and 2,016 in blocks 2
-and 3; 1,701 fits blocks 2 and 3 only (`0x3b820` or `0x3f820`), the same ones CHARACTER (1,874) needs. TRANSIENT's home at offset
+and 3; 1,701 fits blocks 2 and 3 only (`0x3b820` or `0x3f820`), the same ones CHARACTER (1,879) needs. TRANSIENT's home at offset
 `0x3e00` of that block is shared with SC's span, so the pump treats them as one block holder. SC is ahead of TRANSIENT in `window_demand`:
 when both are wanted together (a project load) SC takes the block and TRANSIENT goes to another; if TRANSIENT already holds it when a
 COMPRESSOR is picked, SC waits (`SC KEY OFF: T4 FX2`) until the block is free.

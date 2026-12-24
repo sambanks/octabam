@@ -62,7 +62,7 @@ REMIX = Remix(
             ("SIDECHAIN_COMPRESSOR", 0x3F820), ("SHATTER", 0x33820)),
     # DLPUMP loads in this order, and the first free home wins: SIDECHAIN_COMPRESSOR has one home, the fourth
     # block, which the others reach only as their second or later home.
-    # CHARACTER (1,874 words with TXTR's tables) fits only the third and fourth blocks, so the others, SHATTER
+    # CHARACTER (1,879 words with TXTR's tables) fits only the third and fourth blocks, so the others, SHATTER
     # (FX2 only) included, try the first two before those. SHATTER's home in the third block is above the highest word
     # DARK REV writes (offset 0x3da2) and ends by 0x3c000, where T4's FX2 buffer starts.
     window_demand=("MODULATION", "SPECTRUM", "CHARACTER", "SIDECHAIN_COMPRESSOR", "SHATTER"),
