@@ -268,7 +268,18 @@
         .set    TON_STYLE, 6
         .set    MASK_TL,   16           | trigless-lock mask offset (+0x10)
         .set    F_COPY,    0x40016388
-        .include "remix.inc"            | EF_CLIENT from STORE CLIENT_IDS
+        .include "remix.inc"            | EF_CLIENT from STORE CLIENT_IDS; HAVE_SCALES, HAVE_HARMONY
+| SCAL 8 is KEY: the track's own scale from SCALES (a MIDI track's KEY, or
+| the Part scale), and the default for new settings. Without SCALES the
+| list stops at CHRO and new settings start on MAJ, as before.
+        .set    SC_FOLLOW, 8
+        .if     HAVE_SCALES
+        .set    SC_MAX, 8
+        .set    SC_DEFAULT, SC_FOLLOW
+        .else
+        .set    SC_MAX, 7
+        .set    SC_DEFAULT, 0
+        .endif
 
         .text
         .globl  ef_page, ef_open, ef_close, ef_draw, ef_fill
@@ -481,8 +492,10 @@ ef_tone_load:
         moveb   %a0@(TON_STYLE),%d1
         movel   %d1,ef_tone_style
         movel   ef_tone_scale,%d0
-        andil   #7,%d0
-        movel   %d0,ef_tone_scale
+        cmpi.l  #SC_MAX,%d0
+        bls.s   11f
+        clrl    %d0
+11:     movel   %d0,ef_tone_scale
         movel   ef_tone_root,%d0
         cmpi.l  #11,%d0
         bls.s   6f
@@ -527,7 +540,8 @@ ef_tone_load:
 ef_tone_defaults:
         lea     ef_tone_mem,%a0
         moveq   #15,%d0
-1:      clrb    %a0@(TON_SCALE)
+        moveq   #SC_DEFAULT,%d1
+1:      moveb   %d1,%a0@(TON_SCALE)
         clrb    %a0@(TON_ROOT)
         clrb    %a0@(TON_MODE)
         clrb    %a0@(TON_JUMP)
@@ -538,7 +552,8 @@ ef_tone_defaults:
         addal   #EF_TONE_REC,%a0
         subql   #1,%d0
         bpl.s   1b
-        clrl    ef_tone_scale
+        moveq   #SC_DEFAULT,%d1
+        movel   %d1,ef_tone_scale
         clrl    ef_tone_root
         clrl    ef_tone_mode
         clrl    ef_tone_jump
@@ -1930,6 +1945,7 @@ ef_draw_tonal:
         lea     ef_scale_names,%a1
         moveal  (%a1,%d2.l*4),%a0
         bsr.w   ef_tonal_cell
+        bsr.w   ef_tone_mask            | under KEY: ef_tone_root becomes the track's tonic
         lea     L_ROOT,%a0
         moveq   #1,%d0
         movel   ef_tone_root,%d2
@@ -2054,7 +2070,7 @@ ef_tonal_nudge:
         cmpl    %d0,%d1
         bne.s   etn_root
         lea     ef_tone_scale,%a0
-        moveq   #7,%d3
+        moveq   #SC_MAX,%d3
         bra.s   etn_clamp
 etn_root:
         cmpi.l  #1,%d1
@@ -2839,6 +2855,9 @@ wmpl_done:
 
 | d0=value, d2=step, ef_trk=track, ef_dest=flat. Store to bank and CS1.
 ef_midi_lock_store:
+        .if     HAVE_HARMONY
+        bsr.w   ef_harm_value
+        .endif
         movel   %d0,-(%sp)
         moveq   #0,%d1
         moveb   UI_PTN,%d1
@@ -2861,6 +2880,80 @@ ef_midi_lock_store:
         adda.l  %d1,%a0
         moveb   %d0,%a0@
         rts
+
+        .if     HAVE_HARMONY
+| ef_harm_value: d0 = the lock byte for ef_dest on MIDI track ef_trk, given
+| the pitch SEQ chose. A track with MIDI HARMONY's HARM ON plays keys in C,
+| so NOTE is written as the key that plays the pitch (hm_key) and NOT2-4 as
+| the offset between the keys of that note and of NOTE. A track with HARM
+| OFF gets the pitch itself. Other lanes, 64 (no note), 0 and empty (-1)
+| pass as they are. Keeps every register but d0.
+ef_harm_value:
+        lea     -16(%sp),%sp
+        movem.l %d1-%d2/%a0-%a1,(%sp)
+        movel   ef_dest,%d1
+        tstl    %d1
+        bne.w   3f
+        cmpi.l  #127,%d0                | NOTE: an empty lock (-1) passes
+        bhi.w   9f
+        movel   %d0,ef_harm_pitch
+        movel   %d0,-(%sp)
+        movel   ef_trk,-(%sp)
+        jsr     hm_key
+        addql   #8,%sp
+        movel   %d0,ef_harm_key
+        bra.w   9f
+3:      cmpi.l  #3,%d1                  | NOT2..NOT4 are lanes 3..5
+        bcs.w   9f
+        cmpi.l  #5,%d1
+        bhi.w   9f
+        cmpi.l  #127,%d0
+        bhi.w   9f
+        tstl    %d0
+        beq.w   9f
+        cmpi.l  #64,%d0
+        beq.w   9f
+        movel   ef_harm_pitch,%d2
+        bmi.w   9f
+        addl    %d2,%d0
+        subil   #64,%d0                 | the note's pitch
+        bmi.w   9f
+        cmpi.l  #127,%d0
+        bgt.w   9f
+        movel   %d0,-(%sp)
+        movel   ef_trk,-(%sp)
+        jsr     hm_key
+        addql   #8,%sp
+        subl    ef_harm_key,%d0
+        addil   #64,%d0
+        bpl.s   4f
+        clrl    %d0
+4:      cmpi.l  #127,%d0
+        ble.w   9f
+        moveq   #127,%d0
+9:      movem.l (%sp),%d1-%d2/%a0-%a1
+        lea     16(%sp),%sp
+        rts
+
+| ef_harm_part: d0 = the pitch a NOTE value from the Part plays on MIDI
+| track ef_trk (hm_sound: under HARM ON the key's pitch). Keeps every
+| register but d0.
+ef_harm_part:
+        cmpi.l  #127,%d0
+        bhi.s   9f
+        lea     -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
+        movel   %d0,-(%sp)
+        movel   ef_trk,-(%sp)
+        jsr     hm_sound
+        addql   #8,%sp
+        tstl    %d0
+        bmi.s   8f
+        movel   %d0,(%sp)
+8:      movem.l (%sp),%d0-%d1/%a0-%a1
+        lea     16(%sp),%sp
+9:      rts
+        .endif
 
 | ef_drop_clr_undo: disarm CLEAR TRACK TRIGS undo (bitmask + kind 0xa).
 | Clobbers d0/d1. Safe any time; stock mark is 0x40029560 / kind tag 0xa.
@@ -3282,12 +3375,74 @@ ev1:    movel   %d1,%d0
 ef_tone_mask:
         moveq   #0,%d1
         movel   ef_tone_scale,%d1
+        cmpi.l  #SC_FOLLOW,%d1
+        beq.w   ef_follow
         andil   #7,%d1
         lsll    #1,%d1
         lea     ef_scale_masks,%a0
         moveq   #0,%d0
         move.w  (%a0,%d1.l),%d0
         andil   #0x0fff,%d0
+        rts
+
+| ef_tone_count: d0 = how many notes the selected scale has. Clobbers d1, a0.
+ef_tone_count:
+        bsr.w   ef_tone_mask
+        moveq   #0,%d1
+1:      tstl    %d0
+        beq.s   2f
+        lsrl    #1,%d0
+        bcc.s   1b
+        addql   #1,%d1
+        bra.s   1b
+2:      movel   %d1,%d0
+        rts
+
+| ef_follow (SCAL KEY): d0 = the focused track's scale as a 12-bit mask
+| from its tonic, and ef_tone_root = the tonic. A MIDI track's is SCALES'
+| for it (its KEY, or the Part scale it follows) in the Part the MIDI engine
+| plays; an audio track's is the Part scale. No scale (OFF, KEY OFF, no
+| context): C major, as stock plays KEY OFF. Clobbers d1 and a0 only.
+ef_follow:
+        lea     -40(%sp),%sp
+        movem.l %d2-%d7/%a1-%a4,(%sp)
+        .if     HAVE_SCALES
+        moveq   #0,%d2
+        movel   ef_focus,%d2
+        andil   #7,%d2
+        tstl    ef_tone_midi
+        beq.s   1f
+        movel   %d2,%d0
+        jsr     store_part_midi_context
+        tstl    %d0
+        bpl.s   2f
+        jsr     store_part_ui_context
+        tstl    %d0
+        bmi.s   8f
+2:      movel   %d0,%d1
+        movel   %d2,%d0
+        jsr     sc_track_ctx
+        bra.s   3f
+1:      jsr     store_part_ui_context
+        tstl    %d0
+        bmi.s   8f
+        movel   %d0,%d1
+        jsr     sc_part
+3:      tstl    %d0
+        bmi.s   8f
+        movel   %d0,%d2
+        lsrl    #4,%d0
+        jsr     sc_mask                 | d0 = the ID's mask, 0 for no such ID
+        andil   #0x0fff,%d0
+        beq.s   8f
+        andil   #15,%d2
+        movel   %d2,ef_tone_root
+        bra.s   9f
+        .endif
+8:      clrl    ef_tone_root
+        movel   #0x0ab5,%d0
+9:      movem.l (%sp),%d2-%d7/%a1-%a4
+        lea     40(%sp),%sp
         rts
 
 | d0=1-based scale degree. Return its semitone offset above the root.
@@ -3697,10 +3852,8 @@ ewmp_arp:
         movel   %d5,ef_tonal_value      | ef_pitch_rank uses d5 as scratch
         clrl    ef_tone_anchor
         moveq   #0,%d0
-        movel   ef_tone_scale,%d0
-        lea     ef_scale_counts,%a0
-        moveq   #0,%d1
-        move.b  (%a0,%d0.l),%d1
+        bsr.w   ef_tone_count
+        movel   %d0,%d1
         movel   %d1,%d3
         movel   ef_jump_index,%d2
         subql   #1,%d2
@@ -4163,6 +4316,12 @@ mpf_context:
         addil   #MIDI_P1_OFF,%d0
         addl    ef_dest,%d0
         jsr     store_part_read        | honors bank context and live snapshot
+        .if     HAVE_HARMONY
+        tstl    ef_dest
+        bne.s   1f
+        bsr.w   ef_harm_part           | NOTE on a HARM track: the pitch it plays
+1:
+        .endif
         rts
 
 | ef_part_setup: Part PLAYBACK SETUP byte for DEST 30..34 (CAR..PWM).
@@ -5657,6 +5816,7 @@ S_PHR:    .asciz "PHR"
 S_MIX:    .asciz "MIX"
 S_WHOLE:  .asciz "WHOL"
 S_CHRO:   .asciz "CHRO"
+S_KEY:    .asciz "KEY"
 N_C:      .asciz "C"
 N_CS:     .asciz "C#"
 N_D:      .asciz "D"
@@ -5719,7 +5879,7 @@ ef_tonal_labels:
 ef_xcells:
         .long X_C0,X_C1,X_C2
 ef_scale_names:
-        .long S_MAJ,S_MIN,S_PENT,S_DOR,S_PHR,S_MIX,S_WHOLE,S_CHRO
+        .long S_MAJ,S_MIN,S_PENT,S_DOR,S_PHR,S_MIX,S_WHOLE,S_CHRO,S_KEY
 ef_root_names:
         .long N_C,N_CS,N_D,N_DS,N_E,N_F,N_FS,N_G,N_GS,N_A,N_AS,N_B
 ef_mode_names:
@@ -6493,6 +6653,8 @@ ef_win:     .long 0
 ef_page_no: .long 0                    | 0=RHYTHM, 1=PITCH
 ef_tone_scale: .long 0
 ef_tone_root: .long 0
+ef_harm_pitch: .long -1                 | the pitch of the NOTE ef_harm_value wrote last
+ef_harm_key:   .long 0                  | and its key
 ef_tone_mode: .long 0
 ef_tone_jump: .long 0
 ef_tone_anchor:.long 0

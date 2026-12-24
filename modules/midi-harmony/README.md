@@ -44,6 +44,8 @@ How to play it: [the manual's page](../../docs/site/usage/midi-harmony.md).
 - **CHORDS FACTORY.** It writes and records pitches. On a HARM track it
   asks `hm_key` for the key that plays each one (the scale's nearest note
   for a pitch off the scale), and reads a step back through `hm_sound`.
+- **SEQ.** Its fills read the Part's NOTE through `hm_sound` and write NOTE
+  locks through `hm_key`, and NOT2-4 as the offset between keys.
 - **The pages.** The formatters of NOTE and NOT2-4 read HARM and NOTE from
   the Part the pages show (`0x80000000`, `0x80000003`), and SCALES' scale of
   that track.
