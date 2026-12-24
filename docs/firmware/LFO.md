@@ -153,7 +153,7 @@ works through the store offset at `0x4000d02e`: a mode whose byte 12 is
 not 8 leaves `+8` untouched, so the held value persists.
 
 **Low byte of the store (measured, port).** `ot_emu --watch-pc
-0x4000d07a` on bottleservice with `tools/harness/stress_project.py` (24 LFOs
+0x4000d07a` on a bus remix with `tools/harness/stress_project.py` (24 LFOs
 per part, depth 18-28 on FX1/FX2 knobs), 900 frames: 21,088 output stores,
 each modulating its destination; 21,011 wrote a halfword with a non-zero low
 byte (e.g. `d0 = 0x22fe` for knob 34). 147 stores had knob byte 0 (the clamp

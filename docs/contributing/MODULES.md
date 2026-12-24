@@ -77,7 +77,7 @@ Five fields are the module index (`modules/README.md`), rendered by `make docs`
 
 ```python
     category=Category.TRACK,            # BUS, TRACK, MACHINES, PARTS, MIDI_USB, FIXES, SETTINGS, UTILITIES, REFERENCE
-    author="repeat98", author_url="https://github.com/repeat98",
+    author="<you>", author_url="https://github.com/<you>",
     evidence=(Evidence(Level.RENDER, ref="verify_myeffect", note="its own render gates"),),
 ```
 
@@ -119,9 +119,7 @@ runs before the selected image is restored; an `"image"` gate reads
 (`verify_tempo_bus` reads the card `verify_set` staged). A script that
 does not exist fails; the gates every remix gets (the ledger selftest,
 the docs, the knob census, the dirty-state render, the menu, the set
-under the port) stay in the Makefile (`docs/contributing/TESTING.md`). Until the Makefile listed every
-module's verifier by hand, each one written to SKIP when the remix
-lacked its module.
+under the port) are in the Makefile (`docs/contributing/TESTING.md`).
 
 `dear` is every knob at its dearest setting, by the Param's own name: the
 mode the pricer calls the worst loop, knobs that gate work (a send at 0
@@ -132,7 +130,7 @@ each name against `params` when the manifest loads, so a knob rename
 refuses the build rather than failing a fixture after the merge.
 
 `tools/remix/rig.py` derives a
-placement role and a track range for every module (`tools/remix/rig.py`):
+placement role and a track range for every module:
 
 - **bus effect** (`harness.is_server`): one payload, declared in
   `dsp.payloads`; payload A serves tracks 5-8, payload B tracks 1-4
@@ -183,9 +181,9 @@ state things you might assume:
   0..127 draws no knob at all; a bipolar pair draws a count-5 select as a
   balance dial. Declare `formatter=` per slot; `verify_menu` checks the
   renderer against the count. `Formatter.PLAIN` zeroes both formatter
-  words on any module (since; until then only a module with a
-  stepped slot had its clone's formatters reset, and CF METER's SRC on
-  FILTER's bipolar slot 3 drew as a balance dial).
+  words on any module, so a cloned slot never keeps the donor's
+  renderer (a bipolar slot left with its donor's formatter draws as a
+  balance dial).
 - **Four per-parameter arrays carry the drawing**, `P`-relative
   (`docs/firmware/PARAM_PAGES.md` section 2, section 7): `P+0x9a` count (drawn on a
   fixed 0–127 scale: count 16 = ⅛ of the travel), `P+0x0ca` formatter A,
@@ -323,7 +321,7 @@ an image with 64: the DSP dispatch tables and `FX2_IDS` / `ID2POS` grow, and
 free ids are `0x04`..`0x3f` but stock's. A module in `Remix.fx1` keeps an id
 below `0x20` (FX1's own tables keep 32 entries). The default, 32, builds the
 stock layout and every existing image is bit-identical. What the 64-id layout
-changes is in `PLACEMENT.md`, "The 64-id layout"; it has not run on hardware.
+changes is in `PLACEMENT.md`, "The 64-id layout"; no project remix uses it.
 A module that reads the FX2 id table in its own ColdFire code takes its
 address from the build too (`idspace.fx2_ids(remix)` in a `Linked.include`:
 `brain`, `plocks-p2`, `scenes-p2`, `rig-hosts`, `tempo-bus`), because the
@@ -363,9 +361,8 @@ The MODE select also names itself: its cave writes the value's word into
 its own name field before printing it, so the knob reads CLEAN / GRAIN /
 REVRS rather than MODE (Character's SAT and BusVerb's MODE declare
 `mode_slot` for this alone). Every other select keeps its name and the tick
-widget flashes the word on a turn — on image 26 SIZE / SHFT / RATE
-reading `93MS` / `RUN` / `+12` / `1x` did not say what the knob was (Sam,
-; image 27 with the names back: "that's better").
+widget flashes the word on a turn: with the name replaced, SIZE / SHFT / RATE
+reading `93MS` / `RUN` / `+12` / `1x` do not say which knob is turning.
 
 Two limits, inferred: the rename lands on the draw after the one that
 formats MODE if the panel draws names first (turning the encoder redraws);
@@ -421,17 +418,15 @@ Two rules, both enforced:
 - **Four stock effects allocate an instance buffer**: SPATIALIZER, FLANGER,
   CHORUS, COMB read `X:0x213` at init (measured by scanning the payload
   disassembly). The allocator hands out a base per track slot, and those
-  bases are the addresses BusVerb's tank and BusDelay's line hardcode; the chooser is one list for all eight tracks, so an image cannot
-  keep them apart. The ledger refuses the pair
+  bases are the addresses BusVerb's tank and BusDelay's line hardcode; the
+  chooser is one list for all eight tracks, so an image cannot keep them apart. The ledger refuses the pair
   (`Claims.stock_instance_buffer` against any module with
   `owns_fx2_buffers` or a non-`NEVER` `ybase`). All four are legal in an
   insert-only remix.
 - **More than seven rows moves the list.** The list cave at `0x400d6b00`
   holds seven rows before the first clone; a longer list goes to the tail
   of the stock zero run (`LONG_LIST`, 32 rows) and the viewport is capped at
-  the screen's seven. Scrolling the relocated list on the panel is inferred
-  from stock's fifteen-row list; no image with more than seven rows has
-  been flashed.
+  the screen's seven.
 
 Stock rows carry their real knobs: `stock.py` reads
 each descriptor's names, defaults, value counts and enable bitmap out of
@@ -705,14 +700,9 @@ again on the finished one. **`TableGrow`** relocates a stock pointer array
 into free space with your symbols appended (or, with `insert_at=i`,
 inserted before stock entry `i` -- which renumbers every entry after it)
 and repoints every reference. An **`Override`** says a bridge's claim at a
-site stands in for another module's (`modules/scenes-kits/`).
+site stands in for another module's (`modules/neighbour-link/`).
 `conflicts=(("<KEY>", "<why>"),)` names a module yours must never share an
 image with although no claim overlaps.
-
-Until there was a third form, `Runtime`: a recipe
-(`firmware.json`) the build compiled, packed, identity-checked and
-appended as its own payload of the loader (Octakit's shape; `git show
-2063370f:tools/remix/runtime_build.py`).
 
 ### The oracle
 
@@ -747,10 +737,8 @@ the recorder, and anything after the handoff.
 
 ### Pricing a ColdFire module
 
-From Jannik Aßfalg's note beside Tape Echo (`COLDFIRE_DELAY.md`),
-the first module to run audio on the ColdFire. Its gate,
-`tools/verify/verify_tapeecho_cpu.py` on that branch, is the worked
-example of every item.
+Practice for a module that runs audio on the ColdFire.
+`tools/verify/verify_tapeecho_cpu.py` is a gate written this way.
 
 - **Every instruction count names its scope**: processor (ColdFire or one
   DSP core); unit (per sample, per 16-sample frame, per control frame);
@@ -827,18 +815,15 @@ Three kinds of state, three homes:
 |---|---|---|
 | an effect's twelve parameters | the Part (`docs/firmware/PARAM_PAGES.md`); a saved Part feeds a new layout its old bytes, and a value outside its count stalls the sequencer (`tools/hw/ot_project.py stamp-defaults`) | the descriptor |
 | personal material: Kits, grooves, presets, anything a musician would copy to another project on its own | files the module owns, beside the stock project files | the module |
-| the module's settings: how it behaves or looks (a checkbox, a menu option, a USB profile) | today: nowhere, or a private file (KITS keeps two in its `kits.work` header; octalab writes `octalab_grooves.map` and `octalab_generators.map`, "OTGM" v1). Designed: the brain | the core |
+| the module's settings: how it behaves or looks (a checkbox, a menu option, a USB profile) | BRAIN's card file, `/BRAIN/card.work` | BRAIN |
 
-The design is `docs/specs/BRAIN.md`: settings, defaults and templates in one registry, resolved through
-four layers (manifest, remix, card, project), kept in a `.work` / `.strd`
-pair at the card root and one in the project. The BRAIN module
-(`modules/brain`) reads the card layer of settings and shows them in
-PROJ, BRAIN, SETTINGS (its own two settings are MIDI LOG and
-DEFAULTS, `modules/brain/README.md`). The project layer and the CS1 block
-are not built. It starts from nordseele's OTX proposal
-(`git show 76fd8466:docs/proposals/OTX_PROJECT_PROPOSAL.md`,
-`git show 76fd8466:docs/proposals/OTX_MODULE_GUIDELINES.md`), and
-its section 14 lists what is taken from OTX and what differs.
+`docs/specs/BRAIN.md` is the contract: settings, defaults and templates in one
+registry, resolved through four layers (manifest, remix, card, project). The
+BRAIN module (`modules/brain`) reads the card layer and shows each module's
+settings under PROJ, BRAIN, SETTINGS. The project layer is not built, so
+every setting is card-wide. Data a module saves with the project goes through
+STORE (`docs/specs/STORE.md`). BRAIN.md section 14 lists what the design takes from nordseele's
+OTX proposal and what differs.
 
 What a module declares (BRAIN.md section 4): a `Store` with a stable
 namespaced id; per setting a numeric `key` never reused, a kind (`Binary`,
@@ -894,8 +879,8 @@ verify-shared` refuses a stale lock and a change that breaks a released key
 `python3 tools/remix/brain.py resolve <remix>` prints every setting's value
 and the layer it came from.
 
-Until the store exists a module does not invent a settings file, a save
-hook or a menu root of its own for these values (`MAINMENU.md` section 5:
+A module does not invent a settings file, a save hook or a menu root of its
+own for these values (`MAINMENU.md` section 5:
 two modules that both grow one submenu cannot coexist). Its
 personal-material files stay its own.
 

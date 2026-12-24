@@ -10,18 +10,15 @@ Stock incoming CC reaches page 1 only (CC 16–45): the handler admits
 | CC 102–107 | FX2 page 2, slots 6–11 |
 | CC 108–111, 14, 15 | FX1 page 2, slots 6–11 |
 
-The blocks were CC 62–67 and 68–73 until 1 Nov 2026 (issue #981). That
-range holds the pedal CCs, 64 sustain to 69 hold 2. A keyboard's sustain
-pedal on a track's channel wrote an FX2 page-2 knob, and CC FEEDBACK's
-sweep at every project load sent CC 64 = 127 to each synth on channels
-1–8, which held its notes. Every number now is undefined in the MIDI
+The numbers avoid CC 64–69, the pedals: a keyboard's sustain pedal would turn an
+FX2 knob, and CC FEEDBACK's sweep at a project load would hold the notes of every
+synth listening. Every number is undefined in the MIDI
 standard. `FX2_CCS` / `FX1_CCS` in the manifest are the numbers;
 `tools/remix/midi_cc.py` refuses a stateful CC (pedals, bank select, data
 entry, RPN/NRPN, channel mode) at import.
 
 `Kind.CF_PATCH`: one cave (`cc_map.s`, linked where the ColdFire free region
-places it) and one poke. Named CC PAGE 2 (`modules/ccpage2`) until
-25 Sep 2026. Flash notes and commits before that date use the old name.
+places it) and one poke.
 
 ## Open
 
@@ -40,8 +37,7 @@ places it) and one poke. Named CC PAGE 2 (`modules/ccpage2`) until
 The MIDI dispatch table's CC entry `0x400d64a0` (`0x400d6474[0xB]`) is
 repointed from the stock handler `0x4000e79c` to the cave. A CC outside
 every block tail-calls `CC_NEXT` with the message pointer intact. The build
-defines `CC_NEXT`: the stock handler. (Until 6 Oct 2026 the SCENES KITS
-bridge chained Octakit's handler in between.)
+defines `CC_NEXT`: the stock handler.
 
 ## What a CC in a block does
 

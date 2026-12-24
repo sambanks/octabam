@@ -4,9 +4,8 @@ A reverb for FX2, rooms to halls, with a desk-style gate, built on the reverb st
 ([`clouds/dsp/fx/reverb.h`](https://github.com/pichenettes/eurorack/blob/master/clouds/dsp/fx/reverb.h),
 MIT, Emilie Gillet 2014), ported to fixed point. On id `0x1a` (PLATE REV keeps `0x14`); one instance per FX2 slot.
 
-Until 6 Nov 2026 this module was GATE VERB (`modules/gateverb`), then briefly STUDIO VERB (`modules/studioverb`, #1056; `git log --follow -- modules/verberation/verberation.asm`
-has its history). It keeps GATE VERB's id, so a Part that used GATE VERB opens VERBERATION. The sections below that
-describe GATE VERB's fixes (the smear LFO, the gate) are the record of how this code got here.
+The module was once called GATE VERB and keeps its id, so a Part that used GATE
+VERB opens VERBERATION.
 
 The reverb is Clouds': a Griesinger plate (the Dattorro paper's layout) of four input
 allpasses and a loop of two halves, each two allpasses and a delay. The first allpass is
@@ -50,7 +49,7 @@ Each mode changes what the DSP does, beyond the knob values it lands on:
 
 All four cost the same: the sample loop is one straight line, and a mode's extras are zeroed in the others.
 
-The defaults are PLATE's (TYPE 1). The modes' knob values, chosen from renders of the module (6 Nov 2026):
+The defaults are PLATE's (TYPE 1). The modes' knob values, chosen from renders of the module:
 
 | TYPE | TIME | DIFF | GATE | HP | LP | MIX | SIZE | PRE | MOD | RATE | GAIN | RT60 (float model) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -108,14 +107,12 @@ PARTS' table. One copy of the code, 907 words a payload, serves all four ids.
   one-word gaps between the later lines the ring is 14,366 words and ends at slot offset `0x381D`, below `0x3820`, where `octabam`'s demand-loaded code
   starts in the four window slots (T3, T4, T7, T8), with DLCOPY, LOAD METER, SIDECHAIN_COMPRESSOR's window and the mailbox above it
   (`Claims.buffer_words = 14366`, checked by the ledger and by `dsp_host -guard 14366`). That is what lets `octabam-verbs` carry it
-  beside the loader. The extra 0.9 came on 6 Nov 2026 and shortens every tail by about 10 % at the same TIME (TIME 64: RT60 2.80 s
-  to 2.53 s, from the float model). Before it the ring was 15,862 words, to `+$3DF5` (octabam's FX2 rule `+$3DFD`, #785); until
-  19 Oct 2026 the scale was 0.984 (a 16,120-word ring, to `+$3EF7`).
+  beside the loader.
 - **24-bit buffer, not 12-bit.** Clouds stores each value as a 12-bit fixed-point number with a range of +-8. Here a value is held as
   value/8 in a 24-bit word, so the range is the same and the quantisation noise is far lower. Clouds' grit is not reproduced.
 - **LFOs.** Clouds uses a cosine oscillator updated every 32 samples. This port uses a parabola `4x(1-|x|)` of a phase accumulator
   updated once a block (16 samples), at the same rates (0.5 Hz on the first allpass smear, 0.3 Hz on the second delay), with the
-  same depths scaled with the lengths (60 samples for the smear, 97 for the delay, centred at 4068 since 6 Nov 2026, 4531 before).
+  same depths scaled with the lengths (60 samples for the smear, 97 for the delay, centred at 4068).
 - **Smoothing.** The five coefficients move a sixteenth of the way to their target each block (Clouds changes them as they arrive).
 - **Memory.** A modulo ring of 14,366 words (`14365` in m1, m2, m4 and m5). It is not a power of two. Stock code uses small non-power-of-2
   moduli (6, 10 and 30). Four pointers walk the lines, each stepping to its next line with `(Rn)+Nn`; the steps are worked
@@ -127,5 +124,5 @@ By sambanks. The algorithm is Emilie Gillet's, Mutable Instruments (`pichenettes
 Clouds, its topology, delay lengths (before the scaling above), the five setters' laws and the LFO rates and depths. No
 code is carried: this is DSP56300 fixed-point assembly written from that design. The gate, page 2 and its four modes,
 the 24-bit storage, the LFO shape, the smoothing, the ring layout and the smear fix are this module's. Zac-Kyoti sized
-the ring under octabam's window rule (18 Oct 2026); Yves Rosius made the bit-identical tap passes (19 Nov 2026).
+the ring under octabam's window rule; Yves Rosius made the bit-identical tap passes.
 `THIRD_PARTY.md` has the licence row.

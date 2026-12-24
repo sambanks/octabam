@@ -35,7 +35,7 @@ own choose-a-machine code is a submodule's and does not enforce it.
    (frames a step timed from the sequencer); REL exponential, tau 0.295 ms x 2^(REL / 8.53) floored at 1 ms, 127 =
    INF. A START on a sounding track continues from its level. A finished note stops the engine's voices, and so does STOP (the transport word `0x800065b8` going from 1 to anything else: `wcf_kill`). STOP STOP ends a note played with the transport stopped: `wc_amp` calls `wcf_kill` while the track's bit is set in stock's kill mask `0x8000184b`, which stop-and-rewind (`0x400a10fc`) sets for all eight tracks and a trig of the track clears. A track newly
    chosen as WAVE gets AMP ATK 0, HOLD 40, REL 56: the stock page (HOLD INF, REL INF) holds a note forever
-   (measured on the unit, 7 Nov 2026: with REL left at full the tones never stopped).
+   (measured on the unit: with REL left at full the tones never stopped).
 3. Notes follow SCALE QUANTIZER's scale when one is set: each chord note moves to the nearest degree, ties down
    (a MAJ shape in a minor scale comes out MIN), as SYNTH MACHINE and CX OSC do through the quantizer's pinned
    accessor. Without the quantizer in the image, or with SCALE OFF, notes play as they are.

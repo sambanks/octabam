@@ -7,13 +7,13 @@ P tables); everything else, knobs included, is Character's. On DJ EQ's id
 `0x0d` (Character keeps LO-FI's `0x1c`; the registry allows one module per
 id), drawn CHRT / CharTxtr:
 [`remixes/test/character-txtr`](../../remixes/test/character-txtr/README.md)
-is bottleservice with this station in Character's place.
+is a bus remix with this station in Character's place.
 
 Why a separate module: TXTR costs 163 of the station's 403 cycles per sample
 and four of them beside the reverb price a core at 2,751 against the 3,120
 usable (the pricer reads the reverb ~270 low, so ~3,020; the measured die
-point is 3,119, the design ceiling 3,000). No hardware has run that load.
-bottleservice keeps the plain station (244) until a unit has.
+point is 3,119, the design ceiling 3,000). That
+load is untested on a unit, so `octabam-bus` carries the plain station (244).
 
 ## The knob
 
