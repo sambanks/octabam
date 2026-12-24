@@ -65,6 +65,7 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 | | [SCALE QUANTIZER](../../modules/quantizer/README.md), [TUNER](../../modules/tuner/README.md), [SCOPE](../../modules/scope/README.md) | scale quantizing on PTCH; a tuner window (**[UP]** + **[TEMPO]**); full-screen track audio (**[DOWN]** + **[TEMPO]**) |
 | | [RND NAME](../../modules/rnd-name/README.md), [COPY PROJECT](../../modules/copy-project/README.md) | FUNC+CUE random project names; duplicate a project folder from the CHANGE list |
 | | [SCALES](../../modules/scales/README.md) | 52 scales for a MIDI track's ARP SETUP KEY, a scale chooser, the CHROMATIC trig keys lit with the scale (SCALE QUANTIZER's on audio tracks) |
+| | [MIDI HARMONY](../../modules/midi-harmony/README.md) | HARM on NOTE SETUP: a MIDI track's NOTE as a degree of its scale, and chords from its steps |
 | | [CHORDS FACTORY](../../modules/chords/README.md), [PAGES](../../modules/pages/README.md) | chord progressions for a MIDI track, sixteen slots a bank, voice-led; PAGES is the page-key cycle its page joins |
 | | [SLOW LFO](../../modules/slow-lfo/README.md), [BAR LED](../../modules/bar-led/README.md) | LFO MULT 1/2X, 1/4X, 1/8X; the tempo LED green on the pattern's 1 |
 | | [LFO WAVES](../../modules/lfo-waves/README.md) | LFO WAVE gains SIN, SRND (a random that glides) and one-sided up and down TRI, SIN, SAW, SQR, RND |
@@ -91,18 +92,12 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 
 ## Known faults
 
-The DSP can stop when a program change puts DARK REV on several tracks while
-MODULATION is loaded (in use on a track, or in the 10 s after the last track
-stops using it), followed by PLAY. The sound stops; the panel and USB still
-answer; a power-cycle clears it. The cause is not known. Avoid DARK REV on
-many tracks in a song that uses MODULATION.
-
 CX OSC is in this remix (PLACE=DRAM, beside OCTA303 via HOOKS). On 1 Nov 2026,
 images that carried an earlier CX OSC stalled the DSP when a host read USB
 audio with a continuous MIDI clock and a program change before START. The
 mono renderer cost was cut in #1276; that stall recipe has not been re-run on
 this tip. [FAILURE_MODES.md](../../docs/contributing/FAILURE_MODES.md) has
-both entries.
+the entry.
 
 ## How to flash
 

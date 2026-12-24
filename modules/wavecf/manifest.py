@@ -11,7 +11,8 @@ The engine is a fixed-point port of CHOMPI WAVE's voice (MIT, Copyright (c) 2026
 LICENSE-CHOMPI), reduced to what the Octatrack does not already have. The machine scaffold -- the list row,
 SRC SETUP, the Part validator, the page clone and the render call -- is modules/octa303's, copied; beside
 OCTA303 the two share the sites through HOOKS (machine_rows, chrom_pitch) and one limit,
-MC_LIMIT machines in a Part.
+MC_LIMIT machines in a Part. Beside MACHINES, WAVE is one of its clients (limit two, a sign hook): MACHINES holds
+the list, SRC SETUP, the validator and the pages, and WAVE keeps its engine's sites (_select).
 """
 import os
 
@@ -33,7 +34,20 @@ RETRIG_STOCK = H("226f0072" "10309800")
 def remix_inc(modules, remix=None):
     from remix import hooks_flags
     return (hooks_flags.inc("WAVE CF", modules)
-            + f".set HAVE_CHORDS, {int('CHORDS FACTORY' in modules)}\n")
+            + f".set HAVE_CHORDS, {int('CHORDS FACTORY' in modules)}\n"
+            + f".set HAVE_SCALE_QUANTIZER, {int('SCALE QUANTIZER' in modules)}\n"
+            + f".set WC_CLIENT, {int('MACHINES' in modules)}\n")
+
+
+# The engine's own sites: beside MACHINES (WAVE a client) these are all WAVE keeps; MACHINES holds the
+# machine list, SRC SETUP, the Part validator and the pages (modules/machines).
+ENGINE_SITES = (RETRIG_HOOK, CHROM_HOOK)
+
+
+def _select(modules):
+    if "MACHINES" not in modules:
+        return {}
+    return {"detours": tuple(d for d in MODULE.detours if d.site in ENGINE_SITES), "pokes": ()}
 
 
 def _render_ref():
@@ -94,6 +108,7 @@ MODULE = Module(
         Detour(0x40002318, H("4fefffa048d77cfc"), "wavecf", "wc_validate",
                "the Part validator keeps a WAVE track's six PLAYBACK bytes", pad_to=8),
     ),
+    select=lambda modules: _select(modules),
     pokes=(
         Poke(0x40079248, H("48780005"), H("48780006"), "machine chooser has six rows, WAVE the last"),
         Poke(0x400585FA, H("48780005"), H("48780006"), "SRC SETUP selector has six rows"),

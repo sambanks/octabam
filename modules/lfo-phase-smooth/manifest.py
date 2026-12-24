@@ -6,7 +6,9 @@ SkinyMonkey (#1319).
 Four jmp detours, two in each LFO engine (docs/firmware/LFO.md): the
 waveform handler's call and the read of the LFO's value before DEP scales
 it (engine.s). A fifth in the stock Part Reload copies the saved Part's
-values back (hooks.s). page.c is the page (a PAGES client on the LFO key in
+values back; three more keep them beside stock's clipboard and undo buffer
+at a Part copy and undo snapshot, and put them in at the paste's store
+(hooks.s). page.c is the page (a PAGES client on the LFO key in
 both modes), the engines' tables (from the Part each track plays, STORE's
 context readers), each Part's saved copy (STORE's partsaved and partclear)
 and lfophs.work (a STORE client, id 16).
@@ -48,6 +50,13 @@ MODULE = Module(
                "MIDI LFO engine, the value (held or live) before DEP scales it: SMT's glide", kind="jmp"),
         Detour(0x4004AB6A, H("203c0009b332"), U, "lps_reload",
                "Part Reload, past its has-saved check and its copies: PHS and SMT from the saved Part",
+               kind="jmp"),
+        Detour(0x4002932C, H("487818b2202f0008"), U, "lps_copy",
+               "Part Copy's entry: PHS and SMT beside the clipboard", kind="jmp", pad_to=8),
+        Detour(0x400292A0, H("202f000841ef0004"), U, "lps_snap",
+               "Part undo snapshot's entry: PHS and SMT beside the undo buffer", kind="jmp", pad_to=8),
+        Detour(0x40029A84, H("207946c82456"), U, "lps_paste",
+               "Part paste's store (a paste or an undo), after its copy: PHS and SMT from beside its source",
                kind="jmp"),
     ),
     requires=("STORE", "PAGES"),

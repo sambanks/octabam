@@ -1055,7 +1055,7 @@ def main():
              "machines": ("SPRING REV",),   # DRUMMER + ANALOG BD on MACHINES: ANALOG BD's voices in SPRING's words
              "hooks-machines-all": (),   # OCTA303 + CX OSC + WAVE CF: ColdFire, no DSP words
              "hooks-machines-cx": (),   # OCTA303 + CX OSC: ColdFire, no DSP words
-             "wavecf": (), "wavecf-octa303": (),   # WAVE CF (+ OCTA303): ColdFire, no DSP words
+             "wavecf": (), "wavecf-octa303": (), "wavecf-machines": (),   # WAVE CF (+ OCTA303, or DRUMMER on MACHINES): ColdFire, no DSP words
              "analog-bassdrum": ("SPRING REV",),
               "blackpyramids-303": ("SPRING REV",),   # its DSP voice in SPRING's words, as ANALOG BD's
              "bp-varispeed": ("SPRING REV",),   # blackpyramids-303 + VARISPEED (ColdFire only) + STORE
@@ -1093,6 +1093,7 @@ def main():
              "slow-lfo": (),   # SLOW LFO: ColdFire, no DSP words, on the 14 stock effects
              "lfo-waves": (),   # LFO WAVES: ColdFire, no DSP words, on the 14 stock effects
              "lfo-phase-smooth": (),   # LFO PHASE SMOOTH: ColdFire, no DSP words, on the 14 stock effects
+             "midi-harmony": (),   # MIDI HARMONY: ColdFire, no DSP words, on the 14 stock effects
              "bar-led": (),   # BAR LED: ColdFire, no DSP words, on the 14 stock effects
              "xfcurve": (), "xfcurve-scurve": (),   # XF CURVE: ColdFire, no DSP words, on the 14 stock effects
              "microtuning": (),   # MICROTUNING: ColdFire, no DSP words, on the 14 stock effects

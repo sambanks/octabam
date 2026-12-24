@@ -14,10 +14,10 @@ import c_unit  # noqa: E402  (tools/build/c_unit.py: compile, checks, --check / 
 
 SOURCES = ('chords.c', 'adapter.c')
 # Stock targets the unit may reach besides its own labels: SCALES' service
-# (sc_track, sc_mask, sc_keyboard), STORE's (files, the Part reads); adapter.c's window,
+# (sc_track, sc_mask, sc_keyboard), MIDI HARMONY's (hm_key, hm_sound), STORE's (files, the Part reads); adapter.c's window,
 # layer, drawing and MIDI calls (its enum). GCC prints those in decimal: the
 # scan reads both.
-STOCK_CALLS = {'sc_track', 'sc_mask', 'sc_keyboard', 'sc_part',
+STOCK_CALLS = {'sc_track', 'sc_mask', 'sc_keyboard', 'sc_part', 'hm_key', 'hm_sound',
                '0x40012254', '0x40012bd8', '0x40012f30', '0x4003146c', '0x40031494', '0x40035624',
                '0x40055db4', '0x4005829c', '0x40016388', '0x40010bc8',
                'store_path', 'store_fopen', 'store_fread', 'store_fwrite', 'store_fclose', 'store_crc32',
@@ -30,8 +30,8 @@ STOCK_CALLS = {'sc_track', 'sc_mask', 'sc_keyboard', 'sc_part',
 
 
 UNIT = c_unit.Unit(HERE, 'chords_unit.s', SOURCES, asm=('hooks.s',), stock_calls=STOCK_CALLS,
-                   # the build's remix.inc sets HAVE_SCALES; both forms must assemble
-                   remix_inc='.set HAVE_SCALES, 1\n.set CH_CLIENT, 8\n.set HAVE_SCALE_QUANTIZER, 1\n')
+                   # the build's remix.inc sets HAVE_SCALES and HAVE_HARMONY; both forms must assemble
+                   remix_inc='.set HAVE_SCALES, 1\n.set HAVE_HARMONY, 1\n.set CH_CLIENT, 8\n.set HAVE_SCALE_QUANTIZER, 1\n')
 
 if __name__ == '__main__':
     c_unit.main(UNIT)

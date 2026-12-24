@@ -91,7 +91,8 @@ CLIENTS = (
     ("CLYPS", "cl", ("loadmask_pre", "loadmask_post", "fromcs1", "partsaved")),
     # lfophs.work: PHS and SMT of every Part's LFOs (modules/lfo-phase-smooth); no CS1 copy
     ("LFO PHASE SMOOTH", "lps", ("loadall_post", "loadmask_post", "newproj", "bankw_post",
-                                 "pstore_pre", "pstore_post", "preload_post", "partsaved", "partclear")),
+                                 "pstore_pre", "pstore_post", "preload_post", "bankcopy", "partsaved",
+                                 "partclear")),
 )
 
 

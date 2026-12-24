@@ -95,6 +95,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`microtuning`](microtuning/README.md) | MICROTUNING (Just Intonation, 7-limit harmonic, Pythagorean, Maqam Rast/Bayati, Bohlen-Pierce, Carlos Alpha in BRAIN > SETTINGS) with BRAIN, STORE and the stock effects. |
 | [`midi-follow`](midi-follow/README.md) | Per-track RFOL source selection on MIDI NOTE SETUP; Part-owned bass following. |
 | [`midi-follow-events`](midi-follow-events/README.md) | MIDI Follow with EUCLID and PLOCKS P2 sharing EVENTS notifications. |
+| [`midi-harmony`](midi-harmony/README.md) | stock effects with MIDI HARMONY: HARM ON on NOTE SETUP makes every note a MIDI track plays follow its scale. |
 | [`midi-loopback`](midi-loopback/README.md) | Stock effects plus the Part-scoped per-track MIDI loopback routing. |
 | [`midi-loopback-scenes`](midi-loopback-scenes/README.md) | Stock effects plus MIDI Loopback, MIDI Scenes and their bridge: scene CCs follow each track's DEST. |
 | [`midi-scales`](midi-scales/README.md) | All twelve keys and seven modes in the native ARP SETUP KEY control. |
@@ -196,6 +197,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`void`](void/README.md) | octabam CORE + VOID beside stock FX; PLATE+SPRING harvested for VOID DSP. |
 | [`void-reson`](void-reson/README.md) | VOID + RESONATOR; PHASER and friends harvested for placement. |
 | [`wavecf`](wavecf/README.md) | the WAVE machine (a 4-voice wavetable voice on the ColdFire) with the stock effects. |
+| [`wavecf-machines`](wavecf-machines/README.md) | WAVE beside DRUMMER: WAVE CF as a MACHINES client, DRUMMER on row 5 and WAVE on row 6. |
 | [`wavecf-octa303`](wavecf-octa303/README.md) | WAVE and OCTA303 in one image: HOOKS gives the track's machine list seven rows, OCTA-303 on row 5 and WAVE on row 6; a Part holds two machines of either kind. |
 | [`waveload`](waveload/README.md) | CF METER + WAVE LOAD on stock: T8's FX2 BURN = K 4-voice wave engines per frame interrupt, read over USB. |
 | [`waveload-port`](waveload-port/README.md) | waveload without the idle loop: the port gate for the wave engines in the frame interrupt. |

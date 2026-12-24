@@ -159,6 +159,42 @@ def stopstop_check(src):
     return 0 if ok else 1
 
 
+# The CHROMATIC keys play from TUNE (raw = TUNE + key - 12): TUNE G3, CHROMATIC (FUNC + DOWN twice), TRIG 13 plays G3,
+# TRIG 1 G2; FUNC + RIGHT (stock's octave word, or SCALE QUANTIZER's octave beside it) and TRIG 1 plays G3. HOLD INF /
+# REL INF: each press replaces the last note. Emulated ms from the load's end; windows from the first sound.
+TRIG13, RIGHT = 0x0C, 0x21
+KEYS_TUNE_SCRIPT = ([f"1000 key {FUNC:#x} down"] + [f"{t} key {DOWN:#x} {e}" for t0 in (1200, 1500)
+                                                    for t, e in ((t0, "down"), (t0 + 60, "up"))]
+                    + [f"2300 key {FUNC:#x} up", f"3000 key {TRIG13:#x} down", f"4000 key {TRIG13:#x} up",
+                       f"4500 key {TRIG1:#x} down", f"5500 key {TRIG1:#x} up",
+                       f"6000 key {FUNC:#x} down", f"6100 key {RIGHT:#x} down", f"6160 key {RIGHT:#x} up",
+                       f"6300 key {FUNC:#x} up", f"6800 key {TRIG1:#x} down", f"7800 key {TRIG1:#x} up", "8300 quit"])
+
+
+def keys_check(src):
+    path = run("keys", (71, 0, 0, 0, 0, 0), src, amp=(0, 127, 127), mask=0, script=KEYS_TUNE_SCRIPT)
+    with wave.open(str(path)) as w:
+        sr, ch, n = w.getframerate(), w.getnchannels(), w.getnframes()
+        a = np.frombuffer(w.readframes(n), dtype=np.uint8).reshape(-1, ch, 3).astype(np.int32)
+    v = a[:, :, 0] | (a[:, :, 1] << 8) | (a[:, :, 2] << 16)
+    v = np.where(v & 0x800000, v - (1 << 24), v) / float(1 << 23)
+    x = v[:, int(np.argmax(np.sqrt((v ** 2).mean(axis=0))))]
+    act = np.nonzero(np.abs(x) > 1e-4)[0]
+    if not len(act):
+        print("FAIL keys: no sound")
+        return 1
+    t0, fails = int(act[0]), 0
+    for what, (w0, w1), semis in (("TRIG 13: G3 (TUNE)", (0.2, 0.9), 7), ("TRIG 1: G2", (1.7, 2.4), -5),
+                                  ("FUNC + RIGHT, TRIG 1: G3", (4.0, 4.7), 7)):
+        seg = x[t0 + int(w0 * sr):t0 + int(w1 * sr)]
+        f = float(peaks(seg, sr, 1)[0][0]) if len(seg) else 0.0
+        want = C3 * 2 ** (semis / 12.0)
+        ok = abs(f - want) < 2.0 + 0.02 * want
+        print(("PASS " if ok else "FAIL ") + f"keys: TUNE G3, CHROMATIC {what}: {f:.1f} Hz, want {want:.1f}")
+        fails += not ok
+    return fails
+
+
 def runtime_symbols():
     nm = subprocess.run(["m68k-elf-nm", str(ROOT / "out/platform/runtime/runtime.elf")], capture_output=True, text=True)
     return {n: int(a, 16) for a, n in re.findall(r"^([0-9a-f]+) [A-Za-z] (\w+)$", nm.stdout, re.M)}
@@ -279,6 +315,8 @@ def main():
             fails += not ok3
     if not only or "chords" in only:
         fails += chords_check(src)
+    if not only or "keys" in only:
+        fails += keys_check(src)
     if not only or "stop" in only:
         fails += stop_check(src)
     if not only or "stopstop" in only:

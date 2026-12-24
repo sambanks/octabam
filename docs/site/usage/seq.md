@@ -118,7 +118,9 @@ OCTA-303 and WAVE tracks it controls **SRC** / **TUNE**, the machine's note.
 On ANALOG BD, DRUMMER, THRU and NEIGHBOR tracks the first SRC knob is not a
 note, so Harmony stays closed and **DPTH** varies that knob around its Part
 value.
-**SCAL** and **ROOT** set the scale for generated pitch locks. **DPTH**
+**SCAL** and **ROOT** set the scale for generated pitch locks. **SCAL**
+starts at KEY, which plays the Part scale set in
+[SCALES](scales.md); **ROOT** then shows its tonic. **DPTH**
 sets their pitch span around the Part's **PLAYBACK PTCH** or **TUNE**. **D** **PHRS**
 chooses RAND, UP, DOWN, ALT or TRI for the generated pitches. New tracks
 start at RAND. **E** **JUMP**
@@ -142,7 +144,11 @@ On audio tracks, **C** and **F** are blank.
 ![SEQ Harmony page on a MIDI track, with RAND selected.](../../img/seq/midi-tonal.png)
 
 On MIDI tracks, **A** **SCAL** chooses MAJ, MIN, PENT, DOR, PHR, MIX,
-WHOL or CHRO. **B** **ROOT** chooses C through B. **C** **VOIC** chooses
+WHOL, CHRO or KEY. New tracks start at KEY, which plays the track's own
+scale: its **KEY** in **NOTE SETUP**, or the Part scale it follows. **B**
+**ROOT** chooses C through B, and shows the track's tonic under KEY. With
+**HARM** ON in **NOTE SETUP**, SEQ writes the keys that play its notes, so
+the track plays the notes SEQ chose. **C** **VOIC** chooses
 one to four notes. For **NOTE** fills, **D** **PHRS** chooses RAND, UP,
 DOWN, ALT or TRI. New tracks start at RAND. **E** **JUMP** ranges from 0 to
 127 and sets spacing between successive phrase positions: 0 advances one
@@ -217,8 +223,9 @@ five-step stride and TRI a seven-step stride, so their rolls diverge more.
 
 ![TRI pitch rolls for JUMP 0, 64, and 127.](../../img/seq/phrase-tri.png)
 
-SEQ's **SCAL** and **ROOT** are independent of the PROJECT SCALE
-QUANTIZER on both audio and MIDI tracks.
+Any other **SCAL** sets SEQ's own scale and **ROOT**, independent of the
+track's scale and of the PROJECT SCALE QUANTIZER. A project saved before KEY
+existed keeps the scale it had.
 
 ## Writing the pattern
 

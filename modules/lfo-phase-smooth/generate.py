@@ -21,8 +21,8 @@ STOCK_CALLS = {'store_part_ui_context', 'store_part_audio_context', 'store_part_
                '0x40012254', '0x40016388',
                # engine.s: where the hooks resume in the engines
                '0x4000d024', '0x4000d05a', '0x40003f60', '0x40003fac',
-               # hooks.s: where the Part Reload's hook resumes
-               '0x4004ab70'}
+               # hooks.s: where the Part hooks resume
+               '0x4004ab70', '0x40029334', '0x400292a8', '0x40029a8a'}
 
 UNIT = c_unit.Unit(HERE, 'lps_unit.s', ('page.c',), asm=('engine.s', 'hooks.s'), stock_calls=STOCK_CALLS,
                    remix_inc='.set LPS_CLIENT, 16\n')

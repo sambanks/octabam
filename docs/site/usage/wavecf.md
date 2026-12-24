@@ -14,7 +14,9 @@ the track to a plain FLEX machine. Pasting a track, a Part or a FLEX SRC page
 is pasted and the clipboard is kept. Loading a project with more than two
 converts the extra tracks to FLEX. Each playing machine takes a significant
 share of processor time, and running more than two causes the front panel to
-stop responding even while audio continues to play.
+stop responding even while audio continues to play. In a remix where WAVE sits
+beside [DRUMMER](drummer.md) on the machine list, the limit counts WAVE tracks
+only: two a Part.
 
 WAVE is in Octabam, Octabam Verbs and Octabam Bus. On an image without it, a WAVE track plays as FLEX. If that image has
 VARISPEED, a track with COMP at 4 opens on VARI and its TUNE is reset
@@ -45,7 +47,7 @@ knob values. FX1, FX2 and trig locks are kept. Choosing WAVE again on a WAVE tra
 
 | Page | Knob | What it does |
 |---|---|---|
-| SRC | TUNE | the note, C1–C5 by name; the CHROMATIC keys play semitones |
+| SRC | TUNE | the note, C1–C5 by name; in CHROMATIC, TRIG 13 plays TUNE and each key a semitone from it, and FUNC + LEFT / RIGHT moves the keys an octave (SCALE QUANTIZER's −4 to +4 octave when it is in the image) |
 | SRC | FRAM | position in the table: sine, triangle, saw, square, pulses 1/4, 1/8, 1/16, 1/32; between two positions it morphs |
 | SRC | CHRD | one of 32 chord shapes: UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK; then SL1–SL16, [CHORDS FACTORY](chords.md)'s chords (below) |
 | SRC | VOIC | 1–4: how many notes of the chord sound |

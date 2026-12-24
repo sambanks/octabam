@@ -41,6 +41,8 @@
         .set    FMT_D,          0x400b465d      | its "%d"
         .set    BANK_PTR,       0x46c82456      | the bank blob pointer (quantizer.s qz_is_synth)
         .set    PART_IDX,       0x100b14cf      | the current part
+        .set    OCT_WORD,       0x460d16fc      | long: stock's CHROMATIC octave of the audio tracks, 0 / 1 (FUNC + LEFT / RIGHT)
+        .set    QZ_OCT,         0x400d2cdc      | byte: SCALE QUANTIZER's qz_oct, -4..+4 (its pinned keys.s)
         .set    MACH_OFF,       0x8eda2         | Part + 0x8eda2 + track: the machine (1 = FLEX)
         .set    STEPW,          0x800065b2      | v6.5: the sequencer's step word (u16; Euclacid's LIVE, poly.s po_clock)
         .set    TICKB,          0x800065b6      | its tick byte (0..5 a step at 1x)
@@ -799,7 +801,42 @@ wc_chrom:
         tst.l   %d0
         beq     .Lch_stock
 .Lch_303:
-        lea     64-12(%a2),%a2          | a 303: raw = 64 + (idx - 12) = 52 + idx (semitones)
+| WAVE: raw = TUNE + idx - 12 (semitones), so TRIG 13 plays the track's TUNE (the Part's byte) and stock's
+| octave word (0 / 1) moves the keys 12 through idx. Beside SCALE QUANTIZER, which holds that word at 0 on a
+| synth track and steps its own octave (qz_oct, -4..+4), the keys move 12 a step of it. The note folds by
+| octaves into TUNE's range, raw 40..88; it is also the TUNE lock live recording writes.
+        move.l  %d2,%d0
+        lsl.l   #5,%d0
+        sub.l   %d2,%d0
+        sub.l   %d2,%d0                 | 30 * track
+        adda.l  #PART_OFF+0x30,%a0      | the Part's FLEX PLAYBACK bytes: TUNE first
+        mvz.b   (%a0,%d0.l),%d0
+        add.l   %a2,%d0
+        moveq   #12,%d1
+        sub.l   %d1,%d0
+        .if     HAVE_SCALE_QUANTIZER
+        tst.l   OCT_WORD
+        bne     .Lch_fold
+        mvs.b   QZ_OCT,%d1
+        muls.w  #12,%d1
+        add.l   %d1,%d0
+        .endif
+.Lch_fold:
+        moveq   #64+TUNE_LO,%d1
+.Lch_up:
+        cmp.l   %d1,%d0
+        bge     .Lch_dn
+        add.l   #12,%d0
+        bra     .Lch_up
+.Lch_dn:
+        moveq   #64+TUNE_HI,%d1
+.Lch_dn2:
+        cmp.l   %d1,%d0
+        ble     .Lch_raw
+        sub.l   #12,%d0
+        bra     .Lch_dn2
+.Lch_raw:
+        move.l  %d0,%a2
         bra     .Lch_out
 .Lch_stock:
         .if     HK_CHROM_PITCH          | beside SCALE QUANTIZER / WAVE CF (modules/hooks, chrom_pitch):
@@ -1235,7 +1272,11 @@ wc_type:
         move.l  %d1,%d0
         bsr     wc_sig
         beq     .Lty_1
+        .if     WC_CLIENT
+        move.l  wc_mc_row,%d0           | a MACHINES client: its row is MACHINES's word, never a constant
+        .else
         moveq   #WC_ROW,%d0
+        .endif
         bra     .Lty_x
 .Lty_1:
         moveq   #1,%d0
@@ -1437,6 +1478,60 @@ wc_mdesc:
         lea     wc_mover,%a1
         moveq   #1,%d1
         bra     wc_clone
+
+        .if     WC_CLIENT
+| ---- WAVE as a MACHINES client (modules/machines): MACHINES holds the machine list, SRC SETUP, the Part
+|      validator and the pages; WAVE keeps its engine's sites (the CHROMATIC keys, the START's command byte,
+|      the renderer). Its hooks, C convention (d0-d1 / a0-a1 free):
+| wc_mc_page(type_ptr) -> d0 = WAVE's PLAYBACK record.  wc_mc_defaults: the twelve knob bytes of a new track.
+| wc_mc_sign(Part', track): a first signing, after MACHINES's defaults and the machine change's init: the
+|      finite AMP (ATK, HOLD, REL), in that copy, and in the live lane when the copy is the playing Part.
+        .global wc_mc_page, wc_mc_sign, wc_mc_defaults
+        .set    wc_mc_defaults, wc_mdefs
+wc_mc_page:
+        bra     wc_mdesc
+wc_mc_sign:
+        move.l  4(%sp),%a1              | Part'
+        move.l  8(%sp),%d0              | the track
+        moveq   #24,%d1
+        muls.l  %d0,%d1
+        lea     AMP_PAGE(%a1),%a0
+        adda.l  %d1,%a0
+        moveq   #AMP_ATK,%d1
+        move.b  %d1,(%a0)
+        moveq   #AMP_HOLD,%d1
+        move.b  %d1,1(%a0)
+        moveq   #AMP_REL,%d1
+        move.b  %d1,2(%a0)
+        move.l  %d0,-(%sp)
+        bsr     wc_curpart              | a0 = the playing Part', d1 = 0 when no bank
+        move.l  (%sp)+,%d0
+        tst.l   %d1
+        beq     .Lms_x
+        cmp.l   %a0,%a1
+        bne     .Lms_x                  | the battery copy, or another Part: no lane
+        moveq   #CV_STRIDE,%d1
+        muls.l  %d0,%d1
+        lea     CURVALS+12,%a0          | the lane's AMP slots 12..14
+        adda.l  %d1,%a0
+        lsl.l   #6,%d0
+        add.l   #TI_CV_WORDS+24,%d0     | ... and their value words (byte << 8)
+        move.l  %d0,%a1
+        moveq   #AMP_ATK,%d1
+        move.b  %d1,(%a0)
+        lsl.l   #8,%d1
+        move.w  %d1,(%a1)
+        moveq   #AMP_HOLD,%d1
+        move.b  %d1,1(%a0)
+        lsl.l   #8,%d1
+        move.w  %d1,2(%a1)
+        moveq   #AMP_REL,%d1
+        move.b  %d1,2(%a0)
+        lsl.l   #8,%d1
+        move.w  %d1,4(%a1)
+.Lms_x:
+        rts
+        .endif
 
 | ---- the hooks (ANALOG BD's, the same sites and contracts) ---------------------------------------
 | wc_machine_name -- Detour 0x400334d8 (`move.l d2,-(sp); move.l 8(sp),d1`): name(row) -> d0.

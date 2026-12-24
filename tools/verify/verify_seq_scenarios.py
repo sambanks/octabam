@@ -1201,6 +1201,59 @@ def run_scenarios() -> int:
               down_notes == [60, 59, 57, 55, 53, 52, 50, 48, 47, 45, 43, 41, 40, 38, 36, 35]
               and len({a-b for a, b in zip(down_notes, down_notes[1:])}) > 1,
               f"notes={down_notes}")
+        if "SCALES" in remix.modules:
+            # SCAL KEY (8) plays the track's own scale: D minor on MIDI T1's KEY in
+            # the Part the MIDI engine plays (bank 2 / Part 3), the live setup and the UI bank.
+            engine_setup = PARTS_BASE + BANK_STR + 2 * PART_STR + 0x4e2
+            # MIDI HARMONY reads the Part the pages edit, whichever of the bank's four that is.
+            ui_setups = [port.long(DBPTR_ADDR) + FX1_OFF + 0x4e2 + p * PART_STR for p in range(4)]
+            live_setup = 0x46c76de0
+            cells = [engine_setup, live_setup, *ui_setups]
+            saved = [(a + o, port.peek(a + o, 1)) for a in cells for o in (5, 0x11)]
+            for a in cells:
+                poke8(port, a + 0x11, 6)                # stock KEY: D minor
+            poke32(port, local_sym("ef_tone_scale"), 8)
+            poke32(port, local_sym("ef_tone_phrase"), 1)  # UP
+            poke32(port, s.unlocked, 1)
+            poke32(port, s.ask, 0)
+            s.yes()
+            key_notes = [n for n in (u8(port, midi_lock_base + step * 32) for step in range(16)) if n != 0xFF]
+            check("SCAL KEY fills from the track's KEY: D minor up from the Part NOTE",
+                  key_notes == [60, 62, 64, 65, 67, 69, 70, 72, 74, 76, 77, 79, 81, 82, 84, 86],
+                  f"notes={key_notes}")
+            if "MIDI HARMONY" in remix.modules:
+                # HARM ON: the Part NOTE (60, key C4) plays D4, and the locks are the keys that
+                # play the D minor run: C major up from C4. VOIC 3 MIN on the D it plays: D F A,
+                # written as the keys C E G (HARM OFF would write C minor: C Eb G).
+                for a in cells:
+                    poke8(port, a + 5, 1)
+                poke32(port, s.unlocked, 1)
+                poke32(port, s.ask, 0)
+                s.yes()
+                harm_notes = [n for n in (u8(port, midi_lock_base + step * 32) for step in range(16)) if n != 0xFF]
+                check("on a HARM track SEQ writes the keys that play its notes",
+                      harm_notes == [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84, 86],
+                      f"keys={harm_notes}")
+                poke32(port, local_sym("ef_tone_harm"), 3)   # VOIC 3
+                poke32(port, local_sym("ef_tone_style"), 0)  # FM SYNTH MIN, root position
+                poke32(port, s.pulses, 1)
+                poke32(port, midi_bank, 1)
+                poke32(port, local_sym("ef_tone_phrase"), 1)
+                poke32(port, sym("ef_depth"), 0x7f)
+                poke32(port, s.unlocked, 1)
+                poke32(port, s.ask, 0)
+                s.yes()
+                chord = list(port.peek(midi_lock_base, 6))
+                check("a HARM track's SEQ chord is written as keys: D minor's D F A as C E G",
+                      chord[0] == 60 and chord[3:6] == [68, 71, 0xFF], f"NOTE VEL LEN NOT2-4={chord}")
+                poke32(port, local_sym("ef_tone_harm"), 4)
+                poke32(port, local_sym("ef_tone_style"), 4)
+                poke32(port, s.pulses, 16)
+                poke32(port, midi_bank, 16)
+            for a, v in saved:
+                port.poke(a, v)
+            poke32(port, local_sym("ef_tone_scale"), 0)
+            poke32(port, local_sym("ef_tone_root"), 0)
         # ALT reflects without repeating the top candidate; TRI repeats it
         # once. Their distinct cycle lengths also produce different JUMP strides.
         poke32(port, sym("ef_depth"), 32)
