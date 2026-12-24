@@ -25,6 +25,7 @@ Individual modules, remixes, and tools also have their own READMEs at
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Contribution rules and pull request workflow |
 | [contributing/MODULES.md](contributing/MODULES.md) | Writing a module: manifests, module types, and DSP/ColdFire declarations |
 | [contributing/TESTING.md](contributing/TESTING.md) | Verification gates, `make check`, `make reach`, and CI |
+| [contributing/TESTING_MAP.md](contributing/TESTING_MAP.md) | Where to look when testing a change: which instrument answers which question, and a unit driven over USB |
 | [contributing/TRAPS.md](contributing/TRAPS.md) | Known pitfalls encountered during development and the gates that catch them |
 | [contributing/FAILURE_MODES.md](contributing/FAILURE_MODES.md) | Hardware faults observed on a unit: symptoms, causes, and fixes |
 | [contributing/PLACEMENT.md](contributing/PLACEMENT.md) | Where module code is placed and how much memory is available |
@@ -32,6 +33,7 @@ Individual modules, remixes, and tools also have their own READMEs at
 | [contributing/COSTS.md](contributing/COSTS.md) | Per-effect DSP cycle costs and worst-case remix budgets |
 | [contributing/CYCLE_SCAN.md](contributing/CYCLE_SCAN.md) | Breakdown of where each effect spends its DSP cycles |
 | [contributing/DSP_AUDIT.md](contributing/DSP_AUDIT.md) | Techniques for smaller, faster DSP code and per-module audit notes |
+| [contributing/DSP_OPTIMIZATION.md](contributing/DSP_OPTIMIZATION.md) | Making a DSP effect cheaper without changing its sound: what pays most, and how to prove it |
 | [contributing/COLDFIRE_FORMS.md](contributing/COLDFIRE_FORMS.md) | ColdFire instruction forms allowed in modules |
 | [contributing/CF_SCAN.md](contributing/CF_SCAN.md) | Where the ColdFire's time goes, what a routine costs, and whether a change left the output alone |
 | [contributing/TOOLING.md](contributing/TOOLING.md) | Overview of build and verification tools by stage |
