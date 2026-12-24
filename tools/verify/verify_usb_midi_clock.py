@@ -14,7 +14,7 @@ tick after a DIN one; then USB at two other spacings, each starting 250 ms
 after DIN's last tick. The spacing is the port's sample count when each DIN
 (or, in the USB runs, USB) 0xF8 was handed over, over the last 24 ticks.
 After each run, 0x80001818 must be within 1% of 60 * 44100 / spacing
-(BPM * 24). Without the stamp both USB runs read 2400, the DIN run's tempo.
+(BPM * 24), plus one kernel tick over the 24 in the USB runs. Without the stamp both USB runs read 2400, the DIN run's tempo.
 In the DIN + USB run every USB tick must be dropped (usbmidi_rx_dropped,
 +48); without the arbitration (#944) the handler's ring takes both sources
 and reads about twice DIN's tempo.
@@ -56,6 +56,7 @@ TRANSPORT_RECEIVE = 0x80000029  # byte, nonzero: START/STOP are taken (docs/firm
 TRANSPORT = 0x800065b8          # longword: 1 = the sequencer plays, 0 = stopped and rewound (docs/firmware/STEM_REC.md 1.7)
 CLK_DT = 0x46c83466             # DTCN0 delta between the last two 0xF8
 TICKS = 48
+TASK_TICK = 10.0                # ms: the kernel's tick, the step in which an idle port's time advances
 RUNS = [("DIN", 25.0), ("DIN+USB", 25.0), ("USB", 50.0), ("USB", 37.5)]     # ms per tick asked; the port lands them at 25.0, 30.0 (two 12.5 ms halves), 50.0, 40.0 ms (100, 83.3, 50, 62.5 BPM)
 
 
@@ -117,6 +118,20 @@ def main():
     def peek(addr, n=4):
         return int(cmd(f"peek {addr:#x} {n}")[1], 16)
 
+    def usb_out(data, ms):
+        b.sock.sendall(f"out 2 {data.hex()}\n".encode())
+        run(ms)
+        for left in range(9, -1, -1):
+            try:
+                taken = int(b.wait("out 2", timeout=1).split()[2])
+                break
+            except TimeoutError:    # a short run can advance no port time: run on until the transfer is taken
+                if not left:
+                    raise
+                run(TASK_TICK)
+        if taken != len(data):
+            raise RuntimeError(f"EP2 OUT took {taken} of {len(data)} bytes")
+
     def send(b, src, byte, ms):
         """One byte, then `ms` of port time. The USB request is in the socket
         before the run starts, so the port takes it at the run's first poll
@@ -124,13 +139,9 @@ def main():
         arrive at the sample the run starts from."""
         if src == "DIN":
             cmd(f"midi {byte:02x}")
-            return run(ms)
-        b.sock.sendall(f"out 2 {bytes([0x0f, byte, 0, 0]).hex()}\n".encode())
-        end = run(ms)
-        taken = int(b.wait("out 2", timeout=10).split()[2])
-        if taken != 4:
-            raise RuntimeError(f"EP2 OUT took {taken} of 4 bytes")
-        return end
+            run(ms)
+            return
+        usb_out(bytes([0x0f, byte, 0, 0]), ms)
 
     b = None
     try:
@@ -164,8 +175,11 @@ def main():
             spacing = (stamps[-1] - stamps[-25]) / 24
             want = 60 * 44100 / spacing
             got = peek(TEMPO)
-            check(f"{src} clock at {spacing:.1f} samples/tick: tempo {got} (BPM*24), want {want:.0f} +-1%",
-                  abs(got - want) <= 0.01 * want, f"0x46c83466 = {peek(CLK_DT)}")
+            # An idle port steps to the next kernel tick before it polls the socket, so either end of the 24 ticks
+            # can be up to one kernel tick away from its stamp.
+            slack = 0.01 + (TASK_TICK * 44.1 / (24 * spacing) if src == "USB" else 0)
+            check(f"{src} clock at {spacing:.1f} samples/tick: tempo {got} (BPM*24), want {want:.0f} +-{100 * slack:.1f}%",
+                  abs(got - want) <= slack * want, f"0x46c83466 = {peek(CLK_DT)}")
             n = peek(dropped) - drop0
             check(f"{src}: USB clock events dropped {n}, want {TICKS if both else 0}", n == (TICKS if both else 0))
             send(b, lead, 0xfc, 250)    # > 1,881,600 DTCN0 counts (167 ms): the handler's resync gap (0x40005a96), so no run inherits the last one's ring
@@ -187,11 +201,7 @@ def main():
                             send(b, src, 0xf8, 1)
                         send(b, src, 0xf8, ms - (n - 1))
                     else:
-                        b.sock.sendall(f"out 2 {(bytes([0x0f, 0xf8, 0, 0]) * n).hex()}\n".encode())
-                        run(ms)
-                        taken = int(b.wait("out 2", timeout=10).split()[2])
-                        if taken != 4 * n:
-                            raise RuntimeError(f"EP2 OUT took {taken} of {4 * n} bytes")
+                        usb_out(bytes([0x0f, 0xf8, 0, 0]) * n, ms)
                     i += n
                     if i > TICKS:
                         got.append(peek(TEMPO))
@@ -217,7 +227,7 @@ def main():
         for i in range(TICKS):
             send(b, "DIN", 0xf8, 12.5)
             if i == TICKS // 2 - 1:
-                send(b, "USB", 0xfc, 12.5)    # the second half-tick: a 1 ms run after a 12.5 ms one can advance no port time, and the transfer is never taken
+                send(b, "USB", 0xfc, 12.5)    # the second half-tick
             else:
                 run(12.5)
         playing = peek(TRANSPORT)
