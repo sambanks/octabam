@@ -209,9 +209,12 @@ FX1 and FX2 rows of one setting price the same and are shown once.
 | SPECTRUM | SEM (def) | 137.0 | 193.2 | 4.3 % | 23.6 | arithmetic stalls 22, calls 10, displaced moves 9 |
 | SPECTRUM | ISO (def) | 213.2 | 303.9 | 6.7 % | 31.2 | arithmetic stalls 27, (rn+nn) addresses 21, calls 14 |
 | SPECTRUM | VOWL (def) | 224.9 | 308.6 | 6.8 % | 37.4 | arithmetic stalls 35, calls 23, displaced moves 7 |
-| CHARACTER | SAT=TAPE (max) | 224.9 | 301.4 | 6.7 % | 32.9 | arithmetic stalls 29, branches 24, displaced moves 6 |
-| CHARACTER | SAT=TUBE (max) | 214.2 | 297.3 | 6.6 % | 30.1 | arithmetic stalls 24, P reads (movem) 20, branches 17 |
-| CHARACTER | SAT=INFL (max) | 186.9 | 264.6 | 5.8 % | 28.6 | branches 32, arithmetic stalls 25, displaced moves 6 |
+| CHARACTER | SAT=TAPE TXTR=0 (max) | 225.6 | 302.9 | 6.7 % | 33.1 | arithmetic stalls 29, branches 24, displaced moves 7 |
+| CHARACTER | SAT=TUBE TXTR=0 (max) | 214.9 | 298.8 | 6.6 % | 30.2 | arithmetic stalls 24, P reads (movem) 20, branches 17 |
+| CHARACTER | SAT=INFL TXTR=0 (max) | 189.6 | 273.1 | 6.0 % | 28.8 | branches 36, arithmetic stalls 25, displaced moves 7 |
+| CHARACTER | SAT=TAPE TXTR=40 (max) | 347.9 | 513.6 | 11.4 % | 34.1 | branches 53, P reads (movem) 41, arithmetic stalls 30 |
+| CHARACTER | SAT=TUBE TXTR=40 (max) | 337.1 | 509.5 | 11.3 % | 31.2 | P reads (movem) 60, branches 45, arithmetic stalls 25 |
+| CHARACTER | SAT=INFL TXTR=40 (max) | 308.8 | 471.8 | 10.4 % | 29.8 | branches 57, P reads (movem) 40, arithmetic stalls 26 |
 | CHARACTER TXTR | SAT=TAPE (max) | 416.1 | 676.0 | 14.9 % | 114.6 | arithmetic stalls 88, P reads (movem) 41, calls 26 |
 | CHARACTER TXTR | SAT=TUBE (max) | 411.1 | 696.3 | 15.4 % | 111.8 | arithmetic stalls 83, P reads (movem) 61, branches 28 |
 | CHARACTER TXTR | SAT=INFL (max) | 385.8 | 634.7 | 14.0 % | 107.8 | arithmetic stalls 81, P reads (movem) 41, branches 28 |
@@ -327,7 +330,11 @@ have.
   saturator out per channel instead of calling it, and skips the fold and the
   ramps when they are at rest. Left: TUBE's four table reads from P (20), one
   serial chain a channel in each saturator (about 25 of stalls) and the
-  dispatches (17 to 32).
+  dispatches (17 to 32). TXTR adds up to 211 cycles at 1 to 50, 133 at 51 and
+  64 at 127: a held sample skips the codec, since its result never reaches the
+  output. Every remix reads its tables from X, which takes 4 cycles off each of
+  the P reads above. From the shared window CHARACTER at SAT=TAPE costs about
+  12.0 % with TXTR at 0, 18.8 % at 40, 16.3 % at 51 and 14.0 % at 127.
 - **RESONATOR** (6.4 %; 14.0 % with the filter as a subroutine). The band
   filter runs inline, four passes a channel, with the coefficients and the sum
   in registers. Left: one arithmetic stall a pass.
@@ -428,16 +435,16 @@ The sites of each effect's dearest setting, largest first (the full list:
 | 2.00 | arith | `asl a a,x:(r1)+` at fs_ccore+20 | `mpy x0,y1,a` at fs_ccore+19 |
 | 2.00 | arith | `move a,x:(r1)+` at fs_ccore+24 | `add #>$7fffff,a` at fs_ccore+22 |
 
-**CHARACTER**, SAT=TUBE (max): 297.3 cycles a sample, 30.1 of them stalls.
+**CHARACTER**, SAT=TUBE TXTR=0 (max): 298.8 cycles a sample, 30.2 of them stalls.
 
 | stall/sample | kind | the instruction that waits | waits on |
 |---|---|---|---|
-| 1.00 | arith | `mpy y0,x0,a b,x0` at proc+647 | `asl b a,x0` at proc+646 |
-| 1.00 | arith | `asl b a,x0` at proc+650 | `asl a` at proc+649 |
-| 1.00 | arith | `move x:(r5)+,b b,y0` at proc+651 | `asl b a,x0` at proc+650 |
-| 1.00 | arith | `move b,a` at proc+832 | `sub a,b` at proc+831 |
-| 1.00 | arith | `move b1,n1` at proc+836 | `asr #$12,b,b` at proc+835 |
-| 1.00 | agu | `move p:(r2+n2),y1` at proc+840 | `move b1,n2` at proc+837 |
+| 1.00 | arith | `mpy y0,x0,a b,x0` at proc+720 | `asl b a,x0` at proc+719 |
+| 1.00 | arith | `asl b a,x0` at proc+723 | `asl a` at proc+722 |
+| 1.00 | arith | `move x:(r5)+,b b,y0` at proc+724 | `asl b a,x0` at proc+723 |
+| 1.00 | arith | `move b,a` at proc+1041 | `sub a,b` at proc+1040 |
+| 1.00 | arith | `move b1,n1` at proc+1045 | `asr #$12,b,b` at proc+1044 |
+| 1.00 | agu | `move p:(r2+n2),y1` at proc+1049 | `move b1,n2` at proc+1046 |
 
 **CHARACTER TXTR**, SAT=TUBE (max): 696.3 cycles a sample, 111.8 of them stalls
 (after the pass; 697.9 before).
