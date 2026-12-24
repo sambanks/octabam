@@ -59,17 +59,17 @@ REMIX = Remix(
     # DLCOPY follows the five demand entries (x:$33da3 + 8 k, k = 0..4).
     window=(("DLCOPY", 0x33DCB), ("KEYBUS", 0x37EA0), ("LOAD METER", 0x37DA3), ("FRAME RECOVERY", 0x37E60),
             ("SPECTRUM", 0x33820), ("CHARACTER", 0x37820), ("MODULATION", 0x3B820),
-            ("SIDECHAIN_COMPRESSOR", 0x3F820), ("SHATTER", 0x3BE00)),
+            ("SIDECHAIN_COMPRESSOR", 0x3F820), ("SHATTER", 0x3BDA3)),
     # DLPUMP loads in this order, and the first free home wins: SIDECHAIN_COMPRESSOR has one home, the fourth
     # block, which the others reach only as their second or later home.
-    # SHATTER (FX2 only) used to sit behind CHARACTER at 0x37c10 (378 words). CHARACTER grew to
-    # 1,029 words (ends 0x37c25) and LIM pushed SHATTER over the LOAD METER floor at 0x37da3, so
-    # its window record now sits after MODULATION (ends 0x3bdda) at 0x3be00. Demand homes omit the same block; the fourth block (SC's only home) stays last.
+    # SHATTER (FX2 only) sits in MODULATION's block, after it and above the highest word DARK REV writes (offset 0x3da2);
+    # it has to end by 0x3c000, where T4's FX2 buffer starts. Its other homes leave that block out. The fourth block
+    # (SIDECHAIN_COMPRESSOR's only home) stays last.
     window_demand=("MODULATION", "SPECTRUM", "CHARACTER", "SIDECHAIN_COMPRESSOR", "SHATTER"),
     # The other homes: each effect can be loaded into any block it fits (the code is assembled once per home). The loader
     # sends the first home whose block holds no other demand effect and whose FX2 slot is not a stock reverb that reaches
-    # the code, and moves a loaded effect when such a reverb arrives. MODULATION (1,561 words) needs a block with 2,016
-    # words above 0x3820, which the third and fourth have; the first two end at the loader (1,411 words).
+    # the code, and moves a loaded effect when such a reverb arrives. MODULATION's
+    # homes are the third and fourth blocks, with 2,016 words above 0x3820; the first two end at the loader (1,411 words).
     window_homes=(("MODULATION", 0x3F820),
                   ("SPECTRUM", 0x37820), ("SPECTRUM", 0x3B820), ("SPECTRUM", 0x3F820),
                   ("CHARACTER", 0x33820), ("CHARACTER", 0x3B820), ("CHARACTER", 0x3F820),
