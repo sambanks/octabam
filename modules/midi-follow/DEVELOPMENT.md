@@ -114,7 +114,7 @@ requires instrument validation.
 
 ## Implementation
 
-The module uses the linked ColdFire pattern from `modules/repitch` and the
+The module is a set of linked ColdFire units and reuses the
 stock NOTE descriptor, drawer and encoder dispatch. No DSP code is added.
 
 - `0x4009f986`: before the output loop, capture eligible ordinary note sets

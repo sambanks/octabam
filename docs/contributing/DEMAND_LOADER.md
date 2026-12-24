@@ -93,7 +93,7 @@ resumes (it runs the stock init first if its init never ran).
   them (MODULATION takes 24 frames, 9 ms). After the last slice it compares the sum with the one staged after the code, and only then writes the effect's init and proc and BOUND last. A
   block whose sum is wrong is not published; the second send replaces it. A message for an entry that is BOUND with the same first
   word (a repeat send) is consumed without a copy: BOUND stays set, and a repeat that arrives damaged cannot unbind resident code
-  (since; `verify_dlstub`, not on a unit). A message with N = 0 only clears BOUND and the span.
+  (`verify_dlstub`). A message with N = 0 only clears BOUND and the span.
 - **The stub** (`modules/dlcopy/dlstub.asm`), assembled once by the build with a trampoline per effect. The effect's id
   dispatches to it. BOUND clear: the audio passes through (the stock null stub's loop). BOUND set: each instance runs the real
   init once, with `r0 n0 r6 r7 n7 m0 m1` kept, then jumps to the real proc.
@@ -185,7 +185,7 @@ COMPRESSOR is picked, SC waits (`SC KEY OFF: T4 FX2`) until the block is free.
 to `0x33dcb` and the loader to `0x33e5e`. The window path takes a `ptable2` (placed behind `ptable`, as the harvested path does). The window
 path plants hooks into window code. A `window_demand` module with hooks gets the stubs above and the pump gets its bodies' addresses.
 
-**Resident words.** Before the change the build report (`make bus REMIX=octabam`, `origin/main` `b36afa2`,) showed 21 free
+**Resident words.** Before the change the build report (`make bus REMIX=octabam`, `origin/main` `b36afa2`) showed 21 free
 words in runs of 6, 6 and 9, and the stubs needed 39. The guard's trampolines were then 156 words of immediates (11 + 15 a reverb and
 payload, three `move`s of constants to `x:$3fd1..$3fd3` and a `jmp (r2)`); table-driven they are 70 words plus 18 of records (the
 stock init, stock proc and extent, three words a reverb and payload), the body unchanged at 152. The guard ends at `0x33fb6`, leaving 74 free at `0x33fb6..0x33fff`, plus
@@ -323,7 +323,7 @@ Each says what it removes and what it costs.
 
 ## Open
 
-- OPEN, hardware: why a copy at the frame head that bound an effect stopped core B in the first track of that frame ( `FAILURE_MODES.md`, "DSP stall after a demand load during play"). The hook's move to the frame's end removed the
+- OPEN, hardware: why a copy at the frame head that bound an effect stopped core B in the first track of that frame (`FAILURE_MODES.md`, "DSP stall after a demand load during play"). The hook's move to the frame's end removed the
   stall in 12 runs of 12; the mechanism is not known.
 - OPEN, hardware: a move from T4's block freezes the DSP frame loop (`FAILURE_MODES.md`, "DARK REV picked on T4's FX2 ..."). `octabam` still has `window_homes`.
 - The unit: the audible dropout while an effect loads (about 25 ms), and a reverb meeting a loaded effect's block.

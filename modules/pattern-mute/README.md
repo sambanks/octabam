@@ -1,6 +1,6 @@
 # `pattern-mute` -- PATTERN MUTE
 
-Two mute layers, as on the Digitakt II (user manual, section 8.5.3 MUTE MODE; first cited as the OS 1.17 edition, read again in the OS 1.15A edition, `Digitakt-2-User-Manual_ENG_OS1.15A_250708.pdf`, on 18 Nov 2026):
+Two mute layers, as on the Digitakt II (user manual, section 8.5.3 MUTE MODE, OS 1.15A edition):
 
 | layer | applies | saved |
 |---|---|---|
@@ -34,16 +34,11 @@ Stock keeps one mute state per project: bits 8-15 of `0x80000008` (audio tracks 
 
 **Pattern storage.** `pm_tab`, two bytes per pattern of each bank (`bank * 32 + pattern * 2`: the audio tracks, then the MIDI tracks; bit k = track k+1), in the runtime's DRAM. An edit in the PATTERN layer writes it, copies the current bank's 32 bytes to CS1 (`0x100fbdc0..0x100fbdf0`: `PMCS` written last, bank, sum, then the bytes) and sets the bank-edited flags as stock's Part paste does, so SAVE PROJECT runs the bank writer. `pmute.work` (`PMTW`, version 1, 512 B, CRC-32, then `pm_tab`) is written at the bank writer's end and before the project store, copied to `pmute.strd` by the store and back by a reload, and read at every bank load. At power-up the current bank comes from the CS1 copy when it is whole, else from the file. A file that is not that is listed by STORE's refusal prompt and never written over.
 
-**Until 16 Nov 2026** the layer was bit 0 (audio) and bit 1 (MIDI) of byte 40 of each audio track record. That byte is the low byte of the track's one-shot trig mask (steps 1-8): a one-shot on step 1 read as a PATTERN mute of its track, one on step 2 as a mute of the MIDI track, and a PATTERN-layer edit rewrote the bits, so an unmute deleted the one-shot. The check below that found the byte zero was made on a project with no one-shots on steps 1 and 2 (sambanks/octabam#1143, 8thmyth: measured on an MKI over REMOTE and under the port). The same report found the double-FUNC switch firing in ordinary use: FUNC+track or FUNC+trig twice within 300 ms flipped the layer.
-
-## Changed by the move out of the pattern record (#1143)
-
-- A pattern copy no longer carries its PATTERN mutes: they belong to the pattern slot, not the pattern data.
-- A project saved under 0.4 brings no PATTERN mutes: the bits it holds in byte 40 are one-shot trigs, and are left to be one-shots.
+A pattern copy does not carry its PATTERN mutes: they belong to the pattern slot, not the pattern data. A project saved under 0.4 or earlier brings no PATTERN mutes.
 
 ## What the Digitakt II manual says
 
-Read in the OS 1.15A edition, section 8.5.3 and appendix B (18 Nov 2026). The OS 1.17 edition first cited above was not re-read.
+Read in the OS 1.15A edition, section 8.5.3 and appendix B.
 
 - GLOBAL: "the muted tracks are muted in all patterns", saved with the project. PATTERN: "the muted tracks are muted only in the active pattern", saved with the pattern.
 - **How the layers combine is not stated.** The manual does not say which layer wins when they disagree, or what an unmute in GLOBAL does to a track the PATTERN layer mutes. Its only statement about both is the LEDs: "If a track with trigs placed on it is muted in PATTERN MUTE and GLOBAL MUTE mode, its [TRACK] key blinks magenta in both modes when the pattern plays." So a track can be muted in both layers at once. That each layer mutes wherever it applies (this module's OR) is inferred from the two definitions.

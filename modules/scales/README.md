@@ -111,8 +111,7 @@ the scale has a minor third and no major one), which is what stock plays
 for it. The native setup record has no byte to spare: its four setup
 pages' empty slots (NOTE SETUP D and F, ARP SETUP A, B, D and E, CTRL1
 SETUP A and B, read from the pages drawn under the port) are MIDI FOLLOW's
-and MIDI HARMONY's (`modules/store/parts.py`). SCALES wrote `+0x12` until
-MIDI HARMONY's byte 18 was found there (#980), and now writes no native
+and MIDI HARMONY's (`modules/store/parts.py`). SCALES writes no native
 byte beyond the KEY.
 
 **The ID holds while the KEY agrees with it**: KEY OFF (the ID waits for a

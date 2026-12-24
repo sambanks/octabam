@@ -76,7 +76,7 @@ unit-proven module has run (`TRAPS.md#trap-chip-form`).
 
 Every unit figure the repo has for an effect whose scanned code is the code the
 unit ran. The unit's are LOAD METER slot costs
-(`tools/remix/slot_costs.json`, 24 to; the dearer core × 4,532),
+(`tools/remix/slot_costs.json`; the dearer core × 4,532),
 at the settings the hardware matrix stamped (`tools/hw/ot_matrix.py`: the
 manifest's defaults, `dear`, and each mode with and without `dear`, a mode's
 view applied when the mode is chosen). A module whose DSP source changed after

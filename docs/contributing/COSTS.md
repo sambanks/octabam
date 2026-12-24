@@ -14,8 +14,7 @@ python3 tools/remix/costs.py import out/hw/matrix/<label>/report.json ...   # me
 
 ## How a figure is made
 
-A matrix layout (the hardware matrix, `tools/hw/ot_matrix.py run` on the
-hardware branch) puts one effect on all 8 tracks of one
+A matrix layout (the hardware matrix, `tools/hw/ot_matrix.py run`) puts one effect on all 8 tracks of one
 slot, FX1 or FX2, so a core carries 4 instances of it. Slot cost =
 (core busy - BASE core busy) / 4, both from the LOAD METER's DSP record.
 
@@ -45,13 +44,14 @@ dearest effect of the remix, each at its dearest measured setting:
 A remix whose worst core is at or under the limit (95 % of a frame) cannot
 overload the DSP in any configuration. `check` exits 0 on PASS, 1 on OVER or
 UNKNOWN. UNKNOWN means an effect has no measured cost or the remix has no
-measured base (a remix without LOAD METER, such as `cxosc-core`, has none).
+measured base. `octabam`, `octabam-bus` and `octabam-verbs` are UNKNOWN: their base
+and some of their effects have not been read.
 
 What the bound does not cover:
 
 - The ColdFire's share. EUCLID adds 6.8 points to the frame-interrupt share
   and its pair with LOFI2 dropped frames at 95.8 % DSP busy
-  (`HARDWARE_MATRIX.md` on the hardware branch); the `table` marks it `*`.
+  (`HARDWARE_MATRIX.md`); the `table` marks it `*`.
 - The limit. 98.2 % ran clean three times, 95.8 % with EUCLID dropped frames,
   105.3 % and 112 % overloaded the unit until a power-cycle; 95 % is the limit
   chosen, not a measured edge.
@@ -59,8 +59,9 @@ What the bound does not cover:
 
 ## What it holds
 
-Slot costs from `octabam-inserts` (base 22.4 / 14.9 %: image I1, and a hardware-branch build carrying the MODULATION pass, I4),
-`stock-meter-a` and `stock-meter-b` (base 22.4 / 14.9 %). Free everywhere =
+Slot costs read on a unit, from images whose base is 22.4 / 14.9 % (`stock-meter-a`, `stock-meter-b` and builds
+that add the effects below). A figure is the effect's code when it was read; an effect made cheaper since shows its older cost
+until it is read again. Free everywhere =
 at or under (limit - base) / 8 on both cores, 9.07 % on core 0 and 10.0 % on
 core 1.
 
@@ -94,30 +95,23 @@ core 1.
 | SPATIALIZER | 1.28 % | FX2 def | 2 | +0.0 points | yes |
 | DELAY | 0.00 % | FX2 def | 1 | -0.0 points | yes |
 
-`check` on `octabam-inserts`: worst core 112.9 % / 105.3 % (LOFI2 on the FX2
-slots, MODULATION on the FX1 slots), OVER. Without LOFI2: 94.1 % / 86.6 %,
-PASS. `stock-meter-a` and `-b`: 80.8 % / 73.3 %, PASS. The three overloading
-layouts found on the unit ( `HARDWARE_MATRIX.md`) all have LOFI2
+With LOFI2 on the FX2 slots and MODULATION on the FX1 slots, the worst core is
+112.9 % / 105.3 %: OVER. `stock-meter-a` and `-b`: 80.8 % / 73.3 %, PASS. The three overloading
+layouts found on the unit (`HARDWARE_MATRIX.md`) all have LOFI2
 on FX2.
 
-GATE VERB, SHATTER and DISTORX were read on a unit (images `COST-A` and `COST-B`, built from
-`remixes/test/cost-a` and `cost-b`; base 22.4 / 14.9 %, the same as above). GATE VERB's dearest layout (every knob at
-127, a `dear` the manifest gained for this) costs the same as its default, 7.75 %. SHATTER is 3.4 % at its defaults and
-7.46 % at mode1+dear. DISTORX is bypassed at its defaults (about 0 %) and 9.45 % at its dearest, over the 9.07 % that
-core 0 allows, so a remix carrying it fails `check`. That is v9's code: v10 (`modules/distorx/README.md` "v10") cuts the RAT's static cost from 291 to 223 settled and 240 calm
-cycles a sample, which at the same 1.48 would put it near 7.2 % and 7.8 %, but nothing in this file has been read from it, and its
-`dear` is now MIX 126 (the calm blend) so the next read lands on the dearer state. The 9.45 % above stays until that read replaces it. At every effect's dearest settings these three layouts were
-flagged by the matrix for audio (GATE VERB: CLICKS STATIC LEVEL CLIP; SHATTER: ROUGH STATIC LEVEL RINGS; DISTORX:
-STATIC LEVEL): RMS rose from about -35 dB to -8 to -14 dB. The static counts of `make cycles` ran 26 to 38 % under the
-measured slot costs of the five effects read this way (measured over static, 1.36 to 1.60, mean about 1.5), so estimates from them
-carry that spread.
+Notes on single effects:
 
-STUTTR, BBD, MINIVERB and VOID were read the same way (images `COST-C`, `COST-G`, `COST-H`). The
-catalog takes the mean busy of the play window; STUTTR's dearest layout varies with time (core 0 mean 40.8 %, maximum
-45.1 %), so its slot cost is 4.60 % on the mean and 5.65 % on the maximum, and both are under the limit. BBD is 10.07 %
-at its defaults and 11.34 % dear, MINIVERB 12.29 % (no `dear` is defined), VOID 7.05 % and 10.46 % dear; the three are
-over the 9.07 % that core 0 allows. Measured over the `make cycles` static count: BBD 1.37, MINIVERB 1.55, VOID 1.40,
-and STUTTR 0.49 on the mean, 0.60 on the maximum (its static count of 426 is above the measured cost).
+- SHATTER is 3.4 % at its defaults and 7.46 % at mode1+dear.
+- DISTORX is bypassed at its defaults (about 0 %). Its 9.45 % is an earlier version of the effect; the static count of
+  the current one is lower (`modules/distorx/README.md`), so it should read near 7 to 8 %.
+- STUTTR's dearest layout varies with time: 4.60 % on the mean of the play window, which the catalog takes, and 5.65 % on
+  the maximum.
+- BBD is 10.07 % at its defaults, VOID 7.05 %. MINIVERB has no `dear` declared, so its 12.29 % is its default.
+- GATE VERB is the earlier name and code of VERBERATION.
+
+The static count of `make cycles` reads low: a measured slot cost is 1.36 to 1.60 times it for most effects, about 1.5 on
+average. STUTTR is the exception, at about half its static count.
 
 Not read, and why:
 
@@ -127,10 +121,8 @@ Not read, and why:
   per-slot rows under the overload, so there is no catalog entry.
 - VOCODER: not run (static count 779, 17 % of a frame before any stall factor); a run risked another overload.
 - RESONATOR: `fx1_only`, so the matrix put it on FX2 where it renders dry (about 0 %, invalid). To read it, a remix needs
-  `fx1=("RESONATOR",)` so the plan places it on FX1. Parked, to revisit.
-- EUCLID and TAPE ECHO: the round that carried them (`COST-D`, with MINIVERB, VOID, EVENTS) gave readings that did not line up
-  with the layouts (the stock FX1 rows read two layouts late, and EUCLID's FX2 layout flagged FREEZE); not used. Each needs
-  its own remix.
+  `fx1=("RESONATOR",)` so the plan places it on FX1.
+- TAPE ECHO: its one reading did not line up with the layouts and is not used. It needs its own remix.
 - SIDECHAIN_COMPRESSOR: its `moncommit` hook and LOAD METER's `otop_e2` patch the same dispatcher site (`P:0x50e` on
   payload A, `P:0x303` on B), so the image cannot carry both and the matrix cannot read it.
 

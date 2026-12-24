@@ -28,7 +28,7 @@ A Part holds at most **two** OCTA-303 tracks. Choosing OCTA-303 for a third show
 track becomes plain FLEX. A paste or an undo that would bring a third (a whole track, a Part, a FLEX SRC page
 onto a signed track) is refused with the same message by HOOKS' paste guard, which asks `o3_admit`. With CLYPS, the count (`o3_nsigned`) also covers the loads waiting for the pattern change: a choice or a paste is refused when the Part now, or the Part once those loads land, would go past the limit. A load waiting for the chosen track itself replaces the choice when it lands, so there the Part now alone decides. CLYPS answers through a weak entry, `cl_mc_after` (a0 = Part', d0 = a track → −1 when no waiting load writes the track, 0 when one does and the track will not be a machine, else the signature it lands with: three bytes, then 0); without it the count is the Part now. A Part loaded with more has its first two signed tracks (by track number) kept and
 the rest unsigned by the Part validator, so they are FLEX in the Part and on the screen (a file saved
-afterwards no longer has those signatures); the render path counts the same way. Measured on one MKII (2 Nov 2026, meter only, fresh start): nothing playing
+afterwards no longer has those signatures); the render path counts the same way. Measured on one MKII (meter only, fresh start): nothing playing
 25.3 % of the ColdFire frame interrupt, 2 machines playing 65.5 %, 4 machines 83.2 %; the model fitted to those
 (about 21 points once any machine plays, 9.3 per machine) gives about 102 % for six. Near 98 % the frame
 interrupt leaves the panel's task almost no time: the audio keeps playing and the interface stops answering
@@ -120,7 +120,7 @@ A new OCTA-303 track starts at TUNE C3, CUT RES ENV DEC 64, ACC 0.
 - The ColdFire load on the unit (CF METER); with OCTA303 SEAM, the DSP's per core (one hybrid voice on T1–T4 and
   one on T5–T8).
 - `SYNTH MACHINE` and `octa303` cannot share an image (the FLEX renderer and the page resolver).
-  `analog-bassdrum` can since 28 Oct 2026, through HOOKS (`machine_rows`: OCTA-303 on row 6 of a
+  `analog-bassdrum` can, through HOOKS (`machine_rows`: OCTA-303 on row 6 of a
   scrolling list, its renderer after ANALOG BD's): both UI gates pass on the one image under the
   port, not flashed. A project saved on an image without ANALOG BD (OCTA-303 on row 5) opens as
   OCTA-303 on row 6 in one with both: the Part stores FLEX and the `T` `B` 1 signature, never the

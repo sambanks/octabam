@@ -27,12 +27,7 @@ the descriptor's defaults until `ot_project.py stamp-defaults` writes ours.
 | 2 | 6 | MODE | LADR / SEM / ISO / VOWL | the filter (Modes, below) |
 | 2 | 7 | SHPE | 0–127, default 0 | SEM only (`---` in every other mode): LP → BP → HP |
 
-TAME (the filters' state saturation, 14 Sep 2026) is gone since 15 Sep 2026
--- Sam: "tame should be gone"; the removal is bit-identical to TAME 0 and
-frees the two `div`-fed per-block words and six 28-word calls per channel
-pair.
-
-Saved parts: MODE's values moved on 27 Sep 2026 (BP 2 → SEM 1, ISO 3 → 2,
+Parts saved by an early octabam image: MODE's values have moved (BP 2 → SEM 1, ISO 3 → 2,
 VOWL 4 → 3); SHPE keeps its stored value, so a part that was on BP comes
 back as SEM at whatever SHPE it held. Once per project, before play:
 `python3 tools/hw/ot_project.py remap-slot <project> SPECTRUM MODE 2:1,3:2,4:3`.
@@ -50,9 +45,9 @@ back as SEM at whatever SHPE it held. Once per project, before play:
 - **LADR** — the linear zero-delay Moog transistor ladder (audiojs/filter
   moogLadder, MIT), 24 dB/oct; RES 127 is the edge of self-oscillation,
   bounded there. The passband sits at 1/(1 + k) (k up to 3.9 at RES 127:
-  −13.8 dB), so since 23 Sep 2026 the output carries a RES makeup
-  M = min(1 + k/2, 2.3), one per-block word and one multiply per channel
-  (Sam: "the vol drop desperately needs it"). VOWL's RES 127 loss (7.5 to 9
+  −13.8 dB), so the output carries a RES makeup
+  M = min(1 + k/2, 2.3), one per-block word and one multiply per channel.
+  VOWL's RES 127 loss (7.5 to 9
   dB on the loop, the bands narrowing) is left: a 0.1 FS tone at the
   formant already peaks at −4.7 dBFS through its ×8 makeup, and ×12 put it
   on the rails.
@@ -60,8 +55,7 @@ back as SEM at whatever SHPE it held. Once per project, before play:
   trapezoidal form, audiojs/filter oberheim, MIT); the cutoff ramps per
   sample, 1/128 of the way to the block's cutoff per sample. SHPE (page 2,
   slot 7) sweeps LP → BP → HP: 0 lowpass, 64 bandpass, 127 highpass, an
-  equal-power crossfade between neighbours on the SVF's taps (27 Sep 2026;
-  BP was its own MODE and SHPE's middle was a notch from 23 Sep). With
+  equal-power crossfade between neighbours on the SVF's taps. With
   d = (k − 64)/64 below 64 and (k − 64)/63 above, kHP = max(0, s(d)),
   kLP = max(0, −s(d)), kBP = s(1 − |d|), where s(x) = x(A − Bx²) is a
   quarter sine (`fs_qs`: within 0.006 of sin(πx/2), s(x)² + s(1 − x)²
@@ -79,7 +73,7 @@ back as SEM at whatever SHPE it held. Once per project, before play:
 - **VOWL** — a three-formant bank (constant-peak-gain resonators) morphed
   across A E I O U by FREQ; RES (SHRP) narrows the bands. Formants are
   Peterson & Barney (1952) male means; bandwidths 90 / 110 / 170 Hz.
-- **Ramps** (26 Sep 2026): every coefficient a knob moves (the SVF's c4 d
+- **Ramps**: every coefficient a knob moves (the SVF's c4 d
   kLP kHP, LADR's k/4 d/2 M/4, VOWL's b0 m1 a2 per formant and vg, ISO's
   gn lpBase trim) is a run value the loop steps once per sample, 1/128 of
   the way to the block's target (`fs_rset`, `fs_r3`); a step that rounds to
@@ -113,7 +107,7 @@ The laws; licences in `THIRD_PARTY.md`:
 
 | mode | source | the law |
 |---|---|---|
-| SEM | audiojs/filter `oberheim` (Zavalishin's zero-delay form) | per block `g = tan(π fc/fs)`, `R = 1 − res`, `d = 1/(1 + 2Rg + g²)`; per sample `hp = (x − (2R+g)s0 − s1)·d`, `bp = g·hp + s0`, `s0 = bp + g·hp`, `lp = g·bp + s1`, `s1 = lp + g·bp`; notch = hp + lp. The state tanh (`s0 = tanh(s0)`, `s1 = tanh(s1)`, the SEM warmth) as two lookups per channel + a 33-pair table was TAME, removed 15 Sep 2026 |
+| SEM | audiojs/filter `oberheim` (Zavalishin's zero-delay form) | per block `g = tan(π fc/fs)`, `R = 1 − res`, `d = 1/(1 + 2Rg + g²)`; per sample `hp = (x − (2R+g)s0 − s1)·d`, `bp = g·hp + s0`, `s0 = bp + g·hp`, `lp = g·bp + s1`, `s1 = lp + g·bp`; notch = hp + lp. The state tanh (`s0 = tanh(s0)`, `s1 = tanh(s1)`, the SEM warmth) is left out |
 | LADR | audiojs/filter `moogLadder` | ZDF 4-pole, `G = g/(1+g)`, `u = (x − k·S)·d`, four trapezoidal stages; the linear form (no `tanh(u·drive)`) |
 | VOWL | Peterson & Barney (1952) | three parallel constant-peak resonators `y = b0 x + b2 x2 − a1 y1 − a2 y2`, `R = e^(−π bw/fs)`, `a1 = −2R cos w0`, `a2 = R²`, `b0 = (1−R²)/2`; /a/ = 730/1090/2440 Hz, bw 90/110/170, gains 1/0.5/0.3; 5 vowels × 3 formants × (a1, a2, b0) = 45 words of table with the FREQ morph; RES scales the bandwidths |
 | ISO | Airwindows Capacitor2 | `capacitor2_ref.py` |
