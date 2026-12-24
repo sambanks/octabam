@@ -32,8 +32,8 @@ Generated, gitignored:
   Feature Directory pages) first, then the rest (linked to the manual), the stock effects it keeps,
   and the `make image` line. CI's reach leaves them out; a remix the builder's
   manifest has a patch for links the web builder
-- `_remix-<name>.md`: the feature table of the remix's overview page
-  (`remix-<name>.md`, hand-written), each row linked to the manual; the
+- `_remix-<name>.md`: the feature table of the remix, included in its section of
+  `choose-remix.md` (hand-written), each row linked to the manual; the
   stock effects the remix keeps are one row
 
 ## The manual
@@ -41,9 +41,8 @@ Generated, gitignored:
 The published remixes share most of their features, so they share one
 manual (`gen_manual.py`, run by `gen_pages.py`), written under
 `reference/manual/`. Each page says which remixes have its feature. What is
-particular to one remix, and how to install it, is on that remix's
-hand-written overview page (`remix-octabam.md`), which the manual's
-introduction links; there is no per-remix copy of the manual.
+particular to one remix is in its section of the hand-written
+`choose-remix.md`, which the manual's introduction links; there is no per-remix copy of the manual.
 
 - `index.md`: the introduction: the remixes (`SUMMARY`), conventions, the
   table of which remix has which feature, installing
@@ -113,7 +112,8 @@ page.
 `hooks.py` (`hooks` in `mkdocs.yml`) puts `release.VERSION` where a page says
 `%VERSION%`; never type the version into a page. It also leaves the page of a
 module that is in the manual out of the search, since it repeats the manual
-page. `theme/` overrides two templates of the shadcn theme: the phone menu,
+page. When a page moves, add its old address to `MOVED` there: the old address then
+forwards to the new one, and the build fails if the new one is missing. `theme/` overrides two templates of the shadcn theme: the phone menu,
 which lists the pages of every section, and the head tags, which add the site's
 name and a description. Compare them with the theme's own when its version in
 `docs/site/requirements.txt` changes.
@@ -144,8 +144,8 @@ included. Three consequences:
 
 - The `REPOPATH` rule matches any `docs/…md`, `tools/…md`,
   `modules/…md` or `remixes/…md` string anywhere in a tracked file and
-  requires the path to exist. The remix pages are therefore named flat at
-  the site root (`remix-octabam.md`) so
+  requires the path to exist. The hand-written pages are therefore flat at
+  the site root (`choose-remix.md`) so
   the nav needs no `remixes/…` entry, and links into the repository are
   written as full `https://github.com/sambanks/octabam/…` URLs.
   `reference/…` paths are safe (not in the alternation). `gen_pages.py`

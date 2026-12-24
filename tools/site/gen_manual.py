@@ -6,8 +6,8 @@
 
 The published remixes (release.REMIXES) share most of their features, so they
 share one manual. Each page says which remixes have its feature; what is
-particular to one remix is on that remix's overview page (the hand-written
-remix-<name>.md at the site root). Written, gitignored like the rest of the
+particular to one remix is in its section of Choose a Remix (the hand-written
+choose-remix.md at the site root). Written, gitignored like the rest of the
 generated site, under reference/manual/ :
 
   index.md                  the introduction: the remixes, which feature is in which, the contents
@@ -138,8 +138,8 @@ BRAIN_PAGES = (
 HIDE_SHOTS = {("quantizer", "settings")}
 
 TITLES = {"octabam": "Octabam", "octabam-verbs": "Octabam Verbs", "octabam-bus": "Octabam Bus"}
-OVERVIEW = {"octabam": "remix-octabam.md", "octabam-verbs": "remix-octabam-verbs.md",
-            "octabam-bus": "remix-octabam-bus.md"}
+OVERVIEW = {"octabam": "choose-remix.md#octabam", "octabam-verbs": "choose-remix.md#octabam-verbs",
+            "octabam-bus": "choose-remix.md#octabam-bus"}
 MANUAL = "Octabam Manual"
 # One line per remix for the manual's introduction (Remix.doc is written for whoever builds it).
 SUMMARY = {
@@ -713,18 +713,14 @@ def index_page(book: Book) -> str:
              "manual.", "",
              "## The remixes", "",
              f"There are {_NUM.get(len(names), len(names))} remixes, and they share most of their features, so they share this "
-             "manual. Each page says which remixes have its feature. What is particular to one remix, and "
-             "how to install it, is on its overview page:", ""]
+             "manual. Each page says which remixes have its feature. [Choose a Remix](../../choose-remix.md) "
+             "compares them:", ""]
     for n in names:
         doc = SUMMARY.get(n) or (book.remix(n).doc or "").strip().split("\n\n")[0].replace("\n", " ")
         lines.append(f"- [{title(n)}]({_up(here)}{OVERVIEW.get(n, 'index.md')}): {doc}")
     lines += ["",
-              "!!! warning \"Known fault in Octabam: DARK REV while MODULATION is loaded\"",
-              "    The DSP can stop when a program change puts DARK REV on several tracks while MODULATION is "
-              "loaded (in use on a track, or in the 10 seconds after the last track stops using it), followed "
-              "by PLAY. The sound stops; the panel and USB still answer; a power-cycle clears it. The cause is "
-              "not known. Avoid DARK REV on many tracks in a song that uses MODULATION. Octabam Verbs has no "
-              "stock DARK REV, and Octabam Bus loads no effects on demand.", "",
+              "Octabam has one known fault, with DARK REV while MODULATION is loaded: "
+              "[what happens and how to avoid it](../../choose-remix.md#octabam).", "",
               "## Conventions", "",
               "Names in capitals are what the unit's screen prints. Effects sit on the FX1 and FX2 keys; "
               "each has two pages of six knobs, A to F, reached with the PAGE keys as on any Octatrack effect. "
@@ -772,7 +768,7 @@ def manual(book: Book) -> dict[str, str]:
 
 
 def remix_table(name: str, book: Book) -> list[str]:
-    """The module table of a remix's overview page: every feature of the image with its page and author."""
+    """The module table of a remix, in its section of Choose a Remix: every feature of the image with its page and author."""
     r = book.remix(name)
     rows = ["| Section | Feature | Author |", "|---|---|---|"]
     base = "reference/manual/"

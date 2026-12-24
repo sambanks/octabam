@@ -3,47 +3,33 @@
 *A love letter to the Octatrack*
 
 Octabam adds community-built features to the Elektron Octatrack's operating
-system (OS 1.40C), including Kits, templates, expanded scenes and parameter
-locks, USB audio and MIDI, and new effects. You build it in your browser from
-your own copy of OS 1.40C and install it from a CF card or over MIDI. This site
-covers **%VERSION%** and its three remixes: [Octabam](remix-octabam.md),
-[Octabam Verbs](remix-octabam-verbs.md), and
-[Octabam Bus](remix-octabam-bus.md). Octabam is unofficial community software;
-see [About](about.md).
+system: Kits, more scenes and parameter locks, USB audio and MIDI, new effects,
+synth machines and sequencer tools. You build it in your browser from your own
+copy of OS 1.40C, then install it from the CF card. It runs on the MKI and
+MKII, and this site covers **%VERSION%**.
 
-## Unofficial firmware
+![BRAIN in the main menu, added by Octabam](img/brain/pane.png)
 
-Octabam is unofficial firmware and is not made, endorsed, or supported by
-Elektron. Installing it is generally safe, and you can revert to stock OS at
-any time ([Safety and Recovery](safety.md)). Elektron is not responsible for any
-damage to your Octatrack.
+*BRAIN in the main menu, added by Octabam*
 
 ## Get started
 
-1. Choose a remix: [Octabam](remix-octabam.md) keeps all stock effects and adds
-   new ones, [Octabam Verbs](remix-octabam-verbs.md) replaces the stock reverbs,
-   and [Octabam Bus](remix-octabam-bus.md) adds a shared delay and reverb bus.
-   Contributors also share their own selections as
-   [Community Remixes](reference/community.md).
-2. [Build and install](web-builder.md) the image.
-3. Read the [Octabam Manual](reference/manual/index.md), which covers all three
-   remixes and notes which remixes include each feature.
+1. [Choose a remix](choose-remix.md). A remix is one ready-made set of features.
+   If you are not sure, take **Octabam**: it keeps every stock effect.
+2. [Build and install](web-builder.md) it. Back up your CF card first.
+3. Open the [Octabam Manual](reference/manual/index.md) to learn a feature.
 
-## Everyday use
+!!! warning "Unofficial firmware"
+    Octabam is not made, endorsed or supported by Elektron, and Elektron is not
+    responsible for any damage to your Octatrack. You can go back to the stock
+    OS: read [Safety and Recovery](safety.md) before you install.
 
-- Save templates or change defaults: [BRAIN](reference/manual/brain/index.md)
-- Assign a saved sound setup to a pattern: [Kits and patterns](reference/manual/parts/kits.md)
-- Lock parameters on an effect's second page: [Page 2 parameter locks](reference/manual/parts/plocks-p2.md)
-- Control MIDI tracks with scenes: [MIDI scenes](reference/manual/parts/midi-scenes.md)
-- Record MAIN and CUE on a computer: [USB audio and MIDI](reference/manual/midi-usb/usb.md)
-- Look up any effect or feature: the [manual](reference/manual/index.md)
+## Good first things to try
 
-## Reading this manual
-
-This manual covers what Octabam adds to stock OS and assumes you are already
-familiar with tracks, Parts, patterns, scenes, and the front panel. **Bold
-labels** refer to controls and menu items. Arrows show menu paths, such as
-**PROJ → BRAIN → TEMPLATES**. A plus sign indicates a key combination: hold
-**FUNC** while pressing the other key. Commands and filenames appear in
-`monospace`. Screen illustrations are captured from the firmware with example
-values.
+- Assign a saved sound setup to a pattern: [Kits](reference/manual/parts/kits.md)
+- Lock an effect's second page to a step: [Page 2 parameter locks](reference/manual/parts/plocks-p2.md)
+- Control MIDI tracks with the crossfader: [MIDI scenes](reference/manual/parts/midi-scenes.md)
+- Play a synth voice on a track: [OCTA-303](reference/manual/machines/octa303.md),
+  [WAVE](reference/manual/machines/wavecf.md) and [CX OSC](reference/manual/machines/cxosc.md)
+- Record tracks, MAIN and CUE on a computer: [USB audio and MIDI](reference/manual/midi-usb/usb.md)
+- Save templates and change defaults: [BRAIN](reference/manual/brain/index.md)
