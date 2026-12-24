@@ -18,7 +18,11 @@ ROUTING; the project saved through the native SAVE keeps that form in its bank f
 Each run must give T3 the locks of 74, 79 and 88 (notes outside the chromatic keys 72..96 folded by octaves, so no
 stock sample trig or mute fires) and T1 CX OSC's 48 unfolded; the traps run must give T5 and T8 only the UART notes;
 M1's CC1 (CC 16, base 90, a step-9 lock of 30) must move only T3's playback A, and its CC2 (CC 48, the crossfader)
-nothing; no other track may move, every note must be released, and the MIDI output must match a run with no targets.
+nothing; M1's PB (a step-9 lock of 127) must raise only T3's PTCH word by +1.97 semitones at five units a semitone
+and M2's (a step-5 lock of 0) lower T1's by 2 semitones at one unit a semitone; no other track may move, every note
+must be released, and the MIDI output must match a run with no targets.
+Machines (when the remix has them): T1 as WAVE and as OCTA-303, with and without M2's bend: the PTCH word one unit a
+semitone lower; WAVE's voice bent in its engine with its note started unbent; OCTA-303's pitch target 2 semitones lower.
 
     OT_PROJECT=<a fresh project> python3 tools/verify/verify_midi_loopback_tracks.py
 """
@@ -38,6 +42,7 @@ B, BS, PS = 0x400e21e0, 0x9b340, 0x18b2
 STAGE, UI_TRACK, LIVE = 0x460d5cb4, 0x100b14cc, 0x46c76de0
 OUT = ROOT / "out/midi-loopback-tracks"
 LOCKS, HELD = 0x80001558, 0x400d64c2
+REC = 0x80000510                           # the frame's page record, + ping * 0x180 + 48 * track: word 0 is PTCH
 SLOT0 = 0x100a4ece + 0x30                  # the Part's playback slot A (PTCH), track 0; 30 bytes a track
 # MIDI track: (audio track, [(step, note)])
 MIDI = {0: (2, [(0, 62), (8, 79), (12, 100)]), 1: (0, [(4, 48)])}
@@ -130,7 +135,7 @@ def linked():
           "clearing the target takes the stand-in away")
 
 
-def fixture(src, dest, trap, targets=True):
+def fixture(src, dest, trap, targets=True, sig=b"CX\x01", bend=True):
     import ot_project as otp
     from ab_fixture import prepare
     import emu_card
@@ -140,7 +145,7 @@ def fixture(src, dest, trap, targets=True):
             for part in range(8):
                 base = otp.PART_BASE + part * otp.PART_STRIDE + 9
                 data[base + 0x22] = 1                                   # T1 FLEX signed CX OSC
-                data[base + 0x3c:base + 0x3f] = b"CX\x01"
+                data[base + 0x3c:base + 0x3f] = sig
                 for t in range(8):
                     at = base + 0x3e2 + 32 * t
                     data[at:at + 32] = NOTE_PAGE
@@ -151,6 +156,8 @@ def fixture(src, dest, trap, targets=True):
                 data[base + 0x4e2 + 20] = 16                            # M1 CC1 sends CC 16 (playback A)
                 data[base + 0x4e2 + 21] = 48                            # M1 CC2: the crossfader, kept out
                 data[base + 0x3e2 + 20:base + 0x3e2 + 22] = bytes((90, 100))
+                data[base + 0x3e2 + 30] = 0x0d                          # M1 sends PB, CC1, CC2 (the CTRL enables)
+                data[base + 0x3e2 + 32 + 30] = 0x05                     # M2 sends PB, CC1
             for p in range(16):
                 end = 0x16 + (p + 1) * 0x8eec
                 data[end - 11:end - 6] = bytes((16, 2, 64, 2, 0))
@@ -164,8 +171,11 @@ def fixture(src, dest, trap, targets=True):
                         data[at + 9:at + 17] = sum(1 << s for s, _ in MIDI[t][1]).to_bytes(8, "big")
                         for s, n in MIDI[t][1]:
                             data[at + 0x39 + s * 32:at + 0x39 + s * 32 + 3] = bytes((n, 100, 6))
-                        if t == 0:                                      # step 9 locks CC1 30, CC2 10
+                        if t == 0:                                      # step 9 locks CC1 30, CC2 10, PB 127
                             data[at + 0x39 + 8 * 32 + 20:at + 0x39 + 8 * 32 + 22] = bytes((30, 10))
+                            data[at + 0x39 + 8 * 32 + 18] = 127
+                        if t == 1 and bend:                             # step 5 locks PB 0
+                            data[at + 0x39 + 4 * 32 + 18] = 0
                     a = otp.trac_off(p, t)
                     data[a:a + 8] = bytes(8)                            # no audio trigs
         otp._bank_write(proj, int(bank.stem[4:]), mutate, guard=False)
@@ -186,17 +196,19 @@ def fixture(src, dest, trap, targets=True):
     (dest / "card.img").write_bytes(card)
 
 
-def port_run(src, name, trap, targets=True):
+def port_run(src, name, trap, targets=True, sig=b"CX\x01", bend=True, dump=()):
     d = OUT / name
     d.mkdir(parents=True, exist_ok=True)
-    fixture(src, d, trap, targets)
+    fixture(src, d, trap, targets, sig, bend)
     (d / "in.midi").write_text("2000 90 54 64\n2100 80 54 00\n3300 91 54 64\n3400 81 54 00\n" if trap else "")
     cmd = [str(ROOT / "out/emu/ot_emu"), "--image", str(ROOT / "out/mainos_bus.bin"), "--card", str(d / "card.img"),
            "--set", "OCTABAM", "--project", "TGT", "--sequencer", "--internal-clock", "--frames", "4800",
            "--load-ms", "90000", "--midi", str(d / "in.midi"), "--midi-out", str(d / "out.midi"),
            "--watch-mem", ";".join([f"{LOCKS + 32 * t:#x},1" for t in range(8)] +
-                                   [f"{SLOT0 + 30 * t:#x},1" for t in range(8)]),
-           "--mem-dump", f"{HELD:#x},8={d / 'held.bin'}"]
+                                   [f"{SLOT0 + 30 * t:#x},1" for t in range(8)] +
+                                   [f"{REC + ping * 0x180 + 48 * t:#x},2" for t in range(8) for ping in (0, 1)]),
+           "--mem-dump", ";".join([f"{HELD:#x},8={d / 'held.bin'}"] +
+                                  [f"{at:#x},{n}={d / f'dump{i}.bin'}" for i, (at, n) in enumerate(dump)])]
     with (d / "port.log").open("w") as log:
         r = subprocess.run(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=1500)
     text = (d / "port.log").read_text()
@@ -206,8 +218,27 @@ def port_run(src, name, trap, targets=True):
     # the received-parameter setter runs in the sys task; the engine's load copies are not CCs
     slots = {t: [int(v, 16) for v in re.findall(rf"\[{SLOT0 + 30 * t:#x}\] <- 0x([0-9a-f]+) \(1\) at pc \S+ in sys",
                                                  text)] for t in range(8)}
+    # the PTCH words lb_bend_frame wrote (its pc range), per track
+    lo, hi = bend_frame_span()
+    bends = {t: [] for t in range(8)}
+    for addr, val, pc in re.findall(r"\[(0x[0-9a-f]+)\] <- 0x([0-9a-f]+) \(2\) at pc (0x[0-9a-f]+)", text):
+        a, pc = int(addr, 16), int(pc, 16)
+        if lo <= pc < hi and REC <= a < REC + 0x300:
+            t = (a - REC) % 0x180 // 48
+            if not bends[t] or bends[t][-1] != int(val, 16):
+                bends[t].append(int(val, 16))
     out = (d / "out.midi").read_bytes() if (d / "out.midi").exists() else b""
-    return locks, slots, (d / "held.bin").read_bytes(), out
+    dumps = [(d / f"dump{i}.bin").read_bytes() for i in range(len(dump))]
+    return locks, slots, (d / "held.bin").read_bytes(), out, bends, *dumps
+
+
+def bend_frame_span():
+    raw = subprocess.check_output(["m68k-elf-nm", "-n", str(ROOT / "out/platform/runtime/runtime.elf")], text=True)
+    syms = [(int(a, 16), n) for a, n in re.findall(r"^([0-9a-f]+) [Tt] (\w+)$", raw, re.M)]
+    for i, (a, n) in enumerate(syms):
+        if n == "lb_bend_frame":
+            return a, syms[i + 1][0]
+    raise SystemExit("lb_bend_frame is not in the runtime")
 
 
 def remix_modules():
@@ -222,14 +253,27 @@ def port(src):
         return 64 + 5 * (note - 84)
     want_t3 = [lock(74), lock(79), lock(88)]
     # CX OSC's own law, the whole range; without CX OSC, T1 is a plain FLEX track: 48 folds to 72
-    want_t1 = [48 - 20] if "CX OSC" in remix_modules() else [lock(72)]
-    _, none_slots, _, baseline = port_run(src, "none", trap=False, targets=False)
+    modules = remix_modules()
+    cx = "CX OSC" in modules
+    want_t1 = [48 - 20] if cx else [lock(72)]
+    # PB: M1's step-9 lock of 127 (+504 Q8, +1.97 semitones) on T3's 79 (word 0x2700), five word units a
+    # semitone on a sample track; M2's step-5 lock of 0 (-512, -2 semitones) on T1's 48, one unit a semitone
+    # on CX OSC (word 0x1c00), held at 0 on a plain FLEX track
+    want_bends = {t: [] for t in range(8)}
+    want_bends[2] = [(lock(79) << 8) + 504 * 5]
+    want_bends[0] = [(want_t1[0] << 8) - 512] if cx else [max(0, (lock(72) << 8) - 512 * 5)]
+    _, none_slots, _, baseline, none_bends = port_run(src, "none", trap=False, targets=False)
     fails = 0
-    ok = not any(none_slots.values())
+    ok = not any(none_slots.values()) and not any(none_bends.values())
     fails += not ok
-    print(("PASS " if ok else "FAIL ") + f"none: no target, no CC reaches an audio track {none_slots}")
+    print(("PASS " if ok else "FAIL ") + f"none: no target, no CC or bend reaches an audio track {none_slots}")
     for name, trap in (("quiet", False), ("traps", True)):
-        locks, slots, held, out = port_run(src, name, trap)
+        locks, slots, held, out, bends = port_run(src, name, trap)
+        ok = bends == want_bends
+        fails += not ok
+        print(("PASS " if ok else "FAIL ") + f"{name}: PB bends only the targets' PTCH words "
+              f"{ {t: [hex(w) for w in v] for t, v in bends.items() if v} } "
+              f"(want { {t: [hex(w) for w in v] for t, v in want_bends.items() if v} })")
         want = {t: [] for t in range(8)}
         want[2], want[0] = want_t3, want_t1
         if trap:
@@ -250,6 +294,44 @@ def port(src):
         ok = out == baseline
         fails += not ok
         print(("PASS " if ok else "FAIL ") + f"{name}: MIDI output the same as with no targets ({len(out)} bytes)")
+    return fails + machines(src, modules)
+
+
+def machines(src, modules):
+    """T1 as WAVE and as OCTA-303, each with and without M2's bend: the PTCH word goes one unit a semitone
+    lower; WAVE's sounding voice bends by 2^(-2/12) in its engine while its note starts unbent; OCTA-303's pitch
+    target goes 2 semitones (512 Q8) lower."""
+    raw = subprocess.check_output(["m68k-elf-nm", str(ROOT / "out/platform/runtime/runtime.elf")], text=True)
+    sym = {n: int(a, 16) for a, n in re.findall(r"^([0-9a-f]+) [TtDdBb] (\w+)$", raw, re.M)}
+
+    def long(b, o):
+        return int.from_bytes(b[o:o + 4], "big", signed=True)
+    fails = 0
+    for key, sig, state in (("WAVE CF", b"WV\x01", "wc_state"), ("OCTA303", b"TB\x01", "o3_state")):
+        if key not in modules:
+            continue
+        name = key.split()[0].lower()
+        runs = {bend: port_run(src, f"{name}-{'bend' if bend else 'flat'}", False, sig=sig, bend=bend,
+                               dump=((sym[state], 512),)) for bend in (True, False)}
+        flat = runs[False][4][0]
+        base = flat[0] if flat else None
+        bent = runs[True][4][0]
+        ok = base is None and len(bent) == 1 and bent[0] == (runs[True][0][0][0] << 8) - 512
+        fails += not ok
+        print(("PASS " if ok else "FAIL ") + f"{key}: PB 0 puts T1's PTCH word one unit a semitone lower "
+              f"{[hex(w) for w in bent]} (lock {runs[True][0][0]})")
+        b, f = runs[True][5], runs[False][5]
+        if key == "WAVE CF":                # S_ENG 48: voice 0's inc +4, inc_tgt +8, incm +12; the bend +244
+            ratio = (long(b, 60) / long(b, 52)) / (long(f, 60) / long(f, 52))
+            ok = long(b, 56) == long(f, 56) and abs(ratio / 2 ** (-2 / 12) - 1) < 0.002 and long(b, 500) == -512
+            fails += not ok
+            print(("PASS " if ok else "FAIL ") + f"WAVE CF: the note starts unbent (inc_tgt {long(b, 56):#x}, "
+                  f"flat {long(f, 56):#x}); the voice plays {ratio:.4f} x (want {2 ** (-2 / 12):.4f})")
+        else:                               # S_PTGT 112, Q8 semitones
+            ok = long(f, 112) - long(b, 112) == 512
+            fails += not ok
+            print(("PASS " if ok else "FAIL ") + f"OCTA303: the pitch target {long(b, 112)} (flat {long(f, 112)}, "
+                  "want 512 lower)")
     return fails
 
 

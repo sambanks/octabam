@@ -9,6 +9,7 @@
     .global lb_owned, lb_internal_held, lb_ring, lb_current
     .global lb_owned_counts
     .global lb_wake, lb_wake_pending, lb_external_turn, lb_rx_internal, lb_rx_target
+    .global lb_bend_st, lb_bend_w, lb_bend_any, lb_bend_frame, lb_bend_clear
     .weak po_is_keyed
 .set MIDI_Q, 0x46c7e974
 .set POST, 0x40000c3c
@@ -100,6 +101,8 @@ lb_capture:
     moveq #0,%d4
     cmpil #0x90,%d3
     beq.s .target_inside
+    cmpil #0xe0,%d3
+    beq.w .target_bend
     cmpil #0xb0,%d3
     bne.w .capture_done
     /* A CC reaches the target only when stock reads it per track. */
@@ -323,6 +326,116 @@ lb_capture:
     moveml %sp@,%d7/%a3-%a4
     lea %sp@(12),%sp
     rts
+
+/* A target track's pitch bend never enters the ring: stock's PB handler
+ * serves MIDI tracks only. It becomes the target's bend (lb_bend_in), and
+ * the frame adds it to the track's pitch (lb_bend_frame). d4 = 0. */
+.target_bend:
+    bsr.w lb_bend_in
+    bra.w .capture_done
+
+/* a0 = a PB message, d1 = its MIDI track (a target track) -> the target's
+ * bend, +-2 semitones: lb_bend_st in Q8 semitones (-512..511) and lb_bend_w
+ * in the PTCH word's units, 5 a semitone on a sample track and 1 on a
+ * machine whose PTCH is semitones (po_is_keyed: CX OSC, WAVE, OCTA-303).
+ * Clobbers d0, d2, d3, a1. */
+lb_bend_in:
+    lea lb_targets,%a1
+    mvzb %a1@(0,%d1:l),%d2
+    subql #1,%d2
+    cmpil #7,%d2
+    bhi.s .bend_x
+    mvzb %a0@(2),%d0
+    cmpil #127,%d0
+    bhi.s .bend_x
+    lsll #7,%d0
+    mvzb %a0@(1),%d3
+    cmpil #127,%d3
+    bhi.s .bend_x
+    addl %d3,%d0
+    subil #8192,%d0
+    asrl #4,%d0
+    lea lb_bend_st,%a1
+    movew %d0,%a1@(0,%d2:l:2)
+    movel %d0,%d3
+    beq.s .bend_word
+    movel #po_is_keyed,%d0
+    beq.s .bend_sample
+    jsr po_is_keyed
+    tstl %d0
+    bne.s .bend_word
+.bend_sample:
+    movel %d3,%d0
+    lsll #2,%d0
+    addl %d0,%d3
+.bend_word:
+    lea lb_bend_w,%a1
+    movew %d3,%a1@(0,%d2:l:2)
+    bsr.s .bend_any
+.bend_x:
+    rts
+
+/* lb_bend_any := nonzero while any track has a bend. Clobbers d0, a1. */
+.bend_any:
+    lea lb_bend_w,%a1
+    movel %a1@+,%d0
+    orl %a1@+,%d0
+    orl %a1@+,%d0
+    orl %a1@+,%d0
+    sne %d0
+    moveb %d0,lb_bend_any
+    rts
+
+/* lb_bend_clear(d0 = audio target 1..8, or 0): that track's bend goes, as
+ * its MIDI track stops targeting it. Keeps every register. */
+lb_bend_clear:
+    lea %sp@(-8),%sp
+    moveml %d0/%a1,%sp@
+    subql #1,%d0
+    cmpil #7,%d0
+    bhi.s 1f
+    lea lb_bend_st,%a1
+    clrw %a1@(0,%d0:l:2)
+    lea lb_bend_w,%a1
+    clrw %a1@(0,%d0:l:2)
+    bsr.s .bend_any
+1:  moveml %sp@,%d0/%a1
+    lea %sp@(8),%sp
+    rts
+
+/* Detour 0x4000d0a0 (`lea 8(sp),sp; movel 132(sp),d0`), the frame builder
+ * right after its LFO loop: every track's page record is final (scene
+ * crossfade and LFOs applied) and a2 + 48 is track 1's. A bent track's PTCH
+ * word (record +0) gets lb_bend_w, held to 0..0x7fff; the voice builders
+ * read it after this. With no bend anywhere only the test runs. */
+lb_bend_frame:
+    lea %sp@(8),%sp
+    tstb lb_bend_any
+    bne.s 1f
+    movel %sp@(132),%d0
+    jmp 0x4000d0a8
+1:  lea %sp@(-16),%sp
+    moveml %d1-%d2/%a0-%a1,%sp@
+    lea %a2@(48),%a0
+    lea lb_bend_w,%a1
+    moveq #8,%d2
+2:  mvsw %a1@+,%d0
+    beq.s 4f
+    mvzw %a0@,%d1
+    addl %d0,%d1
+    bpl.s 3f
+    moveq #0,%d1
+3:  cmpil #0x7fff,%d1
+    bls.s 5f
+    movel #0x7fff,%d1
+5:  movew %d1,%a0@
+4:  lea %a0@(48),%a0
+    subql #1,%d2
+    bne.s 2b
+    moveml %sp@,%d1-%d2/%a0-%a1
+    lea %sp@(16),%sp
+    movel %sp@(132),%d0
+    jmp 0x4000d0a8
 
 /* d7 = (owner track+1)<<4 -> a3 = 0x80 | the owner's audio target, or 0. */
 .target_mark:
@@ -606,6 +719,11 @@ lb_internal_held: .long 0
 lb_current: .long 0
 lb_wake: .long 0
 lb_owned: .space 2048,0
+/* Per audio track, the bend of the MIDI track targeting it (lb_bend_in). */
+lb_bend_st: .space 16,0
+lb_bend_w: .space 16,0
+lb_bend_any: .byte 0
+    .balign 4
 /* CCs a target track sends: those stock's audio CC handler (0x4000e79c)
  * applies through the channel's track mask, so they reach the target only.
  * 7 and 46 level, 8 balance, 16-45 track parameters, 47 cue level, 49-53

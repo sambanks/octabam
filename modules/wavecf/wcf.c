@@ -143,6 +143,11 @@ int wcf_silent(const Engine *e)
 }
 
 /* a START after silence: the step clock slept, so its next step change is a first (fps stays) */
+void wcf_bend(Engine *e, int32_t q8)
+{
+    e->bend = q8 * 349525;                          /* Q8 semitones -> octaves Q30 (2^30 / 3072) */
+}
+
 void wcf_wake(Engine *e)
 {
     e->last_step = -1;

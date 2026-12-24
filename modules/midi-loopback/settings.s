@@ -181,6 +181,9 @@ lb_part_sync:
     jsr lb_flush
     addq.l #4,%sp
     lea lb_targets,%a1
+    moveq #0,%d0
+    move.b (%a1,%d4.l),%d0
+    jsr lb_bend_clear          /* the old target's bend goes with it */
     move.b %d7,(%a1,%d4.l)
     tst.l %d7
     bne.s .part_live

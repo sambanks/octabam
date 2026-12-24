@@ -38,6 +38,8 @@ MODULE = Module(
                "loopbackproducers", "lb_note_map", "a target note uses the STANDARD map", pad_to=14),
         Detour(0x4000e002, bytes.fromhex("16398000004b6600fd10"),
                "loopbackproducers", "lb_note_off_in", "a target note's release with AUDIO NOTE IN off", pad_to=10),
+        Detour(0x4000d0a0, bytes.fromhex("4fef0008202f0084"),
+               "loopback", "lb_bend_frame", "a T1..T8 track's pitch bend on its audio track's PTCH word", pad_to=8),
         Detour(0x4005991c, bytes.fromhex("4879400bc60a"),
                "loopbackpage", "lb_stage_open", "NOTE SETUP shows a target as CHAN T1..T8"),
     ),
