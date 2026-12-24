@@ -159,6 +159,15 @@ def main():
     e.cmd(4, 0, 3, 4)
     check([e.v[v]["inc_tgt"] for v in range(4)] == [R.inc_of_p(256 * k) for k in (0, 16, 19, 24)], "SPRD 127: MAJ x4 is C, E, G, C all up an octave except the root")
 
+    # CHORDS FACTORY's chord (wcf_note_iv): its intervals above p, as many voices as it has notes, no scale snap
+    e = E()
+    e.cmd(7, 0xAB5, 0, 0)                                               # C major: a snap would move Eb and Bb
+    e.cmd(10, 0, 0x0003070A, 4)
+    check([e.v[v]["inc_tgt"] for v in range(4)] == [R.inc_of_p(256 * k) for k in (0, 3, 7, 10)],
+          "a CHORDS chord (Cm7) plays its own intervals on four voices, not moved by the scale")
+    e.cmd(10, 0, 0x000C0000, 2)
+    check([e.v[v]["gate"] for v in range(4)] == [1, 1, 0, 0], "a two-note CHORDS chord gates two voices and closes the others")
+
     def glide_steps(glid):                                              # calls until a sounding voice is within 1 cent of its new pitch
         e = E()
         e.cmd(5, 0, 0, glid)

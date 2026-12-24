@@ -10,7 +10,7 @@ from unicorn import Uc, UC_ARCH_M68K, UC_MODE_BIG_ENDIAN, UC_HOOK_BLOCK
 from unicorn.m68k_const import UC_M68K_REG_A7
 
 elf, binf, tablef, cmdsf, outf = sys.argv[1:6]
-CODE, TABLE, ENG, OUT, STACK, RET = 0x10000, 0x100000, 0x200000, 0x220000, 0x3f0000, 0x300000
+CODE, TABLE, ENG, OUT, STACK, RET, IV = 0x10000, 0x100000, 0x200000, 0x220000, 0x3f0000, 0x300000, 0x230000
 syms = {m.group(2): int(m.group(1), 16) for m in re.finditer(r"([0-9a-f]+) T (\w+)", subprocess.check_output(["m68k-elf-nm", elf], text=True))}
 starts = sorted(int(m.group(1), 16) for m in re.finditer(r"^\s+([0-9a-f]+):\t", subprocess.check_output(["m68k-elf-objdump", "-d", elf], text=True), re.M))
 
@@ -49,6 +49,7 @@ while pos < len(data):
         elif op == 4: note_n[0] += call(syms["wcf_note"], ENG, a, b, c); note_n[1] += 1
         elif op == 5: knob_n[0] += call(syms["wcf_knobs"], ENG, a, b, c); knob_n[1] += 1
         elif op == 7: call(syms["wcf_scale"], ENG, a)
+        elif op == 10: uc.mem_write(IV, struct.pack(">I", b)); call(syms["wcf_note_iv"], ENG, a, IV, c)
         elif op == 8: call(syms["wcf_amp"], ENG, a & 0xff, (a >> 8) & 0xff, (a >> 16) & 0xff, (a >> 24) & 0xff)
         elif op == 9: call(syms["wcf_clock"], ENG, a)
         elif op == 3: call(syms["eng_adsr"], ENG, a, b)

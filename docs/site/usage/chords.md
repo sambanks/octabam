@@ -24,4 +24,15 @@ The box on the main screen shows the octave on the left, as in CHROMATIC mode, a
 
 To record chords into a pattern, record live (press REC + PLAY and play the trig keys), or hold trigs in GRID RECORDING and press **UP** to select a chord from the list (use UP and DOWN to audition each slot, then press **YES**). When SCALES is active, sequenced chord steps play as written regardless of the KEY setting.
 
+## Playing on a WAVE track
+
+On a [WAVE](wavecf.md) track, CHORDS takes the place of the SLOTS trig mode
+(FUNC + DOWN). The trig keys play the bank's chords through WAVE, each exactly
+as built at the keyboard's octave at power-up; **FUNC + LEFT / RIGHT** moves
+them by octaves. Pressing **SRC** again on WAVE's SRC page opens the CHORDS
+page, and the chords you audition there sound through WAVE.
+
+A chord step on a WAVE track is two locks: TUNE, the bass, and CHRD SL1 to
+SL16, the slot. Live recording and the GRID RECORDING chooser write both.
+
 All chords are saved with the project in `chords.work`.
