@@ -3015,8 +3015,7 @@ mkgo:""",
             _marker_once(src, name, "; ROTINIT")
             as_b = (tag == "B") or (DEV and name == "DELAY SERVER")
             if as_b and "AUX FRAME" in REMIX.modules and name in ("SEND", "DELAY SERVER"):
-                # The engine owns the counter from boot. A track changing
-                # effects must never seed it from the other core's phase.
+                # aux_label writes the label every frame: nothing to seed.
                 return src.replace("; ROTINIT", "", 1)
             if not as_b:
                 return src.replace("; ROTINIT",
@@ -3041,13 +3040,12 @@ mkgo:""",
             # every other respect (its gate compares equal, so it never
             # housekeeps) -- so it takes payload B's body wherever it sits.
             as_b = (tag == "B") or (DEV and name == "DELAY SERVER")
-            if as_b and "AUX FRAME" in REMIX.modules and name == "SEND":
-                # The delay advances once after the last track. Every SEND
-                # call (including both halves of a split) sees its last label.
-                body = "\n".join([
+            if as_b and "AUX FRAME" in REMIX.modules:
+                # AUX FRAME's aux_label writes this block's label into the
+                # delay's own slot at the frame head, before any track runs:
+                # the delay already holds it, and a SEND copies it.
+                body = "" if name == "DELAY SERVER" else "\n".join([
                     "        move    x:>$36620,a",
-                    "        add     #>$10,a",
-                    "        and     #>$70,a",
                     f"        move    a,x:(r7+${slot:02x})"])
             elif as_b:
                 # Core 1 cannot read the flip's phase, so a client never

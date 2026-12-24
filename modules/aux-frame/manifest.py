@@ -14,6 +14,8 @@ MODULE = Module(
     dsp=DspSection(
         asm="modules/aux-frame/frame.asm", priority=27,
         hooks=(DspHook({"A": 0x54B, "B": 0x340}, (0x66F400, 0x000421), "aux_frame",
-                       "after the fourth track, after the record swap"),),
+                       "after the fourth track, after the record swap"),
+               DspHook({"B": 0x76}, (0x667000, 0x000207), "aux_label",
+                       "core B's frame head, between the two handshakes: this frame's block label")),
     ),
 )

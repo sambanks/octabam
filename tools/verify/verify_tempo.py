@@ -66,7 +66,9 @@ def check_returns(name):
     frame = "AUX FRAME" in registry.remix(name).modules
     if frame:
         log = (bus.SCRATCH / f"{name}.log").read_text()
-        frames = re.findall(r"HOOK .* AUX FRAME aux_frame P:0x([0-9a-f]+)", log)
+        from verify_aux_frame import PAD, add_pad, hooks
+        frames, label = hooks(log)
+        add_pad(mems[0])
         original = mems[1].read_bytes()
     for bpm, k, want in CASES:
         calls = [bus.Inst("SEND", 0, 0), bus.Inst("SEND", 1, 1, DEL=127, REV=0, fed=True)]
@@ -95,11 +97,14 @@ def check_returns(name):
             mems[1].write_bytes(wrapper + original)
             calls.extend(bus.Inst("SEND", c, 0) for c in (0, 1))
             entries.extend([(0x7000, int(frames[0], 16)), (0x7000, 0x7001)])
+            # Core B's label hook reads the rotation before core A's first track flips it.
+            calls[:0] = [bus.Inst("SEND", c, 0) for c in (0, 1)]
+            entries[:0] = [(0x7000, PAD), (0x7000, int(label, 16))]
         calls.append(bus.Inst("SEND", 0, 2))
         entries.append((0x7000, 0x7001))
         init, proc = [",".join(f"{x:x}" for x in col) for col in zip(*entries)]
         extra = ["-tempo", str(bpm), "-init", init, "-proc", proc]
-        mixed = bus.run(mems, calls, extra=extra)[-1][0]
+        mixed = bus.run(mems, calls, extra=extra, skew=0 if frame else None)[-1][0]
         peak = max(range(len(mixed)), key=lambda i: abs(mixed[i]))
         # Three blocks to the engine, then the adapter reads one or three behind.
         got = peak - IMPULSE_AT - (6 if frame else 4) * bus.FRAMES
