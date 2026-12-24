@@ -217,5 +217,8 @@ target_link_libraries(ot_slide_rest_test PRIVATE ot_machine)
 add_executable(ot_scene_rest_test EXCLUDE_FROM_ALL ../../harness/scene_rest_probe.cpp)
 target_link_libraries(ot_scene_rest_test PRIVATE ot_machine)
 
+add_executable(ot_scenes_p2_test EXCLUDE_FROM_ALL ../../harness/scenes_p2_probe.cpp)
+target_link_libraries(ot_scenes_p2_test PRIVATE ot_machine)
+
 add_executable(ot_frame_loops_test EXCLUDE_FROM_ALL ../../harness/frame_loops_probe.cpp)
 target_link_libraries(ot_frame_loops_test PRIVATE ot_machine)

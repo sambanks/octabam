@@ -86,11 +86,13 @@ module keeps its locks instead, as cells the frame pass reads itself.
   Each track caches the address of its scene selectors until its bank or
   Part changes. The frame reads both selectors together. A change to either
   selector, the bank or the Part reloads the locks from both scenes.
-  Editing a lock invalidates the cache too. Each row records whether any
-  slot has a lock, so an empty track skips the crossfader calculation. Every
-  locked slot is then written into the voice record's page-2 bytes (FX2
+  Editing a lock invalidates the cache too. Each row records which
+  slots have a lock, and the pass visits only those: about 45 instructions a
+  slot, and none of the crossfader calculation on a track without locks. Every
+  locked slot is written into the voice record's page-2 bytes (FX2
   halfwords 24..26 = bytes 48..53, FX1 18..20 = 36..41): `(A*wA + B*wB +
-  0x4000) >> 15`, an unlocked side taking the knob byte the copier left in
+  0x4000) >> 15` (worked out as `B + (((A-B)*wA + 0x4000) >> 15)`, the same
+  number), an unlocked side taking the knob byte the copier left in
   the record; a select (descriptor count < 128) snaps, the A side from
   `wA >= 0x4000`. A disabled scene (`0x80000006` / `0x80000007`) counts as
   unlocked; both disabled skips the track, as stock does. Cost with no
