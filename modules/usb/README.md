@@ -206,6 +206,22 @@ build number and which of the three were checked are not recorded.
   256 fs (11.2896 MHz). The port counts DTCN0 at that rate (`rtos.h`);
   before this change it held at 0 and no MIDI clock tempo ran under the port.
 
+### Each tick keeps its own interval
+
+The clock handler runs in the MIDI task, after the interrupt, and stock has one
+word for the interval (`0x46c83466`). A computer that stalls sends the late
+tick and the next one in one packet. The second overwrote the first's interval
+before the handler read it, so the handler took about 0 for both, lost the long
+interval before them, and the tempo jumped by 20% or more for a moment:
+timestretched samples skipped.
+
+Each USB tick's interval now waits in a 32-entry ring. The realtime table's
+`0xF8` entry (`0x400d2db8`) goes to `usbmidi_clk_tick`, which puts the tick's
+own interval in `0x46c83466` and goes on to stock's handler. DIN ticks put
+nothing in the ring, so they run as stock. A late tick over USB now moves the
+tempo as the same late tick over DIN does, about 5% until the next tick.
+`verify_usb_midi_clock` compares the two.
+
 ### One clock source, DIN first (#944, 1 Nov 2026)
 
 Measured under the port (#944, `origin/main` `3b62cdef`, no project
@@ -334,9 +350,7 @@ touched. `wd_fired` counts the runs (PEEK).
 
 ### Open
 
-- Not measured: clock jitter over USB against DIN (bulk transfers have no schedule; the
-  gate sends one `0xF8` per transfer, a host can bunch several into one
-  packet, and each then gets a near-zero interval); how late a clock byte
+- Not measured: clock jitter over USB against DIN (bulk transfers have no schedule); how late a clock byte
   goes out behind a ring backlog; the ring on a unit; Windows.
 
 ### Paused in DISK MODE (#1256)
