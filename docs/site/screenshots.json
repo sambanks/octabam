@@ -182,14 +182,14 @@
       "caption": "CHARACTER: main parameter page.",
       "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
+      "firmware_sha256": "17a3f45be008c8f62c0998c0af5104a891af6ffb9afc9269c45f46be1f8d3a3b"
     },
     "setup": {
       "image": "character/setup.png",
       "caption": "CHARACTER: effect selection and setup parameters.",
       "remix": "octabam",
       "source": "emulator panel UART",
-      "firmware_sha256": "6d4f598d47c786263ae6ab0b0435493e0a3de577d552f6f408c97f730e225d5c"
+      "firmware_sha256": "17a3f45be008c8f62c0998c0af5104a891af6ffb9afc9269c45f46be1f8d3a3b"
     }
   },
   "modulation": {

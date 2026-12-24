@@ -249,6 +249,18 @@ if "TXTR" in K:
     _tx_src = tone(438, amp=0.25)
     _L, _ = render(_tx_src, TXTR=0)
     check("TXTR 0 is a bit-exact skip", _L == _tx_src, "")
+    # A held sample takes another path through the loop than a coded one: the
+    # stages after TXTR must read their own state on both. TXTR then each
+    # stage in one pass is the same as TXTR's output through that stage, once
+    # MIX 127's 1/128 of dry is taken out of the first pass and put in the last.
+    for _kw in (dict(TONE=100), dict(SAT=0, DRV=80), dict(SAT=1, DRV=80), dict(SAT=2, DRV=80)):
+        for _t in (30, 60, 100, 127):
+            _mix, _ = render(_tx_src, TXTR=_t)
+            _wet = [x + round((m - x) * 128 / 127) for m, x in zip(_mix, _tx_src)]
+            _want = [o - (w - x) / 128 for o, w, x in zip(render(_wet, **_kw)[0], _wet, _tx_src)]
+            _got, _ = render(_tx_src, TXTR=_t, **_kw)
+            _d = max(abs(x - y) for x, y in zip(_got, _want))
+            check(f"TXTR {_t} then {_kw} in one pass matches two passes", _d <= 64, f"max err {_d} LSB")
 
 # ---- 8. the compressor is AC1's dip (JClones) -----------------
 # gr = (Lv^2/2 - 1)^2 + a*Lv, <= 1: a dip around Lv = 1 (level 0.25 FS at
