@@ -25,6 +25,7 @@ Individual modules, remixes, and tools also have their own READMEs at
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Contribution rules and pull request workflow |
 | [contributing/MODULES.md](contributing/MODULES.md) | Writing a module: manifests, module types, and DSP/ColdFire declarations |
 | [contributing/TESTING.md](contributing/TESTING.md) | Verification gates, `make check`, `make reach`, and CI |
+| [contributing/TESTING_MAP.md](contributing/TESTING_MAP.md) | Where to look when testing a change: which instrument answers which question, and a unit driven over USB |
 | [contributing/TRAPS.md](contributing/TRAPS.md) | Known pitfalls encountered during development and the gates that catch them |
 | [contributing/FAILURE_MODES.md](contributing/FAILURE_MODES.md) | Hardware faults observed on a unit: symptoms, causes, and fixes |
 | [contributing/PLACEMENT.md](contributing/PLACEMENT.md) | Where module code is placed and how much memory is available |
