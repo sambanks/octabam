@@ -20,7 +20,6 @@ record, the phase at 0(a0), d0 = the restart flag). Checks:
   6. each icon's bitmap is the picture drawn above it in unit.s.
 The model is also the image gate's (`verify_lfo_waves.py`).
 """
-import math
 import pathlib
 import random
 import shutil
