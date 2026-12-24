@@ -99,11 +99,6 @@ remedies" gives them.
 | T12 | `move r7,rN` / `move #n,nN` / `move (rN)+nN` made `lua (r7+n),rN`, for n up to 63. | G | 2 words, 0 to 3 cycles | RESONATOR (five a sample), SPECTRUM, CHARACTER, BBD |
 | T13 | A table listed by hand in the manifest, generated from the module's reference instead. | G | none at run time; one source of truth | SPECTRUM (3 tables), CHARACTER's TAPE_D8, DELAY SERVER's RECIP |
 
-Not taken in the MODULATION rework, kept as known trades: PHSR's four `bsr mo_apst` inlined
-(8 instructions a sample fewer, 20 words more); `and #>$3ff,a` dropped in
-`mo_tap` and `mo_herm` (class U: it relies on the modulo AGU wrapping an
-offset); MODULATION's MIX and COMB loops reworked.
-
 ### From MODULATION's earlier passes, other modules and the scan
 
 | id | technique | how found | saving a site | source, first candidates |
@@ -234,10 +229,10 @@ audit checks its row and corrects it. The state counts are the static check's
 
 | module | author | source of record | state in the loop: displaced from r7 / walked | calls a sample | `do` in the loop | tables | reference model | identity gate | frame advance |
 |---|---|---|---|---|---|---|---|---|---|
-| MODULATION (audited) | sambanks | hand-written | 7 / 102, loops and the routines they call | `mo_tap` 2 to 3, `mo_itrd`, `mo_apst` 4 (PHSR), `mo_herm` 2 (COMB) | PHSR `do #4` twice | generated from the reference | `modulation_ref.py` | `verify_ident` | `lua (r0+$2),r0` |
+| MODULATION | sambanks | hand-written | 0 / all, bar PHSR's two mix-tail words | none | none | generated from the reference | `modulation_ref.py` | `verify_ident` | post-step stores |
 | VIBRATO (audited) | Bryan T | hand-written | 11 / 4, loops and the routines they call | `vb_tap` 2 | none | generated from the reference | `vibrato_ref.py` | `verify_ident` | two `(r0)+n0` |
 | SPECTRUM | sambanks | hand-written | 7 / 90 | `fs_r3`, `fs_lcore`, `fs_ccore` | `do #2` | 3 listed by hand | `capacitor2_ref.py` (helper only) | `verify_spectrum_ident` | post-step stores |
-| CHARACTER | sambanks | hand-written | 0 / 66 | `chtube` or `chtape` 2 | none | TUBE_UP computed, TAPE_D8 by hand | none | `verify_ident` | post-step stores |
+| CHARACTER | sambanks | hand-written | 0 / all | none | none | TUBE computed, TAPE_D8 by hand | none | `verify_ident` | post-step stores |
 | CHARACTER TXTR | sambanks | hand-written: CHARACTER plus 191 lines | 5 / 68 | as CHARACTER, plus `chtx2` 2 | none | as CHARACTER, plus POCKEY computed | `pockey2_ref.py` | `verify_ident` | post-step stores |
 | DISTORX | MaMarko | **generated** by `generate_asm.py` from `distorx.tmpl.asm` | 2 / 8 | `sod_stage` or `dtx_rstage`, `dtx_out` | none | computed | `distorx_ref.py` | `verify_ident` | post-step stores |
 | LOFI2 | Bryan T | hand-written | 93 / 88 | none (inline) | none | computed in the manifest | none | `verify_ident` | `#>$2,n0` / step / `#>$1,n0` |
@@ -268,6 +263,10 @@ Each module's section starts with its stamp: the checklist version it was
 audited against, or "not audited".
 
 ### MODULATION
+
+The loops this section audits have since been rewritten
+(`modules/modulation/README.md`, "Structure"), so its sites are gone; the rows
+stay as examples of each technique.
 
 **Stamp: checklist version 1, pass 1,; version 2 rows by pass 2**
 (T31: 22 long immediates in the loops, 3 short-form), source at `cc7cffc1`

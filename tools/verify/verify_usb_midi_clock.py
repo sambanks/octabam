@@ -19,6 +19,10 @@ In the DIN + USB run every USB tick must be dropped (usbmidi_rx_dropped,
 +48); without the arbitration (#944) the handler's ring takes both sources
 and reads about twice DIN's tempo.
 
+Then two USB runs in which a tick is held back and arrives in one packet with the next one or two, as from a
+computer that stalls: the tempo, read after every tick, must stay where the same late ticks over DIN put it. A handler that reads the last
+interval for each of them loses the long one and the tempo jumps.
+
 Then, with TRANSPORT RECEIVE set (0x80000029), a START, 48 clocks and a STOP
 over DIN and over USB: the transport word (0x800065b8) must read 1 after the
 START and not 1 after the STOP, and USB's two readings must equal DIN's.
@@ -28,8 +32,7 @@ transport must still read 1 (DIN owns the transport while it clocks).
 Depends on the port counting DTCN0 at 256 fs (rtos.h; inferred from the
 handler's constant). SKIPs when the remix has no USB or the port is not
 built (`make emu-cf`). What this cannot see: a project's patterns playing (no project is loaded; the
-transport word is the sequencer's own state), clock bytes bunched in one USB
-packet (each tick here is its own transfer), and USB timing on the unit.
+transport word is the sequencer's own state), and USB timing on the unit.
 """
 import os
 import pathlib
@@ -166,6 +169,37 @@ def main():
             n = peek(dropped) - drop0
             check(f"{src}: USB clock events dropped {n}, want {TICKS if both else 0}", n == (TICKS if both else 0))
             send(b, lead, 0xfc, 250)    # > 1,881,600 DTCN0 counts (167 ms): the handler's resync gap (0x40005a96), so no run inherits the last one's ring
+        # A host that stalls: a tick comes late, in one packet with the next one(s). The tempo is read after every
+        # tick once the handler's ring is full, so a reading that lasts one tick is seen.
+        # The same ticks over DIN, 1 ms apart (a serial line cannot bunch them), are what the handler makes of a late tick.
+        ms = 20.0
+        for bunch in (2, 3):
+            seen = {}
+            for src in ("DIN", "USB"):
+                send(b, src, 0xfa, 1)
+                got, i = [], 0
+                while i < 3 * TICKS:
+                    n = bunch if i % 24 == 12 else 1
+                    if n > 1:
+                        run(ms * (n - 1))
+                    if src == "DIN":
+                        for _ in range(n - 1):
+                            send(b, src, 0xf8, 1)
+                        send(b, src, 0xf8, ms - (n - 1))
+                    else:
+                        b.sock.sendall(f"out 2 {(bytes([0x0f, 0xf8, 0, 0]) * n).hex()}\n".encode())
+                        run(ms)
+                        taken = int(b.wait("out 2", timeout=10).split()[2])
+                        if taken != 4 * n:
+                            raise RuntimeError(f"EP2 OUT took {taken} of {4 * n} bytes")
+                    i += n
+                    if i > TICKS:
+                        got.append(peek(TEMPO))
+                send(b, src, 0xfc, 250)
+                seen[src] = (min(got), max(got))
+            (dl, dh), (ul, uh) = seen["DIN"], seen["USB"]
+            check(f"every 24th tick held back and sent with the next {bunch - 1}: USB tempo {ul}..{uh}, DIN's {dl}..{dh} +-2%",
+                  0.98 * dl <= ul and uh <= 1.02 * dh)
         cmd(f"poke {TRANSPORT_RECEIVE:#x} {peek(TRANSPORT_RECEIVE, 1) | 1:02x}")
         seen = {}
         for src in ("DIN", "USB"):

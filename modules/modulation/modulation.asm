@@ -2,43 +2,40 @@
 ; MODULATION -- a modulation pedal: JUNO, DIM, FLNG, COMB, PHSR, each a
 ; transcription of the source modules/modulation/modulation_ref.py names
 ; (modules/modulation/README.md "Sources"), proven against that float reference. Three sample
-; loops, one chosen per block: LINE (JUNO, DIM and FLNG differ in five
-; per-block mix weights bl bd ff kc kb, and in which of the fixed taps and
-; the highpass and lift they run), PHSR, COMB. Insert contract
+; loops, one chosen per block: LINE (JUNO, DIM and FLNG share the lines and
+; differ in how the wet is made, one branch per sample), PHSR, COMB. Insert contract
 ; (frames in place, knobs from r6, state in the r7 block). FX1 only: init reads the allocator base
 ; (X:0x213 -> this instance's entry, valid at init and nowhere else); a base
 ; >= 0x4000 is an FX2 slot and proc runs the dry path, which writes nothing
 ; to Y. Two 1,024-word lines (L, R) out of the FX1 slot's 3,072, each a
-; modulo-1024 ring in the loops (m5 = $3ff). MIX 0 is an exact passthrough;
+; modulo-1024 ring in the loops (mo_ring). MIX 0 is an exact passthrough;
 ; a change of MODE clears the walk, $23..$3f ($20, $21, $41 and the lines
 ; persist).
 ;
 ; The r7 block:
-;   $00..$0b   per block: MIX, LFO inc, DLY centre, DPTH, FDBK, TONE c, WDTH,
-;              then $07 unused (bl is an immediate), bd ff kc kb (the LINE
-;              weights)
+;   $00..$06   per block: MIX, LFO inc, DLY centre, DPTH, FDBK, TONE c, WDTH
 ;   $0d        the FX2 flag (init); $0e the line base (init); $0f the P
 ;              table base
 ;   $10..$1e   PHSR per block: u, bm run/dbm/bf run/dbf L ($11..$14) and R
-;              ($15..$18), fb $1a, w2 w4 w6 w8 $1b..$1e;
+;              ($15..$18), fb $1a;
 ;              COMB per block: gain $1a, h0 $1b, h1 $1c, polarity $1d,
 ;              period $1e
 ;   $20        the line write phase (persistent)
 ;   $21        the LFO phase (persistent)
 ;   $22        MIX's run value between blocks (26 Sep 2026)
 ;   $23..$3f   the per-sample walk on r3, cleared on a MODE change: LINE
-;              $23..$2d, PHSR $25..$3f (y previous L/R at $23/$24, the ramps'
-;              block copies at $25/$26 and $33/$34), COMB $23..$2b
+;              $23..$2c, PHSR $25..$3f (y previous L/R at $23/$24, the ramps'
+;              block copies at $25/$26 and $33/$34), COMB $23..$28
 ;   $40        the last block's MODE select word (the dispatch reads it)
 ;   $41        the LOFI hold counter (persistent)
 ;   $42        the LOFI hold length; $45 its mask; $46 the TONE knob word
 ;   $43        1 once the run values started at their targets (0 at init and
 ;              on a MODE change; mo_rset)
 ;   $44        the stop kill's clear: the blocks left of it (0 none; 8 a start)
-;   $48..$60   the block's constant stream on r4/r1: LINE 25 words, PHSR 19,
-;              COMB 17 (each loop's header lists the order); each ends in
-;              MIX's run value and step, then the mode's other steps
-;   free       $07, $0c, $19, $1f, $47, $61..$83
+;   $48..$61   the block's constant stream on r4/r1: LINE 26 words, PHSR 19,
+;              COMB 13 (each loop's header lists the order), MIX's step and
+;              run value among them
+;   free       $07..$0c, $19, $1f, $47, $62..$83
 ; init zeroes $11..$46 and, on FX1, the lines.
 ; ---------------------------------------------------------------------------
 
@@ -263,8 +260,7 @@ mokdone:
         beq     mo_dry
 ; ---- the loops' common registers ------------------------------------------
 ; The block's constant stream at $48 on r4 ($48 is past lua's +-63
-; displacement), m1, m3 and m4 linear, n0 = 1 (a frame's R word).
-        move    #$1,n0                  ; (short immediate, stock's own form)
+; displacement), m1, m3 and m4 linear.
         move    r7,r4
         move    #$48,n4
         move    (r4)+n4
@@ -274,110 +270,66 @@ mokdone:
 ; ---- dispatch, once per block, on the select word ($40) -------------------
         move    x:(r7+$40),a
         asr     #$10,a,a                ; the mode (the low 16 bits are 0: a0 = 0)
-        cmp     #$1,a                    ; (6-bit immediate)
-        beq     mo_bdim
-        cmp     #$2,a                    ; (6-bit immediate)
-        beq     mo_bflng
         cmp     #$3,a                    ; (6-bit immediate)
         beq     mo_bcomb
         cmp     #$4,a                    ; (6-bit immediate)
         beq     mo_bphsr
-; JUNO (and any stored value past 4): bl 0, bd 0, ff 1, kc 0, kb 0 (the loop
-; reads bl, kc and kb in FLNG and DIM only: only bd and ff are written here).
-; n4 is the LINE loop's arm flag: + FLNG (the fixed taps), - DIM (the
-; highpass and the lift), 0 neither.
-        clr     a
-        move    #>$7fffff,x0
-        move    a,x:(r7+$08)
-        move    x0,x:(r7+$09)
-        move    #$0,n4
-        bra     mo_line
-mo_bdim:
-; DIM: bl 0, bd 1, ff 0.25, kc -1, kb 0.5 (OURS: the SDD-320's amounts are
-; unpublished; the highpass and the lift's lowpass are one-poles at 200 Hz),
-; all x 0.398: the -8 dB trim that levels it with JUNO at the views
-        move    #>$32f52d,x0            ; 0.398
-        move    x0,x:(r7+$08)
-        move    #>$0cbd4b,x0            ; 0.0995
-        move    x0,x:(r7+$09)
-        move    #>$cd0ad3,x0            ; -0.398
-        move    x0,x:(r7+$0a)
-        move    #>$197a96,x0            ; 0.199
-        move    x0,x:(r7+$0b)
-        move    #>$ffffff,n4            ; the arm flag: -1
-        bra     mo_line
-mo_bflng:
-; FLNG: bl 0.7071, bd 0, ff -0.7071, kc 0, kb 0 (Dattorro Table 6); bl and
-; ff x 0.447, the -7 dB trim (the feedback is FDBK's, untrimmed); bl is an
-; immediate in the loop
-        clr     a
-        move    a,x:(r7+$08)
-        move    #>$d7923a,x0            ; -0.7071 x 0.447
-        move    x0,x:(r7+$09)
-        move    #$1,n4                  ; the arm flag: +1
-        bra     mo_line
 
 ; ===========================================================================
-; THE LINE LOOP -- JUNO, DIM, FLNG: two lines, one triangle LFO
+; THE LINE LOOP -- JUNO, DIM, FLNG (and any stored value past 4: JUNO): two
+; lines, one triangle LFO
 ;   wet_L = bl*fixed_L + bd*dry_L + ff*LPo(tap_L) + kc*HP(LPo(tap_R)) + kb*LPb(dry_L)
 ;   line_L <- LPi(dry_L) + fb*tap_L ; R mirrored.
 ; ===========================================================================
-mo_line:
-; Pointer-addressed (22 Sep 2026). The block's constants in a stream at $48
-; (r4), in the order the sample reads them: the fixed taps' step and delay |
-; L's slope and delay | c c' fb hold mask c c' | R's slope and delay |
-; c c' fb mask c c' | bd ff (both channels read them) | MIX's run and step |
-; the run words of wid and depth ($48..$60). kc and kb are read from the r7
-; block where only DIM uses them; bl and the 200 Hz one-poles' c and c' are
-; immediates. The states walk from $23 on r3: lpi L, latch L, lpo L, lpi R,
-; latch R, lpo R, hp L, lpb L, wet L, hp R, lpb R. r2/r6 = the lines' bases,
-; y0 = the write phase, n1 = the LOFI counter, n4 = the arm flag (the
-; dispatch's). r6 (the page pointer) is not read past here: the dispatcher
-; reloads it.
-; The centre is a RUN value moved 1/1024 of the way to this block's DLY per
-; sample (26 Sep 2026): the fixed taps' delay, stepped in the loop's head.
+; Pointer-addressed: the block's constants in a stream at $48 (r1 in the loop,
+; n0 its head), in the order the sample reads them:
+;   0  MIX's step and run (read last: r1 goes back to the head for them)
+;   2  c c' | the slopes L R | the delays L R | $3ff fb -hold mask | c c'
+;   14 JUNO, FLNG: ff ; DIM: c200
+;   15 the mode's flag: 0 JUNO, - DIM, + FLNG
+;   16 FLNG: the centre's step, its run value + 1 sample
+;      DIM: c200' ff bd kc c200 c200' kb
+;   23 the run words of wid, depth and the centre ($5f..$61)
+; The states walk from $23 on r3: lpi L R, latch R L, wo L R, and DIM's hp L R,
+; lpb R L. r2/r6 = the lines' write cells, r5/r4 the taps', all modulo 1,024.
+; r6 (the page pointer) is not read past here: the dispatcher reloads it.
 ; The swept taps' delays are not computed per sample: each block sets a
 ; straight line from where the last one ended to the delay the LFO, WDTH,
 ; DPTH and DLY give n7 samples on (mo_knot), and the loop adds the slope. wid
-; and depth glide per block (mo_glide).
-        lua     (r4+$1),r1
-        move    r4,r3
-        move    x:(r7+$02),y1
-        bsr     mo_rset                 ; centre: step, then delay
-        lua     (r4+$4),r1              ; L's slope and delay are set below
-; every one-pole is s' = c x + c' s with c' = 1 - c (27 Sep 2026: two
-; products, no halving; c' streamed after each c; the pair sums to
-; 1 - 2^-23, a bias under 1 LSB per sample). Each word is loaded once: c in
-; y0, c' in x1, fb in y1, the mask in x0 (none is read again before the knots)
+; and depth glide per block (mo_glide). The centre is a RUN value moved 1/1024
+; of the way to this block's DLY per sample; only FLNG's fixed taps read it
+; inside the loop, so the word itself moves on here, n7 steps at once.
+        move    r4,n0
+        move    r4,r1
+        bsr     mo_mset                 ; MIX's step and run
+; every one-pole is s' = c x + c' s with c' = 1 - c (two products, no halving;
+; the pair sums to 1 - 2^-23, a bias under 1 LSB per sample)
+        lua     (r4+$2),r1
         move    x:(r7+$05),y0
         move    #>$7fffff,a
         sub     y0,a
         move    a,x1                    ; c'
-        move    y0,x:(r1)+              ; c (lpi L)
+        move    y0,x:(r1)+              ; c (lpi)
         move    x1,x:(r1)+
-        move    x:(r7+$04),y1
-        move    y1,x:(r1)+              ; fb
+        lua     (r4+$8),r1
+        move    #>$3ff,x0
+        move    x0,x:(r1)+              ; the ring's mask
+        move    x:(r7+$04),x0
+        move    x0,x:(r1)+              ; fb
         move    x:(r7+$42),a
-        move    a,x:(r1)+               ; hold
+        neg     a
+        move    a,x:(r1)+               ; -hold
         move    x:(r7+$45),x0
         move    x0,x:(r1)+              ; mask
-        move    y0,x:(r1)+              ; c (lpo L)
+        move    y0,x:(r1)+              ; c (wo)
         move    x1,x:(r1)+
-        lua     (r1+$2),r1              ; R's slope and delay
-        move    y0,x:(r1)+              ; c (lpi R)
-        move    x1,x:(r1)+
-        move    y1,x:(r1)+              ; fb
-        move    x0,x:(r1)+              ; mask
-        move    y0,x:(r1)+              ; c (lpo R)
-        move    x1,x:(r1)+
-        move    x:(r7+$08),x0
-        move    x0,x:(r1)+              ; bd
-        move    x:(r7+$09),x0
-        move    x0,x:(r1)+              ; ff
-        bsr     mo_mset                 ; MIX's run and step
 ; ---- the block's knots ---------------------------------------------------
 ; The LFO's phase moves n7 inc (n7 is 16 on the unit, 15 in the gates), and
 ; the swept delays walk to what they are there, n7 samples on.
+        lua     (r4+$19),r1
+        lua     (r4+$10),r3
+        move    x:(r7+$02),y1
+        bsr     mo_rset                 ; centre: the run value, and its step
         move    x:(r7+$01),a            ; inc
         asl     #$8,a,a
         move    a,x0                    ; inc << 8
@@ -398,277 +350,252 @@ mo_line:
         bsr     mo_glide                ; depth
         move    a,y1
         move    x:(r4+$17),x1
-        move    x:(r4+$1),y0            ; the centre
+        move    x:(r4+$19),y0           ; the centre
         move    x:(r7+$21),a
         bsr     mo_dly                  ; L's delay n7 on
-        lua     (r4+$2),r1
+        lua     (r4+$4),r1
         bsr     mo_knot
         move    x:(r7+$21),a
         add     x1,a                    ; R's phase: WID further round
         and     #>$7fffff,a
         bsr     mo_dly
-        lua     (r4+$b),r1
+        lua     (r4+$5),r1
         bsr     mo_knot
         move    #>$1,x0
         move    x0,x:(r7+$43)           ; primed
-        move    x:(r7+$0e),r2
-        move    #>$ffffff,m2
-        move    x:(r7+$0e),r6
-        move    #>$400,n6
-        move    (r6)+n6
-        move    #>$ffffff,m6
-        move    x:(r7+$20),y0
-        move    x:(r7+$41),a
-        move    a1,n1
-        move    #>$3ff,m5               ; the lines are modulo-1024 rings: every
-                                        ; FX1 base is 1024-aligned (DSP.md's table)
-        do      n7,>molinz
-        move    r4,r1
-; ---- advance the write phase ----------------------------------------------
-        move    y0,a                    ; 0..1023, so phase + 1 is 1..1024: a2 = 0
-        add     #$1,a                    ; (6-bit immediate)
-        and     #>$3ff,a
-; ---- the delays: each is a word and its step, stepped here ---------------
-; The fixed taps' delay (the centre) first, then L's swept tap: the block's
-; knots (mo_knot) set the slope; R's pair is in the stream below.
-        move    x:(r1)+,x0              ; the centre's step
-        move    a1,y0                   ; a1 straight over: no limiter
-        move    x:(r1),a
-        add     x0,a
-        lua     (r7+$23),r3
-        move    a,x:(r1)+               ; the fixed taps' delay
-; ---- L: the swept tap ----------------------------------------------------
-        move    x:(r1)+,x0              ; L's slope
-        move    x:(r1),a
-        add     x0,a         r2,r5      ; line L
-        move    a,x:(r1)+               ; L's delay, Q11.12
-        bsr     mo_tap
-        move    a,n2                    ; tap L
-        move    r2,r5                   ; below reads r5 before the step
-; ---- the line write L: LPi(dry) + fb*tap, a LIMITING store -----------------
-        move    x:(r0),x0               ; dry L
-        move    x:(r1)+,y1              ; c
-        mpy     x0,y1,a x:(r3),x0       ; c dry, and lpi L
-        move    x:(r1)+,y1              ; c'
-        mac     x0,y1,a      y0,n5      ; + c' lpi; the write address, loaded early: nothing
-        move    n2,x0                   ; tap L
-        move    a,x:(r3)+
-        move    x:(r1)+,y1              ; fb
-        mpy     x0,y1,a      a,b        ; (limited: an accumulator-to-accumulator MOVE goes through the limiter; TFR would not)
-        add     b,a
-        move    (r5)+n5                 ; line L at the write phase (in add's gap)
-        move    a,x0                    ; LIMITING: the loop cannot rail
-; ---- mo_lofl, inline (23 Sep 2026; three sites each, FREE allows it) ----
-        move    x0,y1                   ; the limited value
-        move    n1,a
-        move    x:(r1)+,x0              ; the hold length
-        add     #$1,a                    ; (6-bit immediate)
-        cmp     x0,a        #$0,x0     ; the cmp reads the old x0, the move then zeroes it
-        tge     x0,a
-        move    a1,n1
-        move    x:(r3),a
-        tge     y1,a
-        move    a,x:(r3)+
-        move    x:(r1)+,x0              ; the mask
-; ---- LPo L: wo L ---------------------------------------------------------
-        and     x0,a         n2,x0      ; tap L
-        move    x:(r1)+,y1              ; c
-        move    a,y:(r5)                ; write line L
-        mpy     x0,y1,a x:(r3),x0       ; c tap, and lpo L
-        move    x:(r1)+,y1              ; c'
-        mac     x0,y1,a
-        move    a,x:(r3)+
-        move    a,n2                    ; wo L
-; ---- R: the swept tap ----------------------------------------------------
-        move    x:(r1)+,x0              ; R's slope
-        move    x:(r1),a
-        add     x0,a         r6,r5      ; line R
-        move    a,x:(r1)+               ; R's delay, Q11.12
-        bsr     mo_tap
-        move    a,n6                    ; tap R
-        move    r6,r5
-; ---- the line write R: LPi(dry) + fb*tap, a LIMITING store -----------------
-        move    x:(r0+n0),x0            ; dry R
-        move    x:(r1)+,y1              ; c
-        mpy     x0,y1,a x:(r3),x0       ; c dry, and lpi R
-        move    x:(r1)+,y1              ; c'
-        mac     x0,y1,a      y0,n5      ; the write address, loaded early (as L)
-        move    n6,x0                   ; tap R
-        move    a,x:(r3)+
-        move    x:(r1)+,y1              ; fb
-        mpy     x0,y1,a      a,b        ; (limited: an accumulator-to-accumulator MOVE goes through the limiter; TFR would not)
-        add     b,a
-        move    (r5)+n5                 ; line R at the write phase (in add's gap)
-        move    a,x0                    ; LIMITING: the loop cannot rail
-; ---- mo_lofr, inline (23 Sep 2026; three sites each, FREE allows it) ----
-        move    n1,a
-        tst     a            x0,y1      ; the limited value
-        move    x:(r3),a
-        teq     y1,a
-        move    a,x:(r3)+
-        move    x:(r1)+,x0
-; ---- LPo R: wo R ---------------------------------------------------------
-        and     x0,a         n6,x0      ; tap R
-        move    x:(r1)+,y1              ; c
-        move    a,y:(r5)                ; write line R
-        mpy     x0,y1,a x:(r3),x0       ; c tap, and lpo R
-        move    x:(r1)+,y1              ; c'
-        mac     x0,y1,a
-        move    a,x:(r3)+
-        move    a,n6                    ; wo R
-; ---- wet L = bl*fixed + bd*dry + ff*wo + kc*HP(wo of the other side) + kb*LPb(dry)
-; both fixed taps read the centre's run value (after this sample's write:
-; a delay >= 8 never sees it), so L's mo_tap splits it into i and f once
-; and R reuses f (kept in n3, free until the MIX below) and L's offset in n5
-; n4 = the arm flag: only FLNG (+) reads the fixed taps (bl), only DIM (-)
-; the highpass and the lift's lowpass (kc, kb); the others branch past them
-; and their states
-; MODEARM_BEGIN FIXED
-        move    n4,a
-        tst     a                       ; + FLNG
-        ble     mo_nfl
-        move    x:(r4+$1),a             ; the fixed taps' delay (a0 = 0)
-        move    r2,r5
-        bsr     mo_tap                  ; leaves f in y1
-        move    y1,n3                   ; f, kept for R
-        move    a,x0                    ; fixed L
-        move    #>$286dc6,y1            ; bl = 0.7071 x 0.447, the -7 dB trim
-        mpy     x0,y1,a x:(r0),x0       ; dry L
-        bra     mo_fjl
-mo_nfl:
-        clr     a       x:(r0),x0       ; dry L
-mo_fjl:
-; MODEARM_END
-        move    x:(r1)+,y1              ; bd
-        mac     x0,y1,a      n2,x0      ; wo L
-        move    x:(r1)+,y1              ; ff
-        mac     x0,y1,a
-        move    a,x1                    ; the sum so far (limited)
-; MODEARM_BEGIN HP
-        move    n4,b
-        tst     b                       ; - DIM
-        bge     mo_nhl
-; HP(wo of the other side): s' = c200 x + c200' s; hp = x - s'
-        move    n6,x0
-        move    #>$039912,y1            ; c200 = 0.0281
-        mpy     x0,y1,a x:(r3),x0       ; and s
+        move    x:(r4+$10),x0            ; the centre's step
+        move    n7,y1
+        mpy     x0,y1,a                 ; 2 n7 step, an integer in a0
+        asr     a
+        move    a0,a
+        add     y0,a
+        move    a,x:(r4+$19)            ; the centre n7 steps on
+; ---- the mode's own words ------------------------------------------------
+        lua     (r4+$e),r1
+        move    x:(r7+$40),a
+        asr     #$10,a,a
+        cmp     #$1,a                    ; (6-bit immediate)
+        beq     mo_bdim
+        cmp     #$2,a                    ; (6-bit immediate)
+        beq     mo_bflng
+; JUNO: ff 1, the rest 0
+        move    #>$7fffff,x0
+        move    x0,x:(r1)+
+        clr     a
+        move    a,x:(r1)
+        move    #$6,n3                  ; r3's way back from where the mode leaves it
+        bra     mo_line
+mo_bdim:
+; DIM: bd 1, ff 0.25, kc -1, kb 0.5 (OURS: the SDD-320's amounts are
+; unpublished; the highpass and the lift's lowpass are one-poles at 200 Hz),
+; all x 0.398: the -8 dB trim that levels it with JUNO at the views
+        move    #>$039912,x1            ; c200 = 0.0281
+        move    x1,x:(r1)+
+        move    #>$ffffff,x0
+        move    x0,x:(r1)+              ; the flag: -
         move    #>$7c66ed,y1            ; c200' = 1 - c200
-        mac     x0,y1,a
-        move    n6,b
-        sub     a,b          a,x:(r3)+  ; hp
-        move    x:(r7+$0a),y1           ; kc
-        move    b,x0
-        mpy     x0,y1,a
-; LPb(dry)
-        add     x1,a         x:(r0),x0
-        move    #>$039912,y1
-        move    a,x1
-        mpy     x0,y1,a x:(r3),x0
-        move    #>$7c66ed,y1
-        mac     x0,y1,a
-        move    a,x:(r3)+
-        move    a,x0
-        move    x:(r7+$0b),y1           ; kb
-        mpy     x0,y1,a
-        add     x1,a
-        bra     mo_whl
-mo_nhl:
-        lua     (r3+$2),r3              ; hp, lpb
-mo_whl:
-; MODEARM_END
-        move    a,x:(r3)+               ; wet L (limited)
-; ---- wet R = bl*fixed + bd*dry + ff*wo + kc*HP(wo of the other side) + kb*LPb(dry)
-        lua     (r1-$2),r1              ; bd and ff again
-; MODEARM_BEGIN FIXED
+        move    y1,x:(r1)+
+        move    #>$0cbd4b,x0            ; ff: 0.0995
+        move    x0,x:(r1)+
+        move    #>$32f52d,x0            ; bd: 0.398
+        move    x0,x:(r1)+
+        move    #>$cd0ad3,x0            ; kc: -0.398
+        move    x0,x:(r1)+
+        move    x1,x:(r1)+
+        move    y1,x:(r1)+
+        move    #>$197a96,x0            ; kb: 0.199
+        move    x0,x:(r1)+
+        move    #$a,n3
+        bra     mo_line
+mo_bflng:
+; FLNG: bl 0.7071, ff -0.7071 (Dattorro Table 6), both x 0.447, the -7 dB trim
+; (the feedback is FDBK's, untrimmed)
+        move    #>$d7923a,x0            ; ff
+        move    x0,x:(r1)+
+        move    #>$1,x0
+        move    x0,x:(r1)+              ; the flag: +
+        move    (r1)+                   ; the centre's step is there already
+        move    y0,a
+        add     #>$1000,a
+        move    a,x:(r1)                ; the centre + 1 sample
+        move    #$3,n3
+mo_line:
+        bsr     mo_ring
         move    n4,a
-        tst     a                       ; + FLNG
-        ble     mo_nfr
-        move    r6,r5
-        move    n3,y1                   ; the fixed tap: f from L's split, n5 still L's address
-        move    (r5)+n5
-        bsr     mo_itrd
-        move    a,x0                    ; fixed R
-        move    #>$286dc6,y1            ; bl
-        mpy     x0,y1,a x:(r0+n0),x0    ; dry R
-        bra     mo_fjr
-mo_nfr:
-        clr     a       x:(r0+n0),x0    ; dry R
-mo_fjr:
-; MODEARM_END
-        move    x:(r1)+,y1              ; bd
-        mac     x0,y1,a      n6,x0      ; wo R
-        move    x:(r1)+,y1              ; ff
-        mac     x0,y1,a
-        move    a,x1                    ; the sum so far (limited)
-; MODEARM_BEGIN HP
-        move    n4,b
-        tst     b                       ; - DIM
-        bge     mo_nhr
-; HP(wo of the other side): s' = c200 x + c200' s; hp = x - s'
-        move    n2,x0
-        move    #>$039912,y1            ; c200 = 0.0281
-        mpy     x0,y1,a x:(r3),x0       ; and s
-        move    #>$7c66ed,y1            ; c200'
-        mac     x0,y1,a
-        move    n2,b
-        sub     a,b          a,x:(r3)+  ; hp
-        move    x:(r7+$0a),y1           ; kc
+        move    x:(r7+$42),x0
+        sub     x0,a
+        move    a1,n4                   ; the LOFI counter, from -hold up
+        lua     (r7+$23),r3
+        move    n0,r1
+        lua     (r1+$2),r1
+        do      n7,>molinz
+; the two input low-passes: lpi = c dry + c' lpi
+        move    x:(r1)+,x0              ; c
+        move    x:(r1)+,x1              ; c'
+        move    x:(r0)+,y0              ; dry L
+        mpy     y0,x0,a     x:(r3)+,y0  ; lpi L
+        mac     x1,y0,a     x:(r0)-,y1  ; dry R
+        mpy     x0,y1,b     x:(r3)-,y1  ; lpi R
+        mac     y1,x1,b     a,x:(r3)+
+        move    x:(r1)+,x0              ; L's slope
+        move    b,x:(r3)-
+; ---- the swept taps: the delay steps by its slope (mo_knot) and splits into
+; i and f; the tap lies between the samples at i and i + 1, blended toward the
+; OLDER one (toward the newer it reads i - f and clicks at every integer
+; crossing)
+        move    x:(r1)+,x1              ; R's slope
+        move    x:(r1)+,a
+        add     x0,a        x:(r1)-,b
+        add     x1,b        a,x:(r1)+   ; L's delay, Q11.12
+        asr     #$c,a,a                 ; i in a1, the fraction's bits in a0
+        move    b,x:(r1)+               ; R's delay
+        asr     #$c,b,b
+        move    x:(r1)+,y0              ; $3ff: DLY moves faster than DPTH, so a knob move can
+        and     y0,b                    ; carry the delay past the ring; lua wraps one turn only
+        and     y0,a        b1,n6
+        move    a0,x0
+        move    a1,n2
+        tfr     x0,a
+        lsr     a           b0,b        ; f, Q23
+        lua     (r2)-n2,r5              ; -> delay i, L
+        lsr     b           a1,y1       ; f L
+        lua     (r6)-n6,r4              ; -> delay i, R
+        move    b1,x1                   ; f R
+        move    y:(r5)-,x0              ; t0 L
+        move    y:(r5),a                ; t1 L
+        sub     x0,a        y:(r4)-,y0  ; t0 R
+        move    y:(r4),b                ; t1 R
+        sub     y0,b
+        tfr     x0,a        a,x0        ; a = t0, x0 = t1 - t0
+        tfr     y0,b        b,y0
+        mac     x0,y1,a                 ; tap L
+        mac     x1,y0,b     x:(r1)+,x1  ; tap R, and fb
+; ---- the lines' input: lpi + fb tap, limited (the loop cannot rail)
+        move    x:(r3)+,a   a,y0        ; lpi L, and tap L
+        mac     x1,y0,a     x:(r3)+,b  b,y1 ; lpi R, and tap R
+        mac     y1,x1,b
+        move    a,x0                    ; LIMITING
+        move    b,x1                    ; LIMITING
+; ---- LOFI, both channels: n4 counts up from -hold; at 0 the latches take the
+; new values, else they hold. Nothing but moves from the add to the last tge
+        move    n4,a
+        move    x:(r1)+,b               ; -hold
+        add     #$1,a                   ; (6-bit immediate)
+        tge     b,a
+        move    x:(r3)+,b               ; latch R
+        move    a1,n4
+        tge     x1,b
+        move    x:(r3)-,a               ; latch L
+        tge     x0,a
+        move    x:(r1)+,x0              ; the mask
+        and     x0,b        b,x:(r3)+
+        and     x0,a        a,x:(r3)+
+; ---- the lines written, and the wet's low-passes: wo = c tap + c' wo
+        move    x:(r1)+,x0  b,y:(r6)+   ; c, and line R
+        mpy     y0,x0,a     a,y:(r2)+   ; line L
+        mpy     x0,y1,b     x:(r1)+,x1  ; c'
+        move    x:(r3)+,y0              ; wo L
+        mac     x1,y0,a     x:(r3)-,y1  ; wo R
+        mac     y1,x1,b     x:(r1)+,x1  ; ff (DIM: c200)
+        move    a,x:(r3)+   a,y0        ; wo L
+        move    x:(r1)+,a               ; the mode's flag
+        tst     a           b,x:(r3)+  b,y1 ; wo R
+; MODEFORK_BEGIN
+        beq     mo_ljun
+        bmi     mo_ldim
+; FLNG: wet = bl fixed + ff wo. Both fixed taps are the centre's run value back,
+; so i and f are worked out once; the lines have been written and stepped, so
+; the word is the centre plus one sample
+        move    x:(r1)+,x0              ; the centre's step
+        move    x:(r1),a
+        add     x0,a        (r3)-       ; r3 on wo R
+        move    a,x:(r1)                ; the fixed taps' delay
+        asr     #$c,a,a
+        move    n0,r1                   ; -> MIX's step
+        move    a1,n2
+        move    a1,n6
+        move    a0,a
+        lsr     a
+        lua     (r2)-n2,r5
+        move    a1,y1                   ; f
+        lua     (r6)-n6,r4
+        move    y:(r5)-,x0              ; t0 L
+        move    y:(r5),b                ; t1 L
+        sub     x0,b        y:(r4)-,y0  ; t0 R
+        move    y:(r4),a                ; t1 R
+        sub     y0,a
+        tfr     x0,b        b,x0
+        tfr     y0,a        a,y0
+        mac     x0,y1,b     x:(r3)-,x0  ; fixed L ; wo R
+        mac     y1,y0,a                 ; fixed R
+        move    #>$286dc6,y0            ; bl = 0.7071 x 0.447, the -7 dB trim
+        mpy     x1,x0,a     a,y1        ; ff wo R ; fixed R
+        mac     y1,y0,a     b,x0        ; fixed L
+        mpy     y0,x0,b     x:(r3)-,x0  ; wo L
+        mac     x1,x0,b     x:(r0)+,x1  ; wet L ; dry L
+        bra     mo_lmix
+; MODEFORK_MID
+mo_ldim:
+; DIM: wet = bd dry + ff wo + kc HP(the other side's wo) + kb LPb(dry); HP is
+; x - s with s' = c200 x + c200' s, and LPb the same low-pass
+        mpy     y1,x1,a     x:(r3)+,x0  ; L: c200 wo R ; s
+        mpy     x1,y0,b     x:(r1)+,x1  ; R: c200 wo L ; c200'
+        mac     x1,x0,a     x:(r3)-,x0
+        mac     x1,x0,b     x:(r1)+,x1  ; ff
+        neg     a           a,x:(r3)+
+        neg     b           b,x:(r3)+
+        add     y1,a        x:(r0)+,x0  ; hp L ; dry L
+        add     y0,b                    ; hp R
+        mpy     x1,y0,a     a,y0        ; ff wo L ; hp L
+        mpy     y1,x1,b     x:(r1)+,x1 b,y1 ; ff wo R ; bd ; hp R
+        mac     x1,x0,a     x:(r0)-,x0  ; dry R
+        mac     x1,x0,b     x:(r1)+,x1  ; kc
+        move    a1,a                    ; each sum is cut to 24 bits
+        mac     x1,y0,a     b1,b
+        mac     y1,x1,b     x:(r1)+,x1  ; c200
+        mpy     x1,x0,a     a,y0        ; R: c200 dry ; L's sum, cut
+        move    x:(r0),x0               ; dry L
+        mpy     x1,x0,b     x:(r1)+,x1 b,y1 ; c200' ; R's sum, cut
+        move    x:(r3)+,x0              ; lpb R
+        mac     x1,x0,a     x:(r3)-,x0  ; lpb L
+        mac     x1,x0,b     x:(r1)+,x1  ; kb
+        tfr     y1,a        a,x:(r3)+  a,y1
+        tfr     y0,b        b,x:(r3)+  b,y0
+        move    n0,r1                   ; -> MIX's step
+        mac     y1,x1,a                 ; wet R
+        mac     x1,y0,b     x:(r0)+,x1  ; wet L ; dry L
+        bra     mo_lmix
+; MODEFORK_MID
+mo_ljun:
+; JUNO: wet = ff wo
+        move    n0,r1                   ; -> MIX's step
+        mpy     x1,y0,b                 ; wet L
+        mpy     y1,x1,a     x:(r0)+,x1  ; wet R ; dry L
+; MODEFORK_END
+mo_lmix:
+; ---- MIX, both channels: out = dry + m (wet - dry), the difference halved
+        sub     x1,b        x:(r0)-,x0  ; wet - dry, halved below ; dry R
+        sub     x0,a        (r3)-n3     ; r3 back at the head of the states
+        asr     b           x:(r1)+,x0  ; MIX's step
+        asr     a           b,y1
+        move    x:(r1),b    a,y0        ; m, the run value
+        add     x0,b        x:(r0)+,a   ; dry L
         move    b,x0
-        mpy     x0,y1,a
-        add     x1,a
-; LPb(dry)
-        move    x:(r0+n0),x0
-        move    a,x1
-        move    #>$039912,y1
-        mpy     x0,y1,a x:(r3),x0
-        move    #>$7c66ed,y1
-        mac     x0,y1,a
-        move    a,x:(r3)+
-        move    a,x0
-        move    x:(r7+$0b),y1           ; kb
-        mpy     x0,y1,a
-        add     x1,a
-        bra     mo_whr
-mo_nhr:
-        lua     (r3+$2),r3
-mo_whr:
-; MODEARM_END
-        move    #$3,n3                  ; wet L is three back from the cursor
-; ---- momixs, inline (23 Sep 2026; three sites each, FREE allows it) ----
-        move    a,x1                    ; wet R (limited)
-        move    x:(r0),b
-        move    (r3)-n3
-        move    x:(r3),a                ; wet L
-        sub     b,a
-        asr     #$1,a,a
-        move    a,x0
-        move    x:(r1)+,a               ; m, the run value
-        move    x:(r1)-,y1              ; its step
-        add     y1,a
-        move    a,y1
-        mpy     x0,y1,a      a,x:(r1)
-        asl     #$1,a,a
-        add     b,a
-        move    a,x:(r0)+               ; L out; r0 steps to R (the frame advance, 1 of 2)
-        move    x1,a
-        move    x:(r0),b                ; dry R
-        sub     b,a
-        asr     #$1,a,a
-        move    a,x0
-        mpy     x0,y1,a                 ; (y1 = m still)
-        asl     #$1,a,a
-        add     b,a
-        move    a,x:(r0)+               ; R out; r0 steps to the next frame (2 of 2)
+        mac     x0,y1,a     x0,x:(r1)+  ; r1 on the stream's first word
+        mac     x0,y1,a     x:(r0)-,b   ; dry R
+        mac     y0,x0,b
+        mac     y0,x0,b     a,x:(r0)+   ; L out
+        move    b,x:(r0)+               ; R out: the frame advance, two steps
 molinz:
         nop
-        move    #>$ffffff,m5
-        move    x:(r4+$15),x0           ; MIX's run value, for the next block
+        move    n0,r1
+        move    x:(r7+$42),x0
+        move    n4,a
+        add     x0,a
+        move    a1,n4                   ; the LOFI counter, from 0 again
+        move    x:(r1+$1),x0            ; MIX's run value, for the next block
         move    x0,x:(r7+$22)
-        move    y0,a
-        move    a1,x:(r7+$20)           ; the write phase
-        move    n1,a
-        move    a1,x:(r7+$41)           ; the LOFI counter
-        rts
+        bra     mo_unring
 
 ; ===========================================================================
 ; PHSR -- ChowPhaser: the per-block LFO and tables, then the loop
@@ -702,30 +629,18 @@ mo_padv:
         cmp     x0,a
         tlt     x0,a
         move    a,x:(r7+$1a)
-; STGS on DLY: the tap weights for 2 / 4 / 6 / 8 stages by quarters. Only one
-; is set (0.794, the trim); the loop sums all four (branch-free). $1b w2  $1c w4  $1d w6  $1e w8
-        clr     a
-        move    a,x:(r7+$1b)
-        move    a,x:(r7+$1c)
-        move    a,x:(r7+$1d)
-        move    a,x:(r7+$1e)
-        move    x:(r6+$2),a             ; DLY (page-1 slot 2)
-        and    #>$7f0000,a
-        asr     #$15,a,a                ; DLY >> 5: 0..3
-        move    a1,n5
-        lua     (r7+$1b),r5
-        move    (r5)+n5
-        move    #>$65ac8c,x0            ; 0.794: the -2 dB trim
-        move    x0,x:(r5)
 ; ---- the loop --------------------------------------------------------------
-; Pointer-addressed (22 Sep 2026). The stream at $48 (r4): dbm dbf fb w2 w4
-; w6 w8 hold mask | dbm dbf fb w2 w4 w6 w8 mask | MIX's run and step. The
-; walk from $25 on
-; r3, per channel: bm bf, the two feedback stages, the eight mod stages, the
-; LOFI latch, then (L only) the wet. The ramps' states are copied into the
-; walk for the block and back after it; y previous in n2/n6 (their slots
-; $23/$24), the LOFI counter in n1. fb waits in y1 and the mask in y0 for
-; R's copies (mo_mset is the first to touch either).
+; Pointer-addressed. The stream at $48 (r4), read on r1: dbm dbf fb yprev w |
+; wet L | dbm dbf fb yprev w | hold mask | MIX's step and run. The walk from
+; $25, per channel: bm bf, the two feedback stages, the eight mod stages, the
+; LOFI latch. The ramps' states are copied into the walk for the block and
+; back after it, y previous ($23/$24) into the stream, the LOFI counter into
+; n1. The taps after 2, 4, 6 and 8 mod stages land in $57..$5a (r6 up for L,
+; down for R) and r2 reads the one STGS picks: the other three weigh nothing.
+;
+; The ten allpass stages, y = b0 x + z ; z' = b0 y - x, run three
+; instructions a stage with no stall: a holds the next y, b the last z', x
+; and y change places in y0 and y1, and x0 = bf, x1 = bm stay put.
         move    r4,r1
         move    x:(r7+$12),x0
         move    x0,x:(r1)+              ; dbm L
@@ -733,33 +648,24 @@ mo_padv:
         move    x0,x:(r1)+              ; dbf L
         move    x:(r7+$1a),y1
         move    y1,x:(r1)+              ; fb
-        move    x:(r7+$1b),x0
-        move    x0,x:(r1)+
-        move    x:(r7+$1c),x0
-        move    x0,x:(r1)+
-        move    x:(r7+$1d),x0
-        move    x0,x:(r1)+
-        move    x:(r7+$1e),x0
-        move    x0,x:(r1)+              ; w2 w4 w6 w8
-        move    x:(r7+$42),x0
-        move    x0,x:(r1)+              ; hold
-        move    x:(r7+$45),y0
-        move    y0,x:(r1)+              ; mask
+        move    x:(r7+$23),x0
+        move    x0,x:(r1)+              ; y previous L
+        move    #>$65ac8c,y0            ; 0.794: the -2 dB trim
+        move    y0,x:(r1)+              ; w
+        move    (r1)+                   ; wet L
         move    x:(r7+$16),x0
         move    x0,x:(r1)+              ; dbm R
         move    x:(r7+$18),x0
         move    x0,x:(r1)+              ; dbf R
         move    y1,x:(r1)+              ; fb
-        move    x:(r7+$1b),x0
-        move    x0,x:(r1)+
-        move    x:(r7+$1c),x0
-        move    x0,x:(r1)+
-        move    x:(r7+$1d),x0
-        move    x0,x:(r1)+
-        move    x:(r7+$1e),x0
-        move    x0,x:(r1)+              ; w2 w4 w6 w8
-        move    y0,x:(r1)+              ; mask
-        bsr     mo_mset                 ; MIX's run and step
+        move    x:(r7+$24),x0
+        move    x0,x:(r1)+              ; y previous R
+        move    y0,x:(r1)+              ; w
+        move    x:(r7+$42),x0
+        move    x0,x:(r1)+              ; hold
+        move    x:(r7+$45),x0
+        move    x0,x:(r1)+              ; mask
+        bsr     mo_mset                 ; MIX's step and run
         move    #>$1,x0
         move    x0,x:(r7+$43)           ; primed
         move    x:(r7+$11),x0           ; bm L
@@ -770,150 +676,163 @@ mo_padv:
         move    x0,x:(r7+$33)
         move    x:(r7+$17),x0           ; bf R
         move    x0,x:(r7+$34)
-        move    x:(r7+$23),a
-        move    a1,n2
-        move    x:(r7+$24),a
-        move    a1,n6
         move    x:(r7+$41),a
         move    a1,n1
-        move    #$e,n3                  ; wet L is fourteen back from the MIX's cursor
-        do      n7,>mophsz
-        lua     (r7+$25),r3
+; STGS on DLY: which tap is the wet, 2 / 4 / 6 / 8 stages by quarters
+        move    x:(r6+$2),a             ; DLY (page-1 slot 2)
+        and     #>$7f0000,a
+        asr     #$15,a,a                ; DLY >> 5: 0..3
+        lua     (r4+$f),r2              ; the taps
+        move    a1,n2
+        move    a1,x0
+        move    x0,a
+        asl     a
+        neg     a
+        move    (r2)+n2                 ; r2 -> L's
+        add     #$3,a                   ; (6-bit immediate)
+        move    a1,n2                   ; R's, 3 - 2 x the pick from there
+        lua     (r4+$f),r6              ; (the page is read: r6 is free)
+        move    #$2,n3
+        move    #$4,n5
+        move    #>$ffffff,m2
+        move    #>$ffffff,m6
         move    r4,r1
+        do      n7,>mophsz
+        lua     (r7+$25),r3             ; the states read
+        lua     (r7+$27),r5             ; and written back, two stages behind
 ; ===== channel L =====
-        move    x:(r3),a                ; the ramps
         move    x:(r1)+,x0              ; dbm
-        add     x0,a        x:(r1)+,x0  ; bm, and dbf
-        move    a,x:(r3)+   a,y0        ; bm (limited, both)
-        move    x:(r3),a
-        add     x0,a         n2,x0      ; y previous (halved, as the chain runs)
-        move    a,x:(r3)+
-        move    a,x1                    ; bf (limited)
-        move    x:(r1)+,y1              ; fb
-        mpy     x0,y1,a     x:(r0),b
-        asr     #$1,b,b
-        add     b,a          x1,y1      ; u = x/2 + fb * yprev: the chain runs at; bf
-        move    a,x0                    ; HALF scale (an allpass cascade peaks
-                                        ; above its input; the stores clamp at 1)
-        bsr     mo_apst                 ; the feedback stages
-        bsr     mo_apst
-        move    x0,n2                   ; the feedback section's output
-        clr     b           y0,y1       ; bm ; the tap sum
-; the eight mod stages, two per trip with the pair's tap weight after them
-; (27 Sep 2026: rolled, mo_apst's body inline; the partial sums stay in b's
-; 56 bits -- one weight is set, the others 0, so there is nothing to limit
-; between them)
-        do      #4,>mo_pml
-        mpy     x0,y1,a x:(r3),x1       ; b0 x, and z
-        add     x1,a                    ; y
-        move    x0,x1                   ; x
-        move    a,x0                    ; y (LIMITING)
-        mpy     x0,y1,a                 ; b0 y
-        sub     x1,a                    ; - x
-        move    a,x:(r3)+               ; z' (limited), next stage
-        mpy     x0,y1,a x:(r3),x1
-        add     x1,a
-        move    x0,x1
-        move    a,x0
-        mpy     x0,y1,a
-        sub     x1,a
-        move    a,x:(r3)+
-        move    x:(r1)+,y1              ; w2 w4 w6 w8
-        mac     x0,y1,b      y0,y1      ; bm
-mo_pml:
-        nop
-; ---- mo_lofl, inline (23 Sep 2026; three sites each, FREE allows it) ----
-        asl     b            n1,a       ; back to full scale
-        move    x:(r1)+,x0              ; the hold length
-        add     #$1,a                    ; (6-bit immediate)
-        cmp     x0,a        #$0,x0     ; the cmp reads the old x0, the move then zeroes it
-        tge     x0,a
-        move    b,y1                    ; wet L (limited)
-        move    a1,n1
-        move    x:(r3),a
-        tge     y1,a
-        move    a,x:(r3)+
-        move    x:(r1)+,x0              ; the mask
-        and     x0,a
-        move    a,x:(r3)+               ; wet L
+        move    x:(r3)+,a               ; bm
+        add     x0,a        x:(r1)+,x0  ; dbf
+        move    x:(r3)-,b               ; bf
+        add     x0,b        a,x1        ; bm, stepped (limited)
+        move    x:(r0)+,a               ; dry L
+        asr     a           x1,x:(r3)+  ; x/2: the chain runs at HALF scale
+        move    x:(r1)+,y1              ; fb          (an allpass cascade peaks
+        move    x:(r1),y0               ; y previous  above its input; the stores
+        mac     y1,y0,a     b,x0        ; u = x/2 + fb * yprev ; bf    clamp at 1)
+        move    x0,x:(r3)+
+        move    x:(r3)+,a   a,y0        ; z1 ; y0 = u
+        mac     y0,x0,a                 ; y1
+        move    x:(r3)+,a   a,y1        ; z2 ; y1
+        mac     x0,y1,a                 ; y2
+        mpy     x0,y1,b                 ; bf y1
+        sub     y0,b        x:(r3)+,a  a,y0 ; z1' ; z3 ; y2
+        mac     x1,y0,a     y0,x:(r1)+  ; y3 ; the feedback section's output
+        mpy     y0,x0,b     b,x:(r5)+   ; bf y2 ; z1'
+        sub     y1,b        x:(r3)+,a  a,y1 ; z2' ; z4 ; y3
+        mac     y1,x1,a                 ; y4
+        mpy     y1,x1,b     b,x:(r5)+   ; bm y3 ; z2'
+        sub     y0,b        x:(r3)+,a  a,y0 ; z3' ; z5 ; y4
+        mac     x1,y0,a     y0,x:(r6)+  ; y5 ; the tap after 2 stages
+        mpy     x1,y0,b     b,x:(r5)+   ; bm y4 ; z3'
+        sub     y1,b        x:(r3)+,a  a,y1 ; z4' ; z6 ; y5
+        mac     y1,x1,a                 ; y6
+        mpy     y1,x1,b     b,x:(r5)+   ; bm y5 ; z4'
+        sub     y0,b        x:(r3)+,a  a,y0 ; z5' ; z7 ; y6
+        mac     x1,y0,a     y0,x:(r6)+  ; y7 ; the tap after 4 stages
+        mpy     x1,y0,b     b,x:(r5)+   ; bm y6 ; z5'
+        sub     y1,b        x:(r3)+,a  a,y1 ; z6' ; z8 ; y7
+        mac     y1,x1,a                 ; y8
+        mpy     y1,x1,b     b,x:(r5)+   ; bm y7 ; z6'
+        sub     y0,b        x:(r3)+,a  a,y0 ; z7' ; z9 ; y8
+        mac     x1,y0,a     y0,x:(r6)+  ; y9 ; the tap after 6 stages
+        mpy     x1,y0,b     b,x:(r5)+   ; bm y8 ; z7'
+        sub     y1,b        x:(r3)+,a  a,y1 ; z8' ; z10 ; y9
+        mac     y1,x1,a                 ; y10
+        mpy     y1,x1,b     b,x:(r5)+   ; bm y9 ; z8'
+        sub     y0,b        a,y0        ; z9' ; y10
+        mpy     x1,y0,b     b,x:(r5)+   ; bm y10 ; z9' stored
+        sub     y1,b        y0,x:(r6)   ; z10' ; the tap after 8
+        move    x:(r1)+,x0              ; the taps' weight
+        move    x:(r2),y1               ; the tap STGS picks
+        mpy     x0,y1,a     b,x:(r5)+   ; z10' stored
+        asl     a           (r3)+n3     ; back to full scale ; r3 -> R's ramps
+        move    (r5)+n5                 ; r5 -> R's first state
+        move    a,x:(r1)+               ; wet L (limited)
 ; ===== channel R =====
-        move    x:(r3),a                ; the ramps
         move    x:(r1)+,x0              ; dbm
-        add     x0,a        x:(r1)+,x0  ; bm, and dbf
-        move    a,x:(r3)+   a,y0        ; bm (limited, both)
-        move    x:(r3),a
-        add     x0,a         n6,x0      ; y previous (halved, as the chain runs)
-        move    a,x:(r3)+
-        move    a,x1                    ; bf (limited)
-        move    x:(r1)+,y1              ; fb
-        mpy     x0,y1,a     x:(r0+n0),b
-        asr     #$1,b,b
-        add     b,a          x1,y1      ; u = x/2 + fb * yprev: the chain runs at; bf
-        move    a,x0                    ; HALF scale (an allpass cascade peaks
-                                        ; above its input; the stores clamp at 1)
-        bsr     mo_apst                 ; the feedback stages
-        bsr     mo_apst
-        move    x0,n6                   ; the feedback section's output
-        clr     b           y0,y1       ; bm ; the tap sum
-; the eight mod stages, two per trip with the pair's tap weight after them
-; (27 Sep 2026: rolled, mo_apst's body inline; the partial sums stay in b's
-; 56 bits -- one weight is set, the others 0, so there is nothing to limit
-; between them)
-        do      #4,>mo_pmr
-        mpy     x0,y1,a x:(r3),x1       ; b0 x, and z
-        add     x1,a                    ; y
-        move    x0,x1                   ; x
-        move    a,x0                    ; y (LIMITING)
-        mpy     x0,y1,a                 ; b0 y
-        sub     x1,a                    ; - x
-        move    a,x:(r3)+               ; z' (limited), next stage
-        mpy     x0,y1,a x:(r3),x1
-        add     x1,a
-        move    x0,x1
-        move    a,x0
-        mpy     x0,y1,a
-        sub     x1,a
-        move    a,x:(r3)+
-        move    x:(r1)+,y1              ; w2 w4 w6 w8
-        mac     x0,y1,b      y0,y1      ; bm
-mo_pmr:
-        nop
-        asl     #$1,b,b                 ; back to full scale
-; ---- mo_lofr, inline (23 Sep 2026; three sites each, FREE allows it) ----
-        move    n1,a
-        tst     a            b,y1       ; wet R (limited)
-        move    x:(r3),a
-        teq     y1,a
-        move    a,x:(r3)+
-        move    x:(r1)+,x0
-; ---- momixs, inline (23 Sep 2026; three sites each, FREE allows it) ----
-        and     x0,a         x:(r0),b
-        move    (r3)-n3
-        move    a,x1                    ; wet R (limited)
-        move    x:(r3),a                ; wet L
-        sub     b,a
-        asr     #$1,a,a
-        move    a,x0
-        move    x:(r1)+,a               ; m, the run value
-        move    x:(r1)-,y1              ; its step
-        add     y1,a
-        move    a,y1
-        mpy     x0,y1,a      a,x:(r1)
-        asl     #$1,a,a
-        add     b,a
-        move    a,x:(r0)+               ; L out; r0 steps to R (the frame advance, 1 of 2)
-        move    x1,a
-        move    x:(r0),b                ; dry R
-        sub     b,a
-        asr     #$1,a,a
-        move    a,x0
-        mpy     x0,y1,a                 ; (y1 = m still)
-        asl     #$1,a,a
-        add     b,a
-        move    a,x:(r0)+               ; R out; r0 steps to the next frame (2 of 2)
+        move    x:(r3)+,a               ; bm
+        add     x0,a        x:(r1)+,x0  ; dbf
+        move    x:(r3)-,b               ; bf
+        add     x0,b        a,x1        ; bm, stepped (limited)
+        move    x:(r0)-,a               ; dry R
+        asr     a           x1,x:(r3)+  ; x/2: the chain runs at HALF scale
+        move    x:(r1)+,y1              ; fb          (an allpass cascade peaks
+        move    x:(r1),y0               ; y previous  above its input; the stores
+        mac     y1,y0,a     b,x0        ; u = x/2 + fb * yprev ; bf    clamp at 1)
+        move    x0,x:(r3)+
+        move    x:(r3)+,a   a,y0        ; z1 ; y0 = u
+        mac     y0,x0,a                 ; y1
+        move    x:(r3)+,a   a,y1        ; z2 ; y1
+        mac     x0,y1,a                 ; y2
+        mpy     x0,y1,b                 ; bf y1
+        sub     y0,b        x:(r3)+,a  a,y0 ; z1' ; z3 ; y2
+        mac     x1,y0,a     y0,x:(r1)+  ; y3 ; the feedback section's output
+        mpy     y0,x0,b     b,x:(r5)+   ; bf y2 ; z1'
+        sub     y1,b        x:(r3)+,a  a,y1 ; z2' ; z4 ; y3
+        mac     y1,x1,a                 ; y4
+        mpy     y1,x1,b     b,x:(r5)+   ; bm y3 ; z2'
+        sub     y0,b        x:(r3)+,a  a,y0 ; z3' ; z5 ; y4
+        mac     x1,y0,a     y0,x:(r6)-  ; y5 ; the tap after 2 stages
+        mpy     x1,y0,b     b,x:(r5)+   ; bm y4 ; z3'
+        sub     y1,b        x:(r3)+,a  a,y1 ; z4' ; z6 ; y5
+        mac     y1,x1,a                 ; y6
+        mpy     y1,x1,b     b,x:(r5)+   ; bm y5 ; z4'
+        sub     y0,b        x:(r3)+,a  a,y0 ; z5' ; z7 ; y6
+        mac     x1,y0,a     y0,x:(r6)-  ; y7 ; the tap after 4 stages
+        mpy     x1,y0,b     b,x:(r5)+   ; bm y6 ; z5'
+        sub     y1,b        x:(r3)+,a  a,y1 ; z6' ; z8 ; y7
+        mac     y1,x1,a                 ; y8
+        mpy     y1,x1,b     b,x:(r5)+   ; bm y7 ; z6'
+        sub     y0,b        x:(r3)+,a  a,y0 ; z7' ; z9 ; y8
+        mac     x1,y0,a     y0,x:(r6)-  ; y9 ; the tap after 6 stages
+        mpy     x1,y0,b     b,x:(r5)+   ; bm y8 ; z7'
+        sub     y1,b        x:(r3)+,a  a,y1 ; z8' ; z10 ; y9
+        mac     y1,x1,a                 ; y10
+        mpy     y1,x1,b     b,x:(r5)+   ; bm y9 ; z8'
+        sub     y0,b        a,y0        ; z9' ; y10
+        mpy     x1,y0,b     b,x:(r5)+   ; bm y10 ; z9' stored
+        sub     y1,b        y0,x:(r6)   ; z10' ; the tap after 8
+        move    x:(r1)+,x0              ; the taps' weight
+        move    x:(r2+n2),y1            ; the tap STGS picks
+        mpy     x0,y1,a     b,x:(r5)+   ; z10' stored
+        asl     a           x:(r1)+,x0  ; back to full scale ; the hold length
+; ---- LOFI on the wet, both channels: one counter, one compare; each latch
+; takes the new value when the count wraps, else holds.
+        move    n1,b
+        add     #$1,b                   ; (6-bit immediate)
+        cmp     x0,b        #0,x0       ; the cmp reads the old x0, the move then zeroes it
+        tge     x0,b                    ; nothing but moves from the cmp to the last tge
+        move    a,y0                    ; wet R (limited)
+        move    b1,n1
+        move    x:(r4-$17),b            ; latch L ($31)
+        move    x:(r4+$5),y1            ; wet L
+        tge     y1,b
+        move    x:(r5),a                ; latch R ($3f)
+        tge     y0,a
+        move    b,x:(r4-$17)
+        move    a,x:(r5)
+        move    x:(r1)+,x0              ; the mask
+; ---- MIX, both channels: out = dry + m (wet - dry), the difference halved
+        and     x0,b        x:(r0)+,x1  ; wet L ; dry L
+        and     x0,a        x:(r0)-,x0  ; wet R ; dry R
+        sub     x1,b
+        sub     x0,a
+        asr     b           x:(r1)+,x0  ; MIX's step
+        asr     a           b,y1
+        move    x:(r1),b    a,y0        ; m, the run value
+        add     x0,b        x:(r0)+,a   ; dry L
+        move    b,x0
+        mac     x0,y1,a     x0,x:(r1)
+        mac     x0,y1,a     x:(r0)-,b   ; dry R
+        mac     y0,x0,b
+        mac     y0,x0,b     a,x:(r0)+   ; L out
+        move    r4,r1
+        move    b,x:(r0)+               ; R out: the frame advance, two steps
 mophsz:
         nop
-        move    x:(r4+$11),x0           ; MIX's run value, for the next block
+        move    x:(r4+$e),x0           ; MIX's run value, for the next block
         move    x0,x:(r7+$22)
         move    x:(r7+$25),x0
         move    x0,x:(r7+$11)
@@ -923,10 +842,10 @@ mophsz:
         move    x0,x:(r7+$15)
         move    x:(r7+$34),x0
         move    x0,x:(r7+$17)
-        move    n2,a
-        move    a1,x:(r7+$23)
-        move    n6,a
-        move    a1,x:(r7+$24)
+        move    x:(r4+$3),x0            ; y previous, L and R
+        move    x0,x:(r7+$23)
+        move    x:(r4+$9),x0
+        move    x0,x:(r7+$24)
         move    n1,a
         move    a1,x:(r7+$41)
         rts
@@ -990,186 +909,190 @@ norep_md_01:
         add     #>$200000,a
         move    a,x:(r7+$1c)
 ; ---- the loop --------------------------------------------------------------
-; Pointer-addressed (22 Sep 2026). The stream at $48 (r4): period-1 polarity
-; h1 h0 gain hold mask trim | h1 h0 mask trim | MIX's run and step | the
-; steps of period-1, polarity, gain (run values the R string reads at r4 +
-; 0/1/4), $48..$58. The walk from $23 on r3, per channel: mo_herm's
-; scratch word, x1, x2, the LOFI latch, then (L only) the wet ($23..$2b).
-; r2/r6 = the lines' bases, y0 = the write phase, n1 = the LOFI counter.
-        move    r4,r1
-; period - 1 and the gain are RUN values stepped once per sample (the loop's
-; head) 1/1024 of the way to this block's (26 Sep 2026; steps after MIX's);
-; the R string reads L's
-        lua     (r4+$e),r3          ; the steps, the stream's last three words
+; Pointer-addressed. The stream at $48 on r1: the steps of period, polarity
+; and gain | period - 2, polarity, h0, h1, gain (n1 = 3 hops polarity to gain
+; and back, so R reads them again) | hold mask trim | MIX's step and run ($48..
+; $54). The states on r3 from $23: x1 x2 of L, x1 x2 of R, latch L, latch R.
+; r2/r6 = the lines' write cells, each a modulo-1024 ring; r5 the read, i - 1
+; back for xm1 (the FIR's own sample of delay is the other 1 of the 2). Both
+; strings read at one delay, so i and f are worked out once. n4 = the LOFI
+; counter.
+; period - 2, the polarity and the gain are RUN values stepped once per
+; sample 1/1024 of the way to this block's.
+        move    r7,r3
+        move    #$48,n3
+        move    (r3)+n3                 ; the steps
+        lua     (r3+$3),r1              ; the run values
         move    x:(r7+$1e),a
-        sub     #>$1000,a               ; period - 1 (the FIR's own delay)
+        sub     #>$2000,a               ; period - 2
         move    a,y1
-        bsr     mo_rset                 ; period - 1
+        bsr     mo_rset
         move    x:(r7+$1d),y1
         bsr     mo_rset                 ; the polarity: through 0, not a flip
-        move    #>$2026f3,y0            ; 0.251, the -12 dB output trim
-        move    x:(r7+$1c),x0
-        move    x0,x:(r1)+
         move    x:(r7+$1b),x0
-        move    x0,x:(r1)+
+        move    x0,x:(r1)+              ; h0
+        move    x:(r7+$1c),x0
+        move    x0,x:(r1)+              ; h1
         move    x:(r7+$1a),y1
         bsr     mo_rset                 ; the gain
         move    x:(r7+$42),x0
         move    x0,x:(r1)+
         move    x:(r7+$45),x0
         move    x0,x:(r1)+
-        move    y0,x:(r1)+
-        move    x:(r7+$1c),x0
+        move    #>$2026f3,x0            ; 0.251, the -12 dB output trim
         move    x0,x:(r1)+
-        move    x:(r7+$1b),x0
-        move    x0,x:(r1)+
-        move    x:(r7+$45),x0
-        move    x0,x:(r1)+
-        move    y0,x:(r1)+
-        bsr     mo_mset                 ; MIX's run and step
+        bsr     mo_mset                 ; MIX's step and run
         move    #>$1,x0
         move    x0,x:(r7+$43)           ; primed
-        move    x:(r7+$0e),r2
-        move    #>$ffffff,m2
-        move    x:(r7+$0e),r6
-        move    #>$400,n6
-        move    (r6)+n6
-        move    #>$ffffff,m6
-        move    x:(r7+$20),y0
-        move    x:(r7+$41),a
-        move    a1,n1
-        move    #>$3ff,m5               ; the lines as modulo-1024 rings (LINE above)
-        do      n7,>mocmbz
-        lua     (r4+$e),r3              ; the steps
+        bsr     mo_ring
         move    r4,r1
-        move    x:(r3)+,x0
-        move    x:(r1),a
-        add     x0,a    x:(r3)+,x0
-        move    a,x:(r1)+               ; period - 1
-        move    x:(r1),a
-        add     x0,a    x:(r3)+,x0
-        move    a,x:(r1)+               ; the polarity
-        move    (r1)+
-        move    (r1)+
-        move    x:(r1),a
-        add     x0,a         r2,r5
         lua     (r7+$23),r3
-        move    a,x:(r1)                ; the gain
-        move    r4,r1
-        move    y0,a
-        add     #$1,a                    ; (6-bit immediate)
-        and     #>$3ff,a
-        move    a1,y0
-; ===== channel L =====
-        move    x:(r1)+,a               ; period - 1 (the FIR's own delay)
-        bsr     mo_herm                 ; r3 stays on its scratch word
-        move    (r3)+                   ; -> x1 L
+        move    #$3,n1
+        move    #$2,n3
+        do      n7,>mocmbz
+; period, polarity and gain, each stepped: the R string reads the same words
+        move    x:(r1)+,x0              ; the period's step
+        move    x:(r1)+,x1              ; the polarity's
+        move    x:(r1)+,y0              ; the gain's
+        move    x:(r1),a
+        add     x0,a
+        move    a,x:(r1)+               ; period - 2, Q11.12
+        move    x:(r1),b
+        add     x1,b
+        asr     #$c,a,a                 ; i in a1, the fraction's bits in a0
+        move    b,x:(r1)+n1             ; the polarity
+        move    x:(r1),b
+        add     y0,b
+        move    a1,n2
+        move    b,x:(r1)-n1             ; the gain
+        move    a0,b
+        lsr     b                       ; f, Q23
+        lua     (r2)-n2,r5              ; -> xm1 L, i back from the write cell
+        move    a1,n6
+        move    b1,y1                   ; f, both channels
+; ===== channel L: the 4-point Hermite read (stmlib's ReadHermite) =====
+        move    y:(r5)-,x1              ; xm1; each next index is the last - 1
+        move    y:(r5)-,a               ; x0
+        sub     x1,a        a,x0       y:(r5)-,b ; x0 kept for the end ; x1
+        asr     #$5,a,a                 ; e = x0 - xm1, each difference / 32
+        sub     x0,b        b,y0
+        move    a,x1        y:(r5),a    ; e ; x2
+        asr     #$5,b,b                 ; g = x1 - x0
+        sub     y0,a
+        asr     #$5,a,a                 ; h = x2 - x1
+        sub     b,a
+        sub     b,a
+        add     x1,a                    ; a/16 = e - 2g + h
+        tfr     x1,a        a,y0
+        sub     b,a                     ; e - g
+        add     y0,a                    ; b/16 = a/16 + (e - g)
+        add     x1,b                    ; c/16 = e + g
+        mpy     y1,y0,a     a1,x1       ; a f /16 ; b/16
+        sub     x1,a
+        move    x:(r1)+,y0              ; the polarity
+        move    a,x1
+        mac     y1,x1,b                 ; (a f - b) f + c
+        move    b,x1
+        mpy     y1,x1,a     x:(r0)+,b   ; (..) f ; dry L
+        asl     #$4,a,a                 ; x 16
+        add     x0,a                    ; + x0: the read
+; ---- the string: s = +-read + x, the FIR, the gain, the line write
+        move    x:(r3)+,x1              ; x1
         move    a,x0
-        move    x:(r1)+,y1              ; the polarity
-        mpy     x0,y1,a x:(r0),x0
-        add     x0,a         y0,n5      ; s = +-read + x; the write address, loaded early: nothing
-        move    (r3)+
-        move    a,x1                    ; (limited)
-        move    x1,a
-        move    x:(r3)-,x0              ; x2
-        add     x0,a         r2,r5      ; below reads r5 before the step
-        asr     a            x:(r1)+,y1 ; h1
+        mac     y0,x0,b     x:(r3),a    ; s ; x2
+        move    x1,x:(r3)-              ; x2 <- x1
+        move    b,x0                    ; s (limited)
+        add     x0,a        x0,x:(r3)+n3 ; x1 <- s
+        asr     a           x:(r1)+,y0  ; h0
+        mpy     x1,y0,b     a,x0        ; (s + x2)/2
+        move    x:(r1)+,y0              ; h1
+        mac     y0,x0,b
+        mac     y0,x0,b     x:(r1)-n1,y0 ; the FIR's output ; the gain
+        lua     (r6)-n6,r5              ; -> xm1 R
+        move    b,x0
+        mpy     y0,x0,a                 ; the ring is written clean: LOFI is on the wet in COMB,
+        move    a,y:(r2)                ; as in PHSR
+; ===== channel R: the 4-point Hermite read (stmlib's ReadHermite) =====
+        move    y:(r5)-,x1              ; xm1; each next index is the last - 1
+        move    y:(r5)-,a               ; x0
+        sub     x1,a        a,x0       y:(r5)-,b ; x0 kept for the end ; x1
+        asr     #$5,a,a                 ; e = x0 - xm1, each difference / 32
+        sub     x0,b        b,y0
+        move    a,x1        y:(r5),a    ; e ; x2
+        asr     #$5,b,b                 ; g = x1 - x0
+        sub     y0,a
+        asr     #$5,a,a                 ; h = x2 - x1
+        sub     b,a
+        sub     b,a
+        add     x1,a                    ; a/16 = e - 2g + h
+        tfr     x1,a        a,y0
+        sub     b,a                     ; e - g
+        add     y0,a                    ; b/16 = a/16 + (e - g)
+        add     x1,b                    ; c/16 = e + g
+        mpy     y1,y0,a     a1,x1       ; a f /16 ; b/16
+        sub     x1,a
+        move    x:(r1)+,y0              ; the polarity
+        move    a,x1
+        mac     y1,x1,b                 ; (a f - b) f + c
+        move    b,x1
+        mpy     y1,x1,a     x:(r0)-,b   ; (..) f ; dry R
+        asl     #$4,a,a                 ; x 16
+        add     x0,a                    ; + x0: the read
+; ---- the string: s = +-read + x, the FIR, the gain, the line write
+        move    x:(r3)+,x1              ; x1
         move    a,x0
-        mpy     x0,y1,a x:(r3),x0       ; and x1
-        asl     a            x:(r1)+,y1 ; h0
-        mac     x0,y1,a x1,x:(r3)+      ; x1 <- s
-        move    x0,x:(r3)+              ; x2 <- x1
-        move    a,x0                    ; the FIR's output (limited)
-        move    x:(r1)+,y1              ; gain
-; The ring is written clean: LOFI is on the wet in COMB, as in PHSR. A held
-; stair recirculated through the Hermite read overshoots, and the loop's gain
-; passed 1 (full-scale self-oscillation from LOFI 16, modulation_ref.py).
-; ---- mo_lofl, inline (23 Sep 2026; three sites each, FREE allows it) ----
-        mpy     x0,y1,a      (r5)+n5    ; line L at the write phase (in mpy's gap)
-        move    x:(r1)+,x0              ; the hold length
-        move    a,x1                    ; the sample written (limited)
-        move    n1,a
-        add     #$1,a                    ; (6-bit immediate)
-        cmp     x0,a        #$0,x0     ; the cmp reads the old x0, the move then zeroes it
-        tge     x0,a
-        move    a1,n1
-        move    x:(r3),a
+        mac     y0,x0,b     x:(r3),a    ; s ; x2
+        move    x1,x:(r3)-              ; x2 <- x1
+        move    b,x0                    ; s (limited)
+        add     x0,a        x0,x:(r3)+n3 ; x1 <- s
+        asr     a           x:(r1)+,y0  ; h0
+        mpy     x1,y0,b     a,x0        ; (s + x2)/2
+        move    x:(r1)+,y0              ; h1
+        mac     y0,x0,b
+        mac     y0,x0,b     x:(r1)+,y0  ; the FIR's output ; the gain
+        move    b,x0
+        mpy     y0,x0,a     x:(r1)+,x0  ; the hold length
+; ---- LOFI on the wet, both channels: one counter, one compare; each latch
+; takes the new value when the count wraps, else holds. A held stair fed back
+; through the Hermite read overshoots, and the loop's gain passed 1
+; (full-scale self-oscillation from LOFI 16, modulation_ref.py).
+        move    n4,b
+        add     #$1,b                   ; (6-bit immediate)
+        cmp     x0,b        #0,x0       ; the cmp reads the old x0, the move then zeroes it
+        tge     x0,b                    ; nothing but moves from the cmp to the last tge
+        move    a,x1        a,y:(r6)+   ; wet R ; line R
+        move    y:(r2)+,y1              ; wet L, back from its line
+        move    b1,n4
+        move    x:(r3)+,b               ; latch L
+        tge     y1,b
+        move    x:(r3),a                ; latch R
         tge     x1,a
-        move    a,x:(r3)+
         move    x:(r1)+,x0              ; the mask
-        and     x0,a         x1,y:(r5)  ; write line L
-        move    x:(r1)+,y1              ; the -12 dB output trim: 0.251
-        move    a,x0                    ; wet L, held and masked
-        mpy     x0,y1,a      r6,r5
-        move    a,x:(r3)+               ; wet L, trimmed
-; ===== channel R =====
-        move    x:(r4),a                ; period - 1 (L's run value)
-        bsr     mo_herm                 ; r3 stays on its scratch word
-        move    (r3)+                   ; -> x1 R
-        move    a,x0
-        move    x:(r4+$1),y1            ; the polarity (L's run value)
-        mpy     x0,y1,a x:(r0+n0),x0
-        add     x0,a         y0,n5      ; s = +-read + x; the write address, loaded early (as L)
-        move    (r3)+
-        move    a,x1                    ; (limited)
-        move    x1,a
-        move    x:(r3)-,x0              ; x2
-        add     x0,a         r6,r5
-        asr     a            x:(r1)+,y1 ; h1
-        move    a,x0
-        mpy     x0,y1,a x:(r3),x0       ; and x1
-        asl     a            x:(r1)+,y1 ; h0
-        mac     x0,y1,a x1,x:(r3)+      ; x1 <- s
-        move    x0,x:(r3)+              ; x2 <- x1
-        move    a,x0                    ; the FIR's output (limited)
-        move    x:(r4+$4),y1            ; gain (L's run value)
-        mpy     x0,y1,a      (r5)+n5    ; line R at the write phase (in mpy's gap)
-        move    a,x1                    ; the sample written (limited), clean as L's
-; ---- mo_lofr, inline (23 Sep 2026; three sites each, FREE allows it) ----
-        move    n1,a
-        tst     a            x1,y:(r5)  ; write line R
-        move    x:(r3),a
-        teq     x1,a
-        move    a,x:(r3)+
-        move    x:(r1)+,x0
-        and     x0,a         x:(r1)+,y1 ; the -12 dB output trim: 0.251
-        move    #$5,n3                  ; wet L is five back from the cursor
-        move    a,x0                    ; wet R, held and masked
-; ---- momixs, inline (23 Sep 2026; three sites each, FREE allows it) ----
-        mpy     x0,y1,a      x:(r0),b
-        move    a,x1                    ; wet R (limited)
-        move    (r3)-n3
-        move    x:(r3),a                ; wet L
-        sub     b,a
-        asr     #$1,a,a
-        move    a,x0
-        move    x:(r1)+,a               ; m, the run value
-        move    x:(r1)-,y1              ; its step
-        add     y1,a
-        move    a,y1
-        mpy     x0,y1,a      a,x:(r1)
-        asl     #$1,a,a
-        add     b,a
-        move    a,x:(r0)+               ; L out; r0 steps to R (the frame advance, 1 of 2)
-        move    x1,a
-        move    x:(r0),b                ; dry R
-        sub     b,a
-        asr     #$1,a,a
-        move    a,x0
-        mpy     x0,y1,a                 ; (y1 = m still)
-        asl     #$1,a,a
-        add     b,a
-        move    a,x:(r0)+               ; R out; r0 steps to the next frame (2 of 2)
+        move    a,x:(r3)-
+        and     x0,b        b,x:(r3)-n3
+        and     x0,a        x:(r1)+,y1  ; the -12 dB output trim: 0.251
+        move    b,x0
+        mpy     x0,y1,b     a,x0
+        mpy     x0,y1,a     x:(r0)+,x1  ; dry L
+; ---- MIX, both channels: out = dry + m (wet - dry), the difference halved
+        sub     x1,b        x:(r0)-,x0  ; wet - dry, halved below ; dry R
+        sub     x0,a        (r3)-n3     ; r3 back at x1 L
+        asr     b           x:(r1)+,x0  ; MIX's step
+        asr     a           b,y1
+        move    x:(r1),b    a,y0        ; m, the run value
+        add     x0,b        x:(r0)+,a   ; dry L
+        move    b,x0
+        mac     x0,y1,a     x0,x:(r1)
+        mac     x0,y1,a     x:(r0)-,b   ; dry R
+        mac     y0,x0,b
+        mac     y0,x0,b     a,x:(r0)+   ; L out
+        move    r4,r1
+        move    b,x:(r0)+               ; R out: the frame advance, two steps
 mocmbz:
         nop
-        move    #>$ffffff,m5
         move    x:(r4+$c),x0            ; MIX's run value, for the next block
         move    x0,x:(r7+$22)
-        move    y0,a
-        move    a1,x:(r7+$20)
-        move    n1,a
-        move    a1,x:(r7+$41)
-        rts
+        bra     mo_unring
 
 ; ===========================================================================
 ; THE DRY PATH: an FX2 slot, or MIX at zero. Frames untouched.
@@ -1200,16 +1123,56 @@ mo_glide:
         rts
 
 ; ---------------------------------------------------------------------------
-; mo_mset -- MIX's run value ($22) into the stream at r1 and its step after
-; it (mo_rset). Out: r1 two on. Clobbers a, b, x0, x1, y1, r3.
+; mo_mset -- MIX's step into the stream at r1 and its run value ($22) after
+; it (mo_rset). Clobbers a, b, x0, x1, y1, r1, r3.
 ; ---------------------------------------------------------------------------
 mo_mset:
         move    x:(r7+$22),x0
+        move    r1,r3
+        move    (r1)+
         move    x0,x:(r1)
-        lua     (r1+$1),r3
         move    x:(r7+$00),y1           ; MIX
         bsr     mo_rset
-        move    (r1)+
+        rts
+
+; ---------------------------------------------------------------------------
+; mo_ring -- the two lines as rings: r2 and r6 on this block's first write
+; cells (one past the last block's), m2 m4 m5 m6 = $3ff (every FX1 base is
+; 1024-aligned, DSP.md's table), n4 = the LOFI counter. $20 moves on to the
+; block's last write phase. Clobbers a, x0, n2, n6.
+; mo_unring -- jumped to after the loop: the modulos back to linear, the
+; counter saved.
+; ---------------------------------------------------------------------------
+mo_ring:
+        move    x:(r7+$0e),r2
+        move    #>$ffffff,m2
+        move    x:(r7+$20),a            ; 0..1023, so phase + 1 is 1..1024: a2 = 0
+        add     #$1,a                   ; (6-bit immediate)
+        and     #>$3ff,a
+        move    a1,n2
+        move    #>$400,n6
+        move    n7,x0
+        add     x0,a        (r2)+n2
+        sub     #$1,a                   ; (6-bit immediate)
+        and     #>$3ff,a
+        move    a1,x:(r7+$20)
+        move    r2,r6
+        move    #>$ffffff,m6
+        move    x:(r7+$41),a
+        move    a1,n4
+        move    (r6)+n6
+        move    #>$3ff,m2
+        move    #>$3ff,m4
+        move    #>$3ff,m5
+        move    #>$3ff,m6
+        rts
+mo_unring:
+        move    #>$ffffff,m2
+        move    #>$ffffff,m4
+        move    #>$ffffff,m5
+        move    #>$ffffff,m6
+        move    n4,a
+        move    a1,x:(r7+$41)           ; the LOFI counter
         rts
 
 ; ---------------------------------------------------------------------------
@@ -1314,122 +1277,14 @@ mo_dly:
 mo_knot:
         move    x:(r7+$43),b
         tst     b
-        move    x:(r1+$1),b             ; the delay now (moves keep the flags)
+        move    x:(r1+$2),b             ; the delay now (moves keep the flags)
         teq     a,b                     ; the first block: on the end
         sub     b,a
         add     #$8,a                    ; rounded: a floor leaves the walk 8 LSB short on average (6-bit immediate)
         asr     #$4,a,a                 ; the slope per sample
-        move    a,x:(r1)+
-        move    b,x:(r1)+
-        rts
-
-; ---------------------------------------------------------------------------
-; mo_tap -- a = the delay in Q11.12 (8 .. 1,015) with a0 = 0 (every caller
-; loads it from memory, or adds a word to one so loaded: the asl below
-; would shift a0 into the fraction), y0 = the write phase, r5 = the line's
-; base -> a = the tap, the fraction blended toward the OLDER neighbour: a
-; delay of i + f lies between the samples at i and i + 1 (blended toward
-; the newer one it reads i - f and clicks at every integer crossing). Out:
-; y1 = f, n5 = delay i's offset (the fixed taps' R reuses both through
-; mo_itrd). Uses x0 b; x1 is kept. Straight-line. The offset is worked out
-; first, in a; the fraction, in b, fills the gaps a result needs before it is
-; moved and n5 needs before the step (2 of the 6 stall cycles are left).
-; ---------------------------------------------------------------------------
-mo_tap:
-        move    a,b                     ; the total (positive, under 1: not limited)
-        asr     #$c,a,a                 ; (a0 takes the fraction's bits: a1 is what is read)
-        and     #>$fff,b
-        move    a1,x0                   ; i
-        move    y0,a                    ; the write phase
-        sub     x0,a
-        and     #>$3ff,a                ; (a2 may be stale: a1 is what is read)
-        asl     #$b,b,b                 ; the fraction, Q23
-        move    a1,n5
-        move    b1,y1                   ; f
-        move    (r5)+n5                 ; -> delay i (r5 = the line, m5 = $3ff)
-mo_itrd:
-        move    y:(r5)-,b               ; t0; the modulo steps r5 to delay i + 1
-        move    y:(r5),a                ; t1
-        sub     b,a                     ; t1 - t0
-        move    a,x0
-        mpy     x0,y1,a                 ; f (t1 - t0)
-        add     b,a
-        rts
-
-; ---------------------------------------------------------------------------
-; mo_herm -- a = the delay in Q11.12 (>= 4) with a0 = 0 (both callers load
-; it from memory; mo_tap's note), y0 = the write phase, r5 = the
-; line's base, r3 -> one word of scratch -> a = the 4-point Hermite read
-; (stmlib's ReadHermite: xm1 one sample NEWER than i, x1 and x2 older),
-; from the successive differences e = x0 - xm1, g = x1 - x0, h = x2 - x1,
-; each shifted down 5 so no intermediate leaves +-1 (the 1/16 scaling):
-;   a = (e - 2g + h)/2 ; b = a + (e - g)/2 ; c = (e + g)/2   (each /16)
-;   out = (((a f) - b) f + c) f + x0
-; (the same polynomial as the form in c = (x1 - xm1)/2, v = x0 - x1, w = c + v,
-; a = w + v + (x2 - x0)/2, b = w + a, which kept eight scratch words). x0 waits
-; in the scratch word; r3 is where it came in. Uses x0 x1 y1 a b n3 n5.
-; Straight-line. The offset first, the fraction in b in its gaps (mo_tap's note).
-; ---------------------------------------------------------------------------
-mo_herm:
-        move    a,b                     ; the total
-        asr     #$c,a,a
-        and     #>$fff,b
-        move    a1,x1                   ; i
-        move    y0,a
-        sub     x1,a
-        add     #$1,a                    ; i - 1: xm1 (6-bit immediate)
-        and     #>$3ff,a
-        asl     #$b,b,b
-        move    a1,n5
-        move    b1,y1                   ; f, Q23
-        move    (r5)+n5                 ; -> xm1 (r5 = the line, m5 = $3ff)
-        move    y:(r5)-,x1              ; xm1; each next index is the last - 1
-        move    y:(r5)-,x0              ; x0
-        move    x0,x:(r3)               ; kept for the end
-        move    x0,a
-        sub     x1,a         y:(r5)-,x1 ; x1
-        asr     #$5,a,a                 ; e
-        move    x1,b
-        sub     x0,b         a1,n3
-        asr     #$5,b,b                 ; g
-        move    y:(r5),x0               ; x2
-        move    x0,a
-        sub     x1,a
-        asr     #$5,a,a                 ; h
-        sub     b,a
-        sub     b,a          n3,x1      ; h - 2g
-        add     x1,a                    ; a/16 = e - 2g + h
-        move    a,x0
-        move    n3,a
-        sub     b,a                     ; e - g
-        add     x0,a                    ; b/16 = a/16 + (e - g)
-        add     x1,b                    ; c/16 = e + g
-        mpy     x0,y1,a      a1,n3      ; a f /16 (x1 * y1 is a form the chip has not run); b/16
-        move    n3,x0
-        sub     x0,a                    ; - b/16
-        move    a,x0
-        mpy     x0,y1,a                 ; (..) f
-        add     b,a                     ; + c/16
-        move    a,x0
-        mpy     x0,y1,a      x:(r3),x0  ; (..) f; x0
-        asl     #$4,a,a                 ; x 16
-        add     x0,a                    ; + x0
-        rts
-
-; ---------------------------------------------------------------------------
-; mo_apst -- one first-order allpass stage: x0 = x (limited), y1 = b0, r3
-; -> its state; y = b0 x + z ; z' = b0 y - x ; returns x0 = y (limited), r3
-; advanced, so a chain of stages passes x0 straight through. Uses a x1; b
-; and y0 are kept. Straight-line.
-; ---------------------------------------------------------------------------
-mo_apst:
-        mpy     x0,y1,a x:(r3),x1       ; b0 x, and z
-        add     x1,a                    ; y
-        move    x0,x1                   ; x
-        move    a,x0                    ; y (LIMITING)
-        mpy     x0,y1,a                 ; b0 y
-        sub     x1,a                    ; - x
-        move    a,x:(r3)+               ; z' (limited), next stage
+        move    #$2,n1
+        move    a,x:(r1)+n1
+        move    b,x:(r1)
         rts
 
 ; ---------------------------------------------------------------------------
@@ -1458,17 +1313,13 @@ mo_tab:
         rts
 
 ; ---------------------------------------------------------------------------
-; LOFI (mo_lofl / mo_lofr, inline at their three sites each): the value in a
-; held and masked. One counter (n1) for both channels: L advances it and
-; latches on the compare, R latches on the counter reading 0; each channel's
-; latch is the walk word at r3 (advanced). The stream gives the hold length
-; then the mask (L), the mask (R). The mask keeps bit 23, so a2 stays
-; consistent through the and and the store does not saturate. Applied at the
-; LINE WRITE in the line modes (the line is clocked coarse and the taps read
-; through the stairs) and on the wet in PHSR, which has no line, and in COMB,
-; whose ring stays clean. Uses x0 y1 (COMB's: x0 x1); x1 is kept.
+; LOFI: the wet held and masked. One counter (n4, PHSR n1) and one compare for
+; both channels; each latch takes the new value when the count wraps. The mask
+; keeps bit 23, so a2 stays consistent through the and and the store does not
+; saturate. Applied at the LINE WRITE in the line modes (the line is clocked
+; coarse and the taps read through the stairs) and on the wet in PHSR, which
+; has no line, and in COMB, whose ring stays clean.
 ;
-; MIX (momixs, inline at its three sites): the wet in a (R) and n3 words
-; behind the walk cursor (L) against the dry still in the frame, written
-; back: out = dry + m (wet - dry). The stream gives m, the last word.
+; MIX: out = dry + m (wet - dry), with the difference halved and two macs, so
+; it needs no shift after the product.
 ; ---------------------------------------------------------------------------
