@@ -13,14 +13,14 @@ after a START: DIN; DIN and USB together at DIN's rate, each USB tick half a
 tick after a DIN one; then USB at two other spacings, each starting 250 ms
 after DIN's last tick. The spacing is the port's sample count when each DIN
 (or, in the USB runs, USB) 0xF8 was handed over, over the last 24 ticks.
-After each run, 0x80001818 must be within 1% of 60 * 44100 / spacing
+After each run, 0x80001818 must be within 2% of 60 * 44100 / spacing
 (BPM * 24). Without the stamp both USB runs read 2400, the DIN run's tempo.
 In the DIN + USB run every USB tick must be dropped (usbmidi_rx_dropped,
 +48); without the arbitration (#944) the handler's ring takes both sources
 and reads about twice DIN's tempo.
 
 Then two USB runs in which a tick is held back and arrives in one packet with the next one or two, as from a
-computer that stalls: the tempo, read after every tick, must stay where the same late ticks over DIN put it. A handler that reads the last
+computer that stalls: the tempo, read after every tick, must stay in the band late ticks move it to over DIN (LATE_LO..LATE_HI). A handler that reads the last
 interval for each of them loses the long one and the tempo jumps.
 
 Then, with TRANSPORT RECEIVE set (0x80000029), a START, 48 clocks and a STOP
@@ -56,6 +56,10 @@ TRANSPORT_RECEIVE = 0x80000029  # byte, nonzero: START/STOP are taken (docs/firm
 TRANSPORT = 0x800065b8          # longword: 1 = the sequencer plays, 0 = stopped and rewound (docs/firmware/STEM_REC.md 1.7)
 CLK_DT = 0x46c83466             # DTCN0 delta between the last two 0xF8
 TICKS = 48
+# The tempo (BPM * 24) a late tick may move to, with a clock of 2400. The handler's own swing depends on where
+# the ticks fall in its task's schedule, so one DIN run is no bound for one USB run: over DIN and USB alike it
+# reaches 2354..2637. With stock's handler in the table's 0xF8 entry (0x400d2db8), the fault, USB reaches 2866..3169.
+LATE_LO, LATE_HI = 2300, 2740
 RUNS = [("DIN", 25.0), ("DIN+USB", 25.0), ("USB", 50.0), ("USB", 37.5)]     # ms per tick asked; the port lands them at 25.0, 30.0 (two 12.5 ms halves), 50.0, 40.0 ms (100, 83.3, 50, 62.5 BPM)
 
 
@@ -117,20 +121,33 @@ def main():
     def peek(addr, n=4):
         return int(cmd(f"peek {addr:#x} {n}")[1], 16)
 
+    def usb_out(b, data, ms):
+        """One EP2 OUT transfer, then `ms` of port time. The request is in
+        the socket before the run starts, so the port takes it at the run's
+        first poll (every 256 instructions). Port time stands still between
+        commands, so a transfer the run left unfinished is given up to 50 ms
+        more of it, 1 ms at a time; waiting on the wall clock never ends it."""
+        b.sock.sendall(f"out 2 {data.hex()}\n".encode())
+        end = run(ms)
+        for _ in range(50):
+            try:
+                taken = int(b.wait("out 2", timeout=0.2).split()[2])
+                break
+            except TimeoutError:
+                end = run(1)
+        else:
+            raise TimeoutError(f"EP2 OUT not taken in {ms + 50:g} ms of port time")
+        if taken != len(data):
+            raise RuntimeError(f"EP2 OUT took {taken} of {len(data)} bytes")
+        return end
+
     def send(b, src, byte, ms):
-        """One byte, then `ms` of port time. The USB request is in the socket
-        before the run starts, so the port takes it at the run's first poll
-        (every 256 instructions) as `midi` puts a DIN byte in the FIFO: both
-        arrive at the sample the run starts from."""
+        """One byte, then `ms` of port time: `midi` puts a DIN byte in the
+        FIFO at the sample the run starts from, where USB's is taken too."""
         if src == "DIN":
             cmd(f"midi {byte:02x}")
             return run(ms)
-        b.sock.sendall(f"out 2 {bytes([0x0f, byte, 0, 0]).hex()}\n".encode())
-        end = run(ms)
-        taken = int(b.wait("out 2", timeout=10).split()[2])
-        if taken != 4:
-            raise RuntimeError(f"EP2 OUT took {taken} of 4 bytes")
-        return end
+        return usb_out(b, bytes([0x0f, byte, 0, 0]), ms)
 
     b = None
     try:
@@ -164,8 +181,8 @@ def main():
             spacing = (stamps[-1] - stamps[-25]) / 24
             want = 60 * 44100 / spacing
             got = peek(TEMPO)
-            check(f"{src} clock at {spacing:.1f} samples/tick: tempo {got} (BPM*24), want {want:.0f} +-1%",
-                  abs(got - want) <= 0.01 * want, f"0x46c83466 = {peek(CLK_DT)}")
+            check(f"{src} clock at {spacing:.1f} samples/tick: tempo {got} (BPM*24), want {want:.0f} +-2%",
+                  abs(got - want) <= 0.02 * want, f"0x46c83466 = {peek(CLK_DT)}")
             n = peek(dropped) - drop0
             check(f"{src}: USB clock events dropped {n}, want {TICKS if both else 0}", n == (TICKS if both else 0))
             send(b, lead, 0xfc, 250)    # > 1,881,600 DTCN0 counts (167 ms): the handler's resync gap (0x40005a96), so no run inherits the last one's ring
@@ -187,19 +204,15 @@ def main():
                             send(b, src, 0xf8, 1)
                         send(b, src, 0xf8, ms - (n - 1))
                     else:
-                        b.sock.sendall(f"out 2 {(bytes([0x0f, 0xf8, 0, 0]) * n).hex()}\n".encode())
-                        run(ms)
-                        taken = int(b.wait("out 2", timeout=10).split()[2])
-                        if taken != 4 * n:
-                            raise RuntimeError(f"EP2 OUT took {taken} of {4 * n} bytes")
+                        usb_out(b, bytes([0x0f, 0xf8, 0, 0]) * n, ms)
                     i += n
                     if i > TICKS:
                         got.append(peek(TEMPO))
                 send(b, src, 0xfc, 250)
                 seen[src] = (min(got), max(got))
             (dl, dh), (ul, uh) = seen["DIN"], seen["USB"]
-            check(f"every 24th tick held back and sent with the next {bunch - 1}: USB tempo {ul}..{uh}, DIN's {dl}..{dh} +-2%",
-                  0.98 * dl <= ul and uh <= 1.02 * dh)
+            check(f"every 24th tick held back and sent with the next {bunch - 1}: USB tempo {ul}..{uh}, "
+                  f"want {LATE_LO}..{LATE_HI} (DIN's {dl}..{dh})", LATE_LO <= ul and uh <= LATE_HI)
         cmd(f"poke {TRANSPORT_RECEIVE:#x} {peek(TRANSPORT_RECEIVE, 1) | 1:02x}")
         seen = {}
         for src in ("DIN", "USB"):

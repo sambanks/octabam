@@ -2241,3 +2241,12 @@ stored value read as the loaded project's, twice 2 s apart, before sending. **Ga
 **A PASSED GATE FAILED IN ITS CARD CLEANUP** with `card changed during cleanup; stopped`. `card_retention` compared each
 card's `st_blocks`, and ext4 changes that count when it writes the page cache to disk, with the size, mtime and ctime as
 they were. **Fix:** identify a file by device, inode, size, mtime and ctime. **Gate:** `test_card_retention`.
+
+<a name="trap-usb-run-end"></a>
+
+### A short `run` can end before the port has taken a USB transfer
+
+**A PASSED GATE TIMED OUT ON `out 2`.** Under `--interactive` port time stands still between commands. The port polls the
+bench socket every 256 instructions, and an idle 1 ms `run` can execute fewer, so the transfer stays unfinished however
+long the gate waits on the wall clock. **Fix:** when the reply is not there after the run, `run` 1 ms more and look again,
+up to a limit in port time (`usb_out` in `verify_usb_midi_clock.py`). **Gate:** `verify_usb_midi_clock`.
