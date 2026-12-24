@@ -92,7 +92,7 @@ Groups and what each captures, from the `shot(...)` calls:
 | `atomizer` | `test/atomizer`, ATOMIZER on track 2 FX2 | ATOMIZER setup and main pages |
 | `void` | `test/void` | VOID FX2 setup and main pages on track 2 |
 | `morph` | `morph` (test remix) | morph: the window on T1 armed, then STEPS 8 and x 2 |
-| `midi-loopback` | `midi-loopback` | midi-loopback (EXT/INT/BOTH windows and CHAN indicators) |
+| `midi-routing` | `midi-routing` | midi-routing (EXT/INT/BOTH windows and CHAN indicators) |
 | `midi-follow` | `midi-follow` | midi-follow (source selection and FOLLOW register window) |
 | `midi-scales` | `midi-scales` | midi-scales (OFF, Major, Dorian, Mixolydian) |
 | `probes` | `cfmeter` | CF METER |
@@ -179,7 +179,7 @@ mkdocs build --strict --config-file docs/site/mkdocs.yml
 
 Name the groups, project and remix in the PR body.
 
-The `midi-loopback` group uses a sample-free fixture starting on audio track 1,
+The `midi-routing` group uses a sample-free fixture starting on audio track 1,
 with MIDI channel 1 and routing EXT. Pass that local fixture with `--project`.
 
 The `midi-scales` group uses a sample-free fixture starting on audio track 1,

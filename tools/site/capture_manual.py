@@ -608,27 +608,27 @@ def capture_aux_control(p,r):
     shot(p,'aux-control','bus-auto','CHANNELS: BUS AUTO listens on every assigned audio track channel and AUTO CH.',r)
 
 
-def capture_midi_loopback(p,r):
+def capture_midi_routing(p,r):
     # Sample-free fixture starts in audio mode, with MIDI channel 1, DEST EXT.
     press(p,'midi');press(p,'t1');p.chord('func','pg_playback')
-    shot(p,'midi-loopback','channel-ext','MIDI NOTE SETUP: CHAN 1 uses external output.',r)
+    shot(p,'midi-routing','channel-ext','MIDI NOTE SETUP: CHAN 1 uses external output.',r)
     press_encoder(p,0)
-    shot(p,'midi-loopback','routing-ext','ROUTING: EXT sends to external MIDI.',r)
+    shot(p,'midi-routing','routing-ext','ROUTING: EXT sends to external MIDI.',r)
     enc(p,0,4)
-    shot(p,'midi-loopback','routing-int','ROUTING: INT sends to the internal MIDI receiver.',r)
+    shot(p,'midi-routing','routing-int','ROUTING: INT sends to the internal MIDI receiver.',r)
     press_encoder(p,0)
-    shot(p,'midi-loopback','channel-int','MIDI NOTE SETUP: CHAN 1I indicates internal routing.',r)
+    shot(p,'midi-routing','channel-int','MIDI NOTE SETUP: CHAN 1I indicates internal routing.',r)
     press_encoder(p,0);enc(p,0,4)
-    shot(p,'midi-loopback','routing-both','ROUTING: BOTH sends internally and externally.',r)
+    shot(p,'midi-routing','routing-both','ROUTING: BOTH sends internally and externally.',r)
     press_encoder(p,0)
-    shot(p,'midi-loopback','channel-both','MIDI NOTE SETUP: CHAN 1B indicates both destinations.',r)
+    shot(p,'midi-routing','channel-both','MIDI NOTE SETUP: CHAN 1B indicates both destinations.',r)
     for _ in range(18):
         enc(p,0,4)
-    shot(p,'midi-loopback','channel-target','MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.',r)
+    shot(p,'midi-routing','channel-target','MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.',r)
     press_encoder(p,0)
-    shot(p,'midi-loopback','routing-target','ROUTING: a T1..T8 track shows its audio track in place of DEST.',r)
+    shot(p,'midi-routing','routing-target','ROUTING: a T1..T8 track shows its audio track in place of DEST.',r)
     press_encoder(p,0);press(p,'no');press(p,'pg_fx1')
-    shot(p,'midi-loopback','ctrl-target','MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.',r)
+    shot(p,'midi-routing','ctrl-target','MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.',r)
 
 
 def capture_midi_scales(p,r):
@@ -841,7 +841,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','midi-harmony'])
+    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-routing','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','midi-harmony'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -850,7 +850,7 @@ def main():
         if group=='locks-link': jobs=[('test/locks-neighbor-link',capture_locks_neighbor,[])]
         elif group=='seq': jobs=[('test/seq',capture_seq,[])]
         elif group=='core': jobs=[('octabam',capture_core,[])]
-        elif group=='midi-loopback':jobs=[('midi-loopback',capture_midi_loopback,[])]
+        elif group=='midi-routing':jobs=[('midi-routing',capture_midi_routing,[])]
         elif group=='midi-follow':jobs=[('midi-follow',capture_midi_follow,[])]
         elif group=='plocks': jobs=[('octabam',capture_plocks,[(1,'fx2','PLATE REV')])]
         elif group=='audiomidiout':jobs=[('audiomidiout',capture_audiomidiout,[])]

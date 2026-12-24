@@ -6,6 +6,6 @@ REMIX = Remix(
     doc="MIDI Follow with EUCLID and PLOCKS P2 sharing EVENTS notifications.",
     modules=("EVENTS", "MIDI FOLLOW", "STORE", "EUCLID",
              "BRAIN", "SCENES P2", "PLOCKS P2",
-             "MIDI SCALES", "MIDI LOOPBACK", "FILTER", "COMPRESSOR", "PLATE REV"),
+             "MIDI SCALES", "MIDI ROUTING", "FILTER", "COMPRESSOR", "PLATE REV"),
     fx1=("EUCLID", "FILTER", "COMPRESSOR"), fallback="NONE",
 )

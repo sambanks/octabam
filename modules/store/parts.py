@@ -16,7 +16,7 @@ def midi_fields(*fields):
 
 PART_CLIENTS = {
     'MIDI FOLLOW': (((MIDI_BASE, MIDI_SIZE),), midi_fields(3, 12, 13, 15)),
-    'MIDI LOOPBACK': (((MIDI_BASE, MIDI_SIZE),), midi_fields(12)),
+    'MIDI ROUTING': (((MIDI_BASE, MIDI_SIZE),), midi_fields(12)),
     # Reads the engines' Part contexts (the trig's scale); writes no native byte.
     'MIDI HARMONY': (((MIDI_BASE, MIDI_SIZE),), ()),
     'MIDI SRAM': ((), ()),
@@ -38,7 +38,7 @@ PART_CLIENTS = {
 PART_CALLBACKS = {
     'snapshot_pre': (),
     'replace_pre': (),
-    'note_confirm': (('MIDI LOOPBACK', 'lb_note_confirm'),),
+    'note_confirm': (('MIDI ROUTING', 'lb_note_confirm'),),
 }
 
 
@@ -154,8 +154,8 @@ def additions(modules):
         hooks += (Detour(0x4004af20,bytes.fromhex('4fefffd448d77cfc'),'storepartsetup','store_part_note_confirm','preserve live native Part settings on NOTE SETUP YES',pad_to=8),)
     flags = any(MIDI_BASE+36*t+12 in writes for t in range(8))
     return dict(linked=linked,detours=hooks,
-                # with or without a module that writes the flags: a route MIDI LOOPBACK stored stays in the Part
-                pokes=(Poke(0x400d4082,bytes.fromhex('00000001'),bytes.fromhex('00000090'),'native MIDI SETUP shared flags range: Follow, DEST and MIDI LOOPBACK target bits'),),
+                # with or without a module that writes the flags: a route MIDI ROUTING stored stays in the Part
+                pokes=(Poke(0x400d4082,bytes.fromhex('00000001'),bytes.fromhex('00000090'),'native MIDI SETUP shared flags range: Follow, DEST and MIDI ROUTING target bits'),),
                 claims=Claims(part_window=tuple((MIDI_BASE+36*t+12,1,'shared MIDI SETUP flags') for t in range(8))) if flags else Claims(),
                 gates=tuple(Gate(f'tools/verify/verify_store_part{suffix}.py',stage='image',venv=True)
                             for suffix in ('','_copy','_boot','_activation','_settings','_selection')))

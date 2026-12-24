@@ -22,7 +22,7 @@ from hw import ot_project as otp  # noqa: E402
 FIELD = 12
 LIMIT = 15
 STOCK_LIMIT = 0
-NAME = 'midi-loopback'
+NAME = 'midi-routing'
 BANK = 0x400e21e0
 STRIDE = 0x9b340
 PART = 0x18b2

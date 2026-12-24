@@ -225,10 +225,10 @@ CASES = [
      [_cf("alpha", pokes=(_poke(0x40100000),), conflicts=(("BETA", "both retime a cued pattern"),)),
       _cf("beta", pokes=(_poke(0x40100010),))], "declared conflict"),
     # ---- joined pairs (Module.joins) -------------------------------------
-    # No byte overlaps: MIDI SCENES' own CC sender bypasses MIDI LOOPBACK's
-    # routing, so the pair shares an image only with MIDI LOOPBACK SCENES.
-    ("MIDI LOOPBACK and MIDI SCENES without their bridge",
-     [registry.by_key(k) for k in ("MIDI LOOPBACK", "MIDI SCENES", "STORE", "USB")], "joined pair"),
+    # No byte overlaps: MIDI SCENES' own CC sender bypasses MIDI ROUTING's
+    # routing, so the pair shares an image only with MIDI ROUTING SCENES.
+    ("MIDI ROUTING and MIDI SCENES without their bridge",
+     [registry.by_key(k) for k in ("MIDI ROUTING", "MIDI SCENES", "STORE", "USB")], "joined pair"),
     # ---- DSP data ranges -------------------------------------------------
     ("two modules on one shared-window range from different payloads",
      [_ranged("alpha", DspRange("y", 0x3a000, 0x100, "buf")),
@@ -387,8 +387,8 @@ def main():
                          CLEAN_CLAIMS),
                         ("a bridge's symbol ref, poke and table ref overriding another's",
                          CLEAN_OVERRIDES),
-                        ("MIDI LOOPBACK and MIDI SCENES with their bridge",
-                         [registry.by_key(k) for k in ("MIDI LOOPBACK", "MIDI SCENES", "MIDI LOOPBACK SCENES",
+                        ("MIDI ROUTING and MIDI SCENES with their bridge",
+                         [registry.by_key(k) for k in ("MIDI ROUTING", "MIDI SCENES", "MIDI ROUTING SCENES",
                                                        "STORE", "USB", "MEMORY")])):
         found = ledger.check(mods)
         if found:
@@ -1034,7 +1034,7 @@ def main():
     _rig = ("FILTER", "SPATIALIZER", "EQUALIZER", "PHASER", "FLANGER", "CHORUS",
                  "PLATE REV", "SPRING REV", "DARK REV", "COMPRESSOR", "LO-FI",
                  "DJ EQ", "COMB FILTER")
-    _want = {"chords": (), "chords-alone": (), "midi-follow": (), "midi-loopback": (), "midi-loopback-scenes": (), "midi-scales": (), "scales": (), "scales-quantizer": (), "mods": (), "ata-write-guard": (), "frame-guard": (), "remote": (), "usb-out-tracks-main-cue": ("PLATE REV",), "usb-out-tracks": (), "usb-out-master": (),
+    _want = {"chords": (), "chords-alone": (), "midi-follow": (), "midi-routing": (), "midi-routing-scenes": (), "midi-scales": (), "scales": (), "scales-quantizer": (), "mods": (), "ata-write-guard": (), "frame-guard": (), "remote": (), "usb-out-tracks-main-cue": ("PLATE REV",), "usb-out-tracks": (), "usb-out-master": (),
              "usb-out-tracks-post": (),
              "remix-switch": (), "remix-switch-trace": (),   # REMIX SWITCH's park in dead vectors, no region words
              "rs64": (),   # remix-switch with BBD placed in the shared window: no region words

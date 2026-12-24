@@ -148,7 +148,7 @@ Offset 13 packs FIXED octave in bits 0–3 and SOURCE offset+2 in bits 4–6.
 Offset 15 packs GRAV home octave in bits 0–3 and REG (FIXED=0, GRAV=1,
 SOURCE=2) in bits 4–5. Native ranges are 80 and 48; each getter also
 validates its own subfield. Defaults are 0x23 and 0x03. Offset 12 bit 0
-is reserved; response and Loopback bits are untouched. This is greenfield,
+is reserved; response and MIDI Routing bits are untouched. This is greenfield,
 without legacy migration. UI reads use the selected Part;
 playback uses each MIDI track's playing Part through STORE.
 `bf_roots[8]` holds the source's bass pitch or 0xff (unknown), and
@@ -270,7 +270,7 @@ The standalone `midi-follow` image is `1947d51c1f840f2196e6341c9c54074faad711753
 its 75 instruction/lifecycle cases and 59 measured-path budgets also pass.
 Both images pass the 28,800-case native KEY oracle. The combined image additionally
 passes the six STORE Part gates, Follow routing/notes/register/response/GRAV/stress,
-and Loopback settings/context checks. Five project-backed commands cover native
+and MIDI Routing settings/context checks. Five project-backed commands cover native
 Part save/reload/clear/paste, four-voice playback, all 12 TRIG/LIVE response cases,
 register controls and GRAV, with balanced note releases. These are focused
 software checks; the CI whole-remix matrix, hardware timing and maximum load are
@@ -310,7 +310,7 @@ during measurement. The same command with
 ## Octabam composition and full-firmware captures
 
 EVENTS owns the shared transport and accepted-note hooks. The `midi-follow-events`
-test remix combines Follow with EUCLID, PLOCKS P2, MIDI Scales and MIDI Loopback;
+test remix combines Follow with EUCLID, PLOCKS P2, MIDI Scales and MIDI Routing;
 no EUCLID runtime change or separate bridge is required. The Scales adapter keeps
 its standalone author reference and uses installed-image gates when resolving
 Follow symbols. The builder preserves the final runtime provider's exports when

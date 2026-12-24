@@ -13,7 +13,7 @@ differ in their effects, so choose by the effects you want.
 | **[SPECTRUM](reference/manual/effects/spectrum.md), [CHARACTER](reference/manual/effects/character.md), [MODULATION](reference/manual/effects/modulation.md)** | FX1 and FX2 | FX1 and FX2 | FX1 |
 | **[SHATTER](reference/manual/effects/shatter.md), [COMPRESSOR side-chain](reference/manual/effects/sidechain-compressor.md)** | Yes | Yes | No |
 | **[VIBRATO](reference/manual/effects/vibrato.md), [TRANSIENT](reference/manual/effects/transient.md), [RESONATOR](reference/manual/effects/resonator.md)** | No | Yes | No |
-| **[MIDI loopback](reference/manual/midi-usb/midi-loopback.md)** | Yes | Yes | No |
+| **[MIDI routing](reference/manual/midi-usb/midi-routing.md)** | Yes | Yes | No |
 
 If you are not sure, take **Octabam**. You can change later: a project from one
 of the three opens in the others ([what changes](#moving-a-project-between-remixes)).
