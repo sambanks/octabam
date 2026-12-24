@@ -151,11 +151,11 @@ sizing. Combined selections compute their own reservation; consult
 
 ## Author source
 
-Pinned source: the `upstream` submodule gitlink beside this document.
-Review both modules in that narrow author history alongside these adapters.
-The cold-entry reference is enforced at build time; the combined cross-unit
-runtime reference is enforced by `verify_midi_loopback_reference.py`. A native
-source build and the adapter build are compared at the same upstream base.
+The sources beside this document are a local fork of radiohagen's module at
+`0ebe11e7` (`NOTICE`). The `upstream` submodule beside them is the same commit
+and now serves MIDI LOOPBACK SCENES only. A later fix of theirs is brought in by
+hand. The combined cross-unit runtime reference is enforced by
+`verify_midi_loopback_reference.py`.
 
 ## Current routing and startup qualification
 
