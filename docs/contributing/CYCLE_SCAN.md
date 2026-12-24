@@ -334,7 +334,8 @@ have.
   table reads from P (20; a remix whose copy reads them from X pays 4) and one
   serial chain a channel in each saturator and in TXTR (14 to 44 of stalls).
   From the shared window the dearest setting works out at 9.4 % with TXTR at
-  0, 13.2 % at 40, 12.7 % at 51 and 10.7 % at 127, all SAT TUBE.
+  0, 13.2 % at 40, 12.7 % at 51 and 10.7 % at 127, all SAT TUBE. Slot costs
+  read on a unit are up to 0.8 points below that sum.
 - **RESONATOR** (6.4 %; 14.0 % with the filter as a subroutine). The band
   filter runs inline, four passes a channel, with the coefficients and the sum
   in registers. Left: one arithmetic stall a pass.
