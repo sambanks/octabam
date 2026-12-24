@@ -32,8 +32,11 @@ Core A clears the shared memory at boot. The reverb uses word address
 | 0xff | Initialization flag |
 
 The engine's own DEL and REV stay zero so it never counts as a sender.
-Core B's SEND calls use the next block number from the delay counter.
-The delay advances it once after the tracks. The reverb always reads the
+Core A's rotation numbers the blocks for both cores. Core B works out this
+block's number once a frame, between its two handshakes with core A, where
+core A can't be changing it. The delay and core B's SEND calls use that
+number, so tracks 1–4 and tracks 5–7 reach the engines in the same block
+on every boot. The reverb always reads the
 delay feed at its DLY setting because both engines run continuously.
 
 [AUX RETURNS](../aux-returns/README.md) mixes the stereo rings. With

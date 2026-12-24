@@ -29,3 +29,17 @@ aux_run:
         jsr     (r2)
         move    #>$421,r6
         rts
+; B_BEGIN
+; Core B's frame head, between its two handshakes with core A. Core A has
+; finished its last frame and cannot flip the rotation again before it has
+; read its inputs and mixed MAIN, so y:$36000 here is always the last
+; frame's label and this frame's is one block on. Written into the delay's
+; own slot, r7+$20, which every core B SEND copies.
+aux_label:
+        move    y:>$36000,a
+        add     #>$10,a
+        and     #>$70,a
+        move    a1,x:>$36620
+        move    r6,x:>$207              ; the displaced instruction
+        rts
+; B_END
