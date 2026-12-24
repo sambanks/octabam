@@ -1,1 +1,1 @@
-- **VIBRATO: a little less DSP load, same sound.** `modules/vibrato`: the same sums in an order that waits less, 3.9 % to 3.7 % of a DSP core per instance by the cycle model.
+- **VIBRATO: about a third less DSP load, same sound.** `modules/vibrato`: the delay tap runs inline and the sample loop keeps its state in address registers. On a MKII 4.5 % to 3 % of a DSP core per instance; the output is the same bit for bit.

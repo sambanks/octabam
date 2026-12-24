@@ -46,7 +46,10 @@ MODULE = Module(
     category=Category.TRACK, author="Bryan T", author_url="https://github.com/bryantysinger",
     evidence=(Evidence(Level.UNIT, unit="MKII", who="Bryan T", date="2026-11-04",
         note="_bt_oct with VIBRATO and LOAD METER, 4 Nov 2026: 4.5 % a slot (LOAD METER over USB); SLOTS FX1+FX2: "
-             "sixteen instances, FX1 and FX2 of all eight tracks, both cores at 59 % / 51 %"),),
+             "sixteen instances, FX1 and FX2 of all eight tracks, both cores at 59 % / 51 %"),
+              Evidence(Level.UNIT, unit="MKII", who="Bryan T", image="OCTABAM59", date="2026-12-31",
+        note="the inline loop and the readouts (`_bt_mtrx_daily`): FX1 of all eight tracks, LOAD METER 34-35 % / "
+             "27-28 %, 22-23 % / 16 % without, 3 % a slot; sounds as before; the FUNC stops by name")),
     doc="Pitch vibrato on FX1, or FX1 and FX2 (SLOTS) -- sine, triangle, square trill or random; depth in cents.",
     menu=MenuEntry(
         # 0x0b: a free-pool id; WAVE (an experiment) prefers it too, and the

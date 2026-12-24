@@ -1,1 +1,1 @@
-- **VIBRATO: the knobs read in real units** (`modules/vibrato`; not yet run on a unit). SPD in Hz, DEP in cents, WID in degrees; on a FUNC stop the stop's name shows. The sound and the stored values are unchanged. Gate: `verify_vibrato_knobs`.
+- **VIBRATO: the knobs read in real units** (`modules/vibrato`). SPD in Hz, DEP in cents, WID in degrees; on a FUNC stop the stop's name shows. The sound and the stored values are unchanged. Gate: `verify_vibrato_knobs`.

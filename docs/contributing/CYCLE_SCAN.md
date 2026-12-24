@@ -224,8 +224,8 @@ FX1 and FX2 rows of one setting price the same and are shown once.
 | SHATTER | CHAOS (max) | 171.2 | 253.2 | 5.6 % | 14.6 | branches 40, arithmetic stalls 12, displaced moves 11 |
 | VERBERATION | ROOM, PLAT, HALL (def) | 186.2 | 227.8 | 5.0 % | 15.9 | displaced moves 16, arithmetic stalls 14, two-word forms 6 |
 | VERBERATION | 80S (def) | 186.1 | 227.2 | 5.0 % | 15.9 | displaced moves 16, arithmetic stalls 14, two-word forms 6 |
-| VIBRATO | SHP=SINE, SHP=TRI, SHP=SQR (max) | 108.8 | 168.2 | 3.7 % | 13.7 | displaced moves 16, calls 16, arithmetic stalls 9 |
-| VIBRATO | SHP=RND (max) | 106.3 | 164.0 | 3.6 % | 13.5 | displaced moves 16, calls 15, arithmetic stalls 8 |
+| VIBRATO | SHP=SINE, SHP=TRI, SHP=SQR (max) | 75.9 | 98.6 | 2.2 % | 3.4 | displaced moves 6, two-word forms 4, calls 4 |
+| VIBRATO | SHP=RND (max) | 73.4 | 94.3 | 2.1 % | 3.2 | displaced moves 6, two-word forms 3, calls 3 |
 | VOCODER | INT, EXT (def) | 753.1 | 1190.3 | 26.3 % | 149.8 | P reads (movem) 151, arithmetic stalls 127, displaced moves 96 |
 | VOID | SHPE=SIN, SHPE=SQR, SHPE=SAW (dear) | 279.9 | 493.8 | 10.9 % | 59.4 | displaced moves 94, arithmetic stalls 46, branches 36 |
 | BBD | STGS=1024, STGS=4096 (dear) | 365.2 | 520.3 | 11.5 % | 54.3 | displaced moves 50, arithmetic stalls 40, two-word forms 17 |
@@ -370,14 +370,11 @@ have.
   LOFI's counter and compare serve both channels, and PHSR's allpass stage is
   three instructions. Left: LINE's branch to the mode's tail (7 to 15) and
   about ten single-cycle stalls.
-- **VIBRATO** (3.9 %; 4.6 % before the stall pass, its README).
-  The pass took `vb_tap`'s stalls from 6 to 2 a call, the line writes' address
-  and transfer stalls, and the frame advance's two steps: 30 cycles a sample.
-  Left: `vb_tap`'s last 2-cycle AGU wait, `mo_itrd`'s twin (`sub b,a` /
-  `move a,x0`), the 1-cycle stalls of the state updates, and 16 cycles a
-  sample of displaced moves (the state is addressed from r7).
-  T34 later took three small constants into the 6-bit form: 3 words, 1.2
-  cycles a sample.
+- **VIBRATO** (2.2 %; 4.6 % before the stall pass). The tap runs inline and
+  the loop's state lives in address registers, stepped by the AGU, so the
+  sample loop has no call, no displaced move and no stall. Left: the per-block
+  work, about 51 cycles a sample at 16 frames (the knob glides, the three table
+  reads, the shapes).
 - **SPECTRUM** (up to 6.8 %; 8.2 % before the pass, its README).
   The pass copied SEM's stream and state pointers at the top of the sample, made
   ISO's R state pointer one `lua (r7+$c),r3`, stepped `fs_ccore` to its lowpass
@@ -492,16 +489,8 @@ The sites of each effect's dearest setting, largest first (the full list:
 | 1.00 | arith | `move b,x:(r0)+` at gv_p2a+418 | `mac -y0,x0,b` at gv_p2a+417 |
 | 1.00 | arith | `tfr x1,a b,x0` at gv_p2a+425 | `mac y0,x0,b x:(r3)+,y0` at gv_p2a+424 |
 
-**VIBRATO**, SHP=TRI (max): 168.6 cycles a sample, 13.8 of them stalls.
-
-| stall/sample | kind | the instruction that waits | waits on |
-|---|---|---|---|
-| 4.00 | agu | `move (r5)+n5` at vb_tap+12 | `move a1,n5` at vb_tap+10 |
-| 2.00 | arith | `move a,x0` at vb_tap+16 | `sub b,a` at vb_tap+15 |
-| 1.00 | arith | `move a,x:(r7+$5)` at vb_mixd+28 | `add x0,a r2,r5` at vb_mixd+27 |
-| 1.00 | arith | `move a,x:(r0)+` at vb_mixd+44 | `add b,a` at vb_mixd+43 |
-| 1.00 | arith | `move a,x:(r7+$6)` at vb_mixd+48 | `add x0,a r6,r5` at vb_mixd+47 |
-| 1.00 | arith | `move a,x:(r0)+` at vb_mixd+64 | `add b,a` at vb_mixd+63 |
+**VIBRATO**, SHP=TRI (max): 98.9 cycles a sample, 3.6 of them stalls, all in the
+per-block work (none reaches 1 a sample).
 
 **VOCODER**, INT (def): 1190.3 cycles a sample, 149.8 of them stalls (after the
  pass; 1245.8 and 204.8 before).
