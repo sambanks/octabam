@@ -16,7 +16,7 @@ on the receiving track, capture ~8 s, then run --analyse. Capture the WORKING
 case too if one exists (send level at zero, or the reverb on its own track):
 the comparison is worth far more than either recording alone.
 """
-import argparse, array, math, os, pathlib, subprocess, sys, wave
+import argparse, array, math, pathlib, subprocess, sys, wave
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401  (every tools/ dir on sys.path)

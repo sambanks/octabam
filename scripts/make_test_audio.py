@@ -28,7 +28,6 @@ import os
 import pathlib
 import random
 import struct
-import sys
 import wave
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent

@@ -707,6 +707,13 @@ L = [l.replace('x:(r6),', 'x:(r7+%d),' % CB) for l in L]
 assert not any(re.search(r'x:\(r6\+', l) for l in L) and CB + NCTL <= 63
 
 if __name__ == '__main__':
+    # gen_o3h.py [OUT [PTABLE]] writes the source (and the table); --check: 0 when the module's o3h.asm is current
+    if sys.argv[1:] == ['--check']:
+        asm = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..',
+                                            'modules', 'octa303-seam', 'o3h.asm'))
+        if open(asm).read() != '\n'.join(L) + '\n':
+            sys.exit('%s is not what gen_o3h.py writes: python3 tools/octa303/seam/gen_o3h.py %s' % (asm, asm))
+        print('o3h.asm is current'); sys.exit(0)
     out = sys.argv[1] if len(sys.argv) > 1 else 'o3h.asm'
     open(out, 'w').write('\n'.join(L) + '\n')
     if len(sys.argv) > 2:

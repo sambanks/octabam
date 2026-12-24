@@ -344,6 +344,13 @@ def main() -> int:
     if "COPY PROJECT" not in registry.remix(remix).modules:
         print(f"  [ -- ] verify_copy_project: {remix} carries no COPY PROJECT")
         return 0
+    # the build links copyproj.s, not the C
+    r = subprocess.run([sys.executable, str(ROOT / "modules/copy-project/generate.py"), "--check"],
+                       capture_output=True, text=True)
+    if r.returncode:
+        print(f"  [FAIL] verify_copy_project: {((r.stdout + r.stderr).strip().splitlines() or ['?'])[-1]}")
+        return 1
+    print("  [PASS] verify_copy_project: copyproj.s is what generate.py makes from copyproj.c and hooks.s")
     if not EMU.is_file():
         print("  [SKIP] verify_copy_project: no port binary (make emu-cf)")
         return 0

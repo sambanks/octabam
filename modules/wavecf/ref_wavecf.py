@@ -14,6 +14,7 @@ Stream: per 16-sample block, u32 n then n records of four big-endian u32 (op, a,
   9 clock(a)          wcf_clock: the sequencer's step word
   7 scale(a)          wcf_scale: the pitch-class mask notes snap onto, 0 = none
   6 setup(a, b)       wcf_setup: a = vibr | vrat << 8 | oct << 16 | detn << 24, b = comp | mode << 8
+ 10 note_iv(a, b, c)  wcf_note_iv: p Q8 semitones (signed), the intervals (four signed bytes, the first in the top), n voices
 """
 import math
 import struct
@@ -85,6 +86,8 @@ class Engine:
             self.amp(a & 0xff, (a >> 8) & 0xff, (a >> 16) & 0xff, (a >> 24) & 0xff)
         elif op == 9:
             self.clock(a)
+        elif op == 10:
+            self.note_iv(s32(a), [((b >> (24 - 8 * k)) & 0xff) - (256 if (b >> (31 - 8 * k)) & 1 else 0) for k in range(NV)], c)
         elif op == 6:
             self.setup(a & 0xff, (a >> 8) & 0xff, (a >> 16) & 0xff, (a >> 24) & 0xff, b & 0xff, (b >> 8) & 0xff)
 
@@ -168,6 +171,16 @@ class Engine:
             if v < voic:
                 iv = tables.CHORDS[chrd & 31][v] + (12 if 1 <= v <= lift else 0)
                 self.cmd(1, v, inc_of_p(self.snap(p + self.tune_off + 256 * iv) + self.detune(v, voic)), _GAIN_N[voic])
+            else:
+                self.cmd(2, v, 0, 0)
+        self.next = 0
+
+    def note_iv(self, p, iv, n):
+        """CHORDS FACTORY's chord (wcf_note_iv): n voices at the intervals above p, no shape, spread or scale."""
+        n = max(1, min(NV, n))
+        for v in range(NV):
+            if v < n:
+                self.cmd(1, v, inc_of_p(p + self.tune_off + 256 * iv[v] + self.detune(v, n)), _GAIN_N[n])
             else:
                 self.cmd(2, v, 0, 0)
         self.next = 0
@@ -323,6 +336,13 @@ def scenario_note():
     blocks[1600] = [(4, -60 * 256, 0, 0)]                    # below it, voic 0 -> 1
     blocks[1800] = [(4, 3 * 256, 7, 9)]                      # voic 9 -> 4
     blocks[2000] = [(5, 0, 127, 127)]
+    # CHORDS FACTORY's chords: Dm7 as built (0 3 7 10 above D), then three notes with one below the bass, then a
+    # scale that must not move them, then n 0 -> 1 and n 6 -> 4
+    blocks[2100] = [(10, 2 * 256, 0x0003070A, 4)]
+    blocks[2160] = [(10, -3 * 256 + 40, 0x00FB0C00, 3)]
+    blocks[2220] = [(7, 0xAB5, 0, 0), (10, 1 * 256, 0x00040700, 3), (7, 0, 0, 0)]
+    blocks[2280] = [(10, 0, 0x07000000, 0)]
+    blocks[2340] = [(10, 5 * 256, 0x00030710, 6)]
     # SETUP: vibrato, an octave up and a fine tune, then drive and a lower level, then back to neutral
     blocks[1200] = [(7, 0xAB5, 0, 0)]                      # C major
     blocks[1201] = [(4, 0, 4, 4)]                          # a minor chord snaps

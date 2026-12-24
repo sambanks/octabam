@@ -23,7 +23,6 @@ import pathlib
 import re
 import subprocess
 import sys
-import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401
@@ -477,6 +476,13 @@ def main():
             check("USB AUDIO: SET_INTERFACE alt 1 after the reset brings the stream back, none of the last 300 polls empty",
                   all(g > 0 for g in got[100:]), f"empty polls after the first 100: {sum(1 for g in got[100:] if g == 0)}")
             b.ctrl_nodata(0x01, 0x0b, 0, asn)
+            # The device takes alt 0 down at its next audio block, and the
+            # port holds device time between this script's requests: without
+            # these polls (250 us of device time each) the whole re-enumeration
+            # can fit inside one block, and the stream goes on at high speed.
+            # A real host's reset alone lasts 10 ms.
+            for _ in range(40):
+                b.ep_in(3, 1024)
             # Full speed: the same device re-enumerated. The stereo sum of the
             # priority source (tracks > MAIN > CUE > MASTER) in 44/45-frame
             # 1 ms packets of 8-byte frames.

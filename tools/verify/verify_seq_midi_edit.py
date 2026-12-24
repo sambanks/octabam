@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """MIDI SEQ panel edits, confirmation and destination isolation under the port."""
 from verify_seq_scenarios import (
-    ROOT, IMAGE, CARD, MenuPort, SeqPort, ensure_card, local_sym,
+    IMAGE, CARD, MenuPort, SeqPort, ensure_card, local_sym,
     DBPTR_ADDR, UI_PTN, PTN_STR, DIALOG_OPEN, u8,
 )
 

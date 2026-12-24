@@ -46,7 +46,7 @@ own choose-a-machine code is a submodule's and does not enforce it.
 |---|---|---|---|
 | 0 | TUNE | C1..C5 (raw 40..88) | semitones, shown as note names; raw 64 = C3 |
 | 1 | FRAM | 0..127 | position in the table: sine, triangle, saw, square, pulses 1/4, 1/8, 1/16, 1/32; morphs between neighbours |
-| 2 | CHRD | 0..31 | one of 32 chord shapes (UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK) |
+| 2 | CHRD | 0..31 (0..47 beside CHORDS FACTORY) | one of 32 chord shapes (UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK); beside CHORDS FACTORY, then SL1..SL16, the bank's chord slots (below) |
 | 3 | VOIC | 1..4 | how many notes of the chord sound; in POLY, the size of the voice pool |
 | 4 | SPRD | 0..127 | voicing spread: 0 close; each 32 steps lifts the next upper note of the chord an octave (the 2nd, then the 3rd, then the 4th); chord mode only |
 | 5 | GLID | 0..127 | pitch glide: 0 is about 3 ms (it removes the click of a pitch step), up to a time constant of about 0.23 s |
@@ -54,6 +54,17 @@ own choose-a-machine code is a submodule's and does not enforce it.
 A new WAVE track starts at TUNE C3, FRAM 0, CHRD MAJ, VOIC 3, SPRD 0, GLID 0 (a chord). The engine's own attack
 (1.5 ms) and release (13 ms) are fixed: its voices run from the first START and the AMP page does the shaping. CHRD and VOIC are lockable per step
 like any PLAYBACK parameter.
+
+### CHORDS FACTORY's chords
+
+With CHORDS FACTORY in the image (`HAVE_CHORDS`, set by the manifest's `remix_inc`), WAVE plays its chords.
+`wavecf.s` defines `wcf_chords_api`, which CHORDS checks before it serves a WAVE track (`ch_wave_ok`). At each
+START, `wc_start` asks CHORDS' `ch_wave_chord(track, CHRD, iv, &p)` for the chord: a nonzero count n sends the
+intervals to `wcf_note_iv`, which plays them above p on n voices (VOIC and SPRD play no part); 0 leaves WAVE's own
+chord. CHRD 32..47 (SL1..SL16) is that slot of CHORDS' current bank, its notes as intervals above TUNE, the bass.
+While one of CHORDS' trig keys is held (trig mode 2 on a WAVE track, see CHORDS FACTORY's README), the slot plays as
+built at the keys' octave and TUNE plays no part. CHORDS' chords play as written: SCALE QUANTIZER does not move their
+notes. An empty slot plays the bass alone. The idea is Djibdjib's.
 
 ### SETUP page (WAVE's own, from CHOMPI WAVE's controls)
 

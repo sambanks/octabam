@@ -73,8 +73,6 @@ def classify(msgs):
 
 
 def run(a):
-    import ot_midi
-    import ot_ladder as L
     results = {}
     for name in DEST:
         d = pathlib.Path(a.dest) / f"MID_{name}"

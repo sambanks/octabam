@@ -56,7 +56,7 @@ def peaks(x, sr, n=4):
     return out
 
 
-def run(name, play, fixture_src, amp=None, setup=None, locks=None, mask=0x1111, script=None):
+def run(name, play, fixture_src, amp=None, setup=None, locks=None, mask=0x1111, script=None, pokes=None):
     d = OUT / name
     d.mkdir(parents=True, exist_ok=True)
     fixture = prepare(fixture_src, d / "project")
@@ -86,6 +86,8 @@ def run(name, play, fixture_src, amp=None, setup=None, locks=None, mask=0x1111, 
     cmd = [emu, "--image", str(image), "--card", str(card), "--set", "OCTABAM", "--project", "RIG", "--load-ms", "20000",
            "--sequencer", "--internal-clock", "--bank", "0", "--frames", str(FRAMES), "--dsp", "--main-level", "64",
            "--audio-out", str(wav)]
+    if pokes:       # after the load, before the transport
+        cmd += ["--step", "-:poke:" + ";".join(f"{a:#x}={v}" for a, v in pokes.items())]
     if script:      # panel keys at emulated ms (--live-script runs the transport from the PLAY key, not --sequencer)
         for flag in ("--sequencer", "--internal-clock"):
             cmd.remove(flag)
@@ -134,11 +136,11 @@ def stop_check(src):
     return 0 if ok else 1
 
 
-# A note played from trig 1 while the sequencer is stopped (FUNC + DOWN three times: a trig mode that plays the track,
-# HOLD INF / REL INF): the transport never changes, so only STOP STOP can end it, through stock's kill mask 0x8000184b
+# A note played from trig 1 while the sequencer is stopped (FUNC + DOWN twice: CHROMATIC; SLOTS, a third DOWN, is
+# CHORDS on a WAVE track beside CHORDS FACTORY; HOLD INF / REL INF): the transport never changes, so only STOP STOP can end it, through stock's kill mask 0x8000184b
 # (stop-and-rewind sets all eight bits, a trig clears its own). A MIDI note on T1's channel plays nothing under the port.
 FUNC, DOWN, TRIG1 = 0x2D, 0x20, 0x00
-STOPSTOP_SCRIPT = ([f"1000 key {FUNC:#x} down"] + [f"{t} key {DOWN:#x} {e}" for t0 in (1200, 1500, 1800)
+STOPSTOP_SCRIPT = ([f"1000 key {FUNC:#x} down"] + [f"{t} key {DOWN:#x} {e}" for t0 in (1200, 1500)
                                                    for t, e in ((t0, "down"), (t0 + 60, "up"))]
                    + [f"2300 key {FUNC:#x} up", f"2800 key {TRIG1:#x} down", f"2900 key {TRIG1:#x} up",
                       f"4800 key {STOP:#x} down", f"4840 key {STOP:#x} up", f"4950 key {STOP:#x} down", f"4990 key {STOP:#x} up",
@@ -155,6 +157,57 @@ def stopstop_check(src):
     print(("PASS " if ok else "FAIL ") + f"stopstop: rms {before:.4f} sounding, {after_stop:.5f} 1 s after STOP STOP, "
           f"{again:.4f} after the next note")
     return 0 if ok else 1
+
+
+def runtime_symbols():
+    nm = subprocess.run(["m68k-elf-nm", str(ROOT / "out/platform/runtime/runtime.elf")], capture_output=True, text=True)
+    return {n: int(a, 16) for a, n in re.findall(r"^([0-9a-f]+) [A-Za-z] (\w+)$", nm.stdout, re.M)}
+
+
+# Beside CHORDS FACTORY (its ch_bank and WAVE's wcf_chords_api in the runtime), CHRD 32 is SL1: slot 1 of CHORDS' bank,
+# its notes as intervals above TUNE, on as many voices as it has (VOIC and SPRD play no part). Slot 1 poked to Dm7 as
+# built (D3 F3 A3 C4: 0, 3, 7, 10 above its bass) with TUNE C3: Cm7. VOIC 1 would give one note of WAVE's own chord.
+CH_SLOT_B = 14                                  # chords.h ChSlot: ChVoicing (n, four notes), then nine bytes
+
+
+def spectrum_ok(path, semis):
+    with wave.open(str(path)) as w:
+        sr, ch, n = w.getframerate(), w.getnchannels(), w.getnframes()
+        a = np.frombuffer(w.readframes(n), dtype=np.uint8).reshape(-1, ch, 3).astype(np.int32)
+    v = a[:, :, 0] | (a[:, :, 1] << 8) | (a[:, :, 2] << 16)
+    v = np.where(v & 0x800000, v - (1 << 24), v) / float(1 << 23)
+    x = v[:, int(np.argmax(np.sqrt((v ** 2).mean(axis=0))))]
+    act = np.nonzero(np.abs(x) > 1e-4)[0]
+    x = x[act[0]:act[0] + 3 * sr] if len(act) else x
+    top = [f for f, _ in peaks(x, sr)]
+    ok = len(act) > sr // 2 and all(any(abs(f - C3 * 2 ** (s / 12.0)) < 3.0 + 0.02 * C3 * 2 ** (s / 12.0) for f in top)
+                                    for s in semis)
+    return ok, f"peaks {[round(float(f), 1) for f in top]} Hz, want {[round(C3 * 2 ** (s / 12.0), 1) for s in semis]}"
+
+
+# CHORDS' trig mode on a WAVE track: FUNC + DOWN three times (trig mode 2, CHORDS there in place of SLOTS), then trig 1
+# held plays slot 1's chord as built at the keys' octave at power-up (D3 F3 A3 C4), whatever TUNE says. Emulated ms
+# from the load's end.
+KEYS_SCRIPT = ([f"2600 key {0x2D:#x} down"] + [f"{2900 + 300 * k + d} key {0x20:#x} {e}" for k in range(3)
+                                              for d, e in ((0, "down"), (60, "up"))]
+               + [f"3900 key {0x2D:#x} up", f"4500 key {0x00:#x} down", f"7500 key {0x00:#x} up", "7900 quit"])
+
+
+def chords_check(src):
+    sym = runtime_symbols()
+    if "ch_bank" not in sym or "wcf_chords_api" not in sym:
+        print("[ -- ] chords: the image has no CHORDS FACTORY")
+        return 0
+    slot = bytes([4, 50, 53, 57, 60])
+    pokes = {sym["ch_bank"] + i: b for i, b in enumerate(slot)}
+    pokes[sym["ch_ready"]] = 1
+    ok, what = spectrum_ok(run("chords-sl1", (64, 0, 32, 0, 0, 0), src, pokes=pokes), (0, 3, 7, 10))
+    print(("PASS " if ok else "FAIL ") + f"chords-sl1: CHRD SL1 (Dm7 as built) on TUNE C3: Cm7, {what}")
+    fails = 0 if ok else 1
+    ok, what = spectrum_ok(run("chords-key", (76, 0, 0, 0, 0, 0), src, amp=(0, 127, 127), mask=0, script=KEYS_SCRIPT,
+                               pokes=pokes), (2, 5, 9, 12))
+    print(("PASS " if ok else "FAIL ") + f"chords-key: CHORDS' trig mode, trig 1 held on TUNE C4: slot 1 as built, {what}")
+    return fails + (0 if ok else 1)
 
 
 def main():
@@ -224,6 +277,8 @@ def main():
             ok3 = d2.max() < 25 * clean       # a step was 680-900x; the linear attack's corner at full is up to ~13x at this level
             print(("PASS " if ok3 else "FAIL ") + f"{name}: no step when the AMP reopens (largest second difference {d2.max() / clean:.1f}x a clean sine's)")
             fails += not ok3
+    if not only or "chords" in only:
+        fails += chords_check(src)
     if not only or "stop" in only:
         fails += stop_check(src)
     if not only or "stopstop" in only:
