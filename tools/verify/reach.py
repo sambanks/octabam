@@ -820,6 +820,10 @@ def outside_python(root=ROOT):
 
 def route_tool(path, ctx):
     """A tools/ or scripts/ file: the gates that depend on it."""
+    if path == "tools/remix/official.py":
+        # A shared selection edit can change every official image without touching a remix.py.
+        names = sorted(set(ctx.remixes) - set(ctx.test_remixes))
+        return [gate for name in names for gate in (cmd_check(name), cmd_accept(name))], "shared ColdFire selection"
     if path.startswith("dsp/") or path in BUILD_ROOTS:
         return ctx.build_change(), f"the build: refhash the flag matrix, identity the remixes whose image moved (their checks follow), the shared half once for {ctx.floor_note()}"
     if path in CLASSIFIER or path.startswith("tools/verify/tests/"):
