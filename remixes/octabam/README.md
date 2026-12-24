@@ -91,18 +91,12 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 
 ## Known faults
 
-The DSP can stop when a program change puts DARK REV on several tracks while
-MODULATION is loaded (in use on a track, or in the 10 s after the last track
-stops using it), followed by PLAY. The sound stops; the panel and USB still
-answer; a power-cycle clears it. The cause is not known. Avoid DARK REV on
-many tracks in a song that uses MODULATION.
-
 CX OSC is in this remix (PLACE=DRAM, beside OCTA303 via HOOKS). On 1 Nov 2026,
 images that carried an earlier CX OSC stalled the DSP when a host read USB
 audio with a continuous MIDI clock and a program change before START. The
 mono renderer cost was cut in #1276; that stall recipe has not been re-run on
 this tip. [FAILURE_MODES.md](../../docs/contributing/FAILURE_MODES.md) has
-both entries.
+the entry.
 
 ## How to flash
 
