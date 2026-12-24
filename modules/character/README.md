@@ -43,7 +43,7 @@ The laws, from [JClones/JSFXClones](https://github.com/JClones/JSFXClones)
 
 | stage | source | the law |
 |---|---|---|
-| TXTR | Airwindows Pockey2 (Chris Johnson, MIT, 2022) | mu-law encode, `floor(y·R)/R` toward zero with `R = (int)2^(4+12B)`, mu-law decode, a hold of `floor(A³·32)` samples, blur `0.618 − \|x − lastDry\|` ≥ 0 between the held sample and the previous one; A = k/128, B = 1 − k/128. The codec is two 257-point tables, interpolated; `pockey2_ref.py` is the transcription the gate measures against |
+| TXTR | Airwindows Pockey2 (Chris Johnson, MIT, 2022) | mu-law encode, `floor(y·R)/R` toward zero with `R = (int)2^(4+12B)`, mu-law decode, a hold of `floor(A³·32)` samples, blur `0.618 − \|x − lastDry\|` ≥ 0 between the held sample and the previous one; A = k/128, B = 1 − k/128. The codec is worked out, not looked up: log2 from the sample's exponent and a cubic, and the rounding taken off as `X(u − u²/2)`, u the fraction of a step; a loud sample comes out 0.03 dB low; `pockey2_ref.py` is the transcription the gate measures against |
 | TAPE | TapeHead | Chamberlin SVF at 2.1 / 3.7 / 5 kHz; `ss(v) = 1.5v − 0.5v³` clipped ±1 on the LP and BP bands, the HP band passed at −1.157; drive 0.8x..8x = `0.8·10^((D−1)/9)`; trim 0.7. Here TONE (page-1 slot 4) sweeps the split 2.1→5 kHz |
 | TUBE | DaTube | `x *= drive+0.5`; `y = x + (d/2)((1−x) − (1−x)^P)` for x>0, `x + d((1+x)^P − (1+x))` for x<0, P = ln10+1; 3 Hz DC remover. Here one table `T(u) = u − u^P`, the sign selects d/2 vs d |
 | INFL | OInflator | `x *= 0.5`; `gr = clamp(2c·\|x\| + (1−c))`, `y = (1 − \|gr·x\|)(gr·x)·2e + (1−e)x`; ×2. No table, no division; Effect on DRV |

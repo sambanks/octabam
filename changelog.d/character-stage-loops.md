@@ -1,0 +1,1 @@
+- **CHARACTER costs less DSP.** `modules/character`: each stage is its own loop over the block, the knob maths is skipped while no knob moves, and TXTR works its curves out instead of reading two tables. The code is 1,215 words, a third less than with the tables. The sound is the same with TXTR at 0, but for the last bit of SAT TAPE; with TXTR up, loud passages are 0.03 dB lower.

@@ -232,7 +232,7 @@ check("FOLD=127 is unity on a -40 dBFS tone (the trim: nothing folds, nothing tu
 
 # ---- 7. TXTR is Airwindows Pockey2 (MIT, 2022): the port against the
 # transcription modules/character/pockey2_ref.py at TXTR/128 (A) and 1 -
-# TXTR/128 (B). The codec is two 257-point tables, so the measure is the mean
+# TXTR/128 (B). The codec's curves are polynomials, so the measure is the mean
 # error and the level, not bit identity; 0 is a bit-exact skip.
 if "TXTR" in K:
     sys.path.insert(0, str(pathlib.Path(MOD.dsp.asm).resolve().parent))
