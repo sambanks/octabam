@@ -78,7 +78,8 @@ chain in ─► 4 series allpasses ─► ┌─ FDN tank ───────�
   shared coefficient per pass; in-loop allpasses on lines 0 and 1, 512
   words, taps 298/446, LFO-modulated at a fixed non-zero depth.
 - Out: L/R tap sums before the FWHT, sign patterns `+−+−+−+−` and
-  `++−−++−−`; shimmer (a pitch shifter in a 2048-word line; `NOSHIM=1`
+  `++−−++−−`; shimmer (a pitch shifter in a 2048-word line, its two read heads kept in
+  step by a lag search so a held note does not cancel; `NOSHIM=1`
   excises it); GATE; mid/side width (pinned wide); the wet high-cut; the
   host print `dry + 2 × wet × GLVL × WET`.
 - The 4096-word pre-delay buffer is mapped and cleared by the warm-up,
