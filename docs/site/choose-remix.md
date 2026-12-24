@@ -56,13 +56,6 @@ is silent for about 0.34 s
 A loaded effect and a stock reverb can need the same memory. The menu then
 refuses the second one and shows a warning.
 
-!!! warning "Known fault: DARK REV while MODULATION is loaded"
-    The sound can stop if a program change puts DARK REV on several tracks while
-    MODULATION is loaded, and you then press PLAY. MODULATION stays loaded for 10
-    seconds after the last track stops using it. The panel and USB still answer,
-    and a power-cycle clears it. Avoid DARK REV on several tracks in a song that
-    uses MODULATION. Octabam Verbs and Octabam Bus do not have this fault.
-
 ??? note "Everything in Octabam, with authors"
 
     --8<-- "reference/_remix-octabam.md"
