@@ -13,9 +13,8 @@ one DRAM unit, twelve detours, nothing on the DSP.
   (stock, `0x40053a68`); page 2 has FUNC+turn to
   remove a lock instead.
 - A scene holds eight page-2 locks across its tracks (128 a Part); a turn
-  that would add a ninth shows `8 PAGE-2 LOCKS` and is dropped. The
-  pool before 10 Oct 2026 held 47 a Part across all scenes.
-- Page-2 scene locks saved by an image before 10 Oct 2026 are in the old
+  that would add a ninth shows `8 PAGE-2 LOCKS` and is dropped.
+- Page-2 scene locks saved by an early octabam image can be in the old
   pool at Part `+0x17a2` and are not read.
 - Whether any stock routine other than those named under Measured reads
   or writes scene bytes 30 and 31.
@@ -117,9 +116,7 @@ module keeps its locks instead, as cells the frame pass reads itself.
   number. With PLOCKS P2 in the remix and no scene held, trigs held show
   the first held step's page-2 lock (`plk_dial`).
 - **The SETUP window's redraw.** FX1 / FX2 SETUP is a popup that stock's
-  page redraw `0x4004d948` and the slots' redraw flags do not reach. Until
-  25 Nov 2026 its dials kept the Part's look while a scene was held and
-  caught up only when the key was let go. The window's own draw (the
+  page redraw `0x4004d948` and the slots' redraw flags do not reach. The window's own draw (the
   descriptor's callback, `0x400bc25a` / `0x400bc484` +44, under the checks
   PLOCKS P2's `plk_refresh_setup` makes) now follows a lock turned or
   removed, the SCENE keys' hold event (`0x40054c94` A, `0x40054c70` B: the
@@ -128,18 +125,12 @@ module keeps its locks instead, as cells the frame pass reads itself.
   release within 10 ms, and a new hold at the hold event, about 260 ms as
   on page 1.
 
-## Octakit (until 6 Oct 2026)
+## The entry detours
 
-Her recipe replaced both page-2 editor entries with wrappers that opened a
-kit-write token, called the stock body and validated at a marker inside
-it; `modules/scenes-p2-kits` overrode her two writes so this unit's stubs
-sat at the entries in front of her wrappers. KITS leaves the editors
-stock, so `P2_NEXT2` / `P2_NEXT1` are always the stock bodies.
+KITS leaves the editors stock, so `P2_NEXT2` / `P2_NEXT1` are the stock
+bodies.
 
 The entry detours displace eight bytes (`lea` + `movem`), and `fx2_stock`
 / `fx1_stock` continue at entry+8 where the stock `moveal %sp@(32),%a2`
-still stands. Until 28 Sep 2026 they displaced twelve and the build
-nopped that instruction: under Octakit's trampoline the body ran with a
-garbage slot in a2 and her marker check halted the unit on every page-2
-knob turn (rig-kits, bottleservice; measured under the port; image 88
-carried it and the halt was not reported from the unit).
+still stands. Displacing those
+four bytes too would leave the body with a garbage slot in a2.

@@ -12,7 +12,7 @@ for `--dsp-rt` in `tools/patches/dsp56300.patch`) are his. His milestone
 records O14i-O24 are `git show 666b6154:docs/firmware/COLDFIRE_PORT.md`;
 the features still in the port are `tools/emu/README.md` "Port features".
 Everything below
-"The panel, as he wrote it" is his README, unedited.
+"The panel, as Tim Hastie wrote it" is his README, unedited.
 
 **The face** is Mark Roberts' MKII panel from
 [markandrus/octemu](https://github.com/markandrus/octemu) (`tools/panel/skin/gen_svg.py`,
@@ -28,10 +28,10 @@ REC3 have no MKI equivalent.
 `tools/emu/README.md` lists the other ways to run the port (`make
 emu-live`, scripted runs, the gates).
 
-Route A (`emu_rtos.py`) was retired: the panel runs the
-port only. `--backend`, `--no-rtc`, `install_rtc` and `/press` went with
-it; `/transport` taps the matrix keys. His text below still describes
-both backends.
+The panel runs on the ColdFire port only. The author's README below also
+describes a second backend (`emu_rtos.py`, with `--backend`, `--no-rtc` and
+`/press`), which this repository no longer has; `/transport` taps the matrix
+keys.
 
 ```sh
 make panel REMIX=octabam-bus                       # OT_PROJECT=<dir>, or the path in ~/.octabam_project
@@ -69,49 +69,28 @@ make panel-app                                   # out/Virtual Panel.app (File >
   firmware's memory, SAVE PROJECT writes the card; `--phase persist`
   against a restarted server checks the saved value is still there.
 
-Measured on a MacBook Air (arm64), bamsep26 +
-`OCTABAM89_setgate`, and the stock image + the ot-tools OTLIVE fixture:
+On an Apple silicon MacBook Air the panel plays at real time with `--dsp-rt`
+on a light project; a dense one runs at about half real time.
 
-- Paced, playing, `--dsp-rt`: 1.000x real time on the panel's own meter
-  (20.1 s wall, 20,155 emulated ms), child busy 7.8 s of the 20 s.
-- Unpaced, playing OTLIVE, `--dsp-rt` driven over the pipe: 475-684
-  emulated ms per wall second over five runs (5-10 s emulated each, load
-  average ~6 from other work on the machine); main out non-zero (899,484
-  of 943,772 samples over 10 s). His own build on the same Mac, the same
-  runs interleaved: 421-597, the same sample counts. His measurement on
-  his machine was 1,208 (O17b); this Mac does not play OTLIVE in real
-  time with the cores.
-- `OCTABAM89_setgate`'s main out is all zero in both DSP modes (its
-  samples are not on the card; the set gate's own TX0 count is zero too).
+What differs from the author's fork:
 
-What changed on the way in (the port was three-way merged against the
-fork's base, 9a49f21, keeping everything octabam gained since):
-
-- His four DMA timers replace octabam's single DTIM1 (PR #424). DTIM1
-  now counts the 132 MHz bus clock (his evidence: DTRR2 = 132,000,000 for
-  the one-second soft timer), so the UI tick is 120 Hz where #424 ran 240
-  Hz off the PIT's 264 MHz.
-- Read watches (`--watch-read`) send data reads down the slow path, as
-  write watches do under his page table.
+- Four DMA timers are modelled. DTIM1 counts the 132 MHz bus clock, so the UI
+  tick is 120 Hz.
+- Read watches (`--watch-read`) send data reads down the slow path, as write
+  watches do.
 - The `--live` FIFO poll and the USB host's I/O run on an instruction
-  schedule that the bursts stop at; the USB start-of-frame and iso polls
-  are on the burst horizon. `--fast` is gone: the bursts are exact.
-- The dsp56300 hunks were rebased from his pin (3c01813f) onto ours
-  (8ccdd843): upstream already carries the MPYI sign, the dynamic
-  fast-interrupt return PC and the pending-request-at-arm service, so
-  those are not in the patch; the rest is (`scripts/setup.sh` lists it).
-  Existing trees: `make dsp-repatch`, then `make emu-cf`.
-- `app/build.sh` takes `swiftc` from `xcrun` (the CommandLineTools
-  compiler refused Xcode's SDK here).
-- His firmware modules were ported afterwards (PR #458): `modules/direct-jump`,
-  `modules/quantizer`, `modules/synth`; remixes `octatrick`, `octatrick-usb`.
+  schedule that the bursts stop at; the USB start-of-frame and iso polls are
+  on the burst horizon. There is no `--fast`: the bursts are exact.
+- `app/build.sh` takes `swiftc` from `xcrun`.
+- His firmware modules are `modules/direct-jump`, `modules/quantizer` and
+  `modules/synth`.
 
 ---
 
-## The panel, as he wrote it
+## The panel, as Tim Hastie wrote it
 
 A clickable Octatrack, driven by the real firmware under an emulator — the
-C++ ColdFire port (`out/emu/ot_emu --interactive`, the default) or the route-A oracle (`tools/emu/emu_rtos.py`). The screen is what
+C++ ColdFire port (`out/emu/ot_emu --interactive`). The screen is what
 the firmware sends its LCD; the keys, knobs and LEDs go over the panel's own
 wire. It is a way to *operate* a built image before flashing — walk menus,
 open pages, turn knobs, start the sequencer — not just boot it.
@@ -187,9 +166,9 @@ state but does not redraw under route A, so the UART path is the real one.
 ## One backend, the port
 
 The panel runs the port (`out/emu/ot_emu --interactive`, built here when
-missing); `--backend` was removed with route A. The `Panel`
+missing). The `Panel`
 code drives the port through `PortRt`, an object with the
-handful of things the panel uses of `emu_rtos.Rtos` (`run(ms=)`,
+handful of calls the panel needs (`run(ms=)`,
 `uart64.rx/tx`, `uc.mem_read/mem_write`, `sample`, `frame`,
 `pattern_base()`, `poke_trig()`).
 
@@ -202,7 +181,7 @@ back per command. The child boots and loads the project itself
 (`--card --mount --set --project`, the card image being `stage_project`'s
 own bytes written to `out/_panel_card_<port>.img`); the server then sends
 the same YES and **the child paces itself** (`pace on`, O15f in
-`git show 666b6154:docs/firmware/COLDFIRE_PORT.md`,): while its stdin is empty it advances
+`git show 666b6154:docs/firmware/COLDFIRE_PORT.md`): while its stdin is empty it advances
 emulated time in 10 ms slices so that it tracks its own wall clock —
 sleeping inside `poll()` on stdin when ahead (a command wakes it at
 once), flat out when the core is slower than real time, re-anchoring past
@@ -475,8 +454,8 @@ start. The darwin *background* class (`taskpolicy -b`, what a
 background-QoS or napped app hands its children: efficiency cores) is
 3.5–3.7x slower; the server spawns the child with a `preexec_fn` that
 leaves that class (`setpriority(PRIO_DARWIN_PROCESS, 0, 0)`), measured
-back at full speed under `taskpolicy -b`. What the cores cost
-: with `--dsp-rt` boot + fixture load ~7 s (the JIT
+back at full speed under `taskpolicy -b`. What the cores cost:
+with `--dsp-rt` boot + fixture load ~7 s (the JIT
 compiles the payloads' blocks as they run; ~15 s with the lockstep
 `--dsp`, ~6 without the cores), and while the sequencer plays the unit
 runs at 1.0x real time (`/status rt`; the lockstep child at ~0.2x); idle

@@ -38,7 +38,7 @@ WDTH. `stamp-defaults` before play.
 
 - DIM's amounts are ours; the Juno's own asymmetry (R 1.51..5.40 ms vs L
   1.54..5.15) and the I+II shape ("sine-like") are not modelled.
-- The tap read is linear, blended toward the OLDER sample since 12 Sep 2026
+- The tap read is linear, blended toward the OLDER sample
   (the crackle fix). A chorus that reads darker at the sweep's extremes is
   the linear interpolation; the BBD proxy filter hides it. The
   alternatives: Dattorro's first-order allpass read ("all-pass
@@ -62,16 +62,12 @@ WDTH. `stamp-defaults` before play.
 | DIM | Roland SDD-320 service notes + measurements | laws | antiphase lines, the other side's wet through a highpass, a bass lift on the dry; 0.25 / 0.5 Hz, 5..12 ms. The amounts (0.25 same-side, −1 cross, 0.5 lift, 200 Hz one-poles) are unpublished: **ours** |
 | FLNG | Dattorro, *Effect Design Part 2* (JAES 1997), Table 6 | paper | blend 0.7071 of the dry read from a FIXED tap at the sweep's centre, feedforward −0.7071 of the swept tap (through-zero: the sweep crosses the dry and nulls), feedback −0.7071 |
 | PHSR | ChowPhaser (Schulte Compact Phasing A) | BSD-3 | two RC allpasses (15 nF) with feedback, then 2/4/6/8 allpasses (25 nF) on one coefficient from the LDR's law (`R = 100k (light/0.1)^-0.75`, light = 20.1 − 20·lfo); the coefficient decoded per block from two 33-word tables and ramped per sample; the feedback closes through one sample; no tanh |
-| COMB | Mutable Instruments Rings `string.h/.cc` | MIT | a Hermite-read loop tuned by DLY, a 3-tap FIR damping filter (brightness = TONE), the per-pass gain from a DECAY TIME (rt60 = 0.07 s · 2^(8·lf), lf = d(2−d)) so every pitch rings for the same time; no IIR damping (the MIC_W build's omission), no dispersion. FDBK's sign is the polarity: **ours**. Sam: "works, sounds good", 12 Sep 2026 (the earlier COMB) |
+| COMB | Mutable Instruments Rings `string.h/.cc` | MIT | a Hermite-read loop tuned by DLY, a 3-tap FIR damping filter (brightness = TONE), the per-pass gain from a DECAY TIME (rt60 = 0.07 s · 2^(8·lf), lf = d(2−d)) so every pitch rings for the same time; no IIR damping (the MIC_W build's omission), no dispersion. FDBK's sign is the polarity: **ours** |
 
-ENS (the Solina, jpcima `string-machine`) was mode 2 until 16 Sep 2026:
-Sam heard the 6 Hz component as "super unnatural and dominating" and the
-slow-only form as bad, and jpcima's own chorus on the same pad the same
-way ("no good, lose it"). It is in history (`git log -- modules/modulation`).
-PHSR, TREM, VIB and PAN were retired 13 Sep 2026 (the OT's LFOs do trem and
-pan); PHSR came back 14 Sep. PHSR is the last MODE position so that
-dropping it would move no other mode's stored byte; Sam kept it 16 Sep 2026
-("pretty good").
+Left out on purpose: a string-machine ensemble (the Solina, jpcima
+`string-machine`), whose 6 Hz component dominates the sound, and tremolo and
+pan, which the Octatrack's own LFOs already do. PHSR is the last MODE
+position, so removing it would move no other mode's stored byte.
 
 ## Stop kill
 
@@ -126,8 +122,7 @@ counter and the lines persist.
 
 ## Sources
 
-The source laws each mode was transcribed from (14 Sep 2026 survey; the
-departures are in Modes and Open):
+The source laws each mode was transcribed from (the departures are in Modes and Open):
 
 - **JUNO** (Juno-60 measured by pendragon-andyh + jpcima ISC): two BBD
   lines, ONE triangle LFO, R's inverted; I = 0.513 Hz, II = 0.863 Hz,

@@ -7,8 +7,7 @@ take can run until you stop it, up to 60 minutes. Each take gets a
 folder of its own in `<set>/AUDIO/!STEMS/`, named after the take
 (`YYMMDD-HHMM`), and each source lands in it as its own file at 44,100
 Hz. The `!` puts `!STEMS` first in the file browser, which sorts by
-character code (`_` sorted after the letters on Yves's MKII, 27 Oct
-2026). The take's name starts each file's name too, so a stem stays
+character code (`_` sorted after the letters on Yves's MKII). The take's name starts each file's name too, so a stem stays
 identifiable outside its folder: `YYMMDD-HHMM-T1.wav` to `-T8.wav`,
 `-MAIN.wav`, `-CUE.wav`, and the inputs as `-AB.wav` and `-CD.wav`
 (stereo) or `-A.wav` to `-D.wav` (mono). A second take in the same minute
@@ -22,7 +21,7 @@ sources gets a number too. Takes already on a card in an older layout
 where they are.
 
 **Why a folder for each take.** From STEMS8 to STEMS10 every take's files
-sat in `!STEMS` itself. On Yves's MKII (27 Oct 2026, eleven files at 24
+sat in `!STEMS` itself. On Yves's MKII (eleven files at 24
 bits, on an emptied folder) each take's ring peaked higher as the folder
 filled: 36%, 37%, 60%, 89%, and with 88 files in it the next take filled
 the ring before its first card write, `RING FULL` after 2.9 s. A take
@@ -44,8 +43,7 @@ gets no `.ot`. The fields follow the firmware's writer
 hasn't checked them yet. A track's file is
 its share of MAIN: the track's audio times the gain the mix gives it, so
 the level, MAIN LEVEL, the scenes and the crossfader are in it. At every
-boot T1 alone is on, at 24 bits, both input pairs stereo (Yves, 27 Oct
-2026; all eight tracks at 16 bits before); the menu changes each. STEMS opens
+boot T1 alone is on, at 24 bits, both input pairs stereo (Yves; all eight tracks at 16 bits before); the menu changes each. STEMS opens
 with UP + REC (no MAIN MENU row) so stock menus stay stock and BRAIN can
 own the root's fifth slot. The port has run every source, both widths and
 the menu key by key on the MKII and MKI panels (STEM_REC.md sections 15,
@@ -150,8 +148,7 @@ can't (a file in the way, or the card refuses), only the log is missing:
 the take's status and files don't change. The log is still called
 STATS.TXT in this document, its name before 27 Oct 2026, when it sat in
 the take's folder. It's there to tell why a take fell behind, without an
-emulator. This one is from a ten-file take on Yves's MKII (STEMS12,
-4 Nov 2026):
+emulator. This one is from a ten-file take on Yves's MKII (STEMS12):
 
 ```
 STEM REC STATS 261104-2034
@@ -294,7 +291,7 @@ and STEM REC's writer named on the CPU tab (its task control block is
   writes at 4.7–5.7 MB/s with the sequencer stopped and 1.4–2.1 MB/s with
   Static tracks streaming.
 - **On a busy project, eleven files at 24 bits keep up; twelve aren't
-  measured since.** On STEMS13 (whole clusters, 5 Nov 2026), Yves's
+  measured since.** On STEMS13 (whole clusters), Yves's
   project, with the slowest Static samples measured on STEMS12, recorded
   eleven files at 24 bits (T1 to T7,
   MAIN, CUE, AB and CD, 2.91 MB/s) for 24 s with the ring at most 36%
@@ -313,7 +310,7 @@ and STEM REC's writer named on the CPU tab (its task control block is
   about 10.6 MB a minute at 16 bits and 15.9 MB at 24, so eight tracks
   at 16 bits need about 85 MB a minute.
 - Loading a project while recording isn't detected. Don't do it.
-- One risk accepted for the proof of concept (Yves, 12 Sep 2026): the
+- One risk accepted for the proof of concept (Yves): the
   writer task sleeps on a shared timer that holds one waiter (STEM_REC.md
   4.7). Once REC has been pressed since power-on, don't run an OS upgrade
   until you've power cycled.
@@ -440,5 +437,4 @@ Modwerk's adapter.
   image at build time, because the OS reuses the memory it sits in after
   the audio processor's start-up (STEM_REC.md 18.4).
 
-No module upstream hooks the frame site or grows MAIN MENU's root (29 Sep
-2026). The ledger refuses one that does, by name.
+No module upstream hooks the frame site or grows MAIN MENU's root. The ledger refuses one that does, by name.

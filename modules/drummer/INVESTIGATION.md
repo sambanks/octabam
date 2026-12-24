@@ -7,17 +7,17 @@ from a style, DENSITY, COMPLEXITY and HUMAN; the track's own trigs are forced
 accents and fills; BRK, locked on a scene, brings breaks in on the crossfader.
 
 Markers: ✅ measured (on the unit, or under the port where it says so),
-✅code read in the stock image this session and not run, 🟡 port or Unicorn
+✅code read in the stock image and not run, 🟡 port or Unicorn
 only, ❓ inferred. Image: the user's 1.40C, `out/raw/section_3_MAIN_OS.bin`
 at VMA `0x40000400`.
 
 ## Phase 1 (5 Nov 2026): design and the addresses it rests on
 
-### Design decisions (the user, 5 Nov 2026)
+### Design decisions
 
 - DRUMMER is a **machine row** (as ANALOG BD, OCTA-303, CX OSC): a FLEX track
-  signed in the Part, joined to HOOKS `machine_rows`. Not the brief's
-  "option 1" that writes trigs into the grid.
+  signed in the Part, joined to HOOKS `machine_rows`. It does not
+  write trigs into the grid.
 - Its PLAYBACK page holds its parameters (STYLE, DENS, CPLX, HUMAN, BRK,
   SEED, …): lockable, under LFOs and scenes. BRK on a scene = breaks on the
   crossfader, deterministic for a SEED.

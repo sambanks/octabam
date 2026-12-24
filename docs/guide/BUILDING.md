@@ -282,8 +282,7 @@ create `STOCK 1.40C.RMX`, which boots stock OS without flashing. See
    should display `OCTABAM1`. If it still shows `1.40C`, the stock OS is still
    running.
 2. **Stamp existing projects** if you flashed a remix that changes effect
-   parameter layouts (such as the bus engines, or RIG HOSTS's T1/T5 FX2
-   assignments):
+   parameter layouts (such as the bus engines or SEND):
 
    ```bash
    python3 tools/hw/ot_project.py stamp-defaults "<card>/<set>/<project>" <remix>
@@ -294,11 +293,10 @@ create `STOCK 1.40C.RMX`, which boots stock OS without flashing. See
    as soon as you press play. Re-selecting an effect on a single track is not
    enough because the sequencer evaluates every track in the Part. Projects
    created on the unit after flashing do not need stamping.
-3. **Bus engine placement** (`octabam-bus`): the delay runs on tracks 1–4 and
-   the reverb runs on tracks 5–8. Placing a bus host on the wrong half makes it
-   fall back to SEND (`stamp-defaults` warns per Part). SEND's `DEL` and `REV`
-   knobs control the send levels, and each engine's wet output plays on its host
-   track.
+3. **Find the bus controls** (`octabam-bus`): the delay and the reverb are not
+   on a track, and their output goes straight to MAIN (or into T8's input with
+   MASTER TRACK on). Open the **TEMPO** window for both engines' controls and for
+   each track's `DEL` and `REV` send levels.
 
 If anything goes wrong on hardware, check
 [FAILURE_MODES.md](../contributing/FAILURE_MODES.md) for known issues and

@@ -9,8 +9,7 @@ slaves (SCM BCR, XBS PRS/CRS), written once at the stock USB controller init
 and left on; without it the controller's 16-byte RX FIFO loses packet tails
 under a busy project.
 
-One module since 14 Oct 2026, where four stood (USB MIDI, USB AUDIO OUT,
-USB AUDIO IN, USB CROSSBAR): six NEXT_BOOT settings choose which channels
+Six NEXT_BOOT settings choose which channels
 go to the host (TRACKS OFF/PRE/POST, MAIN, CUE, MASTER) and which inputs
 the host's channels stand in for (IN). The defaults are TRACKS PRE, MAIN
 and CUE on, MASTER off, IN off, MIDI on. Every combination carries USB
@@ -23,9 +22,7 @@ on. The four sections below carry the four modules' documentation.
 
 ## Settings
 
-The design of 14 Oct 2026, `git show 76fd8466:docs/proposals/USB.md`, proposed two settings (LAYOUT, INPUTS); the six below are what was built. Its section 9 listed what to find out: the order of card mount and USB enumeration at boot, the producer's size and per-frame dispatch cost with all six layouts, the parametric inject's cycles, re-enumeration after a replug with a changed value on each host OS, and the rule for an invalid combination. Their status was not re-checked when the page was removed.
-
-The inject (`rx_inject.asm`, 29 words on payload A) is placed whenever IN could be on: a remix that fixes IN at OFF (a `Pin`, or no BRAIN) carries no DSP section. In a remix that gives up a stock effect it goes in the donor region; in one that keeps all fourteen it goes above payload A's code, `P:$1fdf`, in a load record of its own carried by a pre-boot copy of the payload (`DspSection.tail`, `docs/contributing/PLACEMENT.md`; `remixes/test/usb-io-stock14`, on Bryan T's MKII 22 Oct 2026). `octabam-core` carries it in the tail; IN is selectable there (default OFF).
+The inject (`rx_inject.asm`, 29 words on payload A) is placed whenever IN could be on: a remix that fixes IN at OFF (a `Pin`, or no BRAIN) carries no DSP section. In a remix that gives up a stock effect it goes in the donor region; in one that keeps all fourteen it goes above payload A's code, `P:$1fdf`, in a load record of its own carried by a pre-boot copy of the payload (`DspSection.tail`, `docs/contributing/PLACEMENT.md`; `remixes/test/usb-io-stock14`).
 
 Six NEXT_BOOT settings, early (`docs/specs/BRAIN.md` 6.4: the CS1
 early block, read by cfgsel at the USB controller init, so they stand
@@ -49,16 +46,13 @@ The pair rule: IN ≠ OFF requires TRACKS ≠ OFF or MAIN or CUE or MASTER
 (the build refuses the combination, brain.c usb_pair_ok; cfgsel forces IN
 off on a bad block). TRACKS with MASTER is refused the same three ways
 (brain.c usb_master_ok; cfgsel clears MASTER): MASTER is track 8's L/R,
-which TRACKS already carries. Scrubbed 27 Oct 2026 at Sam's request: it was
-a layout from before the checkboxes, the only combination over 20
-channels (it needed 125 µs polling), never run on a unit, and with TRACKS
-on the old producer stored MASTER into the next frame's track 8 field, so
-its channels never carried it. The channel count is 16 × TRACKS(≠ OFF) +
+which TRACKS already carries. The pair would also be the
+only combination over 20 channels, which needs 125 µs polling. The channel count is 16 × TRACKS(≠ OFF) +
 2 × (MAIN + CUE + MASTER): 20 at most, polled at 250 µs (bInterval 2). Every
 combination's full-speed form is two channels, and IN is served at high
 speed only.
 
-### Descriptor counts with MIDI off (#1039, 4 Nov 2026)
+### Descriptor counts with MIDI off (#1039)
 
 Reported by yvesrosius (MKII, image STEMS11, two Windows 11 laptops). With
 MIDI at OFF, DISK MODE did not mount on Windows: Device Manager showed "USB
@@ -91,7 +85,7 @@ mirroring the DIN ports. markandrus's work ([octemu](https://github.com/markandr
 `custom/usb-midi.py` + `custom/coldfire/usb-midi.s` at `6a9ff68`, MIT),
 carried onto octabam's DRAM platform.
 
-### Receive path (port only, 5 Oct 2026)
+### Receive path (port only)
 
 Static review of `usbmidi_rx_decode` found no bound on the FIFO, then
 measured under the port (`usb-midi` remix, `ot_emu --watch-mem` on the
@@ -178,9 +172,9 @@ needs the framer's state carried between them. A DIN SysEx in progress is
 ended by the USB message's status byte, as in stock. Gate:
 `verify_usb_midi_din_mix`.
 
-### Clock (6 Oct 2026)
+### Clock
 
-Reported by Kazeko (MKI, Discord, 6 Oct 2026): with USB MIDI clock the
+Without this (reported by Kazeko), with USB MIDI clock the
 sequencer follows, time stretch, LFOs and FX do not; DIN clock drives all
 of them. After the change (#633), the same unit: reported working; the
 build number and which of the three were checked are not recorded.
@@ -222,7 +216,7 @@ nothing in the ring, so they run as stock. A late tick over USB now moves the
 tempo as the same late tick over DIN does, about 5% until the next tick.
 `verify_usb_midi_clock` compares the two.
 
-### One clock source, DIN first (#944, 1 Nov 2026)
+### One clock source, DIN first (#944)
 
 Measured under the port (#944, `origin/main` `3b62cdef`, no project
 loaded, CLOCK RECEIVE set): DIN and USB clock at the same 120 BPM put
@@ -250,16 +244,16 @@ sends clock all the time locks USB clock out.
 half a tick after a DIN one) must read DIN's tempo, with all 48 USB ticks
 dropped; the USB runs after it start 250 ms after DIN's last tick and must
 read USB's tempo; a USB STOP sent while DIN clocks must leave the transport
-playing. Measured under the port (`test/usb-midi`, 1 Nov 2026): DIN + USB
+playing. Measured under the port (`test/usb-midi`): DIN + USB
 at 1324 samples per tick read 1994 (want 1998), 48 of 48 USB ticks dropped,
 the USB STOP left the transport at 1. With the previous `usbmidi_rx.s` the
 same run read 4048, dropped none, and the USB STOP stopped the sequencer
 (transport 2). Hardware status: port only.
 
-### Bus reset and session end (9 Oct 2026)
+### Bus reset and session end
 
 Measured on a unit (Ignorato's MKII, OCTABAM14 = a test remix with this module,
-USB AUDIO OUT TRACKS MAIN CUE and USB CROSSBAR; 7-9 Oct 2026): unit-to-host
+USB AUDIO OUT TRACKS MAIN CUE and USB CROSSBAR): unit-to-host
 USB MIDI works on the first connection after the unit boots and stops for
 good after the cable is unplugged and plugged back in, on macOS (M1) and two
 Windows 10 PCs (Intel, ASMedia and AMD xHCI); only a power cycle brings it
@@ -301,7 +295,7 @@ with an output stream its `audio_reset_shim` and
 After the change all 21 of `verify_usb_midi_replug`'s checks pass (five fail
 before).
 
-On a unit (Ignorato's MKII, 9 Oct 2026, image OCTABAM21 = the OCTABAM14
+On a unit (Ignorato's MKII, image OCTABAM21 = the OCTABAM14
 test remix plus this change; MIDI clock send on, the host only listening,
 the unit sends clock about 48 times a second while stopped). Each run: a
 power cycle with the cable in, then three unplug and replug cycles in the
@@ -315,14 +309,14 @@ same port:
 Not measured on a unit: host-to-unit MIDI after a replug (port only), many
 replugs, host sleep and wake, a hub.
 
-### Attach watchdog (27 Nov 2026)
+### Attach watchdog
 
 Stock attaches only from the OTG session-valid interrupt: BSVIS with BSV set
 calls `0x4001d630`, which sets `USBCMD.RS` (`0x4001e91c` region; nothing else
 calls it). After a REMIX SWITCH the new image's start-up arms the interrupt
 (BSVIE) and the flag has to be pending then.
 
-Measured on one MKII (27 Nov 2026) with REMOTE watching `USBCMD`, `PORTSC1` and
+Measured on one MKII with REMOTE watching `USBCMD`, `PORTSC1` and
 `OTGSC[31:16]`: in 160 boots after a REMIX SWITCH the first poll read the flag
 byte `0x2d` (BSVIS set), BSVIE was then armed and `USBCMD` went to 1 at once.
 One boot read `0x20` (BSVIS clear), BSVIE armed, and `USBCMD` stayed 0: the unit
@@ -379,7 +373,7 @@ Gate: `verify_usb_midi_disk` (the encoder's buffer, ENDPTSTAT and the
 counter around stock's own entry and exit; the port has no DMA timing, so it
 cannot show the tear itself).
 
-### A completion between the two ENDPTCOMPLETE reads (#1017, 4 Nov 2026)
+### A completion between the two ENDPTCOMPLETE reads (#1017)
 
 Reported by xynta, under the port on Octatrick 2.21's pin (`6e4aeb76`); the
 path is unchanged on main. `usbmidi_rx_isr_shim` reads ENDPTCOMPLETE, takes an
@@ -407,7 +401,7 @@ chord after the next one (inferred).
   allowed removing it.
 - The reporter's form (a detour at `usb_midi_rx_prime`) ran 12,348 of 12,348
   bytes once each and in order on the same bench (late branch taken 500 times)
-  and has been on their MKI since 2 Nov 2026. The single-read form replaces it
+  and has been on their MKI. The single-read form replaces it
   and is not on a unit.
 - Still open, from the same report: a transfer over 64 bytes sent between
   SET_CONFIGURATION and the next USB interrupt lands in the dormant init's
@@ -472,9 +466,7 @@ the audio function is added to its composite device.
 | MAIN CUE | 4 channels: MAIN, CUE | MAIN |
 | MAIN | 2 channels: MAIN | MAIN |
 
-Until 6 Oct 2026 each layout was a module of its own (USB AUDIO OUT TRACKS
-MAIN CUE, OUT TRACKS, OUT MASTER, OUT MAIN CUE, OUT MAIN); each remix's
-image is byte-identical to the one it built with those modules. The
+The
 sections from here to *Layouts* describe TRACKS MAIN CUE, the twenty
 channels; *Layouts* has the other shapes.
 
@@ -493,7 +485,7 @@ Based on markandrus's proof of concept
 ([octemu](https://github.com/markandrus/octemu) `custom/usb-audio.py` +
 `custom/coldfire/usb-audio.s` at `6a9ff68`, MIT): the shims, producer,
 packet builder, rate servo and UAC2 replies are his. MAIN/CUE on 17–20 are
-Bryan T's (25 Sep 2026). The clock SET CUR handling (*UAC2 hosts that set the
+Bryan T's. The clock SET CUR handling (*UAC2 hosts that set the
 clock*, below) is allmyfriendsaresynths's (@clickysteve), and the same change
 is proposed to octemu, whose `audio_ctrl_shim` this one still is.
 
@@ -518,7 +510,7 @@ is proposed to octemu, whose `audio_ctrl_shim` this one still is.
 - `minfill`/`maxfill` on a unit under a busy project and DISK MODE churn:
   the host poll jitter the OUT ring absorbs, which is the floor for a
   lower `AUD_TARGET`.
-- The gated producer (5 Oct 2026) on a unit: the 13–25 µs of frame
+- The gated producer on a unit: the 13–25 µs of frame
   interrupt the always-on producer cost with the cable out (*On the unit*
   above, Bryan T) should be gone with nothing streaming, and the stream
   start should show no underruns on macOS (the anchor lands 460 frames
@@ -573,7 +565,7 @@ LEVEL and MAIN volume. Needs USB MIDI.
 
 USB AUDIO OUT TRACKS MAIN CUE's source,
 `usbaudio.s` (markandrus/octemu, MIT), the MASTER path.
-The variant is Sam Banks's (27 Sep 2026):
+The variant is Sam Banks's:
 
 - **Producer.** Reads T8's two read-back words per frame (the same words
   as OUT TRACKS MAIN CUE's channels 15/16, the same 24-bit format) and writes one
@@ -581,10 +573,9 @@ The variant is Sam Banks's (27 Sep 2026):
   MAIN/CUE, no stereo sum.
 - **Both speeds send the same ring.** High speed polls every 250 µs
   (bInterval 2) like the other out layouts: 11/12 frames, at most 96 bytes;
-  full speed every 1 ms: 44/45 frames, at most 360 bytes. Until 28 Sep 2026
-  high speed polled every 1 ms too (360-byte packets, the form on Sam's MKII
-  as image 88); the 250 µs cadence is what lets IN take this stream as
-  its implicit-feedback source. Not on a unit at 250 µs.
+  full speed every 1 ms: 44/45 frames, at most 360 bytes. The
+  250 µs cadence is what lets IN take this stream as its implicit-feedback
+  source.
 - **Descriptors.** USB MIDI's descriptor unit declares a two-channel input
   with bmChannelConfig front left + front right (`0x3`, the standard stereo
   cluster) in the input terminal and AS_GENERAL, at both speeds; 24-bit
@@ -623,7 +614,7 @@ speed. Full speed carries MAIN alone. Needs USB MIDI.
 
 USB AUDIO OUT TRACKS MAIN CUE's source,
 `usbaudio.s` (markandrus/octemu, MIT), the MAIN CUE path.
-The variant is Bryan T's (27 Sep 2026), from usbin-test's `AUD_IN4`:
+The variant is Bryan T's, from usbin-test's `AUD_IN4`:
 
 - **Producer.** Reads MAIN's and CUE's words straight from `MAIN_CUE_BASE`
   (`0x80005e60`, the same buffer OUT TRACKS MAIN CUE's channels 17-20 read and the
@@ -659,7 +650,7 @@ The variant is Bryan T's (27 Sep 2026), from usbin-test's `AUD_IN4`:
 
 ##### Why it exists
 
-usbin-test (Bryan T, 26 Sep 2026) put the host -> A-D
+usbin-test (Bryan T) put the host -> A-D
 stream (USB AUDIO IN) beside a MAIN+CUE-only input by forcing the
 twenty-channel build down to four channels with an `AUD_IN4` flag: the
 producer still made all twenty and the packet builder copied out the last
@@ -711,8 +702,7 @@ of those stems. Needs USB MIDI.
 TRACKS POST: TRACKS' sixteen-channel stream (same descriptors, packets
 and rate servo), with each track's block multiplied by the gain core 0
 gives it in the MAIN mix. Choose it or TRACKS for pre-fader stems. The
-POST shape is allmyfriendsaresynths's (@clickysteve); until 8 Oct 2026 it
-was the module USB AUDIO OUT TRACKS POST (`usb-audio-out-tracks-post`).
+POST shape is allmyfriendsaresynths's (@clickysteve).
 
 ##### What a channel carries
 
@@ -866,14 +856,12 @@ the 1 KB XLV table), in the platform reserve.
   buffer for SRC3 = MAIN / CUE.
 - **Producer.** Runs from the frame interrupt's last instruction
   (`0x4000d9a0`), every 16-sample block while the host asks for the stream
-  (alt 1 requested; since 5 Oct 2026, before that every block). It reads
+  (alt 1 requested). It reads
   the previous bank, keeps the top 24 bits of each 32-bit sample, and
   writes each frame in the stream's own layout (the checked fields in wire
   order: 16 tracks × 4 B, then MAIN, CUE, MASTER, 8 B each; `usb_frame_bytes`
   a frame) into a 1,024-frame ring through the uncached alias, and each
-  high-speed packet's dTD points into that ring, so nothing is copied
-  (since 27 Oct 2026; before, 88-byte slots copied into packet buffers,
-  5.9 µs a frame at OUT MAIN CUE on Bryan T's MKII). A packet that runs
+  high-speed packet's dTD points into that ring, so nothing is copied. A packet that runs
   past the ring's end continues into 12 spill frames, filled from the
   ring's start just before it is queued. Plus an 8-byte stereo sum into a second ring for full
   speed. At the first produced block after a closed spell the 64 slots the
@@ -886,7 +874,7 @@ the 1 KB XLV table), in the platform reserve.
 - **Endpoint.** EP3 IN, isochronous, asynchronous, bInterval 2 (250 µs).
   Packets carry 11 or 12 frames, at most 960 bytes, one high-speed
   transaction. A rate servo moves the packet size ±0.2 frame (`SERVO_MAX`) against a
-  `AUD_TARGET` = 64-frame target fill (512 and a deadband until 28 Sep 2026), so the stream is a gap-free copy of the ring.
+  `AUD_TARGET` = 64-frame target fill, so the stream is a gap-free copy of the ring.
   Four transfer descriptors are kept queued (1 ms of polls). The frame
   interrupt (every 363 µs) is the only context that queues packets.
 - **The first poll sets the cushion.** SET_INTERFACE alt 1 queues four
@@ -894,7 +882,7 @@ the 1 KB XLV table), in the platform reserve.
   own record that the host polled. At that block the consumer is set `AUD_TARGET` (64)
   frames behind the producer and the frames produced in between are
   skipped once (`anchor` in the counters). A host that starts polling late
-  (macOS: about 460 frames after alt 1, Bryan T's unit, 27 Sep 2026) had
+  (macOS: about 460 frames after alt 1, Bryan T's unit) had
   otherwise started the stream that much further behind for good, since
   the servo holds whatever fill it finds.
   Full speed: the stereo sum, 44 or 45 frames per 1 ms packet.
@@ -914,7 +902,7 @@ the 1 KB XLV table), in the platform reserve.
   high-speed ring and the four full-speed packet buffers are read and
   written only through the uncached SDRAM alias (address + `0x08000000`,
   `docs/contributing/PLACEMENT.md`). The four dTDs are in on-chip SRAM at
-  `0x800079c0` (since 27 Oct 2026, `Claims.sram`), as USB IN's are.
+  `0x800079c0` (`Claims.sram`), as USB IN's are.
 - **Placement.** A DRAM unit: the loader places it in the platform reserve
   and zeroes its data, and every hook is a build-time detour. The unit is
   running before a host can enumerate, so no re-plug is needed. octemu's
@@ -975,7 +963,7 @@ displace one instruction pair each (`jsr 0x4001d6b8; moveq #64,%d0`, and
 down (`usbmidi_rx_reset_shim`, `usbmidi_rx_sessend_shim`); this module's
 shims replace those detours and call `usbmidi_rx_bus_end` after the
 alt 0 request ([USB MIDI](#usb-midi), "Bus reset and session end").
-Ignorato's MKII ran these shims in OCTABAM21 (9 Oct 2026): USB MIDI transmit
+Ignorato's MKII ran these shims in OCTABAM21: USB MIDI transmit
 came back after each of three replugs on macOS and Windows 10, which is the
 `usbmidi_rx_bus_end` call. The alt 0 request itself is measured under the
 port only. On the session-end path the frame ISR's `audio_ep3_flush` runs
@@ -1005,9 +993,7 @@ The host's channels into the Octatrack's inputs, by the IN setting
 | ABCD | 1–4 = inputs A–D | `rx_inject.asm`, all four slots | 192 B |
 | OFF (the default) | no host -> device stream | no inject | -- |
 
-Until 6 Oct 2026 each was a module of its own (USB AUDIO IN AB, IN CD, IN
-ABCD); each remix's image is byte-identical to the one it built with those
-modules. The sections below describe AB; *Inputs* has CD and ABCD.
+The sections below describe AB; *Inputs* has CD and ABCD.
 
 A stereo feed from the host into inputs A/B.
 
@@ -1016,9 +1002,9 @@ it arrives on the Octatrack's inputs A and B in place of the jacks. Inputs C
 and D stay on the jacks. When the stream is closed, A and B are the jacks
 again. High speed only.
 
-Bryan T's USB AUDIO OUT (usbin-test, 26 Sep 2026: four channels into A–D,
+Bryan T's USB AUDIO OUT (usbin-test: four channels into A–D,
 draft PR #468, then PR #495 as USB AUDIO IN) cut to a stereo pair and moved
-onto the build's placed-section path, 28 Sep 2026. The USB endpoint keeps
+onto the build's placed-section path. The USB endpoint keeps
 USB's own host-centric name, EP3 OUT.
 
 ### Open
@@ -1033,7 +1019,7 @@ USB's own host-centric name, EP3 OUT.
   pairings have not been run since. `usb-io-tracks-main-cue-ab` pairs it with OUT TRACKS MAIN CUE.
 - Packet buffers in SDRAM through the alias with USB CROSSBAR on.
 - Latency lever 2 above, after the unit measurement.
-- The skipped closed-stream transfer (5 Oct 2026) on a unit: what it
+- The skipped closed-stream transfer on a unit: what it
   saves per frame with no host (not measured; Bryan T's 4 Oct takes all
   streamed), and that the jacks stay live across open/close. Port only so
   far: `verify_usb_in`, `verify_set` with the IN remixes.
@@ -1093,9 +1079,9 @@ USB's own host-centric name, EP3 OUT.
   working bank and the banks alternate per frame, so one zero block clears
   one bank: `verify_usb_in` saw host words in every other block with a
   single one), then is skipped and the first visit runs the stock state 7
-  itself (since 5 Oct 2026; before that every frame). `in_seconds` counts
+  itself. `in_seconds` counts
   transfers, so it stops rising while closed.
-- Cushion `IN_TARGET` = 96 frames (2.2 ms; 384 frames, 8.7 ms, until 28 Sep 2026).
+- Cushion `IN_TARGET` = 96 frames (2.2 ms).
 - The **dTDs and packet buffers are in on-chip SRAM** at `0x80007c00`, and
   the EP0 reply buffer at `0x80007f80`, declared as `Claims.sram`; see
   *SRAM*.
@@ -1115,9 +1101,9 @@ USB's own host-centric name, EP3 OUT.
   serves both cores and the recorder (`out/dsp/payload_A.asm`).
 - Each sample is joined from its hi/lo halfwords with one `insert` and
   stored with `(r1)+`, and one outer `do #2` runs both passes: 9
-  instructions a sample in the loop, 15 before (21 Oct 2026). Bit-exact
+  instructions a sample in the loop, 15 before. Bit-exact
   against the previous inject in the emulator over every IN value. On
-  Bryan T's MKII (21 Oct 2026, `usb-io-main-cue-abcd`, OCTABAM1 against
+  Bryan T's MKII (`usb-io-main-cue-abcd`, OCTABAM1 against
   OCTABAM2 built from main), `tools/hw/usb_in_tones.py` reads the same on
   both: each input at unity on its own side, the other side below -178 dB,
   the rest within +-1.5 LSB. Both carry a DC offset on MAIN R (about -410
@@ -1156,7 +1142,7 @@ Four channels from the host into inputs A-D in place of the jacks
 The same ColdFire unit as USB AUDIO IN AB
 (`usbaudio_in.s`, `IN_CHANNELS = 4`), the same hook sites, the same
 counters on vendor request `0x56`; only the DSP inject differs
-(the ABCD path: all four slots, 49 words; the four-channel form Bryan T's usbin-test ran on his MKII, build 16, 27 Sep 2026, there poked into SPATIALIZER's words). The AB README has the design, the
+(the ABCD path: all four slots, 49 words; the four-channel form Bryan T's usbin-test ran on his MKII, build 16, there poked into SPATIALIZER's words). The AB README has the design, the
 measurements and the open items; `verify_usb_in` checks this variant's
 slots (coded on its own, zero on the others) under the port.
 
@@ -1167,14 +1153,13 @@ Requires an output stream (the 250 µs shapes). One IN value per boot
 
 `0x80007c00`–`0x80007dff` holds the four dTDs and their 96-byte packet
 buffers, `0x80007f80`–`0x80007fbf` the EP0 reply. Evidence that the top
-1 KB is free (Bryan T, 26 Sep 2026):
+1 KB is free (Bryan T):
 - The stock image's highest static SRAM use is the 768-byte buffer at
   `0x80007574` (`0x40098890`), ending `0x80007874`.
 - No module touches anything above `0x80006907`.
 - Under the port, nothing touches `0x80007874`–`0x80007fff`: boot, frames
   and USB streaming, and a busy project via `tools/verify/verify_set.py
-  --extra "--touch-map 0x80000000,0x8000=…"` plus
-  `tools/verify/sram_census.py`.
+  --extra "--touch-map 0x80000000,0x8000=…"`.
 - RAMBAR1 is `0x80000235`, so the backdoor is on for bus masters.
 
 SRAM is not cached, so no alias is needed. Packet buffers in SDRAM through
@@ -1198,7 +1183,7 @@ counters through a host session and prints a verdict.
 | hooks | `0x4001e91c` bus reset and `0x4001e952` session end (usbaudio's shims, below), `0x4001dd0a` SET_INTERFACE (after usbaudio's), `0x40004bc0` frame transfer state 7, `0x4001de6e` EP0 stall store; DSP P:`0x88` (`DspHook`) |
 | ring | 1,024 × 8 B, the unit's data |
 | DMA memory | dTDs `0x80007c00` (128 B), packet buffers `0x80007c80` (384 B), EP0 reply `0x80007f80` (64 B): `Claims.sram` |
-| host-port buffer | `SRAM_TX` `0x80007880` in on-chip SRAM (since 27 Oct 2026; `in_tx` in SDRAM through the uncached alias before) → core 0 X bank +`$320`..+`$380` |
+| host-port buffer | `SRAM_TX` `0x80007880` in on-chip SRAM → core 0 X bank +`$320`..+`$380` |
 | descriptors | USB MIDI's `usbmidi_cfg` unit, interface 5 in the high-speed configurations |
 
 ## Crossbar
@@ -1216,7 +1201,7 @@ init (`0x4001e030`) and left on.
 ### Open
 
 - CAPTURE and card writes under this priority on a MKI (nordseele's review
-  of PR #468, 27 Sep 2026); DISK MODE ran on erreye's MK1.
+  of PR #468); DISK MODE ran on erreye's MK1.
 - Whether a MK1 under a busy project shows the MKII's bad OUT packets with
   BCR 0: erreye's remix has no USB AUDIO IN, so their A/B streamed
   device to host (EP 0x83) only; the MKII's errors were on host-to-device

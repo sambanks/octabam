@@ -57,7 +57,7 @@ MODULE = Module(
     kind=Kind.DSP_EFFECT,
     category=Category.BUS, author="sambanks", author_url="https://github.com/sambanks",
     evidence=(Evidence(Level.UNIT, unit="MKII", who="sambanks"),),
-    doc="Multi-mode delay: CLEAN / pitched GRAIN cloud / REVERSE, tape wow.",
+    doc="Multi-mode delay: CLEAN / pitched GRAIN cloud / REVERSE.",
     menu=MenuEntry(
         fx2_id=0x06,
         donor_desc=0x400d5726,        # SPRING REV
