@@ -5,6 +5,8 @@ shorter or cheaper and leave its output **bit-identical**. It records three
 things: the techniques to look for, how each module is built, and what each
 module's audit found. It grows as the audit goes: a technique found in one
 module becomes a check for all of them.
+[DSP_OPTIMIZATION.md](DSP_OPTIMIZATION.md) is the guide to read first: the
+changes that pay most, in order, and how to prove them.
 
 - **Started:** on main at `cc7cffc1`.
 - **Instruments:** the cycle model `tools/build/interlock_scan.py`

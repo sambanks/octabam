@@ -32,6 +32,7 @@ Individual modules, remixes, and tools also have their own READMEs at
 | [contributing/COSTS.md](contributing/COSTS.md) | Per-effect DSP cycle costs and worst-case remix budgets |
 | [contributing/CYCLE_SCAN.md](contributing/CYCLE_SCAN.md) | Breakdown of where each effect spends its DSP cycles |
 | [contributing/DSP_AUDIT.md](contributing/DSP_AUDIT.md) | Techniques for smaller, faster DSP code and per-module audit notes |
+| [contributing/DSP_OPTIMIZATION.md](contributing/DSP_OPTIMIZATION.md) | Making a DSP effect cheaper without changing its sound: what pays most, and how to prove it |
 | [contributing/COLDFIRE_FORMS.md](contributing/COLDFIRE_FORMS.md) | ColdFire instruction forms allowed in modules |
 | [contributing/CF_SCAN.md](contributing/CF_SCAN.md) | Where the ColdFire's time goes, what a routine costs, and whether a change left the output alone |
 | [contributing/TOOLING.md](contributing/TOOLING.md) | Overview of build and verification tools by stage |
