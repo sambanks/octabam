@@ -47,6 +47,7 @@ it.
 | base | the stock machine the track stays underneath: `FLEX` |
 | slot | the client plays its base's sample slot: RIGHT on its row in SRC SETUP opens the base's slot list |
 | hooks | the hooks the client implements (below) |
+| limit | how many of the client's tracks a Part may hold, 0 for no limit |
 
 A client exports:
 
@@ -62,7 +63,7 @@ With no client present, MACHINES pokes nothing and stock's five rows stand.
 `manifest.py` refuses an entry the tables cannot serve: a signature or a
 prefix another client has, a signature of any other shape (HOOKS refuses one
 in `MACHINE_SIGS` too; `schema.machine_signature_error`), a name over nine characters or holding a quote or a
-backslash, a base other than FLEX, or hooks without `page`.
+backslash, a base other than FLEX, hooks without `page`, or a limit outside 0..7.
 
 ## What MACHINES does
 
@@ -70,6 +71,14 @@ backslash, a base other than FLEX, or hooks without `page`.
   the client's signature, in the working Part and its battery copy. A
   first signing writes the client's defaults; choosing the same client again
   keeps the knobs. Choosing any other row clears a client's signature.
+- **The limit.** Choosing a client's row on a track of a Part whose other
+  tracks already hold `limit` of that client shows `MACHINE LIMIT` and
+  stores the base, unsigned in both copies. Choosing the same client again
+  on its own track is never refused. A Part loaded with more keeps the
+  client's first `limit` tracks in track order: the validator unsigns the
+  rest, gives them the base's defaults, and they play as the base. Copy and
+  paste keep no limit of MACHINES's: a client that needs one there answers
+  HOOKS' paste guard itself.
 - **The list and SRC SETUP.** Every site that shows or stores a track's
   machine reads the signature, so a signed track shows its client's row.
   The list scrolls past six rows. RIGHT on the row of a client that plays its
@@ -90,6 +99,7 @@ and `a0`-`a1` free.
 | `page` (required) | the page resolver, LFO SETUP's names, each UI tick | the track's machine byte in the Part (0 when no bank is loaded) | the PLAYBACK descriptor |
 | `tick` | each UI tick, after the pages | none | none |
 | `keep` | the Part validator, before stock's (restore 0) and after (restore 1), per signed track | the Part, the track, restore | none |
+| `sign` | a track's first signing, after the knob defaults and the machine change's init: on the working Part, then its battery copy | the Part, the track | none |
 
 A client that needs another stock site claims it itself, as any module does.
 
@@ -118,5 +128,6 @@ A client that needs another stock site claims it itself, as any module does.
 - **The base is FLEX.** The validator masks a client's knobs with FLEX's
   defaults, so `CLIENTS` refuses another base until it looks them up per
   base.
-- **A machine's CPU cost** is the client's to bound: OCTA303's limit of two
-  signed tracks a Part is its own, not MACHINES's.
+- **A machine's CPU cost** is the client's to bound, with its `limit`.
+  OCTA303's limit of two signed tracks a Part is its own, not MACHINES's,
+  until it is a client.
