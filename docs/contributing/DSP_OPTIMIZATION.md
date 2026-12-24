@@ -72,6 +72,8 @@ instance, at the dearest setting:
 | RESONATOR | 14.0 % | 6.7 % | the band filter inline, constants and sum in registers |
 | VERBERATION | 9.5 % | 5.0 % | the ring walked by four pointers, one coefficient table |
 | SHATTER | 8.7 % | 6.0 % | constants in registers, one table a channel, Tcc clamp |
+| MODULATION, dearest mode | 8.1 % | 4.3 % | L and R side by side, no calls, modulo rings with the write pointers in registers |
+| CHARACTER, dearest setting | 9.3 % | 6.7 % | L and R side by side, saturators written out per channel, fold and ramps skipped at rest |
 
 Each row below is a pattern that applies to other effects.
 
@@ -181,6 +183,7 @@ where it was a sign branch. Read
 - RESONATOR with LIM 0 skips the limiter's envelope and gain path
   (`; CYCLES_FORWARD_BRANCHES` in the header tells `cycle_count.py` to price
   the worst path).
+- CHARACTER skips its fold and its knob ramps while they are at rest.
 - DISTORX at its bypassed setting costs about 4 cycles a sample.
 - An OCTA303 SEAM voice whose VCA has stayed closed sleeps: the DSP repeats
   the chain's last word for about 12 cycles a sample instead of 485 to 826.
@@ -212,8 +215,8 @@ add up across a remix. Every technique has a row in
   three cycles costs up to three (T26). Move independent work between them;
   in a chain of taps through one `nN`, load each offset right after the
   previous access, not just before its own (T33: up to 3 cycles a tap). Fold plain moves into the parallel slots of the arithmetic beside
-  them (T16). This is the "fewer waits" pass that SPECTRUM, MODULATION,
-  VIBRATO, CHARACTER and TRANSIENT took.
+  them (T16). This is the "fewer waits" pass that SPECTRUM, VIBRATO and
+  TRANSIENT took (TRANSIENT 5.9 % to 5.4 %).
 - **Walk state by pointer.** `x:(r7+d)` is 2 cycles (3 with a two-word
   displacement); `x:(r3)+` is 1 (T14). Effects that address their state from
   r7 (VOID, LOFI2) have 88 to 94 cycles a sample of displaced moves left. Lay the state block out in the order the loop reads it.
@@ -240,14 +243,26 @@ left is often the better change.
 
 ## 4. Where the code runs
 
-- **Internal P before the shared window.** A program fetch from
-  `0x30000..0x3ffff` costs one more cycle, and two cores fetching from one
-  8K block contend (`docs/firmware/CHIP.md`). The cycle model does not
-  include this, so a window effect may cost more than its scan. Keep a hot
-  sample loop in internal P where the layout allows ([PLACEMENT.md](PLACEMENT.md)).
-- **Words cost too.** Inlining and unrolling add words. Words take window
-  space, and a demand-loaded effect's words are copied in slices over frames
-  when a track first uses it ([DEMAND_LOADER.md](DEMAND_LOADER.md)), so a
+- **Internal P before the shared window.** An effect that runs from the
+  shared window (`0x30000..0x3ffff`) costs about one more cycle for every
+  word it fetches, so an ordinary one-word instruction costs 2 there. The
+  cycle model prices internal P; add the fetched words for a window effect.
+  CHARACTER TUBE at its dearest is 6.6 % of a core from internal P and about
+  11.5 % from the window; MODULATION PHSR 4.2 % and about 7.7 %. Two cores
+  fetching from one 8K block also contend (`docs/firmware/CHIP.md`). Keep a
+  hot sample loop in internal P where the layout allows
+  ([PLACEMENT.md](PLACEMENT.md)).
+- **In the window, executed words are cycles.** Every word the loop
+  executes costs a cycle more there, so a rewrite that executes fewer words
+  pays twice: fewer instructions, and fewer fetches. A two-word form (a long
+  immediate, a long displacement) costs 2 more there, not 1.
+- **Words cost space too.** Inlining and unrolling add words. Words take window
+  space, and a smaller effect can free a home for another: shrinking
+  MODULATION let SHATTER's first loading place end before track 4's FX2
+  buffer, where an FX2 delay or reverb could have overwritten its table. The
+  demand pump refuses an effect that runs past its block. A demand-loaded
+  effect's words are also copied in slices over frames when a track first
+  uses it ([DEMAND_LOADER.md](DEMAND_LOADER.md)), so a
   bigger effect starts a little later. The audit's accept rule: take a
   change that saves cycles and adds no words, or saves words and adds no
   cycles; a trade is the author's call.
@@ -325,7 +340,9 @@ dearest layout of the other processor, not only beside an empty one.
 The cycle model reads about 3 % above the unit on average, and never more
 than 0.2 % below it ([CYCLE_SCAN.md](CYCLE_SCAN.md) section 1). It prices one
 block, so an effect whose work changes over time (STUTTR) is priced at one
-moment, and it leaves out the window's wait state.
+moment, and it prices internal P: a window effect pays about one more cycle
+for every word it fetches (section 4), and with that added the model lands
+within about 0.6 points of the slot costs LOAD METER reads.
 
 To read a saving on a unit, put the effect on all eight tracks of one slot
 and read the busier core on LOAD METER, before and after. A core then carries
