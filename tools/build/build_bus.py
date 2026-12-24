@@ -635,7 +635,6 @@ TAIL_CEILING = 0x2000
 # needs the table updated so the count stays exact. A module can declare its
 # own row instead, in its manifest (schema.DspSection.mpysu_audited).
 MPYSU_AUDITED = {
-    "CHARACTER":     {"x1,y1,b": 1},
     "CHARACTER TXTR": {"x1,y1,b": 1},   # the same chtube site, in its copy of the source
     "SPECTRUM":      {"x1,y1,b": 1},
 }

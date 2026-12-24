@@ -73,7 +73,10 @@
 ;   $7b           bloom g
 ;   $82           warm-up counter, $2c0000 | blocks, capped at 0x100
 ;   $83           write phase (persistent, masked on load as well as save)
-;   free: $10 $12 $26 $2d $2e $32 $37..$39 $40..$44 $4c $4d $53..$55
+;   $37..$40      the shimmer's lag search: the candidate, the best so far,
+;                 its correlation (two words); $43 the lag found, $41/$42
+;                 the heads' distance now and its negative (all persistent)
+;   free: $10 $12 $26 $2d $2e $32 $44 $4c $4d $53..$55
 ;         $5e..$62 $66..$69 $6d $6e $7d
 ;
 ; Parameters (page 1 slots 0-5, page 2 slots 6-11):
@@ -117,6 +120,17 @@ init:
         move    a,x:(r7+$25)            ; DIFF's g
         move    a,x:(r7+$70)            ; WET
         move    a,x:(r7+$5c)            ; TIME's t (the glide state)
+        move    a,x:(r7+$37)            ; the shimmer's lag search, from its
+        move    a,x:(r7+$38)            ; first candidate
+        move    a,x:(r7+$40)
+        move    #>$800000,a
+        move    a,x:(r7+$39)
+        move    #>$400,a                ; its heads start half a ring apart
+        move    a,x:(r7+$43)
+        move    a,x:(r7+$41)
+        neg     a
+        move    a,x:(r7+$42)
+        clr     a
         move    a,y:>$09f3              ; SIZE's f (the glide state)
         move    #>$ffffff,a
         move    a,y:>$09f4              ; DEL's ramp (the per-sample level): -1,
@@ -1474,6 +1488,96 @@ lfrol:
 ;   n1  TB+$20    n2  the chain read pointer    n3  the REV read pointer
 ;   n4  $1000     n6  $800
         move    #>$7ff,m5
+; ---- the shimmer's lag search --------------------------------------------
+; Where one read head hands over to the other they must play the same part of
+; the wave: out of step they cancel, and a held note dips and splits around
+; its pitch. So their distance is the lag, 960..1087 words, at which the ring
+; matches itself best: 32 products, 7 words apart, back from the write index.
+; One lag a call, the best of each 128 taken; used from the next handover.
+        move    x:(r7+$0e),a            ; SHMR: at 0 nothing reads the ring
+        tst     a
+        beq     szend
+        move    x:(r7+$37),a            ; the candidate, 0..127
+        and     #>$7f,a
+        move    #>$7ff,m6
+        move    a1,x1
+        move    x:(r7+$0f),a            ; the write phase, two to a word
+        and     #>$fff,a
+        move    x:(r7+$3a),y0           ; the ring
+        move    a1,x0
+        tfr     x0,a
+        asr     a
+        move    #>$fffff9,n5
+        move    a1,x0                   ; the write index
+        tfr     x0,a
+        add     y0,a
+        tfr     x0,b
+        move    a,r5
+        sub     #>$3c0,b
+        sub     x1,b
+        and     #>$7ff,b                ; the write index - the lag
+        move    #>$fffff9,n6
+        move    b1,x0
+        tfr     x0,b
+        add     y0,b
+        clr     a
+        move    b,r6
+        move    y:(r5)+n5,x0
+        nop
+        move    y:(r6)+n6,y1
+        do      #32,>szmac
+        mac     x0,y1,a         y:(r5)+n5,x0
+        move    y:(r6)+n6,y1
+szmac:
+        asr     #$6,a,a                 ; 32 products < 1: no overflow in a1
+        move    x:(r7+$39),b            ; the best so far, 48 bits
+        move    x:(r7+$40),b0
+        sub     a,b
+        bge     sznot
+        move    a1,x:(r7+$39)
+        move    a0,x:(r7+$40)
+        move    x1,x:(r7+$38)
+sznot:
+        tfr     x1,a
+        add     #$1,a
+        move    a1,x:(r7+$37)
+        cmp     #>$80,a
+        blt     szuse
+        clr     a                       ; all 128 done: the best is the lag to
+        move    a,x:(r7+$37)            ; use, and the search starts again
+        move    a,x:(r7+$40)
+        move    #>$800000,a
+        move    a,x:(r7+$39)
+        move    x:(r7+$38),a
+        and     #>$7f,a
+        add     #>$3c0,a
+        nop
+        move    a1,x:(r7+$43)
+szuse:
+; taken while the younger head plays alone (its age, less the wobble, well
+; inside 256..960): the distance is free there
+        move    y:>$0905,b              ; read phase, 11.12
+        asr     #$c,b,b
+        move    x:(r7+$0f),a
+        and     #>$fff,a
+        move    a1,x0
+        tfr     x0,a
+        asr     a
+        sub     b,a
+        and     #>$7ff,a
+        move    a1,x0
+        tfr     x0,a
+        cmp     #>$160,a
+        blt     szend
+        cmp     #>$360,a
+        bge     szend
+        move    x:(r7+$43),a
+        nop
+        move    a,x:(r7+$41)
+        neg     a
+        nop
+        move    a,x:(r7+$42)
+szend:
         move    #>$1ff,m3
         move    #>$ffffff,m4
         move    #>$ffffff,m6
@@ -1644,15 +1748,13 @@ lfrol:
 ; SHIMMER_BEGIN
 ; ---- SHIMMER: the bloom, pitch-shifted, back into the tank's input --------
 ; A 2048-word ring at shared+0x0800, written once per TWO samples (the write
-; index is phase >> 1) and read by two heads half a ring apart, both stepped
-; by SHFT's $2c in 11.12 words per sample: step/0.5 is the pitch ratio.
-; Each head is windowed on the AGE of the data under it, its distance behind
-; the write index, because a function of the ring index alone plays every
-; slot twice and doubles the echoes. The window over age is 0 at 0, a
-; smoothstep up over 256, full to 1024, down again by 1280 and 0 beyond.
-; The heads are 1024 apart, so the two windows always sum to 1: the YOUNGER
-; head (age 0..1023) plays alone from 256 on, and under 256 it fades in as
-; the older one fades out. The older head is read only in that crossfade.
+; index is phase >> 1) and read by two heads, both stepped by SHFT's $2c in
+; 11.12 words per sample: step/0.5 is the pitch ratio. The read phase is the
+; YOUNGER head's, and the other is $41 words older (about half a ring; the
+; lag search above sets it). The younger head's AGE, its distance behind the
+; write index, drives the window: under 256 it fades in on a smoothstep as
+; the older one fades out, past that it plays alone. When its age leaves
+; 0..$41 the heads swap: the read phase moves by $41 and the sound does not.
 ; STATE: $0f phase mod 4096, $0a the one-pole, y:$0905 read phase, y:$0906
 ; HP state. $3a the ring, $3b/$3c/$3d this block's wobble (set above).
         move    x:(r7+$0f),a            ; phase, mod 4096. May be GARBAGE on
@@ -1721,22 +1823,43 @@ lfrol:
         tfr     y0,a                    ; the write index
         move    b1,x1                   ; pos0
         sub     x1,a
-        and     #>$7ff,a                ; age0 (the AND of the two's complement
-        move    x:(r7+$3a),y0           ; low bits is the value mod 2048)
+        and     #>$7ff,a                ; its age (the AND of the two's
+        move    a1,x0                   ; complement low bits is the value mod
+        tfr     x0,a                    ; 2048; A2-CLEAN for the compare)
+        move    x:(r7+$41),x0           ; the heads' distance
+        cmp     x0,a
+        blt     shyng
+; the swap. The age ran past the distance (SHFT -12: on to the head that much
+; younger) or below 0, 2047 here (the others: back to the older one)
+        tfr     x0,b
+        cmp     #>$600,a
+        blt     shswp
+        neg     b
+shswp:
+        nop
+        move    b,x0
+        sub     x0,a
+        and     #>$7ff,a
+        move    a1,y0                   ; the new age
         tfr     x1,b
-        move    a1,x0
-        add     y0,b
-        tfr     x0,a                    ; A2-CLEAN: write - pos goes negative
-        move    #>$400,n5
-        cmp     #>$400,a
-        move    b,r5
-        blt     shyng                   ; head 0 is the younger
-        sub     #>$400,a                ; head 1 is: 1024 on, 1024 younger
-        nop
-        nop
-        move    (r5)+n5
-; the younger head's interpolated tap; a = its age, 0..1023
+        add     x0,b
+        and     #>$7ff,b
+        move    b1,x1                   ; the new position
+        tfr     x0,b
+        asl     #$c,b,b
+        move    y:>$0905,x0
+        add     x0,b
+        and     #>$7fffff,b
+        move    b1,x0
+        move    x0,y:>$0905
+        tfr     y0,a
+; the younger head's interpolated tap; a = its age
 shyng:
+        move    x:(r7+$3a),y0
+        tfr     x1,b
+        add     y0,b
+        move    x:(r7+$42),n5           ; back to the older head
+        move    b,r5
         nop
         nop
         move    y:(r5)+,x1              ; t0

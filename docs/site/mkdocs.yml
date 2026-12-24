@@ -32,11 +32,10 @@ theme:
 nav:
   - Getting Started:
       - Overview: index.md
-      - Octabam: remix-octabam.md
-      - Octabam Verbs: remix-octabam-verbs.md
-      - Octabam Bus: remix-octabam-bus.md
+      - Choose a Remix: choose-remix.md
       - Build and Install: web-builder.md
       - Safety and Recovery: safety.md
+      - What's New: whats-new.md
       - About: about.md
   - How-to:
       - Chords from a scale on a MIDI track: howto/midi-chords-scales.md
@@ -52,35 +51,39 @@ nav:
           - Transient: reference/manual/effects/transient.md
           - Verberation: reference/manual/effects/verberation.md
           - Vibrato: reference/manual/effects/vibrato.md
-      - The delay and reverb bus:
-          - Aux Control: reference/manual/bus/aux-control.md
+      - Delay and reverb bus:
           - Bus Delay: reference/manual/bus/busdelay.md
           - Bus Reverb: reference/manual/bus/busverb.md
-          - Send: reference/manual/bus/send.md
-          - TEMPO Window: reference/manual/bus/tempo-bus.md
+          - TEMPO Window and Sends: reference/manual/bus/tempo-bus.md
       - Machines:
           - CX OSC: reference/manual/machines/cxosc.md
           - OCTA-303: reference/manual/machines/octa303.md
           - WAVE: reference/manual/machines/wavecf.md
-      - Sequencer and recording:
+      - Sequencer:
           - Bar LED: reference/manual/sequencer/bar-led.md
           - Direct Jump: reference/manual/sequencer/direct-jump-kyoti.md
           - Mute Modes: reference/manual/sequencer/mute-modes.md
           - One Hand Fill: reference/manual/sequencer/onehandfill.md
           - Pattern Mute: reference/manual/sequencer/pattern-mute.md
           - Quantize Live Rec Toggle: reference/manual/sequencer/quantize-live-rec-toggle.md
-          - Rec Threshold: reference/manual/sequencer/rec-threshold.md
-          - Recorder Trig Mute: reference/manual/sequencer/rec-trig-mute.md
           - Reload from Project: reference/manual/sequencer/reload-from-project.md
           - RLEN PLEN: reference/manual/sequencer/rlen-plen.md
           - Scale Quantizer: reference/manual/sequencer/quantizer.md
           - SEQ: reference/manual/sequencer/seq.md
           - Slow LFO: reference/manual/sequencer/slow-lfo.md
-          - Stem Recording: reference/manual/sequencer/stems.md
           - Track Patterns: reference/manual/sequencer/trackpatterns.md
           - Track Trig Mode: reference/manual/sequencer/track-trig-mode.md
-          - Varispeed: reference/manual/sequencer/varispeed.md
-      - Parts, Kits and scenes:
+      - Sampling and recording:
+          - Buffer Saver: reference/manual/sampling/buffer-saver.md
+          - Lazy Chop: reference/manual/sampling/lazy-chop.md
+          - Lock Edit: reference/manual/sampling/lock-edit.md
+          - Rec Threshold: reference/manual/sampling/rec-threshold.md
+          - Recorder Trig Mute: reference/manual/sampling/rec-trig-mute.md
+          - SRC3 Key: reference/manual/sampling/src3-key.md
+          - Stem Recording: reference/manual/sampling/stems.md
+          - Varispeed: reference/manual/sampling/varispeed.md
+          - Zoom Keep: reference/manual/sampling/zoom-keep.md
+      - Kits, Parts and scenes:
           - Apply Scene: reference/manual/parts/apply-scene.md
           - Kits: reference/manual/parts/kits.md
           - MIDI Scenes: reference/manual/parts/midi-scenes.md
@@ -105,24 +108,19 @@ nav:
           - Log: reference/manual/brain/log.md
           - About: reference/manual/brain/about.md
           - Files on the card: reference/manual/brain/files.md
-      - Utilities:
-          - Buffer Saver: reference/manual/utilities/buffer-saver.md
+      - Tools:
           - Copy Project: reference/manual/utilities/copy-project.md
-          - Lazy Chop: reference/manual/utilities/lazy-chop.md
-          - Lazy Chop Tempo: reference/manual/utilities/chop-tempo.md
-          - Lock Edit: reference/manual/utilities/lock-edit.md
           - Mode Defaults: reference/manual/utilities/mode-defaults.md
           - Random Naming: reference/manual/utilities/rnd-name.md
-          - Remix Switch: reference/manual/utilities/remix-switch.md
           - SCOPE: reference/manual/utilities/scope.md
-          - SRC3 Key: reference/manual/utilities/src3-key.md
           - TUNER: reference/manual/utilities/tuner.md
-          - Zoom Keep: reference/manual/utilities/zoom-keep.md
       - Fixes to stock behaviour: reference/manual/fixes.md
       - Behind the scenes: reference/manual/inside.md
       - Credits: reference/manual/credits.md
-  - More:
+  - Look Up:
+      - Key Combinations: keys.md
       - Feature Directory: reference/modules.md
+  - Community:
       - Create a Remix: own-remix.md
       - Community Remixes: reference/community.md
 markdown_extensions:

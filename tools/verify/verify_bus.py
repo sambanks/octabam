@@ -218,7 +218,7 @@ CASES = [
 # stops applying once the change is on main. The case has to drive the changed knob, and only it.
 VOICED = {
     "RS PLATE the reverb's PLATE mode with the shimmer":
-        "4db2fea1f1b08a61b647af38d930068ed0099a26374e4950929e635ca6d3bce1",
+        "e2edf101f94f99a28abcda5b73ee64e3de55896898b25dc484ef2a9c5bfab10c",
 }
 VOICED_SRC = "modules/busverb/reverb_server.asm"
 

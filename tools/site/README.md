@@ -21,19 +21,19 @@ rebuilds them.
 Generated, gitignored:
 
 - the manual, `reference/manual/` (below): one manual for every published remix
-- `modules.md`, the Feature Directory (in the nav under More): what is in the release by the
+- `modules.md`, the Feature Directory (in the nav under Look Up): what is in the release by the
   manual's sections, with the remixes that have each feature, linked to the manual, then every
   other contributed module by category, linked to its own page
 - `modules/<name>.md`, one page per contributed module: the usage fragment, which published
   remixes have it (and its manual page), and its facts; no test status.
   The pages are not in the nav (each carries a `not_in_nav` line); the directory reaches them
-- `community.md`, Community Remixes (in the nav under More): one section per remix under
+- `community.md`, Community Remixes (in the nav under Community): one section per remix under
   `remixes/community/`, from its `remix.py`: the features no published remix has (linked to their
   Feature Directory pages) first, then the rest (linked to the manual), the stock effects it keeps,
   and the `make image` line. CI's reach leaves them out; a remix the builder's
   manifest has a patch for links the web builder
-- `_remix-<name>.md`: the feature table of the remix's overview page
-  (`remix-<name>.md`, hand-written), each row linked to the manual; the
+- `_remix-<name>.md`: the feature table of the remix, included in its section of
+  `choose-remix.md` (hand-written), each row linked to the manual; the
   stock effects the remix keeps are one row
 
 ## The manual
@@ -41,14 +41,13 @@ Generated, gitignored:
 The published remixes share most of their features, so they share one
 manual (`gen_manual.py`, run by `gen_pages.py`), written under
 `reference/manual/`. Each page says which remixes have its feature. What is
-particular to one remix, and how to install it, is on that remix's
-hand-written overview page (`remix-octabam.md`), which the manual's
-introduction links; there is no per-remix copy of the manual.
+particular to one remix is in its section of the hand-written
+`choose-remix.md`, which the manual's introduction links; there is no per-remix copy of the manual.
 
 - `index.md`: the introduction: the remixes (`SUMMARY`), conventions, the
   table of which remix has which feature, installing
 - one page per feature a musician operates, in the section `PLACE` gives it:
-  `effects/`, `bus/`, `machines/`, `sequencer/`, `parts/`, `midi-usb/`,
+  `effects/`, `bus/`, `machines/`, `sequencer/`, `sampling/`, `parts/`, `midi-usb/`,
   `utilities/`. A module `PLACE` does not name goes by its category, so a new
   module is not left out
 - `fixes.md` and `inside.md` ("Behind the scenes"): one page each, a section
@@ -56,7 +55,8 @@ introduction links; there is no per-remix copy of the manual.
   effect loader, the bridges) has nothing to operate, so it is explained and
   credited there rather than given a chapter
 - a module that is part of another feature's use is a section of that
-  feature's page (`FOLD`: RIG HOSTS and FX2 LOCK on SEND, TEMPO SYNC on the
+  feature's page (`FOLD`, in its order: the sends page, SEND and RIG HOSTS on the TEMPO window, LAZY CHOP TEMPO on
+  LAZY CHOP, REMIX SWITCH on BRAIN's Remixes page (`BRAIN_FOLD`), TEMPO SYNC on the
   bus delay, the VERB rows and VERB PARTS on VERBERATION). The folded rows of a
   chooser that run the host's code (`MenuEntry.dsp_of`) are one table, "<host>
   on other rows", a line each with the starting values that differ from the
@@ -108,12 +108,20 @@ The pages are listed by hand under the manual in `mkdocs.yml`:
 refuses a nav that differs from the pages the manifests produce, naming the
 page.
 
+## Pages to keep up to date by hand
+
+- `whats-new.md`: a section per release, written for players. `verify_docs.py`
+  refuses a release (`release.VERSION`) without one.
+- `keys.md`, Key Combinations: a new or changed key goes here as well as on its
+  feature's page.
+
 ## Release version, search and theme
 
 `hooks.py` (`hooks` in `mkdocs.yml`) puts `release.VERSION` where a page says
 `%VERSION%`; never type the version into a page. It also leaves the page of a
 module that is in the manual out of the search, since it repeats the manual
-page. `theme/` overrides two templates of the shadcn theme: the phone menu,
+page. When a page moves, add its old address to `MOVED` there: the old address then
+forwards to the new one, and the build fails if the new one is missing. `theme/` overrides two templates of the shadcn theme: the phone menu,
 which lists the pages of every section, and the head tags, which add the site's
 name and a description. Compare them with the theme's own when its version in
 `docs/site/requirements.txt` changes.
@@ -144,8 +152,8 @@ included. Three consequences:
 
 - The `REPOPATH` rule matches any `docs/…md`, `tools/…md`,
   `modules/…md` or `remixes/…md` string anywhere in a tracked file and
-  requires the path to exist. The remix pages are therefore named flat at
-  the site root (`remix-octabam.md`) so
+  requires the path to exist. The hand-written pages are therefore flat at
+  the site root (`choose-remix.md`) so
   the nav needs no `remixes/…` entry, and links into the repository are
   written as full `https://github.com/sambanks/octabam/…` URLs.
   `reference/…` paths are safe (not in the alternation). `gen_pages.py`
