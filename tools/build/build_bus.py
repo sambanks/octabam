@@ -35,6 +35,7 @@ from remix.schema import (DEFAULT_HARVEST, NO_FALLBACK, Linked, YBase, enable_wo
 from remix.state import fx1_hazard  # noqa: E402
 from remix import stock as stock_mod  # noqa: E402
 from remix import brain as brain_mod, keep as keep_mod  # noqa: E402
+from remix import arena, platform_build  # noqa: E402
 import label_fmt  # noqa: E402
 from norep import refuse_rep  # noqa: E402
 from nolabelprefix import refuse_label_prefix  # noqa: E402
@@ -3296,220 +3297,8 @@ def _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BAS
     return dev_delay
 
 
-def main():
-    _lock = _tree_lock()  # noqa: F841 (held for the process's life)
-    _p = os.environ.get("DELAYPROBE", "")
-    probe = {"1": "silence", "silence": "silence", "send": "send",
-             "stock": "stock"}.get(_p)
-    if _p and not probe:
-        sys.exit("DELAYPROBE must be 'stock', 'silence' or 'send'")
-    delayprobe = probe is not None
-    if delayprobe:
-        # Make it unmistakable ON THE UNIT which firmware is running. Three
-        # debugging rounds were lost to exactly this ambiguity, and a probe
-        # build that reads "BusVerb22" like the product build is that hazard
-        # in its worst form -- this one deliberately silences a stock effect.
-        FULLNAME["REVERB SERVER"] = (b"BusVerb" + BUILD_TAG +
-                                     {"silence": b"P", "send": b"S",
-                                      "stock": b"C"}[probe])
-    if not DIS.exists():
-        sys.exit(f"missing {DIS} -- run 'make setup'")
-    # Resource collisions between the selected modules, BEFORE a byte is
-    # written. Silent when clean: the build report is parsed by other tools,
-    # so a check that passes says nothing.
-    _clashes = ledger.check([remix_modules()[k] for k in REMIX.modules])
-    if _clashes:
-        sys.exit("remix %r has colliding modules:\n  %s"
-                 % (REMIX.name, "\n  ".join(_clashes)))
-    img = bytearray(IMG.read_bytes())
-    # Kept bytes (schema.Keep) must hold stock before anything is written ...
-    _kept = keep_mod.violations(img, BASE, [remix_modules()[k] for k in REMIX.modules])
-    if _kept:
-        sys.exit("not 1.40C where a module keeps stock bytes:\n  " + "\n  ".join(_kept))
-
-    _virt = idspace.new_virt(img) if ID_SPACE == 64 else None
-
-    def rd32(a):
-        if _virt is not None and a >= idspace.VIRT:
-            return int.from_bytes(_virt[a - idspace.VIRT:a - idspace.VIRT + 4], "big")
-        return int.from_bytes(img[a - BASE:a - BASE + 4], "big")
-
-    def wr32(a, v):
-        if _virt is not None and a >= idspace.VIRT:
-            _virt[a - idspace.VIRT:a - idspace.VIRT + 4] = v.to_bytes(4, "big")
-            return
-        img[a - BASE:a - BASE + 4] = v.to_bytes(4, "big")
-
-    def rdw_p(a):
-        if _virt is not None and a >= idspace.VIRT:
-            i = a - idspace.VIRT
-            return _virt[i] | _virt[i + 1] << 8 | _virt[i + 2] << 16
-        i = a - BASE
-        return img[i] | img[i + 1] << 8 | img[i + 2] << 16
-
-    def wrw_p(a, v):
-        if _virt is not None and a >= idspace.VIRT:
-            i = a - idspace.VIRT
-            _virt[i], _virt[i + 1], _virt[i + 2] = v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff
-            return
-        i = a - BASE
-        img[i], img[i + 1], img[i + 2] = v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff
-
-    # ==== 1. ColdFire menu tables (task 11) =================================
-    if TEMPO_CAVE_MODE == "REPLAY":
-        FULLNAME["DELAY SERVER"] = b"BusDlyRPL" + BUILD_TAG
-    elif TEMPO_CAVE_MODE == "OFF":
-        FULLNAME["DELAY SERVER"] = b"BusDlyNOC" + BUILD_TAG
-    # ---- the descriptor clones: ROM, or DRAM in a remix with DRAM units --
-    # With a DRAM runtime the clones are built at a STAGING address past the
-    # image (every pass below writes them there), linked into the runtime as
-    # CLONE_<key> (a generated unit, 1e), filled from the staging bytes and
-    # every reference repointed before the image is written (8 Oct 2026;
-    # the clone window until then). The staging range is one no word of the
-    # stock image holds, so the repoint scan finds only what this build wrote.
-    _dram_clones = bool(CLONED_ORDER) and any(
-        _u.dram for _k in REMIX.modules for _u in getattr(remix_modules()[_k], "linked", ()))
-    _img_len = len(img)
-    _stage_base = None
-    if _dram_clones:
-        _span = CLONE_STRIDE * len(CLONED_ORDER)
-        _stage_base = (BASE + _img_len + 0xffff) & ~0xffff
-        # a run of this build that found a staging-range word in the linked
-        # runtime asks for staging this many 64 KiB steps higher (the check
-        # after the clones' repoint, below); 0 for every build that passes
-        _stage_base += 0x10000 * int(os.environ.get("OCTABAM_STAGE_SHIFT", "0"))
-        # the earlier run's staging (OCTABAM_STAGE_PREV, set by that check): this
-        # run's range must not overlap it, or nothing in the runtime could move
-        _prev_lo = (int(os.environ["OCTABAM_STAGE_PREV"].split(",")[1], 16)
-                    if os.environ.get("OCTABAM_STAGE_PREV") else None)
-        _pristine = IMG.read_bytes()
-        while (any(_stage_base <= int.from_bytes(_pristine[o:o + 4], "big") < _stage_base + _span
-                   for o in range(0, len(_pristine) - 3, 2))
-               or (_prev_lo is not None and _prev_lo < _stage_base + _span
-                   and _stage_base < _prev_lo + _span)):
-            _stage_base += 0x10000
-        img.extend(bytes(_stage_base + _span - BASE - len(img)))
-    cave_end = CLONE_BASE if _dram_clones else CLONE_BASE + CLONE_STRIDE * len(CLONED_ORDER)
-    if any(img[NEW_LIST - BASE:cave_end - BASE]):
-        sys.exit("menu cave not free")
-
-    clone_addr = _clone_descriptors(img, rd32, wr32, _dram_clones, _stage_base)
-    cave_limit, fb_pos, list_addr, real, rows = _fx2_chooser(img, rd32, wr32, cave_end, clone_addr, delayprobe)
-    # ==== 1b. ColdFire caves, from whichever modules carry them =============
-    # A cave is how a module changes the firmware's BEHAVIOUR rather than
-    # adding an effect: assert the hook site still holds the stock bytes,
-    # plant a jsr to the cave, and let the cave replay what it displaced
-    # before doing its own work. The addresses, the pinned machine code, the
-    # .s sources and the reasoning all live in the owning module's manifest.
-    # This is only the installer, and it is generic: a module contributing
-    # caves needs no change here.
-    #
-    # No cave is installed if the remix carries no module that has any.
-    # TEMPO SYNC's CAVE setting chooses its own (its manifest's variant).
-    import shutil
-    _sym = {}                       # cave/unit label -> {symbol: address}
-    _wrapping = []                  # (module, unit, FormatterReg, address): wrapping formatters, written after 1c
-    _exports = {}                   # GLOBAL symbols of every unit linked so
-                                    # far -> the --defsym set later units
-                                    # resolve their cross-unit references from
-    # Every clone's descriptor address, for a cave that writes into its own
-    # module's descriptor (Character's ret_fmt.s did, 20 Sep 2026; no user now).
-    _exports.update({"CLONE_" + re.sub(r"\W", "_", _k): _a for _k, _a in clone_addr.items()})
-
-    def _link(src, at, cpu, work, sections=(), defsyms=(), incdir=None, asdefs=()):
-        """Assemble `src` and link it at `at`; return (bytes, symbols,
-        globals). `sections` = objcopy -j selection (empty = every alloc
-        section). `defsyms` = (name, value) pairs for symbols defined by
-        units already placed. `incdir` = an `.include` search directory
-        (a per-remix generated include, schema.Linked.include). `asdefs`
-        = the source's own declared defsyms, resolved: given to the
-        assembler too (`.ifdef` sees them), and refused if the source
-        defines one itself."""
-        from remix import platform_build
-        work = pathlib.Path(work)
-        work.mkdir(parents=True, exist_ok=True)
-        o, e, b = work / "u.o", work / "u.elf", work / "u.bin"
-        _ld = ["m68k-elf-ld", f"-Ttext=0x{at:x}"] + \
-              [f"--defsym={n}=0x{v:x}" for n, v in defsyms] + ["-o", e, o]
-        _oc = ["m68k-elf-objcopy", "-O", "binary"] + \
-              [x for s in sections for x in ("-j", s)] + [e, b]
-        _as = ["m68k-elf-as", f"-mcpu={cpu}"] + (["-I", incdir] if incdir else []) + \
-              platform_build.as_defsyms(asdefs) + ["-o", o, src]
-        for _args in (_as, _ld, _oc):
-            _r = subprocess.run([str(a) for a in _args], capture_output=True, text=True)
-            if _r.returncode:
-                sys.exit(f"{src}: {_args[0]} failed\n{_r.stderr[-2000:]}")
-            if _args is _as and asdefs:
-                _own = platform_build.redefined(o, asdefs)
-                if _own:
-                    sys.exit(f"{src}: defines {', '.join(_own)}, which its defsyms also "
-                             f"declare; refusing")
-        _nm = subprocess.run(["m68k-elf-nm", str(e)], capture_output=True, text=True).stdout
-        _rows = [f for f in (l.split() for l in _nm.splitlines()) if len(f) == 3]
-        return (pathlib.Path(b).read_bytes(),
-                {f[2]: int(f[0], 16) for f in _rows},
-                {f[2]: int(f[0], 16) for f in _rows if f[1].isupper() and f[1] != "U"})
-
-    _toolchain = all(shutil.which(t) for t in
-                     ("m68k-elf-as", "m68k-elf-ld", "m68k-elf-objcopy", "m68k-elf-nm"))
-    _caves = [c for k in REMIX.modules for c in remix_modules()[k].cf_patches]
-    # A cave that exists only to draw a BLANKED module's slot (a formatter
-    # registration naming a module whose page draws no knobs) is dead
-    # weight: drop it before it is placed (5 Sep 2026 -- BusDelay's TIME
-    # formatter, 288 B the bus screen needs on the rig).
-    _caves = [c for c in _caves
-              if not (c.registers_formatter is not None
-                      and c.registers_formatter.module in BLANKED)]
-    _plan = [(_c, _c.pinned) for _c in _caves]
-    # ---- overrides (schema.Override): a bridge stands in at a shared site --
-    # Collected before anything is written: which detours, symbol refs, pokes
-    # and table refs to skip.
-    _ovr_detours: set[tuple[int, str]] = set()          # (site, module key)
-    for _k in REMIX.modules:
-        for _o in getattr(remix_modules()[_k], "overrides", ()):
-            if _o.module not in REMIX.modules:
-                sys.exit(f"{_k} overrides {_o.module} at 0x{_o.site:08x}, which this "
-                         f"remix does not carry -- nothing to bridge; drop {_k}")
-            _ovr_detours.add((_o.site, _o.module))
-
-    _cave_top = cave_end            # caves start past the descriptor clones
-    _last_placed = "the descriptor clones"      # what ends at _cave_top
-    _ovf_top = OVERFLOW_RUN
-    # A cave pinned in the overflow run (SYNTH's page at its start) is
-    # placed in plan order; what floats into the run goes above it.
-    for _c, _b in _plan:
-        if _c.cave_addr is not None and OVERFLOW_RUN <= _c.cave_addr < OVERFLOW_RUN_END:
-            _ovf_top = max(_ovf_top, (_c.cave_addr + len(_b) + 3) & ~3)
-    # Floating code starts past any bytes a module keeps stock here (DELAY
-    # reads the whole run as entries 508..1023 of its table, stock.DELAY_TABLE_END;
-    # issue #1007; it keeps all but SCALE QUANTIZER's pinned tail), so in a remix
-    # that lists DELAY nothing floats into it.
-    for _k in REMIX.modules:
-        for _kp in getattr(remix_modules()[_k], "keeps", ()):
-            if OVERFLOW_RUN <= _kp.addr < OVERFLOW_RUN_END:
-                _ovf_top = max(_ovf_top, (_kp.addr + len(_kp.expect) + 3) & ~3)
-    # ROM-placed linked units go FIRST, so a cave may name a unit's global
-    # (cc-map's CC_MODEDEF*, resolved to mode-defaults' cc_fx2 / cc_fx1 when
-    # the module is in the image, its stub `rts` otherwise). Floating caves
-    # take the run after them. 15 Sep 2026; until then units floated after
-    # the caves, which is why no cave could reach one.
-    _all_units = [(remix_modules()[_k], _u) for _k in REMIX.modules
-                  for _u in getattr(remix_modules()[_k], "linked", ())]
-    _units = [(m, u) for m, u in _all_units if not u.dram and not u.loader]  # ROM-placed
-    _dram = [(m, u) for m, u in _all_units if u.dram]           # platform runtime (1e)
-    _early = [(m, u) for m, u in _all_units if u.loader]        # in the loader itself (1e)
-    _resident_links = []
-    for _m, _u in _units:
-        for _name, _provider, _symbol in _u.runtime_refs:
-            if sum(u.label == _provider for _, u in _dram) != 1:
-                sys.exit(f"{_u.label}: runtime reference {_name} needs exactly one "
-                         f"DRAM unit {_provider}")
-    if _early and not _dram:
-        sys.exit(f"{', '.join(m.key for m, _ in _early)}: a loader unit needs the platform "
-                 f"(a DRAM unit in the remix); there is none")
-    if _all_units and not _toolchain:
-        sys.exit("linked units need m68k-elf-as/ld/objcopy/nm -- run `make setup` "
-                 "(make setup-mac or make setup-linux installs it)")
+def _place_units(img, _cave_top, _exports, _last_placed, _link, _ovf_top, _resident_links, _sym, _units, cave_limit):
+    """The linked units that live in ROM, assembled and linked at the addresses they get here."""
     for _m, _u in _units:
         _work = pathlib.Path("out/linked") / _m.name / _u.label
         _work.mkdir(parents=True, exist_ok=True)
@@ -3566,7 +3355,12 @@ def main():
                 _cave_top, _last_placed = _at + len(_b), f"{_m.key}'s {_u.label}"
         elif OVERFLOW_RUN <= _at < OVERFLOW_RUN_END:
             _ovf_top = max(_ovf_top, (_at + len(_b) + 3) & ~3)
+    return _cave_top, _last_placed, _ovf_top
 
+
+def _place_caves(img, wr32, _cave_top, _exports, _last_placed, _link, _ovf_top, _plan, _sym, _toolchain, cave_limit,
+                 clone_addr):
+    """The ColdFire caves (schema.CavePatch) and the hooks that reach them."""
     _pool_caves = []          # (label, addr, length, declared base literals)
     for _c, _b in _plan:
         _floating = _c.cave_addr is None
@@ -3730,26 +3524,12 @@ def main():
               f"{_hook}{_c.report_note}")
         if _inside:
             _cave_top, _last_placed = _c.cave_addr + len(_b), _c.label
+    return _cave_top, _ovf_top, _pool_caves
 
-    _appends = []
-    _platform_at = None
 
-    # ==== 1d. linker-backed units (schema.Linked/Detour/TableGrow/Poke) =====
-    # Placement by the BUILD: each unit is assembled and linked at the
-    # address it is given here -- floating ones after whatever precedes them
-    # in the clone window, exactly like a floating cave -- and everything
-    # that points into it (detours, grown tables) resolves through the
-    # linker's symbol table, never through an address the author wrote
-    # down. A unit that declares a `reference` (address, sha256) is ALSO
-    # linked at that address, in a scratch file, and compared: that is the
-    # author's own build output, so a source or toolchain drift from the
-    # bytes they ratified fails here even though the image carries the unit
-    # elsewhere. Nothing runs for a remix without linked units.
-    # ==== 1e. the platform runtime: DRAM units + other payloads, one loader ==
-    # Every `dram=True` unit in the remix is linked as ONE image at the
-    # base of the platform's arena reserve, packed and carried behind
-    # octabam's loader, one boot detour. The loader itself is the append;
-    # nothing here touches the OS zero runs.
+def _plan_labels(_dram, _dram_clones, clone_addr):
+    """The label formatters to build; in a remix with DRAM units, theirs and the clones' units,
+    added to `_dram`."""
     # ---- the label formatters' plan (placed below, after the links) -----
     # One entry per select that prints its words: (module, slot, param,
     # renames, names table). The table is the clone's own (P + NAMES_AT) or,
@@ -3812,87 +3592,12 @@ def main():
                           + _body[len("        .text\n"):])
             _dram.append((_MODS[name], Linked(_ul, str(_f.resolve()), dram=True)))
             _ldram[(name, _i)] = _ul
+    return _ldram, _lplan
 
-    # ---- MEMORY: the platform's arena reserve, sized from its claims -----
-    # Every `dram=True` unit is linked as ONE image at the base of the
-    # platform's reserve at the bottom of the audio page arena, packed and
-    # carried behind octabam's loader. The reserve holds the runtime, its
-    # loader stage and its .bss, every DramRegion, and reaches past every
-    # ArenaReserve (modules/memory). A sizing link at the largest reserve
-    # the arena allows finds the runtime's top; platform_build.pages_needed
-    # adds the regions and the fixed claims; the real link runs at that
-    # size, a page more when the packed stage moved past it.
-    # tools/remix/arena.py yields the writes: the base literal at its 24
-    # sites and the four geometry words.
-    from remix import arena, platform_build
-    _sel = {_k: remix_modules()[_k] for _k in REMIX.modules}
-    _regions = [(_r.symbol, _r.size, _r.align) for _k in REMIX.modules
-                for _r in getattr(remix_modules()[_k], "dram_regions", ())]
-    # The tail's pre-boot copy of each payload it grows: the unpacked upload
-    # and its packed stage, one region per payload, last in the stack.
-    _tail = _tail_plan()
-    for _tag, _va, _ln in PAYLOADS:
-        if _tag in _tail or (WINDOW and _tag == "A"):
-            _regions.append((TAIL_REGION % _tag,
-                             2 * (_ln + (WINDOW_SLACK if WINDOW and _tag == "A" else TAIL_SLACK)), 16))
-    if (_tail or WINDOW) and not _dram:
-        sys.exit(f"{', '.join(sorted({k for v in _tail.values() for k in v} | set(WINDOW)))}: "
-                 f"placed at the payload's tail or in the shared window, which rides octabam's "
-                 f"loader, and this remix links no DRAM platform")
-    _fixed = [(f"{_k} {_r.label}", _r.at, _r.end) for _k in REMIX.modules
-              for _r in getattr(remix_modules()[_k], "arena_reserves", ())]
-    _incs = {_u.label: _u.include(_sel, REMIX) for _m, _u in _dram + _early if _u.include is not None}
 
-    def _defs_for(pbase):
-        """The DRAM units' Linked.defsyms, resolved as a ROM unit's; one
-        link, so one value per name. ARENA_BASE is the remix's audio arena
-        base (the stock literal moved by the reservation), as the build
-        rewrites a ROM cave's base literals. CS1_EARLY_BASE is the CS1
-        early-settings block's base (remix.brain.early_layout), for the
-        brain's writer."""
-        _dram_defs: dict[str, int] = {}
-        _unit_defs: dict[str, tuple] = {}
-        _build_defs = {"ARENA_BASE": pbase}
-        if brain_mod.has_brain(REMIX):
-            _build_defs["CS1_EARLY_BASE"] = brain_mod.early_layout(REMIX, _sel)[0]
-        for _m, _u in _dram:
-            _mine = tuple((n, _build_defs.get(n, _exports.get(n, v))) for n, v in _u.defsyms)
-            for _n, _v in _mine:
-                if _dram_defs.get(_n, _v) != _v:
-                    sys.exit(f"{_m.key} {_u.label}: defsym {_n} = 0x{_v:x}, but another DRAM unit "
-                             f"has 0x{_dram_defs[_n]:x} -- the platform runtime is one link")
-                _dram_defs[_n] = _v
-            _unit_defs[_u.label] = _mine
-        return _dram_defs, _unit_defs
-
-    def _platform(reserve, pbase, **kw):
-        _d, _ud = _defs_for(pbase)
-        return platform_build.build(
-            [(_m.key, _u) for _m, _u in _dram], [], pathlib.Path("out/platform"),
-            reserve=reserve, defsyms=_d, unit_defs=_ud, includes=_incs,
-            regions=_regions, early=[_u for _m, _u in _early], fixed=_fixed,
-            preboot_slots=1 if (_tail or WINDOW) else 0, **kw)
-
-    _FIT = ("does not fit its arena reserve", "past the reserve's ceiling", "above DRAM region")
-
-    def _relink(*args, **kw):
-        """The runtime linked again at the sized reserve, now with the descriptor
-        clones' bytes (or the pre-boot payloads) in it. The reserve was sized with
-        zeros where the clones go; their real bytes pack larger, and when that
-        crosses the ceiling (21 Oct 2026: 74 B over, OCTA303 + DEVILISH) this build
-        runs again with a page more. The arena pokes are already in `img`, so a
-        page cannot be added in place. A remix that fits never takes this path,
-        and its image is unchanged."""
-        try:
-            return platform_build.build(*args, **kw)
-        except SystemExit as _e:
-            _extra = int(os.environ.get("OCTABAM_RESERVE_EXTRA", "0")) + 1
-            if not any(_f in str(_e) for _f in _FIT) or _extra > 4:
-                raise
-            print(f"\nMEMORY: {_e}\n  the clones' bytes packed past the sized reserve: "
-                  f"building again with {_extra} page(s) more", flush=True)
-            os.execve(sys.executable, [sys.executable] + sys.argv,
-                      {**os.environ, "OCTABAM_RESERVE_EXTRA": str(_extra)})
+def _reserve_arena(img, _FIT, _defs_for, _dram, _fixed, _platform, _regions):
+    """The platform's arena reserve, sized by a first link of the DRAM runtime."""
+    _plinked = None                 # stays None in a remix with no DRAM unit
     _reservations = []
     _reserve = None
     _pbase = arena.BASE
@@ -3955,23 +3660,13 @@ def main():
         print(f"  arena: base 0x{_abase:08x}, {_acount:,} pages "
               f"({_acount * arena.PAGE // 1048576} MB) left for samples and recorders "
               f"(stock {arena.PAGES:,}); {len(arena.pokes(_reservations))} words rewritten")
-    # A cave that compares against the arena base (RECORDER LOOP FIX's hold caves: the fetch
-    # returns the base for an unmapped page) carries the stock literal; it
-    # follows the base like the firmware's own sites. The declared count is
-    # checked in every build, moved or not.
-    for _lbl, _ca, _cl, _want in _pool_caves:
-        _stock = arena.BASE.to_bytes(4, "big")
-        _hits = [_o for _o in range(0, _cl - 3, 2)
-                 if bytes(img[_ca - BASE + _o:_ca - BASE + _o + 4]) == _stock]
-        if len(_hits) != _want:
-            sys.exit(f"{_lbl}: {len(_hits)} arena-base literal(s) in the cave, "
-                     f"the manifest declares {_want}; refusing")
-        if _pbase != arena.BASE:
-            for _o in _hits:
-                img[_ca - BASE + _o:_ca - BASE + _o + 4] = _pbase.to_bytes(4, "big")
-            print(f"  arena: {_lbl}: {_want} arena-base literal(s) -> 0x{_pbase:08x}")
+    return _pbase, _pdefs, _plinked, _reserve, _unit_defs
 
 
+def _link_runtime(img, wr32, _appends, _dram, _early, _exports, _link, _platform_at, _plinked, _regions, _reserve,
+                  _resident_links, _sel, _sym, _wrapping, clone_addr):
+    """The DRAM runtime's symbols, checks and boot detour; the loader and payloads go in `_appends`."""
+    _pgsyms = _psyms = _punits = None       # stay None in a remix with no DRAM unit
     if _dram:
         _pappend, _psyms, _pgsyms, _punits, _ploader, _boot, _pnames = _plinked
         for _m, _u in _early:
@@ -4059,7 +3754,11 @@ def main():
               f"append {len(_pappend):,} B at 0x{platform_build.LOADER_AT:08x}")
         for _s, _n, _al in _regions:
             print(f"  dram region: {_s} {_n:,} B at 0x{_psyms[_s]:08x}")
+    return _pgsyms, _platform_at, _psyms, _punits
 
+
+def _write_tables(img, rd32, wr32, _cave_top, _ovf_top, _ovr_detours, _sym, cave_limit):
+    """The grown tables, detours, symbol refs and pokes of the linked units."""
     for _m, _t in [(remix_modules()[_k], _t) for _k in REMIX.modules
                    for _t in getattr(remix_modules()[_k], "tables", ())]:
         if _t.refs and all((_ra, _m.key) in _ovr_detours for _ra, _old in _t.refs):
@@ -4152,7 +3851,12 @@ def main():
                      f"not {_p.expect.hex()}; refusing")
         img[_p.addr - BASE:_p.addr - BASE + len(_p.write)] = _p.write
         print(f"    poke 0x{_p.addr:08x}: {_p.expect.hex()} -> {_p.write.hex()}  {_p.note}")
+    return _cave_top, _ovf_top
 
+
+def _label_formatters(img, wr32, _cave_top, _dram_clones, _exports, _ldram, _lplan, _ovf_top, _psyms, _reserve, _sym,
+                      cave_end, cave_limit, clone_addr):
+    """The words a labelled select prints in place of its number."""
     # ---- the mode selects print their WORDS ------------------------------
     # Every stepped select drew as a bare number -- a MODE select as `1 2 3`
     # where the manifest has said FOLD RING BOTH all along -- because
@@ -4237,16 +3941,11 @@ def main():
               + (f"; {sum(1 for x in _lbl if x[3] >= OVERFLOW_RUN and x[3] < OVERFLOW_RUN_END)} "
                  f"overflowed into 0x{OVERFLOW_RUN:08x}.. (next free 0x{_ovf_top:08x})"
                   if _ovf_top > OVERFLOW_RUN else ""))
-    # A host_slots module's page draws its first n slots only: every later
-    # slot's widget (B, P+0x0fa) is a bare `rts`, so the page draws no dial
-    # there, and 0x12a is 0. A (P+0x0ca), the value text the TEMPO window
-    # prints, stays. The slots stay enabled, so they still reach the DSP.
-    for name, _n in HOST_SLOTS.items():
-        for _i in range(_n, 12):
-            wr32(clone_addr[name] + 0x0fa + _i * 4, NO_WIDGET)
-            wr32(clone_addr[name] + 0x12a + _i * 4, 0)
-        print(f"  {name}: page draws slots 0-{_n - 1}; slots {_n}-11 widget -> "
-              f"0x{NO_WIDGET:08x} (rts)")
+    return _lbl, _lbl_top, _ovf_top
+
+
+def _wide_dials(img, _lbl, _lbl_top, _link, _ovf_top, cave_limit):
+    """One shared dial for the labelled selects with more than five values."""
     # A labelled select wider than CHORUS.TAPS' five-position widget falls
     # back to the plain dial, whose raw 0..127 indexing otherwise uses only
     # part of the arc. Install ONE schema-driven hook for every such slot in
@@ -4291,33 +3990,11 @@ def main():
             _ovf_top = (_at + len(_wb) + 3) & ~3
         print(f"  shared wide dial: {len(_wb)} B at 0x{_at:08x}, "
               + ", ".join(f"{n} p{i} {nm}" for _, _, n, i, nm in _wide))
-    _raw_descriptor_words(wr32, _sym, _wrapping, clone_addr)
-    _fx1_rows(img, rd32, wr32, _lbl_top, _ovf_top, cave_limit, clone_addr)
-    _dry, _omitted = _fallback_aliases(rd32, wr32, clone_addr, delayprobe, fb_pos, list_addr, real, rows)
-    XBUS_BASE, _delay_lit_want, delay_src, mode_env, reverb_src, send_src = _dsp_sources()
-    dev_delay = None            # (words) for the .mem dump append, DEV only
-    tail_records = {}           # {payload: [P start, words]}: the tail's record
-    window_records = {}         # {module key: (P start, words)}: Remix.window's records, payload A's upload
-    demand_homes = {}           # {(module key, P start): (words, (init, proc))}: a demand effect's other homes
-    demand_syms = {}            # {module key: (init, proc)}: entries of the Remix.window_demand records
-    guard_records = {}          # {"KEY:payload": addresses}: the wrappers of Remix.window_guard
-    loader_next = REMIX.window_loader    # where the next loader piece goes
+    return _lbl_top, _ovf_top
 
-    def _loader_check(label, at, n):
-        """A loader piece must stay in the window, clear of every other owner and of the records so far."""
-        if at + n > 0x40000:
-            sys.exit(f"{label}: P:0x{at:05x}..0x{at + n:05x} runs past the shared window")
-        for _o in dsp_ranges.owners(remix_registry.selected(REMIX)):
-            if _o.domain == "shared" and _o.start < at + n and at < _o.end:
-                sys.exit(f"{label}: P:0x{at:05x}..0x{at + n:05x} overlaps {_o.owner}'s {_o.what}")
-        for _on, (_oa, _ow) in window_records.items():
-            if _oa < at + n and at < _oa + len(_ow):
-                sys.exit(f"{label} and {_on} overlap in the shared window")
-        if at < 0x30000 + min((_a for _k, _a in WINDOW.items() if _k.removesuffix(":B") not in DEMAND), default=0x40000) - 0x30000:
-            sys.exit(f"{label}: P:0x{at:05x} is below the lowest uploaded window word; payload A's boot zero loop "
-                     f"would wipe it")
-    guard_syms, loader_next, stub_syms = _demand_guards(rdw_p, _loader_check, guard_records, loader_next,
-                                                        window_records)
+
+def _reserve_hook_stubs(_loader_check, loader_next, window_records):
+    """The resident stubs of the demand modules reached by hooks, reserved from `loader_next` on."""
     # ---- HOOKED DEMAND MODULES (docs/contributing/DEMAND_LOADER.md) --------------------------------------
     # A Remix.window_demand module reached by DspHooks, not by an id (SIDECHAIN_COMPRESSOR): its hooks
     # run whether or not its code is loaded, so each jsr goes to a resident stub, reserved here and
@@ -4372,26 +4049,12 @@ def main():
                 print(f"  hook stub     P:0x{loader_next:05x}..0x{loader_next + _n:05x} ({_n} words)  {_k} {_h.label}, "
                       f"payload {'/'.join(_ts)}{', bridging ' + DSP_OVR[(_ts[0], _h.site_on(_ts[0]))] if _kind == 'bridge' else ''}")
                 loader_next += _n
-    pathlib.Path("out/dsp/demand_records.json").unlink(missing_ok=True)   # DLPUMP's table reads it after this stage
-    for tag, va, ln in PAYLOADS:
-        dev_delay = _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BASE, _delay_lit_want,
-                                   _dry, _omitted, _tail, delay_src, demand_homes, demand_syms, dev_delay, fb_pos,
-                                   guard_syms, hook_bodies, hook_chain, hook_stub_at, probe, reverb_src, send_src,
-                                   stub_syms, tail_records, window_records)
+    return DSP_OVR, hook_bodies, hook_chain, hook_stub_at, hook_stub_plan
 
-    # A MODE-forced build ignores the real page-2 slot, so it must never end up
-    # wrapped and flashed -- it would look like a MODE knob that does nothing.
-    # Give it its own path rather than overwriting the flashable image.
-    out = OUT
-    if mode_env is not None:
-        out = pathlib.Path("out/mainos_bus_mode%d.bin" % int(mode_env))
-    if delayprobe:
-        out = pathlib.Path(f"out/mainos_bus_delayprobe_{probe}.bin")
-    if DEV:
-        # Never OUT. A DEV image has CHORUS overwritten and is for dsp_host
-        # only; letting it land on the flashable path is the one way this
-        # hatch could do harm.
-        out = pathlib.Path("out/mainos_bus_dev.bin")
+
+def _move_clones(img, _virt, _appends, _dram, _dram_clones, _early, _fixed, _img_len, _pdefs, _pgsyms, _platform_at,
+                 _psyms, _punits, _regions, _relink, _reserve, _sel, _stage_base, _tail, _unit_defs):
+    """The descriptor clones, from staging into the DRAM runtime. Returns the runtime's patch."""
     # The descriptor clones into the DRAM runtime: every pass has written
     # them at staging; each staging pointer in the image (the id tables, the
     # chooser lists, any cave that named CLONE_*) and inside the clones
@@ -4499,18 +4162,12 @@ def main():
                       f"0x{_lo:08x}..0x{_hi:08x}")
             sys.exit(f"descriptor clones: the DRAM runtime still holds a staging address "
                      f"({len(_held)} word(s), above)")
+    return _rt_patch
 
-    # A DSP source machine (Module.dsp_source: ANALOG BD, BLACKPYRAMIDS_303)
-    # replaces the source renderer on both cores. Its integrate step must see
-    # the final DSP payloads, before they are packed for boot.
-    _srcm = [remix_modules()[_k] for _k in REMIX.modules if remix_modules()[_k].dsp_source]
-    if len(_srcm) > 1:
-        sys.exit(f"{' and '.join(_m.key for _m in _srcm)} are DSP source machines: each owns "
-                 "the source seam and SPRING REV's code -- take one")
-    if _srcm and (tail_records or window_records):
-        sys.exit(f"{_srcm[0].key} replaces both DSP uploads, and "
-                 f"{', '.join(sorted({k for v in _tail.values() for k in v} | set(window_records)))} grows "
-                 f"payload {', '.join(sorted(set(tail_records) | ({'A'} if window_records else set())))}'s -- take one")
+
+def _write_window_records(demand_homes, demand_syms, guard_records, hook_bodies, hook_chain, hook_stub_plan,
+                          window_records):
+    """The hook stubs' code, then the shared window's records, checked and written to out/dsp."""
     # The window's records are not in the OS image's payload: tools/build/dsp_modmap.py's memory
     # dumps (every gate that runs an effect in dsp_host) read them from here and append them.
     # Remix.window_demand records are loaded at run time by the ColdFire, not uploaded at boot.
@@ -4602,6 +4259,10 @@ def main():
         _wf.write_text(json.dumps({k: [a, list(w)] for k, (a, w) in window_records.items()}))
     else:
         _wf.unlink(missing_ok=True)
+
+
+def _preboot_payloads(img, _srcm, tail_records, window_records):
+    """The DSP payloads that boot from DRAM: the tail's copy or a source machine's uploads."""
     _pres, _pwho = [], None
     if tail_records or window_records:
         # THE TAIL's upload (schema.DspSection.tail): a copy of the payload
@@ -4612,7 +4273,7 @@ def main():
         # (tools/build/ab_image.py), with the payload's own records.
         # Stock bytes do not move and payload B does not move.
         import ab_records
-        from remix import pack, platform_build
+        from remix import pack
         _lay = json.loads(pathlib.Path("out/platform", platform_build.LAYOUT).read_text())
         _ptr = {"A": 0x40001E8E, "B": ab_records.B_POINTER}
         print(f"\n=== DSP tail: a load record above the payload's code ===")
@@ -4668,7 +4329,6 @@ def main():
         _pwho = "DSP tail"
     if _srcm:
         import importlib.util
-        from remix import platform_build
         _sm = _srcm[0]
         if "SPRING REV" in REMIX.modules or "MACHINEDRUM" in REMIX.modules:
             sys.exit(f"{_sm.key} owns SPRING REV's code and both DSP uploads; "
@@ -4692,10 +4352,429 @@ def main():
                 sys.exit(f"{_sm.key}: 0x{_aa:08x} holds {_got.hex()}, not stock {_aexp.hex()}")
             img[_aa - BASE:_aa - BASE + len(_aw)] = _aw
             print(f"    poke 0x{_aa:08x}: {_aexp.hex()} -> {_aw.hex()}  {_anote}")
+    return _pres, _pwho
+
+
+def main():
+    _lock = _tree_lock()  # noqa: F841 (held for the process's life)
+    _p = os.environ.get("DELAYPROBE", "")
+    probe = {"1": "silence", "silence": "silence", "send": "send",
+             "stock": "stock"}.get(_p)
+    if _p and not probe:
+        sys.exit("DELAYPROBE must be 'stock', 'silence' or 'send'")
+    delayprobe = probe is not None
+    if delayprobe:
+        # Make it unmistakable ON THE UNIT which firmware is running. Three
+        # debugging rounds were lost to exactly this ambiguity, and a probe
+        # build that reads "BusVerb22" like the product build is that hazard
+        # in its worst form -- this one deliberately silences a stock effect.
+        FULLNAME["REVERB SERVER"] = (b"BusVerb" + BUILD_TAG +
+                                     {"silence": b"P", "send": b"S",
+                                      "stock": b"C"}[probe])
+    if not DIS.exists():
+        sys.exit(f"missing {DIS} -- run 'make setup'")
+    # Resource collisions between the selected modules, BEFORE a byte is
+    # written. Silent when clean: the build report is parsed by other tools,
+    # so a check that passes says nothing.
+    _clashes = ledger.check([remix_modules()[k] for k in REMIX.modules])
+    if _clashes:
+        sys.exit("remix %r has colliding modules:\n  %s"
+                 % (REMIX.name, "\n  ".join(_clashes)))
+    img = bytearray(IMG.read_bytes())
+    # Kept bytes (schema.Keep) must hold stock before anything is written ...
+    _kept = keep_mod.violations(img, BASE, [remix_modules()[k] for k in REMIX.modules])
+    if _kept:
+        sys.exit("not 1.40C where a module keeps stock bytes:\n  " + "\n  ".join(_kept))
+
+    _virt = idspace.new_virt(img) if ID_SPACE == 64 else None
+
+    def rd32(a):
+        if _virt is not None and a >= idspace.VIRT:
+            return int.from_bytes(_virt[a - idspace.VIRT:a - idspace.VIRT + 4], "big")
+        return int.from_bytes(img[a - BASE:a - BASE + 4], "big")
+
+    def wr32(a, v):
+        if _virt is not None and a >= idspace.VIRT:
+            _virt[a - idspace.VIRT:a - idspace.VIRT + 4] = v.to_bytes(4, "big")
+            return
+        img[a - BASE:a - BASE + 4] = v.to_bytes(4, "big")
+
+    def rdw_p(a):
+        if _virt is not None and a >= idspace.VIRT:
+            i = a - idspace.VIRT
+            return _virt[i] | _virt[i + 1] << 8 | _virt[i + 2] << 16
+        i = a - BASE
+        return img[i] | img[i + 1] << 8 | img[i + 2] << 16
+
+    def wrw_p(a, v):
+        if _virt is not None and a >= idspace.VIRT:
+            i = a - idspace.VIRT
+            _virt[i], _virt[i + 1], _virt[i + 2] = v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff
+            return
+        i = a - BASE
+        img[i], img[i + 1], img[i + 2] = v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff
+
+    # ==== 1. ColdFire menu tables (task 11) =================================
+    if TEMPO_CAVE_MODE == "REPLAY":
+        FULLNAME["DELAY SERVER"] = b"BusDlyRPL" + BUILD_TAG
+    elif TEMPO_CAVE_MODE == "OFF":
+        FULLNAME["DELAY SERVER"] = b"BusDlyNOC" + BUILD_TAG
+    # ---- the descriptor clones: ROM, or DRAM in a remix with DRAM units --
+    # With a DRAM runtime the clones are built at a STAGING address past the
+    # image (every pass below writes them there), linked into the runtime as
+    # CLONE_<key> (a generated unit, 1e), filled from the staging bytes and
+    # every reference repointed before the image is written (8 Oct 2026;
+    # the clone window until then). The staging range is one no word of the
+    # stock image holds, so the repoint scan finds only what this build wrote.
+    _dram_clones = bool(CLONED_ORDER) and any(
+        _u.dram for _k in REMIX.modules for _u in getattr(remix_modules()[_k], "linked", ()))
+    _img_len = len(img)
+    _stage_base = None
+    if _dram_clones:
+        _span = CLONE_STRIDE * len(CLONED_ORDER)
+        _stage_base = (BASE + _img_len + 0xffff) & ~0xffff
+        # a run of this build that found a staging-range word in the linked
+        # runtime asks for staging this many 64 KiB steps higher (the check
+        # after the clones' repoint, below); 0 for every build that passes
+        _stage_base += 0x10000 * int(os.environ.get("OCTABAM_STAGE_SHIFT", "0"))
+        # the earlier run's staging (OCTABAM_STAGE_PREV, set by that check): this
+        # run's range must not overlap it, or nothing in the runtime could move
+        _prev_lo = (int(os.environ["OCTABAM_STAGE_PREV"].split(",")[1], 16)
+                    if os.environ.get("OCTABAM_STAGE_PREV") else None)
+        _pristine = IMG.read_bytes()
+        while (any(_stage_base <= int.from_bytes(_pristine[o:o + 4], "big") < _stage_base + _span
+                   for o in range(0, len(_pristine) - 3, 2))
+               or (_prev_lo is not None and _prev_lo < _stage_base + _span
+                   and _stage_base < _prev_lo + _span)):
+            _stage_base += 0x10000
+        img.extend(bytes(_stage_base + _span - BASE - len(img)))
+    cave_end = CLONE_BASE if _dram_clones else CLONE_BASE + CLONE_STRIDE * len(CLONED_ORDER)
+    if any(img[NEW_LIST - BASE:cave_end - BASE]):
+        sys.exit("menu cave not free")
+
+    clone_addr = _clone_descriptors(img, rd32, wr32, _dram_clones, _stage_base)
+    cave_limit, fb_pos, list_addr, real, rows = _fx2_chooser(img, rd32, wr32, cave_end, clone_addr, delayprobe)
+    # ==== 1b. ColdFire caves, from whichever modules carry them =============
+    # A cave is how a module changes the firmware's BEHAVIOUR rather than
+    # adding an effect: assert the hook site still holds the stock bytes,
+    # plant a jsr to the cave, and let the cave replay what it displaced
+    # before doing its own work. The addresses, the pinned machine code, the
+    # .s sources and the reasoning all live in the owning module's manifest.
+    # This is only the installer, and it is generic: a module contributing
+    # caves needs no change here.
+    #
+    # No cave is installed if the remix carries no module that has any.
+    # TEMPO SYNC's CAVE setting chooses its own (its manifest's variant).
+    import shutil
+    _sym = {}                       # cave/unit label -> {symbol: address}
+    _wrapping = []                  # (module, unit, FormatterReg, address): wrapping formatters, written after 1c
+    _exports = {}                   # GLOBAL symbols of every unit linked so
+                                    # far -> the --defsym set later units
+                                    # resolve their cross-unit references from
+    # Every clone's descriptor address, for a cave that writes into its own
+    # module's descriptor (Character's ret_fmt.s did, 20 Sep 2026; no user now).
+    _exports.update({"CLONE_" + re.sub(r"\W", "_", _k): _a for _k, _a in clone_addr.items()})
+
+    def _link(src, at, cpu, work, sections=(), defsyms=(), incdir=None, asdefs=()):
+        """Assemble `src` and link it at `at`; return (bytes, symbols,
+        globals). `sections` = objcopy -j selection (empty = every alloc
+        section). `defsyms` = (name, value) pairs for symbols defined by
+        units already placed. `incdir` = an `.include` search directory
+        (a per-remix generated include, schema.Linked.include). `asdefs`
+        = the source's own declared defsyms, resolved: given to the
+        assembler too (`.ifdef` sees them), and refused if the source
+        defines one itself."""
+        work = pathlib.Path(work)
+        work.mkdir(parents=True, exist_ok=True)
+        o, e, b = work / "u.o", work / "u.elf", work / "u.bin"
+        _ld = ["m68k-elf-ld", f"-Ttext=0x{at:x}"] + \
+              [f"--defsym={n}=0x{v:x}" for n, v in defsyms] + ["-o", e, o]
+        _oc = ["m68k-elf-objcopy", "-O", "binary"] + \
+              [x for s in sections for x in ("-j", s)] + [e, b]
+        _as = ["m68k-elf-as", f"-mcpu={cpu}"] + (["-I", incdir] if incdir else []) + \
+              platform_build.as_defsyms(asdefs) + ["-o", o, src]
+        for _args in (_as, _ld, _oc):
+            _r = subprocess.run([str(a) for a in _args], capture_output=True, text=True)
+            if _r.returncode:
+                sys.exit(f"{src}: {_args[0]} failed\n{_r.stderr[-2000:]}")
+            if _args is _as and asdefs:
+                _own = platform_build.redefined(o, asdefs)
+                if _own:
+                    sys.exit(f"{src}: defines {', '.join(_own)}, which its defsyms also "
+                             f"declare; refusing")
+        _nm = subprocess.run(["m68k-elf-nm", str(e)], capture_output=True, text=True).stdout
+        _rows = [f for f in (l.split() for l in _nm.splitlines()) if len(f) == 3]
+        return (pathlib.Path(b).read_bytes(),
+                {f[2]: int(f[0], 16) for f in _rows},
+                {f[2]: int(f[0], 16) for f in _rows if f[1].isupper() and f[1] != "U"})
+
+    _toolchain = all(shutil.which(t) for t in
+                     ("m68k-elf-as", "m68k-elf-ld", "m68k-elf-objcopy", "m68k-elf-nm"))
+    _caves = [c for k in REMIX.modules for c in remix_modules()[k].cf_patches]
+    # A cave that exists only to draw a BLANKED module's slot (a formatter
+    # registration naming a module whose page draws no knobs) is dead
+    # weight: drop it before it is placed (5 Sep 2026 -- BusDelay's TIME
+    # formatter, 288 B the bus screen needs on the rig).
+    _caves = [c for c in _caves
+              if not (c.registers_formatter is not None
+                      and c.registers_formatter.module in BLANKED)]
+    _plan = [(_c, _c.pinned) for _c in _caves]
+    # ---- overrides (schema.Override): a bridge stands in at a shared site --
+    # Collected before anything is written: which detours, symbol refs, pokes
+    # and table refs to skip.
+    _ovr_detours: set[tuple[int, str]] = set()          # (site, module key)
+    for _k in REMIX.modules:
+        for _o in getattr(remix_modules()[_k], "overrides", ()):
+            if _o.module not in REMIX.modules:
+                sys.exit(f"{_k} overrides {_o.module} at 0x{_o.site:08x}, which this "
+                         f"remix does not carry -- nothing to bridge; drop {_k}")
+            _ovr_detours.add((_o.site, _o.module))
+
+    _cave_top = cave_end            # caves start past the descriptor clones
+    _last_placed = "the descriptor clones"      # what ends at _cave_top
+    _ovf_top = OVERFLOW_RUN
+    # A cave pinned in the overflow run (SYNTH's page at its start) is
+    # placed in plan order; what floats into the run goes above it.
+    for _c, _b in _plan:
+        if _c.cave_addr is not None and OVERFLOW_RUN <= _c.cave_addr < OVERFLOW_RUN_END:
+            _ovf_top = max(_ovf_top, (_c.cave_addr + len(_b) + 3) & ~3)
+    # Floating code starts past any bytes a module keeps stock here (DELAY
+    # reads the whole run as entries 508..1023 of its table, stock.DELAY_TABLE_END;
+    # issue #1007; it keeps all but SCALE QUANTIZER's pinned tail), so in a remix
+    # that lists DELAY nothing floats into it.
+    for _k in REMIX.modules:
+        for _kp in getattr(remix_modules()[_k], "keeps", ()):
+            if OVERFLOW_RUN <= _kp.addr < OVERFLOW_RUN_END:
+                _ovf_top = max(_ovf_top, (_kp.addr + len(_kp.expect) + 3) & ~3)
+    # ROM-placed linked units go FIRST, so a cave may name a unit's global
+    # (cc-map's CC_MODEDEF*, resolved to mode-defaults' cc_fx2 / cc_fx1 when
+    # the module is in the image, its stub `rts` otherwise). Floating caves
+    # take the run after them. 15 Sep 2026; until then units floated after
+    # the caves, which is why no cave could reach one.
+    _all_units = [(remix_modules()[_k], _u) for _k in REMIX.modules
+                  for _u in getattr(remix_modules()[_k], "linked", ())]
+    _units = [(m, u) for m, u in _all_units if not u.dram and not u.loader]  # ROM-placed
+    _dram = [(m, u) for m, u in _all_units if u.dram]           # platform runtime (1e)
+    _early = [(m, u) for m, u in _all_units if u.loader]        # in the loader itself (1e)
+    _resident_links = []
+    for _m, _u in _units:
+        for _name, _provider, _symbol in _u.runtime_refs:
+            if sum(u.label == _provider for _, u in _dram) != 1:
+                sys.exit(f"{_u.label}: runtime reference {_name} needs exactly one "
+                         f"DRAM unit {_provider}")
+    if _early and not _dram:
+        sys.exit(f"{', '.join(m.key for m, _ in _early)}: a loader unit needs the platform "
+                 f"(a DRAM unit in the remix); there is none")
+    if _all_units and not _toolchain:
+        sys.exit("linked units need m68k-elf-as/ld/objcopy/nm -- run `make setup` "
+                 "(make setup-mac or make setup-linux installs it)")
+    _cave_top, _last_placed, _ovf_top = _place_units(img, _cave_top, _exports, _last_placed, _link, _ovf_top,
+                                                     _resident_links, _sym, _units, cave_limit)
+    _cave_top, _ovf_top, _pool_caves = _place_caves(img, wr32, _cave_top, _exports, _last_placed, _link, _ovf_top,
+                                                    _plan, _sym, _toolchain, cave_limit, clone_addr)
+    _appends = []
+    _platform_at = None
+
+    # ==== 1d. linker-backed units (schema.Linked/Detour/TableGrow/Poke) =====
+    # Placement by the BUILD: each unit is assembled and linked at the
+    # address it is given here -- floating ones after whatever precedes them
+    # in the clone window, exactly like a floating cave -- and everything
+    # that points into it (detours, grown tables) resolves through the
+    # linker's symbol table, never through an address the author wrote
+    # down. A unit that declares a `reference` (address, sha256) is ALSO
+    # linked at that address, in a scratch file, and compared: that is the
+    # author's own build output, so a source or toolchain drift from the
+    # bytes they ratified fails here even though the image carries the unit
+    # elsewhere. Nothing runs for a remix without linked units.
+    # ==== 1e. the platform runtime: DRAM units + other payloads, one loader ==
+    # Every `dram=True` unit in the remix is linked as ONE image at the
+    # base of the platform's arena reserve, packed and carried behind
+    # octabam's loader, one boot detour. The loader itself is the append;
+    # nothing here touches the OS zero runs.
+    _ldram, _lplan = _plan_labels(_dram, _dram_clones, clone_addr)
+    # ---- MEMORY: the platform's arena reserve, sized from its claims -----
+    # Every `dram=True` unit is linked as ONE image at the base of the
+    # platform's reserve at the bottom of the audio page arena, packed and
+    # carried behind octabam's loader. The reserve holds the runtime, its
+    # loader stage and its .bss, every DramRegion, and reaches past every
+    # ArenaReserve (modules/memory). A sizing link at the largest reserve
+    # the arena allows finds the runtime's top; platform_build.pages_needed
+    # adds the regions and the fixed claims; the real link runs at that
+    # size, a page more when the packed stage moved past it.
+    # tools/remix/arena.py yields the writes: the base literal at its 24
+    # sites and the four geometry words.
+    _sel = {_k: remix_modules()[_k] for _k in REMIX.modules}
+    _regions = [(_r.symbol, _r.size, _r.align) for _k in REMIX.modules
+                for _r in getattr(remix_modules()[_k], "dram_regions", ())]
+    # The tail's pre-boot copy of each payload it grows: the unpacked upload
+    # and its packed stage, one region per payload, last in the stack.
+    _tail = _tail_plan()
+    for _tag, _va, _ln in PAYLOADS:
+        if _tag in _tail or (WINDOW and _tag == "A"):
+            _regions.append((TAIL_REGION % _tag,
+                             2 * (_ln + (WINDOW_SLACK if WINDOW and _tag == "A" else TAIL_SLACK)), 16))
+    if (_tail or WINDOW) and not _dram:
+        sys.exit(f"{', '.join(sorted({k for v in _tail.values() for k in v} | set(WINDOW)))}: "
+                 f"placed at the payload's tail or in the shared window, which rides octabam's "
+                 f"loader, and this remix links no DRAM platform")
+    _fixed = [(f"{_k} {_r.label}", _r.at, _r.end) for _k in REMIX.modules
+              for _r in getattr(remix_modules()[_k], "arena_reserves", ())]
+    _incs = {_u.label: _u.include(_sel, REMIX) for _m, _u in _dram + _early if _u.include is not None}
+
+    def _defs_for(pbase):
+        """The DRAM units' Linked.defsyms, resolved as a ROM unit's; one
+        link, so one value per name. ARENA_BASE is the remix's audio arena
+        base (the stock literal moved by the reservation), as the build
+        rewrites a ROM cave's base literals. CS1_EARLY_BASE is the CS1
+        early-settings block's base (remix.brain.early_layout), for the
+        brain's writer."""
+        _dram_defs: dict[str, int] = {}
+        _unit_defs: dict[str, tuple] = {}
+        _build_defs = {"ARENA_BASE": pbase}
+        if brain_mod.has_brain(REMIX):
+            _build_defs["CS1_EARLY_BASE"] = brain_mod.early_layout(REMIX, _sel)[0]
+        for _m, _u in _dram:
+            _mine = tuple((n, _build_defs.get(n, _exports.get(n, v))) for n, v in _u.defsyms)
+            for _n, _v in _mine:
+                if _dram_defs.get(_n, _v) != _v:
+                    sys.exit(f"{_m.key} {_u.label}: defsym {_n} = 0x{_v:x}, but another DRAM unit "
+                             f"has 0x{_dram_defs[_n]:x} -- the platform runtime is one link")
+                _dram_defs[_n] = _v
+            _unit_defs[_u.label] = _mine
+        return _dram_defs, _unit_defs
+
+    def _platform(reserve, pbase, **kw):
+        _d, _ud = _defs_for(pbase)
+        return platform_build.build(
+            [(_m.key, _u) for _m, _u in _dram], [], pathlib.Path("out/platform"),
+            reserve=reserve, defsyms=_d, unit_defs=_ud, includes=_incs,
+            regions=_regions, early=[_u for _m, _u in _early], fixed=_fixed,
+            preboot_slots=1 if (_tail or WINDOW) else 0, **kw)
+
+    _FIT = ("does not fit its arena reserve", "past the reserve's ceiling", "above DRAM region")
+
+    def _relink(*args, **kw):
+        """The runtime linked again at the sized reserve, now with the descriptor
+        clones' bytes (or the pre-boot payloads) in it. The reserve was sized with
+        zeros where the clones go; their real bytes pack larger, and when that
+        crosses the ceiling (21 Oct 2026: 74 B over, OCTA303 + DEVILISH) this build
+        runs again with a page more. The arena pokes are already in `img`, so a
+        page cannot be added in place. A remix that fits never takes this path,
+        and its image is unchanged."""
+        try:
+            return platform_build.build(*args, **kw)
+        except SystemExit as _e:
+            _extra = int(os.environ.get("OCTABAM_RESERVE_EXTRA", "0")) + 1
+            if not any(_f in str(_e) for _f in _FIT) or _extra > 4:
+                raise
+            print(f"\nMEMORY: {_e}\n  the clones' bytes packed past the sized reserve: "
+                  f"building again with {_extra} page(s) more", flush=True)
+            os.execve(sys.executable, [sys.executable] + sys.argv,
+                      {**os.environ, "OCTABAM_RESERVE_EXTRA": str(_extra)})
+    _pbase, _pdefs, _plinked, _reserve, _unit_defs = _reserve_arena(img, _FIT, _defs_for, _dram, _fixed, _platform,
+                                                                    _regions)
+    # A cave that compares against the arena base (RECORDER LOOP FIX's hold caves: the fetch
+    # returns the base for an unmapped page) carries the stock literal; it
+    # follows the base like the firmware's own sites. The declared count is
+    # checked in every build, moved or not.
+    for _lbl, _ca, _cl, _want in _pool_caves:
+        _stock = arena.BASE.to_bytes(4, "big")
+        _hits = [_o for _o in range(0, _cl - 3, 2)
+                 if bytes(img[_ca - BASE + _o:_ca - BASE + _o + 4]) == _stock]
+        if len(_hits) != _want:
+            sys.exit(f"{_lbl}: {len(_hits)} arena-base literal(s) in the cave, "
+                     f"the manifest declares {_want}; refusing")
+        if _pbase != arena.BASE:
+            for _o in _hits:
+                img[_ca - BASE + _o:_ca - BASE + _o + 4] = _pbase.to_bytes(4, "big")
+            print(f"  arena: {_lbl}: {_want} arena-base literal(s) -> 0x{_pbase:08x}")
+
+    _pgsyms, _platform_at, _psyms, _punits = _link_runtime(img, wr32, _appends, _dram, _early, _exports, _link,
+                                                           _platform_at, _plinked, _regions, _reserve,
+                                                           _resident_links, _sel, _sym, _wrapping, clone_addr)
+    _cave_top, _ovf_top = _write_tables(img, rd32, wr32, _cave_top, _ovf_top, _ovr_detours, _sym, cave_limit)
+    _lbl, _lbl_top, _ovf_top = _label_formatters(img, wr32, _cave_top, _dram_clones, _exports, _ldram, _lplan,
+                                                 _ovf_top, _psyms, _reserve, _sym, cave_end, cave_limit, clone_addr)
+    # A host_slots module's page draws its first n slots only: every later
+    # slot's widget (B, P+0x0fa) is a bare `rts`, so the page draws no dial
+    # there, and 0x12a is 0. A (P+0x0ca), the value text the TEMPO window
+    # prints, stays. The slots stay enabled, so they still reach the DSP.
+    for name, _n in HOST_SLOTS.items():
+        for _i in range(_n, 12):
+            wr32(clone_addr[name] + 0x0fa + _i * 4, NO_WIDGET)
+            wr32(clone_addr[name] + 0x12a + _i * 4, 0)
+        print(f"  {name}: page draws slots 0-{_n - 1}; slots {_n}-11 widget -> "
+              f"0x{NO_WIDGET:08x} (rts)")
+    _lbl_top, _ovf_top = _wide_dials(img, _lbl, _lbl_top, _link, _ovf_top, cave_limit)
+    _raw_descriptor_words(wr32, _sym, _wrapping, clone_addr)
+    _fx1_rows(img, rd32, wr32, _lbl_top, _ovf_top, cave_limit, clone_addr)
+    _dry, _omitted = _fallback_aliases(rd32, wr32, clone_addr, delayprobe, fb_pos, list_addr, real, rows)
+    XBUS_BASE, _delay_lit_want, delay_src, mode_env, reverb_src, send_src = _dsp_sources()
+    dev_delay = None            # (words) for the .mem dump append, DEV only
+    tail_records = {}           # {payload: [P start, words]}: the tail's record
+    window_records = {}         # {module key: (P start, words)}: Remix.window's records, payload A's upload
+    demand_homes = {}           # {(module key, P start): (words, (init, proc))}: a demand effect's other homes
+    demand_syms = {}            # {module key: (init, proc)}: entries of the Remix.window_demand records
+    guard_records = {}          # {"KEY:payload": addresses}: the wrappers of Remix.window_guard
+    loader_next = REMIX.window_loader    # where the next loader piece goes
+
+    def _loader_check(label, at, n):
+        """A loader piece must stay in the window, clear of every other owner and of the records so far."""
+        if at + n > 0x40000:
+            sys.exit(f"{label}: P:0x{at:05x}..0x{at + n:05x} runs past the shared window")
+        for _o in dsp_ranges.owners(remix_registry.selected(REMIX)):
+            if _o.domain == "shared" and _o.start < at + n and at < _o.end:
+                sys.exit(f"{label}: P:0x{at:05x}..0x{at + n:05x} overlaps {_o.owner}'s {_o.what}")
+        for _on, (_oa, _ow) in window_records.items():
+            if _oa < at + n and at < _oa + len(_ow):
+                sys.exit(f"{label} and {_on} overlap in the shared window")
+        if at < 0x30000 + min((_a for _k, _a in WINDOW.items() if _k.removesuffix(":B") not in DEMAND), default=0x40000) - 0x30000:
+            sys.exit(f"{label}: P:0x{at:05x} is below the lowest uploaded window word; payload A's boot zero loop "
+                     f"would wipe it")
+    guard_syms, loader_next, stub_syms = _demand_guards(rdw_p, _loader_check, guard_records, loader_next,
+                                                        window_records)
+    DSP_OVR, hook_bodies, hook_chain, hook_stub_at, hook_stub_plan = _reserve_hook_stubs(_loader_check, loader_next,
+                                                                                         window_records)
+    pathlib.Path("out/dsp/demand_records.json").unlink(missing_ok=True)   # DLPUMP's table reads it after this stage
+    for tag, va, ln in PAYLOADS:
+        dev_delay = _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BASE, _delay_lit_want,
+                                   _dry, _omitted, _tail, delay_src, demand_homes, demand_syms, dev_delay, fb_pos,
+                                   guard_syms, hook_bodies, hook_chain, hook_stub_at, probe, reverb_src, send_src,
+                                   stub_syms, tail_records, window_records)
+
+    # A MODE-forced build ignores the real page-2 slot, so it must never end up
+    # wrapped and flashed -- it would look like a MODE knob that does nothing.
+    # Give it its own path rather than overwriting the flashable image.
+    out = OUT
+    if mode_env is not None:
+        out = pathlib.Path("out/mainos_bus_mode%d.bin" % int(mode_env))
+    if delayprobe:
+        out = pathlib.Path(f"out/mainos_bus_delayprobe_{probe}.bin")
+    if DEV:
+        # Never OUT. A DEV image has CHORUS overwritten and is for dsp_host
+        # only; letting it land on the flashable path is the one way this
+        # hatch could do harm.
+        out = pathlib.Path("out/mainos_bus_dev.bin")
+    _rt_patch = _move_clones(img, _virt, _appends, _dram, _dram_clones, _early, _fixed, _img_len, _pdefs, _pgsyms,
+                             _platform_at, _psyms, _punits, _regions, _relink, _reserve, _sel, _stage_base, _tail,
+                             _unit_defs)
+    # A DSP source machine (Module.dsp_source: ANALOG BD, BLACKPYRAMIDS_303)
+    # replaces the source renderer on both cores. Its integrate step must see
+    # the final DSP payloads, before they are packed for boot.
+    _srcm = [remix_modules()[_k] for _k in REMIX.modules if remix_modules()[_k].dsp_source]
+    if len(_srcm) > 1:
+        sys.exit(f"{' and '.join(_m.key for _m in _srcm)} are DSP source machines: each owns "
+                 "the source seam and SPRING REV's code -- take one")
+    if _srcm and (tail_records or window_records):
+        sys.exit(f"{_srcm[0].key} replaces both DSP uploads, and "
+                 f"{', '.join(sorted({k for v in _tail.values() for k in v} | set(window_records)))} grows "
+                 f"payload {', '.join(sorted(set(tail_records) | ({'A'} if window_records else set())))}'s -- take one")
+    _write_window_records(demand_homes, demand_syms, guard_records, hook_bodies, hook_chain, hook_stub_plan,
+                          window_records)
+    _pres, _pwho = _preboot_payloads(img, _srcm, tail_records, window_records)
     if _pres:
         # pre-boot payloads (ANALOG BD's grown uploads, the DSP tail's copy)
         # ride the platform loader
-        from remix import platform_build
         _pappend, _psyms2, _pgsyms2, _punits2, _ploader2, _boot, _pnames = _relink(
             [(_m.key, _u) for _m, _u in _dram], [], pathlib.Path("out/platform"),
             reserve=_reserve, defsyms=_pdefs, preboot=_pres, unit_defs=_unit_defs,
