@@ -33,7 +33,7 @@ For a module with no visible LCD change, put a reason on its own line in
 <!-- no-screen: The audio renderer skips silent voices without adding controls. -->
 ```
 
-The PR docs job checks added manifests for at least one recorded emulator
+The PR docs job checks added manifests (a renamed module's is not added) for at least one recorded emulator
 capture with a caption, remix, firmware hash and PNG, or the no-screen
 reason. Reviewers check the reason, coverage of each screen and existing
 screens affected by the change. Run the check locally after committing:

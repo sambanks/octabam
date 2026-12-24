@@ -1,5 +1,7 @@
 # MIDI Routing / MIDI Scenes bridge
 
+<!-- no-screen: The bridge sends MIDI Scenes' messages through MIDI Routing and adds no controls or screens. -->
+
 Part of [MIDI Routing](../midi-routing/README.md): the build adds it by itself
 whenever MIDI ROUTING and MIDI SCENES are in one remix, and nobody selects it.
 It is a module of its own only because it stands in for USB's detour at the
