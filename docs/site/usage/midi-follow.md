@@ -22,11 +22,21 @@ channels while checking the result.
 
 The source's scale and transpose are applied before Follow captures its notes.
 The follower also inherits the source's KEY for correction after its own TRAN.
-Its KEY display shows the source setting and cannot be edited while following.
 KEY OFF leaves transposition chromatic. For example, C with TRAN +1 gives C♯
-with KEY OFF, but C with KEY C major. Stock major/minor scales work with
-Follow alone; MIDI Scales adds more choices. The follower's saved KEY returns
+with KEY OFF, but C with KEY C major. The follower's saved KEY returns
 when RFOL is switched OFF.
+
+With [SCALES](scales.md), in the published remixes, the follower snaps to
+any of the source's 52 scales, and its KEY field shows and edits its own key.
+Without SCALES, stock's major and minor scales work, MIDI Scales adds more
+choices, and a follower's KEY shows the source's and cannot be edited.
+
+With SCALES' HARM, a follower of a HARM ON source takes the root the source
+plays, not its N2–4. A track with HARM ON plays its own notes, even with RFOL
+set.
+
+[Make MIDI tracks work together](../../howto/midi-tracks.md) shows Follow
+with chords, scales and routing.
 
 ## Storage and compatibility
 

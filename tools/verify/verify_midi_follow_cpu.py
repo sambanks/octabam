@@ -97,6 +97,9 @@ LIVE_BATCH_BASELINE = {
     'live_seven_GRAV.committed_moved4': 42089,
 }
 BUDGETS.update({name: count * 8 // 10 for name, count in LIVE_BATCH_BASELINE.items()})
+# One read of octabam's SCALES through scale_bridge.s, its deepest case (a scale
+# from sc_lib under a Part scale check and two STORE reads).
+READER_BUDGET = 260
 BANK = 0x400e21e0
 PART = BANK + 0x8ed80
 PART_SIZE = 0x18b2
@@ -142,13 +145,27 @@ class Probe:
     def measure(self, name, m, call):
         total = 0
         calls = Counter()
+        # With octabam's SCALES the scale reader is modules/midi-follow/scale_bridge.s over SCALES'
+        # sc_track_ctx. Its instructions are counted apart and budgeted per read (READER_BUDGET);
+        # the budgets above are Follow's own code.
+        reader = self.symbols.get('scf_read')
+        provider, back, reads = 0, None, []
 
         def trace(uc, pc, size, data):
-            nonlocal total
+            nonlocal total, provider, back
             if pc in m.stops:
                 return
             total += 1
             calls.update(self.names.get(pc, ()))
+            if back is None and pc == reader:
+                back = int.from_bytes(uc.mem_read(uc.reg_read(UC_M68K_REG_A7), 4), 'big')
+                reads.append(0)
+            if back is not None:
+                if pc == back:
+                    back = None
+                else:
+                    provider += 1
+                    reads[-1] += 1
 
         hook = m.uc.hook_add(UC_HOOK_CODE, trace)
         try:
@@ -156,7 +173,10 @@ class Probe:
         finally:
             m.uc.hook_del(hook)
         assert total > 0, name
-        self.results[name] = dict(instructions=total, calls=dict(sorted(calls.items())))
+        self.results[name] = dict(instructions=total - provider, calls=dict(sorted(calls.items())))
+        if reads:
+            self.results[name].update(scale_reader_instructions=provider, scale_reads=len(reads),
+                                      scale_read_max=max(reads))
         return result
 
 
@@ -564,6 +584,8 @@ def main():
             result['budget'] = BUDGETS[name]
             if result['instructions'] > BUDGETS[name]:
                 failures.append(f'{name}: {result["instructions"]} > {BUDGETS[name]}')
+        if result.get('scale_read_max', 0) > READER_BUDGET:
+            failures.append(f'{name}: a scale read of {result["scale_read_max"]} > {READER_BUDGET}')
         print(f'  {name}: {result["instructions"]} instructions')
     receipt = dict(status='recorded' if args.record_only else 'fail' if failures else 'pass',
                    remix=args.remix, artifact_root=str(probe.artifacts),

@@ -66,6 +66,7 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 | | [RND NAME](../../modules/rnd-name/README.md), [COPY PROJECT](../../modules/copy-project/README.md) | FUNC+CUE random project names; duplicate a project folder from the CHANGE list |
 | | [SCALES](../../modules/scales/README.md) | 52 scales for a MIDI track's ARP SETUP KEY, a scale chooser, the CHROMATIC trig keys lit with the scale (SCALE QUANTIZER's on audio tracks) |
 | | [MIDI HARMONY](../../modules/midi-harmony/README.md) | HARM on NOTE SETUP: a MIDI track's NOTE as a degree of its scale, and chords from its steps |
+| | [MIDI FOLLOW](../../modules/midi-follow/README.md) | RFOL on NOTE SETUP: a MIDI track plays another track's notes at its own rhythm, snapped to that track's scale |
 | | [CHORDS FACTORY](../../modules/chords/README.md), [PAGES](../../modules/pages/README.md) | chord progressions for a MIDI track, sixteen slots a bank, voice-led; PAGES is the page-key cycle its page joins |
 | | [SLOW LFO](../../modules/slow-lfo/README.md), [BAR LED](../../modules/bar-led/README.md) | LFO MULT 1/2X, 1/4X, 1/8X; the tempo LED green on the pattern's 1 |
 | | [LFO WAVES](../../modules/lfo-waves/README.md) | LFO WAVE gains SIN, SRND (a random that glides) and one-sided up and down TRI, SIN, SAW, SQR, RND |

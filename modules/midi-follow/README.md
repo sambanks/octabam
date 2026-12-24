@@ -58,6 +58,32 @@ ordinary pattern changes alone retain it.
 - Same-tick source trigs are captured before followers play. An earlier
   microtimed follower trig uses the preceding root.
 
+## With octabam's SCALES and HARM
+
+octabam, octabam-bus and octabam-verbs carry Follow with octabam's SCALES
+(and its HARM switch) and MIDI ROUTING instead of radiohagen's MIDI Scales,
+Harmony and Loopback. Follow's source is radiohagen's, pinned in `upstream/`
+unchanged. It asks a scale reader and an optional pitch provider through
+build-time bindings (`upstream/integration/scale_provider.py` and
+`pitch_response.py`). `manifest.py` binds them to two octabam units:
+
+- `scale_bridge.s` (`scf_read`) reads the source's scale from SCALES'
+  `sc_track_ctx`: the Part scale or the track's own, any of the 52. Stock's
+  Major and Minor keep stock's own snapping. Upstream's `scale_math.s` snaps
+  the rest.
+- `pitch_bridge.s` (`hmf_*`) answers for HARM. A track with HARM ON belongs
+  to HARM: Follow takes only its root, prepared as the pitch its NOTE plays
+  on its scale, and leaves the track's own notes alone. TRAN and the track's
+  arranger shift are then snapped to the scale. HARM declines LIVE shifts.
+
+SCALES keeps the KEY field, so upstream's two KEY detours stay out: a
+follower's KEY shows and edits its own key while its notes use the
+source's. LIVE notes go through MIDI ROUTING under either of its names.
+Gates: Follow's own, `verify_midi_follow_scale` (all SCALES scales against
+SCALES' `sc_snap`), `verify_midi_follow_harm` (a HARM source, a HARM
+follower, the quantizer). `verify_midi_follow_cpu` counts the scale reader
+apart from Follow's code and budgets each read.
+
 ## Storage and stock firmware
 
 RFOL, REG, all three remembered values and UPDT are native Part settings per track.
