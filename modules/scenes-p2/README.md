@@ -82,11 +82,12 @@ module keeps its locks instead, as cells the frame pass reads itself.
   Kits, and scene copy, paste, undo and clear. `Claims.part_window` lists
   the 128 cells; MIDI SCENES' bytes are elsewhere.
 - **The frame pass** (`frame_hook`, at the join after the stock morph,
-  `0x4000cf40`). Per track: the current key `(bank, part, scene A, scene
-  B)` (bank/part from `0x8000182a[t]` / `0x80001832[t]`, the selectors from
-  the part) is compared with a cache row; on a change the track's locks are
-  unpacked from scene A's and scene B's cells (A and B values per slot,
-  `0xff` = none). Every
+  `0x4000cf40`).
+  Each track caches the address of its scene selectors until its bank or
+  Part changes. The frame reads both selectors together. A change to either
+  selector, the bank or the Part reloads the locks from both scenes.
+  Editing a lock invalidates the cache too. Each row records whether any
+  slot has a lock, so an empty track skips the crossfader calculation. Every
   locked slot is then written into the voice record's page-2 bytes (FX2
   halfwords 24..26 = bytes 48..53, FX1 18..20 = 36..41): `(A*wA + B*wB +
   0x4000) >> 15`, an unlocked side taking the knob byte the copier left in
