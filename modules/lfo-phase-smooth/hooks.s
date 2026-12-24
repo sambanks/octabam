@@ -1,10 +1,11 @@
 | LFO PHASE SMOOTH -- page.c's calls into STORE (register ABI) and PAGES'
-| key layer, and the file's buffers.
+| key layer, the stock Part Reload's hook, and the file's buffers.
         .text
         .include "remix.inc"
         .globl  lps_ctx_ui, lps_ctx_audio, lps_ctx_midi
         .globl  lps_file_path, lps_file_open, lps_file_read, lps_file_write, lps_file_close
-        .globl  lps_file_crc, lps_file_refuse, lps_st_answer, lps_layer, lps_path, lps_path2, lps_stage
+        .globl  lps_file_crc, lps_file_refuse, lps_st_answer, lps_st_partsaved, lps_st_partclear,
+        .globl  lps_reload, lps_layer, lps_path, lps_path2, lps_stage
 
 | int32_t lps_ctx_ui(void), lps_ctx_audio(track), lps_ctx_midi(track): the
 | context (bank x 4 + Part) the pages edit, the audio and the MIDI engine
@@ -67,6 +68,30 @@ lps_st_answer:                          | d0 = IGNORE / OVERWRITE / BACKUP
         jsr     lps_answer
         addq.l  #4,%sp
         rts
+lps_st_partsaved:                       | d0 = the Part (the end of Part Save and of Part Clear)
+        move.l  %d0,-(%sp)
+        jsr     lps_part_saved
+        addq.l  #4,%sp
+        rts
+lps_st_partclear:                       | d0 = the Part (the start of Part Clear)
+        move.l  %d0,-(%sp)
+        jsr     lps_part_clear
+        addq.l  #4,%sp
+        rts
+
+| 0x4004ab6a, the stock Part Reload (0x4004aab4) past its has-saved check and
+| its copies of the saved Part, before the engines are told: d4 = the Part.
+| Every register is kept; the displaced instruction runs after.
+lps_reload:
+        lea     -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
+        move.l  %d4,-(%sp)
+        jsr     lps_part_reload
+        addq.l  #4,%sp
+        movem.l (%sp),%d0-%d1/%a0-%a1
+        lea     16(%sp),%sp
+        move.l  #0x9b332,%d0            | displaced
+        jmp     0x4004ab70
 
 | The window's key layer (PAGES' clients' form, CHORDS FACTORY's ch_layer):
 | the six encoders turn PHS and SMT; their pushes do nothing. Every other key
@@ -96,4 +121,4 @@ LPS_ENCS:
 lps_ctx:        .space  4120
 lps_path:       .space  260
 lps_path2:      .space  260
-lps_stage:      .space  6144
+lps_stage:      .space  12288

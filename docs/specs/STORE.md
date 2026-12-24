@@ -61,7 +61,7 @@ a nested tuple of one key as that key.
 | FILLER (`flr`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, fromcs1 |
 | LOCKS (`lks`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post, partsaved, partclear |
 | CLYPS (`cl`) | loadmask_pre/post, fromcs1, partsaved |
-| LFO PHASE SMOOTH (`lps`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post |
+| LFO PHASE SMOOTH (`lps`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post, partsaved, partclear |
 
 ## File calls
 

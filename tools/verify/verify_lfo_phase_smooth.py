@@ -23,9 +23,14 @@ it. Every value is track 1's, bank A Part 1 (context 0).
    and B +5, E +3 (MIDI) land in the Part's bytes and the engines' tables;
    LFO a third time closes it, and stock's LFO page is back.
 3. lfophs.work (STORE client 16): A +32, then SAVE PROJECT: lfophs.work and
-   lfophs.strd hold 'LFPS' version 1, 6144 bytes, their CRC-32 and the
-   value; the saved card booted again has it back. The same turn with no
-   save writes no file.
+   lfophs.strd hold 'LFPS' version 2, 12288 bytes (the Parts, then their
+   saved copies), their CRC-32 and the value; the saved card booted again
+   has it back. The same turn with no save writes no file. A version 1 file
+   (the Parts alone) loads with each saved copy the same as its Part.
+4. The saved Part, through stock's own entries (called on the loaded
+   project): Part Save of Part 1 copies context 0's values into lps_sav;
+   values changed, Part Reload puts the saved ones back; Part Clear sets
+   both to 0. Part 2 (context 1) is left alone by all three.
 
 What it cannot see: the LFO as heard, the MIDI bytes the glide sends, and the
 page as drawn (tools/site/capture_manual.py lfo-phase-smooth draws it).
@@ -262,15 +267,78 @@ def persist(image, card, sym):
     for ext in ("work", "strd"):
         f = next((v for k, v in files.items() if k.lower().endswith(f"/{PROJECT.lower()}/lfophs.{ext}")), b"")
         pay = f[16:]
-        ok = (len(f) == 16 + 6144 and f[:12] == b"LFPS\0\0\0\1\0\0\x18\0"
+        ok = (len(f) == 16 + 12288 and f[:12] == b"LFPS\0\0\0\2\0\0\x30\0"
               and struct.unpack(">I", f[12:16])[0] == zlib.crc32(pay) and pay[0] == 32 and not any(pay[1:]))
-        check(f"SAVE PROJECT writes lfophs.{ext}: LFPS 1, 6144 bytes, its CRC, PHS1 32", ok,
+        check(f"SAVE PROJECT writes lfophs.{ext}: LFPS 2, 12288 bytes, its CRC, PHS1 32", ok,
               f"{len(f)} B {f[:16].hex()}")
     uf = emu_card.extract_image((d / "unsaved.img").read_bytes()) if (d / "unsaved.img").is_file() else {}
     check("no save, no lfophs.work", not any(k.lower().endswith("/lfophs.work") for k in uf))
     rc = boot("reboot", d / "saved.img", [(2200, "key 0x32 down"), (2240, "key 0x32 up")], False)
     tab = (d / "reboot.tab").read_bytes() if (d / "reboot.tab").is_file() else b""
     check("the saved card boots with PHS1 32 again", rc == 0 and tab[:1] == bytes([32]), f"exited {rc}, {tab[:6].hex()}")
+
+
+def parts(image, card, sym):
+    d = OUT / "parts"
+    d.mkdir()
+    tab, sav = sym["lps_tab"], sym["lps_sav"]
+    first, second, other = bytes(range(10, 70, 10)), bytes(range(1, 7)), bytes([77, 5])
+    steps = []
+
+    def step(kind, arg):
+        steps.extend(["--step", f"-:{kind}:{arg}"])
+
+    def dump(tag):
+        step("dump", f"{tab:#x},192={d / (tag + '.tab')};{sav:#x},192={d / (tag + '.sav')}")
+
+    step("poke", pokes(tab, first) + ";" + pokes(tab + 96, other))
+    step("call", "0x4004a908,0")                      # Part Save, Part 1
+    dump("saved")
+    step("poke", pokes(tab, second))
+    step("call", "0x4004aab4,0")                      # Part Reload, Part 1
+    dump("reloaded")
+    step("call", "0x4004a9d0,0")                      # Part Clear, Part 1
+    dump("cleared")
+    script = d / "quit.script"
+    script.write_text("1500 quit\n")
+    rc = emu(image, card, *steps, "--live-script", script, log=d / "log")
+
+    def read(tag, kind):
+        f = d / f"{tag}.{kind}"
+        return f.read_bytes() if f.is_file() else b""
+
+    check("the Part run", rc == 0, f"exited {rc}")
+    t, v = read("saved", "tab"), read("saved", "sav")
+    check("Part Save: Part 1's values in its saved copy", v[:6] == first and not any(v[6:96]), v[:6].hex())
+    check("Part Save: Part 2's saved copy untouched", not any(v[96:]), v[96:98].hex())
+    t = read("reloaded", "tab")
+    check("Part Reload: the saved values back in Part 1", t[:6] == first, t[:6].hex())
+    check("Part Reload: Part 2 untouched", t[96:98] == other, t[96:98].hex())
+    t, v = read("cleared", "tab"), read("cleared", "sav")
+    check("Part Clear: Part 1 and its saved copy at 0", len(t) == 192 and not any(t[:96]) and not any(v[:96]),
+          f"{t[:6].hex()} {v[:6].hex()}")
+    check("Part Clear: Part 2 untouched", t[96:98] == other, t[96:98].hex())
+
+
+def version1(image, sym):
+    """A version 1 lfophs.work (the Parts alone): each saved copy is its Part's."""
+    d = OUT / "v1"
+    d.mkdir()
+    project = d / "project"
+    shutil.copytree(OUT / "project", project)
+    pay = bytearray(6144)
+    pay[0], pay[5 * 96 + 3] = 32, 9
+    (project / "lfophs.work").write_bytes(struct.pack(">4sIII", b"LFPS", 1, 6144, zlib.crc32(pay)) + pay)
+    img, _ = emu_card.stage_project(project, "OCTABAM", PROJECT, tree=d / "tree")
+    (d / "card.img").write_bytes(img)
+    script = d / "quit.script"
+    script.write_text("1500 quit\n")
+    rc = emu(image, d / "card.img", "--live-script", script, "--step",
+             f"-:dump:{sym['lps_tab']:#x},6144={d / 'tab'};{sym['lps_sav']:#x},6144={d / 'sav'}", log=d / "log")
+    tab = (d / "tab").read_bytes() if (d / "tab").is_file() else b""
+    sav = (d / "sav").read_bytes() if (d / "sav").is_file() else b""
+    check("a version 1 file loads, each saved copy its Part's", rc == 0 and tab == bytes(pay) and sav == tab,
+          f"exited {rc}, {tab[:4].hex()} {sav[:4].hex()}")
 
 
 def with_depth(project):
@@ -306,8 +374,9 @@ def main():
     with_depth(project)
     card, _ = emu_card.stage_project(project, "OCTABAM", PROJECT, tree=OUT / "tree")
     (OUT / "card.img").write_bytes(card)
-    with ThreadPoolExecutor(3) as pool:
-        jobs = [pool.submit(f, image, OUT / "card.img", sym) for f in (engines, page_runs, persist)]
+    with ThreadPoolExecutor(4) as pool:
+        jobs = [pool.submit(f, image, OUT / "card.img", sym) for f in (engines, page_runs, persist, parts)]
+        jobs.append(pool.submit(version1, image, sym))
         for j in jobs:
             j.result()
     shutil.rmtree(OUT / "tree", ignore_errors=True)
