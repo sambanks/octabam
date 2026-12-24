@@ -96,6 +96,10 @@ Earlier still: slot F was once FDBK and SYMM’s even centre was 0 — a Part
 saved with FDBK 0 / SYMM 0 under that layout loaded as DEC 0 / SYMM 0 when
 DEC lived on PLAYBACK F (#1001 note).
 
+## MIDI notes on WAVE and OCTA-303 tracks
+
+CX OSC owns the stock MIDI note sites (`po_mon` at `0x4000e746`, `po_mgate` at `0x4000e452`, `po_mogate` at `0x4000de10`, `po_mrec`, `po_mtrig`). With WAVE CF or OCTA303 in the remix (`CX_MIDI_WV`, `CX_MIDI_TB`), `po_semi` also takes their signed tracks (`"WV",1`, `"TB",1`): a note's TUNE lock is the track's TUNE + note - 84, folded by octaves into 40..88, every note on the channel plays, one held note a track (stock's note-off), and a live-recorded note's lock is the same raw. Without either machine the bytes are unchanged. Gate: `verify_machine_midi`.
+
 ## Conflicts
 
 Cannot share an image with **SYNTH MACHINE** (same FLEX/STATIC renderers /

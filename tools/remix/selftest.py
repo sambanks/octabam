@@ -19,7 +19,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401  (every tools/ dir on sys.path)
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
-from remix import ledger, registry, schema, state, stock  # noqa: E402
+from remix import ledger, registry, schema, state  # noqa: E402
 from remix.schema import (BusRole, CavePatch, Claims, Detour, DramRegion, DspHook,  # noqa: E402
                           DspRange, DspSection, Formatter, Keep, Kind, Linked, MenuEntry,
                           Module, Override, Param, Poke, Evidence, Level, Remix, SymbolRef, TableGrow, YBase)
@@ -1091,6 +1091,7 @@ def main():
              "browse-path-guard": (),   # BROWSE PATH GUARD: ColdFire, no DSP words, on the 14 stock effects
              "usb-reset-fix": (),   # USB RESET FIX: ColdFire, two pokes, on the 14 stock effects
              "slow-lfo": (),   # SLOW LFO: ColdFire, no DSP words, on the 14 stock effects
+             "lfo-waves": (),   # LFO WAVES: ColdFire, no DSP words, on the 14 stock effects
              "lfo-phase-smooth": (),   # LFO PHASE SMOOTH: ColdFire, no DSP words, on the 14 stock effects
              "bar-led": (),   # BAR LED: ColdFire, no DSP words, on the 14 stock effects
              "xfcurve": (), "xfcurve-scurve": (),   # XF CURVE: ColdFire, no DSP words, on the 14 stock effects

@@ -27,7 +27,6 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import toolpath  # noqa: E402,F401
 import send_probe  # noqa: E402
 from remix import registry  # noqa: E402
-from remix.schema import Formatter  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MOD = registry.by_name("void")

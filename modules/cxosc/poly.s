@@ -147,6 +147,7 @@
         .set    FLEX_START, 0x4000f450   | stock FLEX START callback
         .set    MACH_OFF, 0x8eda2
         .set    SIG_OFF, 0x8edbc         | NEIGHBOR PLAYBACK: "CX", 1
+        .set    FLEX_PB, 0x8edb0         | + 30 * track: the FLEX PLAYBACK bytes (WAVE's and OCTA-303's TUNE first)
         .set    FP_PTR, 0x800062a8       | the packer's per-track DSP parameter record
         .set    RS_PTR, 0x800062a4       | the packer's per-track render state
         .set    SETTINGS_BASE, 0x100b14f0 | the sample settings records, 0x448 each, slots 0..135
@@ -4705,6 +4706,87 @@ po_is_synth:
         bsr     po_signed
         rts
 
+| ---- po_is_keyed: d2 = track -> d0 nonzero (Z clear) when a MIDI note's channel is a keyboard for it:
+| CX OSC, or (CX_MIDI_SEMI) a machine whose TUNE is in semitones. Only d0 changes.
+po_is_keyed:
+        bsr     po_signed
+        .if     CX_MIDI_SEMI
+        bne.s   1f
+        bsr     po_semi
+1:
+        .endif
+        rts
+
+        .if     CX_MIDI_SEMI
+| ---- po_semi: d2 = track -> d0 = 1 (Z clear) when the track is FLEX signed by a machine whose
+| TUNE (slot 0) is semitones, raw 64 = C3, 40..88: WAVE CF ("WV",1) and OCTA303 ("TB",1), each
+| when the remix has it. A MIDI note plays it as the CHROMATIC keys do (raw = note - 20, so 84
+| plays C3, as on CX OSC), one held note a track. Only d0 changes.
+po_semi:
+        move.l  %a0,-(%sp)
+        movea.l PART_PTR,%a0
+        mvz.b   PART_IDX,%d0
+        mulu.w  #6322,%d0
+        adda.l  %d0,%a0
+        adda.l  #MACH_OFF,%a0
+        mvz.b   (%a0,%d2.l),%d0
+        subq.l  #1,%d0
+        bne.s   po_semi_no               | not FLEX
+        move.l  %d2,%d0
+        mulu.w  #30,%d0
+        lea     (SIG_OFF-MACH_OFF)(%a0,%d0.l),%a0
+        mvz.b   2(%a0),%d0               | version 1
+        subq.l  #1,%d0
+        bne.s   po_semi_no
+        mvz.w   (%a0),%d0
+        .if     CX_MIDI_WV
+        cmpi.l  #0x5756,%d0              | "WV"
+        beq.s   po_semi_yes
+        .endif
+        .if     CX_MIDI_TB
+        cmpi.l  #0x5442,%d0              | "TB"
+        beq.s   po_semi_yes
+        .endif
+po_semi_no:
+        moveq   #0,%d0
+        movea.l (%sp)+,%a0
+        rts
+po_semi_yes:
+        moveq   #1,%d0
+        movea.l (%sp)+,%a0
+        rts
+
+| ---- po_semiraw: d0 = a MIDI note, d1 = the track -> d0 = its raw TUNE: the track's TUNE + note - 84
+| (note 84 plays the track at its TUNE, as stock's chromatic map leaves a sample at its pitch and as
+| the panel keys' TRIG 13 do), moved by octaves into 40..88 (C1..C5) so an arp's range wraps instead
+| of sticking at an end. Only d0 changes.
+po_semiraw:
+        lea     -8(%sp),%sp
+        movem.l %d1/%a0,(%sp)
+        subi.l  #84,%d0
+        move.l  %d0,-(%sp)               | the note's offset from 84
+        movea.l PART_PTR,%a0
+        mvz.b   PART_IDX,%d0
+        mulu.w  #6322,%d0
+        adda.l  %d0,%a0
+        mulu.w  #30,%d1
+        adda.l  %d1,%a0
+        adda.l  #FLEX_PB,%a0
+        mvz.b   (%a0),%d0                | the Part's TUNE (slot 0)
+        add.l   (%sp)+,%d0
+1:      cmpi.l  #40,%d0
+        bge.s   2f
+        addi.l  #12,%d0
+        bra.s   1b
+2:      cmpi.l  #88,%d0
+        ble.s   3f
+        subi.l  #12,%d0
+        bra.s   2b
+3:      movem.l (%sp),%d1/%a0
+        lea     8(%sp),%sp
+        rts
+        .endif
+
 | ---- po_sig: a0 = Part, d0 = track -> d0 = 1 when FLEX with "CX",1.
 po_sig:
         lea     -8(%sp),%sp
@@ -5050,6 +5132,20 @@ po_mon_start:
         move.l  %d1,(%a5,%d2.l*4)        | the START, last
         jmp     0x4000e754
 po_mon_stock:
+        .if     CX_MIDI_SEMI
+        bsr     po_semi                  | WAVE or OCTA-303: semitones, one held note (stock's note-off)
+        beq     po_mon_sample
+        move.l  %d2,%d1                  | (d1 is scratch here: the START word below)
+        mvz.b   (%a3),%d0
+        bsr     po_semiraw
+        movea.l %d4,%a1
+        move.b  %d0,(%a1)                | the PTCH lock byte (TUNE), before any START can take it
+        movea.l %d0,%a0                  | stock's own store at 0x4000e754 repeats it
+        moveq   #29,%d1
+        move.l  %d1,(%a5,%d2.l*4)        | the START, last
+        jmp     0x4000e754
+po_mon_sample:
+        .endif
         moveq   #29,%d1                  | displaced: the START ...
         move.l  %d1,(%a5,%d2.l*4)
         jmp     0x4000e74c               | ... then the stock mapping, 64 + 5 * (note - 84)
@@ -5276,7 +5372,7 @@ po_mg_wide:
         btst    #8,%d3
         beq     po_mg_mask
         mvz.b   0x80000000,%d2           | the auto channel: the active track alone
-        bsr     po_is_synth
+        bsr     po_is_keyed
         beq     po_mg_stock
         jmp     0x4000e6e2
 po_mg_mask:
@@ -5286,7 +5382,7 @@ po_mg_mask:
 po_mg_scan:
         btst    %d2,%d3
         beq     po_mg_next
-        bsr     po_is_synth
+        bsr     po_is_keyed
         beq     po_mg_next
         bset    %d2,%d1
 po_mg_next:
@@ -5323,7 +5419,7 @@ po_mog_wide:
         btst    #8,%d4
         beq     po_mog_mask
         mvz.b   0x80000000,%d2           | the auto channel: the active track alone
-        bsr     po_is_synth
+        bsr     po_is_keyed
         beq     po_mog_none
         movem.l (%sp),%d0/%d1/%d2
         lea     12(%sp),%sp
@@ -5334,7 +5430,7 @@ po_mog_mask:
 po_mog_scan:
         btst    %d2,%d4
         beq     po_mog_next
-        bsr     po_is_synth
+        bsr     po_is_keyed
         beq     po_mog_next
         bset    %d2,%d1
 po_mog_next:
@@ -5421,6 +5517,29 @@ po_mr_done:
         lea     24(%sp),%sp
         jmp     0x40062d1c               | the handler's end
 po_mr_stock:
+        .if     CX_MIDI_SEMI
+        bsr     po_semi
+        beq     po_mr_sample
+        move.l  %d2,%d1                  | the track
+        mvz.b   2(%a2),%d0               | the note
+        bsr     po_semiraw
+        movea.l %d0,%a2                  | the raw
+        lea     -20(%sp),%sp
+        move.l  %d2,(%sp)
+        move.l  REC_CTX,%d0
+        move.l  %d0,4(%sp)
+        jsr     REC_TRIG                 | the stock recorder (track, ctx) -> the step, -1 = none
+        tst.l   %d0
+        bmi     po_mr_pop
+        move.l  %d0,12(%sp)
+        move.l  %a2,8(%sp)               | the raw
+        clr.l   4(%sp)                   | flat slot 0: TUNE
+        move.l  REC_CTX,%d0
+        move.l  %d0,16(%sp)
+        jsr     LOCK_WRITE
+        bra     po_mr_pop
+po_mr_sample:
+        .endif
         movem.l (%sp),%d2-%d4/%a2-%a4
         lea     24(%sp),%sp
         move.l  4(%a2),%d0               | as displaced
@@ -5439,7 +5558,21 @@ po_mtrig:
         bsr     po_is_synth
         move.l  (%sp)+,%d2
         tst.l   %d0
+        .if     CX_MIDI_SEMI
+        bne     po_mt_synth
+        move.l  %d2,-(%sp)
+        move.l  %d1,%d2
+        bsr     po_semi
+        move.l  (%sp)+,%d2
+        tst.l   %d0
         beq     po_mt_out
+        move.l  %d2,%d0
+        bsr     po_semiraw
+        bra     po_mt_raw
+po_mt_synth:
+        .else
+        beq     po_mt_out
+        .endif
         move.l  %d2,%d0
         subi.l  #20,%d0
         bpl     po_mt_raw

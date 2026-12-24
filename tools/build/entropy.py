@@ -10,7 +10,6 @@ Usage:
 Needs numpy (matplotlib for the PNG).
 """
 import argparse
-import math
 import sys
 from pathlib import Path
 

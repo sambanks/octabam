@@ -77,6 +77,10 @@ def poly_include(modules, remix=None):
         ".ifndef CX_PASS1",
         ".set CX_PASS1, 1",
         f".set HAVE_EF_CX, {have_ef}",
+        # MIDI notes play WAVE CF's and OCTA303's tracks in semitones too (po_semi), when they are here
+        f".set CX_MIDI_WV, {int('WAVE CF' in modules)}",
+        f".set CX_MIDI_TB, {int('OCTA303' in modules)}",
+        f".set CX_MIDI_SEMI, {int('WAVE CF' in modules or 'OCTA303' in modules)}",
         _hooks_inc(modules),
         ".else",
         morph,
@@ -327,6 +331,7 @@ MODULE = Module(
     gates=(
         Gate("tools/verify/verify_cxosc.py", remix_arg=False, venv=True, stage="image"),
         Gate("tools/verify/verify_cxosc_port.py", remix_arg=False, venv=True, stage="image", project=True),
+        Gate("tools/verify/verify_machine_midi.py", remix_arg=False, venv=True, stage="image", project=True),
     ),
     linked=(
         Linked("poly", os.path.join(_HERE, "poly.s"), cpu="5475", dram=True, include=poly_include),
