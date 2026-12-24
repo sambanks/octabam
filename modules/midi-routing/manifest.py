@@ -5,7 +5,26 @@ modules/midi-loopback at 0ebe11e7f19fd6c48bf0109544d5da84326db86d, MIT; NOTICE b
 """
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent
-from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Poke, Proof, SymbolRef
+from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Override, Poke, Proof, SymbolRef
+
+# LOCKS' MIDI map hooks the same note-on check (0x4000e34c) to map incoming notes.
+# With LOCKS in the remix our hook stands in for its: a note for a T1..T8
+# target goes on as before, and any other note goes through LOCKS' lkm_on_hook.
+NOTE_IN = 0x4000e34c
+
+
+def _producers_inc(modules, remix=None):
+    out = ''
+    if 'MIDI ROUTING SCENES' in modules:
+        out += '.set HAVE_SCENES_BRIDGE,1\n'
+    if 'LOCKS' in modules:
+        out += '.set HAVE_LOCKS_MAP,1\n'
+    return out
+
+
+def _select(keys):
+    return {'overrides': (Override(NOTE_IN, 'LOCKS'),)} if 'LOCKS' in keys else {}
+
 
 MODULE = Module(
     name="midi-routing", key="MIDI ROUTING", kind=Kind.CF_PATCH,
@@ -17,7 +36,7 @@ MODULE = Module(
     requires=("STORE",),
     linked=(Linked("loopback", str(Path(__file__).resolve().parent / 'loopback.s'), cpu="54455", dram=True),
             Linked("loopbackproducers", str(Path(__file__).resolve().parent / 'producers.s'), dram=True,
-                   include=lambda modules, remix=None: '.set HAVE_SCENES_BRIDGE,1\n' if 'MIDI ROUTING SCENES' in modules else ''),
+                   include=_producers_inc),
             Linked("loopbacksettings", str(Path(__file__).resolve().parent / 'settings.s'), dram=True),
             Linked("loopbackpage", str(Path(__file__).resolve().parent / 'page.s'), dram=True)),
     detours=(
@@ -32,7 +51,7 @@ MODULE = Module(
                "loopback", "lb_receive", "MIDI task receives complete internal messages", pad_to=8),
         Detour(0x4009f26e, bytes.fromhex("4cd77cfc4fef003c"),
                "loopbackproducers", "lb_control_tail", "route live CC/bend/pressure before restoring source track", pad_to=8),
-        Detour(0x4000e34c, bytes.fromhex("1a398000004b6700043e"),
+        Detour(NOTE_IN, bytes.fromhex("1a398000004b6700043e"),
                "loopbackproducers", "lb_note_in", "a target note plays with AUDIO NOTE IN off", pad_to=10),
         Detour(0x4000e3b0, bytes.fromhex("71398000004b7203b28066000096"),
                "loopbackproducers", "lb_note_map", "a target note uses the STANDARD map", pad_to=14),
@@ -81,4 +100,5 @@ MODULE = Module(
            Gate('tools/verify/verify_midi_routing_stress.py', venv=True, stage='image'),
            Gate("tools/verify/verify_midi_routing.py", venv=True, stage="image"),
            Gate("tools/verify/verify_midi_routing_tracks.py", remix_arg=False, venv=True, stage="image", project=True),),
+    select=_select,
 )

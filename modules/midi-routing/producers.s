@@ -295,6 +295,9 @@ lb_rx_channels: .space 64,0
 lb_note_in:  /* 0x4000e34c: move.b AUDIO NOTE IN,d5 / beq.w no listener */
     tst.b lb_rx_target
     bne.s .note_in_target
+    .ifdef HAVE_LOCKS_MAP
+    jmp lkm_on_hook            /* LOCKS' map, then stock's check */
+    .endif
     move.b 0x8000004b,%d5
     bne.s .note_in_go
     jmp 0x4000e792
