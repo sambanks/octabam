@@ -86,7 +86,7 @@
         .globl  sc_st_loadall_pre, sc_st_loadmask_pre, sc_st_newproj, sc_st_bankw_post
         .globl  sc_st_pstore_pre, sc_st_pstore_post, sc_st_preload_post, sc_st_partclear
         .globl  sc_st_answer
-        .globl  sc_part, sc_part_mask, sc_follows, sc_kit_put, sc_kit_get
+        .globl  sc_part, sc_part_mask, sc_follows, sc_kit_put, sc_kit_get, sc_track_ctx
         .balign 2
 
         .equ    SC_COUNT,  52

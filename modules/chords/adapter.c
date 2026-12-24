@@ -55,6 +55,8 @@ ChSlot   ch_bank[CH_BANKS][CH_SLOTS];
 DATA uint8_t ch_ready;
 
 int32_t ch_scale(unsigned t);           /* hooks.s: SCALES' scale of track t, or -1 */
+int ch_harm_key(unsigned t, int pitch);    /* hooks.s: the key that plays pitch on MIDI track t (HARM) */
+int ch_harm_sound(unsigned t, int key);    /* hooks.s: the pitch that key plays there, -1 none */
 int32_t ch_keyboard(unsigned t, unsigned first, unsigned green);   /* hooks.s: SCALES' sc_keyboard, 0 none drawn */
 int32_t ch_channel(unsigned t);         /* hooks.s: the edited Part's CHAN of MIDI track t (0 off, else ch + 1), -1 */
 
@@ -300,7 +302,7 @@ void ch_chord_key(unsigned key, unsigned edge) {
             if (note < 0 || note > 127) continue;
             ch_held[key][n++] = (uint8_t)note;
             FN(NOTE_EVT, unsigned, unsigned, unsigned, unsigned)(t, (unsigned)note, vel, 0);
-            post(0x46, (unsigned)note, vel, 0);
+            post(0x46, (unsigned)ch_harm_key(t, note), vel, 0);     /* the recorder: the key that plays it */
         }
         if (!n) return;
         ch_held_at[key] = U32(NOW);
@@ -312,7 +314,7 @@ void ch_chord_key(unsigned key, unsigned edge) {
     uint32_t length = U32(NOW) - ch_held_at[key];
     for (unsigned k = 0; k < ch_held_n[key]; k++) {
         FN(NOTE_EVT, unsigned, unsigned, unsigned, unsigned)(ch_held_t[key], ch_held[key][k], 0, 0);
-        post(0x4a, ch_held[key][k], 0, length);
+        post(0x4a, (unsigned)ch_harm_key(ch_held_t[key], ch_held[key][k]), 0, length);
     }
     ch_held_n[key] = 0;
 }
@@ -831,36 +833,53 @@ static volatile uint8_t *step_locks(uint32_t base, unsigned t, unsigned step) {
                                            + step * 32u);
 }
 
-static unsigned chord_lock(const ChVoicing *v, unsigned k) {
-    unsigned x = k < v->n ? 64u + v->note[k] - v->note[0] : 64u;
-    return x > 127 ? 127 : x;
+/* The four lock bytes a voicing writes on MIDI track t: NOTE, then NOT2-4
+ * as 64 + each note's interval above it (64: no voice). Under MIDI
+ * HARMONY's HARM ON the track plays keys, so each note is written as the key
+ * that plays it. */
+static void chord_locks(unsigned t, const ChVoicing *v, uint8_t out[CH_VOICES]) {
+    int root = ch_harm_key(t, v->note[0]);
+    out[0] = (uint8_t)root;
+    for (unsigned k = 1; k < CH_VOICES; k++) {
+        int x = k < v->n ? 64 + ch_harm_key(t, v->note[k]) - root : 64;
+        out[k] = (uint8_t)(x > 127 ? 127 : x < 0 ? 0 : x);
+    }
 }
 
 /* The slot whose chord the step holds + 1, 0 none. */
 static unsigned step_chord(unsigned t, unsigned step, const ChSlot *bank) {
     volatile uint8_t *l = step_locks(U32(BANK_PTR), t, step);
+    uint8_t want[CH_VOICES];
     for (unsigned i = 0; i < CH_SLOTS; i++) {
         const ChVoicing *v = &bank[i].v;
-        if (!v->n || l[0] != v->note[0]) continue;
+        if (!v->n) continue;
+        chord_locks(t, v, want);
         unsigned k = 1;
-        while (k < CH_VOICES && l[2 + k] == chord_lock(v, k)) k++;
+        if (l[0] != want[0]) continue;
+        while (k < CH_VOICES && l[2 + k] == want[k]) k++;
         if (k == CH_VOICES) return i + 1;
     }
     return 0;
 }
 
-/* The step's chord as notes, lowest first: NOTE and the NOT2-4 it locks
- * off 64. Returns how many; under two (a note alone, no NOTE lock, no
+/* The step's chord as the notes it plays, lowest first: NOTE and the
+ * NOT2-4 it locks off 64 (under HARM ON, the pitches those keys play). Returns how many; under two (a note alone, no NOTE lock, no
  * step), no chord. */
 static unsigned step_voicing(unsigned t, unsigned step, ChVoicing *v) {
     volatile uint8_t *l = step_locks(U32(BANK_PTR), t, step);
     v->n = 0;
     if (l[0] > 127) return 0;
-    v->note[v->n++] = l[0];
+    int root = ch_harm_sound(t, l[0]);
+    if (root < 0) return 0;
+    v->note[v->n++] = (uint8_t)root;
     for (unsigned k = 1; k < CH_VOICES; k++) {
-        unsigned x = l[2 + k], note = l[0] + x - 64u;
-        if (x == 64 || x > 127 || note > 127) continue;
-        unsigned i = v->n++;
+        unsigned x = l[2 + k], key = l[0] + x - 64u;
+        if (x == 64 || x > 127 || key > 127) continue;
+        int sounded = ch_harm_sound(t, (int)key);
+        unsigned note = (unsigned)sounded, i = 0;
+        while (i < v->n && v->note[i] != note) i++;
+        if (sounded < 0 || i < v->n) continue;      /* HARM can play two keys on one note: it sounds once */
+        i = v->n++;
         while (i && v->note[i - 1] > note) {
             v->note[i] = v->note[i - 1];
             i--;
@@ -1035,8 +1054,10 @@ char ch_band[24];
 
 static void lock_step(unsigned t, unsigned step, const ChVoicing *v) {
     volatile uint8_t *ram = step_locks(U32(BANK_PTR), t, step), *cs1 = step_locks(CS1_PATTERNS, t, step);
-    ram[0] = cs1[0] = v->note[0];
-    for (unsigned k = 1; k < CH_VOICES; k++) ram[2 + k] = cs1[2 + k] = (uint8_t)chord_lock(v, k);
+    uint8_t b[CH_VOICES];
+    chord_locks(t, v, b);
+    ram[0] = cs1[0] = b[0];
+    for (unsigned k = 1; k < CH_VOICES; k++) ram[2 + k] = cs1[2 + k] = b[k];
 }
 
 static void pk_scroll(void) {
