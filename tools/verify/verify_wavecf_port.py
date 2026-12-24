@@ -10,6 +10,7 @@ by spectrum: the pitch of TUNE (raw 64 = C3), the chord's notes for CHRD / VOIC,
 Skips without OT_PROJECT or the port (make emu-cf)."""
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
