@@ -111,6 +111,32 @@ loading a project from the panel the first time, a power-cycle after a
 freeze, and anything [HARDWARE_MANUAL.md](HARDWARE_MANUAL.md) lists. Ask for
 them plainly and say what you will run once they are done.
 
+## Comparing two images
+
+A change meant to leave the output alone and cost less is proved in two
+steps: the same output, then the lower cost.
+
+- **The same output.** For the DSP, `verify_ident` (above). For the
+  ColdFire, `verify_cf_ident.py` runs both images on one staged card and a
+  scripted project (crossfader moves, pattern changes) and compares the
+  audio and MIDI they send; a constant shift of a few samples is a timing
+  change, not a different output. A detour that replaces a stock loop also
+  gets a randomised gate against stock: many random states run through
+  both, and the memory they leave compared (`verify_scene_rest`,
+  `verify_frame_shortcuts`).
+- **The lower cost under the port.** Instructions in the frame interrupt
+  on a heavy project: the mean frame, the longest frame, and how many frames
+  pass a threshold (`make frames`, `cf_scan.py profile`;
+  [CF_SCAN.md](CF_SCAN.md)). For the DSP, the cycle scan.
+- **The lower cost on a unit.** Alternate the two images (A, B, A, B) on
+  the same project and pattern, so drift in the unit or the host lands on
+  both, and read LOAD METER for each take: the ColdFire share playing and
+  stopped, the longest frame interrupt per window, and each DSP core's busy
+  time. Keep the MIDI clock steady: a host whose ticks stall and arrive
+  together makes the unit's tempo jump, and a timestretched sample then
+  jumps position in both images alike. A saving smaller than the spread
+  between takes of one image is not a saving yet.
+
 ## When something fails
 
 1. [FAILURE_MODES.md](FAILURE_MODES.md) first: what has gone wrong on a unit,

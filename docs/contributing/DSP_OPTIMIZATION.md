@@ -114,6 +114,28 @@ parallel slots. Say so in a comment at the loop head, so nobody later uses
 those registers as addresses. **SHATTER** went a third cheaper mostly this
 way: its constants sit in registers and in one table a channel.
 
+### Work left and right side by side
+
+A one-channel chain waits on itself: each step needs the result of the one
+before, so the core idles between them. Two channels' chains are
+independent, so interleave them: left's multiply, right's multiply,
+left's store, right's store. One channel's arithmetic then fills the cycles
+the other waits. BusDelay runs its two lines side by side this way, with
+their ramps walked in one state table, and its sample loop has no stall
+left above one cycle. The same goes for a pair of filters, a pair of taps,
+or any two copies of one chain in a loop.
+
+### Delay lines as modulo rings, write pointers in registers
+
+A delay line addressed by adding an offset and masking it pays for the add,
+the mask and the move into an address register every tap. Set the line up
+as a modulo ring (an M register sized to the line, set outside the sample
+loop) and keep its write pointer in an R register across the loop: a tap
+`i` samples back is then one `lua (r2)-n2,r5` with `i` in `n2`, and the
+write is a post-increment store. Compute swept delays once a block and mask
+them to the ring, because a `lua` wraps one turn only (T17;
+[trap-lua](TRAPS.md#trap-lua)).
+
 ### Compute shared work once
 
 When two channels or two lines need the same value, compute it once.
@@ -128,6 +150,15 @@ of running its own tap.
 BusDelay's grain latch runs only on the sample where a grain wraps, not every
 sample. Any work that changes on an event (a grain boundary, a trig, a
 block's knob decode) belongs behind that event.
+
+### Spread a search across blocks
+
+Work that only has to finish before it is needed can be done a piece a
+block. BusVerb's shimmer chooses the distance between its two read heads by
+searching 128 lags for the one where its input repeats itself best; it
+tries one lag a block and uses the best one at the next handover. The
+search costs about 10 cycles a sample instead of a whole search's worth on
+one block.
 
 ### Fuse passes over the block
 
@@ -275,19 +306,14 @@ Sometimes the saving is to move the work, not shorten it.
   (section 2) brings a silent voice to about 12. Its 2,755-word table goes in
   the stock curve bank, which needs DJ EQ out of the remix, so the release
   remixes do not carry it ([modules/octa303-seam](../../modules/octa303-seam/README.md)).
-- **To the ColdFire: TAPE ECHO and DELAY.** Both run on the ColdFire in the
-  stock delay's per-track ring; their DSP entry is a passthrough stub. TAPE
-  ECHO moved for memory, not cycles: on the DSP its time was capped at
-  249 ms.
-- **A long delay back on the DSP** is possible if it gives up bandwidth.
-  A prototype of TAPE ECHO's tape loop on the DSP, not in any remix, keeps
-  the full three seconds in one FX2 buffer (15,744 mono samples) by writing
-  the tape at a stride of one to nine samples, with a low-pass before the
-  decimation. It costs 166 to 201 instructions a sample at its peak. At
-  three seconds the tape runs at 4.9 kHz, so long repeats lose their top
-  end. Packing two 12-bit samples into each 24-bit word doubles what a
-  buffer holds at half the resolution. A live version still has to keep
-  the feedback tail through TIME, tempo and parameter locks.
+- **To the ColdFire: the stock DELAY** runs on the ColdFire in a per-track
+  ring of about four seconds; its DSP entry is a passthrough stub. A delay
+  longer than an FX2 slot's buffer holds belongs there.
+- **A long delay on the DSP** fits a slot's memory only by giving up
+  bandwidth or resolution: store the line at a lower rate (a low-pass, then
+  every Nth sample) so long times lose their top end, or pack two short
+  samples into each 24-bit word. Both change the sound, so they are design
+  choices for the effect's author, not savings.
 - **The WAVE DSP effect** (about 33 % of a core a slot, overloading the unit
   on eight tracks) was replaced by the WAVE ColdFire machine.
 
