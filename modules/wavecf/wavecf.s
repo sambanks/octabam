@@ -41,6 +41,8 @@
         .set    FMT_D,          0x400b465d      | its "%d"
         .set    BANK_PTR,       0x46c82456      | the bank blob pointer (quantizer.s qz_is_synth)
         .set    PART_IDX,       0x100b14cf      | the current part
+        .set    OCT_WORD,       0x460d16fc      | long: stock's CHROMATIC octave of the audio tracks, 0 / 1 (FUNC + LEFT / RIGHT)
+        .set    QZ_OCT,         0x400d2cdc      | byte: SCALE QUANTIZER's qz_oct, -4..+4 (its pinned keys.s)
         .set    MACH_OFF,       0x8eda2         | Part + 0x8eda2 + track: the machine (1 = FLEX)
         .set    STEPW,          0x800065b2      | v6.5: the sequencer's step word (u16; Euclacid's LIVE, poly.s po_clock)
         .set    TICKB,          0x800065b6      | its tick byte (0..5 a step at 1x)
@@ -762,7 +764,42 @@ wc_chrom:
         tst.l   %d0
         beq     .Lch_stock
 .Lch_303:
-        lea     64-12(%a2),%a2          | a 303: raw = 64 + (idx - 12) = 52 + idx (semitones)
+| WAVE: raw = TUNE + idx - 12 (semitones), so TRIG 13 plays the track's TUNE (the Part's byte) and stock's
+| octave word (0 / 1) moves the keys 12 through idx. Beside SCALE QUANTIZER, which holds that word at 0 on a
+| synth track and steps its own octave (qz_oct, -4..+4), the keys move 12 a step of it. The note folds by
+| octaves into TUNE's range, raw 40..88; it is also the TUNE lock live recording writes.
+        move.l  %d2,%d0
+        lsl.l   #5,%d0
+        sub.l   %d2,%d0
+        sub.l   %d2,%d0                 | 30 * track
+        adda.l  #PART_OFF+0x30,%a0      | the Part's FLEX PLAYBACK bytes: TUNE first
+        mvz.b   (%a0,%d0.l),%d0
+        add.l   %a2,%d0
+        moveq   #12,%d1
+        sub.l   %d1,%d0
+        .if     HAVE_SCALE_QUANTIZER
+        tst.l   OCT_WORD
+        bne     .Lch_fold
+        mvs.b   QZ_OCT,%d1
+        muls.w  #12,%d1
+        add.l   %d1,%d0
+        .endif
+.Lch_fold:
+        moveq   #64+TUNE_LO,%d1
+.Lch_up:
+        cmp.l   %d1,%d0
+        bge     .Lch_dn
+        add.l   #12,%d0
+        bra     .Lch_up
+.Lch_dn:
+        moveq   #64+TUNE_HI,%d1
+.Lch_dn2:
+        cmp.l   %d1,%d0
+        ble     .Lch_raw
+        sub.l   #12,%d0
+        bra     .Lch_dn2
+.Lch_raw:
+        move.l  %d0,%a2
         bra     .Lch_out
 .Lch_stock:
         .if     HK_CHROM_PITCH          | beside SCALE QUANTIZER / WAVE CF (modules/hooks, chrom_pitch):

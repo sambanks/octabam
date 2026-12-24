@@ -33,7 +33,8 @@ RETRIG_STOCK = H("226f0072" "10309800")
 def remix_inc(modules, remix=None):
     from remix import hooks_flags
     return (hooks_flags.inc("WAVE CF", modules)
-            + f".set HAVE_CHORDS, {int('CHORDS FACTORY' in modules)}\n")
+            + f".set HAVE_CHORDS, {int('CHORDS FACTORY' in modules)}\n"
+            + f".set HAVE_SCALE_QUANTIZER, {int('SCALE QUANTIZER' in modules)}\n")
 
 
 def _render_ref():
