@@ -28,6 +28,7 @@ stamp-defaults` writes ours.
 | 2 | 6 | SAT | TAPE / TUBE / INFL | TAPE = TapeHead: a state-variable split at TONE, the low and band parts through a cubic smoothstep, the top clean; drive 0.8× → 8× from a 17-word P table. TUBE = DaTube: u − u^P with the negative half driven twice as hard, level-compensated (a per-block division); the curve is a 17-pair P table. INFL = OInflator: a signed cubic, DRV is its Effect |
 | 2 | 7 | KEY | SELF / T1–T8 | the compressor's key. SELF: the track's own mono input, per sample. T1–T8: the peak of \|mono\| (mono = (L + R) / 2) over a block of that track's input, × KLVL/64, held across the block into the same attack / release smoother. Two sources, chosen at build: with KEYBUS in the remix (modules/keybus), its key word for that track, X:$37F60 + track in the shared window (the peak of \|mono\| over the track's block, written each block by KEYBUS's dispatcher hook on the track's own core; the same read on both cores, so one window copy serves both). Without it, T1 from the BusDelay host's peak (`y:$990`, a count at `y:$991` that has not moved for 4 blocks reads as silence) and T2–T8 as SELF. No host and no tap: T1 is SELF (the `; NOBUS_KEY` line of `character.asm`). On the master (T8) KEY is ignored. A KEY byte above 8 reads as SELF |
 | 2 | 8 | KLVL | 0–127, default 64 | scales the keyed track's level, 64 = unity |
+| 2 | 9 | TXTR | 0–127, default 0 | Airwindows Pockey2 after FOLD, before SAT: mu-law encode, quantise to 2^(16 − 12·k/128) steps (16 → 4.1 bits), decode, a hold of floor((k/128)³·32) samples (0 → 31) on one countdown for both channels, and Pockey2's blur. One knob drives both of Pockey2's sliders. 0 skips the stage, bit-exact. It costs most from 1 to 50, where every sample runs the codec; from 51 up held samples skip it, so the load falls as the knob rises |
 
 ## Open
 
@@ -42,6 +43,7 @@ The laws, from [JClones/JSFXClones](https://github.com/JClones/JSFXClones)
 
 | stage | source | the law |
 |---|---|---|
+| TXTR | Airwindows Pockey2 (Chris Johnson, MIT, 2022) | mu-law encode, `floor(y·R)/R` toward zero with `R = (int)2^(4+12B)`, mu-law decode, a hold of `floor(A³·32)` samples, blur `0.618 − \|x − lastDry\|` ≥ 0 between the held sample and the previous one; A = k/128, B = 1 − k/128. The codec is two 257-point tables, interpolated; `pockey2_ref.py` is the transcription the gate measures against |
 | TAPE | TapeHead | Chamberlin SVF at 2.1 / 3.7 / 5 kHz; `ss(v) = 1.5v − 0.5v³` clipped ±1 on the LP and BP bands, the HP band passed at −1.157; drive 0.8x..8x = `0.8·10^((D−1)/9)`; trim 0.7. Here TONE (page-1 slot 4) sweeps the split 2.1→5 kHz |
 | TUBE | DaTube | `x *= drive+0.5`; `y = x + (d/2)((1−x) − (1−x)^P)` for x>0, `x + d((1+x)^P − (1+x))` for x<0, P = ln10+1; 3 Hz DC remover. Here one table `T(u) = u − u^P`, the sign selects d/2 vs d |
 | INFL | OInflator | `x *= 0.5`; `gr = clamp(2c·\|x\| + (1−c))`, `y = (1 − \|gr·x\|)(gr·x)·2e + (1−e)x`; ×2. No table, no division; Effect on DRV |

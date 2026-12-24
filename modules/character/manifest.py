@@ -2,9 +2,11 @@
 
 A per-track insert on stock LO-FI's id 0x1c (FX1 only; an FX2 instance runs
 as a dry pass, decided from the allocator base at init). Chain order:
-fold -> saturate -> tilt -> compress -> width.
+fold -> texture -> saturate -> tilt -> compress -> width.
 
   * FOLD -- a wrap-and-reflect wavefolder at a held level;
+  * TXTR -- Airwindows Pockey2 (MIT): mu-law bit reduction and a sample
+    hold on one knob, with Pockey2's blur. 0 skips the stage, bit-exact;
   * SAT -- three JClones (MIT) characters: TAPE = TapeHead (a state-variable
     split at TONE, the low and band parts through a cubic smoothstep, the
     top clean), TUBE = DaTube (u - u^P, the negative half driven twice as
@@ -17,9 +19,7 @@ fold -> saturate -> tilt -> compress -> width.
     (never on the master, which receives T1 itself);
   * WDTH -- mid/side width, drawn -64..+63: -64 mono, +63 2x side.
 
-Page 1: DRV FOLD WDTH COMP TONE MIX; page 2: SAT KEY KLVL (29 Sep 2026:
-KEY and KLVL; 22 Sep 2026: TXTR removed,
-WDTH in its slot; 20 Sep 2026: TONE back on page 1 in the return's slot)."""
+Page 1: DRV FOLD WDTH COMP TONE MIX; page 2: SAT KEY KLVL TXTR."""
 
 from remix import stations
 from remix.schema import (Store, Gate, Category, Evidence, Level, BusRole, Claims, DspSection, Formatter, Harness,
@@ -53,6 +53,12 @@ TUBE = _tube()
 # 17 words, interpolated (idx = knob >> 19, frac = the 19 bits under it),
 # placed after TUBE's 34 in the P table:
 TAPE_D8 = (0x0ccccd, 0x0ec7fd, 0x1111af, 0x13b608, 0x16c311, 0x1a48fe, 0x1e5a84, 0x230d41, 0x287a27, 0x2ebe07, 0x35fa27, 0x3e54f4, 0x47facd, 0x531ef0, 0x5ffc89, 0x6ed7eb, 0x7fffff)
+# TXTR (Airwindows Pockey2, MIT): its mu-law codec as two 257-point tables
+# over [0, 1] (index = the top 8 bits, linearly interpolated), then T, the 32
+# mantissas floor(2^(21 + j/32)) the resolution is built from.
+POCKEY_ENC = tuple(round(8388607 * min(1.0, _m.log(1 + 255 * i / 256) / _m.log(255))) for i in range(257))
+POCKEY_DEC = tuple(round(8388607 * (256 ** (i / 256) - 1) / 255) for i in range(257))
+POCKEY_T = tuple(int(_m.floor(2 ** (21 + j / 32))) for j in range(32))
 
 
 MODULE = Module(
@@ -96,14 +102,17 @@ MODULE = Module(
               doc="key: SELF (own input) or T1..T8's level, not on master; T2..T8 need KEYBUS"),
         Param(b"KLVL", 64, 128, active=True, formatter=_PLAIN,
               doc="how hard the keyed track drives the compressor: 64 is unity, 127 is x2"),
-        _BLANK, _BLANK, _BLANK,
+        Param(b"TXTR", 0, 128, active=True, formatter=_PLAIN,
+              doc="Airwindows Pockey2 (MIT): mu-law 16 to 4 bits, 0 to 31 sample hold; 0 is off"),
+        _BLANK, _BLANK,
     ),
     # SAT names itself by its value (tools/build/mode_names.with_selfname).
     # No knob changes meaning by mode.
     mode_slot=6,                      # SAT names itself (TAPE / TUBE / INFL)
     dsp=DspSection(
         asm="modules/character/character.asm",
-        ptable=TUBE + TAPE_D8,
+        ptable=TUBE + TAPE_D8 + POCKEY_ENC + POCKEY_DEC + POCKEY_T,
+        window_x_tables=True,
         priority=13,                  # after the Spectrum station
         bus_role=BusRole.NONE,        # an insert; never on the bus
         ybase=YBase.NEVER,            # an FX1 module may own no buffers; the
@@ -131,5 +140,5 @@ MODULE = Module(
            Gate('tools/verify/verify_stations_fx2.py', remix_arg=False),
            Gate('tools/verify/verify_char_key.py', remix_arg=False),
            Gate('tools/verify/verify_char_keybus.py', remix_arg=False)),
-    dear={'DRV': 127, 'FOLD': 127, 'COMP': 127, 'MIX': 127, 'WDTH': 127, 'SAT': 0},
+    dear={'DRV': 127, 'FOLD': 127, 'COMP': 127, 'MIX': 127, 'WDTH': 127, 'SAT': 0, 'TXTR': 40},
 )
