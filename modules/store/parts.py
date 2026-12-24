@@ -33,10 +33,12 @@ PART_CLIENTS = {
 }
 # Optional companions extend replacement handling without owning native hooks.
 # snapshot_pre gets d0=bank address before publication; replace_pre gets
-# d0=working Part address after publication. All registers may be clobbered.
+# d0=working Part address after publication; note_confirm runs before NOTE
+# SETUP's YES commits the staged values. All registers may be clobbered.
 PART_CALLBACKS = {
     'snapshot_pre': (),
     'replace_pre': (),
+    'note_confirm': (('MIDI LOOPBACK', 'lb_note_confirm'),),
 }
 
 
@@ -147,13 +149,13 @@ def additions(modules):
         Detour(0x40020898,bytes.fromhex('2f02226f0008'),'storepartentry','store_part_copy_entry','coherent native Part copy'),
         Detour(0x40005638,bytes.fromhex('4fefffa848d77cfc'),'storepartentry','store_part_init_entry','coherent native Part initialization',pad_to=8),
     )
-    if any(MIDI_BASE+f in writes for f in (3,5)):
+    if any(MIDI_BASE+f in writes for f in (3,5)) or any(key in active for key,_ in PART_CALLBACKS['note_confirm']):
         linked += (Linked('storepartsetup','modules/store/part-setup.s',dram=True,include=part_inc),)
         hooks += (Detour(0x4004af20,bytes.fromhex('4fefffd448d77cfc'),'storepartsetup','store_part_note_confirm','preserve live native Part settings on NOTE SETUP YES',pad_to=8),)
     flags = any(MIDI_BASE+36*t+12 in writes for t in range(8))
     return dict(linked=linked,detours=hooks,
                 # with or without a module that writes the flags: a route MIDI LOOPBACK stored stays in the Part
-                pokes=(Poke(0x400d4082,bytes.fromhex('00000001'),bytes.fromhex('00000010'),'native MIDI SETUP shared flags range'),),
+                pokes=(Poke(0x400d4082,bytes.fromhex('00000001'),bytes.fromhex('00000090'),'native MIDI SETUP shared flags range: Follow, DEST and MIDI LOOPBACK target bits'),),
                 claims=Claims(part_window=tuple((MIDI_BASE+36*t+12,1,'shared MIDI SETUP flags') for t in range(8))) if flags else Claims(),
                 gates=tuple(Gate(f'tools/verify/verify_store_part{suffix}.py',stage='image',venv=True)
                             for suffix in ('','_copy','_boot','_activation','_settings','_selection')))
