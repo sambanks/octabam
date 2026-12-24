@@ -309,7 +309,47 @@ four instances, so the change a instance is the difference divided by four.
 For RESONATOR the busier core fell from 81.4 % to 53.3 %, 7.0 points an
 instance against the model's 7.3.
 
-## 8. Where the next savings are
+## 8. Testing per frame
+
+The unit fails on one frame, not on an average. A frame is 16 samples
+(362.8 µs), and a core that runs past it stops the audio, sometimes until
+a power cycle ([FAILURE_MODES.md](FAILURE_MODES.md)). The cycle model and
+the slot catalogue both give a typical frame. Test the dearest frame too
+when an effect's work changes from frame to frame: a grain wrap, a
+per-block knob decode, an LFO table step, an init on a changed id, a skip
+that switches off, or a frame hook.
+
+- **The spread across blocks.** `dsp_host -meter FILE` prints, per core,
+  the maximum and the mean instructions a block
+  ([tools/harness/README.md](../../tools/harness/README.md)). They are
+  instructions, not cycles, so a floor. A maximum well above the mean
+  means some blocks do event work; find which.
+- **Scan the dear block.** `interlock_scan.py` prices one block (block
+  263). For an event path, trace the block where the event happens
+  (`dsp_host -diff` picks the traced block; [CYCLE_SCAN.md](CYCLE_SCAN.md)
+  section 6) and check that block against the budget, not the steady one.
+- **Read the peak on a unit.** LOAD METER keeps each core's busy time per
+  frame with its peak, and each effect slot's last, mean and maximum call
+  cost. BRAIN > PERFORMANCE shows `DSP0` and `DSP1` with a peak mark;
+  `tools/hw/load_meter.py --for 20 --json out.json` polls it over USB and
+  summarises the mean and the worst. The catalogue keeps the mean, so an
+  effect whose load moves (STUTTR: 4.6 % mean, 5.65 % at its maximum) needs
+  its maximum read as well. The peak holds since the screen was last
+  opened, so open it just before the run.
+- **Replay a project.** `make frames PROJECT=<dir> DSP=1` stages a project,
+  plays it in the port with both DSP cores running, and reports the hottest
+  and calmest windows and what the ColdFire ran in each
+  ([CF_SCAN.md](CF_SCAN.md)). Its counts are ColdFire instructions. Use it
+  when a DSP change also moves ColdFire work (a record, a seam, a
+  hand-over), or to reproduce a reported overrun without a flash.
+- **Frame hooks** (LOAD METER, DLCOPY, KEYBUS, the AUX FRAME engines) run
+  once a frame, so the scan does not price them and a cycle saved there is
+  worth about a sixteenth of one in a sample loop. Their cost shows in
+  LOAD METER's busy time. Long work on core B goes at the frame's end
+  ([trap-frame-head](TRAPS.md#trap-frame-head)), and a large job is split
+  across frames, as DLCOPY copies a demand-loaded effect in slices.
+
+## 9. Where the next savings are
 
 The effects over the 9 % a slot, by the cycle model at their dearest
 setting, and the change that fits each ([CYCLE_SCAN.md](CYCLE_SCAN.md)
