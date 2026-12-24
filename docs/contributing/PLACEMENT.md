@@ -109,9 +109,10 @@ measurement):
 | `octabam-bus` | free: `0x30048..0x30800` (1,976 words), `0x35800..0x36000` (2,048), `0x36200..0x37f00` (7,424); 11,448 in all. Owned: stock staging `0x30000..0x30048`, BusVerb `0x30800..0x35800`, the bus scratch `0x36000..0x36200`, the mailbox `0x37f00..0x37f10`, LOAD METER's figures `0x37f10..0x37f50` | BusDelay's LineL, all of it |
 | `octabam-inserts` | MODULATION and GATE VERB claim the whole half as the allocator's FX2 buffers (`Claims.stock_instance_buffer`); the tail a given effect leaves unused is not in the ledger | the same |
 
-Not measured: the cost of running an effect from the window (`CHIP.md` records one wait
-state as P against none as X or Y, and contention per 8 K block when both cores use the
-same block), and whether the stock effects a remix keeps use any of the words
+Running an effect from the window costs about one more cycle for every word it
+fetches, so close to double for ordinary one-word instructions
+(`CYCLE_SCAN.md` section 1). `CHIP.md` also records contention per 8 K block when
+both cores use the same block. Not measured: whether the stock effects a remix keeps use any of the words
 the ledger shows as free.
 
 The other lever in `CHIP.md` is the OMR memory switch (MS, MSW1:MSW0), which would give

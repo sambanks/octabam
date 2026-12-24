@@ -94,27 +94,27 @@ instruction after this span, so MODULATION shares a remix with either.
 
 ## Structure
 
-Three sample loops, one chosen per block (the pricer takes the worst): LINE
-(JUNO, DIM and FLNG share it — the three differ only in five per-block
-mix weights `bl bd ff kc kb`, and in which of the fixed taps (FLNG) and the
-highpass and lift (DIM) the sample runs), PHSR, COMB. LOFI's hold + mask is
-inline at its three sites per channel (in COMB after the line write, on the
-wet; L advances the shared counter and
-latches on its compare, R latches on the counter reading 0; the mask keeps
-bit 23 so the extension byte stays consistent and the store does not
-saturate), as is the MIX. LINE's swept delays come from `mo_knot` once per
-block (`mo_dly`: the triangle, depth and centre). Which of LINE's arms run is
-a flag the dispatch sets in n4: + FLNG (the fixed taps), − DIM (the highpass
-and the lift), 0 JUNO. Straight-line callees: `mo_tap` (the linear read,
-blending toward the older sample; the fixed taps use it too since 26 Sep
-2026, split per sample from the centre's run value, and R's fixed tap reuses
-L's split through `mo_itrd`), `mo_herm` (the 4-point Hermite read from the successive differences,
-scaled 1/16 inside), `mo_apst` (one allpass stage, x in and y out in x0 so a chain
-passes it straight through; PHSR's eight mod stages carry it inline, two
-per trip of a counted loop, since 27 Sep 2026), `mo_para` (the parabola
-sine), `mo_pco` (one channel's PHSR coefficient ramps, per block),
-`mo_tab` (the table read, per block; the P table is `modulation_ref.TABLE`,
-which the manifest loads). The one-poles are
+Three sample loops, one chosen per block (the pricer takes the worst): LINE,
+PHSR and COMB. JUNO, DIM and FLNG share LINE up to the two lines' outputs;
+one branch per sample then picks how the wet is made (the ring's flag word: 0
+JUNO, - DIM with the highpass and the lift, + FLNG with the fixed taps). Every
+loop works L and R side by side, so one channel's arithmetic fills the cycles
+the other waits, and nothing in a loop is a call.
+
+LOFI's hold and mask use one counter and one compare for both channels; the
+mask keeps bit 23 so the extension byte stays consistent and the store does
+not saturate. It sits on the line's input in LINE and on the wet in COMB and
+PHSR. The delay lines are modulo-1,024 rings whose write pointers stay in r2
+and r6 (`mo_ring`), so a delay of i samples is `lua (r2)-n2,r5`. LINE's swept
+delays come from `mo_knot` once per block (`mo_dly`: the triangle, depth and
+centre) and are masked to the ring: a fast DLY move can carry one past it for
+a moment, and `lua` wraps one turn only. A tap blends toward the older sample.
+COMB's read is the 4-point Hermite from the successive differences, scaled
+1/32 inside. PHSR's ten allpass stages take three instructions each.
+
+Per block: `mo_para` (the parabola sine), `mo_pco` (one channel's PHSR
+coefficient ramps), `mo_tab` (the table read; the P table is
+`modulation_ref.TABLE`, which the manifest loads). The one-poles are
 `s' = c x + c' s` with `c' = 1 − c` streamed beside `c`. The PHSR chain runs at half scale for headroom (an
 allpass cascade peaks above its input).
 

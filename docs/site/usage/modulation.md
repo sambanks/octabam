@@ -29,7 +29,7 @@ alongside the stock effects.
   delay lines, as on the stock reverbs, so a long COMB or flanger ring does
   not carry on. The track's next trig brings it back.
 - DSP load: with MODULATION active on all eight tracks, the effects processor
-  runs at about 26 % at default settings and up to 85 % at its most demanding
+  runs at about 26 % at default settings and up to about 55 % at its most demanding
   settings (an empty project reads about 24 %). Exceeding 100 % stalls the
   unit until you power-cycle it.
 

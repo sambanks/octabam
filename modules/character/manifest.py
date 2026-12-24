@@ -35,22 +35,23 @@ import math as _m
 _P = _m.log(10.0) + 1.0
 def _q(v): return min(0x7FFFFF, max(0, round(v * (1 << 23))))
 
-# DaTube's curve: u^P over u in [0, 1], stored as u^P / 2 at 17 points, then
-# the 17 slopes to the next point (the last 0): chtube indexes both halves
-# with one idx, interpolating over u/2 in 1/32 steps. T(u) = u - u^P applied
-# to u = 1 - |x|; past |x| = 1 the JSFX goes linear, which is the same
-# formula with u^P dropped -- the lookup clamps u at 0. TUBE's post gain is
-# a per-block division in the source.
-def _tube_up(n=16):
+# DaTube's curve: u^P over u in [0, 1], stored as -u^P / 2 at 17 points, then
+# the 17 slopes of u^P / 2 to the next point (the last 0): the TUBE stage
+# indexes both halves with one idx, interpolating over u/2 in 1/32 steps, and
+# subtracts slope x fraction. T(u) = u - u^P applied to u = 1 - |x|; past
+# |x| = 1 the JSFX goes linear, which is the same formula with u^P dropped --
+# the lookup clamps u at 0. TUBE's post gain is a per-block division in the
+# source.
+def _tube(n=16):
     t = [0.5 * (i / n) ** _P for i in range(n + 1)]
-    return (tuple(_q(v) for v in t)
+    return (tuple(-_q(v) & 0xFFFFFF for v in t)
             + tuple(_q(t[i + 1] - t[i]) if i < n else 0 for i in range(n + 1)))
 
 
-TUBE_UP = _tube_up()
+TUBE = _tube()
 # TapeHead's drive: d/8 with d = 0.8 * 10^(i/16) (0.8x .. 8x over DRV/128),
 # 17 words, interpolated (idx = knob >> 19, frac = the 19 bits under it),
-# placed after TUBE_UP's 34 in the P table:
+# placed after TUBE's 34 in the P table:
 TAPE_D8 = (0x0ccccd, 0x0ec7fd, 0x1111af, 0x13b608, 0x16c311, 0x1a48fe, 0x1e5a84, 0x230d41, 0x287a27, 0x2ebe07, 0x35fa27, 0x3e54f4, 0x47facd, 0x531ef0, 0x5ffc89, 0x6ed7eb, 0x7fffff)
 
 
@@ -102,8 +103,7 @@ MODULE = Module(
     mode_slot=6,                      # SAT names itself (TAPE / TUBE / INFL)
     dsp=DspSection(
         asm="modules/character/character.asm",
-        ptable=TUBE_UP + TAPE_D8,
-        mpysu_audited=(("x1,y1,b", 1),),   # chtube: the second operand is the constant 1.0
+        ptable=TUBE + TAPE_D8,
         priority=13,                  # after the Spectrum station
         bus_role=BusRole.NONE,        # an insert; never on the bus
         ybase=YBase.NEVER,            # an FX1 module may own no buffers; the
