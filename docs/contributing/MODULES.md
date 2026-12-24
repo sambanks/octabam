@@ -525,6 +525,9 @@ dsp=DspSection(
 
   In places 1 and 3 every `p:(` read in the code becomes `x:(`, so a
   module with a table reads P for nothing else.
+- **`window_x_tables`**: with `True`, a copy placed in the shared window reads
+  its tables from X (2 cycles a read) instead of P (6). The build rewrites the
+  `p:(` reads, as it does when a table sits in the stock curve bank.
 - **`ptable2`**: a second block with its own `$fab2e0` literal. In places
   1 and 2 it follows `ptable` directly. In place 3 each block goes whole
   into the first run with room, so a table larger than any one run is
