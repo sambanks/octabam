@@ -1,8 +1,6 @@
-## What it does
-
 Chop a sample by ear: play it and tap the trig keys where you want the cuts. Each tap ends one slice and starts the next, up to 64 slices over four pages. The slices are ordinary Octatrack slices, edited, saved and played like any others.
 
-## How to use it
+## Operation
 
 1. Open the audio editor on the sample: [TRACK] + [BANK] for the track's sample, or [REC AB/CD] + [BANK] for a recorder buffer ([AED] on an MKII).
 2. Go to the SLICE page ([AMP]), open the slice menu ([FUNC] + [BANK]) and pick **LAZY CHOP**, the first row.

@@ -21,7 +21,7 @@ A module is a page only when a musician operates it. The fixes and the
 services other features rely on (STORE, EVENTS, the effect loader, ...) share
 one page per section, so they are credited and explained without a chapter
 each. A module that is part of another feature's use (RIG HOSTS and FX2 LOCK
-of the bus, the VERB rows of VERBERATION) is a section of that feature's page
+of the bus, LAZY CHOP TEMPO of LAZY CHOP, the VERB rows of VERBERATION) is a section of that feature's page
 (FOLD). Stock effects are not documented here.
 
 What can be read from the manifests is: which chooser an effect is in, the
@@ -55,13 +55,14 @@ INTROS = OUT.parent / pathlib.Path("manual")
 # (folder, title) in the order a reader meets them. "fixes" and "inside" are one page each (COMBINED).
 SECTIONS = (
     ("effects", "Effects"),
-    ("bus", "The delay and reverb bus"),
+    ("bus", "Delay and reverb bus"),
     ("machines", "Machines"),
-    ("sequencer", "Sequencer and recording"),
-    ("parts", "Parts, Kits and scenes"),
+    ("sequencer", "Sequencer"),
+    ("sampling", "Sampling and recording"),
+    ("parts", "Kits, Parts and scenes"),
     ("midi-usb", "MIDI and USB"),
     ("brain", "BRAIN"),
-    ("utilities", "Utilities"),
+    ("utilities", "Tools"),
     ("fixes", "Fixes to stock behaviour"),
     ("inside", "Behind the scenes"),
 )
@@ -82,14 +83,17 @@ PLACE = {
     "OCTA303": "machines", "WAVE CF": "machines", "CX OSC": "machines",
     "DELAY SERVER": "bus", "REVERB SERVER": "bus", "SEND": "bus", "TEMPO BUS": "bus",
     "DIRECT_JUMP_KYOTI": "sequencer", "RELOAD_FROM_PROJECT": "sequencer", "RLEN PLEN": "sequencer",
-    "REC_TRIG_MUTE": "sequencer", "REC THRESHOLD": "sequencer", "PATTERN MUTE": "sequencer",
+    "PATTERN MUTE": "sequencer",
+    "REC_TRIG_MUTE": "sampling", "REC THRESHOLD": "sampling", "STEM REC": "sampling", "VARISPEED": "sampling",
+    "LAZY CHOP": "sampling", "LOCK EDIT": "sampling", "ZOOM KEEP": "sampling", "SRC3 KEY": "sampling",
+    "BUFFER SAVER": "sampling",
     "MUTE_MODES": "sequencer", "SCALE QUANTIZER": "sequencer", "QUANTIZE_LIVE_REC_TOGGLE": "sequencer",
     "SEQ": "sequencer", "TRACK PATTERNS": "sequencer",
     "KITS": "parts", "MIDI SCENES": "parts", "SCENES P2": "parts", "PLOCKS P2": "parts", "MORPH": "parts",
     "CC MAP": "midi-usb", "CC FEEDBACK": "midi-usb", "USB": "midi-usb",
     "BRAIN": "brain",
-    "COPY PROJECT": "utilities", "BUFFER SAVER": "utilities", "MODE DEFAULTS": "utilities",
-    "REMIX SWITCH": "utilities", "SCOPE": "utilities", "TUNER": "utilities",
+    "COPY PROJECT": "utilities", "MODE DEFAULTS": "utilities",
+    "SCOPE": "utilities", "TUNER": "utilities",
     "LOFI AMF FIX": "fixes", "RECORDER LOOP FIX": "fixes", "BATCH_BUGFIXES": "fixes",
     "ERASE_EMPTY_TRIGLESS_LOCKS": "fixes", "ATA WRITE GUARD": "fixes", "FRAME GUARD": "fixes",
     "REC CS1 SKIP": "fixes", "PART SRAM": "fixes", "PART SWITCH FIX": "fixes", "TIMER FIX": "fixes", "CLOCK FIX": "fixes", "DELAY REST": "fixes",
@@ -104,14 +108,19 @@ BY_CATEGORY = {
     Category.FIXES: "fixes", Category.BUS: "bus", Category.REFERENCE: "inside",
 }
 # A module that is part of another feature's use: a section of that feature's page, not a page.
+# A page's sections follow the order here.
 FOLD = {
-    "RIG HOSTS": "SEND", "FX2 LOCK": "SEND", "TEMPO SYNC": "DELAY SERVER",
+    "AUX CONTROL": "TEMPO BUS", "SEND": "TEMPO BUS", "RIG HOSTS": "TEMPO BUS", "BUS PARTS": "TEMPO BUS",
+    "FX2 LOCK": "TEMPO BUS", "TEMPO SYNC": "DELAY SERVER",
     "VERB PLATE": "VERBERATION", "VERB ROOM": "VERBERATION", "VERB HALL": "VERBERATION",
-    "VERB PARTS": "VERBERATION", "STOCK VERB PARTS": "VERBERATION", "BUS PARTS": "SEND",
-    "MIDI LOOPBACK SCENES": "MIDI LOOPBACK",
+    "VERB PARTS": "VERBERATION", "STOCK VERB PARTS": "VERBERATION",
+    "MIDI LOOPBACK SCENES": "MIDI LOOPBACK", "LAZY CHOP TEMPO": "LAZY CHOP",
 }
+# A module whose use is one of BRAIN's pages: credited there, with its settings.
+BRAIN_FOLD = {"REMIX SWITCH": "remixes"}
 # A page title in the manual where the Feature Directory's label tells two modules apart.
-MANUAL_LABEL = {"direct-jump-kyoti": "Direct Jump", "onehandfill": "One Hand Fill", "src3-key": "SRC3 Key", "xfcurve": "XF Curve"}
+MANUAL_LABEL = {"tempo-bus": "TEMPO Window and Sends", "aux-control": "Sends Page and MIDI",
+                "send": "SEND Effect", "direct-jump-kyoti": "Direct Jump", "onehandfill": "One Hand Fill", "src3-key": "SRC3 Key", "xfcurve": "XF Curve"}
 
 # Sections of a usage fragment that record its development, not its use: kept on the
 # module's own page in the Feature Directory, left out of the manual.
@@ -202,7 +211,7 @@ class Book:
         BRAIN has its own pages; a folded module is a section of its host's page."""
         out: dict[str, list] = {}
         for m in self.documented():
-            if m.key == "BRAIN" or self.host(m) is not None:
+            if m.key == "BRAIN" or m.key in BRAIN_FOLD or self.host(m) is not None:
                 continue
             out.setdefault(section_of(m), []).append(m)
         for s, ms in out.items():
@@ -219,13 +228,15 @@ class Book:
 
     def folded(self, m) -> list:
         return sorted((x for x in self.documented() if FOLD.get(x.key) == m.key and x.key != m.key),
-                      key=lambda x: (not _drawn(x), label(x).lower()))
+                      key=lambda x: list(FOLD).index(x.key))
 
     def page_of(self, m) -> str:
         """Where the module is described under the manual folder: a page, without the extension,
         and an anchor when it is a section of a page."""
         if m.key == "BRAIN":
             return "brain/index"
+        if m.key in BRAIN_FOLD:
+            return f"brain/{BRAIN_FOLD[m.key]}"
         h = self.host(m)
         if h is not None:
             return f"{self.page_of(h)}#{slug(label(m))}"
@@ -614,7 +625,12 @@ def brain_page(part: str, lab: str, book: Book) -> str:
     lines = [f"# {lab}", ""]
     if part == "index":
         lines += [f"*By {_author(brain)}. In {book.where_in(brain)}.*", ""]
+    mine = [book.mods[k] for k, p in BRAIN_FOLD.items() if p == part and k in book.has]
+    for m in mine:
+        lines += _head(m, book)
     lines += [_relink(text, here, book, {p: f"brain/{p}" for p, _ in BRAIN_PAGES}), ""]
+    for m in mine:
+        lines += settings(m, book)
     if part == "index":
         lines += ["## The parts of BRAIN", ""]
         lines += [f"- [{t}]({p}.md)" for p, t in BRAIN_PAGES if p != "index"] + [""]
@@ -688,7 +704,7 @@ def _feature_rows(book: Book, mark, pages_only: bool = False) -> list[str]:
     groups = book.placed()
     for folder, sec in SECTIONS:
         if folder == "brain":
-            ms = [book.mods["BRAIN"]] if "BRAIN" in book.has else []
+            ms = [book.mods[k] for k in ("BRAIN", *BRAIN_FOLD) if k in book.has]
         elif pages_only and folder in COMBINED:
             continue
         else:
