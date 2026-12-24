@@ -31,8 +31,8 @@ the stock control emitter, where Loopback's `HAVE_SCENES_BRIDGE` path
 recognises a caller in `scn_morph`..`scn_invalidate` and calls
 `lb_scenes_dest`.
 
-The code is radiohagen's (`upstream/modules/midi-loopback-scenes/bridge.s`,
-the MIDI Loopback submodule). The manifest pins octabam's
+The code is octabam's copy of radiohagen's bridge (`bridge.s`; provenance in
+`NOTICE`). The manifest pins octabam's
 `modules/midi-scenes/scenes.s` by hash; a change there refuses the build
 until the producer boundaries listed in the manifest are re-audited.
 `tools/verify/verify_midi_loopback_scenes.py` checks the context offsets and

@@ -1,8 +1,10 @@
-"""Pinned author source (radiohagen's MIDI Loopback / MIDI Scenes bridge),
-reviewed alongside the matching author commit.
+"""MIDI LOOPBACK's MIDI Scenes bridge: scene CCs follow each track's DEST.
 
-The author's manifest pins the MIDI Scenes source of his own tree. Here the
-bridge links against octabam's modules/midi-scenes/scenes.s, so the pin is
+A local fork of radiohagen's MIDI Loopback / MIDI Scenes bridge
+(https://github.com/radiohagen/octatrack-modules, modules/midi-loopback-scenes at
+0ebe11e7f19fd6c48bf0109544d5da84326db86d, MIT; NOTICE beside this file).
+
+The bridge links against octabam's modules/midi-scenes/scenes.s, so the pin is
 that file's hash. Changing scenes.s refuses the build until these producer
 boundaries are re-audited:
 
@@ -15,13 +17,11 @@ boundaries are re-audited:
 tools/verify/verify_midi_loopback_scenes.py checks all three in the linked
 runtime, then runs both producers for every track and route.
 """
-import dataclasses
 import hashlib
 from pathlib import Path
-import runpy
+from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Override, Proof
 
 HERE = Path(__file__).resolve().parent
-UPSTREAM = HERE.parent / 'midi-loopback/upstream/modules/midi-loopback-scenes'
 SCENES = HERE.parent / 'midi-scenes/scenes.s'
 SCENES_SHA256 = '3fa73d32f4efb08d2bf3fcb35b5bf8777e5ac35524787ec45825c1585d64e1f5'
 
@@ -33,13 +33,20 @@ def boundaries(_modules, remix=None):
     return ''
 
 
-MODULE = runpy.run_path(str(UPSTREAM / 'manifest.py'),
-                        run_name='remix_manifest_midi_loopback_scenes')['MODULE']
-(_unit,) = MODULE.linked
-MODULE = dataclasses.replace(
-    MODULE,
-    linked=(dataclasses.replace(_unit, source=str(UPSTREAM / 'bridge.s'), include=boundaries),),
+MODULE = Module(
+    name='midi-loopback-scenes', key='MIDI LOOPBACK SCENES', kind=Kind.CF_PATCH,
+    category=Category.MIDI_USB, author='radiohagen',
+    author_url='https://github.com/radiohagen/octatrack-modules',
+    doc='Compose MIDI Loopback destinations with MIDI Scenes CC output and USB MIDI.',
+    proof=Proof.CHECK,
+    proof_note='Producer and routing checks under the port; hardware testing outstanding',
+    requires=('MIDI LOOPBACK', 'MIDI SCENES', 'USB'),
+    linked=(Linked('loopbackscenes', str(HERE / 'bridge.s'), dram=True, include=boundaries),),
+    detours=(Detour(0x40010bc8, bytes.fromhex('4fefffec48d7043c'),
+                    'loopbackscenes', 'lb_scenes_send',
+                    'Scenes CC loop routes before the unchanged USB/DIN sender', pad_to=8),),
+    overrides=(Override(0x40010bc8, 'USB'),),
     # The bridge is meaningless without both; with both it is mandatory.
     joins=('MIDI LOOPBACK', 'MIDI SCENES'),
-    proof_note='Producer and routing checks under the port; hardware testing outstanding',
+    gates=(Gate('tools/verify/verify_midi_loopback_scenes.py', venv=True, stage='image'),),
 )

@@ -6,7 +6,7 @@
 
 A variant is a project with MIDI track 1 on channel 11, trigs on steps 4, 8, 12 and 16 of pattern A01 and a CC 1 scene lock
 (40 in scene A, 100 in scene B; ot_scenes.py stamp), and DEST (bits 2 and 3 of byte 12 of the MIDI SETUP record in every Part
-of bank A: EXT 0, INT 4, BOTH 8; modules/midi-loopback/upstream settings.s) set to the variant's. A run plays 8 s with the
+of bank A: EXT 0, INT 4, BOTH 8; modules/midi-loopback/settings.s) set to the variant's. A run plays 8 s with the
 crossfader swept A to B and back and counts the note-ons and CCs on channel 11 that arrive on the unit's USB MIDI output.
 PR #1266: with INT the notes and the scene CCs stay inside; EXT and BOTH send them out.
 """

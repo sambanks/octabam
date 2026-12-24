@@ -12,6 +12,3 @@ loopback.s, producers.s, settings.s, page.s, DESIGN.md
   The copy taken at that commit is unchanged. Changes made in this
   repository afterwards (the CHAN T1..T8 track destination) are recorded
   in git history and in DEVELOPMENT.md.
-
-The modules/midi-loopback/upstream submodule stays for MIDI LOOPBACK
-SCENES (modules/midi-loopback-scenes), which still builds from it.
