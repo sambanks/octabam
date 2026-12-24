@@ -71,6 +71,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**ERASE_EMPTY_TRIGLESS_LOCKS**](erase-empty-trigless-locks/README.md) | [Zac Kyoti](https://github.com/Zac-Kyoti) | Bug fix: a trigless lock whose last parameter lock is erased stops staying lit on the trig row (audio and MIDI tracks). |
 | [**FILLER**](filler/README.md) | [MaMarko](https://github.com/braikomarko-hub) | In GRID RECORDING hold PAGE ~1 s: a window of the eight tracks; TRACK 1-8 chooses which play FILL in this pattern (the others carry on, NOT FILL trigs included). Saved per pattern in filler.work. |
 | [**GRANULAR**](granular/README.md) | [TWildberger](https://github.com/TWildberger) | Four-grain sample source on FLEX tracks whose sample name begins GRAN. |
+| [**LFO WAVES**](lfo-waves/README.md) | [Sam Banks](https://github.com/sambanks) | LFO WAVE gains SIN, SRND (a random that glides) and one-sided up and down versions of TRI, SIN, SAW, SQR and RND on audio and MIDI tracks. |
 | [**LOCKS**](locks/README.md) | [bkkbrls-del2](https://github.com/bkkbrls-del2) | Sixteen audio parameter-lock pads with CUE editing, live recording and project/Part storage. |
 | [**MACHINES**](machines/README.md) | [djib](https://github.com/Djibdjib) | Platform: the machine list and SRC SETUP, held once for every added machine. |
 | [**MASTERLESS PICKUP**](masterless-pickup/README.md) | [8thmyth](https://github.com/8thmyth) | 8 independent Pickup machines with arbitrary loop lengths that never change Master Tempo. Toggle live via BRAIN > SETTINGS > MASTERLESS PICKUP > ENABLED. |
