@@ -9,54 +9,65 @@
 |                      0x10000 (PHS 128ths of a cycle), modulo one cycle; the
 |                      engine's own phase is put back after the call, so the
 |                      rate, TRIG and the next pass are stock's.
-|   the value read     the LFO's value glides: y += (x - y) x k, k from
-|                      lps_k (0: no glide, y follows x).
+|   the value read     the LFO's value glides toward the waveform's: a
+|                      part of the way each pass (GLIDE), from lps_m and
+|                      lps_sh (m 0: no glide, the value is stock's).
 |
-| The page (page.c) keeps lps_phs and lps_k for the Part each track plays:
+| The page (page.c) keeps lps_phs, lps_m and lps_sh for the Part each track plays:
 | entries 0..23 the audio LFOs, 24..47 the MIDI ones. With both at 0 the
 | hooks run stock's displaced instructions and a load and a test more.
 
         .text
         .global lps_call_audio, lps_value_audio, lps_call_midi, lps_value_midi
-        .global lps_phs, lps_k, lps_y
+        .global lps_phs, lps_m, lps_sh, lps_y
 
-        .equ    MIDI_RECS, 0x46c77100   | the MIDI LFOs' state records, 28 bytes each
+        .equ    MIDI_RECS, 0x46c770e0   | the MIDI LFOs' state records, 28 bytes each
 
 | GLIDE v: v = the LFO's value glided, with d3 its index 0..47 (changed).
-| y = lps_y[i]; k = lps_k[i] (0: y = v); y moves toward v by
-| (|v - y| >> 9) x k >> 6, k up to 32768 (all the way), and a step that
-| rounds to 0 lands on v. Keeps every register but v and d3.
+| y = lps_y[i] is the glided value x 64. Each pass y moves toward v x 64 by
+| (|v x 64 - y| >> 14) x m >> sh: a part m / 2^(14 + sh) of the way, m and
+| sh from lps_m and lps_sh (page.c's table; m 0 = no glide, y = v x 64). A
+| step that rounds to 0 lands on v. v = y / 64. Keeps every register but v
+| and d3.
 .macro  GLIDE v
-        lea     -8(%sp),%sp
-        movem.l %d4/%a0,(%sp)
-        lea     lps_k,%a0
-        mvz.w   (%a0,%d3.l*2),%d4       | k, 0..32768
+        lea     -12(%sp),%sp
+        movem.l %d4-%d5/%a0,(%sp)
+        lea     lps_sh,%a0
+        mvz.b   (%a0,%d3.l),%d5         | sh
+        lea     lps_m,%a0
+        mvz.w   (%a0,%d3.l*2),%d4       | m
         lea     lps_y,%a0
         lea     (%a0,%d3.l*4),%a0
-        tst.l   %d4
-        beq.s   8f
         move.l  \v,%d3
+        asl.l   #6,%d3                  | v x 64
+        tst.l   %d4
+        beq.s   8f                      | no glide: y = v
         sub.l   (%a0),%d3               | v - y
         beq.s   9f
         bpl.s   1f
         neg.l   %d3                     | |v - y|, so the step never passes v
         lsr.l   #8,%d3
-        lsr.l   #1,%d3
-        mulu.l  %d4,%d3
         lsr.l   #6,%d3
-        beq.s   8f                      | under one step: there
+        mulu.w  %d4,%d3
+        lsr.l   %d5,%d3
+        beq.s   7f                      | under one step: there
         neg.l   %d3
         bra.s   2f
 1:      lsr.l   #8,%d3
-        lsr.l   #1,%d3
-        mulu.l  %d4,%d3
         lsr.l   #6,%d3
-        beq.s   8f
+        mulu.w  %d4,%d3
+        lsr.l   %d5,%d3
+        beq.s   7f
 2:      add.l   (%a0),%d3
+        move.l  %d3,(%a0)
+        asr.l   #6,%d3
         move.l  %d3,\v
-8:      move.l  \v,(%a0)
-9:      movem.l (%sp),%d4/%a0
-        lea     8(%sp),%sp
+        bra.s   9f
+7:      move.l  \v,%d3
+        asl.l   #6,%d3
+8:      move.l  %d3,(%a0)
+9:      movem.l (%sp),%d4-%d5/%a0
+        lea     12(%sp),%sp
 .endm
 
 | lps_call_audio (0x4000d01e): `moveal %a3,%a0; andl %d3,%d0; jsr %a1@`.
@@ -142,9 +153,10 @@ lps_value_midi:
 
         .data
         .balign 4
-lps_y:  .space  4 * 48                  | the glided values
+lps_y:  .space  4 * 48                  | the glided values x 64
 lps_saved:
         .long   0
-lps_k:  .space  2 * 48                  | the glide's k per LFO, 0 = none
+lps_m:  .space  2 * 48                  | the glide's m per LFO, 0 = none
+lps_sh: .space  48                      | and its sh
 lps_phs:
         .space  48                      | PHS per LFO, 0..127

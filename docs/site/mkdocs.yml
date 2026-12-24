@@ -62,6 +62,7 @@ nav:
       - Sequencer:
           - Bar LED: reference/manual/sequencer/bar-led.md
           - Direct Jump: reference/manual/sequencer/direct-jump-kyoti.md
+          - LFO Phase Smooth: reference/manual/sequencer/lfo-phase-smooth.md
           - Mute Modes: reference/manual/sequencer/mute-modes.md
           - One Hand Fill: reference/manual/sequencer/onehandfill.md
           - Pattern Mute: reference/manual/sequencer/pattern-mute.md

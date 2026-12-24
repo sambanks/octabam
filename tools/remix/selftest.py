@@ -1091,6 +1091,7 @@ def main():
              "browse-path-guard": (),   # BROWSE PATH GUARD: ColdFire, no DSP words, on the 14 stock effects
              "usb-reset-fix": (),   # USB RESET FIX: ColdFire, two pokes, on the 14 stock effects
              "slow-lfo": (),   # SLOW LFO: ColdFire, no DSP words, on the 14 stock effects
+             "lfo-phase-smooth": (),   # LFO PHASE SMOOTH: ColdFire, no DSP words, on the 14 stock effects
              "bar-led": (),   # BAR LED: ColdFire, no DSP words, on the 14 stock effects
              "xfcurve": (), "xfcurve-scurve": (),   # XF CURVE: ColdFire, no DSP words, on the 14 stock effects
              "microtuning": (),   # MICROTUNING: ColdFire, no DSP words, on the 14 stock effects

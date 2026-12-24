@@ -9,15 +9,17 @@ handler, and each hook is entered as its engine reaches it:
      sees the LFO's phase plus PHS x 0x10000 modulo one cycle, the restart
      flag and its stack arguments as stock passes them; the record's phase
      is the engine's again after the call; with PHS 0 the call is stock's;
-  2. the value reads (audio 0x4000d054, MIDI 0x40003fa6): with k 0 the value
-     is stock's and the glide follows it; with k set the value is the
+  2. the value reads (audio 0x4000d054, MIDI 0x40003fa6): with m 0 the value
+     is stock's and the glide follows it; with m set the value is the
      model's (`glide` below) pass after pass, reaches the target and never
      overshoots it; the MIDI hook finds its LFO from the record's address;
   3. every hook resumes where stock continues and keeps every register
      stock's code there still needs, and the stack.
 """
+import math
 import pathlib
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -26,7 +28,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 UNIT = ROOT / "modules/lfo-phase-smooth/engine.s"
 M32 = 0xFFFFFFFF
-MIDI_RECS = 0x46C77100
+MIDI_RECS = 0x46C770E0
 PROBE = """
         .text
         .global probe
@@ -50,15 +52,36 @@ def s32(v):
     return v - (1 << 32) if v & 0x80000000 else v
 
 
-def glide(y, v, k):
-    """engine.s GLIDE: the glided value (and the new y)."""
-    if not k:
-        return v
-    d = s32(v - y)
+def glide(y, v, m, sh):
+    """engine.s GLIDE: y (the glided value x 64) after a pass toward v."""
+    if not m:
+        return s32(v << 6)
+    d = s32((v << 6) - y)
     if not d:
         return y
-    step = ((abs(d) >> 9) * k & M32) >> 6
-    return v if step == 0 else s32(y + (step if d > 0 else -step))
+    step = (((abs(d) >> 14) * m) & M32) >> sh
+    return s32(v << 6) if step == 0 else s32(y + (step if d > 0 else -step))
+
+
+def glide_table():
+    """page.c GLIDE: for j = 1..127 a time constant of 2^(j/8) passes, the part
+    1 - e^(-1 / 2^(j/8)) of the way a pass, as (m, sh) = m / 2^(14 + sh)."""
+    out = []
+    for j in range(1, 128):
+        f = 1 - math.exp(-1 / 2 ** (j / 8))
+        sh = max(0, math.floor(math.log2(65535 / (f * 16384))))
+        m = round(f * 2 ** (14 + sh))
+        if m > 65535:
+            sh -= 1
+            m = round(f * 2 ** (14 + sh))
+        out.append((m, sh))
+    return out
+
+
+def page_table():
+    text = (ROOT / "modules/lfo-phase-smooth/page.c").read_text()
+    body = text[text.index("GLIDE[MAX] = {"):].split("};")[0]
+    return [(int(m), int(sh)) for m, sh in re.findall(r"\{(\d+), (\d+)\}", body)]
 
 
 def main():
@@ -101,9 +124,10 @@ def main():
     def wr(at, v):
         cpu.mem_write(at, (v & M32).to_bytes(4, "big"))
 
-    def set_tables(index, phs=0, k=0, y=0):
+    def set_tables(index, phs=0, m=0, sh=0, y=0):
         cpu.mem_write(sym["lps_phs"] + index, bytes([phs]))
-        cpu.mem_write(sym["lps_k"] + 2 * index, k.to_bytes(2, "big"))
+        cpu.mem_write(sym["lps_m"] + 2 * index, m.to_bytes(2, "big"))
+        cpu.mem_write(sym["lps_sh"] + index, bytes([sh]))
         wr(sym["lps_y"] + 4 * index, y)
 
     def enter(start, end, regs, frame):
@@ -157,10 +181,11 @@ def main():
         bad = over = 0
         for trial in range(40):
             index = rng.randrange(24)
-            k = 0 if trial % 4 == 0 else rng.choice((1, 37, 500, 4096, 32768))
-            y = s32(rng.randrange(-0x800000, 0x800000))
+            m, sh = (0, 0) if trial % 4 == 0 else rng.choice(((16384, 0), (40000, 2), (33000, 9), (65535, 17),
+                                                               (32768, 21), (1, 0)))
+            y = s32(rng.randrange(-0x800000, 0x800000) << 6)
             slot = index + (24 if engine == "MIDI" else 0)
-            set_tables(slot, k=k, y=y)
+            set_tables(slot, m=m, sh=sh, y=y)
             target = s32(rng.randrange(-0x800000, 0x800000))
             for _ in range(60):
                 regs = [rng.getrandbits(32) for _ in range(15)]
@@ -180,24 +205,39 @@ def main():
                     regs[8 + 2] = MIDI_RECS + 28 * index    # a2
                     ok, out, sp = enter(sym[start], resume, regs, [0])
                     got = None
-                    want_v = glide(y, target, k)
+                    want_v = glide(y, target, m, sh) >> 6
                     want_d0 = s32(want_v) >> 8
                     want_d1 = s32(s32(regs[1]) * want_d0)
                     keep = (2, 3, 4, 5, 6, 7, 8 + 0, 8 + 1, 8 + 2, 8 + 3, 8 + 4, 8 + 5, 8 + 6)
                     stock_ok = (all(out[r] == regs[r] for r in keep) and s32(out[0]) == want_d0
                                 and s32(out[1]) == want_d1)
                     got = want_v if stock_ok else None
-                want = glide(y, target, k)
+                y_want = glide(y, target, m, sh)
+                want = y_want >> 6
                 y_now = s32(rd(sym["lps_y"] + 4 * slot))
-                good = ok and sp == stack and stock_ok and got == want and y_now == want
+                good = ok and sp == stack and stock_ok and got == want and y_now == y_want
                 bad += not good
-                over += (y - target) * (want - target) < 0      # crossed the target
-                y = want
+                over += (y - (target << 6)) * (y_want - (target << 6)) < 0      # crossed the target
+                y = y_want
                 if not good and bad < 3:
-                    print(f"    {engine} k {k}: got {got}, want {want}, y {y_now}, regs ok {stock_ok}, pc ok {ok}")
-            bad += k == 32768 and y != target     # all the way in one pass
-        check(f"{engine} value read: stock's with k 0, the model's glide with k (40 runs of 60 passes)", bad == 0)
+                    print(f"    {engine} m {m} sh {sh}: got {got}, want {want}, y {y_now:#x}/{y_want:#x}, "
+                          f"regs ok {stock_ok}, pc ok {ok}")
+            bad += (m, sh) == (16384, 0) and y != target << 6     # all the way in one pass
+        check(f"{engine} value read: stock's with m 0, the model's glide with m (40 runs of 60 passes)", bad == 0)
         check(f"{engine} value read: a glide never overshoots", over == 0)
+    # 3. page.c's glide table, and what it makes of a time constant
+    table = glide_table()
+    check("page.c's GLIDE table is the formula's", page_table() == table)
+    bad = []
+    for j in (1, 8, 32, 64, 96, 127):
+        tau = 2 ** (j / 8)
+        y, n = 0, round(tau)
+        for _ in range(n):
+            y = glide(y, 0x7FFFFF, *table[j - 1])
+        part = (y >> 6) / 0x7FFFFF
+        if abs(part - (1 - math.exp(-n / tau))) > 0.01:
+            bad.append(f"j {j}: {part:.3f} after {n} passes")
+    check("a glide covers 1 - 1/e of a jump in its time constant (SMT 1..127)", not bad, "; ".join(bad))
     print(f"verify_lfo_phase_smooth_unit: {fails[0]} failed checks")
     return 1 if fails[0] else 0
 

@@ -67,6 +67,7 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 | | [SCALES](../../modules/scales/README.md) | 52 scales for a MIDI track's ARP SETUP KEY, a scale chooser, the CHROMATIC trig keys lit with the scale (SCALE QUANTIZER's on audio tracks) |
 | | [CHORDS FACTORY](../../modules/chords/README.md), [PAGES](../../modules/pages/README.md) | chord progressions for a MIDI track, sixteen slots a bank, voice-led; PAGES is the page-key cycle its page joins |
 | | [SLOW LFO](../../modules/slow-lfo/README.md), [BAR LED](../../modules/bar-led/README.md) | LFO MULT 1/2X, 1/4X, 1/8X; the tempo LED green on the pattern's 1 |
+| | [LFO PHASE SMOOTH](../../modules/lfo-phase-smooth/README.md) | PHS (start up to a cycle ahead) and SMT (glide) for each LFO, per Part: LFO pressed again on the LFO page |
 | | [SCREEN](../../modules/screen/README.md) | answers Elektron's screenshot SysEx request with the screen |
 | | [TRACK TRIG MODE](../../modules/track-trig-mode/README.md) | CHROMATIC / SLOTS / SLICES kept per track |
 | | [XF CURVE](../../modules/xfcurve/README.md) | the crossfader's curve, chosen in BRAIN |
