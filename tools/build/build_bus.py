@@ -31,8 +31,7 @@ import dataclasses, hashlib, json, os, pathlib, re, subprocess, sys
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401  (every tools/ dir on sys.path)
 from dsp_modmap import BASE, IMG, PAYLOADS, modules  # noqa: E402
 from remix import registry as remix_registry  # noqa: E402
-from remix.schema import (DEFAULT_HARVEST, NO_FALLBACK, BusRole,  # noqa: E402
-                          Linked, YBase, enable_words)
+from remix.schema import (DEFAULT_HARVEST, NO_FALLBACK, Linked, YBase, enable_words)
 from remix.state import fx1_hazard  # noqa: E402
 from remix import stock as stock_mod  # noqa: E402
 import label_fmt  # noqa: E402
@@ -1113,7 +1112,7 @@ def main():
     #
     # No cave is installed if the remix carries no module that has any.
     # TEMPO SYNC's CAVE setting chooses its own (its manifest's variant).
-    import shutil, tempfile
+    import shutil
     _sym = {}                       # cave/unit label -> {symbol: address}
     _wrapping = []                  # (module, unit, FormatterReg, address): wrapping formatters, written after 1c
     _exports = {}                   # GLOBAL symbols of every unit linked so

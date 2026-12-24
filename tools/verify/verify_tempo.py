@@ -20,7 +20,7 @@ Builds the remix's image to a private copy (the selftest leaves whichever
 remix it built last at out/mainos_bus.bin) and renders it through rig_render
 (both cores). Skips a remix without BusDelay.
 """
-import os, pathlib, re, shutil, subprocess, sys, wave
+import os, pathlib, shutil, subprocess, sys, wave
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401  (every tools/ dir on sys.path)
 from remix import registry  # noqa: E402

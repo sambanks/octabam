@@ -5,7 +5,6 @@ for p in ("tools", "tools/verify", "tools/panel"):
     sys.path.insert(0, str(ROOT / p))
 import toolpath  # noqa
 import verify_repitch as vr
-from stems_panel import MenuPort
 
 OUT = ROOT / "out/lc"; work = OUT / "w4"; work.mkdir(parents=True, exist_ok=True)
 src = ROOT / "out/_src/om/src-tauri/tests/fixtures/real_device"

@@ -34,7 +34,7 @@ KEY and KLVL; 22 Sep 2026: TXTR removed,
 WDTH in its slot; 20 Sep 2026: TONE back on page 1 in the return's slot)."""
 
 from remix.schema import (Gate, Category, Evidence, Level, BusRole, Claims, DspSection, Formatter, Harness,
-                          Kind, MenuEntry, ModeView, Module, Param, YBase)
+                          Kind, MenuEntry, Module, Param, YBase)
 
 _PLAIN = Formatter.PLAIN
 _STEP = Formatter.STEPPED

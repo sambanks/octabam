@@ -20,7 +20,7 @@ CC map (manual-confirmed, docs/firmware/MIDI.md "Remote CC reference"):
 Program change goes to the Rytm (chained to the OT). Solo'd captures aim for
 about -18 dBFS RMS; the full mix should peak under -6 dBFS with no clip runs.
 """
-import argparse, array, math, os, pathlib, subprocess, sys, time, wave
+import argparse, array, math, pathlib, subprocess, sys, time, wave
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 OUT = REPO / "out/hw/gain"
