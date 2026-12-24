@@ -103,6 +103,7 @@ MODULE = Module(
     dsp=DspSection(
         asm="modules/character/character.asm",
         ptable=TUBE_UP + TAPE_D8,
+        mpysu_audited=(("x1,y1,b", 1),),   # chtube: the second operand is the constant 1.0
         priority=13,                  # after the Spectrum station
         bus_role=BusRole.NONE,        # an insert; never on the bus
         ybase=YBase.NEVER,            # an FX1 module may own no buffers; the
