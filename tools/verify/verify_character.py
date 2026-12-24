@@ -96,7 +96,6 @@ def render(samples, slot="fx1", guard=False, **kw):
     r7, alloc = {"fx1": ("1", "0"), "fx2": ("2", "1"), "master": ("10", "0")}[slot]   # master: r7 = $6a00, position 3 on A
     mem, ini, prc = MEM, init, proc
     if slot == "master":
-        import pathlib as _pl
         if not getattr(render, "dumped", False):
             # Build the rig here and dump it at once: out/mainos_bus.bin is
             # whatever wrote it last (the selftest leaves its LAST remix there,

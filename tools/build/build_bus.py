@@ -31,10 +31,11 @@ import dataclasses, hashlib, json, os, pathlib, re, subprocess, sys
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401  (every tools/ dir on sys.path)
 from dsp_modmap import BASE, IMG, PAYLOADS, modules  # noqa: E402
 from remix import registry as remix_registry  # noqa: E402
-from remix.schema import (DEFAULT_HARVEST, NO_FALLBACK, BusRole,  # noqa: E402
-                          Linked, YBase, enable_words)
+from remix.schema import (DEFAULT_HARVEST, NO_FALLBACK, Linked, YBase, enable_words)
 from remix.state import fx1_hazard  # noqa: E402
 from remix import stock as stock_mod  # noqa: E402
+from remix import brain as brain_mod, keep as keep_mod  # noqa: E402
+from remix import arena, platform_build  # noqa: E402
 import label_fmt  # noqa: E402
 from norep import refuse_rep  # noqa: E402
 from nolabelprefix import refuse_label_prefix  # noqa: E402
@@ -772,104 +773,9 @@ def _tree_lock():
     return f
 
 
-def main():
-    _lock = _tree_lock()  # noqa: F841 (held for the process's life)
-    _p = os.environ.get("DELAYPROBE", "")
-    probe = {"1": "silence", "silence": "silence", "send": "send",
-             "stock": "stock"}.get(_p)
-    if _p and not probe:
-        sys.exit("DELAYPROBE must be 'stock', 'silence' or 'send'")
-    delayprobe = probe is not None
-    if delayprobe:
-        # Make it unmistakable ON THE UNIT which firmware is running. Three
-        # debugging rounds were lost to exactly this ambiguity, and a probe
-        # build that reads "BusVerb22" like the product build is that hazard
-        # in its worst form -- this one deliberately silences a stock effect.
-        FULLNAME["REVERB SERVER"] = (b"BusVerb" + BUILD_TAG +
-                                     {"silence": b"P", "send": b"S",
-                                      "stock": b"C"}[probe])
-    if not DIS.exists():
-        sys.exit(f"missing {DIS} -- run 'make setup'")
-    # Resource collisions between the selected modules, BEFORE a byte is
-    # written. Silent when clean: the build report is parsed by other tools,
-    # so a check that passes says nothing.
-    _clashes = ledger.check([remix_modules()[k] for k in REMIX.modules])
-    if _clashes:
-        sys.exit("remix %r has colliding modules:\n  %s"
-                 % (REMIX.name, "\n  ".join(_clashes)))
-    img = bytearray(IMG.read_bytes())
-    # Kept bytes (schema.Keep) must hold stock before anything is written ...
-    from remix import keep as _keep
-    _kept = _keep.violations(img, BASE, [remix_modules()[k] for k in REMIX.modules])
-    if _kept:
-        sys.exit("not 1.40C where a module keeps stock bytes:\n  " + "\n  ".join(_kept))
-
-    _virt = idspace.new_virt(img) if ID_SPACE == 64 else None
-
-    def rd32(a):
-        if _virt is not None and a >= idspace.VIRT:
-            return int.from_bytes(_virt[a - idspace.VIRT:a - idspace.VIRT + 4], "big")
-        return int.from_bytes(img[a - BASE:a - BASE + 4], "big")
-
-    def wr32(a, v):
-        if _virt is not None and a >= idspace.VIRT:
-            _virt[a - idspace.VIRT:a - idspace.VIRT + 4] = v.to_bytes(4, "big")
-            return
-        img[a - BASE:a - BASE + 4] = v.to_bytes(4, "big")
-
-    def rdw_p(a):
-        if _virt is not None and a >= idspace.VIRT:
-            i = a - idspace.VIRT
-            return _virt[i] | _virt[i + 1] << 8 | _virt[i + 2] << 16
-        i = a - BASE
-        return img[i] | img[i + 1] << 8 | img[i + 2] << 16
-
-    def wrw_p(a, v):
-        if _virt is not None and a >= idspace.VIRT:
-            i = a - idspace.VIRT
-            _virt[i], _virt[i + 1], _virt[i + 2] = v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff
-            return
-        i = a - BASE
-        img[i], img[i + 1], img[i + 2] = v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff
-
-    # ==== 1. ColdFire menu tables (task 11) =================================
-    if TEMPO_CAVE_MODE == "REPLAY":
-        FULLNAME["DELAY SERVER"] = b"BusDlyRPL" + BUILD_TAG
-    elif TEMPO_CAVE_MODE == "OFF":
-        FULLNAME["DELAY SERVER"] = b"BusDlyNOC" + BUILD_TAG
-    # ---- the descriptor clones: ROM, or DRAM in a remix with DRAM units --
-    # With a DRAM runtime the clones are built at a STAGING address past the
-    # image (every pass below writes them there), linked into the runtime as
-    # CLONE_<key> (a generated unit, 1e), filled from the staging bytes and
-    # every reference repointed before the image is written (8 Oct 2026;
-    # the clone window until then). The staging range is one no word of the
-    # stock image holds, so the repoint scan finds only what this build wrote.
-    _dram_clones = bool(CLONED_ORDER) and any(
-        _u.dram for _k in REMIX.modules for _u in getattr(remix_modules()[_k], "linked", ()))
-    _img_len = len(img)
-    _stage_base = None
-    if _dram_clones:
-        _span = CLONE_STRIDE * len(CLONED_ORDER)
-        _stage_base = (BASE + _img_len + 0xffff) & ~0xffff
-        # a run of this build that found a staging-range word in the linked
-        # runtime asks for staging this many 64 KiB steps higher (the check
-        # after the clones' repoint, below); 0 for every build that passes
-        _stage_base += 0x10000 * int(os.environ.get("OCTABAM_STAGE_SHIFT", "0"))
-        # the earlier run's staging (OCTABAM_STAGE_PREV, set by that check): this
-        # run's range must not overlap it, or nothing in the runtime could move
-        _prev_lo = (int(os.environ["OCTABAM_STAGE_PREV"].split(",")[1], 16)
-                    if os.environ.get("OCTABAM_STAGE_PREV") else None)
-        _pristine = IMG.read_bytes()
-        while (any(_stage_base <= int.from_bytes(_pristine[o:o + 4], "big") < _stage_base + _span
-                   for o in range(0, len(_pristine) - 3, 2))
-               or (_prev_lo is not None and _prev_lo < _stage_base + _span
-                   and _stage_base < _prev_lo + _span)):
-            _stage_base += 0x10000
-        img.extend(bytes(_stage_base + _span - BASE - len(img)))
-    cave_end = CLONE_BASE if _dram_clones else CLONE_BASE + CLONE_STRIDE * len(CLONED_ORDER)
-    if any(img[NEW_LIST - BASE:cave_end - BASE]):
-        sys.exit("menu cave not free")
-
+def _clone_descriptors(img, rd32, wr32, _dram_clones, _stage_base):
+    """The remix's cloned descriptors and the id tables that name them. Returns
+    {module key: descriptor P}, the stock rows' own descriptors included."""
     # ---- both name fields are NUL-TERMINATED --------------------------------
     for name in CLONED_ORDER:
         if len(ABBR[name]) > 4:
@@ -882,8 +788,7 @@ def main():
                      f"-- the field is 13 bytes NUL-terminated, so 12 is the "
                      f"maximum")
 
-    from remix import brain as _brain
-    for _line in _brain.report(REMIX, remix_registry.modules()):
+    for _line in brain_mod.report(REMIX, remix_registry.modules()):
         print(_line)
     clone_addr = {}
     print("=== ColdFire: three cloned descriptors (task 11) ===")
@@ -1027,6 +932,11 @@ def main():
         clone_addr[name] = stock_P
         print(f"  {name:14s} id 0x{NEW_IDS[name]:02x}  STOCK P=0x{stock_P:08x}"
               f"  (no clone, no code: the row is the only edit)")
+    return clone_addr
+
+
+def _fx2_chooser(img, rd32, wr32, cave_end, clone_addr, delayprobe):
+    """The FX2 chooser: its list, its viewport and the id-to-cursor table."""
     if delayprobe == "send" and NO_FB:
         sys.exit("DELAYPROBE=send reuses the SEND client, and this remix has "
                  f"no SEND (fallback={NO_FALLBACK})")
@@ -1102,902 +1012,11 @@ def main():
     # hosts it lands somewhere real instead of on whatever stock left there.
     for name in HIDDEN:
         wr32(ID2POS + NEW_IDS[name] * 4, fb_pos)
-    # ==== 1b. ColdFire caves, from whichever modules carry them =============
-    # A cave is how a module changes the firmware's BEHAVIOUR rather than
-    # adding an effect: assert the hook site still holds the stock bytes,
-    # plant a jsr to the cave, and let the cave replay what it displaced
-    # before doing its own work. The addresses, the pinned machine code, the
-    # .s sources and the reasoning all live in the owning module's manifest.
-    # This is only the installer, and it is generic: a module contributing
-    # caves needs no change here.
-    #
-    # No cave is installed if the remix carries no module that has any.
-    # TEMPO SYNC's CAVE setting chooses its own (its manifest's variant).
-    import shutil, tempfile
-    _sym = {}                       # cave/unit label -> {symbol: address}
-    _wrapping = []                  # (module, unit, FormatterReg, address): wrapping formatters, written after 1c
-    _exports = {}                   # GLOBAL symbols of every unit linked so
-                                    # far -> the --defsym set later units
-                                    # resolve their cross-unit references from
-    # Every clone's descriptor address, for a cave that writes into its own
-    # module's descriptor (Character's ret_fmt.s did, 20 Sep 2026; no user now).
-    _exports.update({"CLONE_" + re.sub(r"\W", "_", _k): _a for _k, _a in clone_addr.items()})
-
-    def _link(src, at, cpu, work, sections=(), defsyms=(), incdir=None, asdefs=()):
-        """Assemble `src` and link it at `at`; return (bytes, symbols,
-        globals). `sections` = objcopy -j selection (empty = every alloc
-        section). `defsyms` = (name, value) pairs for symbols defined by
-        units already placed. `incdir` = an `.include` search directory
-        (a per-remix generated include, schema.Linked.include). `asdefs`
-        = the source's own declared defsyms, resolved: given to the
-        assembler too (`.ifdef` sees them), and refused if the source
-        defines one itself."""
-        from remix import platform_build
-        work = pathlib.Path(work)
-        work.mkdir(parents=True, exist_ok=True)
-        o, e, b = work / "u.o", work / "u.elf", work / "u.bin"
-        _ld = ["m68k-elf-ld", f"-Ttext=0x{at:x}"] + \
-              [f"--defsym={n}=0x{v:x}" for n, v in defsyms] + ["-o", e, o]
-        _oc = ["m68k-elf-objcopy", "-O", "binary"] + \
-              [x for s in sections for x in ("-j", s)] + [e, b]
-        _as = ["m68k-elf-as", f"-mcpu={cpu}"] + (["-I", incdir] if incdir else []) + \
-              platform_build.as_defsyms(asdefs) + ["-o", o, src]
-        for _args in (_as, _ld, _oc):
-            _r = subprocess.run([str(a) for a in _args], capture_output=True, text=True)
-            if _r.returncode:
-                sys.exit(f"{src}: {_args[0]} failed\n{_r.stderr[-2000:]}")
-            if _args is _as and asdefs:
-                _own = platform_build.redefined(o, asdefs)
-                if _own:
-                    sys.exit(f"{src}: defines {', '.join(_own)}, which its defsyms also "
-                             f"declare; refusing")
-        _nm = subprocess.run(["m68k-elf-nm", str(e)], capture_output=True, text=True).stdout
-        _rows = [f for f in (l.split() for l in _nm.splitlines()) if len(f) == 3]
-        return (pathlib.Path(b).read_bytes(),
-                {f[2]: int(f[0], 16) for f in _rows},
-                {f[2]: int(f[0], 16) for f in _rows if f[1].isupper() and f[1] != "U"})
-
-    _toolchain = all(shutil.which(t) for t in
-                     ("m68k-elf-as", "m68k-elf-ld", "m68k-elf-objcopy", "m68k-elf-nm"))
-    _caves = [c for k in REMIX.modules for c in remix_modules()[k].cf_patches]
-    # A cave that exists only to draw a BLANKED module's slot (a formatter
-    # registration naming a module whose page draws no knobs) is dead
-    # weight: drop it before it is placed (5 Sep 2026 -- BusDelay's TIME
-    # formatter, 288 B the bus screen needs on the rig).
-    _caves = [c for c in _caves
-              if not (c.registers_formatter is not None
-                      and c.registers_formatter.module in BLANKED)]
-    _plan = [(_c, _c.pinned) for _c in _caves]
-    # ---- overrides (schema.Override): a bridge stands in at a shared site --
-    # Collected before anything is written: which detours, symbol refs, pokes
-    # and table refs to skip.
-    _ovr_detours: set[tuple[int, str]] = set()          # (site, module key)
-    for _k in REMIX.modules:
-        for _o in getattr(remix_modules()[_k], "overrides", ()):
-            if _o.module not in REMIX.modules:
-                sys.exit(f"{_k} overrides {_o.module} at 0x{_o.site:08x}, which this "
-                         f"remix does not carry -- nothing to bridge; drop {_k}")
-            _ovr_detours.add((_o.site, _o.module))
-
-    _cave_top = cave_end            # caves start past the descriptor clones
-    _last_placed = "the descriptor clones"      # what ends at _cave_top
-    _ovf_top = OVERFLOW_RUN
-    # A cave pinned in the overflow run (SYNTH's page at its start) is
-    # placed in plan order; what floats into the run goes above it.
-    for _c, _b in _plan:
-        if _c.cave_addr is not None and OVERFLOW_RUN <= _c.cave_addr < OVERFLOW_RUN_END:
-            _ovf_top = max(_ovf_top, (_c.cave_addr + len(_b) + 3) & ~3)
-    # Floating code starts past any bytes a module keeps stock here (DELAY
-    # reads the whole run as entries 508..1023 of its table, stock.DELAY_TABLE_END;
-    # issue #1007; it keeps all but SCALE QUANTIZER's pinned tail), so in a remix
-    # that lists DELAY nothing floats into it.
-    for _k in REMIX.modules:
-        for _kp in getattr(remix_modules()[_k], "keeps", ()):
-            if OVERFLOW_RUN <= _kp.addr < OVERFLOW_RUN_END:
-                _ovf_top = max(_ovf_top, (_kp.addr + len(_kp.expect) + 3) & ~3)
-    # ROM-placed linked units go FIRST, so a cave may name a unit's global
-    # (cc-map's CC_MODEDEF*, resolved to mode-defaults' cc_fx2 / cc_fx1 when
-    # the module is in the image, its stub `rts` otherwise). Floating caves
-    # take the run after them. 15 Sep 2026; until then units floated after
-    # the caves, which is why no cave could reach one.
-    _all_units = [(remix_modules()[_k], _u) for _k in REMIX.modules
-                  for _u in getattr(remix_modules()[_k], "linked", ())]
-    _units = [(m, u) for m, u in _all_units if not u.dram and not u.loader]  # ROM-placed
-    _dram = [(m, u) for m, u in _all_units if u.dram]           # platform runtime (1e)
-    _early = [(m, u) for m, u in _all_units if u.loader]        # in the loader itself (1e)
-    _resident_links = []
-    for _m, _u in _units:
-        for _name, _provider, _symbol in _u.runtime_refs:
-            if sum(u.label == _provider for _, u in _dram) != 1:
-                sys.exit(f"{_u.label}: runtime reference {_name} needs exactly one "
-                         f"DRAM unit {_provider}")
-    if _early and not _dram:
-        sys.exit(f"{', '.join(m.key for m, _ in _early)}: a loader unit needs the platform "
-                 f"(a DRAM unit in the remix); there is none")
-    if _all_units and not _toolchain:
-        sys.exit("linked units need m68k-elf-as/ld/objcopy/nm -- run `make setup` "
-                 "(make setup-mac or make setup-linux installs it)")
-    for _m, _u in _units:
-        _work = pathlib.Path("out/linked") / _m.name / _u.label
-        _work.mkdir(parents=True, exist_ok=True)
-        _src = pathlib.Path(_u.source)
-        # Linked.defsyms: a bridge's target, else an earlier global, else
-        # the declared value; the oracle links the declared values.
-        _decl = dict(_u.defsyms)
-        _mine = tuple((n, _exports.get(n, v)) for n, v in _u.defsyms)
-        _rest = tuple((n, v) for n, v in _exports.items() if n not in _decl)
-        for _n, _v in _mine:
-            if _v != _decl[_n]:
-                print(f"  {_u.label}: {_n} -> 0x{_v:08x} (declared 0x{_decl[_n]:x})")
-        _sel = {_k: remix_modules()[_k] for _k in REMIX.modules}
-        _inc = None
-        if _u.include is not None:
-            _inc = _work
-            (_work / "remix.inc").write_text(_u.include(_sel, REMIX))
-        _uref = _u.reference_for(_sel)
-        if _uref is not None:
-            _ra, _rsha = _uref
-            (_work / "ref").mkdir(exist_ok=True)
-            _rb, _, _ = _link(_src, _ra, _u.cpu, _work / "ref", defsyms=tuple(_u.defsyms) + _rest,
-                              incdir=_inc, asdefs=tuple(_u.defsyms))
-            _got = hashlib.sha256(_rb).hexdigest()
-            if _got != _rsha:
-                sys.exit(f"{_m.key} {_u.label}: linked at the author's address "
-                         f"0x{_ra:08x} it is {len(_rb)} B sha256 {_got}, not the "
-                         f"author's {_rsha} -- source or toolchain drift; refusing")
-        _at = _u.cave_addr if _u.cave_addr is not None else (_cave_top + 0x7f) & ~0x7f
-        _b, _syms, _glob = _link(_src, _at, _u.cpu, _work, defsyms=_mine + _rest, incdir=_inc,
-                                 asdefs=_mine)
-        if _u.runtime_refs:
-            # Author-reference values are temporary imports, not exports other
-            # units may resolve. Only the final runtime supplies these names.
-            _late_names = {ref[0] for ref in _u.runtime_refs}
-            _glob = {n: v for n, v in _glob.items() if n not in _late_names}
-            _resident_links.append((_u, _at, _b, _glob, _mine, _rest, _inc, _work))
-        _exports.update(_glob)
-        if _at >= SAFE_CAVE_CEIL:
-            sys.exit(f"{_u.label}: linked at 0x{_at:08x}, above the safe ceiling")
-        if any(img[_at - BASE:_at - BASE + len(_b)]):
-            sys.exit(f"{_m.key} {_u.label} at 0x{_at:08x} not free")
-        _in = CLONE_BASE <= _at < cave_limit
-        if _in and _at + len(_b) > cave_limit:
-            sys.exit(f"{_u.label}: past the stock zero run")
-        img[_at - BASE:_at - BASE + len(_b)] = _b
-        _sym[_u.label] = _syms
-        _matches = " -- matches the author's build at 0x%08x" % _uref[0] if _uref else ""
-        print(f"  {_m.key}: {_u.label} {len(_b)} B linked at 0x{_at:08x}"
-              f"{' (pinned)' if _u.cave_addr is not None else ''}"
-              f"{_matches}")
-        if _in:
-            if _at + len(_b) > _cave_top:
-                _cave_top, _last_placed = _at + len(_b), f"{_m.key}'s {_u.label}"
-        elif OVERFLOW_RUN <= _at < OVERFLOW_RUN_END:
-            _ovf_top = max(_ovf_top, (_at + len(_b) + 3) & ~3)
-
-    _pool_caves = []          # (label, addr, length, declared base literals)
-    for _c, _b in _plan:
-        _floating = _c.cave_addr is None
-        if _floating:
-            _c = dataclasses.replace(_c, cave_addr=(_cave_top + 0x7f) & ~0x7f)
-        # ⚠️ A CAVE MAY LIVE OUTSIDE THE CLONE WINDOW. The region from
-        # CLONE_BASE to the chooser list is crowded -- six descriptor clones
-        # and fifteen label formatters left 84 bytes on the rig -- and
-        # docs/firmware/MAINMENU.md names two other unclaimed runs. A cave pinned into
-        # one of those is checked for being FREE (below) and for not
-        # overlapping another module's cave (the ledger), but it neither
-        # follows nor advances this region's cursor.
-        if _c.cave_addr >= SAFE_CAVE_CEIL:
-            sys.exit(
-                f"{_c.label}: cave pinned at 0x{_c.cave_addr:08x}, at or above "
-                f"the safe ceiling 0x{SAFE_CAVE_CEIL:08x}. That is OS image "
-                f"data (bss), not free space -- it reads zero at rest and the "
-                f"PROJECT subsystem clobbers it at runtime (tag 91 crashed on "
-                f"[PROJ]). Place the cave in the decoded 0x400d2000..0x400d8000 "
-                f"free region.")
-        _inside = CLONE_BASE <= _c.cave_addr < cave_limit
-        if _floating and _c.cave_addr + len(_b) > cave_limit \
-                and ((_ovf_top + 3) & ~3) + len(_b) <= OVERFLOW_RUN_END:
-            # A floating cave past the clone window goes to the second zero
-            # run, as a linked source cave that outgrows it does below. Test
-            # its end, not _inside: the 128-byte rounding can put its start
-            # past cave_limit already, on the chooser list.
-            _c = dataclasses.replace(_c, cave_addr=(_ovf_top + 3) & ~3)
-            _inside = False
-            print(f"  {_c.label}: past the clone window, placed in the overflow run")
-        elif _floating and not _inside:
-            # past the window, and the overflow run is too full for it
-            sys.exit(f"{_c.label}: {len(_b)} B fits neither the clone window "
-                     f"(full to 0x{cave_limit:08x}) nor the overflow run (next free "
-                     f"0x{(_ovf_top + 3) & ~3:08x}, ends 0x{OVERFLOW_RUN_END:08x})")
-        if _inside:
-            if _c.cave_addr < _cave_top:
-                sys.exit(f"{_c.label} at 0x{_c.cave_addr:08x} overlaps what precedes it "
-                         f"in the clone window ({_last_placed}, which ends at 0x{_cave_top:08x})")
-            if _c.cave_addr + len(_b) > cave_limit:
-                sys.exit(f"{_c.label}: {len(_b)} B at 0x{_c.cave_addr:08x} runs past the stock "
-                         f"zero run's limit 0x{cave_limit:08x} by "
-                         f"{_c.cave_addr + len(_b) - cave_limit} B (the long chooser list follows)")
-        if _c.hook_addr is not None:
-            got = bytes(img[_c.hook_addr - BASE:
-                            _c.hook_addr - BASE + len(_c.hook_stock)])
-            if got != _c.hook_stock:
-                sys.exit(f"{_c.label} hook site 0x{_c.hook_addr:08x} is not "
-                         f"stock ({got.hex()}) -- refusing")
-        _pokes = ()
-        if _c.emit is not None:
-            # A cave that points at itself: its bytes are a function of the
-            # address the line above just resolved (schema.CavePatch.emit).
-            _b, _pokes = _c.emit(_c.cave_addr)
-        if any(img[_c.cave_addr - BASE:_c.cave_addr - BASE + len(_b)]):
-            sys.exit(f"{_c.label} not free")
-        if OVERFLOW_RUN <= _c.cave_addr < OVERFLOW_RUN_END:
-            _ovf_top = max(_ovf_top, (_c.cave_addr + len(_b) + 3) & ~3)
-        # SOURCE IS THE TRUTH when a toolchain is present (schema.CavePatch):
-        # the cave is assembled and LINKED at the address just resolved and
-        # those bytes are written; the reference -- `pinned`, or the bytes an
-        # emit() returned -- must match or the build refuses. An emit() that
-        # returns b"" hands the bytes to the source entirely (its pokes still
-        # apply). An emit() that returns bytes is the legacy hand-assembled
-        # path and is left exactly alone. Without a toolchain the reference
-        # is written, as it always was.
-        _legacy_emit = _c.emit is not None and len(_b) > 0
-        if _c.source and _toolchain and not _legacy_emit:
-            # A bridge may redefine one of this cave's defsyms (CC_NEXT):
-            # the linked bytes then differ from the ratified form by exactly
-            # that address, so the oracle is set aside for it and said so.
-            _bridged = [n for n, _v in _c.defsyms if n in _exports]
-            _cdefs = tuple((n, _exports.get(n, v)) for n, v in _c.defsyms)
-            _lb, _lsyms, _lglob = _link(
-                _c.source, _c.cave_addr, _c.cpu,
-                pathlib.Path("out/linked/caves") / re.sub(r"\W+", "_", _c.label),
-                sections=(".text",), defsyms=_cdefs + tuple(_exports.items()), asdefs=_cdefs)
-            _exports.update(_lglob)
-            _ref = (_c.reference(_c.cave_addr) if _c.reference is not None
-                    else _c.pinned if _c.emit is None else _b)
-            if _bridged:
-                print(f"  {_c.label}: {', '.join(f'{n} -> 0x{_exports.get(n, 0):08x}' for n in _bridged)}"
-                      f" (bridged; the ratified-bytes oracle is set aside for this cave)")
-                _ref = b""
-            if _ref and _lb != _ref:
-                sys.exit(f"{_c.source} linked at 0x{_c.cave_addr:08x} no longer "
-                         f"matches the bytes the manifest ratifies ({len(_lb)} vs "
-                         f"{len(_ref)} B) -- re-pin them in the manifest deliberately")
-            if not _ref and not _lb:
-                sys.exit(f"{_c.label}: source produced no bytes")
-            if _c.reserve and len(_lb) > _c.reserve:
-                sys.exit(f"{_c.label}: linked {len(_lb)} B exceeds its declared "
-                         f"reserve of {_c.reserve} B")
-            if _floating and _inside and _c.cave_addr + len(_lb) > cave_limit:
-                # A floating source cave that no longer fits the clone window
-                # (the ROM units come first since 15 Sep 2026) goes to the
-                # second zero run, as the label formatters do; re-linked
-                # there, since its absolute references follow the address.
-                _at2 = (_ovf_top + 3) & ~3
-                if _at2 + len(_lb) > OVERFLOW_RUN_END:
-                    sys.exit(f"{_c.label}: {len(_lb)} B fits neither the clone "
-                             f"window (from 0x{_c.cave_addr:08x}) nor the overflow run")
-                _c = dataclasses.replace(_c, cave_addr=_at2)
-                _inside = False
-                _lb, _lsyms, _lglob = _link(
-                    _c.source, _c.cave_addr, _c.cpu,
-                    pathlib.Path("out/linked/caves") / re.sub(r"\W+", "_", _c.label),
-                    sections=(".text",), defsyms=_cdefs + tuple(_exports.items()), asdefs=_cdefs)
-                _exports.update(_lglob)
-                if _ref and _c.reference is not None:
-                    _ref = _c.reference(_c.cave_addr)
-                    if _lb != _ref:
-                        sys.exit(f"{_c.source} linked at 0x{_c.cave_addr:08x} no longer "
-                                 f"matches the bytes the manifest ratifies")
-                _ovf_top = (_c.cave_addr + len(_lb) + 3) & ~3
-                if _c.emit is not None:
-                    _, _pokes = _c.emit(_c.cave_addr)     # the dispatch repoint follows the cave
-                print(f"  {_c.label}: past the clone window, placed in the overflow run")
-            if any(img[_c.cave_addr - BASE:_c.cave_addr - BASE + len(_lb)]):
-                sys.exit(f"{_c.label} not free")
-            _b = _lb
-            _sym[_c.label] = _lsyms
-        elif _c.source and not _legacy_emit and not _b:
-            sys.exit(f"{_c.label}: its source is the only truth and there is no "
-                     f"m68k-elf toolchain -- run `make setup`")
-        img[_c.cave_addr - BASE:_c.cave_addr - BASE + len(_b)] = _b
-        if OVERFLOW_RUN <= _c.cave_addr < OVERFLOW_RUN_END:
-            _ovf_top = max(_ovf_top, (_c.cave_addr + len(_b) + 3) & ~3)
-        if _c.pool_base_literals:
-            _pool_caves.append((_c.label, _c.cave_addr, len(_b), _c.pool_base_literals))
-        for _pa, _expect, _write in _pokes:
-            _got = bytes(img[_pa - BASE:_pa - BASE + len(_expect)])
-            if _got != _expect:
-                sys.exit(f"{_c.label}: 0x{_pa:08x} holds {_got.hex()}, not "
-                         f"stock {_expect.hex()} -- refusing to write over a "
-                         f"table that is not where we think it is")
-            img[_pa - BASE:_pa - BASE + len(_write)] = _write
-            print(f"    poke 0x{_pa:08x}: {_expect.hex()} -> {_write.hex()}")
-        if _c.hook_addr is not None:
-            # The jsr is six bytes; the rest of the displaced span is nops.
-            # hook_stock is whole instructions, so its length is the span:
-            # ten for both tempo-sync caves, eight for cfprobe (a jsr plus
-            # a move-to-SR). Anything shorter than the jsr, or odd, is a
-            # manifest error.
-            _n = len(_c.hook_stock)
-            assert _n >= 6 and _n % 2 == 0, \
-                f"{_c.label}: hook_stock must be >= 6 even bytes, got {_n}"
-            img[_c.hook_addr - BASE:_c.hook_addr - BASE + _n] = \
-                b"\x4e\xb9" + _c.cave_addr.to_bytes(4, "big") \
-                + b"\x4e\x71" * ((_n - 6) // 2)
-        _reg = _c.registers_formatter
-        if _reg is not None and _reg.wraps:
-            sys.exit(f"{_c.label}: a wrapping formatter (FormatterReg.wraps) is a DRAM unit's")
-        if _reg is not None and _reg.module in clone_addr:
-            wr32(clone_addr[_reg.module] + 0x0ca + _reg.slot * 4,
-                 _c.cave_addr + _reg.offset)
-            wr32(clone_addr[_reg.module] + 0x0fa + _reg.slot * 4, 0)
-        _hook = (f", hook at 0x{_c.hook_addr:08x}"
-                 if _c.hook_addr is not None else "")
-        print(f"  {_c.label}: {len(_b)} bytes at 0x{_c.cave_addr:08x}"
-              f"{_hook}{_c.report_note}")
-        if _inside:
-            _cave_top, _last_placed = _c.cave_addr + len(_b), _c.label
-
-    _appends = []
-    _platform_at = None
-
-    # ==== 1d. linker-backed units (schema.Linked/Detour/TableGrow/Poke) =====
-    # Placement by the BUILD: each unit is assembled and linked at the
-    # address it is given here -- floating ones after whatever precedes them
-    # in the clone window, exactly like a floating cave -- and everything
-    # that points into it (detours, grown tables) resolves through the
-    # linker's symbol table, never through an address the author wrote
-    # down. A unit that declares a `reference` (address, sha256) is ALSO
-    # linked at that address, in a scratch file, and compared: that is the
-    # author's own build output, so a source or toolchain drift from the
-    # bytes they ratified fails here even though the image carries the unit
-    # elsewhere. Nothing runs for a remix without linked units.
-    # ==== 1e. the platform runtime: DRAM units + other payloads, one loader ==
-    # Every `dram=True` unit in the remix is linked as ONE image at the
-    # base of the platform's arena reserve, packed and carried behind
-    # octabam's loader, one boot detour. The loader itself is the append;
-    # nothing here touches the OS zero runs.
-    # ---- the label formatters' plan (placed below, after the links) -----
-    # One entry per select that prints its words: (module, slot, param,
-    # renames, names table). The table is the clone's own (P + NAMES_AT) or,
-    # for a host_slots module, the screen's NAMES_xx, by symbol: in a remix
-    # with DRAM units the formatters are DRAM units themselves (8 Oct 2026;
-    # the clone window and the overflow run until then), linked with the
-    # rest of the runtime, so the table may be another unit's.
-    _lplan = []
-    for name in CLONED_ORDER:
-        # A BLANKED module's page draws no knobs, so nothing ever calls its
-        # label formatters: skip them. On the rig that is the
-        # two hosts' six select labels, ~500 B the bus screen needs. The
-        # screen prints its own words (busscreen VERB_SELECTS / DLY_SELECTS).
-        if name in BLANKED:
-            continue
-        for _i, _p in enumerate(_MODS[name].params):
-            if not _p.prints_labels:
-                continue
-            # A MODE select with views gets the BIGGER cave: it renames the
-            # knobs around it before printing its own word, so the panel
-            # stops calling BusDelay's grain scatter "MDEP" (tools/
-            # mode_names.py). Everything else keeps the plain label cave.
-            _mod = _MODS[name]
-            _views = _mod.name_views_for(_i)
-            _ren = (mode_names.complete(_mod, _i, _views) if _views else {})
-            # Only the MODE select names itself (15 Sep 2026, image 26): a
-            # select whose word is not self-explaining (SIZE, SHFT,
-            # RATE) keeps its name, the tick widget flashing the word.
-            if _i == _mod.mode_slot:
-                _ren = mode_names.with_selfname(_ren, _i, _p.labels)
-            _desc = None
-            if _ren:
-                _desc = (f"{_clone_sym(name)}+0x{mode_names.NAMES_AT:x}" if _dram_clones
-                         else clone_addr[name] + mode_names.NAMES_AT)
-            if _ren and name in HOST_SLOTS:
-                # the renames go to the screen's own table: the shared
-                # descriptor keeps the host page's one name
-                _desc = f"NAMES_{NEW_IDS[name]:02x}"
-            _lplan.append((name, _i, _p, _ren, _desc))
-    _ldram = {}                     # (module, slot) -> its DRAM unit's label
-    if _dram_clones:
-        # The clones' home in the runtime: zeros the link places, filled
-        # from the staging bytes when every pass has written them.
-        _csrc = pathlib.Path("out/generated/clones.s")
-        _csrc.parent.mkdir(parents=True, exist_ok=True)
-        _csrc.write_text("        .text\n" + "".join(
-            f"        .balign 4\n        .globl  {_clone_sym(n)}\n{_clone_sym(n)}:\n"
-            f"        .space  {DESC_LEN}\n" for n in CLONED_ORDER))
-        _dram.append((_MODS[CLONED_ORDER[0]], Linked("clones", str(_csrc.resolve()), dram=True)))
-    if _dram:
-        _lsrc = pathlib.Path("out/generated/labels")
-        _lsrc.mkdir(parents=True, exist_ok=True)
-        for name, _i, _p, _ren, _desc in _lplan:
-            _ul = f"lfmt_{NEW_IDS[name]:02x}_{_i}"
-            _body = (mode_names.source(_p.labels, _desc, _ren) if _ren
-                     else label_fmt.source(_p.labels))
-            assert _body.startswith("        .text\n")
-            _f = _lsrc / f"{_ul}.s"
-            _f.write_text(f"        .text\n        .globl  {_ul}\n{_ul}:\n"
-                          + _body[len("        .text\n"):])
-            _dram.append((_MODS[name], Linked(_ul, str(_f.resolve()), dram=True)))
-            _ldram[(name, _i)] = _ul
-
-    # ---- MEMORY: the platform's arena reserve, sized from its claims -----
-    # Every `dram=True` unit is linked as ONE image at the base of the
-    # platform's reserve at the bottom of the audio page arena, packed and
-    # carried behind octabam's loader. The reserve holds the runtime, its
-    # loader stage and its .bss, every DramRegion, and reaches past every
-    # ArenaReserve (modules/memory). A sizing link at the largest reserve
-    # the arena allows finds the runtime's top; platform_build.pages_needed
-    # adds the regions and the fixed claims; the real link runs at that
-    # size, a page more when the packed stage moved past it.
-    # tools/remix/arena.py yields the writes: the base literal at its 24
-    # sites and the four geometry words.
-    from remix import arena, platform_build
-    _sel = {_k: remix_modules()[_k] for _k in REMIX.modules}
-    _regions = [(_r.symbol, _r.size, _r.align) for _k in REMIX.modules
-                for _r in getattr(remix_modules()[_k], "dram_regions", ())]
-    # The tail's pre-boot copy of each payload it grows: the unpacked upload
-    # and its packed stage, one region per payload, last in the stack.
-    _tail = _tail_plan()
-    for _tag, _va, _ln in PAYLOADS:
-        if _tag in _tail or (WINDOW and _tag == "A"):
-            _regions.append((TAIL_REGION % _tag,
-                             2 * (_ln + (WINDOW_SLACK if WINDOW and _tag == "A" else TAIL_SLACK)), 16))
-    if (_tail or WINDOW) and not _dram:
-        sys.exit(f"{', '.join(sorted({k for v in _tail.values() for k in v} | set(WINDOW)))}: "
-                 f"placed at the payload's tail or in the shared window, which rides octabam's "
-                 f"loader, and this remix links no DRAM platform")
-    _fixed = [(f"{_k} {_r.label}", _r.at, _r.end) for _k in REMIX.modules
-              for _r in getattr(remix_modules()[_k], "arena_reserves", ())]
-    _incs = {_u.label: _u.include(_sel, REMIX) for _m, _u in _dram + _early if _u.include is not None}
-
-    def _defs_for(pbase):
-        """The DRAM units' Linked.defsyms, resolved as a ROM unit's; one
-        link, so one value per name. ARENA_BASE is the remix's audio arena
-        base (the stock literal moved by the reservation), as the build
-        rewrites a ROM cave's base literals. CS1_EARLY_BASE is the CS1
-        early-settings block's base (remix.brain.early_layout), for the
-        brain's writer."""
-        _dram_defs: dict[str, int] = {}
-        _unit_defs: dict[str, tuple] = {}
-        _build_defs = {"ARENA_BASE": pbase}
-        if _brain.has_brain(REMIX):
-            _build_defs["CS1_EARLY_BASE"] = _brain.early_layout(REMIX, _sel)[0]
-        for _m, _u in _dram:
-            _mine = tuple((n, _build_defs.get(n, _exports.get(n, v))) for n, v in _u.defsyms)
-            for _n, _v in _mine:
-                if _dram_defs.get(_n, _v) != _v:
-                    sys.exit(f"{_m.key} {_u.label}: defsym {_n} = 0x{_v:x}, but another DRAM unit "
-                             f"has 0x{_dram_defs[_n]:x} -- the platform runtime is one link")
-                _dram_defs[_n] = _v
-            _unit_defs[_u.label] = _mine
-        return _dram_defs, _unit_defs
-
-    def _platform(reserve, pbase, **kw):
-        _d, _ud = _defs_for(pbase)
-        return platform_build.build(
-            [(_m.key, _u) for _m, _u in _dram], [], pathlib.Path("out/platform"),
-            reserve=reserve, defsyms=_d, unit_defs=_ud, includes=_incs,
-            regions=_regions, early=[_u for _m, _u in _early], fixed=_fixed,
-            preboot_slots=1 if (_tail or WINDOW) else 0, **kw)
-
-    _FIT = ("does not fit its arena reserve", "past the reserve's ceiling", "above DRAM region")
-
-    def _relink(*args, **kw):
-        """The runtime linked again at the sized reserve, now with the descriptor
-        clones' bytes (or the pre-boot payloads) in it. The reserve was sized with
-        zeros where the clones go; their real bytes pack larger, and when that
-        crosses the ceiling (21 Oct 2026: 74 B over, OCTA303 + DEVILISH) this build
-        runs again with a page more. The arena pokes are already in `img`, so a
-        page cannot be added in place. A remix that fits never takes this path,
-        and its image is unchanged."""
-        try:
-            return platform_build.build(*args, **kw)
-        except SystemExit as _e:
-            _extra = int(os.environ.get("OCTABAM_RESERVE_EXTRA", "0")) + 1
-            if not any(_f in str(_e) for _f in _FIT) or _extra > 4:
-                raise
-            print(f"\nMEMORY: {_e}\n  the clones' bytes packed past the sized reserve: "
-                  f"building again with {_extra} page(s) more", flush=True)
-            os.execve(sys.executable, [sys.executable] + sys.argv,
-                      {**os.environ, "OCTABAM_RESERVE_EXTRA": str(_extra)})
-    _reservations = []
-    _reserve = None
-    _pbase = arena.BASE
-    if _dram:
-        _platform((arena.BASE, arena.MAX_RESERVE), arena.BASE + arena.MAX_RESERVE)
-        _ptop = json.loads(pathlib.Path("out/platform", platform_build.LAYOUT).read_text())["top"]
-        _ppages = platform_build.pages_needed(arena.BASE, _ptop, _regions, _fixed)
-        # pages a run of this build asked for when the clones' bytes packed past the
-        # ceiling (_relink below); 0 for every build that fits the first time
-        _ppages += int(os.environ.get("OCTABAM_RESERVE_EXTRA", "0"))
-        for _try in range(4):
-            _reserve = (arena.BASE, _ppages * arena.PAGE)
-            _pbase = arena.BASE + _ppages * arena.PAGE
-            try:
-                _plinked = _platform(_reserve, _pbase)
-                break
-            except SystemExit as _e:
-                if not any(_f in str(_e) for _f in _FIT):
-                    raise
-                _ppages += 1
-        else:
-            sys.exit("MEMORY: the platform runtime did not fit four pages past its sized reserve")
-        _reservations.append(("octabam platform", "bottom", _ppages))
-    _pdefs, _unit_defs = _defs_for(_pbase)
-    if _reservations:
-        _placed, _abase, _acount = arena.layout(_reservations)
-        for _pa, _pexp, _pw, _pnote in arena.pokes(_reservations):
-            _got = bytes(img[_pa - BASE:_pa - BASE + len(_pexp)])
-            if _got != _pexp:
-                sys.exit(f"arena: 0x{_pa:08x} ({_pnote}) holds {_got.hex()}, not stock "
-                         f"{_pexp.hex()} -- another module got there first; refusing")
-            img[_pa - BASE:_pa - BASE + len(_pw)] = _pw
-        _lay = json.loads(pathlib.Path("out/platform", platform_build.LAYOUT).read_text())
-        print("\n=== MEMORY: the platform's arena reserve ===")
-        _rows = {}
-        for _k, _l, _td, _bss in _lay["units"]:
-            # the build's own units: the descriptor clones, the label formatters
-            _k = ("(descriptor clones)" if _l == "clones" else
-                  "(label formatters)" if _l.startswith("lfmt_") else _k)
-            _r = _rows.setdefault(_k, [0, 0, 0])
-            _r[0] += 1
-            _r[1] += _td
-            _r[2] += _bss
-        for _k, (_nu, _td, _bss) in _rows.items():
-            print(f"  {_k:24s} {_nu:2d} unit(s)  {_td:>10,} B code+data  {_bss:>10,} B .bss")
-        print(f"  {'(link alignment)':24s}            "
-              f"{_lay['runtime_end'] - _lay['base'] - sum(r[1] for r in _rows.values()):>10,} B")
-        print(f"  {'loader stage':24s}            {_lay['stage_end'] - _lay['stage']:>10,} B  "
-              f"packed runtime, dead after the boot depack")
-        for _rs, (_ra, _rn) in _lay.get("regions", {}).items():
-            _ro = next((_k for _k in REMIX.modules
-                        for _r in getattr(remix_modules()[_k], "dram_regions", ()) if _r.symbol == _rs),
-                       "(DSP tail)")    # the tail's pre-boot copy (TAIL_REGION)
-            print(f"  {_ro + ' ' + _rs:24s}            {_rn:>10,} B  DramRegion at 0x{_ra:08x}")
-        for _fl, _flo, _fhi in _fixed:
-            print(f"  {_fl:24s}            {_fhi - _flo:>10,} B  ArenaReserve at 0x{_flo:08x}")
-        for _p in _placed:
-            print(f"  arena: {_p.owner} takes {_p.pages} pages at the {_p.where}, "
-                  f"0x{_p.start:08x}..0x{_p.end:08x} ({_p.pages * arena.PAGE:,} B)")
-        print(f"  arena: base 0x{_abase:08x}, {_acount:,} pages "
-              f"({_acount * arena.PAGE // 1048576} MB) left for samples and recorders "
-              f"(stock {arena.PAGES:,}); {len(arena.pokes(_reservations))} words rewritten")
-    # A cave that compares against the arena base (RECORDER LOOP FIX's hold caves: the fetch
-    # returns the base for an unmapped page) carries the stock literal; it
-    # follows the base like the firmware's own sites. The declared count is
-    # checked in every build, moved or not.
-    for _lbl, _ca, _cl, _want in _pool_caves:
-        _stock = arena.BASE.to_bytes(4, "big")
-        _hits = [_o for _o in range(0, _cl - 3, 2)
-                 if bytes(img[_ca - BASE + _o:_ca - BASE + _o + 4]) == _stock]
-        if len(_hits) != _want:
-            sys.exit(f"{_lbl}: {len(_hits)} arena-base literal(s) in the cave, "
-                     f"the manifest declares {_want}; refusing")
-        if _pbase != arena.BASE:
-            for _o in _hits:
-                img[_ca - BASE + _o:_ca - BASE + _o + 4] = _pbase.to_bytes(4, "big")
-            print(f"  arena: {_lbl}: {_want} arena-base literal(s) -> 0x{_pbase:08x}")
+    return cave_limit, fb_pos, list_addr, real, rows
 
 
-    if _dram:
-        _pappend, _psyms, _pgsyms, _punits, _ploader, _boot, _pnames = _plinked
-        for _m, _u in _early:
-            _sym[_u.label] = _ploader
-            print(f"  {_m.key}: {_u.label} in the loader at 0x{_ploader.get(_u.label, 0):08x}")
-        for _m, _u in _dram:
-            # refs name units; each unit's table holds its own symbols, so a
-            # same-named label in another unit cannot shadow a detour's target
-            _sym[_u.label] = _punits[_u.label]
-            _uref = _u.reference_for(_sel)
-            if _uref is not None:
-                # The author's oracle for a DRAM unit: linked alone at the
-                # author's own address, for the chip (the platform's ISA),
-                # with the declared defsyms and this remix's remix.inc.
-                _ra, _rsha = _uref
-                _rw = pathlib.Path("out/platform/ref") / _u.label
-                _rw.mkdir(parents=True, exist_ok=True)
-                _rinc = None
-                if _u.include is not None:
-                    _rinc = _rw
-                    (_rw / "remix.inc").write_text(_u.include(_sel, REMIX))
-                _rb, _, _ = _link(pathlib.Path(_u.source), _ra, "54455", _rw,
-                                  defsyms=tuple(_u.defsyms), incdir=_rinc, asdefs=tuple(_u.defsyms))
-                _got = hashlib.sha256(_rb).hexdigest()
-                if _got != _rsha:
-                    sys.exit(f"{_m.key} {_u.label}: linked at the author's address "
-                             f"0x{_ra:08x} it is {len(_rb)} B sha256 {_got}, not the "
-                             f"author's {_rsha} -- source or toolchain drift; refusing")
-                print(f"  {_m.key} {_u.label}: matches the author's build at 0x{_ra:08x} ({len(_rb):,} B)")
-        _exports.update(_pgsyms)
-        # Entry addresses were needed to link the runtime; now complete the
-        # reverse references using that runtime's per-unit symbol tables.
-        from remix import resident_link
-        for _u, _at, _before, _oldglob, _mine, _rest, _inc, _work in _resident_links:
-            try:
-                _resolved = resident_link.resolve(_u, _punits)
-                _defs = tuple((n, _resolved.get(n, v)) for n, v in _mine)
-                _after, _syms, _glob = _link(pathlib.Path(_u.source), _at, _u.cpu, _work,
-                                            defsyms=_defs + _rest, incdir=_inc, asdefs=_defs)
-                _glob = {n: v for n, v in _glob.items() if n not in _resolved}
-                resident_link.check_layout(_u.label, _before, _oldglob, _after, _glob)
-            except ValueError as _error:
-                sys.exit(str(_error))
-            if bytes(img[_at - BASE:_at - BASE + len(_before)]) != _before:
-                sys.exit(f"{_u.label}: resident bytes changed before runtime reference link")
-            img[_at - BASE:_at - BASE + len(_after)] = _after
-            _sym[_u.label] = _syms
-            # --defsym imports also appear in nm's global table. They may
-            # contain staging addresses (notably CLONE_*); retain the final
-            # provider exports installed above, publishing only this unit's own.
-            _imports = dict(_rest)
-            _exports.update({n: v for n, v in _glob.items() if n not in _imports})
-            print(f"  {_u.label}: {len(_resolved)} runtime references resolved; resident layout unchanged")
-        # DRAM label formatters (Linked.registers_formatter), as the cave
-        # registration above: skipped for a module not cloned or BLANKED,
-        # (CAVE OFF drops TEMPO SYNC's unit itself).
-        for _m, _u in _dram:
-            _reg = _u.registers_formatter
-            if _reg is None or _reg.module not in clone_addr or _reg.module in BLANKED:
-                continue
-            _fa = _psyms[_reg.symbol] + _reg.offset
-            if _reg.wraps:
-                # written after the raw descriptor words (1c), over A only
-                _wrapping.append((_m.key, _u.label, _reg, _fa))
-                continue
-            wr32(clone_addr[_reg.module] + 0x0ca + _reg.slot * 4, _fa)
-            wr32(clone_addr[_reg.module] + 0x0fa + _reg.slot * 4, 0)
-            print(f"  {_m.key} {_u.label}: {_reg.symbol} 0x{_fa:08x} registered as "
-                  f"{_reg.module} p{_reg.slot}'s formatter")
-        _platform_at = len(_appends)
-        _appends.append(("octabam loader + payloads (" + ", ".join(_pnames) + ")", _pappend))
-        _ba, _bexp, _bw, _bnote = _boot
-        _got = bytes(img[_ba - BASE:_ba - BASE + len(_bexp)])
-        if _got != _bexp:
-            sys.exit(f"boot site 0x{_ba:08x} holds {_got.hex()}, not stock "
-                     f"{_bexp.hex()} -- refusing to redirect boot")
-        img[_ba - BASE:_ba - BASE + len(_bw)] = _bw
-        print(f"    poke 0x{_ba:08x}: {_bexp.hex()} -> {_bw.hex()}  {_bnote}")
-        _dsize = sum(1 for _ in _dram)
-        print(f"  platform runtime: {_dsize} DRAM unit(s) linked at "
-              f"0x{_reserve[0]:08x}, payloads {', '.join(_pnames)}, "
-              f"append {len(_pappend):,} B at 0x{platform_build.LOADER_AT:08x}"
-              if _reserve else
-              f"  platform loader: payloads {', '.join(_pnames)}, "
-              f"append {len(_pappend):,} B at 0x{platform_build.LOADER_AT:08x}")
-        for _s, _n, _al in _regions:
-            print(f"  dram region: {_s} {_n:,} B at 0x{_psyms[_s]:08x}")
-
-    for _m, _t in [(remix_modules()[_k], _t) for _k in REMIX.modules
-                   for _t in getattr(remix_modules()[_k], "tables", ())]:
-        if _t.refs and all((_ra, _m.key) in _ovr_detours for _ra, _old in _t.refs):
-            print(f"  {_m.key}: table {_t.label} bridged -- another module stands in for "
-                  f"every ref; not placed")
-            continue
-        _ents = _t.entries([rd32(_t.old + i * 4) for i in range(_t.count)],
-                           [_sym[u][s] for u, s in _t.symbols])
-        _blob = b"".join(v.to_bytes(4, "big") for v in _ents)
-        _at = (_cave_top + 0x7f) & ~0x7f
-        _in = _at + len(_blob) <= cave_limit
-        if not _in:
-            # past the clone window: the overflow run, as a floating cave
-            _at = (_ovf_top + 3) & ~3
-            if _at + len(_blob) > OVERFLOW_RUN_END:
-                sys.exit(f"{_m.key} table {_t.label} ({len(_blob)} B) fits neither the "
-                         f"clone window nor the overflow run")
-        if any(img[_at - BASE:_at - BASE + len(_blob)]):
-            sys.exit(f"{_m.key} table {_t.label} at 0x{_at:08x} not free")
-        img[_at - BASE:_at - BASE + len(_blob)] = _blob
-        if _in:
-            _cave_top = _at + len(_blob)
-        else:
-            _ovf_top = (_at + len(_blob) + 3) & ~3
-        for _ra, _old in _t.refs:
-            if (_ra, _m.key) in _ovr_detours:
-                print(f"    ref 0x{_ra:08x}: bridged -- another module stands in for it")
-                continue
-            if rd32(_ra) != _old:
-                sys.exit(f"{_m.key} table {_t.label}: ref 0x{_ra:08x} holds "
-                         f"0x{rd32(_ra):08x}, not 0x{_old:08x}; refusing")
-            wr32(_ra, _at)
-        print(f"  {_m.key}: table {_t.label} {_t.count}+{len(_t.symbols)} entries at "
-              f"0x{_at:08x}, {len(_t.refs)} refs repointed"
-              + (f", inserted at {_t.insert_at}" if _t.insert_at is not None else ""))
-
-    for _m, _d in [(remix_modules()[_k], _d) for _k in REMIX.modules
-                   for _d in getattr(remix_modules()[_k], "detours", ())]:
-        if (_d.site, _m.key) in _ovr_detours:
-            print(f"  {_m.key}: detour at 0x{_d.site:08x} bridged -- another module's stub "
-                  f"stands in for it")
-            continue
-        _n = _d.pad_to or 6
-        assert _n >= 6 and _n % 2 == 0, \
-            f"{_m.key} detour at 0x{_d.site:08x}: pad_to {_n} must be an even count >= 6"
-        assert len(_d.expect) >= _n, \
-            f"{_m.key} detour at 0x{_d.site:08x}: expect covers {len(_d.expect)} of the {_n} bytes written"
-        _got = bytes(img[_d.site - BASE:_d.site - BASE + len(_d.expect)])
-        if _got != _d.expect:
-            sys.exit(f"{_m.key} detour {_d.note or _d.symbol} at 0x{_d.site:08x} finds "
-                     f"{_got.hex()}, not {_d.expect.hex()}; refusing")
-        if _d.target is None and _d.symbol not in _sym.get(_d.unit, {}):
-            sys.exit(f"{_m.key} detour {_d.symbol} at 0x{_d.site:08x}: {_d.unit} does "
-                     f"not define it; refusing")
-        _target = _d.target if _d.target is not None else _sym[_d.unit][_d.symbol]
-        _op = {"jmp": b"\x4e\xf9", "jsr": b"\x4e\xb9", "lea": _d.expect[:2]}[_d.kind]
-        _w = _op + _target.to_bytes(4, "big")
-        img[_d.site - BASE:_d.site - BASE + _n] = _w + b"\x4e\x71" * ((_n - 6) // 2)
-        _what = f"{_d.unit}:{_d.symbol}" if _d.target is None else "stock"
-        print(f"  {_m.key}: {_d.kind} 0x{_d.site:08x} -> {_what} 0x{_target:08x}  {_d.note}")
-
-    for _m, _r in [(remix_modules()[_k], _r) for _k in REMIX.modules
-                   for _r in getattr(remix_modules()[_k], "symbol_refs", ())]:
-        if (_r.addr, _m.key) in _ovr_detours:
-            print(f"    ref 0x{_r.addr:08x}: {_m.key}:{_r.symbol} bridged -- another "
-                  f"module stands in for it")
-            continue
-        _got = rd32(_r.addr)
-        if _got != _r.expect:
-            sys.exit(f"{_m.key} symbol ref {_r.note or _r.symbol} at "
-                     f"0x{_r.addr:08x} finds 0x{_got:08x}, not "
-                     f"0x{_r.expect:08x}; refusing")
-        if _r.symbol not in _sym.get(_r.unit, {}):
-            sys.exit(f"{_m.key} symbol ref {_r.symbol} at 0x{_r.addr:08x}: {_r.unit} does "
-                     f"not define it; refusing")
-        _target = _sym[_r.unit][_r.symbol] + _r.addend
-        wr32(_r.addr, _target)
-        print(f"    ref 0x{_r.addr:08x}: 0x{_r.expect:08x} -> "
-              f"{_r.unit}:{_r.symbol} 0x{_target:08x}  {_r.note}")
-
-    for _m, _p in [(remix_modules()[_k], _p) for _k in REMIX.modules
-                   for _p in getattr(remix_modules()[_k], "pokes", ())]:
-        if (_p.addr, _m.key) in _ovr_detours:
-            print(f"    poke 0x{_p.addr:08x}: {_m.key} bridged -- another module stands "
-                  f"in for it")
-            continue
-        _got = bytes(img[_p.addr - BASE:_p.addr - BASE + len(_p.expect)])
-        if _got != _p.expect:
-            sys.exit(f"{_m.key} poke {_p.note} at 0x{_p.addr:08x} finds {_got.hex()}, "
-                     f"not {_p.expect.hex()}; refusing")
-        img[_p.addr - BASE:_p.addr - BASE + len(_p.write)] = _p.write
-        print(f"    poke 0x{_p.addr:08x}: {_p.expect.hex()} -> {_p.write.hex()}  {_p.note}")
-
-    # ---- the mode selects print their WORDS ------------------------------
-    # Every stepped select drew as a bare number -- a MODE select as `1 2 3`
-    # where the manifest has said FOLD RING BOTH all along -- because
-    # Param.labels was authored, schema-checked against count, and then never
-    # read. This is the pass that makes it load-bearing.
-    #
-    # Only the "A" array (P+0x0ca) moves. B stays 0x40047254, the CHORUS.TAPS
-    # tick widget the clone loop already chose: the ticks are the right
-    # picture for an enumerated control, and B=0 would drop back to a plain
-    # dial. So this replaces WHAT IS PRINTED, not how it is drawn.
-    #
-    # The bytes come from tools/build/label_fmt.py rather than a pinned CavePatch:
-    # twelve caves whose contents vary with the labels cannot be hand-pinned,
-    # and emit() is re-derived through m68k-elf-as whenever one is on PATH.
-    _lbl_top = max(_cave_top, cave_end)
-    _lbl = []
-    _rt = (pathlib.Path("out/platform/runtime/runtime.bin").read_bytes()
-           if _ldram else b"")
-    for name, _i, _p, _ren, _desc in _lplan:
-        if _ren and isinstance(_desc, str):
-            _dsym, _, _doff = _desc.partition("+")
-            if _dsym not in _exports:
-                sys.exit(f"{name}: no linked unit exports {_dsym} for its MODE renames")
-            # A DRAM clone's CLONE_<key> in _exports is its staging address,
-            # repointed only at the end; the runtime's formatter was linked
-            # against the clone's final address, which is in _psyms.
-            _dv = (_psyms[_dsym] if _dram_clones and _dsym == _clone_sym(name)
-                   else _exports[_dsym])
-            print(f"  {name} MODE renames -> {_desc} 0x{_dv + int(_doff or '0', 0):08x}")
-            _desc = _dv + int(_doff or "0", 0)
-        if _ren:
-            _bytes = mode_names.emit(_p.labels, _desc, _ren)
-            mode_names.verify(_p.labels, _desc, _ren)
-        else:
-            _bytes = label_fmt.emit(_p.labels)
-            label_fmt.verify(_p.labels)
-        _ovf = False
-        if (name, _i) in _ldram:
-            # A DRAM unit: the bytes the link made must be emit()'s.
-            _at = _sym[_ldram[(name, _i)]][_ldram[(name, _i)]]
-            _o = _at - _reserve[0]
-            if _rt[_o:_o + len(_bytes)] != _bytes:
-                sys.exit(f"{name} slot {_i}: the linked label formatter at 0x{_at:08x} "
-                         f"differs from label_fmt/mode_names.emit -- refusing")
-        else:
-            # Past the clone window? Into the second zero run, above the
-            # caves pinned there. Either region is checked free; a formatter
-            # is position independent (pc-relative tables, absolute OS
-            # targets), so it neither knows nor cares which run it is in.
-            _at = _lbl_top
-            _ovf = _lbl_top + len(_bytes) > cave_limit
-            if _ovf:
-                _at = _ovf_top
-                if _at + len(_bytes) > OVERFLOW_RUN_END:
-                    sys.exit(f"label formatters do not fit: {name} slot {_i} "
-                             f"needs {len(_bytes)} B; the clone window ends at "
-                             f"0x{cave_limit:08x} and the overflow run at "
-                             f"0x{OVERFLOW_RUN_END:08x} (next free "
-                             f"0x{_at:08x})")
-            if any(img[_at - BASE:_at - BASE + len(_bytes)]):
-                sys.exit(f"label cave at 0x{_at:08x} is not free")
-            img[_at - BASE:_at - BASE + len(_bytes)] = _bytes
-        wr32(clone_addr[name] + 0x0ca + _i * 4, _at)
-        _lbl.append((name, _i, _p.name.decode("latin1"), _at,
-                     len(_bytes), _p.labels, bool(_ren)))
-        if (name, _i) in _ldram:
-            pass
-        elif _ovf:
-            _ovf_top = (_at + len(_bytes) + 3) & ~3
-        else:
-            _lbl_top += len(_bytes)
-    for _n, _i, _nm, _a, _sz, _labels, _rn in _lbl:
-        print(f"  {_n:13s} slot {_i:<2} {_nm:<5} prints "
-              f"{'|'.join(_labels)}  ({_sz} B at 0x{_a:08x})"
-              + (" + RENAMES its neighbours per mode" if _rn else ""))
-    if _ldram:
-        print(f"  {len(_ldram)} label formatters in the DRAM runtime, each == its emit()")
-    elif _lbl:
-        print(f"  {len(_lbl)} label formatters, "
-              f"0x{max(_cave_top, cave_end):08x}..0x{_lbl_top:08x} "
-              f"({_lbl_top - max(_cave_top, cave_end)} B)"
-              + (f"; {sum(1 for x in _lbl if x[3] >= OVERFLOW_RUN and x[3] < OVERFLOW_RUN_END)} "
-                 f"overflowed into 0x{OVERFLOW_RUN:08x}.. (next free 0x{_ovf_top:08x})"
-                  if _ovf_top > OVERFLOW_RUN else ""))
-    # A host_slots module's page draws its first n slots only: every later
-    # slot's widget (B, P+0x0fa) is a bare `rts`, so the page draws no dial
-    # there, and 0x12a is 0. A (P+0x0ca), the value text the TEMPO window
-    # prints, stays. The slots stay enabled, so they still reach the DSP.
-    for name, _n in HOST_SLOTS.items():
-        for _i in range(_n, 12):
-            wr32(clone_addr[name] + 0x0fa + _i * 4, NO_WIDGET)
-            wr32(clone_addr[name] + 0x12a + _i * 4, 0)
-        print(f"  {name}: page draws slots 0-{_n - 1}; slots {_n}-11 widget -> "
-              f"0x{NO_WIDGET:08x} (rts)")
-    # A labelled select wider than CHORUS.TAPS' five-position widget falls
-    # back to the plain dial, whose raw 0..127 indexing otherwise uses only
-    # part of the arc. Install ONE schema-driven hook for every such slot in
-    # the remix. The generated table keys on formatter addresses, so another
-    # module opts in with Formatter.WIDE_STEPPED rather than claiming this
-    # shared stock detour or coupling itself to an existing module.
-    _wide = []
-    for _n, _i, _nm, _a, _sz, _labels, _rn in _lbl:
-        _p = _MODS[_n].params[_i]
-        if _i in _MODS[_n].wide_stepped_slots:
-            _wide.append((_a, _p.count - 1, _n, _i, _nm))
-    if _wide:
-        _owners = [(m.key, d.symbol) for m in _SEL for d in m.detours
-                   if d.site == wide_dial.SITE]
-        if _owners:
-            sys.exit(f"wide stepped formatter needs shared dial site "
-                     f"0x{wide_dial.SITE:08x}, already claimed by {_owners}")
-        _src = pathlib.Path("out/generated/wide_dial.s")
-        _src.parent.mkdir(parents=True, exist_ok=True)
-        _src.write_text(wide_dial.source([(a, maximum) for a, maximum, *_ in _wide]))
-        _at = (_lbl_top + 3) & ~3
-        _wb, _wsyms, _ = _link(_src, _at, "5475", "out/linked/wide_dial")
-        _in = _at + len(_wb) <= cave_limit
-        if not _in:
-            _at = (_ovf_top + 3) & ~3
-            _wb, _wsyms, _ = _link(_src, _at, "5475", "out/linked/wide_dial")
-        if _at + len(_wb) > (cave_limit if _in else OVERFLOW_RUN_END):
-            sys.exit(f"wide dial hook ({len(_wb)} B) does not fit")
-        if any(img[_at - BASE:_at - BASE + len(_wb)]):
-            sys.exit(f"wide dial hook at 0x{_at:08x} is not free")
-        _got = bytes(img[wide_dial.SITE - BASE:
-                         wide_dial.SITE - BASE + len(wide_dial.STOCK)])
-        if _got != wide_dial.STOCK:
-            sys.exit(f"wide dial site 0x{wide_dial.SITE:08x} is not stock "
-                     f"({_got.hex()})")
-        img[_at - BASE:_at - BASE + len(_wb)] = _wb
-        img[wide_dial.SITE - BASE:wide_dial.SITE - BASE + 6] = \
-            b"\x4e\xf9" + _wsyms["wide_dial_hook"].to_bytes(4, "big")
-        if _in:
-            _lbl_top = _at + len(_wb)
-        else:
-            _ovf_top = (_at + len(_wb) + 3) & ~3
-        print(f"  shared wide dial: {len(_wb)} B at 0x{_at:08x}, "
-              + ", ".join(f"{n} p{i} {nm}" for _, _, n, i, nm in _wide))
+def _raw_descriptor_words(wr32, _sym, _wrapping, clone_addr):
+    """The descriptor words a manifest gives outright, over what the passes above wrote."""
     # ---- raw descriptor words (Param.formatter_word/widget_word/word_12a) --
     # Written last of the descriptor passes, so they are what the slot
     # holds. A raw slot's undeclared words are put back to the donor's: the
@@ -2042,6 +1061,10 @@ def main():
         wr32(clone_addr[_reg.module] + 0x0ca + _reg.slot * 4, _fa)
         print(f"  {_mk} {_ul}: {_reg.symbol} 0x{_fa:08x} wraps {_reg.module} p{_reg.slot}'s "
               f"formatter {_pr.formatter_word[0]}:{_pr.formatter_word[1]}")
+
+
+def _fx1_rows(img, rd32, wr32, _lbl_top, _ovf_top, cave_limit, clone_addr):
+    """The FX1 chooser, relocated and grown when a module asks for a row on it."""
     # ==== 1d. FX1 ROWS, for modules that asked for one =====================
     # THE OTHER HALF OF "BOTH SLOTS". The DSP dispatch is ONE table indexed by
     # the raw id and shared by the menus, so a module's CODE already runs from
@@ -2180,6 +1203,9 @@ def main():
     print(f"  cave: 0x{_lbl_top:08x}..0x{cave_limit:08x}, "
           f"{cave_limit - _lbl_top} B of cave left")
 
+
+def _fallback_aliases(rd32, wr32, clone_addr, delayprobe, fb_pos, list_addr, real, rows):
+    """Id 0 and the ids of absent modules, aliased to the fallback; then the menu report."""
     # A fresh part's FX2 id is 0. Rather than hunt down the part-init template,
     # alias id 0 to SEND: its descriptor, its cursor position, and (below) its
     # DSP dispatch. Every unassigned track is then a SEND automatically.
@@ -2256,7 +1282,12 @@ def main():
     print(f"  id 0x00 aliased to NONE: a fresh/unassigned track is off, as "
           f"on a stock unit\n" if NO_FB else
           f"  id 0x00 aliased to SEND: a fresh/unassigned track is a send\n")
+    return _dry, _omitted
 
+
+def _dsp_sources():
+    """The bus servers' and SEND's source text, with this build's flags applied."""
+    XBUS_BASE = None            # set, and read, under XBUS only
     # ==== 2. DSP code placement + dispatch (task 13) ========================
     print("=== DSP: code placed, dispatch wired, both payloads ===")
     delay_src = (pathlib.Path(ASM_SRC["DELAY SERVER"]).read_text()
@@ -2571,28 +1602,11 @@ mkgo:""",
     if delay_src is not None and ybase_lit.count(delay_src) != _want:
         sys.exit(f"expected exactly {_want} $30000 literal(s) in the DELAY source")
     _delay_lit_want = _want
+    return XBUS_BASE, _delay_lit_want, delay_src, mode_env, reverb_src, send_src
 
-    dev_delay = None            # (words) for the .mem dump append, DEV only
-    tail_records = {}           # {payload: [P start, words]}: the tail's record
-    window_records = {}         # {module key: (P start, words)}: Remix.window's records, payload A's upload
-    demand_homes = {}           # {(module key, P start): (words, (init, proc))}: a demand effect's other homes
-    demand_syms = {}            # {module key: (init, proc)}: entries of the Remix.window_demand records
-    guard_records = {}          # {"KEY:payload": addresses}: the wrappers of Remix.window_guard
-    loader_next = REMIX.window_loader    # where the next loader piece goes
 
-    def _loader_check(label, at, n):
-        """A loader piece must stay in the window, clear of every other owner and of the records so far."""
-        if at + n > 0x40000:
-            sys.exit(f"{label}: P:0x{at:05x}..0x{at + n:05x} runs past the shared window")
-        for _o in dsp_ranges.owners(remix_registry.selected(REMIX)):
-            if _o.domain == "shared" and _o.start < at + n and at < _o.end:
-                sys.exit(f"{label}: P:0x{at:05x}..0x{at + n:05x} overlaps {_o.owner}'s {_o.what}")
-        for _on, (_oa, _ow) in window_records.items():
-            if _oa < at + n and at < _oa + len(_ow):
-                sys.exit(f"{label} and {_on} overlap in the shared window")
-        if at < 0x30000 + min((_a for _k, _a in WINDOW.items() if _k.removesuffix(":B") not in DEMAND), default=0x40000) - 0x30000:
-            sys.exit(f"{label}: P:0x{at:05x} is below the lowest uploaded window word; payload A's boot zero loop "
-                     f"would wipe it")
+def _demand_guards(rdw_p, _loader_check, guard_records, loader_next, window_records):
+    """The demand loader's stub and the reverb guard, placed from `loader_next` on."""
     stub_syms = {}
     if DEMAND:
         # one stub body for every demand effect; INIT[id] is `init`, PROCESS[id] a trampoline that names the entry
@@ -2664,6 +1678,2323 @@ mkgo:""",
         print(f"  reverb guard  trampolines P:0x{loader_next:05x}..0x{_rat:05x} ({_lt} words), records P:0x{_rat:05x}..0x{_bat:05x} "
               f"({len(_recs)} words), body P:0x{_bat:05x}..0x{_bat + len(_bw):05x} ({len(_bw)} words)")
         loader_next = _bat + len(_bw)
+    return guard_syms, loader_next, stub_syms
+
+
+def _write_image(img, _virt, _appends, dev_delay, mode_env, out, probe):
+    """The finished image, its .remix note and, under DEV, the memory dump."""
+    if ID_SPACE == 64:
+        try:
+            _id_report = idspace.convert(img, _virt, pathlib.Path("out/idspace"))
+        except idspace.Refusal as _e:
+            sys.exit(f"remix {REMIX.name!r}: id_space=64 cannot be applied: {_e}")
+        for _l in _id_report:
+            print(_l)
+
+    # ... and after everything is written but the appends.
+    _kept = keep_mod.violations(img, BASE, [remix_modules()[k] for k in REMIX.modules])
+    if _kept:
+        sys.exit("this build wrote bytes a module keeps stock:\n  " + "\n  ".join(_kept))
+
+    _grown = ""
+    for _aname, _append in _appends:
+        img.extend(_append)
+        _grown += f" (+{len(_append):,} B {_aname} appended)"
+    out.write_bytes(bytes(img))
+    out.with_suffix(".remix").write_text(
+        f"{REMIX.name} {hashlib.sha256(bytes(img)).hexdigest()}\n")
+    d = sum(1 for x, y in zip(IMG.read_bytes(), img) if x != y)
+    note = _grown
+    if mode_env is not None:
+        note = "   *** DIAGNOSTIC, MODE FORCED -- DO NOT FLASH ***"
+    elif probe == "silence":
+        note = ("   *** DIAGNOSTIC DELAY PROBE -- flashable, but stock DELAY "
+                "writes SILENCE. Not a product build. ***")
+    elif probe == "send":
+        note = ("   *** DIAGNOSTIC DELAY PROBE -- flashable; stock DELAY's "
+                "slot runs SEND. Not a product build. ***")
+    elif probe == "stock":
+        note = ("   *** CONTROL BUILD -- DELAY in the menu, dispatch STOCK. "
+                "Flash this FIRST. Not a product build. ***")
+    elif DEV:
+        note = ("   *** DEV BUILD -- local render only, DO NOT FLASH "
+                "(CHORUS is overwritten). ***")
+    print(f"\n{out}: {len(img):,} bytes, {d} changed" + note)
+
+    if DEV:
+        # Dump payload A straight away. The whole point of the hatch is that
+        # send_probe.py / render_reverb.py can drive the delay, and both take a
+        # .mem -- making the developer remember a separate dsp_modmap
+        # incantation after every build is how the hatch stops being used.
+        import dsp_modmap
+        mem = pathlib.Path("out/dsp/mem_dev_A.mem")
+        mem.parent.mkdir(parents=True, exist_ok=True)
+        dsp_modmap.dumpmem(bytes(img), ["A", str(mem)])
+        if dev_delay is not None:
+            # The delay's code is not IN the payload (no record slack; see
+            # DEV_DELAY_P) -- append its module record to the dump, the same
+            # [u8 space][u32 addr][u32 count][count*u32] format dumpmem
+            # writes. Absent under DEV+SPEC, where payload A legitimately
+            # carries no delay and dev_delay stays None.
+            import struct
+            term = struct.pack("<BII", 0xff, 0, 0)
+            blob = mem.read_bytes()
+            if not blob.endswith(term):
+                sys.exit("mem dump does not end with the 0xff terminator "
+                         "record -- dumpmem's format changed under us")
+            with open(mem, "wb") as fh:
+                fh.write(blob[:-len(term)])
+                fh.write(struct.pack("<BII", 0, DEV_DELAY_P, len(dev_delay)))
+                for w in dev_delay:
+                    fh.write(struct.pack("<I", w))
+                fh.write(term)
+            print(f"  + DELAY SERVER record appended to the dump: "
+                  f"P:0x{DEV_DELAY_P:05x} ({len(dev_delay)} words)")
+        if "DELAY SERVER" in NEW_IDS:
+            print(f"\nDEV hatch ready. All three servers are real in payload A:\n"
+                  f"  python3 tools/harness/send_probe.py --mem {mem}\n"
+                  f"  python3 tools/harness/render_reverb.py loop.wav --mem {mem}\n"
+                  f"DELAY SERVER is id 0x{NEW_IDS['DELAY SERVER']:02x}; "
+                  f"send_probe's entry_points() resolves it from the dump.")
+        else:
+            print(f"\nDEV dump ready ({REMIX.name} carries no DELAY SERVER):\n"
+                  f"  drive dsp_host against {mem} directly, or through "
+                  f"send_probe for the modules it knows.")
+
+
+def _patch_payload_boot(tag, rdw_p_at, wrw_p_at):
+    """The stock patches, and payload A's boot zero loop cut short of the window code."""
+    # Stock's core 1 -> core 0 mailbox is at X:0x37F00 in every image,
+    # and payload B's boot zero loop covers it
+    # (remix.dsp_ranges.STOCK_PATCHES).
+    for _pt, _pa, _stock, _new, _what in dsp_ranges.STOCK_PATCHES:
+        if _pt != tag:
+            continue
+        if rdw_p_at(_pa) != _stock:
+            sys.exit(f"payload {tag}: P:0x{_pa:05x} ({_what}) holds "
+                     f"{rdw_p_at(_pa):06x}, not stock {_stock:06x}; refusing")
+        wrw_p_at(_pa, _new)
+    if tag == "A" and WINDOW:
+        # ⚠️ PAYLOAD A'S BOOT CODE ZEROES THE WINDOW AFTER THE UPLOAD. P:0x40-0x49 is one
+        # `do` over y:(r4)+ (Y:0x4000..0xBFFF) and y:(r5)+ (Y:0x30000..0x37FFF), 0x8000 words each,
+        # so a record of the upload placed in the window is wiped before the effect first runs
+        # (25 Oct 2026: the port runs zeros there and faults). The count goes down to the
+        # lowest window address, which leaves the words above it, and the same number at
+        # the end of Y:0x4000..0xBFFF, unzeroed on core 0. Payload B's loop (widened above)
+        # clears 0x37F00 up, so the mailbox and the tail of A's half stay zeroed.
+        # (a Remix.window_demand effect is not uploaded, so its address does not stop the loop)
+        _zn = min(_a for _k, _a in WINDOW.items() if _k.removesuffix(":B") not in DEMAND) - 0x30000
+        _zl = 0x30000 + _zn
+        from remix import dsp_ranges as _dr2
+        for _o in _dr2.owners(remix_registry.selected(REMIX)):
+            # the bus scratch is exempt: the servers' position-0 housekeeping clears the rotating
+            # buffers every frame (reverb_server.asm, delay_server.asm), and their warm-up zeroes the rest
+            if (_o.domain == "shared" and _o.owner not in WINDOW_KEYS and _o.owner != "the bus"
+                    and _o.end > _zl and _o.start < 0x37F00):
+                sys.exit(f"Remix.window: payload A's boot zero loop would stop at "
+                         f"0x{_zl:05x}, and {_o.owner}'s {_o.what} "
+                         f"(0x{_o.start:05x}..0x{_o.end:05x}) needs zeroing")
+        if rdw_p_at(0x41) != 0x008000:
+            sys.exit(f"payload A: P:0x00041 (boot zero count, move #>$8000,b) holds "
+                     f"{rdw_p_at(0x41):06x}, not stock 008000; refusing")
+        wrw_p_at(0x41, _zn)
+        print(f"  WINDOW        payload A's boot zero loop (P:0x00041) counts 0x{_zn:05x}, not "
+              f"0x08000: it stops at Y:0x{_zl:05x}, and at Y:0x{0x4000 + _zn:05x} of "
+              f"0x4000..0xbfff (the rest is not zeroed on core 0)")
+
+
+def _harvested_region(tag, mods, _tail):
+    """The P words of the effects on neither chooser: their records, and the runs they form."""
+    # ---- the servers pack into the HARVESTED effects' code -----------
+    # The donor region is not a place, it is a choice: the thirteen DSP
+    # effects are contiguous, so any unbroken run of them is placeable
+    # ground (schema.Remix.harvest, stock.p_spans), less the routines a
+    # kept effect calls inside it (stock.pinned). `DEFAULT_HARVEST` is the three reverbs, which is
+    # what every remix did before -- so a default selection
+    # writes the same bytes it always has (refhash).
+    #
+    # DEV=1 adds CHORUS, which sits immediately BELOW PLATE; the
+    # contiguity assert is what proves that rather than assuming it.
+    # Dev-only; the flashable build leaves CHORUS alone unless a remix
+    # asks for it.
+    # ⚠️ DERIVED FROM THE TWO CHOOSERS. An effect on neither is one this
+    # remix does not want, and giving up its words is the same decision
+    # -- see stock.harvested(). The largest contiguous run of them is the
+    # region; the rest are simply unlisted and keep their code.
+    _listed = _harvest_listed()
+    # ⚠️ IN ADDRESS ORDER. DEV's CHORUS sits BELOW the reverbs, and the
+    # report lists the donors in this order -- appending it put CHORUS
+    # last and changed every DEV case's report hash (refhash caught it).
+    _derived = stock_mod.region_of(stock_mod.harvested(_listed))
+    _dev_chorus = DEV and "CHORUS" not in _derived
+    _harvest = sorted(
+        set(_derived)
+        # DEV takes CHORUS whether or not a chooser lists it -- that is
+        # the hatch's whole point, and why a DEV build is never flashed
+        # ("taking CHORUS costs FX1 its chorus", the module docstring).
+        | ({"CHORUS"} if DEV else set()),
+        key=lambda k: stock_mod.p_spans(tag)[k][0])
+    _tail_here = [] if _harvest else [
+        k for k in CARRIED + HOOKED if _MODS[k].dsp is not None
+        and _MODS[k].dsp.tail and tag in _MODS[k].dsp.payloads]
+    if _tail_here != _tail.get(tag, []):
+        sys.exit(f"payload {tag}: the tail plan ({_tail.get(tag)}) and the "
+                 f"harvest ({_harvest}) disagree -- _tail_plan and this pass "
+                 f"derive the region differently")
+    if not _harvest:
+        # Nothing harvested is the honest default for a stock chooser --
+        # every word belongs to a stock effect that is using it -- but a
+        # module of ours has to go somewhere.
+        # A FULLY PINNED section needs no region at all: its words come
+        # out of stock's dead interrupt vectors (schema.DspSection.pins),
+        # which is what lets an image that keeps every stock effect carry
+        # REMIX SWITCH. Only sections that still want region words count.
+        # A TAIL section (schema.DspSection.tail) goes above the
+        # payload's code in a record of its own (_tail_plan).
+        _need = [m for m in ([m for m in _SEL if m.dsp is not None]
+                             + [_MODS[k] for k in HOOKED])
+                 if not m.dsp.pins and not m.dsp.tail and m.key not in WINDOW_KEYS]
+        if _need:
+            sys.exit(f"payload {tag}: nothing is harvested, so there is "
+                     f"nowhere to place "
+                     f"{', '.join(sorted(m.key for m in _need))}. Name "
+                     f"the stock effects whose words this remix may take "
+                     f"Take one off both choosers to give up "
+                     f"its words.")
+    _sp = stock_mod.p_spans(tag)
+    for _k in _harvest:
+        if _k not in _sp:
+            sys.exit(f"harvest={_k!r}: not a stock effect with DSP code "
+                     f"in payload {tag} (have: "
+                     f"{', '.join(sorted(_sp))})")
+    # ⚠️ EVERY RECORD INSIDE A HARVESTED SPAN, not one per effect. PHASER
+    # is FIVE records -- its true extent runs 41 words past the one that
+    # bears its name, into four small blocks it enters by falling off its
+    # own end (docs/firmware/DSP.md s8) -- so keying the region by effect would
+    # have placed 157 of its 207 words and left the rest as a hole in the
+    # middle of the stream.
+    _want = [_sp[k] for k in _harvest]
+    region = sorted((m for m in mods if m[0] == 0
+                     and any(a <= m[1] < a + n for a, n in _want)),
+                    key=lambda m: m[1])
+    _have = sum(m[2] for m in region)
+    if _have != sum(n for _a, n in _want):
+        sys.exit(f"payload {tag}: the harvested spans cover "
+                 f"{sum(n for _a, n in _want)} words but their P records "
+                 f"total {_have} -- the module map and stock.p_spans "
+                 f"disagree")
+    # Words inside the harvest that a kept effect still runs (DARK REV's
+    # call into SPRING's span, stock.pinned) are cut out of the records,
+    # so the stream is placed around them.
+    for _pa, _pn, _pk, _pc in stock_mod.pinned(tag, _harvest):
+        _cut = []
+        for _sp_, _a, _c, _o in region:
+            if _a + _c <= _pa or _pa + _pn <= _a:
+                _cut.append((_sp_, _a, _c, _o))
+                continue
+            if _a < _pa:
+                _cut.append((_sp_, _a, _pa - _a, _o))
+            if _pa + _pn < _a + _c:
+                _e = _pa + _pn
+                _cut.append((_sp_, _e, _a + _c - _e, _o + (_e - _a) * 3))
+        region = _cut
+        print(f"payload {tag}: P:0x{_pa:05x}+{_pn} kept ({_pk}'s words, "
+              f"called by {_pc})")
+    runs = []
+    for _rec in region:
+        if runs and runs[-1]["base"] + runs[-1]["words"] == _rec[1]:
+            runs[-1]["words"] += _rec[2]
+        else:
+            runs.append({"base": _rec[1], "words": _rec[2]})
+    for _r in runs:
+        _r["cursor"] = _r["base"]
+    return _dev_chorus, _harvest, _listed, _sp, region, runs
+
+
+def _payload_sources(tag, pp, XBUS_BASE, _delay_lit_want, delay_src, reverb_src, send_src):
+    """Every module's DSP source as this payload assembles it, and the order to place them in."""
+    # SEND first, DELAY SERVER last so the trailing free words belong to
+    # the algorithm still to be designed.
+    # Under XBUS every source carries the payload discriminator, so all
+    # three get the substitution rather than DELAY SERVER alone.
+    # Under XBUS the SENDER and SERVER carry the payload discriminator, so
+    # they get the substitution; the delay slot is a bare stub.
+    _sub = lambda s: ybase_lit.substitute(s, pp['ybase'])
+    _x = os.environ.get("XBUS") == "1"
+
+    # ---- ROTLATCH: resolve this block's write offset, per payload ------
+    _rot = XBUS_BASE if os.environ.get("XBUS") == "1" else 0x900
+
+    # ---- the XBUS payload gate, emitted per payload --------------------
+    # Exactly ONE payload housekeeps. The other is sent straight to its
+    # notfirst label so it still finds this block's buffers but never flips
+    # the rotation or clears anything -- both cores number their instances
+    # from zero, so without this each core's position 0 would believe it is
+    # the housekeeper and they would flip the shared rotation twice a block.
+    # HKB=1 swaps which payload is gated (a DIAGNOSTIC, never shipped).
+    _GATE_LABEL = {"SEND": "notfirst", "REVERB SERVER": "bus_notfirst",
+                   "DELAY SERVER": "bus_notfirst"}
+    _hkb = os.environ.get("HKB") == "1"
+
+    def _marker_once(src, name, marker):
+        if src.count(marker) != 1:
+            sys.exit(f"{name}: the {marker.strip()} marker must appear exactly "
+                     f"once (found {src.count(marker)}; a comment that spells "
+                     f"it counts)")
+
+    def _gate(src, name):
+        if "; XBUS_GATE" not in src:
+            return src
+        _marker_once(src, name, "; XBUS_GATE")
+        # DEV places the delay in payload A but it must behave as payload B
+        # -- it is not the housekeeper there either; SEND's self-healing
+        # election covers that, exactly as on hardware.
+        gated = (tag == ("A" if _hkb else "B")) or (DEV and name == "DELAY SERVER")
+        label = _GATE_LABEL[name]
+        if not gated:
+            return src.replace("; XBUS_GATE",
+                               f";  (payload {tag} housekeeps: no gate emitted)", 1)
+        # ⚠️ EXCISED, NOT BRANCHED OVER. Until then the
+        # gated payload carried the whole housekeeping block behind a
+        # 2-word `bra <label>`: 72 dead words in SEND, 70 in the delay,
+        # on a payload that was at FREE 5 once and 193 the day this
+        # landed. The block runs from the marker to its exit label and
+        # nothing outside it reaches in -- checked HERE, not assumed:
+        # every label the span defines must be referenced only inside
+        # it, and every r7 slot it STORES must be read nowhere outside
+        # (SEND's last-seen rotation at r7+$68 and the delay's at
+        # r7+$88 are the block's own; the delay's later r7+$68 is its
+        # LineR base, a different slot in a different file). The exit
+        # label itself is kept: the block below it is the everyone-path.
+        # Behaviourally identical to the bra: the branch was
+        # unconditional, so no instruction in the span could execute.
+        i = src.index("; XBUS_GATE")
+        j = src.find(f"\n{label}:", i)
+        if j < 0:
+            sys.exit(f"XBUS: {name}: no `{label}:` after its ; XBUS_GATE marker")
+        j += 1                              # keep the exit label's line
+        span, rest = src[i:j], src[:i] + src[j:]
+        _code = lambda s: "\n".join(l.split(";", 1)[0] for l in s.splitlines())
+        _rest_code = _code(rest)
+        for lab in re.findall(r"^([A-Za-z_]\w*):", _code(span), re.M):
+            if re.search(rf"\b{re.escape(lab)}\b", _rest_code):
+                sys.exit(f"XBUS: {name}: label `{lab}` inside the gated "
+                         f"housekeeping block is referenced outside it -- "
+                         f"the block cannot be excised")
+        for slot in set(re.findall(r",x:\(r7\+\$([0-9a-f]+)\)", _code(span))):
+            if re.search(rf"x:\(r7\+\${slot}\)", _rest_code):
+                sys.exit(f"XBUS: {name}: r7+${slot} is stored by the gated "
+                         f"housekeeping block and read outside it -- "
+                         f"the block cannot be excised")
+        _n = sum(1 for l in _code(span).splitlines()
+                 if l.strip() and not re.match(r"^\w+:\s*$", l.strip()))
+        return (src[:i]
+                + f";  payload {tag} never housekeeps: the housekeeping "
+                  f"block ({_n} instructions, marker -> {label}) is "
+                  f"EXCISED by build_bus.py, not branched over\n"
+                + src[j:])
+
+    def _rotinit(src, name, slot):
+        """Seed the client's block label at init. PAYLOAD B ONLY."""
+        if "; ROTINIT" not in src:
+            return src
+        _marker_once(src, name, "; ROTINIT")
+        as_b = (tag == "B") or (DEV and name == "DELAY SERVER")
+        if as_b and "AUX FRAME" in REMIX.modules and name in ("SEND", "DELAY SERVER"):
+            # aux_label writes the label every frame: nothing to seed.
+            return src.replace("; ROTINIT", "", 1)
+        if not as_b:
+            return src.replace("; ROTINIT",
+                               f";  (payload {tag} reads the shared word "
+                               f"every block: nothing to seed)", 1)
+        body = "\n".join([
+            "        move    r7,a                ; ROTINIT (payload B)",
+            "        move    #>$6200,x0",
+            "        cmp     x0,a",
+            "        blt     seedskip            ; an FX1 slot: seed nothing",
+            f"        move    y:>${_rot:x},a",
+            "        and     #>$70,a",
+            f"        move    a,x:(r7+${slot:02x})",
+            "seedskip:"])
+        return src.replace("; ROTINIT", body, 1)
+
+    def _rotlatch(src, name, slot):
+        if "; ROTLATCH" not in src:
+            return src
+        _marker_once(src, name, "; ROTLATCH")
+        # DEV places the delay in payload A but it behaves as payload B in
+        # every other respect (its gate compares equal, so it never
+        # housekeeps) -- so it takes payload B's body wherever it sits.
+        as_b = (tag == "B") or (DEV and name == "DELAY SERVER")
+        if as_b and "AUX FRAME" in REMIX.modules:
+            # AUX FRAME's aux_label writes this block's label into the
+            # delay's own slot at the frame head, before any track runs:
+            # the delay already holds it, and a SEND copies it.
+            body = "" if name == "DELAY SERVER" else "\n".join([
+                "        move    x:>$36620,a",
+                f"        move    a,x:(r7+${slot:02x})"])
+        elif as_b:
+            # Core 1 cannot read the flip's phase, so a client never
+            # labels a block from the shared word: it COUNTS its own
+            # blocks from a seed read at init (ROTINIT) and only checks
+            # the count against the rotation R. A difference of one
+            # either way is kept (the seed was read before or after a
+            # flip; a block is in flight); two or more means the client
+            # lost blocks or holds boot garbage, and it snaps to R. A
+            # count cannot flap with the phase, and a label one off in
+            # either direction is what the eight buffers absorb
+            # (send_client.asm's map). 22 Sep 2026; before it the core
+            # tracked R and advanced at position 0, and a lead of one
+            # was kept as the pre-flip phase for ever (images 40-47).
+            body = "\n".join([
+                "        move    x:(r7+$67),a        ; ROTLATCH: payload B, this client's own count",
+                "        tst     a",
+                "        bne     rotdone             ; not the block's first call",
+                f"        move    x:(r7+${slot:02x}),a       ; last block's label",
+                "        add     #>$10,a             ; + one block",
+                "        and     #>$70,a",
+                "        move    a1,x1",
+                "        move    x1,a                ; A2-clean: x1 = L",
+                f"        move    y:>${_rot:x},b         ; R, the shared rotation, pre- or post-flip",
+                "        and     #>$70,b",
+                "        move    b1,x0               ; x0 = R",
+                "        sub     x0,a",
+                "        and     #>$70,a             ; d = L - R mod 8",
+                "        move    a1,y0",
+                "        move    y0,a",
+                "        tst     a",
+                "        beq     rotkeep             ; d = 0: aligned",
+                "        move    #>$10,y0",
+                "        cmp     y0,a",
+                "        beq     rotkeep             ; d = +1: R read before its flip, or a lead of one",
+                "        move    #>$70,y0",
+                "        cmp     y0,a",
+                "        beq     rotkeep             ; d = -1: seeded before a flip, or a lag of one",
+                "        move    x0,x1               ; anything else: snap to R",
+                "rotkeep:",
+                "        move    x1,a",
+                f"        move    a,x:(r7+${slot:02x})",
+                "rotdone:",
+                f"        move    x:(r7+${slot:02x}),a"])
+        else:
+            body = "\n".join([
+                f"        move    y:>${_rot:x},a       ; ROTLATCH: payload A is in",
+                "        and     #>$70,a             ; lockstep with the flip, so",
+                f"        move    a,x:(r7+${slot:02x})       ; the shared word is stable"])
+        out = src.replace("; ROTLATCH", body, 1)
+        # Guard the trap above: under XBUS no bare $9xx may survive, in the
+        # body or anywhere else. A stale one reads core-private memory.
+        if os.environ.get("XBUS") == "1" and re.search(r"\$9[0-9a-f]{2}\b", body):
+            sys.exit(f"ROTLATCH: {name}'s body still has an unrelocated "
+                     f"$9xx literal -- it would read core-private Y")
+        return out
+
+    # ⚠️ NOT assigned back to send_src/delay_src: this loop runs once per
+    # payload, and mutating the module-level source would make payload B
+    # substitute into payload A's already-substituted text. The result is
+    # threaded through `plan` below as a local instead.
+    # ⚠️ Substituted unconditionally, not only under XBUS: the sites that
+    # read the resolved slot exist in every build, so leaving the marker
+    # as a bare comment would have them reading an uninitialised r7 word.
+
+    def _prep(src, name, slot):
+        if _x:
+            src = _gate(src, name)
+        if slot is not None:
+            src = _rotinit(src, name, slot)
+            src = _rotlatch(src, name, slot)
+        return src
+
+    # The placement plan, built from the manifests rather than spelled
+    # out. Order is DspSection.priority and it is BYTE-LOAD-BEARING: the
+    # region is packed in this order, so SEND first (the fallback alias
+    # needs its entry points to exist) and the delay last, so the region's
+    # trailing free words belong to the algorithm still being designed.
+    _texts = {}
+    if send_src is not None:
+        _texts["SEND"] = send_src
+    if reverb_src is not None:
+        _texts["REVERB SERVER"] = reverb_src
+    if delay_src is not None:
+        _texts["DELAY SERVER"] = delay_src
+    # Any other selected module with DSP code loads straight from its
+    # manifest's source. A module that is a BUS CLIENT without being one
+    # of the three (a BamSep26 station: Harness.bus_client on an insert)
+    # gets the one bus treatment it needs -- its `$9xx` scratch literals
+    # relocated to the shared window under XBUS, exactly SEND's regex --
+    # and NOT the housekeeping gate, because a station never elects (its
+    # source has no XBUS_GATE marker and reads the rotation only). Its
+    # ROTINIT / ROTLATCH markers are substituted by _prep like SEND's.
+    # It MAY also declare its own DEV repro hooks below -- the generic version of the arms the three
+    # core sources have at the top of main().
+    for _k in CARRIED + [k for k in HOOKED if tag in _MODS[k].dsp.payloads]:
+        if _k in STOCK_DSP and tag not in _MODS[_k].dsp.payloads:
+            continue
+        if _k not in _texts and _k in ASM_SRC:
+            _src_k = pathlib.Path(ASM_SRC[_k]).read_text()
+            _mk = remix_modules().get(_k)
+            if (_mk is not None and _mk.dsp is not None and _mk.dsp.subst
+                    and ASM_SRC[_k] == _mk.dsp.asm):
+                try:
+                    _src_k = _mk.dsp.source_for(tag, _src_k)
+                except ValueError as _e:
+                    sys.exit(f"payload {tag}: {_k}: {_e}")
+                print(f"  SUBST: {_k} payload {tag} -- "
+                      + ", ".join(f"{a} -> {b}" for a, b
+                                  in sorted(_mk.dsp.subst[tag].items())))
+            if _mk is not None and _mk.harness is not None and _mk.harness.key_tap:
+                for _mark in ("; KEYTAP_PRE\n", "; KEYTAP_BEGIN\n", "; KEYTAP_END\n"):
+                    if _src_k.count(_mark) != 1:
+                        sys.exit(f"{_k}: a keybus reader carries exactly one {_mark.strip()!r} line")
+                if _mk.harness.key_tap in REMIX.modules:
+                    _src_k = _src_k.replace(
+                        "; KEYTAP_PRE\n",
+                        "        tst     a\n"
+                        "        beq     ch_kself                ; SELF\n"
+                        "        move    x:(r7+$25),b\n"
+                        "        tst     b\n"
+                        "        bne     ch_kself                ; the master keys on its own input\n"
+                        "        bra     ch_kbus                 ; the keybus\n")
+                else:
+                    _src_k = re.sub(r"; KEYTAP_BEGIN\n.*?; KEYTAP_END\n", "", _src_k,
+                                    flags=re.S).replace("; KEYTAP_PRE\n", "")
+            if (_mk is not None and _mk.harness is not None
+                    and _mk.harness.bus_reader and _src_k.count("; NOBUS_KEY\n") != 1):
+                sys.exit(f"{_k}: a bus reader carries exactly one '; NOBUS_KEY' line")
+            if (_mk is not None and _mk.harness is not None and _mk.harness.bus_reader):
+                # No server in the remix means no delay host to publish the
+                # level: KEY = T1 keys on the track's own input. Without this
+                # the literals below would read whatever a stock effect's
+                # buffer holds at that address.
+                _has_server = any(getattr(_MODS.get(_m), "harness", None) is not None
+                                  and _MODS[_m].harness.is_server for _m in REMIX.modules)
+                _src_k = _src_k.replace(
+                    "; NOBUS_KEY\n",
+                    "" if _has_server else
+                    "        bra     ch_kself                ; no bus server in this remix: KEY T1 is SELF\n")
+            if (_x and _mk is not None and _mk.harness is not None
+                    and (_mk.harness.bus_client or _mk.harness.bus_reader)):
+                _n9 = len(re.findall(r"\$9[0-9a-f]{2}\b", _src_k))
+                if not _n9:
+                    sys.exit(f"XBUS: {_k} is a bus client with no bus scratch "
+                             f"literals to move")
+                _src_k = re.sub(r"\$9([0-9a-f]{2})\b",
+                                lambda m: "$%x" % (XBUS_BASE + int(m.group(1), 16)),
+                                _src_k)
+                print(f"  XBUS: {_k} -- {_n9} scratch refs moved to 0x{XBUS_BASE:x}, "
+                      f"a client that never housekeeps")
+            _texts[_k] = _src_k
+
+    def _ybase_check(m, src):
+        if any(os.environ.get(k) for k in _VARIANT_FLAGS):
+            return None
+        return ybase_lit.check(m.key, src, _delay_lit_want if m.key == "DELAY SERVER" else None)
+
+    def _ybase(m, src):
+        if DEV and m.dsp.dev_pin_ybase is not None:
+            _err = _ybase_check(m, src)
+            if _err:
+                sys.exit(_err)
+            return ybase_lit.substitute(src, m.dsp.dev_pin_ybase)
+        if m.dsp.ybase is YBase.ALWAYS or (m.dsp.ybase is YBase.XBUS and _x):
+            _err = _ybase_check(m, src)
+            if _err:
+                sys.exit(_err)
+            return _sub(src)
+        return src
+
+    # ---- GRAINS: BusDelay's GRAIN reader, four per line or two -------
+    # A CYCLE LEVER (schema.Remix.grains). The substitution itself lives
+    # in tools/remix/grains.py, imported by the PRICER too -- they
+    # disagreed the first time this was written, and an image rolled to
+    # two grains that `make cycles` still prices at four hides the exact
+    # saving the lever exists for.
+    if REMIX.grains != 4 and "DELAY SERVER" in _texts:
+        from remix import grains as _grains
+        try:
+            _texts["DELAY SERVER"] = _grains.roll(_texts["DELAY SERVER"],
+                                                  REMIX.grains)
+        except ValueError as _e:
+            sys.exit(f"grains={REMIX.grains}: {_e} -- the GRAIN reader "
+                     f"moved under the lever")
+        print(f"  GRAINS: BusDelay's GRAIN reader rolled to "
+              f"{REMIX.grains} per line (offset G/2, makeup doubled)")
+
+    if "AUX RETURNS" in REMIX.modules:
+        if not _x or XBUS_BASE != 0x36000:
+            sys.exit("AUX RETURNS requires XBUS at 0x36000")
+        from remix.geom import aux_returns
+        for key in ("DELAY SERVER", "REVERB SERVER"):
+            _texts[key] = aux_returns(_texts[key])
+    if "AUX FRAME" in REMIX.modules:
+        from remix.geom import frame_engine
+        for key in ("DELAY SERVER", "REVERB SERVER"):
+            _texts[key] = frame_engine(_texts[key])
+
+    # ---- HOSTGUARD: a HIDDEN engine runs on its host slot only --------
+    # A hidden engine (schema.Remix.hidden) is hosted by the project's
+    # stamp, not by the chooser. Dispatch is per id and shared by every
+    # track, so an old part naming that id on another track would get a
+    # SECOND instance sharing this one's hardcoded Y base -- two reverbs
+    # writing one tank. The gate is r7 == 0x6200, the bank's first FX2
+    # state block (docs/firmware/DSP.md "The allocator's instance model"), which
+    # is exactly the condition the engines' position-0 housekeeping
+    # election already uses, so the two can never disagree.
+    #
+    # ⚠️ SUBSTITUTED, NOT SHIPPED IN THE SOURCE, and the local render
+    # harness is why: render_reverb.py runs the reverb at -r7 4, the
+    # bank's SECOND slot, so a guard compiled in unconditionally would
+    # render every voicing pass and every verify_roll comparison DRY.
+    # It goes in only for a remix that asks, and `hidden` is the ask.
+    # A module OPTS IN by carrying the marker. Hiding alone must not
+    # gate anything: SEND is hidden in a remix whose FX2 pages are all
+    # blank, and it still has to run on every track -- a fresh track IS
+    # a send, and it does the bus housekeeping.
+    # A LOCKED module (schema.Remix.locked, 22 Sep 2026) takes the same
+    # body while staying in the chooser: it runs on its host slot and
+    # is a dry pass elsewhere.
+    for _k in list(HIDDEN) + [k for k in REMIX.locked if k not in HIDDEN]:
+        if "AUX FRAME" in REMIX.modules and _k in ("DELAY SERVER", "REVERB SERVER"):
+            continue
+        if _k not in _texts or "; HOSTGUARD\n" not in _texts[_k]:
+            continue
+        if _texts[_k].count("; HOSTGUARD\n") != 1:
+            sys.exit(f"{_k}: more than one ; HOSTGUARD marker")
+        _texts[_k] = _texts[_k].replace("; HOSTGUARD\n", """
+        move    r7,a
+        move    #>$6200,x0
+        cmp     x0,a
+        bne     hostquit                ; not the host slot: exact dry pass
+""", 1) + """
+hostquit:
+        rts
+"""
+        print(f"  HOSTGUARD: {_k} runs on r7=0x6200 only, dry elsewhere"
+              + (" (locked)" if _k in REMIX.locked else ""))
+
+    plan = tuple(
+        (m.key, _prep(_ybase(m, _texts[m.key]), m.key, m.dsp.r7_latch_slot))
+        for m in sorted((remix_modules()[k] for k in CARRIED + HOOKED
+                         if k in _texts), key=lambda m: m.dsp.priority))
+    if _x:
+        _g = [n for n, t in plan if "never housekeeps" in t]
+        print(f"  payload {tag}: housekeeping "
+              f"{'GATED OUT of ' + ', '.join(_g) if _g else 'ENABLED (this payload housekeeps)'}")
+    return _texts, plan
+
+
+def _alias_unplaced_ids(pp, rdw_p, wrw_p, _dry, _omitted, absent, fb_init, fb_proc):
+    """The dispatch entries of ids with no code of their own on this payload."""
+    for _m in _omitted:
+        # Same fail-safe on the DSP side: the id resolves to the fallback's
+        # entry points rather than to whatever occupies its dispatch slot.
+        wrw_p(pp["xtab"] + _m.menu.fx2_id * 3, pp["nul_i"] if _dry else fb_init)
+        wrw_p(pp["xtab"] + (PROC_OFF + _m.menu.fx2_id) * 3, pp["nul_p"] if _dry else fb_proc)
+
+    for _abs in absent:
+        # The absent engine's id must still dispatch to something on this
+        # core -- the chooser list is shared across all eight tracks and
+        # nothing stops it being selected here. Point it at the SEND client
+        # already placed above: same fail-safe id 0 uses, and a track that
+        # selects the "wrong" server becomes a send to the right one.
+        if _dry:
+            wrw_p(pp["xtab"] + NEW_IDS[_abs] * 3, pp["nul_i"])
+            wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[_abs]) * 3, pp["nul_p"])
+            print(f"  {_abs:13} NOT PLACED on this core -- id 0x{NEW_IDS[_abs]:02x} -> null stub "
+                  f"P:0x{pp['nul_i']:05x} (a track holding it is dry)")
+            continue
+        wrw_p(pp["xtab"] + NEW_IDS[_abs] * 3, fb_init)
+        wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[_abs]) * 3, fb_proc)
+        print(f"  {_abs:13} NOT PLACED on this core -- id "
+              f"0x{NEW_IDS[_abs]:02x} aliased to SEND P:0x{fb_init:05x} "
+              f"(selecting it here makes the track a send, not silence)")
+
+    # MenuEntry.dsp_of: a row with no DSP of its own runs another module's code, so its id takes that
+    # module's entry points as placed on this payload (after every other write to the table above).
+    for _k in CARRIED:
+        _of = _MODS[_k].menu.dsp_of
+        if not _of:
+            continue
+        if _of not in NEW_IDS or _MODS[_of].dsp is None or _of in HOOKED or _of in STOCK_DSP:
+            sys.exit(f"{_k}: dsp_of={_of!r} is not a module this remix carries with dispatched code of its own")
+        _i = rdw_p(pp["xtab"] + NEW_IDS[_of] * 3)
+        _p = rdw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[_of]) * 3)
+        wrw_p(pp["xtab"] + NEW_IDS[_k] * 3, _i)
+        wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[_k]) * 3, _p)
+        print(f"  {_k:13} id 0x{NEW_IDS[_k]:02x} -> {_of}'s code P:0x{_i:05x}/0x{_p:05x} (MenuEntry.dsp_of)")
+
+
+def _place_delay_probe(pp, wrw_p, _end_of_run, cursor, fb_init, fb_proc, place, probe):
+    """DELAYPROBE's stand-in for stock DELAY. Returns the placement cursor."""
+    if probe == "silence":
+        words, init_a, proc_a = assemble(
+            pathlib.Path("dsp/silence_stub.asm").read_text(), cursor,
+            label="SILENCE STUB")
+        if cursor + len(words) > _end_of_run(cursor):
+            sys.exit("silence stub does not fit the region's free tail")
+        place(words, cursor)
+        wrw_p(pp["xtab"] + STOCK_DELAY_ID * 3, init_a)
+        wrw_p(pp["xtab"] + (PROC_OFF + STOCK_DELAY_ID) * 3, proc_a)
+        print(f"  {'SILENCE STUB':13} P:0x{cursor:05x}..0x{cursor + len(words):05x} "
+              f"({len(words):4} words)  id 0x{STOCK_DELAY_ID:02x} "
+              f"*** DELAY now writes silence, NOT passthrough ***")
+        cursor += len(words)
+    elif probe == "stock":
+        # THE CONTROL. DELAY is back in the menu but its dispatch is left
+        # exactly as stock -- the passthrough at P:0x007c8. This is the
+        # build that had to come FIRST and did not: without it, "the delay
+        # went silent" cannot be told apart from "the delay never worked
+        # under our firmware in the first place" (its VOL/SEND could simply
+        # be 0, or selecting it from our replaced chooser could skip setup).
+        print(f"  {'DELAY':13} dispatch left STOCK (passthrough) "
+              f"id 0x{STOCK_DELAY_ID:02x}  *** CONTROL BUILD ***")
+    elif probe == "send":
+        # No new code: point id 0x08 at the SEND client already placed
+        # above. It passes the audio through and only taps it, so a track
+        # with FX2 = DELAY stays audible.
+        #
+        # CAVEAT for reading the result: SEND reads its two send levels
+        # from p0/p1, and on this id those are DELAY's OWN knobs (TIME and
+        # its neighbour), not send levels. So the send AMOUNT is whatever
+        # those happen to be -- uncontrolled. The question this build
+        # answers is only "does the delay survive our code in its slot",
+        # not "is the send level right".
+        wrw_p(pp["xtab"] + STOCK_DELAY_ID * 3, fb_init)
+        wrw_p(pp["xtab"] + (PROC_OFF + STOCK_DELAY_ID) * 3, fb_proc)
+        print(f"  {'SEND @ 0x08':13} P:0x{fb_init:05x} "
+              f"(reuses the SEND client)  id 0x{STOCK_DELAY_ID:02x} "
+              f"*** DELAY's slot now runs SEND; audio passes through ***")
+    return cursor
+
+
+def _report_region(runs, _harvest, _sp, base_a, budget, cursor):
+    """What the placement used of the harvested region."""
+    if len(runs) < 2:
+        # ⚠️ WORDING FROZEN for a single run: the build report is API
+        # (refhash hashes it verbatim, verify_* parse it).
+        print(f"  region P:0x{base_a:05x}..0x{base_a + budget:05x} "
+              f"({budget} words)  used {cursor - base_a}  "
+              f"FREE {base_a + budget - cursor}")
+    else:
+        # ⚠️ THE SUMMARY KEEPS THE SINGLE-RUN SHAPE `(N words) used U
+        # FREE F` -- state.measure() reads the budget off it, and there
+        # must be exactly ONE such line per payload. The per-run lines
+        # below are deliberately spelled so they do NOT match it.
+        _used = sum(r["cursor"] - r["base"] for r in runs)
+        print(f"  region {len(runs)} runs ({budget} words)  "
+              f"used {_used}  FREE {budget - _used}")
+        for _i, _r in enumerate(runs, 1):
+            _e = _r["base"] + _r["words"]
+            _in = "/".join(k for k in _harvest
+                           if _r["base"] <= _sp[k][0] < _e)
+            print(f"    run {_i} P:0x{_r['base']:05x}..0x{_e:05x} "
+                  f"{_r['words']:5d} w  used "
+                  f"{_r['cursor'] - _r['base']:5d}  spare "
+                  f"{_e - _r['cursor']:5d}  {_in}")
+
+
+def _null_donor_ids(tag, pp, rd32, wr32, wrw_p, runs, _dev_chorus, _dry, _harvest, _sp, _written, _xt_base,
+                    _xt_layout, _xt_readers, base_a, cursor, fb_pos):
+    """The harvested effects whose code was overwritten, off the dispatch and the choosers."""
+    # ---- donor ids -> the null stub, BUT ONLY WHERE OUR CODE LANDED --
+    _hv = {k: _sp[k] for k in _harvest}
+    # ⚠️ THE REPORT NAMES ARE ONE WORD, and that is load-bearing rather
+    # than cosmetic: state.measure() reads `KEPT STOCK: (\S+)` and splits
+    # on "/", so a name with a space in it truncates the whole list at
+    # the first one. The old code took the lowercase donor keys and
+    # upper-cased them ("plate" -> "PLATE"); the module keys are "PLATE
+    # REV", so the first word is what keeps every existing report line
+    # byte-identical (refhash) and every existing parser working.
+    _short = {k: k.split()[0].upper() for k in _hv}
+    # ⚠️ PER RUN. One global cursor was right only while the region was
+    # one run; with two, an effect in a run we never opened is untouched
+    # however far the other run was packed.
+    _replaced = {_MODS[n].menu.replaces: n for n in CLONED_ORDER
+                 if _MODS[n].menu.replaces}
+    # (kept = harvested, unreached, and NOT replaced: a replaced effect's
+    # code may be untouched but its dispatch is ours, so it is not
+    # stock any more and must not be reported as kept.)
+    # Every word, not the first: a span that starts with a pinned run
+    # (stock.pinned) is written above it.
+    kept = [d for d, (a, _n) in _hv.items()
+            if not any(_written(w) for w in range(a, a + _n))
+            and d not in _replaced]
+    # With AUX FRAME an effect the remix lacks is dry on every track. Whether
+    # our code reached its words in this payload must not decide that:
+    # COMB FILTER played on tracks 1-4 (payload B) and was dry on 5-8.
+    if _dry:
+        kept = [d for d in kept if d in STOCK_ROWS]
+    # A harvested reader of the curve bank whose code the stream never
+    # reached would keep its stock dispatch and read our tables as its
+    # curves. Its code is untouched, its data is not: null it, and say so.
+    for d in [d for d in kept if _xt_layout and d in _xt_readers.get(tag, ())]:
+        kept.remove(d)
+        print(f"  {d}: code untouched, but the stock curve bank "
+              f"X:0x{_xt_base:05x} it reads now carries our tables -- "
+              f"dispatch nulled")
+    for donor, (a, _n) in _hv.items():
+        if donor in kept or donor in _replaced:
+            continue
+        eid = _MODS[donor].menu.fx2_id
+        wrw_p(pp["xtab"] + eid * 3, pp["nul_i"])
+        wrw_p(pp["xtab"] + (PROC_OFF + eid) * 3, pp["nul_p"])
+        # FX1 DRAWS NONE FOR IT TOO. A part still holding the id (stock
+        # FX1's default is FILTER) puts the chooser's cursor on NONE,
+        # and FX1_IDS is what the setup window opens under that cursor:
+        # left stock, it drew the given-up effect's knobs over the null
+        # stub, knobs that do nothing (#1478). FX2 has no NONE page, so
+        # its table stays stock. A DEV image (CHORUS taken, dsp_host
+        # only, never flashed) has no panel to draw, so it keeps its bytes.
+        _f1 = FX1_IDS + eid * 4
+        if not DEV and rd32(_f1) == _MODS[donor].menu.donor_desc + 0x38:
+            wr32(_f1, FX1_NONE)
+        # With AUX FRAME the same on FX2, the chooser's cursor on a row that
+        # exists. The Part validator clamps a page to its descriptor's ranges,
+        # so stock's own page would change the settings of a module that uses
+        # the id in another remix (SIDECHAIN_COMPRESSOR is COMPRESSOR's).
+        if _dry and eid not in {NEW_IDS[n] for n in CARRIED if n in NEW_IDS}:
+            wr32(FX2_IDS + eid * 4, FX1_NONE)
+            wr32(ID2POS + eid * 4, fb_pos)
+    if not kept:
+        # ⚠️ WORDING FROZEN for the default harvest: the build report is
+        # API (refhash hashes it, and verify_* parse it). Every shipping
+        # layout packs past all three, so this is the line every existing
+        # case still prints.
+        # ⚠️ WORDING FROZEN for the default: the report is API (refhash
+        # hashes it verbatim). DEV's CHORUS is named by the prefix, so it
+        # must not also appear in the list behind it.
+        _rest = [k for k in _harvest if not (_dev_chorus and k == "CHORUS")]
+        _dflt = list(_rest) == list(DEFAULT_HARVEST)
+        _all = ("CHORUS/" if _dev_chorus else "") + (
+            "PLATE/SPRING/DARK REV" if _dflt
+            else "/".join(_short[k] for k in _rest))
+        print(f"  donor ids ({_all}) "
+              f"-> null stub P:0x{pp['nul_i']:05x}/0x{pp['nul_p']:05x} -- any "
+              f"path resolving a donor id gets silence, not our code "
+              f"(defensive: the FX1 menu never listed the reverbs)")
+    else:
+        _gone = [_short[d] for d in _hv if d not in kept]
+        print(f"  donor ids taken ({'/'.join(_gone) or 'none'}) "
+              f"-> null stub P:0x{pp['nul_i']:05x}/0x{pp['nul_p']:05x}; "
+              f"KEPT STOCK: {'/'.join(_short[k] for k in kept)} -- this selection "
+              + (f"stops at P:0x{cursor:05x} and never touched their code"
+                 if len(runs) < 2 else
+                 f"never reached into their runs"))
+    if any(d in _replaced for d in _hv):
+        # Its own clause, emitted only when a replacement is selected,
+        # so every existing report line stays byte-identical.
+        print("  REPLACED: " + ", ".join(
+            f"{_short[d]}->{_replaced[d]}" for d in _hv if d in _replaced)
+            + " -- dispatch is the replacement's, not the null stub")
+    # A chooser row for a reverb whose words we just overwrote would
+    # point at a live descriptor over dead code: the panel would draw
+    # PLATE REV and the DSP would run ours. Refuse, loudly.
+    # ⚠️ NAME EVERY OFFENDER, NOT THE FIRST. Exiting on the first one
+    # made the operator iterate: remove PLATE, rebuild, fail on SPRING,
+    # remove that, rebuild, fail on DARK. The build knows all three the
+    # moment it knows the cursor, and the remixer's one-key fix can
+    # only remove what the build named.
+    _over = [(_name, _hv[_name][0] - base_a) for _name in STOCK_ROWS
+             if _name in _hv and _name not in kept]
+    if _over:
+        _list = ", ".join(f"{n} (starts at {a})" for n, a in _over)
+        sys.exit(f"payload {tag}: {_list} "
+                 f"{'are' if len(_over) > 1 else 'is'} listed in the "
+                 f"chooser but this selection places code over "
+                 f"{'them' if len(_over) > 1 else 'it'} (region used "
+                 f"{cursor - base_a} words) -- remove the row"
+                 f"{'s' if len(_over) > 1 else ''} or free the words")
+    if DEV:
+        print(f"  *** CHORUS (id 0x12) TAKEN as a fourth donor -- FX1 loses "
+              f"its chorus. DEV builds are never flashed. ***")
+    else:
+        print(f"  CHORUS (id 0x12) UNTOUCHED -- code and dispatch are stock, "
+              f"FX1 gets the real chorus back")
+
+
+def _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BASE, _delay_lit_want, _dry, _omitted,
+                   _tail, delay_src, demand_homes, demand_syms, dev_delay, fb_pos, guard_syms, hook_bodies,
+                   hook_chain, hook_stub_at, probe, reverb_src, send_src, stub_syms, tail_records, window_records):
+    """One payload: its region, its modules' code and its dispatch table."""
+    pp = PP[tag]
+    mods, _ = modules(bytes(img), va, ln)
+
+    def _p_off(addr):
+        """Image address of P word `addr`, through the record holding it."""
+        for sp, a, cnt, off in mods:
+            if sp == 0 and a <= addr < a + cnt:
+                return va + off + (addr - a) * 3
+        sys.exit(f"payload {tag}: no P record holds P:0x{addr:05x}")
+
+    def rdw_p_at(addr):
+        i = _p_off(addr) - BASE
+        return img[i] | (img[i + 1] << 8) | (img[i + 2] << 16)
+
+    def wrw_p_at(addr, v):
+        wrw_p(_p_off(addr), v)
+
+    def record(addr):
+        rec = [m for m in mods if m[0] == 0 and m[1] == addr]
+        if len(rec) != 1:
+            sys.exit(f"payload {tag}: expected one P module at 0x{addr:05x}")
+        return rec[0]
+
+    print(f"-- payload {tag} --")
+
+    _patch_payload_boot(tag, rdw_p_at, wrw_p_at)
+    _dev_chorus, _harvest, _listed, _sp, region, runs = _harvested_region(tag, mods, _tail)
+    # With nothing harvested there is no region at all -- legal, and
+    # what a pure stock chooser is. `_need` above has already refused it
+    # if anything wanted placing, so the rest of this runs over an empty
+    # stream and writes nothing.
+    base_a = region[0][1] if region else 0
+    budget = sum(m[2] for m in region)
+
+    def _end_of_run(a):
+        """End address of the run containing `a` (its own value if none)."""
+        for r in runs:
+            if r["base"] <= a < r["base"] + r["words"]:
+                return r["base"] + r["words"]
+        return a
+
+    def _written(a):
+        """Did the placed code actually reach address `a`?"""
+        for r in runs:
+            if r["base"] <= a < r["base"] + r["words"]:
+                return a < r["cursor"]
+        return False
+
+    def place(words, start):
+        """Write a contiguous word stream at P address `start`.
+
+        The records load back-to-back but are separated by headers in the
+        file, so the stream is cut at each record boundary.
+        """
+        i = 0
+        for _, a, cnt, off in region:
+            if i >= len(words):
+                break
+            pos = start + i
+            if not (a <= pos < a + cnt):
+                continue
+            n = min(len(words) - i, a + cnt - pos)
+            for k in range(n):
+                wrw_p(va + off + (pos - a + k) * 3, words[i + k])
+            i += n
+        if i != len(words):
+            sys.exit(f"payload {tag}: placement ran past the region")
+
+    _texts, plan = _payload_sources(tag, pp, XBUS_BASE, _delay_lit_want, delay_src, reverb_src, send_src)
+    # SPEC: each core carries only the engine it actually runs. Payload A
+    # keeps the reverb, payload B the delay; the other is not placed at all
+    # and its id is aliased to the fallback after placement (it needs its
+    # which only exists once SEND has been assembled at this cursor).
+    absent = []
+    if SPEC:
+        # A chooser module is placed on the payloads its DspSection
+        # declares (BusVerb A, BusDelay B). Its id on the other payload
+        # is aliased after placement.
+        for _k in CARRIED:
+            _d = _MODS[_k].dsp
+            _pl = _d.payloads if _d is not None else frozenset({"A", "B"})
+            if not _pl & {"A", "B"}:
+                sys.exit(f"{_k}: DspSection.payloads {sorted(_pl)} names "
+                         f"neither payload A nor B")
+            if tag not in _pl and _k in NEW_IDS:
+                absent.append(_k)
+        plan = tuple(p for p in plan if p[0] not in absent)
+    if NO_FB:
+        # The DSP half of the NONE fallback, and it needs no new code:
+        # the per-payload null stub is already in the image and is what
+        # the build points a silenced donor id at, described there as
+        # proven. Set before placement because nothing below assigns
+        # fb_init/fb_proc when the fallback is not a module.
+        fb_init, fb_proc = pp["nul_i"], pp["nul_p"]
+        wrw_p(pp["xtab"] + NONE_ID * 3, fb_init)
+        wrw_p(pp["xtab"] + (PROC_OFF + NONE_ID) * 3, fb_proc)
+    cursor = base_a
+    # LFO roll table: reverb_server.asm's rolled lines 2-7
+    # read per-line [rate const, phase slot, int slot, frac slot] from a
+    # 24-word P table via p:(r5)+. Placed immediately BEFORE the module so
+    # the address is known pre-assembly; the source's $facade literal is
+    # rewritten to it. dsp_asm has no dc directive, hence raw words here.
+    #: lines 0 and 1 joined the roll, in their own two-trip
+    # loop. They carry SIX-word records -- they drive the in-loop ALLPASS
+    # modulator as well as the tank one, which is why the 10 Aug pass left
+    # them out. Their records come FIRST so one r5 walks straight from
+    # record 1 into record 2 and the two loops share their whole setup.
+    # [rate const, phase slot, AP int, AP frac, MOD int, MOD frac]
+    LFO01 = [0x7f0000, 0x81, 0x31, 0x33, 0x21, 0x22,   # line 0  1.000x
+             0x6cc000, 0x4f, 0x34, 0x35, 0x23, 0x24]   # line 1  1.168x
+    LFOTAB = [0x5b0000, 0x50, 0x56, 0x57,   # line 2  0.711x
+              0x4a0000, 0x51, 0x58, 0x59,   # line 3  0.578x
+              0x760000, 0x47, 0x74, 0x75,   # line 4  0.922x
+              0x610000, 0x48, 0x76, 0x77,   # line 5  0.758x
+              0x4d0000, 0x49, 0x7a, 0x7e,   # line 6  0.602x
+              0x370000, 0x4a, 0x7f, 0x80]   # line 7  0.430x
+    # ⚠️ THE TABLE MUST FOLLOW THE SOURCE. An engine that has not been
+    # through the 17 Aug 0-1 roll reads record 2 FIRST, so prefixing the
+    # 0/1 records unconditionally would feed line 0's data to line 2 --
+    # silently, and in a build that still assembles. Keyed off a marker
+    # the rolled source carries, so verify_roll can hold BOTH engines at
+    # once and compare them.
+    LFO01_MARK = "LFO lines 0-1: ROLLED TOO"
+    PTABLE_MARK = "$fab1e0"          # schema.DspSection.ptable's literal
+    PTABLE2_MARK = "$fab2e0"         # schema.DspSection.ptable2's literal
+
+    # ---- XTABLE: the P tables go to the stock curve bank ------------
+    _xt_base, _xt_words = stock_mod.CURVE_BANK
+    _xt_readers = stock_mod.curve_bank_readers()
+    _xt_kept = sorted({k for ks in _xt_readers.values() for k in ks
+                       if k == "OUTSIDE-DONOR" or k in _listed})
+    # Every placed section with a table: chooser rows and hook-only
+    # sections alike (_texts holds a HOOKED one on its own payloads only).
+    _xt_tables = [k for k in sorted((k for k in CARRIED + HOOKED if k in _texts),
+                                    key=lambda k: _MODS[k].dsp.priority)
+                  if "$facade" in _texts[k] or PTABLE_MARK in _texts[k]]
+    _pristine = IMG.read_bytes()
+    _xt_rec = {t: stock_mod.curve_bank_record(_pristine, t) for t in "AB"}
+    _xt_same = (all(_xt_rec.values()) and
+                _pristine[_xt_rec["A"][0]:_xt_rec["A"][0] + _xt_words * 3]
+                == _pristine[_xt_rec["B"][0]:_xt_rec["B"][0] + _xt_words * 3])
+    _xt_layout, _xt_sites = {}, {}
+    if _xt_tables and _xt_kept:
+        print(f"  XTABLE: P tables stay in P -- "
+              f"{', '.join(_xt_kept)} reads the stock curve bank "
+              f"X:0x{_xt_base:05x} and is kept in the image")
+    elif _xt_tables and not _xt_same:
+        print(f"  XTABLE: P tables stay in P -- the stock curve bank "
+              f"X:0x{_xt_base:05x} is not one identical 4,096-word "
+              f"record in both payloads of this image")
+    elif _xt_tables:
+        _xa = _xt_base
+        for _k in _xt_tables:
+            _t = _texts[_k]
+            # A module may carry BOTH the LFO table and its own ptable
+            # (the reverb): they go in one slot, LFOTAB
+            # first, and each literal is rewritten to its own start.
+            _n = ((len(LFO01 + LFOTAB) if LFO01_MARK in _t else len(LFOTAB))
+                  if "$facade" in _t else 0) \
+                + (len(_MODS[_k].dsp.ptable) if PTABLE_MARK in _t else 0) \
+                + (len(_MODS[_k].dsp.ptable2) if PTABLE2_MARK in _t else 0)
+            _xt_layout[_k] = (_xa, _n)
+            _xa += _n
+        if _xa > _xt_base + _xt_words:
+            sys.exit(f"payload {tag}: the P tables ({_xa - _xt_base} words) "
+                     f"overrun the stock curve bank ({_xt_words} words)")
+        print(f"  XTABLE: P tables parked in the stock curve bank "
+              f"X:0x{_xt_base:05x}..0x{_xa:05x} ({_xa - _xt_base} words) -- "
+              f"every stock reader of it "
+              f"({'/'.join(sorted({k for ks in _xt_readers.values() for k in ks}))}) "
+              f"is harvested (static scan, not a read-watch)")
+
+    def place_x(words, start):
+        """Write table words into this payload's copy of the curve bank."""
+        off, cnt = _xt_rec[tag]
+        if not (_xt_base <= start and start + len(words) <= _xt_base + cnt):
+            sys.exit(f"payload {tag}: X table at 0x{start:05x} runs past "
+                     f"the curve bank record")
+        for k, w in enumerate(words):
+            wrw_p(BASE + off + (start - _xt_base + k) * 3, w)
+
+    # ---- XHARVEST: a given-up effect's own X data ----------------------
+    # The third place for a table, used only when a module's table and
+    # code fit neither the curve bank nor one P run: the X records only
+    # an effect on neither chooser addresses (stock.x_exclusive_runs),
+    # less any record a kept effect's pinned words read. Each table
+    # block goes whole into the first run it fits; adjacent records of
+    # one owner form one run. Every image that places without it is
+    # unchanged.
+    _xh_recs = stock_mod.x_records(_pristine, tag)
+    _xh_gone = stock_mod.harvested(_listed)
+    _xh_pin = frozenset(w for _a, _n, _k, _c in stock_mod.pinned(tag, _xh_gone)
+                        for w in range(_a, _a + _n))
+    _xh_runs = [{"base": a, "words": n, "owner": o, "cursor": a}
+                for a, n, o in stock_mod.x_exclusive_runs(tag, _xh_gone, _xh_pin)]
+
+    def place_xh(words, start):
+        """Write table words into this payload's X records at `start`."""
+        for k, w in enumerate(words):
+            a = start + k
+            r = next((r for r in _xh_recs if r[0] <= a < r[0] + r[1]), None)
+            if r is None:
+                sys.exit(f"payload {tag}: X:0x{a:05x} is in no X record")
+            wrw_p(BASE + r[2] + (a - r[0]) * 3, w)
+
+    def _xh_fit(blocks):
+        """First-fit X start per block over the XHARVEST runs, or None.
+        Does not move the cursors."""
+        cur = {id(r): r["cursor"] for r in _xh_runs}
+        out = []
+        for b in blocks:
+            r = next((r for r in _xh_runs
+                      if cur[id(r)] + len(b) <= r["base"] + r["words"]), None)
+            if r is None:
+                return None
+            out.append((cur[id(r)], r))
+            cur[id(r)] += len(b)
+        return out
+
+    def _p2x(src, name):
+        """Every `p:(` table read in the CODE becomes `x:(`; comments
+        are left alone. Returns (source, sites)."""
+        out, n = [], 0
+        for l in src.split("\n"):
+            code, sep, cmt = l.partition(";")
+            if re.search(r"\bp:", code) and "p:(" not in code:
+                sys.exit(f"XTABLE: {name} reads P memory other than "
+                         f"through p:(rN) -- {l.strip()!r}; a module "
+                         f"with a table may read P for nothing else")
+            n += code.count("p:(")
+            out.append(code.replace("p:(", "x:(") + sep + cmt)
+        if not n:
+            sys.exit(f"XTABLE: {name} has a table but no p:( read of it")
+        return "\n".join(out), n
+
+    for _n, _gk in enumerate(GUARD):
+        # the stock reverbs kept off loaded code: their ids' entries point at this payload's trampolines
+        _gid = stock_mod.BY_KEY[_gk].menu.fx2_id
+        wrw_p(pp["xtab"] + _gid * 3, guard_syms[tag][f"dwi_{_n}"])
+        wrw_p(pp["xtab"] + (PROC_OFF + _gid) * 3, guard_syms[tag][f"dwp_{_n}"])
+    frame_engine = None
+    if "AUX FRAME" in REMIX.modules:
+        if not SPEC or REMIX.fallback != "SEND" or DEV:
+            sys.exit("AUX FRAME requires SPEC, SEND fallback and shipping geometry")
+        frame_engine = "REVERB SERVER" if tag == "A" else "DELAY SERVER"
+    frame_entries = None
+    for name, src in plan:
+        if name == "AUX RETURNS" and frame_engine:
+            # A mixes before the tracks. Leave two full slots between
+            # the reader and even a one-block-late writer.
+            if src.count("; AUX_LAG") != 1:
+                sys.exit("AUX FRAME: missing mixer read offset")
+            src = re.sub(r"add +#>\$70,a +; AUX_LAG", "add     #>$50,a", src)
+        if name == "REVERB SERVER" and frame_engine:
+            # The delay is permanent. Its ring is cleared at boot.
+            # Sampling the transient live flag can spuriously gate the
+            # chain when a stamp lands between its read and clear.
+            src, nchain = re.subn(r"; FRAME_CHAIN_BEGIN.*?; FRAME_CHAIN_END",
+                                  "        move    #>$100000,a", src, flags=re.S)
+            if nchain != 1:
+                sys.exit("AUX FRAME: missing chain gain site")
+        if name == "AUX FRAME":
+            from remix.aux_frame import bind
+            if frame_entries is None:
+                sys.exit(f"AUX FRAME: {frame_engine} must be resident before the frame hook")
+            src = bind(src, tag, _MODS[frame_engine], frame_entries)
+        if name in WINDOW_KEYS and (name in WINDOW or tag == "B"):
+            # ---- IN THE SHARED WINDOW (schema.Remix.window): assembled once at its
+            # address, table behind the code, a record of payload A's upload; this
+            # payload's dispatch entries point at it. Takes no harvested words.
+            _wm = remix_modules()[name]
+            _wd = _wm.dsp
+            # a module whose two payloads assemble to different words (a hooked one: the stock
+            # addresses it replays into differ; a server: per-core code) has "KEY:B" for payload B's copy
+            _wk = name + ":B" if (tag == "B" and name + ":B" in WINDOW) else name
+            _wa = WINDOW[_wk]
+            if _wd.tail or _wd.pins:
+                sys.exit(f"{name}: placed in the shared window, so it has no tail or pins")
+            if _wd.window_x_tables:
+                src, _ = _p2x(src, name)
+            _wt = list(_wd.ptable)
+            if _wt and (PTABLE_MARK not in src or src.count(PTABLE_MARK) != 1):
+                sys.exit(f"payload {tag}: {name}: a DspSection.ptable and exactly one "
+                         f"{PTABLE_MARK} literal in the source go together")
+            # the second table follows the first (SIDECHAIN_COMPRESSOR's key filters), as on the harvested path
+            _wt2 = list(_wd.ptable2)
+            if bool(_wt2) != (PTABLE2_MARK in src) or src.count(PTABLE2_MARK) > 1 or (_wt2 and not _wt):
+                sys.exit(f"payload {tag}: {name}: a DspSection.ptable2, a ptable, and exactly one "
+                         f"{PTABLE2_MARK} literal in the source go together")
+            # the LFO roll table (the source's $facade literal) goes behind the code, before the ptable
+            _wl = ((LFO01 + LFOTAB) if LFO01_MARK in src else LFOTAB) if "$facade" in src else []
+            if _wl and src.count("$facade") != 1:
+                sys.exit(f"payload {tag}: {name} has multiple $facade LFOTAB literals -- expected exactly one")
+            def _asm_at(_addr, src=src, _wt=_wt, _wt2=_wt2, _wl=_wl, name=name):
+                """The module assembled at a window address: its code, then the LFO table, the ptable, the ptable2."""
+                _ws = src
+                if _wt or _wl:
+                    _w0, _ = assemble_syms(src.replace(PTABLE_MARK, "$0").replace(PTABLE2_MARK, "$0")
+                                           .replace("$facade", "$0"), _addr, label=name)
+                    _tb = _addr + len(_w0)
+                    _ws = src.replace("$facade", f"${_tb:x}").replace(PTABLE_MARK, f"${_tb + len(_wl):x}")
+                    if _wt2:
+                        _ws = _ws.replace(PTABLE2_MARK, f"${_tb + len(_wl) + len(_wt):x}")
+                _aw, _asyms = assemble_syms(_ws, _addr, label=name)
+                if (_wt or _wl) and len(_aw) != len(_w0):
+                    sys.exit(f"{name}: the code changed length with its table's address")
+                return list(_aw) + _wl + _wt + _wt2, _asyms
+            _ww, _wsyms = _asm_at(_wa)
+            if _wk in window_records and window_records[_wk][1] != _ww:
+                sys.exit(f"{name}: placed in the shared window as one copy, but its payload "
+                         f"A and payload B sources assemble to different words")
+            if _wk not in window_records:
+                from remix import dsp_ranges as _dr
+                for _o in _dr.owners(remix_registry.selected(REMIX)):
+                    if (_o.domain == "shared" and _o.start < _wa + len(_ww)
+                            and _wa < _o.end):
+                        sys.exit(f"{name}: P:0x{_wa:05x}..0x{_wa + len(_ww):05x} overlaps "
+                                 f"{_o.owner}'s {_o.what} "
+                                 f"(0x{_o.start:05x}..0x{_o.end:05x})")
+                for _on, (_oa, _ow) in window_records.items():
+                    if name in DEMAND and _on.removesuffix(":B") in DEMAND:
+                        continue     # two demand effects' blocks: never uploaded, and DLPUMP loads one a block
+                    if _oa < _wa + len(_ww) and _wa < _oa + len(_ow):
+                        sys.exit(f"{name} and {_on} overlap in the shared window")
+                window_records[_wk] = (_wa, _ww)
+                # a hooked module has no init/proc: its entry's two words then name the block's first word
+                demand_syms[_wk] = (_wsyms.get("init", _wa), _wsyms.get("proc", _wa))
+            if name in DEMAND and _wk == name:
+                # the effect's other homes (Remix.window_homes): assembled at each address by each payload, which must agree
+                from remix import dsp_ranges as _dr
+                for _ha in HOMES.get(name, ()):
+                    _hw, _hs = _asm_at(_ha)
+                    if (_ha - 0x30000) >> 14 != (_ha + len(_hw) - 1 - 0x30000) >> 14:
+                        sys.exit(f"{name}: its home at P:0x{_ha:05x}..0x{_ha + len(_hw):05x} crosses the end of its FX2 block")
+                    _prev = demand_homes.get((name, _ha))
+                    if _prev is not None:
+                        if _prev[0] != _hw:
+                            sys.exit(f"{name}: its home at P:0x{_ha:05x}: payload A and payload B sources assemble to different words")
+                        continue
+                    for _o in _dr.owners(remix_registry.selected(REMIX)):
+                        if _o.domain == "shared" and _o.start < _ha + len(_hw) and _ha < _o.end:
+                            sys.exit(f"{name}: its home at P:0x{_ha:05x}..0x{_ha + len(_hw):05x} overlaps "
+                                     f"{_o.owner}'s {_o.what} (0x{_o.start:05x}..0x{_o.end:05x})")
+                    for _on, (_oa, _ow) in window_records.items():
+                        if _on.removesuffix(":B") not in DEMAND and _oa < _ha + len(_hw) and _ha < _oa + len(_ow):
+                            sys.exit(f"{name}: its home at P:0x{_ha:05x} overlaps {_on} in the shared window")
+                    demand_homes[(name, _ha)] = (_hw, (_hs.get("init"), _hs.get("proc")))
+            for _h in _wd.hooks:
+                # the two stock words become `jsr >label`, a 24-bit address (schema.DspHook)
+                if not _h.on(tag):
+                    continue
+                _hs = _h.site_on(tag)
+                _got = (rdw_p_at(_hs), rdw_p_at(_hs + 1))
+                _want = _h.stock_on(tag)
+                if _got != _want:
+                    sys.exit(f"payload {tag}: {name}'s hook site P:0x{_hs:05x} holds "
+                             f"{_got[0]:06x} {_got[1]:06x}, not stock "
+                             f"{_want[0]:06x} {_want[1]:06x}; refusing")
+                if DSP_OVR.get((tag, _hs)) == name:
+                    # a bridge stands in for this hook: the jsr here is the bridged demand module's stub,
+                    # which jumps to this entry after its own body
+                    hook_chain[(tag, _hs)] = _wsyms[_h.label]
+                    print(f"  {'HOOK':13} P:0x{_hs:05x}    {name} {_h.label} P:0x{_wsyms[_h.label]:05x} "
+                          f"BRIDGED: the jsr here is a demand module's stub, which jumps to this entry")
+                    continue
+                _to = _wsyms[_h.label]
+                if name in DEMAND:
+                    hook_bodies[(name, _h.label)] = _to
+                    _to = hook_stub_at[(name, _h.label, tag)]
+                wrw_p_at(_hs, 0x0BF080)
+                wrw_p_at(_hs + 1, _to)
+                print(f"  {'HOOK':13} P:0x{_hs:05x} -> {name} {_h.label} "
+                      f"P:0x{_to:05x}  {_h.note}{' (its resident stub; the body is loaded on demand)' if name in DEMAND else ''}")
+            if _wd.hooks:
+                print(f"  {name:13} P:0x{_wa:05x}..0x{_wa + len(_ww):05x} ({len(_ww):4} words)  "
+                      f"no dispatch entry: reached by its hook(s)  IN THE SHARED WINDOW")
+                continue
+            init_a, proc_a = _wsyms.get("init"), _wsyms.get("proc")
+            if init_a is None or proc_a is None:
+                sys.exit(f"payload {tag}: {name} has no init/proc labels")
+            if name in DEMAND:
+                # the id's dispatch entries point at the stub; the real code is loaded on demand
+                init_a, proc_a = stub_syms["init"], stub_syms[f"dls_p{DEMAND[name]}"]
+            wrw_p(pp["xtab"] + NEW_IDS[name] * 3, init_a)
+            wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[name]) * 3, proc_a)
+            if name == REMIX.fallback:
+                wrw_p(pp["xtab"] + NONE_ID * 3, init_a)
+                wrw_p(pp["xtab"] + (PROC_OFF + NONE_ID) * 3, proc_a)
+                fb_init, fb_proc = init_a, proc_a
+            print(f"  {name:13} P:0x{_wa:05x}..0x{_wa + len(_ww):05x} ({len(_ww):4} words)  "
+                  f"id 0x{NEW_IDS[name]:02x}  IN THE SHARED WINDOW (one copy, both cores, "
+                  f"a record of payload A's upload)")
+            continue
+        if "$facade" in src and src.count("$facade") != 1:
+            sys.exit(f"payload {tag}: {name} has multiple $facade "
+                     f"LFOTAB literals -- expected exactly one")
+        _ptab = list(remix_modules()[name].dsp.ptable) if name in remix_modules() else []
+        _ptab2 = list(remix_modules()[name].dsp.ptable2) if name in remix_modules() else []
+        if PTABLE_MARK in src and (not _ptab or src.count(PTABLE_MARK) > 1):
+            sys.exit(f"payload {tag}: {name}: a DspSection.ptable and exactly one "
+                     f"{PTABLE_MARK} literal in the source go together "
+                     f"(table {len(_ptab)} words, literal x{src.count(PTABLE_MARK)})")
+        if (bool(_ptab2) != (PTABLE2_MARK in src) and PTABLE_MARK in src) \
+                or src.count(PTABLE2_MARK) > 1:
+            sys.exit(f"payload {tag}: {name}: a DspSection.ptable2 and exactly one "
+                     f"{PTABLE2_MARK} literal in the source go together "
+                     f"(table {len(_ptab2)} words, literal x{src.count(PTABLE2_MARK)})")
+        if _ptab and PTABLE_MARK not in src:
+            # The manifest declares a table this SOURCE never reads: an
+            # alternate engine (RVSRC= / DLSRC=, the reference side of
+            # verify_roll / verify_delay) from before the module owned
+            # one. Keyed on the source, like the LFO table, so the two
+            # engines build through one manifest.
+            print(f"  {name}: declares a {len(_ptab)}-word ptable the "
+                  f"source does not read -- not placed")
+            _ptab, _ptab2 = [], []
+        if DEV and name == "DELAY SERVER":
+            # DEV: the delay does NOT go in the donor region. It is
+            # assembled at DEV_DELAY_P (see that constant) and its module
+            # record is appended to the .mem dump after the image is
+            # written -- the payload has no slack for a new record, and
+            # dsp_host boots the dump, not the image. The dispatch
+            # entries in THIS image do point at DEV_DELAY_P, so the DEV
+            # .bin carries a dangling dispatch: one more reason it is
+            # never flashed. The region below now carries only SEND +
+            # LFOTAB + reverb, so the delay's growth budget is payload
+            # B's, not the hatch's.
+            # Its table:
+            # parked in the stock curve bank like everyone else's when
+            # the bank is free, else it LEADS the out-of-region record
+            # at DEV_DELAY_P and the code follows it -- the dump's one
+            # P record carries both, at the origin the code was
+            # assembled against.
+            _xa, _at, _lead = _xt_layout.get(name), DEV_DELAY_P, []
+            if _ptab and _xa is not None:
+                src, _xt_sites[name] = _p2x(
+                    src.replace(PTABLE_MARK, f"${_xa[0]:x}"), name)
+                if len(_ptab) != _xa[1]:
+                    sys.exit(f"payload {tag}: {name}'s table is "
+                             f"{len(_ptab)} words, its X slot {_xa[1]}")
+                place_x(_ptab, _xa[0])
+                print(f"  {'PTABLE':13} X:0x{_xa[0]:05x}..0x{_xa[0] + len(_ptab):05x} "
+                      f"({len(_ptab):4d} words)  {name}'s table  in the stock "
+                      f"curve bank, {_xt_sites[name]} p:( reads -> x:(")
+            elif _ptab:
+                src = src.replace(PTABLE_MARK, f"${DEV_DELAY_P:x}")
+                _at, _lead = DEV_DELAY_P + len(_ptab), list(_ptab)
+                print(f"  {'PTABLE':13} P:0x{DEV_DELAY_P:05x}..0x{_at:05x} "
+                      f"({len(_ptab):4d} words)  {name}'s table  (DEV: leads "
+                      f"the out-of-region record)")
+            words, init_a, proc_a = assemble(src, _at, label=name)
+            if _at + len(words) >= 0x20000:
+                sys.exit(f"payload {tag}: DEV delay overruns the "
+                         f"entry-point plausibility bound "
+                         f"(0x{_at + len(words):05x} >= 0x20000)")
+            wrw_p(pp["xtab"] + NEW_IDS[name] * 3, init_a)
+            wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[name]) * 3, proc_a)
+            if tag == "A":
+                dev_delay = _lead + list(words)
+            print(f"  {name:13} P:0x{_at:05x}..0x"
+                  f"{_at + len(words):05x} ({len(words):4} words)"
+                  f"  id 0x{NEW_IDS[name]:02x}  Y base 0x38000  "
+                  f"(DEV: OUT OF REGION, code lives in the .mem dump)")
+            continue
+        # ---- THE TAIL: above the payload's code, a record of its own ----
+        # (schema.DspSection.tail) Only where nothing is harvested
+        # (_tail_plan). P from the first word past the payload's highest
+        # load record in internal P, which no record covers, to the
+        # default map's 8K
+        # (CHIP.md section 3). The words go in tail_records and reach the
+        # chip in a pre-boot copy of the payload (after this pass); the
+        # hooks are stock words and are patched in place.
+        if name in _tail.get(tag, ()):
+            # internal P only: payload A's boot loader and the shared
+            # window's code sit at P:$30000 and above (CHIP.md section 3)
+            _top = max(_a + _c for _sp_, _a, _c, _o in mods
+                       if _sp_ == 0 and _a < TAIL_CEILING)
+            _rec = tail_records.setdefault(tag, [_top, []])
+            _at = _rec[0] + len(_rec[1])
+            _w, _syms = assemble_syms(src, _at, label=name)
+            if _at + len(_w) > TAIL_CEILING:
+                sys.exit(f"payload {tag}: {name} ({len(_w)} words at P:0x{_at:05x}) "
+                         f"passes P:0x{TAIL_CEILING:05x}, the default map's 8K of P")
+            for _sp_, _a, _c, _o in mods:
+                if _sp_ == 0 and _a < _at + len(_w) and _at < _a + _c:
+                    sys.exit(f"payload {tag}: P:0x{_at:05x}+{len(_w)} overlaps the "
+                             f"record at P:0x{_a:05x}+{_c}; the tail is not free")
+            _rec[1].extend(_w)
+            print(f"  {'TAIL':13} P:0x{_at:05x}..0x{_at + len(_w) - 1:05x} "
+                  f"({len(_w):4d} words)  {name}, a load record of its own "
+                  f"(pre-boot upload; nothing harvested)")
+            for _h in remix_modules()[name].dsp.hooks:
+                if not _h.on(tag):
+                    continue
+                _hs = _h.site_on(tag)
+                _got = (rdw_p_at(_hs), rdw_p_at(_hs + 1))
+                if _got != tuple(_h.stock):
+                    sys.exit(f"payload {tag}: {name}'s hook site P:0x{_hs:05x} holds "
+                             f"{_got[0]:06x} {_got[1]:06x}, not stock "
+                             f"{_h.stock[0]:06x} {_h.stock[1]:06x}; refusing")
+                wrw_p_at(_hs, 0x0BF080)
+                wrw_p_at(_hs + 1, _syms[_h.label])
+                print(f"  {'HOOK':13} P:0x{_hs:05x} -> {name} {_h.label} "
+                      f"P:0x{_syms[_h.label]:05x}  {_h.note}")
+            continue
+        # ---- FULLY PINNED: the dead interrupt vectors ----------------
+        # A section whose pieces are all pinned (schema.DspSection.pins)
+        # takes no words from the harvested region at all -- which is
+        # what lets a remix that harvests NOTHING carry one. Stock leaves
+        # runs of vector slots as `jmp *`, a self-jump that would freeze
+        # the core if that interrupt ever fired, so they are dead words;
+        # tools/verify/verify_dsp_vectors.py proves nothing arms one, on
+        # every build, and is the licence for this.
+        #
+        # The runs are not long enough for a section whole, so the source
+        # carries ONE cut (`pin_split_label`) with a one-word short jump
+        # in front of it that the build points at the second piece. Each
+        # piece is ASSEMBLED at its own address and never moved: a `do`
+        # loop's end address is absolute.
+        _sec = remix_modules()[name].dsp
+        _pins = _sec.pins if _sec is not None else ()
+        if _pins:
+            _w0, _s0 = assemble_syms(src, _pins[0], label=name)
+            _split = len(_w0)
+            if len(_pins) > 1:
+                if _sec.pin_split_label not in _s0:
+                    sys.exit(f"payload {tag}: {name} is pinned in {len(_pins)} pieces "
+                             f"but its source defines no label "
+                             f"{_sec.pin_split_label!r} to cut at")
+                _split = _s0[_sec.pin_split_label] - _pins[0]
+            _cuts = [(_pins[0], 0, _split)] + \
+                    ([(_pins[1], _split, len(_w0))] if len(_pins) > 1 else [])
+            # every word this would take must still be the stock self-jump
+            # pattern it was audited as (an even word is `jmp *`, the odd
+            # one zero) -- the same assertion DspHook makes at its site
+            for _at, _lo, _hi in _cuts:
+                for _k in range(_hi - _lo):
+                    _a, _got = _at + _k, rdw_p_at(_at + _k)
+                    if _got != ((0x0C0000 | _a) if _a % 2 == 0 else 0):
+                        sys.exit(f"payload {tag}: {name} would write P:0x{_a:05x}, which "
+                                 f"holds {_got:06x}, not the stock self-jump it was "
+                                 f"audited as; refusing")
+            _pinsym = {}
+            for _n, (_at, _lo, _hi) in enumerate(_cuts):
+                # assembled so that THIS piece lands where it is pinned;
+                # the bridge's placeholder becomes the next piece's address
+                _s2 = src.replace(PIN_BRIDGE, f"${_pins[1]:x}") if len(_pins) > 1 else src
+                if len(_pins) > 1 and src.count(PIN_BRIDGE) != 1:
+                    sys.exit(f"payload {tag}: {name} is cut in two, so its source must "
+                             f"carry the bridge `jmp {PIN_BRIDGE}` exactly once; "
+                             f"found {src.count(PIN_BRIDGE)}")
+                _w, _syms = assemble_syms(_s2, _at - _lo, label=name)
+                if len(_w) != len(_w0):
+                    sys.exit(f"payload {tag}: {name} assembles to {len(_w)} words at "
+                             f"P:0x{_at - _lo:05x} and {len(_w0)} at P:0x{_pins[0]:05x} "
+                             f"-- the encoding is not origin-invariant, so it cannot "
+                             f"be pinned")
+                for _k in range(_hi - _lo):
+                    wrw_p_at(_at + _k, _w[_lo + _k])
+                if _n == 0:
+                    _pinsym = _syms
+                print(f"  {'PINNED':13} P:0x{_at:05x}..0x{_at + _hi - _lo:05x} "
+                      f"({_hi - _lo:4d} words)  {name}"
+                      f"{', piece ' + str(_n + 1) if len(_cuts) > 1 else ''}"
+                      f", in stock's dead vectors (verify_dsp_vectors)")
+            for _h in (_sec.hooks or ()):
+                if not _h.on(tag):
+                    continue
+                _hs = _h.site_on(tag)
+                _got = (rdw_p_at(_hs), rdw_p_at(_hs + 1))
+                if _got != tuple(_h.stock):
+                    sys.exit(f"payload {tag}: {name}'s hook site P:0x{_hs:05x} holds "
+                             f"{_got[0]:06x} {_got[1]:06x}, not stock "
+                             f"{_h.stock[0]:06x} {_h.stock[1]:06x}; refusing")
+                wrw_p_at(_hs, 0x0BF080)
+                wrw_p_at(_hs + 1, _pinsym[_h.label])
+                print(f"  {'HOOK':13} P:0x{_hs:05x} -> {name} {_h.label} "
+                      f"P:0x{_pinsym[_h.label]:05x}  {_h.note}")
+            continue
+
+
+        # ---- pick a RUN that fits, lowest address first --------------
+        # A module is one code stream, so it goes wholly inside one run.
+        # First-fit in address order: with a single run this is exactly
+        # the old bump cursor, byte for byte (refhash). The LFO table
+        # rides with its module so the address the module was assembled
+        # against is always in the same run.
+        # ⚠️ THE MODULE IS ASSEMBLED ONCE PER CANDIDATE, because its
+        # origin is an argument -- cheap (the whole build is ~0.3 s) and
+        # it keeps the length honest instead of assuming origin-invariant
+        # encoding, which is exactly the kind of assumption this codebase
+        # has been burned by.
+        _xa = _xt_layout.get(name)          # (X address, words) or None
+        _lfo = "$facade" in src
+        # LFOTAB, the module's ptable, or BOTH in one slot (LFOTAB
+        # first; each literal rewritten to its own start), then ptable2.
+        _ltab = ((LFO01 + LFOTAB) if LFO01_MARK in src else LFOTAB) \
+            if _lfo else []
+
+        def _try_runs(xh):
+            """First run the module fits, as (run, table, source, origin,
+            words, syms), and the last (origin, length) tried. `xh` is
+            the XHARVEST start of each table block, or None."""
+            fit, last = None, None
+            for _r in runs:
+                _c, _end = _r["cursor"], _r["base"] + _r["words"]
+                _tab, _s2 = None, src
+                if _lfo or _ptab:
+                    _tab = _ltab + _ptab + _ptab2
+                    if xh is not None:
+                        _at, _at2 = xh[0], (xh[1] if _ptab2 else None)
+                    else:
+                        _at = _xa[0] if _xa is not None else _c
+                        _at2 = _at + len(_ltab) + len(_ptab)
+                    if xh is None and _xa is None and _c + len(_tab) > _end:
+                        continue
+                    if _lfo:
+                        _s2 = _s2.replace("$facade", f"${_at:x}")
+                    if _ptab:
+                        _s2 = _s2.replace(PTABLE_MARK, f"${_at + len(_ltab):x}")
+                    if _ptab2:
+                        _s2 = _s2.replace(PTABLE2_MARK, f"${_at2:x}")
+                    if xh is not None or _xa is not None:
+                        _s2, _xt_sites[name] = _p2x(_s2, name)
+                    else:
+                        _c += len(_tab)
+                _w, _syms = assemble_syms(_s2, _c, label=name)
+                last = (_c, len(_w))
+                if _c + len(_w) <= _end:
+                    fit = (_r, _tab, _s2, _c, _w, _syms)
+                    break
+            return fit, last
+
+        _fit, _last = _try_runs(None)
+        _xh = None
+        if _fit is None and _xa is None and _ptab and _xh_runs:
+            _blocks = [_ltab + _ptab] + ([_ptab2] if _ptab2 else [])
+            _xh = _xh_fit(_blocks)
+            if _xh is not None:
+                _fit, _xlast = _try_runs([a for a, _r in _xh])
+                if _fit is None:
+                    _xh = None
+        if _fit is None:
+            if len(runs) < 2 and _last is not None:
+                # ⚠️ WORDING FROZEN: the build report is API (refhash
+                # hashes the failure text of the overrun cases too).
+                sys.exit(f"payload {tag}: {name} overruns the region "
+                         f"({_last[0] + _last[1] - base_a} > {budget} "
+                         f"words)")
+            _big = max((r["base"] + r["words"] - r["cursor"]
+                        for r in runs), default=0)
+            _tot = sum(r["base"] + r["words"] - r["cursor"] for r in runs)
+            sys.exit(f"payload {tag}: {name} does not fit any harvested "
+                     f"run -- {_tot} words are free across {len(runs)} "
+                     f"separate runs but the largest single opening has "
+                     f"only {_big}; harvest an effect BETWEEN two runs to "
+                     f"join them into one")
+        _r, tab, src, cursor, words, _syms = _fit
+        _hooks = remix_modules()[name].dsp.hooks if name in remix_modules() else ()
+        init_a, proc_a = _syms.get("init"), _syms.get("proc")
+        if (name not in HOOKED and name not in STOCK_DSP
+                and (init_a is None or proc_a is None)):
+            sys.exit(f"payload {tag}: {name} has no init/proc labels")
+        for _h in _hooks:
+            if not _h.on(tag):
+                continue
+            if _h.label not in _syms:
+                sys.exit(f"payload {tag}: {name}'s hook at P:0x{_h.site_on(tag):05x} names "
+                         f"label {_h.label!r}, which the source does not define")
+        if tab is not None and _xh is not None:
+            _bl = [_ltab + _ptab] + ([_ptab2] if _ptab2 else [])
+            for _i, (_b, (_a, _xr)) in enumerate(zip(_bl, _xh)):
+                # a module that addresses these words itself would read
+                # or write under the table (ledger.curve_bank_claims'
+                # rule, for this ground)
+                for _on, _osrc in plan:
+                    for _g in ledger._X_ADDR.findall("\n".join(
+                            l.split(";", 1)[0] for l in _osrc.splitlines())):
+                        _v = int(next(h for h in _g if h), 16)
+                        if _a <= _v < _a + len(_b):
+                            sys.exit(f"payload {tag}: {_on} addresses "
+                                     f"X:0x{_v:05x}, where {name}'s table "
+                                     f"goes in {_xr['owner']}'s X data")
+                for _on, _osrc in plan:
+                    _om = remix_modules().get(_on)
+                    for _dr in (_om.claims.dsp_ranges
+                                if _om is not None and _om.claims is not None else ()):
+                        if (_dr.space == "x" and not _dr.half_relative
+                                and _dr.start < _a + len(_b) and _a < _dr.start + _dr.length):
+                            sys.exit(f"payload {tag}: {_on} claims X:0x{_dr.start:05x}"
+                                     f"+{_dr.length} ({_dr.what}), where {name}'s "
+                                     f"table goes in {_xr['owner']}'s X data")
+                place_xh(_b, _a)
+                _xr["cursor"] = _a + len(_b)
+                print(f"  {'PTABLE' if _i == 0 else 'PTABLE2':13} "
+                      f"X:0x{_a:05x}..0x{_a + len(_b):05x} "
+                      f"({len(_b):4d} words)  {name}'s table"
+                      + (" block 1" if len(_bl) > 1 and _i == 0 else
+                         " block 2" if _i else "")
+                      + f"  in {_xr['owner']}'s X data (given up)")
+            print(f"  {'':13} {name}: {_xt_sites[name]} p:( reads -> x:(")
+        elif tab is not None and _xa is not None:
+            if len(tab) != _xa[1]:
+                sys.exit(f"payload {tag}: {name}'s table is {len(tab)} "
+                         f"words, its X slot {_xa[1]}")
+            place_x(tab, _xa[0])
+            _both = _lfo and bool(_ptab)
+            print(f"  {'LFOTAB+PTABLE' if _both else 'LFOTAB' if _lfo else 'PTABLE':13} "
+                  f"X:0x{_xa[0]:05x}..0x{_xa[0] + len(tab):05x} "
+                  f"({len(tab):4d} words)  "
+                  + (f"rolled LFO lines {'0-7' if LFO01_MARK in src else '2-7'}"
+                     if _lfo else "")
+                  + (" + " if _both else "")
+                  + (f"{name}'s table" if _ptab else "")
+                  + f"  in the stock curve bank, {_xt_sites[name]} p:( "
+                    f"reads -> x:(")
+        elif tab is not None:
+            place(tab, _r["cursor"])
+            _both = _lfo and bool(_ptab)
+            if _lfo:
+                print(f"  {'LFOTAB+PTABLE' if _both else 'LFOTAB':13} "
+                      f"P:0x{_r['cursor']:05x}.."
+                      f"0x{_r['cursor'] + len(tab):05x} "
+                      f"({len(tab):4d} words)  rolled LFO lines "
+                      f"{'0-7' if LFO01_MARK in src else '2-7'}"
+                      + (f" + {name}'s table" if _both else ""))
+            else:
+                print(f"  PTABLE        P:0x{_r['cursor']:05x}.."
+                      f"0x{_r['cursor'] + len(tab):05x} "
+                      f"({len(tab):4d} words)  {name}'s table")
+        place(words, cursor)
+        _r["cursor"] = cursor + len(words)
+        for _h in _hooks:
+            # the two stock words become `jsr >label`; the section
+            # replays the displaced instruction (schema.DspHook)
+            if not _h.on(tag):
+                continue
+            _hs = _h.site_on(tag)
+            _got = (rdw_p_at(_hs), rdw_p_at(_hs + 1))
+            _want = _h.stock_on(tag)
+            if _got != _want:
+                sys.exit(f"payload {tag}: {name}'s hook site P:0x{_hs:05x} holds "
+                         f"{_got[0]:06x} {_got[1]:06x}, not stock "
+                         f"{_want[0]:06x} {_want[1]:06x}; refusing")
+            wrw_p_at(_hs, 0x0BF080)
+            wrw_p_at(_hs + 1, _syms[_h.label])
+            print(f"  {'HOOK':13} P:0x{_hs:05x} -> {name} {_h.label} "
+                  f"P:0x{_syms[_h.label]:05x}  {_h.note}")
+        if name in HOOKED or name in STOCK_DSP:
+            print(f"  {name:13} P:0x{cursor:05x}..0x{cursor + len(words):05x} "
+                  f"({len(words):4} words)  no dispatch entry: reached by its hook(s)"
+                  + (f"; id 0x{NEW_IDS[name]:02x} dispatches stock "
+                     f"{_MODS[name].menu.replaces}" if name in STOCK_DSP else ""))
+            cursor += len(words)
+            continue
+        if name == frame_engine:
+            frame_entries = init_a, proc_a
+            # the engine runs off the tracks: a track holding its id is dry
+            init_a, proc_a = (pp["nul_i"], pp["nul_p"]) if _dry else (fb_init, fb_proc)
+        wrw_p(pp["xtab"] + NEW_IDS[name] * 3, init_a)
+        wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[name]) * 3, proc_a)
+        if name == REMIX.fallback:
+            wrw_p(pp["xtab"] + NONE_ID * 3, init_a)          # id 0 alias,
+            wrw_p(pp["xtab"] + (PROC_OFF + NONE_ID) * 3, proc_a)   # fresh = send
+            fb_init, fb_proc = init_a, proc_a
+        extra = (f"  Y base 0x{0x38000 if DEV else pp['ybase']:x}"
+                 + ("  (shipping payload-B address, see plan above)"
+                    if DEV and pp['ybase'] != 0x38000 else "")
+                 if name == "DELAY SERVER" else "")
+        print(f"  {name:13} P:0x{cursor:05x}..0x{cursor + len(words):05x} "
+              f"({len(words):4} words)  id 0x{NEW_IDS[name]:02x}{extra}")
+        cursor += len(words)
+
+    _alias_unplaced_ids(pp, rdw_p, wrw_p, _dry, _omitted, absent, fb_init, fb_proc)
+    cursor = _place_delay_probe(pp, wrw_p, _end_of_run, cursor, fb_init, fb_proc, place, probe)
+    _report_region(runs, _harvest, _sp, base_a, budget, cursor)
+    _null_donor_ids(tag, pp, rd32, wr32, wrw_p, runs, _dev_chorus, _dry, _harvest, _sp, _written, _xt_base,
+                    _xt_layout, _xt_readers, base_a, cursor, fb_pos)
+    return dev_delay
+
+
+def _place_units(img, _cave_top, _exports, _last_placed, _link, _ovf_top, _resident_links, _sym, _units, cave_limit):
+    """The linked units that live in ROM, assembled and linked at the addresses they get here."""
+    for _m, _u in _units:
+        _work = pathlib.Path("out/linked") / _m.name / _u.label
+        _work.mkdir(parents=True, exist_ok=True)
+        _src = pathlib.Path(_u.source)
+        # Linked.defsyms: a bridge's target, else an earlier global, else
+        # the declared value; the oracle links the declared values.
+        _decl = dict(_u.defsyms)
+        _mine = tuple((n, _exports.get(n, v)) for n, v in _u.defsyms)
+        _rest = tuple((n, v) for n, v in _exports.items() if n not in _decl)
+        for _n, _v in _mine:
+            if _v != _decl[_n]:
+                print(f"  {_u.label}: {_n} -> 0x{_v:08x} (declared 0x{_decl[_n]:x})")
+        _sel = {_k: remix_modules()[_k] for _k in REMIX.modules}
+        _inc = None
+        if _u.include is not None:
+            _inc = _work
+            (_work / "remix.inc").write_text(_u.include(_sel, REMIX))
+        _uref = _u.reference_for(_sel)
+        if _uref is not None:
+            _ra, _rsha = _uref
+            (_work / "ref").mkdir(exist_ok=True)
+            _rb, _, _ = _link(_src, _ra, _u.cpu, _work / "ref", defsyms=tuple(_u.defsyms) + _rest,
+                              incdir=_inc, asdefs=tuple(_u.defsyms))
+            _got = hashlib.sha256(_rb).hexdigest()
+            if _got != _rsha:
+                sys.exit(f"{_m.key} {_u.label}: linked at the author's address "
+                         f"0x{_ra:08x} it is {len(_rb)} B sha256 {_got}, not the "
+                         f"author's {_rsha} -- source or toolchain drift; refusing")
+        _at = _u.cave_addr if _u.cave_addr is not None else (_cave_top + 0x7f) & ~0x7f
+        _b, _syms, _glob = _link(_src, _at, _u.cpu, _work, defsyms=_mine + _rest, incdir=_inc,
+                                 asdefs=_mine)
+        if _u.runtime_refs:
+            # Author-reference values are temporary imports, not exports other
+            # units may resolve. Only the final runtime supplies these names.
+            _late_names = {ref[0] for ref in _u.runtime_refs}
+            _glob = {n: v for n, v in _glob.items() if n not in _late_names}
+            _resident_links.append((_u, _at, _b, _glob, _mine, _rest, _inc, _work))
+        _exports.update(_glob)
+        if _at >= SAFE_CAVE_CEIL:
+            sys.exit(f"{_u.label}: linked at 0x{_at:08x}, above the safe ceiling")
+        if any(img[_at - BASE:_at - BASE + len(_b)]):
+            sys.exit(f"{_m.key} {_u.label} at 0x{_at:08x} not free")
+        _in = CLONE_BASE <= _at < cave_limit
+        if _in and _at + len(_b) > cave_limit:
+            sys.exit(f"{_u.label}: past the stock zero run")
+        img[_at - BASE:_at - BASE + len(_b)] = _b
+        _sym[_u.label] = _syms
+        _matches = " -- matches the author's build at 0x%08x" % _uref[0] if _uref else ""
+        print(f"  {_m.key}: {_u.label} {len(_b)} B linked at 0x{_at:08x}"
+              f"{' (pinned)' if _u.cave_addr is not None else ''}"
+              f"{_matches}")
+        if _in:
+            if _at + len(_b) > _cave_top:
+                _cave_top, _last_placed = _at + len(_b), f"{_m.key}'s {_u.label}"
+        elif OVERFLOW_RUN <= _at < OVERFLOW_RUN_END:
+            _ovf_top = max(_ovf_top, (_at + len(_b) + 3) & ~3)
+    return _cave_top, _last_placed, _ovf_top
+
+
+def _place_caves(img, wr32, _cave_top, _exports, _last_placed, _link, _ovf_top, _plan, _sym, _toolchain, cave_limit,
+                 clone_addr):
+    """The ColdFire caves (schema.CavePatch) and the hooks that reach them."""
+    _pool_caves = []          # (label, addr, length, declared base literals)
+    for _c, _b in _plan:
+        _floating = _c.cave_addr is None
+        if _floating:
+            _c = dataclasses.replace(_c, cave_addr=(_cave_top + 0x7f) & ~0x7f)
+        # ⚠️ A CAVE MAY LIVE OUTSIDE THE CLONE WINDOW. The region from
+        # CLONE_BASE to the chooser list is crowded -- six descriptor clones
+        # and fifteen label formatters left 84 bytes on the rig -- and
+        # docs/firmware/MAINMENU.md names two other unclaimed runs. A cave pinned into
+        # one of those is checked for being FREE (below) and for not
+        # overlapping another module's cave (the ledger), but it neither
+        # follows nor advances this region's cursor.
+        if _c.cave_addr >= SAFE_CAVE_CEIL:
+            sys.exit(
+                f"{_c.label}: cave pinned at 0x{_c.cave_addr:08x}, at or above "
+                f"the safe ceiling 0x{SAFE_CAVE_CEIL:08x}. That is OS image "
+                f"data (bss), not free space -- it reads zero at rest and the "
+                f"PROJECT subsystem clobbers it at runtime (tag 91 crashed on "
+                f"[PROJ]). Place the cave in the decoded 0x400d2000..0x400d8000 "
+                f"free region.")
+        _inside = CLONE_BASE <= _c.cave_addr < cave_limit
+        if _floating and _c.cave_addr + len(_b) > cave_limit \
+                and ((_ovf_top + 3) & ~3) + len(_b) <= OVERFLOW_RUN_END:
+            # A floating cave past the clone window goes to the second zero
+            # run, as a linked source cave that outgrows it does below. Test
+            # its end, not _inside: the 128-byte rounding can put its start
+            # past cave_limit already, on the chooser list.
+            _c = dataclasses.replace(_c, cave_addr=(_ovf_top + 3) & ~3)
+            _inside = False
+            print(f"  {_c.label}: past the clone window, placed in the overflow run")
+        elif _floating and not _inside:
+            # past the window, and the overflow run is too full for it
+            sys.exit(f"{_c.label}: {len(_b)} B fits neither the clone window "
+                     f"(full to 0x{cave_limit:08x}) nor the overflow run (next free "
+                     f"0x{(_ovf_top + 3) & ~3:08x}, ends 0x{OVERFLOW_RUN_END:08x})")
+        if _inside:
+            if _c.cave_addr < _cave_top:
+                sys.exit(f"{_c.label} at 0x{_c.cave_addr:08x} overlaps what precedes it "
+                         f"in the clone window ({_last_placed}, which ends at 0x{_cave_top:08x})")
+            if _c.cave_addr + len(_b) > cave_limit:
+                sys.exit(f"{_c.label}: {len(_b)} B at 0x{_c.cave_addr:08x} runs past the stock "
+                         f"zero run's limit 0x{cave_limit:08x} by "
+                         f"{_c.cave_addr + len(_b) - cave_limit} B (the long chooser list follows)")
+        if _c.hook_addr is not None:
+            got = bytes(img[_c.hook_addr - BASE:
+                            _c.hook_addr - BASE + len(_c.hook_stock)])
+            if got != _c.hook_stock:
+                sys.exit(f"{_c.label} hook site 0x{_c.hook_addr:08x} is not "
+                         f"stock ({got.hex()}) -- refusing")
+        _pokes = ()
+        if _c.emit is not None:
+            # A cave that points at itself: its bytes are a function of the
+            # address the line above just resolved (schema.CavePatch.emit).
+            _b, _pokes = _c.emit(_c.cave_addr)
+        if any(img[_c.cave_addr - BASE:_c.cave_addr - BASE + len(_b)]):
+            sys.exit(f"{_c.label} not free")
+        if OVERFLOW_RUN <= _c.cave_addr < OVERFLOW_RUN_END:
+            _ovf_top = max(_ovf_top, (_c.cave_addr + len(_b) + 3) & ~3)
+        # SOURCE IS THE TRUTH when a toolchain is present (schema.CavePatch):
+        # the cave is assembled and LINKED at the address just resolved and
+        # those bytes are written; the reference -- `pinned`, or the bytes an
+        # emit() returned -- must match or the build refuses. An emit() that
+        # returns b"" hands the bytes to the source entirely (its pokes still
+        # apply). An emit() that returns bytes is the legacy hand-assembled
+        # path and is left exactly alone. Without a toolchain the reference
+        # is written, as it always was.
+        _legacy_emit = _c.emit is not None and len(_b) > 0
+        if _c.source and _toolchain and not _legacy_emit:
+            # A bridge may redefine one of this cave's defsyms (CC_NEXT):
+            # the linked bytes then differ from the ratified form by exactly
+            # that address, so the oracle is set aside for it and said so.
+            _bridged = [n for n, _v in _c.defsyms if n in _exports]
+            _cdefs = tuple((n, _exports.get(n, v)) for n, v in _c.defsyms)
+            _lb, _lsyms, _lglob = _link(
+                _c.source, _c.cave_addr, _c.cpu,
+                pathlib.Path("out/linked/caves") / re.sub(r"\W+", "_", _c.label),
+                sections=(".text",), defsyms=_cdefs + tuple(_exports.items()), asdefs=_cdefs)
+            _exports.update(_lglob)
+            _ref = (_c.reference(_c.cave_addr) if _c.reference is not None
+                    else _c.pinned if _c.emit is None else _b)
+            if _bridged:
+                print(f"  {_c.label}: {', '.join(f'{n} -> 0x{_exports.get(n, 0):08x}' for n in _bridged)}"
+                      f" (bridged; the ratified-bytes oracle is set aside for this cave)")
+                _ref = b""
+            if _ref and _lb != _ref:
+                sys.exit(f"{_c.source} linked at 0x{_c.cave_addr:08x} no longer "
+                         f"matches the bytes the manifest ratifies ({len(_lb)} vs "
+                         f"{len(_ref)} B) -- re-pin them in the manifest deliberately")
+            if not _ref and not _lb:
+                sys.exit(f"{_c.label}: source produced no bytes")
+            if _c.reserve and len(_lb) > _c.reserve:
+                sys.exit(f"{_c.label}: linked {len(_lb)} B exceeds its declared "
+                         f"reserve of {_c.reserve} B")
+            if _floating and _inside and _c.cave_addr + len(_lb) > cave_limit:
+                # A floating source cave that no longer fits the clone window
+                # (the ROM units come first since 15 Sep 2026) goes to the
+                # second zero run, as the label formatters do; re-linked
+                # there, since its absolute references follow the address.
+                _at2 = (_ovf_top + 3) & ~3
+                if _at2 + len(_lb) > OVERFLOW_RUN_END:
+                    sys.exit(f"{_c.label}: {len(_lb)} B fits neither the clone "
+                             f"window (from 0x{_c.cave_addr:08x}) nor the overflow run")
+                _c = dataclasses.replace(_c, cave_addr=_at2)
+                _inside = False
+                _lb, _lsyms, _lglob = _link(
+                    _c.source, _c.cave_addr, _c.cpu,
+                    pathlib.Path("out/linked/caves") / re.sub(r"\W+", "_", _c.label),
+                    sections=(".text",), defsyms=_cdefs + tuple(_exports.items()), asdefs=_cdefs)
+                _exports.update(_lglob)
+                if _ref and _c.reference is not None:
+                    _ref = _c.reference(_c.cave_addr)
+                    if _lb != _ref:
+                        sys.exit(f"{_c.source} linked at 0x{_c.cave_addr:08x} no longer "
+                                 f"matches the bytes the manifest ratifies")
+                _ovf_top = (_c.cave_addr + len(_lb) + 3) & ~3
+                if _c.emit is not None:
+                    _, _pokes = _c.emit(_c.cave_addr)     # the dispatch repoint follows the cave
+                print(f"  {_c.label}: past the clone window, placed in the overflow run")
+            if any(img[_c.cave_addr - BASE:_c.cave_addr - BASE + len(_lb)]):
+                sys.exit(f"{_c.label} not free")
+            _b = _lb
+            _sym[_c.label] = _lsyms
+        elif _c.source and not _legacy_emit and not _b:
+            sys.exit(f"{_c.label}: its source is the only truth and there is no "
+                     f"m68k-elf toolchain -- run `make setup`")
+        img[_c.cave_addr - BASE:_c.cave_addr - BASE + len(_b)] = _b
+        if OVERFLOW_RUN <= _c.cave_addr < OVERFLOW_RUN_END:
+            _ovf_top = max(_ovf_top, (_c.cave_addr + len(_b) + 3) & ~3)
+        if _c.pool_base_literals:
+            _pool_caves.append((_c.label, _c.cave_addr, len(_b), _c.pool_base_literals))
+        for _pa, _expect, _write in _pokes:
+            _got = bytes(img[_pa - BASE:_pa - BASE + len(_expect)])
+            if _got != _expect:
+                sys.exit(f"{_c.label}: 0x{_pa:08x} holds {_got.hex()}, not "
+                         f"stock {_expect.hex()} -- refusing to write over a "
+                         f"table that is not where we think it is")
+            img[_pa - BASE:_pa - BASE + len(_write)] = _write
+            print(f"    poke 0x{_pa:08x}: {_expect.hex()} -> {_write.hex()}")
+        if _c.hook_addr is not None:
+            # The jsr is six bytes; the rest of the displaced span is nops.
+            # hook_stock is whole instructions, so its length is the span:
+            # ten for both tempo-sync caves, eight for cfprobe (a jsr plus
+            # a move-to-SR). Anything shorter than the jsr, or odd, is a
+            # manifest error.
+            _n = len(_c.hook_stock)
+            assert _n >= 6 and _n % 2 == 0, \
+                f"{_c.label}: hook_stock must be >= 6 even bytes, got {_n}"
+            img[_c.hook_addr - BASE:_c.hook_addr - BASE + _n] = \
+                b"\x4e\xb9" + _c.cave_addr.to_bytes(4, "big") \
+                + b"\x4e\x71" * ((_n - 6) // 2)
+        _reg = _c.registers_formatter
+        if _reg is not None and _reg.wraps:
+            sys.exit(f"{_c.label}: a wrapping formatter (FormatterReg.wraps) is a DRAM unit's")
+        if _reg is not None and _reg.module in clone_addr:
+            wr32(clone_addr[_reg.module] + 0x0ca + _reg.slot * 4,
+                 _c.cave_addr + _reg.offset)
+            wr32(clone_addr[_reg.module] + 0x0fa + _reg.slot * 4, 0)
+        _hook = (f", hook at 0x{_c.hook_addr:08x}"
+                 if _c.hook_addr is not None else "")
+        print(f"  {_c.label}: {len(_b)} bytes at 0x{_c.cave_addr:08x}"
+              f"{_hook}{_c.report_note}")
+        if _inside:
+            _cave_top, _last_placed = _c.cave_addr + len(_b), _c.label
+    return _cave_top, _ovf_top, _pool_caves
+
+
+def _plan_labels(_dram, _dram_clones, clone_addr):
+    """The label formatters to build; in a remix with DRAM units, theirs and the clones' units,
+    added to `_dram`."""
+    # ---- the label formatters' plan (placed below, after the links) -----
+    # One entry per select that prints its words: (module, slot, param,
+    # renames, names table). The table is the clone's own (P + NAMES_AT) or,
+    # for a host_slots module, the screen's NAMES_xx, by symbol: in a remix
+    # with DRAM units the formatters are DRAM units themselves (8 Oct 2026;
+    # the clone window and the overflow run until then), linked with the
+    # rest of the runtime, so the table may be another unit's.
+    _lplan = []
+    for name in CLONED_ORDER:
+        # A BLANKED module's page draws no knobs, so nothing ever calls its
+        # label formatters: skip them. On the rig that is the
+        # two hosts' six select labels, ~500 B the bus screen needs. The
+        # screen prints its own words (busscreen VERB_SELECTS / DLY_SELECTS).
+        if name in BLANKED:
+            continue
+        for _i, _p in enumerate(_MODS[name].params):
+            if not _p.prints_labels:
+                continue
+            # A MODE select with views gets the BIGGER cave: it renames the
+            # knobs around it before printing its own word, so the panel
+            # stops calling BusDelay's grain scatter "MDEP" (tools/
+            # mode_names.py). Everything else keeps the plain label cave.
+            _mod = _MODS[name]
+            _views = _mod.name_views_for(_i)
+            _ren = (mode_names.complete(_mod, _i, _views) if _views else {})
+            # Only the MODE select names itself (15 Sep 2026, image 26): a
+            # select whose word is not self-explaining (SIZE, SHFT,
+            # RATE) keeps its name, the tick widget flashing the word.
+            if _i == _mod.mode_slot:
+                _ren = mode_names.with_selfname(_ren, _i, _p.labels)
+            _desc = None
+            if _ren:
+                _desc = (f"{_clone_sym(name)}+0x{mode_names.NAMES_AT:x}" if _dram_clones
+                         else clone_addr[name] + mode_names.NAMES_AT)
+            if _ren and name in HOST_SLOTS:
+                # the renames go to the screen's own table: the shared
+                # descriptor keeps the host page's one name
+                _desc = f"NAMES_{NEW_IDS[name]:02x}"
+            _lplan.append((name, _i, _p, _ren, _desc))
+    _ldram = {}                     # (module, slot) -> its DRAM unit's label
+    if _dram_clones:
+        # The clones' home in the runtime: zeros the link places, filled
+        # from the staging bytes when every pass has written them.
+        _csrc = pathlib.Path("out/generated/clones.s")
+        _csrc.parent.mkdir(parents=True, exist_ok=True)
+        _csrc.write_text("        .text\n" + "".join(
+            f"        .balign 4\n        .globl  {_clone_sym(n)}\n{_clone_sym(n)}:\n"
+            f"        .space  {DESC_LEN}\n" for n in CLONED_ORDER))
+        _dram.append((_MODS[CLONED_ORDER[0]], Linked("clones", str(_csrc.resolve()), dram=True)))
+    if _dram:
+        _lsrc = pathlib.Path("out/generated/labels")
+        _lsrc.mkdir(parents=True, exist_ok=True)
+        for name, _i, _p, _ren, _desc in _lplan:
+            _ul = f"lfmt_{NEW_IDS[name]:02x}_{_i}"
+            _body = (mode_names.source(_p.labels, _desc, _ren) if _ren
+                     else label_fmt.source(_p.labels))
+            assert _body.startswith("        .text\n")
+            _f = _lsrc / f"{_ul}.s"
+            _f.write_text(f"        .text\n        .globl  {_ul}\n{_ul}:\n"
+                          + _body[len("        .text\n"):])
+            _dram.append((_MODS[name], Linked(_ul, str(_f.resolve()), dram=True)))
+            _ldram[(name, _i)] = _ul
+    return _ldram, _lplan
+
+
+def _reserve_arena(img, _FIT, _defs_for, _dram, _fixed, _platform, _regions):
+    """The platform's arena reserve, sized by a first link of the DRAM runtime."""
+    _plinked = None                 # stays None in a remix with no DRAM unit
+    _reservations = []
+    _reserve = None
+    _pbase = arena.BASE
+    if _dram:
+        _platform((arena.BASE, arena.MAX_RESERVE), arena.BASE + arena.MAX_RESERVE)
+        _ptop = json.loads(pathlib.Path("out/platform", platform_build.LAYOUT).read_text())["top"]
+        _ppages = platform_build.pages_needed(arena.BASE, _ptop, _regions, _fixed)
+        # pages a run of this build asked for when the clones' bytes packed past the
+        # ceiling (_relink below); 0 for every build that fits the first time
+        _ppages += int(os.environ.get("OCTABAM_RESERVE_EXTRA", "0"))
+        for _try in range(4):
+            _reserve = (arena.BASE, _ppages * arena.PAGE)
+            _pbase = arena.BASE + _ppages * arena.PAGE
+            try:
+                _plinked = _platform(_reserve, _pbase)
+                break
+            except SystemExit as _e:
+                if not any(_f in str(_e) for _f in _FIT):
+                    raise
+                _ppages += 1
+        else:
+            sys.exit("MEMORY: the platform runtime did not fit four pages past its sized reserve")
+        _reservations.append(("octabam platform", "bottom", _ppages))
+    _pdefs, _unit_defs = _defs_for(_pbase)
+    if _reservations:
+        _placed, _abase, _acount = arena.layout(_reservations)
+        for _pa, _pexp, _pw, _pnote in arena.pokes(_reservations):
+            _got = bytes(img[_pa - BASE:_pa - BASE + len(_pexp)])
+            if _got != _pexp:
+                sys.exit(f"arena: 0x{_pa:08x} ({_pnote}) holds {_got.hex()}, not stock "
+                         f"{_pexp.hex()} -- another module got there first; refusing")
+            img[_pa - BASE:_pa - BASE + len(_pw)] = _pw
+        _lay = json.loads(pathlib.Path("out/platform", platform_build.LAYOUT).read_text())
+        print("\n=== MEMORY: the platform's arena reserve ===")
+        _rows = {}
+        for _k, _l, _td, _bss in _lay["units"]:
+            # the build's own units: the descriptor clones, the label formatters
+            _k = ("(descriptor clones)" if _l == "clones" else
+                  "(label formatters)" if _l.startswith("lfmt_") else _k)
+            _r = _rows.setdefault(_k, [0, 0, 0])
+            _r[0] += 1
+            _r[1] += _td
+            _r[2] += _bss
+        for _k, (_nu, _td, _bss) in _rows.items():
+            print(f"  {_k:24s} {_nu:2d} unit(s)  {_td:>10,} B code+data  {_bss:>10,} B .bss")
+        print(f"  {'(link alignment)':24s}            "
+              f"{_lay['runtime_end'] - _lay['base'] - sum(r[1] for r in _rows.values()):>10,} B")
+        print(f"  {'loader stage':24s}            {_lay['stage_end'] - _lay['stage']:>10,} B  "
+              f"packed runtime, dead after the boot depack")
+        for _rs, (_ra, _rn) in _lay.get("regions", {}).items():
+            _ro = next((_k for _k in REMIX.modules
+                        for _r in getattr(remix_modules()[_k], "dram_regions", ()) if _r.symbol == _rs),
+                       "(DSP tail)")    # the tail's pre-boot copy (TAIL_REGION)
+            print(f"  {_ro + ' ' + _rs:24s}            {_rn:>10,} B  DramRegion at 0x{_ra:08x}")
+        for _fl, _flo, _fhi in _fixed:
+            print(f"  {_fl:24s}            {_fhi - _flo:>10,} B  ArenaReserve at 0x{_flo:08x}")
+        for _p in _placed:
+            print(f"  arena: {_p.owner} takes {_p.pages} pages at the {_p.where}, "
+                  f"0x{_p.start:08x}..0x{_p.end:08x} ({_p.pages * arena.PAGE:,} B)")
+        print(f"  arena: base 0x{_abase:08x}, {_acount:,} pages "
+              f"({_acount * arena.PAGE // 1048576} MB) left for samples and recorders "
+              f"(stock {arena.PAGES:,}); {len(arena.pokes(_reservations))} words rewritten")
+    return _pbase, _pdefs, _plinked, _reserve, _unit_defs
+
+
+def _link_runtime(img, wr32, _appends, _dram, _early, _exports, _link, _platform_at, _plinked, _regions, _reserve,
+                  _resident_links, _sel, _sym, _wrapping, clone_addr):
+    """The DRAM runtime's symbols, checks and boot detour; the loader and payloads go in `_appends`."""
+    _pgsyms = _psyms = _punits = None       # stay None in a remix with no DRAM unit
+    if _dram:
+        _pappend, _psyms, _pgsyms, _punits, _ploader, _boot, _pnames = _plinked
+        for _m, _u in _early:
+            _sym[_u.label] = _ploader
+            print(f"  {_m.key}: {_u.label} in the loader at 0x{_ploader.get(_u.label, 0):08x}")
+        for _m, _u in _dram:
+            # refs name units; each unit's table holds its own symbols, so a
+            # same-named label in another unit cannot shadow a detour's target
+            _sym[_u.label] = _punits[_u.label]
+            _uref = _u.reference_for(_sel)
+            if _uref is not None:
+                # The author's oracle for a DRAM unit: linked alone at the
+                # author's own address, for the chip (the platform's ISA),
+                # with the declared defsyms and this remix's remix.inc.
+                _ra, _rsha = _uref
+                _rw = pathlib.Path("out/platform/ref") / _u.label
+                _rw.mkdir(parents=True, exist_ok=True)
+                _rinc = None
+                if _u.include is not None:
+                    _rinc = _rw
+                    (_rw / "remix.inc").write_text(_u.include(_sel, REMIX))
+                _rb, _, _ = _link(pathlib.Path(_u.source), _ra, "54455", _rw,
+                                  defsyms=tuple(_u.defsyms), incdir=_rinc, asdefs=tuple(_u.defsyms))
+                _got = hashlib.sha256(_rb).hexdigest()
+                if _got != _rsha:
+                    sys.exit(f"{_m.key} {_u.label}: linked at the author's address "
+                             f"0x{_ra:08x} it is {len(_rb)} B sha256 {_got}, not the "
+                             f"author's {_rsha} -- source or toolchain drift; refusing")
+                print(f"  {_m.key} {_u.label}: matches the author's build at 0x{_ra:08x} ({len(_rb):,} B)")
+        _exports.update(_pgsyms)
+        # Entry addresses were needed to link the runtime; now complete the
+        # reverse references using that runtime's per-unit symbol tables.
+        from remix import resident_link
+        for _u, _at, _before, _oldglob, _mine, _rest, _inc, _work in _resident_links:
+            try:
+                _resolved = resident_link.resolve(_u, _punits)
+                _defs = tuple((n, _resolved.get(n, v)) for n, v in _mine)
+                _after, _syms, _glob = _link(pathlib.Path(_u.source), _at, _u.cpu, _work,
+                                            defsyms=_defs + _rest, incdir=_inc, asdefs=_defs)
+                _glob = {n: v for n, v in _glob.items() if n not in _resolved}
+                resident_link.check_layout(_u.label, _before, _oldglob, _after, _glob)
+            except ValueError as _error:
+                sys.exit(str(_error))
+            if bytes(img[_at - BASE:_at - BASE + len(_before)]) != _before:
+                sys.exit(f"{_u.label}: resident bytes changed before runtime reference link")
+            img[_at - BASE:_at - BASE + len(_after)] = _after
+            _sym[_u.label] = _syms
+            # --defsym imports also appear in nm's global table. They may
+            # contain staging addresses (notably CLONE_*); retain the final
+            # provider exports installed above, publishing only this unit's own.
+            _imports = dict(_rest)
+            _exports.update({n: v for n, v in _glob.items() if n not in _imports})
+            print(f"  {_u.label}: {len(_resolved)} runtime references resolved; resident layout unchanged")
+        # DRAM label formatters (Linked.registers_formatter), as the cave
+        # registration above: skipped for a module not cloned or BLANKED,
+        # (CAVE OFF drops TEMPO SYNC's unit itself).
+        for _m, _u in _dram:
+            _reg = _u.registers_formatter
+            if _reg is None or _reg.module not in clone_addr or _reg.module in BLANKED:
+                continue
+            _fa = _psyms[_reg.symbol] + _reg.offset
+            if _reg.wraps:
+                # written after the raw descriptor words (1c), over A only
+                _wrapping.append((_m.key, _u.label, _reg, _fa))
+                continue
+            wr32(clone_addr[_reg.module] + 0x0ca + _reg.slot * 4, _fa)
+            wr32(clone_addr[_reg.module] + 0x0fa + _reg.slot * 4, 0)
+            print(f"  {_m.key} {_u.label}: {_reg.symbol} 0x{_fa:08x} registered as "
+                  f"{_reg.module} p{_reg.slot}'s formatter")
+        _platform_at = len(_appends)
+        _appends.append(("octabam loader + payloads (" + ", ".join(_pnames) + ")", _pappend))
+        _ba, _bexp, _bw, _bnote = _boot
+        _got = bytes(img[_ba - BASE:_ba - BASE + len(_bexp)])
+        if _got != _bexp:
+            sys.exit(f"boot site 0x{_ba:08x} holds {_got.hex()}, not stock "
+                     f"{_bexp.hex()} -- refusing to redirect boot")
+        img[_ba - BASE:_ba - BASE + len(_bw)] = _bw
+        print(f"    poke 0x{_ba:08x}: {_bexp.hex()} -> {_bw.hex()}  {_bnote}")
+        _dsize = sum(1 for _ in _dram)
+        print(f"  platform runtime: {_dsize} DRAM unit(s) linked at "
+              f"0x{_reserve[0]:08x}, payloads {', '.join(_pnames)}, "
+              f"append {len(_pappend):,} B at 0x{platform_build.LOADER_AT:08x}"
+              if _reserve else
+              f"  platform loader: payloads {', '.join(_pnames)}, "
+              f"append {len(_pappend):,} B at 0x{platform_build.LOADER_AT:08x}")
+        for _s, _n, _al in _regions:
+            print(f"  dram region: {_s} {_n:,} B at 0x{_psyms[_s]:08x}")
+    return _pgsyms, _platform_at, _psyms, _punits
+
+
+def _write_tables(img, rd32, wr32, _cave_top, _ovf_top, _ovr_detours, _sym, cave_limit):
+    """The grown tables, detours, symbol refs and pokes of the linked units."""
+    for _m, _t in [(remix_modules()[_k], _t) for _k in REMIX.modules
+                   for _t in getattr(remix_modules()[_k], "tables", ())]:
+        if _t.refs and all((_ra, _m.key) in _ovr_detours for _ra, _old in _t.refs):
+            print(f"  {_m.key}: table {_t.label} bridged -- another module stands in for "
+                  f"every ref; not placed")
+            continue
+        _ents = _t.entries([rd32(_t.old + i * 4) for i in range(_t.count)],
+                           [_sym[u][s] for u, s in _t.symbols])
+        _blob = b"".join(v.to_bytes(4, "big") for v in _ents)
+        _at = (_cave_top + 0x7f) & ~0x7f
+        _in = _at + len(_blob) <= cave_limit
+        if not _in:
+            # past the clone window: the overflow run, as a floating cave
+            _at = (_ovf_top + 3) & ~3
+            if _at + len(_blob) > OVERFLOW_RUN_END:
+                sys.exit(f"{_m.key} table {_t.label} ({len(_blob)} B) fits neither the "
+                         f"clone window nor the overflow run")
+        if any(img[_at - BASE:_at - BASE + len(_blob)]):
+            sys.exit(f"{_m.key} table {_t.label} at 0x{_at:08x} not free")
+        img[_at - BASE:_at - BASE + len(_blob)] = _blob
+        if _in:
+            _cave_top = _at + len(_blob)
+        else:
+            _ovf_top = (_at + len(_blob) + 3) & ~3
+        for _ra, _old in _t.refs:
+            if (_ra, _m.key) in _ovr_detours:
+                print(f"    ref 0x{_ra:08x}: bridged -- another module stands in for it")
+                continue
+            if rd32(_ra) != _old:
+                sys.exit(f"{_m.key} table {_t.label}: ref 0x{_ra:08x} holds "
+                         f"0x{rd32(_ra):08x}, not 0x{_old:08x}; refusing")
+            wr32(_ra, _at)
+        print(f"  {_m.key}: table {_t.label} {_t.count}+{len(_t.symbols)} entries at "
+              f"0x{_at:08x}, {len(_t.refs)} refs repointed"
+              + (f", inserted at {_t.insert_at}" if _t.insert_at is not None else ""))
+
+    for _m, _d in [(remix_modules()[_k], _d) for _k in REMIX.modules
+                   for _d in getattr(remix_modules()[_k], "detours", ())]:
+        if (_d.site, _m.key) in _ovr_detours:
+            print(f"  {_m.key}: detour at 0x{_d.site:08x} bridged -- another module's stub "
+                  f"stands in for it")
+            continue
+        _n = _d.pad_to or 6
+        assert _n >= 6 and _n % 2 == 0, \
+            f"{_m.key} detour at 0x{_d.site:08x}: pad_to {_n} must be an even count >= 6"
+        assert len(_d.expect) >= _n, \
+            f"{_m.key} detour at 0x{_d.site:08x}: expect covers {len(_d.expect)} of the {_n} bytes written"
+        _got = bytes(img[_d.site - BASE:_d.site - BASE + len(_d.expect)])
+        if _got != _d.expect:
+            sys.exit(f"{_m.key} detour {_d.note or _d.symbol} at 0x{_d.site:08x} finds "
+                     f"{_got.hex()}, not {_d.expect.hex()}; refusing")
+        if _d.target is None and _d.symbol not in _sym.get(_d.unit, {}):
+            sys.exit(f"{_m.key} detour {_d.symbol} at 0x{_d.site:08x}: {_d.unit} does "
+                     f"not define it; refusing")
+        _target = _d.target if _d.target is not None else _sym[_d.unit][_d.symbol]
+        _op = {"jmp": b"\x4e\xf9", "jsr": b"\x4e\xb9", "lea": _d.expect[:2]}[_d.kind]
+        _w = _op + _target.to_bytes(4, "big")
+        img[_d.site - BASE:_d.site - BASE + _n] = _w + b"\x4e\x71" * ((_n - 6) // 2)
+        _what = f"{_d.unit}:{_d.symbol}" if _d.target is None else "stock"
+        print(f"  {_m.key}: {_d.kind} 0x{_d.site:08x} -> {_what} 0x{_target:08x}  {_d.note}")
+
+    for _m, _r in [(remix_modules()[_k], _r) for _k in REMIX.modules
+                   for _r in getattr(remix_modules()[_k], "symbol_refs", ())]:
+        if (_r.addr, _m.key) in _ovr_detours:
+            print(f"    ref 0x{_r.addr:08x}: {_m.key}:{_r.symbol} bridged -- another "
+                  f"module stands in for it")
+            continue
+        _got = rd32(_r.addr)
+        if _got != _r.expect:
+            sys.exit(f"{_m.key} symbol ref {_r.note or _r.symbol} at "
+                     f"0x{_r.addr:08x} finds 0x{_got:08x}, not "
+                     f"0x{_r.expect:08x}; refusing")
+        if _r.symbol not in _sym.get(_r.unit, {}):
+            sys.exit(f"{_m.key} symbol ref {_r.symbol} at 0x{_r.addr:08x}: {_r.unit} does "
+                     f"not define it; refusing")
+        _target = _sym[_r.unit][_r.symbol] + _r.addend
+        wr32(_r.addr, _target)
+        print(f"    ref 0x{_r.addr:08x}: 0x{_r.expect:08x} -> "
+              f"{_r.unit}:{_r.symbol} 0x{_target:08x}  {_r.note}")
+
+    for _m, _p in [(remix_modules()[_k], _p) for _k in REMIX.modules
+                   for _p in getattr(remix_modules()[_k], "pokes", ())]:
+        if (_p.addr, _m.key) in _ovr_detours:
+            print(f"    poke 0x{_p.addr:08x}: {_m.key} bridged -- another module stands "
+                  f"in for it")
+            continue
+        _got = bytes(img[_p.addr - BASE:_p.addr - BASE + len(_p.expect)])
+        if _got != _p.expect:
+            sys.exit(f"{_m.key} poke {_p.note} at 0x{_p.addr:08x} finds {_got.hex()}, "
+                     f"not {_p.expect.hex()}; refusing")
+        img[_p.addr - BASE:_p.addr - BASE + len(_p.write)] = _p.write
+        print(f"    poke 0x{_p.addr:08x}: {_p.expect.hex()} -> {_p.write.hex()}  {_p.note}")
+    return _cave_top, _ovf_top
+
+
+def _label_formatters(img, wr32, _cave_top, _dram_clones, _exports, _ldram, _lplan, _ovf_top, _psyms, _reserve, _sym,
+                      cave_end, cave_limit, clone_addr):
+    """The words a labelled select prints in place of its number."""
+    # ---- the mode selects print their WORDS ------------------------------
+    # Every stepped select drew as a bare number -- a MODE select as `1 2 3`
+    # where the manifest has said FOLD RING BOTH all along -- because
+    # Param.labels was authored, schema-checked against count, and then never
+    # read. This is the pass that makes it load-bearing.
+    #
+    # Only the "A" array (P+0x0ca) moves. B stays 0x40047254, the CHORUS.TAPS
+    # tick widget the clone loop already chose: the ticks are the right
+    # picture for an enumerated control, and B=0 would drop back to a plain
+    # dial. So this replaces WHAT IS PRINTED, not how it is drawn.
+    #
+    # The bytes come from tools/build/label_fmt.py rather than a pinned CavePatch:
+    # twelve caves whose contents vary with the labels cannot be hand-pinned,
+    # and emit() is re-derived through m68k-elf-as whenever one is on PATH.
+    _lbl_top = max(_cave_top, cave_end)
+    _lbl = []
+    _rt = (pathlib.Path("out/platform/runtime/runtime.bin").read_bytes()
+           if _ldram else b"")
+    for name, _i, _p, _ren, _desc in _lplan:
+        if _ren and isinstance(_desc, str):
+            _dsym, _, _doff = _desc.partition("+")
+            if _dsym not in _exports:
+                sys.exit(f"{name}: no linked unit exports {_dsym} for its MODE renames")
+            # A DRAM clone's CLONE_<key> in _exports is its staging address,
+            # repointed only at the end; the runtime's formatter was linked
+            # against the clone's final address, which is in _psyms.
+            _dv = (_psyms[_dsym] if _dram_clones and _dsym == _clone_sym(name)
+                   else _exports[_dsym])
+            print(f"  {name} MODE renames -> {_desc} 0x{_dv + int(_doff or '0', 0):08x}")
+            _desc = _dv + int(_doff or "0", 0)
+        if _ren:
+            _bytes = mode_names.emit(_p.labels, _desc, _ren)
+            mode_names.verify(_p.labels, _desc, _ren)
+        else:
+            _bytes = label_fmt.emit(_p.labels)
+            label_fmt.verify(_p.labels)
+        _ovf = False
+        if (name, _i) in _ldram:
+            # A DRAM unit: the bytes the link made must be emit()'s.
+            _at = _sym[_ldram[(name, _i)]][_ldram[(name, _i)]]
+            _o = _at - _reserve[0]
+            if _rt[_o:_o + len(_bytes)] != _bytes:
+                sys.exit(f"{name} slot {_i}: the linked label formatter at 0x{_at:08x} "
+                         f"differs from label_fmt/mode_names.emit -- refusing")
+        else:
+            # Past the clone window? Into the second zero run, above the
+            # caves pinned there. Either region is checked free; a formatter
+            # is position independent (pc-relative tables, absolute OS
+            # targets), so it neither knows nor cares which run it is in.
+            _at = _lbl_top
+            _ovf = _lbl_top + len(_bytes) > cave_limit
+            if _ovf:
+                _at = _ovf_top
+                if _at + len(_bytes) > OVERFLOW_RUN_END:
+                    sys.exit(f"label formatters do not fit: {name} slot {_i} "
+                             f"needs {len(_bytes)} B; the clone window ends at "
+                             f"0x{cave_limit:08x} and the overflow run at "
+                             f"0x{OVERFLOW_RUN_END:08x} (next free "
+                             f"0x{_at:08x})")
+            if any(img[_at - BASE:_at - BASE + len(_bytes)]):
+                sys.exit(f"label cave at 0x{_at:08x} is not free")
+            img[_at - BASE:_at - BASE + len(_bytes)] = _bytes
+        wr32(clone_addr[name] + 0x0ca + _i * 4, _at)
+        _lbl.append((name, _i, _p.name.decode("latin1"), _at,
+                     len(_bytes), _p.labels, bool(_ren)))
+        if (name, _i) in _ldram:
+            pass
+        elif _ovf:
+            _ovf_top = (_at + len(_bytes) + 3) & ~3
+        else:
+            _lbl_top += len(_bytes)
+    for _n, _i, _nm, _a, _sz, _labels, _rn in _lbl:
+        print(f"  {_n:13s} slot {_i:<2} {_nm:<5} prints "
+              f"{'|'.join(_labels)}  ({_sz} B at 0x{_a:08x})"
+              + (" + RENAMES its neighbours per mode" if _rn else ""))
+    if _ldram:
+        print(f"  {len(_ldram)} label formatters in the DRAM runtime, each == its emit()")
+    elif _lbl:
+        print(f"  {len(_lbl)} label formatters, "
+              f"0x{max(_cave_top, cave_end):08x}..0x{_lbl_top:08x} "
+              f"({_lbl_top - max(_cave_top, cave_end)} B)"
+              + (f"; {sum(1 for x in _lbl if x[3] >= OVERFLOW_RUN and x[3] < OVERFLOW_RUN_END)} "
+                 f"overflowed into 0x{OVERFLOW_RUN:08x}.. (next free 0x{_ovf_top:08x})"
+                  if _ovf_top > OVERFLOW_RUN else ""))
+    return _lbl, _lbl_top, _ovf_top
+
+
+def _wide_dials(img, _lbl, _lbl_top, _link, _ovf_top, cave_limit):
+    """One shared dial for the labelled selects with more than five values."""
+    # A labelled select wider than CHORUS.TAPS' five-position widget falls
+    # back to the plain dial, whose raw 0..127 indexing otherwise uses only
+    # part of the arc. Install ONE schema-driven hook for every such slot in
+    # the remix. The generated table keys on formatter addresses, so another
+    # module opts in with Formatter.WIDE_STEPPED rather than claiming this
+    # shared stock detour or coupling itself to an existing module.
+    _wide = []
+    for _n, _i, _nm, _a, _sz, _labels, _rn in _lbl:
+        _p = _MODS[_n].params[_i]
+        if _i in _MODS[_n].wide_stepped_slots:
+            _wide.append((_a, _p.count - 1, _n, _i, _nm))
+    if _wide:
+        _owners = [(m.key, d.symbol) for m in _SEL for d in m.detours
+                   if d.site == wide_dial.SITE]
+        if _owners:
+            sys.exit(f"wide stepped formatter needs shared dial site "
+                     f"0x{wide_dial.SITE:08x}, already claimed by {_owners}")
+        _src = pathlib.Path("out/generated/wide_dial.s")
+        _src.parent.mkdir(parents=True, exist_ok=True)
+        _src.write_text(wide_dial.source([(a, maximum) for a, maximum, *_ in _wide]))
+        _at = (_lbl_top + 3) & ~3
+        _wb, _wsyms, _ = _link(_src, _at, "5475", "out/linked/wide_dial")
+        _in = _at + len(_wb) <= cave_limit
+        if not _in:
+            _at = (_ovf_top + 3) & ~3
+            _wb, _wsyms, _ = _link(_src, _at, "5475", "out/linked/wide_dial")
+        if _at + len(_wb) > (cave_limit if _in else OVERFLOW_RUN_END):
+            sys.exit(f"wide dial hook ({len(_wb)} B) does not fit")
+        if any(img[_at - BASE:_at - BASE + len(_wb)]):
+            sys.exit(f"wide dial hook at 0x{_at:08x} is not free")
+        _got = bytes(img[wide_dial.SITE - BASE:
+                         wide_dial.SITE - BASE + len(wide_dial.STOCK)])
+        if _got != wide_dial.STOCK:
+            sys.exit(f"wide dial site 0x{wide_dial.SITE:08x} is not stock "
+                     f"({_got.hex()})")
+        img[_at - BASE:_at - BASE + len(_wb)] = _wb
+        img[wide_dial.SITE - BASE:wide_dial.SITE - BASE + 6] = \
+            b"\x4e\xf9" + _wsyms["wide_dial_hook"].to_bytes(4, "big")
+        if _in:
+            _lbl_top = _at + len(_wb)
+        else:
+            _ovf_top = (_at + len(_wb) + 3) & ~3
+        print(f"  shared wide dial: {len(_wb)} B at 0x{_at:08x}, "
+              + ", ".join(f"{n} p{i} {nm}" for _, _, n, i, nm in _wide))
+    return _lbl_top, _ovf_top
+
+
+def _reserve_hook_stubs(_loader_check, loader_next, window_records):
+    """The resident stubs of the demand modules reached by hooks, reserved from `loader_next` on."""
     # ---- HOOKED DEMAND MODULES (docs/contributing/DEMAND_LOADER.md) --------------------------------------
     # A Remix.window_demand module reached by DspHooks, not by an id (SIDECHAIN_COMPRESSOR): its hooks
     # run whether or not its code is loaded, so each jsr goes to a resident stub, reserved here and
@@ -2718,1513 +4049,12 @@ mkgo:""",
                 print(f"  hook stub     P:0x{loader_next:05x}..0x{loader_next + _n:05x} ({_n} words)  {_k} {_h.label}, "
                       f"payload {'/'.join(_ts)}{', bridging ' + DSP_OVR[(_ts[0], _h.site_on(_ts[0]))] if _kind == 'bridge' else ''}")
                 loader_next += _n
-    pathlib.Path("out/dsp/demand_records.json").unlink(missing_ok=True)   # DLPUMP's table reads it after this stage
-    for tag, va, ln in PAYLOADS:
-        pp = PP[tag]
-        mods, _ = modules(bytes(img), va, ln)
-
-        def _p_off(addr):
-            """Image address of P word `addr`, through the record holding it."""
-            for sp, a, cnt, off in mods:
-                if sp == 0 and a <= addr < a + cnt:
-                    return va + off + (addr - a) * 3
-            sys.exit(f"payload {tag}: no P record holds P:0x{addr:05x}")
-
-        def rdw_p_at(addr):
-            i = _p_off(addr) - BASE
-            return img[i] | (img[i + 1] << 8) | (img[i + 2] << 16)
-
-        def wrw_p_at(addr, v):
-            wrw_p(_p_off(addr), v)
-
-        def record(addr):
-            rec = [m for m in mods if m[0] == 0 and m[1] == addr]
-            if len(rec) != 1:
-                sys.exit(f"payload {tag}: expected one P module at 0x{addr:05x}")
-            return rec[0]
-
-        print(f"-- payload {tag} --")
-
-        # Stock's core 1 -> core 0 mailbox is at X:0x37F00 in every image,
-        # and payload B's boot zero loop covers it
-        # (remix.dsp_ranges.STOCK_PATCHES).
-        for _pt, _pa, _stock, _new, _what in dsp_ranges.STOCK_PATCHES:
-            if _pt != tag:
-                continue
-            if rdw_p_at(_pa) != _stock:
-                sys.exit(f"payload {tag}: P:0x{_pa:05x} ({_what}) holds "
-                         f"{rdw_p_at(_pa):06x}, not stock {_stock:06x}; refusing")
-            wrw_p_at(_pa, _new)
-        if tag == "A" and WINDOW:
-            # ⚠️ PAYLOAD A'S BOOT CODE ZEROES THE WINDOW AFTER THE UPLOAD. P:0x40-0x49 is one
-            # `do` over y:(r4)+ (Y:0x4000..0xBFFF) and y:(r5)+ (Y:0x30000..0x37FFF), 0x8000 words each,
-            # so a record of the upload placed in the window is wiped before the effect first runs
-            # (25 Oct 2026: the port runs zeros there and faults). The count goes down to the
-            # lowest window address, which leaves the words above it, and the same number at
-            # the end of Y:0x4000..0xBFFF, unzeroed on core 0. Payload B's loop (widened above)
-            # clears 0x37F00 up, so the mailbox and the tail of A's half stay zeroed.
-            # (a Remix.window_demand effect is not uploaded, so its address does not stop the loop)
-            _zn = min(_a for _k, _a in WINDOW.items() if _k.removesuffix(":B") not in DEMAND) - 0x30000
-            _zl = 0x30000 + _zn
-            from remix import dsp_ranges as _dr2
-            for _o in _dr2.owners(remix_registry.selected(REMIX)):
-                # the bus scratch is exempt: the servers' position-0 housekeeping clears the rotating
-                # buffers every frame (reverb_server.asm, delay_server.asm), and their warm-up zeroes the rest
-                if (_o.domain == "shared" and _o.owner not in WINDOW_KEYS and _o.owner != "the bus"
-                        and _o.end > _zl and _o.start < 0x37F00):
-                    sys.exit(f"Remix.window: payload A's boot zero loop would stop at "
-                             f"0x{_zl:05x}, and {_o.owner}'s {_o.what} "
-                             f"(0x{_o.start:05x}..0x{_o.end:05x}) needs zeroing")
-            if rdw_p_at(0x41) != 0x008000:
-                sys.exit(f"payload A: P:0x00041 (boot zero count, move #>$8000,b) holds "
-                         f"{rdw_p_at(0x41):06x}, not stock 008000; refusing")
-            wrw_p_at(0x41, _zn)
-            print(f"  WINDOW        payload A's boot zero loop (P:0x00041) counts 0x{_zn:05x}, not "
-                  f"0x08000: it stops at Y:0x{_zl:05x}, and at Y:0x{0x4000 + _zn:05x} of "
-                  f"0x4000..0xbfff (the rest is not zeroed on core 0)")
-
-        # ---- the servers pack into the HARVESTED effects' code -----------
-        # The donor region is not a place, it is a choice: the thirteen DSP
-        # effects are contiguous, so any unbroken run of them is placeable
-        # ground (schema.Remix.harvest, stock.p_spans), less the routines a
-        # kept effect calls inside it (stock.pinned). `DEFAULT_HARVEST` is the three reverbs, which is
-        # what every remix did before -- so a default selection
-        # writes the same bytes it always has (refhash).
-        #
-        # DEV=1 adds CHORUS, which sits immediately BELOW PLATE; the
-        # contiguity assert is what proves that rather than assuming it.
-        # Dev-only; the flashable build leaves CHORUS alone unless a remix
-        # asks for it.
-        # ⚠️ DERIVED FROM THE TWO CHOOSERS. An effect on neither is one this
-        # remix does not want, and giving up its words is the same decision
-        # -- see stock.harvested(). The largest contiguous run of them is the
-        # region; the rest are simply unlisted and keep their code.
-        _listed = _harvest_listed()
-        # ⚠️ IN ADDRESS ORDER. DEV's CHORUS sits BELOW the reverbs, and the
-        # report lists the donors in this order -- appending it put CHORUS
-        # last and changed every DEV case's report hash (refhash caught it).
-        _derived = stock_mod.region_of(stock_mod.harvested(_listed))
-        _dev_chorus = DEV and "CHORUS" not in _derived
-        _harvest = sorted(
-            set(_derived)
-            # DEV takes CHORUS whether or not a chooser lists it -- that is
-            # the hatch's whole point, and why a DEV build is never flashed
-            # ("taking CHORUS costs FX1 its chorus", the module docstring).
-            | ({"CHORUS"} if DEV else set()),
-            key=lambda k: stock_mod.p_spans(tag)[k][0])
-        _tail_here = [] if _harvest else [
-            k for k in CARRIED + HOOKED if _MODS[k].dsp is not None
-            and _MODS[k].dsp.tail and tag in _MODS[k].dsp.payloads]
-        if _tail_here != _tail.get(tag, []):
-            sys.exit(f"payload {tag}: the tail plan ({_tail.get(tag)}) and the "
-                     f"harvest ({_harvest}) disagree -- _tail_plan and this pass "
-                     f"derive the region differently")
-        if not _harvest:
-            # Nothing harvested is the honest default for a stock chooser --
-            # every word belongs to a stock effect that is using it -- but a
-            # module of ours has to go somewhere.
-            # A FULLY PINNED section needs no region at all: its words come
-            # out of stock's dead interrupt vectors (schema.DspSection.pins),
-            # which is what lets an image that keeps every stock effect carry
-            # REMIX SWITCH. Only sections that still want region words count.
-            # A TAIL section (schema.DspSection.tail) goes above the
-            # payload's code in a record of its own (_tail_plan).
-            _need = [m for m in ([m for m in _SEL if m.dsp is not None]
-                                 + [_MODS[k] for k in HOOKED])
-                     if not m.dsp.pins and not m.dsp.tail and m.key not in WINDOW_KEYS]
-            if _need:
-                sys.exit(f"payload {tag}: nothing is harvested, so there is "
-                         f"nowhere to place "
-                         f"{', '.join(sorted(m.key for m in _need))}. Name "
-                         f"the stock effects whose words this remix may take "
-                         f"Take one off both choosers to give up "
-                         f"its words.")
-        _sp = stock_mod.p_spans(tag)
-        for _k in _harvest:
-            if _k not in _sp:
-                sys.exit(f"harvest={_k!r}: not a stock effect with DSP code "
-                         f"in payload {tag} (have: "
-                         f"{', '.join(sorted(_sp))})")
-        # ⚠️ EVERY RECORD INSIDE A HARVESTED SPAN, not one per effect. PHASER
-        # is FIVE records -- its true extent runs 41 words past the one that
-        # bears its name, into four small blocks it enters by falling off its
-        # own end (docs/firmware/DSP.md s8) -- so keying the region by effect would
-        # have placed 157 of its 207 words and left the rest as a hole in the
-        # middle of the stream.
-        _want = [_sp[k] for k in _harvest]
-        region = sorted((m for m in mods if m[0] == 0
-                         and any(a <= m[1] < a + n for a, n in _want)),
-                        key=lambda m: m[1])
-        _have = sum(m[2] for m in region)
-        if _have != sum(n for _a, n in _want):
-            sys.exit(f"payload {tag}: the harvested spans cover "
-                     f"{sum(n for _a, n in _want)} words but their P records "
-                     f"total {_have} -- the module map and stock.p_spans "
-                     f"disagree")
-        # Words inside the harvest that a kept effect still runs (DARK REV's
-        # call into SPRING's span, stock.pinned) are cut out of the records,
-        # so the stream is placed around them.
-        for _pa, _pn, _pk, _pc in stock_mod.pinned(tag, _harvest):
-            _cut = []
-            for _sp_, _a, _c, _o in region:
-                if _a + _c <= _pa or _pa + _pn <= _a:
-                    _cut.append((_sp_, _a, _c, _o))
-                    continue
-                if _a < _pa:
-                    _cut.append((_sp_, _a, _pa - _a, _o))
-                if _pa + _pn < _a + _c:
-                    _e = _pa + _pn
-                    _cut.append((_sp_, _e, _a + _c - _e, _o + (_e - _a) * 3))
-            region = _cut
-            print(f"payload {tag}: P:0x{_pa:05x}+{_pn} kept ({_pk}'s words, "
-                  f"called by {_pc})")
-        runs = []
-        for _rec in region:
-            if runs and runs[-1]["base"] + runs[-1]["words"] == _rec[1]:
-                runs[-1]["words"] += _rec[2]
-            else:
-                runs.append({"base": _rec[1], "words": _rec[2]})
-        for _r in runs:
-            _r["cursor"] = _r["base"]
-        # With nothing harvested there is no region at all -- legal, and
-        # what a pure stock chooser is. `_need` above has already refused it
-        # if anything wanted placing, so the rest of this runs over an empty
-        # stream and writes nothing.
-        base_a = region[0][1] if region else 0
-        budget = sum(m[2] for m in region)
-
-        def _end_of_run(a):
-            """End address of the run containing `a` (its own value if none)."""
-            for r in runs:
-                if r["base"] <= a < r["base"] + r["words"]:
-                    return r["base"] + r["words"]
-            return a
-
-        def _written(a):
-            """Did the placed code actually reach address `a`?"""
-            for r in runs:
-                if r["base"] <= a < r["base"] + r["words"]:
-                    return a < r["cursor"]
-            return False
-
-        def place(words, start):
-            """Write a contiguous word stream at P address `start`.
-
-            The records load back-to-back but are separated by headers in the
-            file, so the stream is cut at each record boundary.
-            """
-            i = 0
-            for _, a, cnt, off in region:
-                if i >= len(words):
-                    break
-                pos = start + i
-                if not (a <= pos < a + cnt):
-                    continue
-                n = min(len(words) - i, a + cnt - pos)
-                for k in range(n):
-                    wrw_p(va + off + (pos - a + k) * 3, words[i + k])
-                i += n
-            if i != len(words):
-                sys.exit(f"payload {tag}: placement ran past the region")
-
-        # SEND first, DELAY SERVER last so the trailing free words belong to
-        # the algorithm still to be designed.
-        # Under XBUS every source carries the payload discriminator, so all
-        # three get the substitution rather than DELAY SERVER alone.
-        # Under XBUS the SENDER and SERVER carry the payload discriminator, so
-        # they get the substitution; the delay slot is a bare stub.
-        _sub = lambda s: ybase_lit.substitute(s, pp['ybase'])
-        _x = os.environ.get("XBUS") == "1"
-
-        # ---- ROTLATCH: resolve this block's write offset, per payload ------
-        _rot = XBUS_BASE if os.environ.get("XBUS") == "1" else 0x900
-
-        # ---- the XBUS payload gate, emitted per payload --------------------
-        # Exactly ONE payload housekeeps. The other is sent straight to its
-        # notfirst label so it still finds this block's buffers but never flips
-        # the rotation or clears anything -- both cores number their instances
-        # from zero, so without this each core's position 0 would believe it is
-        # the housekeeper and they would flip the shared rotation twice a block.
-        # HKB=1 swaps which payload is gated (a DIAGNOSTIC, never shipped).
-        _GATE_LABEL = {"SEND": "notfirst", "REVERB SERVER": "bus_notfirst",
-                       "DELAY SERVER": "bus_notfirst"}
-        _hkb = os.environ.get("HKB") == "1"
-
-        def _marker_once(src, name, marker):
-            if src.count(marker) != 1:
-                sys.exit(f"{name}: the {marker.strip()} marker must appear exactly "
-                         f"once (found {src.count(marker)}; a comment that spells "
-                         f"it counts)")
-
-        def _gate(src, name):
-            if "; XBUS_GATE" not in src:
-                return src
-            _marker_once(src, name, "; XBUS_GATE")
-            # DEV places the delay in payload A but it must behave as payload B
-            # -- it is not the housekeeper there either; SEND's self-healing
-            # election covers that, exactly as on hardware.
-            gated = (tag == ("A" if _hkb else "B")) or (DEV and name == "DELAY SERVER")
-            label = _GATE_LABEL[name]
-            if not gated:
-                return src.replace("; XBUS_GATE",
-                                   f";  (payload {tag} housekeeps: no gate emitted)", 1)
-            # ⚠️ EXCISED, NOT BRANCHED OVER. Until then the
-            # gated payload carried the whole housekeeping block behind a
-            # 2-word `bra <label>`: 72 dead words in SEND, 70 in the delay,
-            # on a payload that was at FREE 5 once and 193 the day this
-            # landed. The block runs from the marker to its exit label and
-            # nothing outside it reaches in -- checked HERE, not assumed:
-            # every label the span defines must be referenced only inside
-            # it, and every r7 slot it STORES must be read nowhere outside
-            # (SEND's last-seen rotation at r7+$68 and the delay's at
-            # r7+$88 are the block's own; the delay's later r7+$68 is its
-            # LineR base, a different slot in a different file). The exit
-            # label itself is kept: the block below it is the everyone-path.
-            # Behaviourally identical to the bra: the branch was
-            # unconditional, so no instruction in the span could execute.
-            i = src.index("; XBUS_GATE")
-            j = src.find(f"\n{label}:", i)
-            if j < 0:
-                sys.exit(f"XBUS: {name}: no `{label}:` after its ; XBUS_GATE marker")
-            j += 1                              # keep the exit label's line
-            span, rest = src[i:j], src[:i] + src[j:]
-            _code = lambda s: "\n".join(l.split(";", 1)[0] for l in s.splitlines())
-            _rest_code = _code(rest)
-            for lab in re.findall(r"^([A-Za-z_]\w*):", _code(span), re.M):
-                if re.search(rf"\b{re.escape(lab)}\b", _rest_code):
-                    sys.exit(f"XBUS: {name}: label `{lab}` inside the gated "
-                             f"housekeeping block is referenced outside it -- "
-                             f"the block cannot be excised")
-            for slot in set(re.findall(r",x:\(r7\+\$([0-9a-f]+)\)", _code(span))):
-                if re.search(rf"x:\(r7\+\${slot}\)", _rest_code):
-                    sys.exit(f"XBUS: {name}: r7+${slot} is stored by the gated "
-                             f"housekeeping block and read outside it -- "
-                             f"the block cannot be excised")
-            _n = sum(1 for l in _code(span).splitlines()
-                     if l.strip() and not re.match(r"^\w+:\s*$", l.strip()))
-            return (src[:i]
-                    + f";  payload {tag} never housekeeps: the housekeeping "
-                      f"block ({_n} instructions, marker -> {label}) is "
-                      f"EXCISED by build_bus.py, not branched over\n"
-                    + src[j:])
-
-        def _rotinit(src, name, slot):
-            """Seed the client's block label at init. PAYLOAD B ONLY."""
-            if "; ROTINIT" not in src:
-                return src
-            _marker_once(src, name, "; ROTINIT")
-            as_b = (tag == "B") or (DEV and name == "DELAY SERVER")
-            if as_b and "AUX FRAME" in REMIX.modules and name in ("SEND", "DELAY SERVER"):
-                # aux_label writes the label every frame: nothing to seed.
-                return src.replace("; ROTINIT", "", 1)
-            if not as_b:
-                return src.replace("; ROTINIT",
-                                   f";  (payload {tag} reads the shared word "
-                                   f"every block: nothing to seed)", 1)
-            body = "\n".join([
-                "        move    r7,a                ; ROTINIT (payload B)",
-                "        move    #>$6200,x0",
-                "        cmp     x0,a",
-                "        blt     seedskip            ; an FX1 slot: seed nothing",
-                f"        move    y:>${_rot:x},a",
-                "        and     #>$70,a",
-                f"        move    a,x:(r7+${slot:02x})",
-                "seedskip:"])
-            return src.replace("; ROTINIT", body, 1)
-
-        def _rotlatch(src, name, slot):
-            if "; ROTLATCH" not in src:
-                return src
-            _marker_once(src, name, "; ROTLATCH")
-            # DEV places the delay in payload A but it behaves as payload B in
-            # every other respect (its gate compares equal, so it never
-            # housekeeps) -- so it takes payload B's body wherever it sits.
-            as_b = (tag == "B") or (DEV and name == "DELAY SERVER")
-            if as_b and "AUX FRAME" in REMIX.modules:
-                # AUX FRAME's aux_label writes this block's label into the
-                # delay's own slot at the frame head, before any track runs:
-                # the delay already holds it, and a SEND copies it.
-                body = "" if name == "DELAY SERVER" else "\n".join([
-                    "        move    x:>$36620,a",
-                    f"        move    a,x:(r7+${slot:02x})"])
-            elif as_b:
-                # Core 1 cannot read the flip's phase, so a client never
-                # labels a block from the shared word: it COUNTS its own
-                # blocks from a seed read at init (ROTINIT) and only checks
-                # the count against the rotation R. A difference of one
-                # either way is kept (the seed was read before or after a
-                # flip; a block is in flight); two or more means the client
-                # lost blocks or holds boot garbage, and it snaps to R. A
-                # count cannot flap with the phase, and a label one off in
-                # either direction is what the eight buffers absorb
-                # (send_client.asm's map). 22 Sep 2026; before it the core
-                # tracked R and advanced at position 0, and a lead of one
-                # was kept as the pre-flip phase for ever (images 40-47).
-                body = "\n".join([
-                    "        move    x:(r7+$67),a        ; ROTLATCH: payload B, this client's own count",
-                    "        tst     a",
-                    "        bne     rotdone             ; not the block's first call",
-                    f"        move    x:(r7+${slot:02x}),a       ; last block's label",
-                    "        add     #>$10,a             ; + one block",
-                    "        and     #>$70,a",
-                    "        move    a1,x1",
-                    "        move    x1,a                ; A2-clean: x1 = L",
-                    f"        move    y:>${_rot:x},b         ; R, the shared rotation, pre- or post-flip",
-                    "        and     #>$70,b",
-                    "        move    b1,x0               ; x0 = R",
-                    "        sub     x0,a",
-                    "        and     #>$70,a             ; d = L - R mod 8",
-                    "        move    a1,y0",
-                    "        move    y0,a",
-                    "        tst     a",
-                    "        beq     rotkeep             ; d = 0: aligned",
-                    "        move    #>$10,y0",
-                    "        cmp     y0,a",
-                    "        beq     rotkeep             ; d = +1: R read before its flip, or a lead of one",
-                    "        move    #>$70,y0",
-                    "        cmp     y0,a",
-                    "        beq     rotkeep             ; d = -1: seeded before a flip, or a lag of one",
-                    "        move    x0,x1               ; anything else: snap to R",
-                    "rotkeep:",
-                    "        move    x1,a",
-                    f"        move    a,x:(r7+${slot:02x})",
-                    "rotdone:",
-                    f"        move    x:(r7+${slot:02x}),a"])
-            else:
-                body = "\n".join([
-                    f"        move    y:>${_rot:x},a       ; ROTLATCH: payload A is in",
-                    "        and     #>$70,a             ; lockstep with the flip, so",
-                    f"        move    a,x:(r7+${slot:02x})       ; the shared word is stable"])
-            out = src.replace("; ROTLATCH", body, 1)
-            # Guard the trap above: under XBUS no bare $9xx may survive, in the
-            # body or anywhere else. A stale one reads core-private memory.
-            if os.environ.get("XBUS") == "1" and re.search(r"\$9[0-9a-f]{2}\b", body):
-                sys.exit(f"ROTLATCH: {name}'s body still has an unrelocated "
-                         f"$9xx literal -- it would read core-private Y")
-            return out
-
-        # ⚠️ NOT assigned back to send_src/delay_src: this loop runs once per
-        # payload, and mutating the module-level source would make payload B
-        # substitute into payload A's already-substituted text. The result is
-        # threaded through `plan` below as a local instead.
-        # ⚠️ Substituted unconditionally, not only under XBUS: the sites that
-        # read the resolved slot exist in every build, so leaving the marker
-        # as a bare comment would have them reading an uninitialised r7 word.
-
-        def _prep(src, name, slot):
-            if _x:
-                src = _gate(src, name)
-            if slot is not None:
-                src = _rotinit(src, name, slot)
-                src = _rotlatch(src, name, slot)
-            return src
-
-        # The placement plan, built from the manifests rather than spelled
-        # out. Order is DspSection.priority and it is BYTE-LOAD-BEARING: the
-        # region is packed in this order, so SEND first (the fallback alias
-        # needs its entry points to exist) and the delay last, so the region's
-        # trailing free words belong to the algorithm still being designed.
-        _texts = {}
-        if send_src is not None:
-            _texts["SEND"] = send_src
-        if reverb_src is not None:
-            _texts["REVERB SERVER"] = reverb_src
-        if delay_src is not None:
-            _texts["DELAY SERVER"] = delay_src
-        # Any other selected module with DSP code loads straight from its
-        # manifest's source. A module that is a BUS CLIENT without being one
-        # of the three (a BamSep26 station: Harness.bus_client on an insert)
-        # gets the one bus treatment it needs -- its `$9xx` scratch literals
-        # relocated to the shared window under XBUS, exactly SEND's regex --
-        # and NOT the housekeeping gate, because a station never elects (its
-        # source has no XBUS_GATE marker and reads the rotation only). Its
-        # ROTINIT / ROTLATCH markers are substituted by _prep like SEND's.
-        # It MAY also declare its own DEV repro hooks below -- the generic version of the arms the three
-        # core sources have at the top of main().
-        for _k in CARRIED + [k for k in HOOKED if tag in _MODS[k].dsp.payloads]:
-            if _k in STOCK_DSP and tag not in _MODS[_k].dsp.payloads:
-                continue
-            if _k not in _texts and _k in ASM_SRC:
-                _src_k = pathlib.Path(ASM_SRC[_k]).read_text()
-                _mk = remix_modules().get(_k)
-                if (_mk is not None and _mk.dsp is not None and _mk.dsp.subst
-                        and ASM_SRC[_k] == _mk.dsp.asm):
-                    try:
-                        _src_k = _mk.dsp.source_for(tag, _src_k)
-                    except ValueError as _e:
-                        sys.exit(f"payload {tag}: {_k}: {_e}")
-                    print(f"  SUBST: {_k} payload {tag} -- "
-                          + ", ".join(f"{a} -> {b}" for a, b
-                                      in sorted(_mk.dsp.subst[tag].items())))
-                if _mk is not None and _mk.harness is not None and _mk.harness.key_tap:
-                    for _mark in ("; KEYTAP_PRE\n", "; KEYTAP_BEGIN\n", "; KEYTAP_END\n"):
-                        if _src_k.count(_mark) != 1:
-                            sys.exit(f"{_k}: a keybus reader carries exactly one {_mark.strip()!r} line")
-                    if _mk.harness.key_tap in REMIX.modules:
-                        _src_k = _src_k.replace(
-                            "; KEYTAP_PRE\n",
-                            "        tst     a\n"
-                            "        beq     ch_kself                ; SELF\n"
-                            "        move    x:(r7+$25),b\n"
-                            "        tst     b\n"
-                            "        bne     ch_kself                ; the master keys on its own input\n"
-                            "        bra     ch_kbus                 ; the keybus\n")
-                    else:
-                        _src_k = re.sub(r"; KEYTAP_BEGIN\n.*?; KEYTAP_END\n", "", _src_k,
-                                        flags=re.S).replace("; KEYTAP_PRE\n", "")
-                if (_mk is not None and _mk.harness is not None
-                        and _mk.harness.bus_reader and _src_k.count("; NOBUS_KEY\n") != 1):
-                    sys.exit(f"{_k}: a bus reader carries exactly one '; NOBUS_KEY' line")
-                if (_mk is not None and _mk.harness is not None and _mk.harness.bus_reader):
-                    # No server in the remix means no delay host to publish the
-                    # level: KEY = T1 keys on the track's own input. Without this
-                    # the literals below would read whatever a stock effect's
-                    # buffer holds at that address.
-                    _has_server = any(getattr(_MODS.get(_m), "harness", None) is not None
-                                      and _MODS[_m].harness.is_server for _m in REMIX.modules)
-                    _src_k = _src_k.replace(
-                        "; NOBUS_KEY\n",
-                        "" if _has_server else
-                        "        bra     ch_kself                ; no bus server in this remix: KEY T1 is SELF\n")
-                if (_x and _mk is not None and _mk.harness is not None
-                        and (_mk.harness.bus_client or _mk.harness.bus_reader)):
-                    _n9 = len(re.findall(r"\$9[0-9a-f]{2}\b", _src_k))
-                    if not _n9:
-                        sys.exit(f"XBUS: {_k} is a bus client with no bus scratch "
-                                 f"literals to move")
-                    _src_k = re.sub(r"\$9([0-9a-f]{2})\b",
-                                    lambda m: "$%x" % (XBUS_BASE + int(m.group(1), 16)),
-                                    _src_k)
-                    print(f"  XBUS: {_k} -- {_n9} scratch refs moved to 0x{XBUS_BASE:x}, "
-                          f"a client that never housekeeps")
-                _texts[_k] = _src_k
-
-        def _ybase_check(m, src):
-            if any(os.environ.get(k) for k in _VARIANT_FLAGS):
-                return None
-            return ybase_lit.check(m.key, src, _delay_lit_want if m.key == "DELAY SERVER" else None)
-
-        def _ybase(m, src):
-            if DEV and m.dsp.dev_pin_ybase is not None:
-                _err = _ybase_check(m, src)
-                if _err:
-                    sys.exit(_err)
-                return ybase_lit.substitute(src, m.dsp.dev_pin_ybase)
-            if m.dsp.ybase is YBase.ALWAYS or (m.dsp.ybase is YBase.XBUS and _x):
-                _err = _ybase_check(m, src)
-                if _err:
-                    sys.exit(_err)
-                return _sub(src)
-            return src
-
-        # ---- GRAINS: BusDelay's GRAIN reader, four per line or two -------
-        # A CYCLE LEVER (schema.Remix.grains). The substitution itself lives
-        # in tools/remix/grains.py, imported by the PRICER too -- they
-        # disagreed the first time this was written, and an image rolled to
-        # two grains that `make cycles` still prices at four hides the exact
-        # saving the lever exists for.
-        if REMIX.grains != 4 and "DELAY SERVER" in _texts:
-            from remix import grains as _grains
-            try:
-                _texts["DELAY SERVER"] = _grains.roll(_texts["DELAY SERVER"],
-                                                      REMIX.grains)
-            except ValueError as _e:
-                sys.exit(f"grains={REMIX.grains}: {_e} -- the GRAIN reader "
-                         f"moved under the lever")
-            print(f"  GRAINS: BusDelay's GRAIN reader rolled to "
-                  f"{REMIX.grains} per line (offset G/2, makeup doubled)")
-
-        if "AUX RETURNS" in REMIX.modules:
-            if not _x or XBUS_BASE != 0x36000:
-                sys.exit("AUX RETURNS requires XBUS at 0x36000")
-            from remix.geom import aux_returns
-            for key in ("DELAY SERVER", "REVERB SERVER"):
-                _texts[key] = aux_returns(_texts[key])
-        if "AUX FRAME" in REMIX.modules:
-            from remix.geom import frame_engine
-            for key in ("DELAY SERVER", "REVERB SERVER"):
-                _texts[key] = frame_engine(_texts[key])
-
-        # ---- HOSTGUARD: a HIDDEN engine runs on its host slot only --------
-        # A hidden engine (schema.Remix.hidden) is hosted by the project's
-        # stamp, not by the chooser. Dispatch is per id and shared by every
-        # track, so an old part naming that id on another track would get a
-        # SECOND instance sharing this one's hardcoded Y base -- two reverbs
-        # writing one tank. The gate is r7 == 0x6200, the bank's first FX2
-        # state block (docs/firmware/DSP.md "The allocator's instance model"), which
-        # is exactly the condition the engines' position-0 housekeeping
-        # election already uses, so the two can never disagree.
-        #
-        # ⚠️ SUBSTITUTED, NOT SHIPPED IN THE SOURCE, and the local render
-        # harness is why: render_reverb.py runs the reverb at -r7 4, the
-        # bank's SECOND slot, so a guard compiled in unconditionally would
-        # render every voicing pass and every verify_roll comparison DRY.
-        # It goes in only for a remix that asks, and `hidden` is the ask.
-        # A module OPTS IN by carrying the marker. Hiding alone must not
-        # gate anything: SEND is hidden in a remix whose FX2 pages are all
-        # blank, and it still has to run on every track -- a fresh track IS
-        # a send, and it does the bus housekeeping.
-        # A LOCKED module (schema.Remix.locked, 22 Sep 2026) takes the same
-        # body while staying in the chooser: it runs on its host slot and
-        # is a dry pass elsewhere.
-        for _k in list(HIDDEN) + [k for k in REMIX.locked if k not in HIDDEN]:
-            if "AUX FRAME" in REMIX.modules and _k in ("DELAY SERVER", "REVERB SERVER"):
-                continue
-            if _k not in _texts or "; HOSTGUARD\n" not in _texts[_k]:
-                continue
-            if _texts[_k].count("; HOSTGUARD\n") != 1:
-                sys.exit(f"{_k}: more than one ; HOSTGUARD marker")
-            _texts[_k] = _texts[_k].replace("; HOSTGUARD\n", """
-        move    r7,a
-        move    #>$6200,x0
-        cmp     x0,a
-        bne     hostquit                ; not the host slot: exact dry pass
-""", 1) + """
-hostquit:
-        rts
-"""
-            print(f"  HOSTGUARD: {_k} runs on r7=0x6200 only, dry elsewhere"
-                  + (" (locked)" if _k in REMIX.locked else ""))
-
-        plan = tuple(
-            (m.key, _prep(_ybase(m, _texts[m.key]), m.key, m.dsp.r7_latch_slot))
-            for m in sorted((remix_modules()[k] for k in CARRIED + HOOKED
-                             if k in _texts), key=lambda m: m.dsp.priority))
-        if _x:
-            _g = [n for n, t in plan if "never housekeeps" in t]
-            print(f"  payload {tag}: housekeeping "
-                  f"{'GATED OUT of ' + ', '.join(_g) if _g else 'ENABLED (this payload housekeeps)'}")
-        # SPEC: each core carries only the engine it actually runs. Payload A
-        # keeps the reverb, payload B the delay; the other is not placed at all
-        # and its id is aliased to the fallback after placement (it needs its
-        # which only exists once SEND has been assembled at this cursor).
-        absent = []
-        if SPEC:
-            # A chooser module is placed on the payloads its DspSection
-            # declares (BusVerb A, BusDelay B). Its id on the other payload
-            # is aliased after placement.
-            for _k in CARRIED:
-                _d = _MODS[_k].dsp
-                _pl = _d.payloads if _d is not None else frozenset({"A", "B"})
-                if not _pl & {"A", "B"}:
-                    sys.exit(f"{_k}: DspSection.payloads {sorted(_pl)} names "
-                             f"neither payload A nor B")
-                if tag not in _pl and _k in NEW_IDS:
-                    absent.append(_k)
-            plan = tuple(p for p in plan if p[0] not in absent)
-        if NO_FB:
-            # The DSP half of the NONE fallback, and it needs no new code:
-            # the per-payload null stub is already in the image and is what
-            # the build points a silenced donor id at, described there as
-            # proven. Set before placement because nothing below assigns
-            # fb_init/fb_proc when the fallback is not a module.
-            fb_init, fb_proc = pp["nul_i"], pp["nul_p"]
-            wrw_p(pp["xtab"] + NONE_ID * 3, fb_init)
-            wrw_p(pp["xtab"] + (PROC_OFF + NONE_ID) * 3, fb_proc)
-        cursor = base_a
-        # LFO roll table: reverb_server.asm's rolled lines 2-7
-        # read per-line [rate const, phase slot, int slot, frac slot] from a
-        # 24-word P table via p:(r5)+. Placed immediately BEFORE the module so
-        # the address is known pre-assembly; the source's $facade literal is
-        # rewritten to it. dsp_asm has no dc directive, hence raw words here.
-        #: lines 0 and 1 joined the roll, in their own two-trip
-        # loop. They carry SIX-word records -- they drive the in-loop ALLPASS
-        # modulator as well as the tank one, which is why the 10 Aug pass left
-        # them out. Their records come FIRST so one r5 walks straight from
-        # record 1 into record 2 and the two loops share their whole setup.
-        # [rate const, phase slot, AP int, AP frac, MOD int, MOD frac]
-        LFO01 = [0x7f0000, 0x81, 0x31, 0x33, 0x21, 0x22,   # line 0  1.000x
-                 0x6cc000, 0x4f, 0x34, 0x35, 0x23, 0x24]   # line 1  1.168x
-        LFOTAB = [0x5b0000, 0x50, 0x56, 0x57,   # line 2  0.711x
-                  0x4a0000, 0x51, 0x58, 0x59,   # line 3  0.578x
-                  0x760000, 0x47, 0x74, 0x75,   # line 4  0.922x
-                  0x610000, 0x48, 0x76, 0x77,   # line 5  0.758x
-                  0x4d0000, 0x49, 0x7a, 0x7e,   # line 6  0.602x
-                  0x370000, 0x4a, 0x7f, 0x80]   # line 7  0.430x
-        # ⚠️ THE TABLE MUST FOLLOW THE SOURCE. An engine that has not been
-        # through the 17 Aug 0-1 roll reads record 2 FIRST, so prefixing the
-        # 0/1 records unconditionally would feed line 0's data to line 2 --
-        # silently, and in a build that still assembles. Keyed off a marker
-        # the rolled source carries, so verify_roll can hold BOTH engines at
-        # once and compare them.
-        LFO01_MARK = "LFO lines 0-1: ROLLED TOO"
-        PTABLE_MARK = "$fab1e0"          # schema.DspSection.ptable's literal
-        PTABLE2_MARK = "$fab2e0"         # schema.DspSection.ptable2's literal
-
-        # ---- XTABLE: the P tables go to the stock curve bank ------------
-        _xt_base, _xt_words = stock_mod.CURVE_BANK
-        _xt_readers = stock_mod.curve_bank_readers()
-        _xt_kept = sorted({k for ks in _xt_readers.values() for k in ks
-                           if k == "OUTSIDE-DONOR" or k in _listed})
-        # Every placed section with a table: chooser rows and hook-only
-        # sections alike (_texts holds a HOOKED one on its own payloads only).
-        _xt_tables = [k for k in sorted((k for k in CARRIED + HOOKED if k in _texts),
-                                        key=lambda k: _MODS[k].dsp.priority)
-                      if "$facade" in _texts[k] or PTABLE_MARK in _texts[k]]
-        _pristine = IMG.read_bytes()
-        _xt_rec = {t: stock_mod.curve_bank_record(_pristine, t) for t in "AB"}
-        _xt_same = (all(_xt_rec.values()) and
-                    _pristine[_xt_rec["A"][0]:_xt_rec["A"][0] + _xt_words * 3]
-                    == _pristine[_xt_rec["B"][0]:_xt_rec["B"][0] + _xt_words * 3])
-        _xt_layout, _xt_sites = {}, {}
-        if _xt_tables and _xt_kept:
-            print(f"  XTABLE: P tables stay in P -- "
-                  f"{', '.join(_xt_kept)} reads the stock curve bank "
-                  f"X:0x{_xt_base:05x} and is kept in the image")
-        elif _xt_tables and not _xt_same:
-            print(f"  XTABLE: P tables stay in P -- the stock curve bank "
-                  f"X:0x{_xt_base:05x} is not one identical 4,096-word "
-                  f"record in both payloads of this image")
-        elif _xt_tables:
-            _xa = _xt_base
-            for _k in _xt_tables:
-                _t = _texts[_k]
-                # A module may carry BOTH the LFO table and its own ptable
-                # (the reverb): they go in one slot, LFOTAB
-                # first, and each literal is rewritten to its own start.
-                _n = ((len(LFO01 + LFOTAB) if LFO01_MARK in _t else len(LFOTAB))
-                      if "$facade" in _t else 0) \
-                    + (len(_MODS[_k].dsp.ptable) if PTABLE_MARK in _t else 0) \
-                    + (len(_MODS[_k].dsp.ptable2) if PTABLE2_MARK in _t else 0)
-                _xt_layout[_k] = (_xa, _n)
-                _xa += _n
-            if _xa > _xt_base + _xt_words:
-                sys.exit(f"payload {tag}: the P tables ({_xa - _xt_base} words) "
-                         f"overrun the stock curve bank ({_xt_words} words)")
-            print(f"  XTABLE: P tables parked in the stock curve bank "
-                  f"X:0x{_xt_base:05x}..0x{_xa:05x} ({_xa - _xt_base} words) -- "
-                  f"every stock reader of it "
-                  f"({'/'.join(sorted({k for ks in _xt_readers.values() for k in ks}))}) "
-                  f"is harvested (static scan, not a read-watch)")
-
-        def place_x(words, start):
-            """Write table words into this payload's copy of the curve bank."""
-            off, cnt = _xt_rec[tag]
-            if not (_xt_base <= start and start + len(words) <= _xt_base + cnt):
-                sys.exit(f"payload {tag}: X table at 0x{start:05x} runs past "
-                         f"the curve bank record")
-            for k, w in enumerate(words):
-                wrw_p(BASE + off + (start - _xt_base + k) * 3, w)
-
-        # ---- XHARVEST: a given-up effect's own X data ----------------------
-        # The third place for a table, used only when a module's table and
-        # code fit neither the curve bank nor one P run: the X records only
-        # an effect on neither chooser addresses (stock.x_exclusive_runs),
-        # less any record a kept effect's pinned words read. Each table
-        # block goes whole into the first run it fits; adjacent records of
-        # one owner form one run. Every image that places without it is
-        # unchanged.
-        _xh_recs = stock_mod.x_records(_pristine, tag)
-        _xh_gone = stock_mod.harvested(_listed)
-        _xh_pin = frozenset(w for _a, _n, _k, _c in stock_mod.pinned(tag, _xh_gone)
-                            for w in range(_a, _a + _n))
-        _xh_runs = [{"base": a, "words": n, "owner": o, "cursor": a}
-                    for a, n, o in stock_mod.x_exclusive_runs(tag, _xh_gone, _xh_pin)]
-
-        def place_xh(words, start):
-            """Write table words into this payload's X records at `start`."""
-            for k, w in enumerate(words):
-                a = start + k
-                r = next((r for r in _xh_recs if r[0] <= a < r[0] + r[1]), None)
-                if r is None:
-                    sys.exit(f"payload {tag}: X:0x{a:05x} is in no X record")
-                wrw_p(BASE + r[2] + (a - r[0]) * 3, w)
-
-        def _xh_fit(blocks):
-            """First-fit X start per block over the XHARVEST runs, or None.
-            Does not move the cursors."""
-            cur = {id(r): r["cursor"] for r in _xh_runs}
-            out = []
-            for b in blocks:
-                r = next((r for r in _xh_runs
-                          if cur[id(r)] + len(b) <= r["base"] + r["words"]), None)
-                if r is None:
-                    return None
-                out.append((cur[id(r)], r))
-                cur[id(r)] += len(b)
-            return out
-
-        def _p2x(src, name):
-            """Every `p:(` table read in the CODE becomes `x:(`; comments
-            are left alone. Returns (source, sites)."""
-            out, n = [], 0
-            for l in src.split("\n"):
-                code, sep, cmt = l.partition(";")
-                if re.search(r"\bp:", code) and "p:(" not in code:
-                    sys.exit(f"XTABLE: {name} reads P memory other than "
-                             f"through p:(rN) -- {l.strip()!r}; a module "
-                             f"with a table may read P for nothing else")
-                n += code.count("p:(")
-                out.append(code.replace("p:(", "x:(") + sep + cmt)
-            if not n:
-                sys.exit(f"XTABLE: {name} has a table but no p:( read of it")
-            return "\n".join(out), n
-
-        for _n, _gk in enumerate(GUARD):
-            # the stock reverbs kept off loaded code: their ids' entries point at this payload's trampolines
-            _gid = stock_mod.BY_KEY[_gk].menu.fx2_id
-            wrw_p(pp["xtab"] + _gid * 3, guard_syms[tag][f"dwi_{_n}"])
-            wrw_p(pp["xtab"] + (PROC_OFF + _gid) * 3, guard_syms[tag][f"dwp_{_n}"])
-        frame_engine = None
-        if "AUX FRAME" in REMIX.modules:
-            if not SPEC or REMIX.fallback != "SEND" or DEV:
-                sys.exit("AUX FRAME requires SPEC, SEND fallback and shipping geometry")
-            frame_engine = "REVERB SERVER" if tag == "A" else "DELAY SERVER"
-        frame_entries = None
-        for name, src in plan:
-            if name == "AUX RETURNS" and frame_engine:
-                # A mixes before the tracks. Leave two full slots between
-                # the reader and even a one-block-late writer.
-                if src.count("; AUX_LAG") != 1:
-                    sys.exit("AUX FRAME: missing mixer read offset")
-                src = re.sub(r"add +#>\$70,a +; AUX_LAG", "add     #>$50,a", src)
-            if name == "REVERB SERVER" and frame_engine:
-                # The delay is permanent. Its ring is cleared at boot.
-                # Sampling the transient live flag can spuriously gate the
-                # chain when a stamp lands between its read and clear.
-                src, nchain = re.subn(r"; FRAME_CHAIN_BEGIN.*?; FRAME_CHAIN_END",
-                                      "        move    #>$100000,a", src, flags=re.S)
-                if nchain != 1:
-                    sys.exit("AUX FRAME: missing chain gain site")
-            if name == "AUX FRAME":
-                from remix.aux_frame import bind
-                if frame_entries is None:
-                    sys.exit(f"AUX FRAME: {frame_engine} must be resident before the frame hook")
-                src = bind(src, tag, _MODS[frame_engine], frame_entries)
-            if name in WINDOW_KEYS and (name in WINDOW or tag == "B"):
-                # ---- IN THE SHARED WINDOW (schema.Remix.window): assembled once at its
-                # address, table behind the code, a record of payload A's upload; this
-                # payload's dispatch entries point at it. Takes no harvested words.
-                _wm = remix_modules()[name]
-                _wd = _wm.dsp
-                # a module whose two payloads assemble to different words (a hooked one: the stock
-                # addresses it replays into differ; a server: per-core code) has "KEY:B" for payload B's copy
-                _wk = name + ":B" if (tag == "B" and name + ":B" in WINDOW) else name
-                _wa = WINDOW[_wk]
-                if _wd.tail or _wd.pins:
-                    sys.exit(f"{name}: placed in the shared window, so it has no tail or pins")
-                if _wd.window_x_tables:
-                    src, _ = _p2x(src, name)
-                _wt = list(_wd.ptable)
-                if _wt and (PTABLE_MARK not in src or src.count(PTABLE_MARK) != 1):
-                    sys.exit(f"payload {tag}: {name}: a DspSection.ptable and exactly one "
-                             f"{PTABLE_MARK} literal in the source go together")
-                # the second table follows the first (SIDECHAIN_COMPRESSOR's key filters), as on the harvested path
-                _wt2 = list(_wd.ptable2)
-                if bool(_wt2) != (PTABLE2_MARK in src) or src.count(PTABLE2_MARK) > 1 or (_wt2 and not _wt):
-                    sys.exit(f"payload {tag}: {name}: a DspSection.ptable2, a ptable, and exactly one "
-                             f"{PTABLE2_MARK} literal in the source go together")
-                # the LFO roll table (the source's $facade literal) goes behind the code, before the ptable
-                _wl = ((LFO01 + LFOTAB) if LFO01_MARK in src else LFOTAB) if "$facade" in src else []
-                if _wl and src.count("$facade") != 1:
-                    sys.exit(f"payload {tag}: {name} has multiple $facade LFOTAB literals -- expected exactly one")
-                def _asm_at(_addr, src=src, _wt=_wt, _wt2=_wt2, _wl=_wl, name=name):
-                    """The module assembled at a window address: its code, then the LFO table, the ptable, the ptable2."""
-                    _ws = src
-                    if _wt or _wl:
-                        _w0, _ = assemble_syms(src.replace(PTABLE_MARK, "$0").replace(PTABLE2_MARK, "$0")
-                                               .replace("$facade", "$0"), _addr, label=name)
-                        _tb = _addr + len(_w0)
-                        _ws = src.replace("$facade", f"${_tb:x}").replace(PTABLE_MARK, f"${_tb + len(_wl):x}")
-                        if _wt2:
-                            _ws = _ws.replace(PTABLE2_MARK, f"${_tb + len(_wl) + len(_wt):x}")
-                    _aw, _asyms = assemble_syms(_ws, _addr, label=name)
-                    if (_wt or _wl) and len(_aw) != len(_w0):
-                        sys.exit(f"{name}: the code changed length with its table's address")
-                    return list(_aw) + _wl + _wt + _wt2, _asyms
-                _ww, _wsyms = _asm_at(_wa)
-                if _wk in window_records and window_records[_wk][1] != _ww:
-                    sys.exit(f"{name}: placed in the shared window as one copy, but its payload "
-                             f"A and payload B sources assemble to different words")
-                if _wk not in window_records:
-                    from remix import dsp_ranges as _dr
-                    for _o in _dr.owners(remix_registry.selected(REMIX)):
-                        if (_o.domain == "shared" and _o.start < _wa + len(_ww)
-                                and _wa < _o.end):
-                            sys.exit(f"{name}: P:0x{_wa:05x}..0x{_wa + len(_ww):05x} overlaps "
-                                     f"{_o.owner}'s {_o.what} "
-                                     f"(0x{_o.start:05x}..0x{_o.end:05x})")
-                    for _on, (_oa, _ow) in window_records.items():
-                        if name in DEMAND and _on.removesuffix(":B") in DEMAND:
-                            continue     # two demand effects' blocks: never uploaded, and DLPUMP loads one a block
-                        if _oa < _wa + len(_ww) and _wa < _oa + len(_ow):
-                            sys.exit(f"{name} and {_on} overlap in the shared window")
-                    window_records[_wk] = (_wa, _ww)
-                    # a hooked module has no init/proc: its entry's two words then name the block's first word
-                    demand_syms[_wk] = (_wsyms.get("init", _wa), _wsyms.get("proc", _wa))
-                if name in DEMAND and _wk == name:
-                    # the effect's other homes (Remix.window_homes): assembled at each address by each payload, which must agree
-                    from remix import dsp_ranges as _dr
-                    for _ha in HOMES.get(name, ()):
-                        _hw, _hs = _asm_at(_ha)
-                        if (_ha - 0x30000) >> 14 != (_ha + len(_hw) - 1 - 0x30000) >> 14:
-                            sys.exit(f"{name}: its home at P:0x{_ha:05x}..0x{_ha + len(_hw):05x} crosses the end of its FX2 block")
-                        _prev = demand_homes.get((name, _ha))
-                        if _prev is not None:
-                            if _prev[0] != _hw:
-                                sys.exit(f"{name}: its home at P:0x{_ha:05x}: payload A and payload B sources assemble to different words")
-                            continue
-                        for _o in _dr.owners(remix_registry.selected(REMIX)):
-                            if _o.domain == "shared" and _o.start < _ha + len(_hw) and _ha < _o.end:
-                                sys.exit(f"{name}: its home at P:0x{_ha:05x}..0x{_ha + len(_hw):05x} overlaps "
-                                         f"{_o.owner}'s {_o.what} (0x{_o.start:05x}..0x{_o.end:05x})")
-                        for _on, (_oa, _ow) in window_records.items():
-                            if _on.removesuffix(":B") not in DEMAND and _oa < _ha + len(_hw) and _ha < _oa + len(_ow):
-                                sys.exit(f"{name}: its home at P:0x{_ha:05x} overlaps {_on} in the shared window")
-                        demand_homes[(name, _ha)] = (_hw, (_hs.get("init"), _hs.get("proc")))
-                for _h in _wd.hooks:
-                    # the two stock words become `jsr >label`, a 24-bit address (schema.DspHook)
-                    if not _h.on(tag):
-                        continue
-                    _hs = _h.site_on(tag)
-                    _got = (rdw_p_at(_hs), rdw_p_at(_hs + 1))
-                    _want = _h.stock_on(tag)
-                    if _got != _want:
-                        sys.exit(f"payload {tag}: {name}'s hook site P:0x{_hs:05x} holds "
-                                 f"{_got[0]:06x} {_got[1]:06x}, not stock "
-                                 f"{_want[0]:06x} {_want[1]:06x}; refusing")
-                    if DSP_OVR.get((tag, _hs)) == name:
-                        # a bridge stands in for this hook: the jsr here is the bridged demand module's stub,
-                        # which jumps to this entry after its own body
-                        hook_chain[(tag, _hs)] = _wsyms[_h.label]
-                        print(f"  {'HOOK':13} P:0x{_hs:05x}    {name} {_h.label} P:0x{_wsyms[_h.label]:05x} "
-                              f"BRIDGED: the jsr here is a demand module's stub, which jumps to this entry")
-                        continue
-                    _to = _wsyms[_h.label]
-                    if name in DEMAND:
-                        hook_bodies[(name, _h.label)] = _to
-                        _to = hook_stub_at[(name, _h.label, tag)]
-                    wrw_p_at(_hs, 0x0BF080)
-                    wrw_p_at(_hs + 1, _to)
-                    print(f"  {'HOOK':13} P:0x{_hs:05x} -> {name} {_h.label} "
-                          f"P:0x{_to:05x}  {_h.note}{' (its resident stub; the body is loaded on demand)' if name in DEMAND else ''}")
-                if _wd.hooks:
-                    print(f"  {name:13} P:0x{_wa:05x}..0x{_wa + len(_ww):05x} ({len(_ww):4} words)  "
-                          f"no dispatch entry: reached by its hook(s)  IN THE SHARED WINDOW")
-                    continue
-                init_a, proc_a = _wsyms.get("init"), _wsyms.get("proc")
-                if init_a is None or proc_a is None:
-                    sys.exit(f"payload {tag}: {name} has no init/proc labels")
-                if name in DEMAND:
-                    # the id's dispatch entries point at the stub; the real code is loaded on demand
-                    init_a, proc_a = stub_syms["init"], stub_syms[f"dls_p{DEMAND[name]}"]
-                wrw_p(pp["xtab"] + NEW_IDS[name] * 3, init_a)
-                wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[name]) * 3, proc_a)
-                if name == REMIX.fallback:
-                    wrw_p(pp["xtab"] + NONE_ID * 3, init_a)
-                    wrw_p(pp["xtab"] + (PROC_OFF + NONE_ID) * 3, proc_a)
-                    fb_init, fb_proc = init_a, proc_a
-                print(f"  {name:13} P:0x{_wa:05x}..0x{_wa + len(_ww):05x} ({len(_ww):4} words)  "
-                      f"id 0x{NEW_IDS[name]:02x}  IN THE SHARED WINDOW (one copy, both cores, "
-                      f"a record of payload A's upload)")
-                continue
-            if "$facade" in src and src.count("$facade") != 1:
-                sys.exit(f"payload {tag}: {name} has multiple $facade "
-                         f"LFOTAB literals -- expected exactly one")
-            _ptab = list(remix_modules()[name].dsp.ptable) if name in remix_modules() else []
-            _ptab2 = list(remix_modules()[name].dsp.ptable2) if name in remix_modules() else []
-            if PTABLE_MARK in src and (not _ptab or src.count(PTABLE_MARK) > 1):
-                sys.exit(f"payload {tag}: {name}: a DspSection.ptable and exactly one "
-                         f"{PTABLE_MARK} literal in the source go together "
-                         f"(table {len(_ptab)} words, literal x{src.count(PTABLE_MARK)})")
-            if (bool(_ptab2) != (PTABLE2_MARK in src) and PTABLE_MARK in src) \
-                    or src.count(PTABLE2_MARK) > 1:
-                sys.exit(f"payload {tag}: {name}: a DspSection.ptable2 and exactly one "
-                         f"{PTABLE2_MARK} literal in the source go together "
-                         f"(table {len(_ptab2)} words, literal x{src.count(PTABLE2_MARK)})")
-            if _ptab and PTABLE_MARK not in src:
-                # The manifest declares a table this SOURCE never reads: an
-                # alternate engine (RVSRC= / DLSRC=, the reference side of
-                # verify_roll / verify_delay) from before the module owned
-                # one. Keyed on the source, like the LFO table, so the two
-                # engines build through one manifest.
-                print(f"  {name}: declares a {len(_ptab)}-word ptable the "
-                      f"source does not read -- not placed")
-                _ptab, _ptab2 = [], []
-            if DEV and name == "DELAY SERVER":
-                # DEV: the delay does NOT go in the donor region. It is
-                # assembled at DEV_DELAY_P (see that constant) and its module
-                # record is appended to the .mem dump after the image is
-                # written -- the payload has no slack for a new record, and
-                # dsp_host boots the dump, not the image. The dispatch
-                # entries in THIS image do point at DEV_DELAY_P, so the DEV
-                # .bin carries a dangling dispatch: one more reason it is
-                # never flashed. The region below now carries only SEND +
-                # LFOTAB + reverb, so the delay's growth budget is payload
-                # B's, not the hatch's.
-                # Its table:
-                # parked in the stock curve bank like everyone else's when
-                # the bank is free, else it LEADS the out-of-region record
-                # at DEV_DELAY_P and the code follows it -- the dump's one
-                # P record carries both, at the origin the code was
-                # assembled against.
-                _xa, _at, _lead = _xt_layout.get(name), DEV_DELAY_P, []
-                if _ptab and _xa is not None:
-                    src, _xt_sites[name] = _p2x(
-                        src.replace(PTABLE_MARK, f"${_xa[0]:x}"), name)
-                    if len(_ptab) != _xa[1]:
-                        sys.exit(f"payload {tag}: {name}'s table is "
-                                 f"{len(_ptab)} words, its X slot {_xa[1]}")
-                    place_x(_ptab, _xa[0])
-                    print(f"  {'PTABLE':13} X:0x{_xa[0]:05x}..0x{_xa[0] + len(_ptab):05x} "
-                          f"({len(_ptab):4d} words)  {name}'s table  in the stock "
-                          f"curve bank, {_xt_sites[name]} p:( reads -> x:(")
-                elif _ptab:
-                    src = src.replace(PTABLE_MARK, f"${DEV_DELAY_P:x}")
-                    _at, _lead = DEV_DELAY_P + len(_ptab), list(_ptab)
-                    print(f"  {'PTABLE':13} P:0x{DEV_DELAY_P:05x}..0x{_at:05x} "
-                          f"({len(_ptab):4d} words)  {name}'s table  (DEV: leads "
-                          f"the out-of-region record)")
-                words, init_a, proc_a = assemble(src, _at, label=name)
-                if _at + len(words) >= 0x20000:
-                    sys.exit(f"payload {tag}: DEV delay overruns the "
-                             f"entry-point plausibility bound "
-                             f"(0x{_at + len(words):05x} >= 0x20000)")
-                wrw_p(pp["xtab"] + NEW_IDS[name] * 3, init_a)
-                wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[name]) * 3, proc_a)
-                if tag == "A":
-                    dev_delay = _lead + list(words)
-                print(f"  {name:13} P:0x{_at:05x}..0x"
-                      f"{_at + len(words):05x} ({len(words):4} words)"
-                      f"  id 0x{NEW_IDS[name]:02x}  Y base 0x38000  "
-                      f"(DEV: OUT OF REGION, code lives in the .mem dump)")
-                continue
-            # ---- THE TAIL: above the payload's code, a record of its own ----
-            # (schema.DspSection.tail) Only where nothing is harvested
-            # (_tail_plan). P from the first word past the payload's highest
-            # load record in internal P, which no record covers, to the
-            # default map's 8K
-            # (CHIP.md section 3). The words go in tail_records and reach the
-            # chip in a pre-boot copy of the payload (after this pass); the
-            # hooks are stock words and are patched in place.
-            if name in _tail.get(tag, ()):
-                # internal P only: payload A's boot loader and the shared
-                # window's code sit at P:$30000 and above (CHIP.md section 3)
-                _top = max(_a + _c for _sp_, _a, _c, _o in mods
-                           if _sp_ == 0 and _a < TAIL_CEILING)
-                _rec = tail_records.setdefault(tag, [_top, []])
-                _at = _rec[0] + len(_rec[1])
-                _w, _syms = assemble_syms(src, _at, label=name)
-                if _at + len(_w) > TAIL_CEILING:
-                    sys.exit(f"payload {tag}: {name} ({len(_w)} words at P:0x{_at:05x}) "
-                             f"passes P:0x{TAIL_CEILING:05x}, the default map's 8K of P")
-                for _sp_, _a, _c, _o in mods:
-                    if _sp_ == 0 and _a < _at + len(_w) and _at < _a + _c:
-                        sys.exit(f"payload {tag}: P:0x{_at:05x}+{len(_w)} overlaps the "
-                                 f"record at P:0x{_a:05x}+{_c}; the tail is not free")
-                _rec[1].extend(_w)
-                print(f"  {'TAIL':13} P:0x{_at:05x}..0x{_at + len(_w) - 1:05x} "
-                      f"({len(_w):4d} words)  {name}, a load record of its own "
-                      f"(pre-boot upload; nothing harvested)")
-                for _h in remix_modules()[name].dsp.hooks:
-                    if not _h.on(tag):
-                        continue
-                    _hs = _h.site_on(tag)
-                    _got = (rdw_p_at(_hs), rdw_p_at(_hs + 1))
-                    if _got != tuple(_h.stock):
-                        sys.exit(f"payload {tag}: {name}'s hook site P:0x{_hs:05x} holds "
-                                 f"{_got[0]:06x} {_got[1]:06x}, not stock "
-                                 f"{_h.stock[0]:06x} {_h.stock[1]:06x}; refusing")
-                    wrw_p_at(_hs, 0x0BF080)
-                    wrw_p_at(_hs + 1, _syms[_h.label])
-                    print(f"  {'HOOK':13} P:0x{_hs:05x} -> {name} {_h.label} "
-                          f"P:0x{_syms[_h.label]:05x}  {_h.note}")
-                continue
-            # ---- FULLY PINNED: the dead interrupt vectors ----------------
-            # A section whose pieces are all pinned (schema.DspSection.pins)
-            # takes no words from the harvested region at all -- which is
-            # what lets a remix that harvests NOTHING carry one. Stock leaves
-            # runs of vector slots as `jmp *`, a self-jump that would freeze
-            # the core if that interrupt ever fired, so they are dead words;
-            # tools/verify/verify_dsp_vectors.py proves nothing arms one, on
-            # every build, and is the licence for this.
-            #
-            # The runs are not long enough for a section whole, so the source
-            # carries ONE cut (`pin_split_label`) with a one-word short jump
-            # in front of it that the build points at the second piece. Each
-            # piece is ASSEMBLED at its own address and never moved: a `do`
-            # loop's end address is absolute.
-            _sec = remix_modules()[name].dsp
-            _pins = _sec.pins if _sec is not None else ()
-            if _pins:
-                _w0, _s0 = assemble_syms(src, _pins[0], label=name)
-                _split = len(_w0)
-                if len(_pins) > 1:
-                    if _sec.pin_split_label not in _s0:
-                        sys.exit(f"payload {tag}: {name} is pinned in {len(_pins)} pieces "
-                                 f"but its source defines no label "
-                                 f"{_sec.pin_split_label!r} to cut at")
-                    _split = _s0[_sec.pin_split_label] - _pins[0]
-                _cuts = [(_pins[0], 0, _split)] + \
-                        ([(_pins[1], _split, len(_w0))] if len(_pins) > 1 else [])
-                # every word this would take must still be the stock self-jump
-                # pattern it was audited as (an even word is `jmp *`, the odd
-                # one zero) -- the same assertion DspHook makes at its site
-                for _at, _lo, _hi in _cuts:
-                    for _k in range(_hi - _lo):
-                        _a, _got = _at + _k, rdw_p_at(_at + _k)
-                        if _got != ((0x0C0000 | _a) if _a % 2 == 0 else 0):
-                            sys.exit(f"payload {tag}: {name} would write P:0x{_a:05x}, which "
-                                     f"holds {_got:06x}, not the stock self-jump it was "
-                                     f"audited as; refusing")
-                _pinsym = {}
-                for _n, (_at, _lo, _hi) in enumerate(_cuts):
-                    # assembled so that THIS piece lands where it is pinned;
-                    # the bridge's placeholder becomes the next piece's address
-                    _s2 = src.replace(PIN_BRIDGE, f"${_pins[1]:x}") if len(_pins) > 1 else src
-                    if len(_pins) > 1 and src.count(PIN_BRIDGE) != 1:
-                        sys.exit(f"payload {tag}: {name} is cut in two, so its source must "
-                                 f"carry the bridge `jmp {PIN_BRIDGE}` exactly once; "
-                                 f"found {src.count(PIN_BRIDGE)}")
-                    _w, _syms = assemble_syms(_s2, _at - _lo, label=name)
-                    if len(_w) != len(_w0):
-                        sys.exit(f"payload {tag}: {name} assembles to {len(_w)} words at "
-                                 f"P:0x{_at - _lo:05x} and {len(_w0)} at P:0x{_pins[0]:05x} "
-                                 f"-- the encoding is not origin-invariant, so it cannot "
-                                 f"be pinned")
-                    for _k in range(_hi - _lo):
-                        wrw_p_at(_at + _k, _w[_lo + _k])
-                    if _n == 0:
-                        _pinsym = _syms
-                    print(f"  {'PINNED':13} P:0x{_at:05x}..0x{_at + _hi - _lo:05x} "
-                          f"({_hi - _lo:4d} words)  {name}"
-                          f"{', piece ' + str(_n + 1) if len(_cuts) > 1 else ''}"
-                          f", in stock's dead vectors (verify_dsp_vectors)")
-                for _h in (_sec.hooks or ()):
-                    if not _h.on(tag):
-                        continue
-                    _hs = _h.site_on(tag)
-                    _got = (rdw_p_at(_hs), rdw_p_at(_hs + 1))
-                    if _got != tuple(_h.stock):
-                        sys.exit(f"payload {tag}: {name}'s hook site P:0x{_hs:05x} holds "
-                                 f"{_got[0]:06x} {_got[1]:06x}, not stock "
-                                 f"{_h.stock[0]:06x} {_h.stock[1]:06x}; refusing")
-                    wrw_p_at(_hs, 0x0BF080)
-                    wrw_p_at(_hs + 1, _pinsym[_h.label])
-                    print(f"  {'HOOK':13} P:0x{_hs:05x} -> {name} {_h.label} "
-                          f"P:0x{_pinsym[_h.label]:05x}  {_h.note}")
-                continue
+    return DSP_OVR, hook_bodies, hook_chain, hook_stub_at, hook_stub_plan
 
 
-            # ---- pick a RUN that fits, lowest address first --------------
-            # A module is one code stream, so it goes wholly inside one run.
-            # First-fit in address order: with a single run this is exactly
-            # the old bump cursor, byte for byte (refhash). The LFO table
-            # rides with its module so the address the module was assembled
-            # against is always in the same run.
-            # ⚠️ THE MODULE IS ASSEMBLED ONCE PER CANDIDATE, because its
-            # origin is an argument -- cheap (the whole build is ~0.3 s) and
-            # it keeps the length honest instead of assuming origin-invariant
-            # encoding, which is exactly the kind of assumption this codebase
-            # has been burned by.
-            _xa = _xt_layout.get(name)          # (X address, words) or None
-            _lfo = "$facade" in src
-            # LFOTAB, the module's ptable, or BOTH in one slot (LFOTAB
-            # first; each literal rewritten to its own start), then ptable2.
-            _ltab = ((LFO01 + LFOTAB) if LFO01_MARK in src else LFOTAB) \
-                if _lfo else []
-
-            def _try_runs(xh):
-                """First run the module fits, as (run, table, source, origin,
-                words, syms), and the last (origin, length) tried. `xh` is
-                the XHARVEST start of each table block, or None."""
-                fit, last = None, None
-                for _r in runs:
-                    _c, _end = _r["cursor"], _r["base"] + _r["words"]
-                    _tab, _s2 = None, src
-                    if _lfo or _ptab:
-                        _tab = _ltab + _ptab + _ptab2
-                        if xh is not None:
-                            _at, _at2 = xh[0], (xh[1] if _ptab2 else None)
-                        else:
-                            _at = _xa[0] if _xa is not None else _c
-                            _at2 = _at + len(_ltab) + len(_ptab)
-                        if xh is None and _xa is None and _c + len(_tab) > _end:
-                            continue
-                        if _lfo:
-                            _s2 = _s2.replace("$facade", f"${_at:x}")
-                        if _ptab:
-                            _s2 = _s2.replace(PTABLE_MARK, f"${_at + len(_ltab):x}")
-                        if _ptab2:
-                            _s2 = _s2.replace(PTABLE2_MARK, f"${_at2:x}")
-                        if xh is not None or _xa is not None:
-                            _s2, _xt_sites[name] = _p2x(_s2, name)
-                        else:
-                            _c += len(_tab)
-                    _w, _syms = assemble_syms(_s2, _c, label=name)
-                    last = (_c, len(_w))
-                    if _c + len(_w) <= _end:
-                        fit = (_r, _tab, _s2, _c, _w, _syms)
-                        break
-                return fit, last
-
-            _fit, _last = _try_runs(None)
-            _xh = None
-            if _fit is None and _xa is None and _ptab and _xh_runs:
-                _blocks = [_ltab + _ptab] + ([_ptab2] if _ptab2 else [])
-                _xh = _xh_fit(_blocks)
-                if _xh is not None:
-                    _fit, _xlast = _try_runs([a for a, _r in _xh])
-                    if _fit is None:
-                        _xh = None
-            if _fit is None:
-                if len(runs) < 2 and _last is not None:
-                    # ⚠️ WORDING FROZEN: the build report is API (refhash
-                    # hashes the failure text of the overrun cases too).
-                    sys.exit(f"payload {tag}: {name} overruns the region "
-                             f"({_last[0] + _last[1] - base_a} > {budget} "
-                             f"words)")
-                _big = max((r["base"] + r["words"] - r["cursor"]
-                            for r in runs), default=0)
-                _tot = sum(r["base"] + r["words"] - r["cursor"] for r in runs)
-                sys.exit(f"payload {tag}: {name} does not fit any harvested "
-                         f"run -- {_tot} words are free across {len(runs)} "
-                         f"separate runs but the largest single opening has "
-                         f"only {_big}; harvest an effect BETWEEN two runs to "
-                         f"join them into one")
-            _r, tab, src, cursor, words, _syms = _fit
-            _hooks = remix_modules()[name].dsp.hooks if name in remix_modules() else ()
-            init_a, proc_a = _syms.get("init"), _syms.get("proc")
-            if (name not in HOOKED and name not in STOCK_DSP
-                    and (init_a is None or proc_a is None)):
-                sys.exit(f"payload {tag}: {name} has no init/proc labels")
-            for _h in _hooks:
-                if not _h.on(tag):
-                    continue
-                if _h.label not in _syms:
-                    sys.exit(f"payload {tag}: {name}'s hook at P:0x{_h.site_on(tag):05x} names "
-                             f"label {_h.label!r}, which the source does not define")
-            if tab is not None and _xh is not None:
-                _bl = [_ltab + _ptab] + ([_ptab2] if _ptab2 else [])
-                for _i, (_b, (_a, _xr)) in enumerate(zip(_bl, _xh)):
-                    # a module that addresses these words itself would read
-                    # or write under the table (ledger.curve_bank_claims'
-                    # rule, for this ground)
-                    for _on, _osrc in plan:
-                        for _g in ledger._X_ADDR.findall("\n".join(
-                                l.split(";", 1)[0] for l in _osrc.splitlines())):
-                            _v = int(next(h for h in _g if h), 16)
-                            if _a <= _v < _a + len(_b):
-                                sys.exit(f"payload {tag}: {_on} addresses "
-                                         f"X:0x{_v:05x}, where {name}'s table "
-                                         f"goes in {_xr['owner']}'s X data")
-                    for _on, _osrc in plan:
-                        _om = remix_modules().get(_on)
-                        for _dr in (_om.claims.dsp_ranges
-                                    if _om is not None and _om.claims is not None else ()):
-                            if (_dr.space == "x" and not _dr.half_relative
-                                    and _dr.start < _a + len(_b) and _a < _dr.start + _dr.length):
-                                sys.exit(f"payload {tag}: {_on} claims X:0x{_dr.start:05x}"
-                                         f"+{_dr.length} ({_dr.what}), where {name}'s "
-                                         f"table goes in {_xr['owner']}'s X data")
-                    place_xh(_b, _a)
-                    _xr["cursor"] = _a + len(_b)
-                    print(f"  {'PTABLE' if _i == 0 else 'PTABLE2':13} "
-                          f"X:0x{_a:05x}..0x{_a + len(_b):05x} "
-                          f"({len(_b):4d} words)  {name}'s table"
-                          + (" block 1" if len(_bl) > 1 and _i == 0 else
-                             " block 2" if _i else "")
-                          + f"  in {_xr['owner']}'s X data (given up)")
-                print(f"  {'':13} {name}: {_xt_sites[name]} p:( reads -> x:(")
-            elif tab is not None and _xa is not None:
-                if len(tab) != _xa[1]:
-                    sys.exit(f"payload {tag}: {name}'s table is {len(tab)} "
-                             f"words, its X slot {_xa[1]}")
-                place_x(tab, _xa[0])
-                _both = _lfo and bool(_ptab)
-                print(f"  {'LFOTAB+PTABLE' if _both else 'LFOTAB' if _lfo else 'PTABLE':13} "
-                      f"X:0x{_xa[0]:05x}..0x{_xa[0] + len(tab):05x} "
-                      f"({len(tab):4d} words)  "
-                      + (f"rolled LFO lines {'0-7' if LFO01_MARK in src else '2-7'}"
-                         if _lfo else "")
-                      + (" + " if _both else "")
-                      + (f"{name}'s table" if _ptab else "")
-                      + f"  in the stock curve bank, {_xt_sites[name]} p:( "
-                        f"reads -> x:(")
-            elif tab is not None:
-                place(tab, _r["cursor"])
-                _both = _lfo and bool(_ptab)
-                if _lfo:
-                    print(f"  {'LFOTAB+PTABLE' if _both else 'LFOTAB':13} "
-                          f"P:0x{_r['cursor']:05x}.."
-                          f"0x{_r['cursor'] + len(tab):05x} "
-                          f"({len(tab):4d} words)  rolled LFO lines "
-                          f"{'0-7' if LFO01_MARK in src else '2-7'}"
-                          + (f" + {name}'s table" if _both else ""))
-                else:
-                    print(f"  PTABLE        P:0x{_r['cursor']:05x}.."
-                          f"0x{_r['cursor'] + len(tab):05x} "
-                          f"({len(tab):4d} words)  {name}'s table")
-            place(words, cursor)
-            _r["cursor"] = cursor + len(words)
-            for _h in _hooks:
-                # the two stock words become `jsr >label`; the section
-                # replays the displaced instruction (schema.DspHook)
-                if not _h.on(tag):
-                    continue
-                _hs = _h.site_on(tag)
-                _got = (rdw_p_at(_hs), rdw_p_at(_hs + 1))
-                _want = _h.stock_on(tag)
-                if _got != _want:
-                    sys.exit(f"payload {tag}: {name}'s hook site P:0x{_hs:05x} holds "
-                             f"{_got[0]:06x} {_got[1]:06x}, not stock "
-                             f"{_want[0]:06x} {_want[1]:06x}; refusing")
-                wrw_p_at(_hs, 0x0BF080)
-                wrw_p_at(_hs + 1, _syms[_h.label])
-                print(f"  {'HOOK':13} P:0x{_hs:05x} -> {name} {_h.label} "
-                      f"P:0x{_syms[_h.label]:05x}  {_h.note}")
-            if name in HOOKED or name in STOCK_DSP:
-                print(f"  {name:13} P:0x{cursor:05x}..0x{cursor + len(words):05x} "
-                      f"({len(words):4} words)  no dispatch entry: reached by its hook(s)"
-                      + (f"; id 0x{NEW_IDS[name]:02x} dispatches stock "
-                         f"{_MODS[name].menu.replaces}" if name in STOCK_DSP else ""))
-                cursor += len(words)
-                continue
-            if name == frame_engine:
-                frame_entries = init_a, proc_a
-                # the engine runs off the tracks: a track holding its id is dry
-                init_a, proc_a = (pp["nul_i"], pp["nul_p"]) if _dry else (fb_init, fb_proc)
-            wrw_p(pp["xtab"] + NEW_IDS[name] * 3, init_a)
-            wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[name]) * 3, proc_a)
-            if name == REMIX.fallback:
-                wrw_p(pp["xtab"] + NONE_ID * 3, init_a)          # id 0 alias,
-                wrw_p(pp["xtab"] + (PROC_OFF + NONE_ID) * 3, proc_a)   # fresh = send
-                fb_init, fb_proc = init_a, proc_a
-            extra = (f"  Y base 0x{0x38000 if DEV else pp['ybase']:x}"
-                     + ("  (shipping payload-B address, see plan above)"
-                        if DEV and pp['ybase'] != 0x38000 else "")
-                     if name == "DELAY SERVER" else "")
-            print(f"  {name:13} P:0x{cursor:05x}..0x{cursor + len(words):05x} "
-                  f"({len(words):4} words)  id 0x{NEW_IDS[name]:02x}{extra}")
-            cursor += len(words)
-
-        for _m in _omitted:
-            # Same fail-safe on the DSP side: the id resolves to the fallback's
-            # entry points rather than to whatever occupies its dispatch slot.
-            wrw_p(pp["xtab"] + _m.menu.fx2_id * 3, pp["nul_i"] if _dry else fb_init)
-            wrw_p(pp["xtab"] + (PROC_OFF + _m.menu.fx2_id) * 3, pp["nul_p"] if _dry else fb_proc)
-
-        for _abs in absent:
-            # The absent engine's id must still dispatch to something on this
-            # core -- the chooser list is shared across all eight tracks and
-            # nothing stops it being selected here. Point it at the SEND client
-            # already placed above: same fail-safe id 0 uses, and a track that
-            # selects the "wrong" server becomes a send to the right one.
-            if _dry:
-                wrw_p(pp["xtab"] + NEW_IDS[_abs] * 3, pp["nul_i"])
-                wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[_abs]) * 3, pp["nul_p"])
-                print(f"  {_abs:13} NOT PLACED on this core -- id 0x{NEW_IDS[_abs]:02x} -> null stub "
-                      f"P:0x{pp['nul_i']:05x} (a track holding it is dry)")
-                continue
-            wrw_p(pp["xtab"] + NEW_IDS[_abs] * 3, fb_init)
-            wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[_abs]) * 3, fb_proc)
-            print(f"  {_abs:13} NOT PLACED on this core -- id "
-                  f"0x{NEW_IDS[_abs]:02x} aliased to SEND P:0x{fb_init:05x} "
-                  f"(selecting it here makes the track a send, not silence)")
-
-        # MenuEntry.dsp_of: a row with no DSP of its own runs another module's code, so its id takes that
-        # module's entry points as placed on this payload (after every other write to the table above).
-        for _k in CARRIED:
-            _of = _MODS[_k].menu.dsp_of
-            if not _of:
-                continue
-            if _of not in NEW_IDS or _MODS[_of].dsp is None or _of in HOOKED or _of in STOCK_DSP:
-                sys.exit(f"{_k}: dsp_of={_of!r} is not a module this remix carries with dispatched code of its own")
-            _i = rdw_p(pp["xtab"] + NEW_IDS[_of] * 3)
-            _p = rdw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[_of]) * 3)
-            wrw_p(pp["xtab"] + NEW_IDS[_k] * 3, _i)
-            wrw_p(pp["xtab"] + (PROC_OFF + NEW_IDS[_k]) * 3, _p)
-            print(f"  {_k:13} id 0x{NEW_IDS[_k]:02x} -> {_of}'s code P:0x{_i:05x}/0x{_p:05x} (MenuEntry.dsp_of)")
-
-        if probe == "silence":
-            words, init_a, proc_a = assemble(
-                pathlib.Path("dsp/silence_stub.asm").read_text(), cursor,
-                label="SILENCE STUB")
-            if cursor + len(words) > _end_of_run(cursor):
-                sys.exit("silence stub does not fit the region's free tail")
-            place(words, cursor)
-            wrw_p(pp["xtab"] + STOCK_DELAY_ID * 3, init_a)
-            wrw_p(pp["xtab"] + (PROC_OFF + STOCK_DELAY_ID) * 3, proc_a)
-            print(f"  {'SILENCE STUB':13} P:0x{cursor:05x}..0x{cursor + len(words):05x} "
-                  f"({len(words):4} words)  id 0x{STOCK_DELAY_ID:02x} "
-                  f"*** DELAY now writes silence, NOT passthrough ***")
-            cursor += len(words)
-        elif probe == "stock":
-            # THE CONTROL. DELAY is back in the menu but its dispatch is left
-            # exactly as stock -- the passthrough at P:0x007c8. This is the
-            # build that had to come FIRST and did not: without it, "the delay
-            # went silent" cannot be told apart from "the delay never worked
-            # under our firmware in the first place" (its VOL/SEND could simply
-            # be 0, or selecting it from our replaced chooser could skip setup).
-            print(f"  {'DELAY':13} dispatch left STOCK (passthrough) "
-                  f"id 0x{STOCK_DELAY_ID:02x}  *** CONTROL BUILD ***")
-        elif probe == "send":
-            # No new code: point id 0x08 at the SEND client already placed
-            # above. It passes the audio through and only taps it, so a track
-            # with FX2 = DELAY stays audible.
-            #
-            # CAVEAT for reading the result: SEND reads its two send levels
-            # from p0/p1, and on this id those are DELAY's OWN knobs (TIME and
-            # its neighbour), not send levels. So the send AMOUNT is whatever
-            # those happen to be -- uncontrolled. The question this build
-            # answers is only "does the delay survive our code in its slot",
-            # not "is the send level right".
-            wrw_p(pp["xtab"] + STOCK_DELAY_ID * 3, fb_init)
-            wrw_p(pp["xtab"] + (PROC_OFF + STOCK_DELAY_ID) * 3, fb_proc)
-            print(f"  {'SEND @ 0x08':13} P:0x{fb_init:05x} "
-                  f"(reuses the SEND client)  id 0x{STOCK_DELAY_ID:02x} "
-                  f"*** DELAY's slot now runs SEND; audio passes through ***")
-        if len(runs) < 2:
-            # ⚠️ WORDING FROZEN for a single run: the build report is API
-            # (refhash hashes it verbatim, verify_* parse it).
-            print(f"  region P:0x{base_a:05x}..0x{base_a + budget:05x} "
-                  f"({budget} words)  used {cursor - base_a}  "
-                  f"FREE {base_a + budget - cursor}")
-        else:
-            # ⚠️ THE SUMMARY KEEPS THE SINGLE-RUN SHAPE `(N words) used U
-            # FREE F` -- state.measure() reads the budget off it, and there
-            # must be exactly ONE such line per payload. The per-run lines
-            # below are deliberately spelled so they do NOT match it.
-            _used = sum(r["cursor"] - r["base"] for r in runs)
-            print(f"  region {len(runs)} runs ({budget} words)  "
-                  f"used {_used}  FREE {budget - _used}")
-            for _i, _r in enumerate(runs, 1):
-                _e = _r["base"] + _r["words"]
-                _in = "/".join(k for k in _harvest
-                               if _r["base"] <= _sp[k][0] < _e)
-                print(f"    run {_i} P:0x{_r['base']:05x}..0x{_e:05x} "
-                      f"{_r['words']:5d} w  used "
-                      f"{_r['cursor'] - _r['base']:5d}  spare "
-                      f"{_e - _r['cursor']:5d}  {_in}")
-
-        # ---- donor ids -> the null stub, BUT ONLY WHERE OUR CODE LANDED --
-        _hv = {k: _sp[k] for k in _harvest}
-        # ⚠️ THE REPORT NAMES ARE ONE WORD, and that is load-bearing rather
-        # than cosmetic: state.measure() reads `KEPT STOCK: (\S+)` and splits
-        # on "/", so a name with a space in it truncates the whole list at
-        # the first one. The old code took the lowercase donor keys and
-        # upper-cased them ("plate" -> "PLATE"); the module keys are "PLATE
-        # REV", so the first word is what keeps every existing report line
-        # byte-identical (refhash) and every existing parser working.
-        _short = {k: k.split()[0].upper() for k in _hv}
-        # ⚠️ PER RUN. One global cursor was right only while the region was
-        # one run; with two, an effect in a run we never opened is untouched
-        # however far the other run was packed.
-        _replaced = {_MODS[n].menu.replaces: n for n in CLONED_ORDER
-                     if _MODS[n].menu.replaces}
-        # (kept = harvested, unreached, and NOT replaced: a replaced effect's
-        # code may be untouched but its dispatch is ours, so it is not
-        # stock any more and must not be reported as kept.)
-        # Every word, not the first: a span that starts with a pinned run
-        # (stock.pinned) is written above it.
-        kept = [d for d, (a, _n) in _hv.items()
-                if not any(_written(w) for w in range(a, a + _n))
-                and d not in _replaced]
-        # With AUX FRAME an effect the remix lacks is dry on every track. Whether
-        # our code reached its words in this payload must not decide that:
-        # COMB FILTER played on tracks 1-4 (payload B) and was dry on 5-8.
-        if _dry:
-            kept = [d for d in kept if d in STOCK_ROWS]
-        # A harvested reader of the curve bank whose code the stream never
-        # reached would keep its stock dispatch and read our tables as its
-        # curves. Its code is untouched, its data is not: null it, and say so.
-        for d in [d for d in kept if _xt_layout and d in _xt_readers.get(tag, ())]:
-            kept.remove(d)
-            print(f"  {d}: code untouched, but the stock curve bank "
-                  f"X:0x{_xt_base:05x} it reads now carries our tables -- "
-                  f"dispatch nulled")
-        for donor, (a, _n) in _hv.items():
-            if donor in kept or donor in _replaced:
-                continue
-            eid = _MODS[donor].menu.fx2_id
-            wrw_p(pp["xtab"] + eid * 3, pp["nul_i"])
-            wrw_p(pp["xtab"] + (PROC_OFF + eid) * 3, pp["nul_p"])
-            # FX1 DRAWS NONE FOR IT TOO. A part still holding the id (stock
-            # FX1's default is FILTER) puts the chooser's cursor on NONE,
-            # and FX1_IDS is what the setup window opens under that cursor:
-            # left stock, it drew the given-up effect's knobs over the null
-            # stub, knobs that do nothing (#1478). FX2 has no NONE page, so
-            # its table stays stock. A DEV image (CHORUS taken, dsp_host
-            # only, never flashed) has no panel to draw, so it keeps its bytes.
-            _f1 = FX1_IDS + eid * 4
-            if not DEV and rd32(_f1) == _MODS[donor].menu.donor_desc + 0x38:
-                wr32(_f1, FX1_NONE)
-            # With AUX FRAME the same on FX2, the chooser's cursor on a row that
-            # exists. The Part validator clamps a page to its descriptor's ranges,
-            # so stock's own page would change the settings of a module that uses
-            # the id in another remix (SIDECHAIN_COMPRESSOR is COMPRESSOR's).
-            if _dry and eid not in {NEW_IDS[n] for n in CARRIED if n in NEW_IDS}:
-                wr32(FX2_IDS + eid * 4, FX1_NONE)
-                wr32(ID2POS + eid * 4, fb_pos)
-        if not kept:
-            # ⚠️ WORDING FROZEN for the default harvest: the build report is
-            # API (refhash hashes it, and verify_* parse it). Every shipping
-            # layout packs past all three, so this is the line every existing
-            # case still prints.
-            # ⚠️ WORDING FROZEN for the default: the report is API (refhash
-            # hashes it verbatim). DEV's CHORUS is named by the prefix, so it
-            # must not also appear in the list behind it.
-            _rest = [k for k in _harvest if not (_dev_chorus and k == "CHORUS")]
-            _dflt = list(_rest) == list(DEFAULT_HARVEST)
-            _all = ("CHORUS/" if _dev_chorus else "") + (
-                "PLATE/SPRING/DARK REV" if _dflt
-                else "/".join(_short[k] for k in _rest))
-            print(f"  donor ids ({_all}) "
-                  f"-> null stub P:0x{pp['nul_i']:05x}/0x{pp['nul_p']:05x} -- any "
-                  f"path resolving a donor id gets silence, not our code "
-                  f"(defensive: the FX1 menu never listed the reverbs)")
-        else:
-            _gone = [_short[d] for d in _hv if d not in kept]
-            print(f"  donor ids taken ({'/'.join(_gone) or 'none'}) "
-                  f"-> null stub P:0x{pp['nul_i']:05x}/0x{pp['nul_p']:05x}; "
-                  f"KEPT STOCK: {'/'.join(_short[k] for k in kept)} -- this selection "
-                  + (f"stops at P:0x{cursor:05x} and never touched their code"
-                     if len(runs) < 2 else
-                     f"never reached into their runs"))
-        if any(d in _replaced for d in _hv):
-            # Its own clause, emitted only when a replacement is selected,
-            # so every existing report line stays byte-identical.
-            print("  REPLACED: " + ", ".join(
-                f"{_short[d]}->{_replaced[d]}" for d in _hv if d in _replaced)
-                + " -- dispatch is the replacement's, not the null stub")
-        # A chooser row for a reverb whose words we just overwrote would
-        # point at a live descriptor over dead code: the panel would draw
-        # PLATE REV and the DSP would run ours. Refuse, loudly.
-        # ⚠️ NAME EVERY OFFENDER, NOT THE FIRST. Exiting on the first one
-        # made the operator iterate: remove PLATE, rebuild, fail on SPRING,
-        # remove that, rebuild, fail on DARK. The build knows all three the
-        # moment it knows the cursor, and the remixer's one-key fix can
-        # only remove what the build named.
-        _over = [(_name, _hv[_name][0] - base_a) for _name in STOCK_ROWS
-                 if _name in _hv and _name not in kept]
-        if _over:
-            _list = ", ".join(f"{n} (starts at {a})" for n, a in _over)
-            sys.exit(f"payload {tag}: {_list} "
-                     f"{'are' if len(_over) > 1 else 'is'} listed in the "
-                     f"chooser but this selection places code over "
-                     f"{'them' if len(_over) > 1 else 'it'} (region used "
-                     f"{cursor - base_a} words) -- remove the row"
-                     f"{'s' if len(_over) > 1 else ''} or free the words")
-        if DEV:
-            print(f"  *** CHORUS (id 0x12) TAKEN as a fourth donor -- FX1 loses "
-                  f"its chorus. DEV builds are never flashed. ***")
-        else:
-            print(f"  CHORUS (id 0x12) UNTOUCHED -- code and dispatch are stock, "
-                  f"FX1 gets the real chorus back")
-
-    # A MODE-forced build ignores the real page-2 slot, so it must never end up
-    # wrapped and flashed -- it would look like a MODE knob that does nothing.
-    # Give it its own path rather than overwriting the flashable image.
-    out = OUT
-    if mode_env is not None:
-        out = pathlib.Path("out/mainos_bus_mode%d.bin" % int(mode_env))
-    if delayprobe:
-        out = pathlib.Path(f"out/mainos_bus_delayprobe_{probe}.bin")
-    if DEV:
-        # Never OUT. A DEV image has CHORUS overwritten and is for dsp_host
-        # only; letting it land on the flashable path is the one way this
-        # hatch could do harm.
-        out = pathlib.Path("out/mainos_bus_dev.bin")
+def _move_clones(img, _virt, _appends, _dram, _dram_clones, _early, _fixed, _img_len, _pdefs, _pgsyms, _platform_at,
+                 _psyms, _punits, _regions, _relink, _reserve, _sel, _stage_base, _tail, _unit_defs):
+    """The descriptor clones, from staging into the DRAM runtime. Returns the runtime's patch."""
     # The descriptor clones into the DRAM runtime: every pass has written
     # them at staging; each staging pointer in the image (the id tables, the
     # chooser lists, any cave that named CLONE_*) and inside the clones
@@ -4332,18 +4162,12 @@ hostquit:
                       f"0x{_lo:08x}..0x{_hi:08x}")
             sys.exit(f"descriptor clones: the DRAM runtime still holds a staging address "
                      f"({len(_held)} word(s), above)")
+    return _rt_patch
 
-    # A DSP source machine (Module.dsp_source: ANALOG BD, BLACKPYRAMIDS_303)
-    # replaces the source renderer on both cores. Its integrate step must see
-    # the final DSP payloads, before they are packed for boot.
-    _srcm = [remix_modules()[_k] for _k in REMIX.modules if remix_modules()[_k].dsp_source]
-    if len(_srcm) > 1:
-        sys.exit(f"{' and '.join(_m.key for _m in _srcm)} are DSP source machines: each owns "
-                 "the source seam and SPRING REV's code -- take one")
-    if _srcm and (tail_records or window_records):
-        sys.exit(f"{_srcm[0].key} replaces both DSP uploads, and "
-                 f"{', '.join(sorted({k for v in _tail.values() for k in v} | set(window_records)))} grows "
-                 f"payload {', '.join(sorted(set(tail_records) | ({'A'} if window_records else set())))}'s -- take one")
+
+def _write_window_records(demand_homes, demand_syms, guard_records, hook_bodies, hook_chain, hook_stub_plan,
+                          window_records):
+    """The hook stubs' code, then the shared window's records, checked and written to out/dsp."""
     # The window's records are not in the OS image's payload: tools/build/dsp_modmap.py's memory
     # dumps (every gate that runs an effect in dsp_host) read them from here and append them.
     # Remix.window_demand records are loaded at run time by the ColdFire, not uploaded at boot.
@@ -4435,6 +4259,10 @@ hostquit:
         _wf.write_text(json.dumps({k: [a, list(w)] for k, (a, w) in window_records.items()}))
     else:
         _wf.unlink(missing_ok=True)
+
+
+def _preboot_payloads(img, _srcm, tail_records, window_records):
+    """The DSP payloads that boot from DRAM: the tail's copy or a source machine's uploads."""
     _pres, _pwho = [], None
     if tail_records or window_records:
         # THE TAIL's upload (schema.DspSection.tail): a copy of the payload
@@ -4445,7 +4273,7 @@ hostquit:
         # (tools/build/ab_image.py), with the payload's own records.
         # Stock bytes do not move and payload B does not move.
         import ab_records
-        from remix import pack, platform_build
+        from remix import pack
         _lay = json.loads(pathlib.Path("out/platform", platform_build.LAYOUT).read_text())
         _ptr = {"A": 0x40001E8E, "B": ab_records.B_POINTER}
         print(f"\n=== DSP tail: a load record above the payload's code ===")
@@ -4501,7 +4329,6 @@ hostquit:
         _pwho = "DSP tail"
     if _srcm:
         import importlib.util
-        from remix import platform_build
         _sm = _srcm[0]
         if "SPRING REV" in REMIX.modules or "MACHINEDRUM" in REMIX.modules:
             sys.exit(f"{_sm.key} owns SPRING REV's code and both DSP uploads; "
@@ -4525,10 +4352,429 @@ hostquit:
                 sys.exit(f"{_sm.key}: 0x{_aa:08x} holds {_got.hex()}, not stock {_aexp.hex()}")
             img[_aa - BASE:_aa - BASE + len(_aw)] = _aw
             print(f"    poke 0x{_aa:08x}: {_aexp.hex()} -> {_aw.hex()}  {_anote}")
+    return _pres, _pwho
+
+
+def main():
+    _lock = _tree_lock()  # noqa: F841 (held for the process's life)
+    _p = os.environ.get("DELAYPROBE", "")
+    probe = {"1": "silence", "silence": "silence", "send": "send",
+             "stock": "stock"}.get(_p)
+    if _p and not probe:
+        sys.exit("DELAYPROBE must be 'stock', 'silence' or 'send'")
+    delayprobe = probe is not None
+    if delayprobe:
+        # Make it unmistakable ON THE UNIT which firmware is running. Three
+        # debugging rounds were lost to exactly this ambiguity, and a probe
+        # build that reads "BusVerb22" like the product build is that hazard
+        # in its worst form -- this one deliberately silences a stock effect.
+        FULLNAME["REVERB SERVER"] = (b"BusVerb" + BUILD_TAG +
+                                     {"silence": b"P", "send": b"S",
+                                      "stock": b"C"}[probe])
+    if not DIS.exists():
+        sys.exit(f"missing {DIS} -- run 'make setup'")
+    # Resource collisions between the selected modules, BEFORE a byte is
+    # written. Silent when clean: the build report is parsed by other tools,
+    # so a check that passes says nothing.
+    _clashes = ledger.check([remix_modules()[k] for k in REMIX.modules])
+    if _clashes:
+        sys.exit("remix %r has colliding modules:\n  %s"
+                 % (REMIX.name, "\n  ".join(_clashes)))
+    img = bytearray(IMG.read_bytes())
+    # Kept bytes (schema.Keep) must hold stock before anything is written ...
+    _kept = keep_mod.violations(img, BASE, [remix_modules()[k] for k in REMIX.modules])
+    if _kept:
+        sys.exit("not 1.40C where a module keeps stock bytes:\n  " + "\n  ".join(_kept))
+
+    _virt = idspace.new_virt(img) if ID_SPACE == 64 else None
+
+    def rd32(a):
+        if _virt is not None and a >= idspace.VIRT:
+            return int.from_bytes(_virt[a - idspace.VIRT:a - idspace.VIRT + 4], "big")
+        return int.from_bytes(img[a - BASE:a - BASE + 4], "big")
+
+    def wr32(a, v):
+        if _virt is not None and a >= idspace.VIRT:
+            _virt[a - idspace.VIRT:a - idspace.VIRT + 4] = v.to_bytes(4, "big")
+            return
+        img[a - BASE:a - BASE + 4] = v.to_bytes(4, "big")
+
+    def rdw_p(a):
+        if _virt is not None and a >= idspace.VIRT:
+            i = a - idspace.VIRT
+            return _virt[i] | _virt[i + 1] << 8 | _virt[i + 2] << 16
+        i = a - BASE
+        return img[i] | img[i + 1] << 8 | img[i + 2] << 16
+
+    def wrw_p(a, v):
+        if _virt is not None and a >= idspace.VIRT:
+            i = a - idspace.VIRT
+            _virt[i], _virt[i + 1], _virt[i + 2] = v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff
+            return
+        i = a - BASE
+        img[i], img[i + 1], img[i + 2] = v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff
+
+    # ==== 1. ColdFire menu tables (task 11) =================================
+    if TEMPO_CAVE_MODE == "REPLAY":
+        FULLNAME["DELAY SERVER"] = b"BusDlyRPL" + BUILD_TAG
+    elif TEMPO_CAVE_MODE == "OFF":
+        FULLNAME["DELAY SERVER"] = b"BusDlyNOC" + BUILD_TAG
+    # ---- the descriptor clones: ROM, or DRAM in a remix with DRAM units --
+    # With a DRAM runtime the clones are built at a STAGING address past the
+    # image (every pass below writes them there), linked into the runtime as
+    # CLONE_<key> (a generated unit, 1e), filled from the staging bytes and
+    # every reference repointed before the image is written (8 Oct 2026;
+    # the clone window until then). The staging range is one no word of the
+    # stock image holds, so the repoint scan finds only what this build wrote.
+    _dram_clones = bool(CLONED_ORDER) and any(
+        _u.dram for _k in REMIX.modules for _u in getattr(remix_modules()[_k], "linked", ()))
+    _img_len = len(img)
+    _stage_base = None
+    if _dram_clones:
+        _span = CLONE_STRIDE * len(CLONED_ORDER)
+        _stage_base = (BASE + _img_len + 0xffff) & ~0xffff
+        # a run of this build that found a staging-range word in the linked
+        # runtime asks for staging this many 64 KiB steps higher (the check
+        # after the clones' repoint, below); 0 for every build that passes
+        _stage_base += 0x10000 * int(os.environ.get("OCTABAM_STAGE_SHIFT", "0"))
+        # the earlier run's staging (OCTABAM_STAGE_PREV, set by that check): this
+        # run's range must not overlap it, or nothing in the runtime could move
+        _prev_lo = (int(os.environ["OCTABAM_STAGE_PREV"].split(",")[1], 16)
+                    if os.environ.get("OCTABAM_STAGE_PREV") else None)
+        _pristine = IMG.read_bytes()
+        while (any(_stage_base <= int.from_bytes(_pristine[o:o + 4], "big") < _stage_base + _span
+                   for o in range(0, len(_pristine) - 3, 2))
+               or (_prev_lo is not None and _prev_lo < _stage_base + _span
+                   and _stage_base < _prev_lo + _span)):
+            _stage_base += 0x10000
+        img.extend(bytes(_stage_base + _span - BASE - len(img)))
+    cave_end = CLONE_BASE if _dram_clones else CLONE_BASE + CLONE_STRIDE * len(CLONED_ORDER)
+    if any(img[NEW_LIST - BASE:cave_end - BASE]):
+        sys.exit("menu cave not free")
+
+    clone_addr = _clone_descriptors(img, rd32, wr32, _dram_clones, _stage_base)
+    cave_limit, fb_pos, list_addr, real, rows = _fx2_chooser(img, rd32, wr32, cave_end, clone_addr, delayprobe)
+    # ==== 1b. ColdFire caves, from whichever modules carry them =============
+    # A cave is how a module changes the firmware's BEHAVIOUR rather than
+    # adding an effect: assert the hook site still holds the stock bytes,
+    # plant a jsr to the cave, and let the cave replay what it displaced
+    # before doing its own work. The addresses, the pinned machine code, the
+    # .s sources and the reasoning all live in the owning module's manifest.
+    # This is only the installer, and it is generic: a module contributing
+    # caves needs no change here.
+    #
+    # No cave is installed if the remix carries no module that has any.
+    # TEMPO SYNC's CAVE setting chooses its own (its manifest's variant).
+    import shutil
+    _sym = {}                       # cave/unit label -> {symbol: address}
+    _wrapping = []                  # (module, unit, FormatterReg, address): wrapping formatters, written after 1c
+    _exports = {}                   # GLOBAL symbols of every unit linked so
+                                    # far -> the --defsym set later units
+                                    # resolve their cross-unit references from
+    # Every clone's descriptor address, for a cave that writes into its own
+    # module's descriptor (Character's ret_fmt.s did, 20 Sep 2026; no user now).
+    _exports.update({"CLONE_" + re.sub(r"\W", "_", _k): _a for _k, _a in clone_addr.items()})
+
+    def _link(src, at, cpu, work, sections=(), defsyms=(), incdir=None, asdefs=()):
+        """Assemble `src` and link it at `at`; return (bytes, symbols,
+        globals). `sections` = objcopy -j selection (empty = every alloc
+        section). `defsyms` = (name, value) pairs for symbols defined by
+        units already placed. `incdir` = an `.include` search directory
+        (a per-remix generated include, schema.Linked.include). `asdefs`
+        = the source's own declared defsyms, resolved: given to the
+        assembler too (`.ifdef` sees them), and refused if the source
+        defines one itself."""
+        work = pathlib.Path(work)
+        work.mkdir(parents=True, exist_ok=True)
+        o, e, b = work / "u.o", work / "u.elf", work / "u.bin"
+        _ld = ["m68k-elf-ld", f"-Ttext=0x{at:x}"] + \
+              [f"--defsym={n}=0x{v:x}" for n, v in defsyms] + ["-o", e, o]
+        _oc = ["m68k-elf-objcopy", "-O", "binary"] + \
+              [x for s in sections for x in ("-j", s)] + [e, b]
+        _as = ["m68k-elf-as", f"-mcpu={cpu}"] + (["-I", incdir] if incdir else []) + \
+              platform_build.as_defsyms(asdefs) + ["-o", o, src]
+        for _args in (_as, _ld, _oc):
+            _r = subprocess.run([str(a) for a in _args], capture_output=True, text=True)
+            if _r.returncode:
+                sys.exit(f"{src}: {_args[0]} failed\n{_r.stderr[-2000:]}")
+            if _args is _as and asdefs:
+                _own = platform_build.redefined(o, asdefs)
+                if _own:
+                    sys.exit(f"{src}: defines {', '.join(_own)}, which its defsyms also "
+                             f"declare; refusing")
+        _nm = subprocess.run(["m68k-elf-nm", str(e)], capture_output=True, text=True).stdout
+        _rows = [f for f in (l.split() for l in _nm.splitlines()) if len(f) == 3]
+        return (pathlib.Path(b).read_bytes(),
+                {f[2]: int(f[0], 16) for f in _rows},
+                {f[2]: int(f[0], 16) for f in _rows if f[1].isupper() and f[1] != "U"})
+
+    _toolchain = all(shutil.which(t) for t in
+                     ("m68k-elf-as", "m68k-elf-ld", "m68k-elf-objcopy", "m68k-elf-nm"))
+    _caves = [c for k in REMIX.modules for c in remix_modules()[k].cf_patches]
+    # A cave that exists only to draw a BLANKED module's slot (a formatter
+    # registration naming a module whose page draws no knobs) is dead
+    # weight: drop it before it is placed (5 Sep 2026 -- BusDelay's TIME
+    # formatter, 288 B the bus screen needs on the rig).
+    _caves = [c for c in _caves
+              if not (c.registers_formatter is not None
+                      and c.registers_formatter.module in BLANKED)]
+    _plan = [(_c, _c.pinned) for _c in _caves]
+    # ---- overrides (schema.Override): a bridge stands in at a shared site --
+    # Collected before anything is written: which detours, symbol refs, pokes
+    # and table refs to skip.
+    _ovr_detours: set[tuple[int, str]] = set()          # (site, module key)
+    for _k in REMIX.modules:
+        for _o in getattr(remix_modules()[_k], "overrides", ()):
+            if _o.module not in REMIX.modules:
+                sys.exit(f"{_k} overrides {_o.module} at 0x{_o.site:08x}, which this "
+                         f"remix does not carry -- nothing to bridge; drop {_k}")
+            _ovr_detours.add((_o.site, _o.module))
+
+    _cave_top = cave_end            # caves start past the descriptor clones
+    _last_placed = "the descriptor clones"      # what ends at _cave_top
+    _ovf_top = OVERFLOW_RUN
+    # A cave pinned in the overflow run (SYNTH's page at its start) is
+    # placed in plan order; what floats into the run goes above it.
+    for _c, _b in _plan:
+        if _c.cave_addr is not None and OVERFLOW_RUN <= _c.cave_addr < OVERFLOW_RUN_END:
+            _ovf_top = max(_ovf_top, (_c.cave_addr + len(_b) + 3) & ~3)
+    # Floating code starts past any bytes a module keeps stock here (DELAY
+    # reads the whole run as entries 508..1023 of its table, stock.DELAY_TABLE_END;
+    # issue #1007; it keeps all but SCALE QUANTIZER's pinned tail), so in a remix
+    # that lists DELAY nothing floats into it.
+    for _k in REMIX.modules:
+        for _kp in getattr(remix_modules()[_k], "keeps", ()):
+            if OVERFLOW_RUN <= _kp.addr < OVERFLOW_RUN_END:
+                _ovf_top = max(_ovf_top, (_kp.addr + len(_kp.expect) + 3) & ~3)
+    # ROM-placed linked units go FIRST, so a cave may name a unit's global
+    # (cc-map's CC_MODEDEF*, resolved to mode-defaults' cc_fx2 / cc_fx1 when
+    # the module is in the image, its stub `rts` otherwise). Floating caves
+    # take the run after them. 15 Sep 2026; until then units floated after
+    # the caves, which is why no cave could reach one.
+    _all_units = [(remix_modules()[_k], _u) for _k in REMIX.modules
+                  for _u in getattr(remix_modules()[_k], "linked", ())]
+    _units = [(m, u) for m, u in _all_units if not u.dram and not u.loader]  # ROM-placed
+    _dram = [(m, u) for m, u in _all_units if u.dram]           # platform runtime (1e)
+    _early = [(m, u) for m, u in _all_units if u.loader]        # in the loader itself (1e)
+    _resident_links = []
+    for _m, _u in _units:
+        for _name, _provider, _symbol in _u.runtime_refs:
+            if sum(u.label == _provider for _, u in _dram) != 1:
+                sys.exit(f"{_u.label}: runtime reference {_name} needs exactly one "
+                         f"DRAM unit {_provider}")
+    if _early and not _dram:
+        sys.exit(f"{', '.join(m.key for m, _ in _early)}: a loader unit needs the platform "
+                 f"(a DRAM unit in the remix); there is none")
+    if _all_units and not _toolchain:
+        sys.exit("linked units need m68k-elf-as/ld/objcopy/nm -- run `make setup` "
+                 "(make setup-mac or make setup-linux installs it)")
+    _cave_top, _last_placed, _ovf_top = _place_units(img, _cave_top, _exports, _last_placed, _link, _ovf_top,
+                                                     _resident_links, _sym, _units, cave_limit)
+    _cave_top, _ovf_top, _pool_caves = _place_caves(img, wr32, _cave_top, _exports, _last_placed, _link, _ovf_top,
+                                                    _plan, _sym, _toolchain, cave_limit, clone_addr)
+    _appends = []
+    _platform_at = None
+
+    # ==== 1d. linker-backed units (schema.Linked/Detour/TableGrow/Poke) =====
+    # Placement by the BUILD: each unit is assembled and linked at the
+    # address it is given here -- floating ones after whatever precedes them
+    # in the clone window, exactly like a floating cave -- and everything
+    # that points into it (detours, grown tables) resolves through the
+    # linker's symbol table, never through an address the author wrote
+    # down. A unit that declares a `reference` (address, sha256) is ALSO
+    # linked at that address, in a scratch file, and compared: that is the
+    # author's own build output, so a source or toolchain drift from the
+    # bytes they ratified fails here even though the image carries the unit
+    # elsewhere. Nothing runs for a remix without linked units.
+    # ==== 1e. the platform runtime: DRAM units + other payloads, one loader ==
+    # Every `dram=True` unit in the remix is linked as ONE image at the
+    # base of the platform's arena reserve, packed and carried behind
+    # octabam's loader, one boot detour. The loader itself is the append;
+    # nothing here touches the OS zero runs.
+    _ldram, _lplan = _plan_labels(_dram, _dram_clones, clone_addr)
+    # ---- MEMORY: the platform's arena reserve, sized from its claims -----
+    # Every `dram=True` unit is linked as ONE image at the base of the
+    # platform's reserve at the bottom of the audio page arena, packed and
+    # carried behind octabam's loader. The reserve holds the runtime, its
+    # loader stage and its .bss, every DramRegion, and reaches past every
+    # ArenaReserve (modules/memory). A sizing link at the largest reserve
+    # the arena allows finds the runtime's top; platform_build.pages_needed
+    # adds the regions and the fixed claims; the real link runs at that
+    # size, a page more when the packed stage moved past it.
+    # tools/remix/arena.py yields the writes: the base literal at its 24
+    # sites and the four geometry words.
+    _sel = {_k: remix_modules()[_k] for _k in REMIX.modules}
+    _regions = [(_r.symbol, _r.size, _r.align) for _k in REMIX.modules
+                for _r in getattr(remix_modules()[_k], "dram_regions", ())]
+    # The tail's pre-boot copy of each payload it grows: the unpacked upload
+    # and its packed stage, one region per payload, last in the stack.
+    _tail = _tail_plan()
+    for _tag, _va, _ln in PAYLOADS:
+        if _tag in _tail or (WINDOW and _tag == "A"):
+            _regions.append((TAIL_REGION % _tag,
+                             2 * (_ln + (WINDOW_SLACK if WINDOW and _tag == "A" else TAIL_SLACK)), 16))
+    if (_tail or WINDOW) and not _dram:
+        sys.exit(f"{', '.join(sorted({k for v in _tail.values() for k in v} | set(WINDOW)))}: "
+                 f"placed at the payload's tail or in the shared window, which rides octabam's "
+                 f"loader, and this remix links no DRAM platform")
+    _fixed = [(f"{_k} {_r.label}", _r.at, _r.end) for _k in REMIX.modules
+              for _r in getattr(remix_modules()[_k], "arena_reserves", ())]
+    _incs = {_u.label: _u.include(_sel, REMIX) for _m, _u in _dram + _early if _u.include is not None}
+
+    def _defs_for(pbase):
+        """The DRAM units' Linked.defsyms, resolved as a ROM unit's; one
+        link, so one value per name. ARENA_BASE is the remix's audio arena
+        base (the stock literal moved by the reservation), as the build
+        rewrites a ROM cave's base literals. CS1_EARLY_BASE is the CS1
+        early-settings block's base (remix.brain.early_layout), for the
+        brain's writer."""
+        _dram_defs: dict[str, int] = {}
+        _unit_defs: dict[str, tuple] = {}
+        _build_defs = {"ARENA_BASE": pbase}
+        if brain_mod.has_brain(REMIX):
+            _build_defs["CS1_EARLY_BASE"] = brain_mod.early_layout(REMIX, _sel)[0]
+        for _m, _u in _dram:
+            _mine = tuple((n, _build_defs.get(n, _exports.get(n, v))) for n, v in _u.defsyms)
+            for _n, _v in _mine:
+                if _dram_defs.get(_n, _v) != _v:
+                    sys.exit(f"{_m.key} {_u.label}: defsym {_n} = 0x{_v:x}, but another DRAM unit "
+                             f"has 0x{_dram_defs[_n]:x} -- the platform runtime is one link")
+                _dram_defs[_n] = _v
+            _unit_defs[_u.label] = _mine
+        return _dram_defs, _unit_defs
+
+    def _platform(reserve, pbase, **kw):
+        _d, _ud = _defs_for(pbase)
+        return platform_build.build(
+            [(_m.key, _u) for _m, _u in _dram], [], pathlib.Path("out/platform"),
+            reserve=reserve, defsyms=_d, unit_defs=_ud, includes=_incs,
+            regions=_regions, early=[_u for _m, _u in _early], fixed=_fixed,
+            preboot_slots=1 if (_tail or WINDOW) else 0, **kw)
+
+    _FIT = ("does not fit its arena reserve", "past the reserve's ceiling", "above DRAM region")
+
+    def _relink(*args, **kw):
+        """The runtime linked again at the sized reserve, now with the descriptor
+        clones' bytes (or the pre-boot payloads) in it. The reserve was sized with
+        zeros where the clones go; their real bytes pack larger, and when that
+        crosses the ceiling (21 Oct 2026: 74 B over, OCTA303 + DEVILISH) this build
+        runs again with a page more. The arena pokes are already in `img`, so a
+        page cannot be added in place. A remix that fits never takes this path,
+        and its image is unchanged."""
+        try:
+            return platform_build.build(*args, **kw)
+        except SystemExit as _e:
+            _extra = int(os.environ.get("OCTABAM_RESERVE_EXTRA", "0")) + 1
+            if not any(_f in str(_e) for _f in _FIT) or _extra > 4:
+                raise
+            print(f"\nMEMORY: {_e}\n  the clones' bytes packed past the sized reserve: "
+                  f"building again with {_extra} page(s) more", flush=True)
+            os.execve(sys.executable, [sys.executable] + sys.argv,
+                      {**os.environ, "OCTABAM_RESERVE_EXTRA": str(_extra)})
+    _pbase, _pdefs, _plinked, _reserve, _unit_defs = _reserve_arena(img, _FIT, _defs_for, _dram, _fixed, _platform,
+                                                                    _regions)
+    # A cave that compares against the arena base (RECORDER LOOP FIX's hold caves: the fetch
+    # returns the base for an unmapped page) carries the stock literal; it
+    # follows the base like the firmware's own sites. The declared count is
+    # checked in every build, moved or not.
+    for _lbl, _ca, _cl, _want in _pool_caves:
+        _stock = arena.BASE.to_bytes(4, "big")
+        _hits = [_o for _o in range(0, _cl - 3, 2)
+                 if bytes(img[_ca - BASE + _o:_ca - BASE + _o + 4]) == _stock]
+        if len(_hits) != _want:
+            sys.exit(f"{_lbl}: {len(_hits)} arena-base literal(s) in the cave, "
+                     f"the manifest declares {_want}; refusing")
+        if _pbase != arena.BASE:
+            for _o in _hits:
+                img[_ca - BASE + _o:_ca - BASE + _o + 4] = _pbase.to_bytes(4, "big")
+            print(f"  arena: {_lbl}: {_want} arena-base literal(s) -> 0x{_pbase:08x}")
+
+    _pgsyms, _platform_at, _psyms, _punits = _link_runtime(img, wr32, _appends, _dram, _early, _exports, _link,
+                                                           _platform_at, _plinked, _regions, _reserve,
+                                                           _resident_links, _sel, _sym, _wrapping, clone_addr)
+    _cave_top, _ovf_top = _write_tables(img, rd32, wr32, _cave_top, _ovf_top, _ovr_detours, _sym, cave_limit)
+    _lbl, _lbl_top, _ovf_top = _label_formatters(img, wr32, _cave_top, _dram_clones, _exports, _ldram, _lplan,
+                                                 _ovf_top, _psyms, _reserve, _sym, cave_end, cave_limit, clone_addr)
+    # A host_slots module's page draws its first n slots only: every later
+    # slot's widget (B, P+0x0fa) is a bare `rts`, so the page draws no dial
+    # there, and 0x12a is 0. A (P+0x0ca), the value text the TEMPO window
+    # prints, stays. The slots stay enabled, so they still reach the DSP.
+    for name, _n in HOST_SLOTS.items():
+        for _i in range(_n, 12):
+            wr32(clone_addr[name] + 0x0fa + _i * 4, NO_WIDGET)
+            wr32(clone_addr[name] + 0x12a + _i * 4, 0)
+        print(f"  {name}: page draws slots 0-{_n - 1}; slots {_n}-11 widget -> "
+              f"0x{NO_WIDGET:08x} (rts)")
+    _lbl_top, _ovf_top = _wide_dials(img, _lbl, _lbl_top, _link, _ovf_top, cave_limit)
+    _raw_descriptor_words(wr32, _sym, _wrapping, clone_addr)
+    _fx1_rows(img, rd32, wr32, _lbl_top, _ovf_top, cave_limit, clone_addr)
+    _dry, _omitted = _fallback_aliases(rd32, wr32, clone_addr, delayprobe, fb_pos, list_addr, real, rows)
+    XBUS_BASE, _delay_lit_want, delay_src, mode_env, reverb_src, send_src = _dsp_sources()
+    dev_delay = None            # (words) for the .mem dump append, DEV only
+    tail_records = {}           # {payload: [P start, words]}: the tail's record
+    window_records = {}         # {module key: (P start, words)}: Remix.window's records, payload A's upload
+    demand_homes = {}           # {(module key, P start): (words, (init, proc))}: a demand effect's other homes
+    demand_syms = {}            # {module key: (init, proc)}: entries of the Remix.window_demand records
+    guard_records = {}          # {"KEY:payload": addresses}: the wrappers of Remix.window_guard
+    loader_next = REMIX.window_loader    # where the next loader piece goes
+
+    def _loader_check(label, at, n):
+        """A loader piece must stay in the window, clear of every other owner and of the records so far."""
+        if at + n > 0x40000:
+            sys.exit(f"{label}: P:0x{at:05x}..0x{at + n:05x} runs past the shared window")
+        for _o in dsp_ranges.owners(remix_registry.selected(REMIX)):
+            if _o.domain == "shared" and _o.start < at + n and at < _o.end:
+                sys.exit(f"{label}: P:0x{at:05x}..0x{at + n:05x} overlaps {_o.owner}'s {_o.what}")
+        for _on, (_oa, _ow) in window_records.items():
+            if _oa < at + n and at < _oa + len(_ow):
+                sys.exit(f"{label} and {_on} overlap in the shared window")
+        if at < 0x30000 + min((_a for _k, _a in WINDOW.items() if _k.removesuffix(":B") not in DEMAND), default=0x40000) - 0x30000:
+            sys.exit(f"{label}: P:0x{at:05x} is below the lowest uploaded window word; payload A's boot zero loop "
+                     f"would wipe it")
+    guard_syms, loader_next, stub_syms = _demand_guards(rdw_p, _loader_check, guard_records, loader_next,
+                                                        window_records)
+    DSP_OVR, hook_bodies, hook_chain, hook_stub_at, hook_stub_plan = _reserve_hook_stubs(_loader_check, loader_next,
+                                                                                         window_records)
+    pathlib.Path("out/dsp/demand_records.json").unlink(missing_ok=True)   # DLPUMP's table reads it after this stage
+    for tag, va, ln in PAYLOADS:
+        dev_delay = _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BASE, _delay_lit_want,
+                                   _dry, _omitted, _tail, delay_src, demand_homes, demand_syms, dev_delay, fb_pos,
+                                   guard_syms, hook_bodies, hook_chain, hook_stub_at, probe, reverb_src, send_src,
+                                   stub_syms, tail_records, window_records)
+
+    # A MODE-forced build ignores the real page-2 slot, so it must never end up
+    # wrapped and flashed -- it would look like a MODE knob that does nothing.
+    # Give it its own path rather than overwriting the flashable image.
+    out = OUT
+    if mode_env is not None:
+        out = pathlib.Path("out/mainos_bus_mode%d.bin" % int(mode_env))
+    if delayprobe:
+        out = pathlib.Path(f"out/mainos_bus_delayprobe_{probe}.bin")
+    if DEV:
+        # Never OUT. A DEV image has CHORUS overwritten and is for dsp_host
+        # only; letting it land on the flashable path is the one way this
+        # hatch could do harm.
+        out = pathlib.Path("out/mainos_bus_dev.bin")
+    _rt_patch = _move_clones(img, _virt, _appends, _dram, _dram_clones, _early, _fixed, _img_len, _pdefs, _pgsyms,
+                             _platform_at, _psyms, _punits, _regions, _relink, _reserve, _sel, _stage_base, _tail,
+                             _unit_defs)
+    # A DSP source machine (Module.dsp_source: ANALOG BD, BLACKPYRAMIDS_303)
+    # replaces the source renderer on both cores. Its integrate step must see
+    # the final DSP payloads, before they are packed for boot.
+    _srcm = [remix_modules()[_k] for _k in REMIX.modules if remix_modules()[_k].dsp_source]
+    if len(_srcm) > 1:
+        sys.exit(f"{' and '.join(_m.key for _m in _srcm)} are DSP source machines: each owns "
+                 "the source seam and SPRING REV's code -- take one")
+    if _srcm and (tail_records or window_records):
+        sys.exit(f"{_srcm[0].key} replaces both DSP uploads, and "
+                 f"{', '.join(sorted({k for v in _tail.values() for k in v} | set(window_records)))} grows "
+                 f"payload {', '.join(sorted(set(tail_records) | ({'A'} if window_records else set())))}'s -- take one")
+    _write_window_records(demand_homes, demand_syms, guard_records, hook_bodies, hook_chain, hook_stub_plan,
+                          window_records)
+    _pres, _pwho = _preboot_payloads(img, _srcm, tail_records, window_records)
     if _pres:
         # pre-boot payloads (ANALOG BD's grown uploads, the DSP tail's copy)
         # ride the platform loader
-        from remix import platform_build
         _pappend, _psyms2, _pgsyms2, _punits2, _ploader2, _boot, _pnames = _relink(
             [(_m.key, _u) for _m, _u in _dram], [], pathlib.Path("out/platform"),
             reserve=_reserve, defsyms=_pdefs, preboot=_pres, unit_defs=_unit_defs,
@@ -4541,83 +4787,7 @@ hostquit:
         _appends[_platform_at] = (
             "octabam loader + payloads (" + ", ".join(_pnames) + ")", _pappend)
 
-    if ID_SPACE == 64:
-        try:
-            _id_report = idspace.convert(img, _virt, pathlib.Path("out/idspace"))
-        except idspace.Refusal as _e:
-            sys.exit(f"remix {REMIX.name!r}: id_space=64 cannot be applied: {_e}")
-        for _l in _id_report:
-            print(_l)
-
-    # ... and after everything is written but the appends.
-    _kept = _keep.violations(img, BASE, [remix_modules()[k] for k in REMIX.modules])
-    if _kept:
-        sys.exit("this build wrote bytes a module keeps stock:\n  " + "\n  ".join(_kept))
-
-    _grown = ""
-    for _aname, _append in _appends:
-        img.extend(_append)
-        _grown += f" (+{len(_append):,} B {_aname} appended)"
-    out.write_bytes(bytes(img))
-    out.with_suffix(".remix").write_text(
-        f"{REMIX.name} {hashlib.sha256(bytes(img)).hexdigest()}\n")
-    d = sum(1 for x, y in zip(IMG.read_bytes(), img) if x != y)
-    note = _grown
-    if mode_env is not None:
-        note = "   *** DIAGNOSTIC, MODE FORCED -- DO NOT FLASH ***"
-    elif probe == "silence":
-        note = ("   *** DIAGNOSTIC DELAY PROBE -- flashable, but stock DELAY "
-                "writes SILENCE. Not a product build. ***")
-    elif probe == "send":
-        note = ("   *** DIAGNOSTIC DELAY PROBE -- flashable; stock DELAY's "
-                "slot runs SEND. Not a product build. ***")
-    elif probe == "stock":
-        note = ("   *** CONTROL BUILD -- DELAY in the menu, dispatch STOCK. "
-                "Flash this FIRST. Not a product build. ***")
-    elif DEV:
-        note = ("   *** DEV BUILD -- local render only, DO NOT FLASH "
-                "(CHORUS is overwritten). ***")
-    print(f"\n{out}: {len(img):,} bytes, {d} changed" + note)
-
-    if DEV:
-        # Dump payload A straight away. The whole point of the hatch is that
-        # send_probe.py / render_reverb.py can drive the delay, and both take a
-        # .mem -- making the developer remember a separate dsp_modmap
-        # incantation after every build is how the hatch stops being used.
-        import dsp_modmap
-        mem = pathlib.Path("out/dsp/mem_dev_A.mem")
-        mem.parent.mkdir(parents=True, exist_ok=True)
-        dsp_modmap.dumpmem(bytes(img), ["A", str(mem)])
-        if dev_delay is not None:
-            # The delay's code is not IN the payload (no record slack; see
-            # DEV_DELAY_P) -- append its module record to the dump, the same
-            # [u8 space][u32 addr][u32 count][count*u32] format dumpmem
-            # writes. Absent under DEV+SPEC, where payload A legitimately
-            # carries no delay and dev_delay stays None.
-            import struct
-            term = struct.pack("<BII", 0xff, 0, 0)
-            blob = mem.read_bytes()
-            if not blob.endswith(term):
-                sys.exit("mem dump does not end with the 0xff terminator "
-                         "record -- dumpmem's format changed under us")
-            with open(mem, "wb") as fh:
-                fh.write(blob[:-len(term)])
-                fh.write(struct.pack("<BII", 0, DEV_DELAY_P, len(dev_delay)))
-                for w in dev_delay:
-                    fh.write(struct.pack("<I", w))
-                fh.write(term)
-            print(f"  + DELAY SERVER record appended to the dump: "
-                  f"P:0x{DEV_DELAY_P:05x} ({len(dev_delay)} words)")
-        if "DELAY SERVER" in NEW_IDS:
-            print(f"\nDEV hatch ready. All three servers are real in payload A:\n"
-                  f"  python3 tools/harness/send_probe.py --mem {mem}\n"
-                  f"  python3 tools/harness/render_reverb.py loop.wav --mem {mem}\n"
-                  f"DELAY SERVER is id 0x{NEW_IDS['DELAY SERVER']:02x}; "
-                  f"send_probe's entry_points() resolves it from the dump.")
-        else:
-            print(f"\nDEV dump ready ({REMIX.name} carries no DELAY SERVER):\n"
-                  f"  drive dsp_host against {mem} directly, or through "
-                  f"send_probe for the modules it knows.")
+    _write_image(img, _virt, _appends, dev_delay, mode_env, out, probe)
 
 
 if __name__ == "__main__":

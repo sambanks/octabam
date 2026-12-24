@@ -14,7 +14,7 @@ import dataclasses
 import pathlib
 import runpy
 
-from remix.schema import Category, Gate, Keep, Evidence, Level, Poke
+from remix.schema import Category, Gate, Keep, Evidence, Level
 
 _HERE = pathlib.Path(__file__).resolve().parent
 _UPSTREAM = _HERE / "upstream" / "quantizer" / "manifest.py"

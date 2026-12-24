@@ -17,7 +17,7 @@ T2) and reads both DSP records of T2 and T1 (0x80000110 + ping * 0x200 + 64 * tr
 Cannot see: the unit's own STOP keys (the words are poked), the DSP's response (verify_atomizer: FREZ 0
 releases, MIX 0 rests).
 """
-import argparse, json, os, pathlib, shutil, subprocess, sys
+import argparse, os, pathlib, shutil, subprocess, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401
 

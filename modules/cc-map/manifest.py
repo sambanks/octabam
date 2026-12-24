@@ -24,7 +24,6 @@ compared against (Linked.reference, and
 tools/verify/verify_cc_map.py, which also proves the write for all eight
 tracks in the emulator against the firmware editor)."""
 
-import pathlib
 
 import hashlib
 
