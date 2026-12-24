@@ -117,7 +117,7 @@ MODULE = Module(
         # WET: the reverb's level. The tank hears the REV sends plus the
         # delay's repeats x DLY; the host prints wet*WET under its own dry.
         Param(b"WET", 127, active=True, formatter=_PLAIN,
-              doc="level of the reverb on this track (127 is the wet at +6 dB)"),
+              doc="level of the reverb's return (127 is the wet at +6 dB)"),
         # ---- page 2 ---------------------------------------------------------
         # MODE on slot 6: an even slot is the one the panel's page-2 knob
         # editor writes (docs/firmware/MAINMENU.md 9c-ii); the DSP reads $c's

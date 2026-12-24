@@ -93,7 +93,7 @@ PLACE = {
     "LOFI AMF FIX": "fixes", "RECORDER LOOP FIX": "fixes", "BATCH_BUGFIXES": "fixes",
     "ERASE_EMPTY_TRIGLESS_LOCKS": "fixes", "ATA WRITE GUARD": "fixes", "FRAME GUARD": "fixes",
     "REC CS1 SKIP": "fixes", "PART SRAM": "fixes", "PART SWITCH FIX": "fixes", "TIMER FIX": "fixes", "CLOCK FIX": "fixes", "DELAY REST": "fixes",
-    "LOCK SKIP": "fixes", "LFO REST": "fixes",
+    "LOCK SKIP": "fixes", "LFO REST": "fixes", "LFO RELOAD": "fixes",
     "EVENTS": "inside", "STORE": "inside", "HOOKS": "inside", "MEMORY": "inside",
     "DLPUMP": "inside", "DLCOPY": "inside", "LOAD METER": "inside", "KEYBUS": "inside",
     "PAGES": "inside", "REMOTE": "inside", "SC KEYBUS BRIDGE": "inside", "SC LOAD METER BRIDGE": "inside",
@@ -134,7 +134,8 @@ BRAIN_PAGES = (
 )
 
 # Screenshots of the manifests' records that show another remix's screen, not shown in the manual.
-HIDE_SHOTS = set()
+# The quantizer's shows SCALE and ROOT, which SCALES (in every published remix) replaces.
+HIDE_SHOTS = {("quantizer", "settings")}
 
 TITLES = {"octabam": "Octabam", "octabam-verbs": "Octabam Verbs", "octabam-bus": "Octabam Bus"}
 OVERVIEW = {"octabam": "remix-octabam.md", "octabam-verbs": "remix-octabam-verbs.md",
@@ -142,10 +143,10 @@ OVERVIEW = {"octabam": "remix-octabam.md", "octabam-verbs": "remix-octabam-verbs
 MANUAL = "Octabam Manual"
 # One line per remix for the manual's introduction (Remix.doc is written for whoever builds it).
 SUMMARY = {
-    "octabam": "the core features, all 14 stock effects, SCOPE and TUNER, the WAVE machine, and "
+    "octabam": "the core features, all 14 stock effects, the CX OSC, OCTA-303 and WAVE machines, and "
                "SPECTRUM, CHARACTER, MODULATION and SHATTER.",
     "octabam-verbs": "Octabam with VERBERATION in place of the three stock reverbs, and VIBRATO, "
-                     "TRANSIENT and RESONATOR; no SCOPE and no WAVE machine.",
+                     "TRANSIENT and RESONATOR.",
     "octabam-bus": "the core features around a delay and reverb bus on independent stereo returns, with a send from every track; "
                    "FX1 has SPECTRUM, CHARACTER and MODULATION, and 13 stock effects give way to the bus.",
 }
@@ -393,6 +394,17 @@ def controls(m, level: int = 2) -> list[str]:
     return lines
 
 
+def window_controls(m) -> list[str]:
+    """An off-track engine's settings by name: the TEMPO window lists them in rows, not on knobs.
+    Slots 0 and 1 are the old host page's sends, which the window leaves out."""
+    lines = ["## Settings", "", "| Name | Values | Default | What it does |", "|---|---|---|---|"]
+    for p in m.params[2:]:
+        if p.active:
+            doc = (p.doc or "").replace("|", "\\|")
+            lines.append(f"| {p.name.decode()} | {_values(p)} | {_default(p)} | {doc} |")
+    return lines + ["", "The window leaves out a setting the current MODE does not use.", ""]
+
+
 def _differs(m, host) -> list[str]:
     """The knobs a row of the host's chooser starts at other values than the host's."""
     return [f"{p.name.decode()} {_default(p)}" for p, h in zip(m.params, host.params)
@@ -492,8 +504,16 @@ def where(m, book: Book) -> str | None:
 
 # ---- pages ---------------------------------------------------------------
 
+def _off_track(m, book: Book) -> bool:
+    """An engine that runs off the tracks (AUX FRAME): in no chooser, edited in the TEMPO window."""
+    return m.key in book.has and all(m.key in book.remix(n).hidden and "AUX FRAME" in book.remix(n).modules
+                                     for n in book.has[m.key])
+
+
 def _head(m, book: Book) -> list[str]:
     lines = [f"*By {_author(m)}. In {book.where_in(m)}.*", ""]
+    if _off_track(m, book):
+        return lines + ["**Where:** the TEMPO window. It is not in an effect chooser.", ""]
     place = where(m, book)
     if place:
         lines += [f"**Chooser:** {place}.", ""]
@@ -554,9 +574,12 @@ def module_page(m, book: Book) -> str:
         lines += _figure(recs[key], here)
     frag = _fragment(m, here, book)
     lines += [frag if frag else m.doc, ""]
-    if _drawn(m):
+    if _off_track(m, book):
+        lines += window_controls(m)
+    elif _drawn(m):
         lines += controls(m)
-    lines += settings(m, book)
+    if not re.search(r"(?m)^## Settings$", frag or ""):   # a fragment's own table says more than the manifest's
+        lines += settings(m, book)
     folded = book.folded(m)
     rows = [x for x in folded if _row_of(x, m)]
     if rows:

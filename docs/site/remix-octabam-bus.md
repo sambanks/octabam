@@ -1,4 +1,4 @@
-# Octabam Bus v0.7.3
+# Octabam Bus %VERSION%
 
 Octabam Bus adds a shared delay and reverb bus to Octabam's core features.
 Every feature is documented in the [Octabam Manual](reference/manual/index.md);
@@ -15,7 +15,7 @@ track sends to them with its own DEL and REV send, from the
 FX2 [SEND](reference/manual/bus/send.md) effect. The returns play into MAIN, or
 into T8's input with MASTER TRACK on.
 
-- TEMPO edits the delay and reverb engines. Press TEMPO again for the mixer
+- TEMPO edits the delay and reverb. Press TEMPO again for the mixer
   page with the sixteen sends and a PRE or POST tap for each bus; NO closes
   the window. The values belong to the bank and Part and travel
   with their Kit.

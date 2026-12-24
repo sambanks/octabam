@@ -1,26 +1,25 @@
-SEND is the bus client effect. It provides two knobs that route the track's
-audio to the shared bus effects: **DEL** sets the send level to the delay on
-track 1, and **REV** sets the send level to the reverb on track 5. Each
-engine's wet output plays on the track hosting that engine. With both DEL and
-REV at 0, the track passes through unchanged.
+SEND is an FX2 effect that feeds a track into the shared delay and reverb. It
+has two knobs: **DEL** for the delay and **REV** for the reverb. With both at 0
+the track passes through unchanged. The delay and reverb play on their own
+returns, not on the track.
 
-## Open Send
+Every track also has a DEL and a REV send on the TEMPO window's
+[sends page](aux-control.md), whatever its FX2 is. SEND adds to those, so start with one or
+the other to avoid sending a track twice. SEND always feeds the bus before the
+track's fader. The sends page can feed it before or after.
 
-On every track except tracks 1, 5, and 8, FX2 is pre-assigned to SEND in new
-Parts and cannot be changed in the FX2 chooser. Page 1 displays the two send
-knobs.
+## Open SEND
+
+In a new Part, FX2 is SEND on tracks 1 to 7 and the stock DELAY on track 8.
+You can change any track's FX2 to DELAY and back in the FX2 chooser.
 
 ## Set the sends
 
-- Raise **DEL** to feed the track into the bus delay repeats, and raise
-  **REV** to feed it into the reverb tail.
-- The reverb can also receive the delay's repeats via the reverb's **DLY**
-  knob (in the TEMPO window); raising DLY washes the delayed signal into the
-  reverb tail.
-- Track 1 and track 5 show these same two knobs on their FX2 pages: DEL feeds
-  the delay and REV feeds the reverb.
-- The delay follows the project tempo, and its **TIME** knob snaps to tempo
-  divisions.
+- Raise **DEL** to feed the track into the delay, and **REV** to feed it into
+  the reverb.
+- To feed the delay's repeats into the reverb, raise the reverb's **DLY** in the
+  [TEMPO window](tempo-bus.md).
+- Track 8 does not send while MASTER TRACK is on.
 
 ## Parameters
 

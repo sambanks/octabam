@@ -1,4 +1,5 @@
 site_name: Octabam
+site_description: Community-built features for the Elektron Octatrack, built in your browser from your own copy of OS 1.40C.
 site_url: https://sambanks.github.io/octabam/
 repo_url: https://github.com/sambanks/octabam
 repo_name: sambanks/octabam
@@ -11,6 +12,9 @@ exclude_docs: |
   reference/_remix-*.md
   usage/*.md
   manual/*.md
+# %VERSION% in a page, and what the search leaves out (tools/site/hooks.py)
+hooks:
+  - ../../tools/site/hooks.py
 extra_css:
   - css/fonts.css
   - css/sidebar-spacing.css
@@ -18,6 +22,7 @@ extra_css:
   - css/manual.css
 theme:
   name: shadcn
+  custom_dir: ../../tools/site/theme
   # The theme follows the system appearance; its header toggle can override it.
   show_title: true
   show_stargazers: false
@@ -78,7 +83,6 @@ nav:
       - Parts, Kits and scenes:
           - Apply Scene: reference/manual/parts/apply-scene.md
           - Kits: reference/manual/parts/kits.md
-          - LFO Reload: reference/manual/parts/lfo-reload.md
           - MIDI Scenes: reference/manual/parts/midi-scenes.md
           - Morph: reference/manual/parts/morph.md
           - Page 2 Parameter Locks: reference/manual/parts/plocks-p2.md

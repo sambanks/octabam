@@ -82,7 +82,7 @@ MODULE = Module(
               doc="compression amount; 0 is no gain reduction at any level"),
         # TONE: a tilt after the saturator, drawn -64..+63.
         Param(b"TONE", 64, 128, active=True, formatter=_BIPOL,
-              doc="a tilt after the saturator in every mode: 64 flat, 127 bright, 0 dark"),
+              doc="a tilt after the saturator in every mode: 0 flat, above it brighter, below it darker"),
         # MIX on page 1 since 16 Sep 2026 (Sam's knob pass); TONE back beside it 20 Sep.
         Param(b"MIX", 127, active=True, formatter=_PLAIN,
               doc="dry/wet across the whole chain; 0 is exact passthrough"),
