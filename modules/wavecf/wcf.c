@@ -82,6 +82,17 @@ void wcf_note(Engine *e, int32_t p, int chrd, int voic)
     e->next = 0;
 }
 
+void wcf_note_iv(Engine *e, int32_t p, const int8_t *iv, int n)
+{
+    if (n < 1) n = 1;
+    if (n > NV) n = NV;
+    for (int v = 0; v < NV; ++v) {
+        if (v < n) eng_on(e, v, wcf_inc(p + e->tune_off + 256 * iv[v] + detune(e, v, n)), gain_n[n]);
+        else eng_off(e, v);
+    }
+    e->next = 0;
+}
+
 void wcf_init(Engine *e, const int16_t *table)
 {
     eng_init(e, table, wcf_tc[20], wcf_tc[60]);
