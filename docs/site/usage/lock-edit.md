@@ -1,8 +1,6 @@
-## What it does
-
 Jump from a step straight to its slice in the audio editor. In grid recording, hold a trig and press [BANK]: the editor opens on the sample that step plays, with the step's slice selected and the whole slice on screen, ready to edit.
 
-## How to use it
+## Operation
 
 1. Turn on grid recording ([REC]).
 2. Hold the trig of the step you want and press **[BANK]**.
@@ -20,4 +18,4 @@ Jump from a step straight to its slice in the audio editor. In grid recording, h
 
 - [BANK] on its own, and [TRIG] + [BANK] outside grid recording, work as usual.
 - While the audio editor is open in grid recording (whether opened with [TRIG] + [BANK], [TRACK] + [BANK] or [AED]), holding a trig suppresses the lock popup so the editor stays open; re-holding a step to audition it leaves its trig intact on release.
-- Without slices, STRT can only start the sample at 128 evenly spaced points, so a step may start a little after a hit. Slice the sample (with lazy-chop.md, say) to start exactly on the hits.
+- Without slices, STRT can only start the sample at 128 evenly spaced points, so a step may start a little after a hit. Slice the sample (with [LAZY CHOP](lazy-chop.md), say) to start exactly on the hits.

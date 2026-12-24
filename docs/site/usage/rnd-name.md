@@ -5,8 +5,7 @@ pools (16,384 combinations) when you hold **`[FUNC]`** and press **`[CUE]`**.
 
 In any supported name editor, hold **`[FUNC]`** and press **`[CUE]`**. The
 stock **`[FUNC]` + `[RECORD]`**, **`[PLAY]`**, and **`[STOP]`** shortcuts
-(PASTE, CLEAR, COPY NAME) still work as usual. It ships in the standard
-`octabam` remix.
+(PASTE, CLEAR, COPY NAME) still work as usual.
 
 ## Operation
 
@@ -23,7 +22,3 @@ stock **`[FUNC]` + `[RECORD]`**, **`[PLAY]`**, and **`[STOP]`** shortcuts
 - New projects still start with the stock `PROJECT DDMMYY` default until you
   press the shortcut. The date is read from the clock chip.
 - Pressing the shortcut again generates a new pair of words.
-- Automated verification (`verify_rnd_name`) covers **`[FUNC]` + `[CUE]`** in
-  CREATE, SAVE PROJECT AS, and CHOOSE NEW PROJECT NAME. The sample,
-  directory, set, Kit, and COPY PROJECT editors are not currently covered by
-  automated tests.

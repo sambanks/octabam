@@ -17,12 +17,12 @@ at the next boot.*
 | TRACKS | PRE | OFF, PRE, POST | Sends the 16 track channels to the computer: tracks 1 to 8, track N on channels 2N-1 and 2N. PRE is before the track's LEVEL, the crossfader, MAIN volume and the master effects. POST is after each track's own LEVEL, mute and solo; MAIN volume is not applied. |
 | MAIN | ON | OFF, ON | Sends the MAIN mix (2 channels), the signal sent to the MAIN outputs. It includes LEVEL, the crossfader, MAIN volume and the master effects. |
 | CUE | ON | OFF, ON | Sends the CUE mix (2 channels). |
-| MASTER | OFF | OFF, ON | Sends track 8's left and right (2 channels). |
+| MASTER | OFF | OFF, ON | Sends track 8's left and right (2 channels). Only with TRACKS off, because TRACKS already includes track 8. |
 | IN | OFF | OFF, AB, CD, ABCD | Takes the computer's channels in as Octatrack inputs. AB: computer channels 1 and 2 are inputs A and B, and C and D stay on the jacks. CD: the same on C and D. ABCD: computer channels 1 to 4 are inputs A to D. |
 | MIDI | ON | OFF, ON | USB MIDI in and out. With MIDI OFF the computer sees storage and audio only. |
 
 The channels the computer receives are the ones switched on, in the order
-TRACKS, MAIN, CUE, MASTER. The counts are 0, 2, 4, 6, 16, 18, 20 or 22
+TRACKS, MAIN, CUE, MASTER. The most is 20
 channels. With the defaults it is 20: channels 1 to 16 are the tracks, 17 and
 18 are MAIN, 19 and 20 are CUE. At USB full speed the stream is two channels,
 the stereo sum.
