@@ -32,9 +32,7 @@ theme:
 nav:
   - Getting Started:
       - Overview: index.md
-      - Octabam: remix-octabam.md
-      - Octabam Verbs: remix-octabam-verbs.md
-      - Octabam Bus: remix-octabam-bus.md
+      - Choose a Remix: choose-remix.md
       - Build and Install: web-builder.md
       - Safety and Recovery: safety.md
       - About: about.md

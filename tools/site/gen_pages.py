@@ -7,7 +7,7 @@ Writes the generated pages (gitignored, so the deploy builds them fresh):
 
   manual/...          the manual of the published remixes, one for all of them (gen_manual.py)
   community.md         the community remixes (remixes/community/), one section each
-  _remix-<name>.md     the module table of each published remix's overview page
+  _remix-<name>.md     the module table of each published remix, included in choose-remix.md
 
 Only the remixes in release.REMIXES are published. The pages are rendered at
 deploy time (the Pages workflow on main; the site job of ci.yml on a PR), so

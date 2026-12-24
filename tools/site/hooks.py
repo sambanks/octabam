@@ -3,15 +3,27 @@
 - `%VERSION%` in a page is the release the site publishes (release.py), so a release changes one line.
 - A module page whose feature is in the manual (`in_manual: true`, gen_pages.py) stays out of the search:
   it repeats the manual page, and a search listed both.
+- `MOVED` is each address the site used to have and the page that replaced it: the old address forwards there.
 """
 import json
 import pathlib
 import sys
 
+from mkdocs.exceptions import PluginError
 from mkdocs.plugins import event_priority
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import release  # noqa: E402
+
+MOVED = {
+    "remix-octabam.html": "choose-remix.html#octabam",
+    "remix-octabam-verbs.html": "choose-remix.html#octabam-verbs",
+    "remix-octabam-bus.html": "choose-remix.html#octabam-bus",
+    "reference/manual/parts/lfo-reload.html": "reference/manual/fixes.html#lfo-reload",
+}
+FORWARD = ('<!doctype html><meta charset="utf-8"><title>Moved</title><meta name="robots" content="noindex">'
+           '<link rel="canonical" href="{url}"><meta http-equiv="refresh" content="0; url={url}">'
+           '<p>This page has moved: <a href="{url}">go to the new page</a>.</p>\n')
 
 _repeats: set[str] = set()
 
@@ -32,3 +44,16 @@ def on_post_build(config):
     index = json.loads(path.read_text(encoding="utf-8"))
     index["docs"] = [d for d in index["docs"] if d["location"].split("#")[0] not in _repeats]
     path.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    forward_moved(pathlib.Path(config["site_dir"]))
+
+
+def forward_moved(site: pathlib.Path):
+    for old, new in MOVED.items():
+        page, _, anchor = new.partition("#")
+        target = site / page
+        if (site / old).exists():
+            raise PluginError(f"hooks.MOVED: {old} is still a page")
+        if not target.exists() or (anchor and f'id="{anchor}"' not in target.read_text(encoding="utf-8")):
+            raise PluginError(f"hooks.MOVED: {old} forwards to {new}, which is not on the site")
+        (site / old).parent.mkdir(parents=True, exist_ok=True)
+        (site / old).write_text(FORWARD.format(url="../" * old.count("/") + new), encoding="utf-8")
