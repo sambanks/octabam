@@ -14,7 +14,7 @@ it. Every value is track 1's, bank A Part 1 (context 0).
    at PHS 64, all on TRI, at DEP 127 in the project: at six reads over a cycle (the phase poked a
    sixth on each time) each LFO's handler output (+4) is stock TRI at its
    record's phase (+0) plus PHS x 0x10000, the engine's phase untouched.
-   Then SMT 64 on audio LFO 1 and SMT 72 on MIDI LFO 1: over 400 frames
+   Then SMT 64 on audio LFO 1 and SMT 72 on MIDI LFO 1: over 330 frames from 100 after the poke
    every value the engines glide (lps_y) is the model's step from the one
    before toward the waveform's value that pass (+8 audio, +4 MIDI), and a
    MIDI pass comes every 14 to 15 frames (96 a quarter note).
@@ -129,13 +129,14 @@ def engines(image, card, sym):
         steps += ["--step", f"{at + 40}:dump:{AUDIO_REC:#x},{3 * 28}={d}/a{i}",
                   "--step", f"{at + 40}:dump:{MIDI_REC:#x},28={d}/m{i}"]
         reads.append(i)
-    # SMT: audio LFO 1 at 64, MIDI LFO 1 at 72, every frame for 400
+    # SMT: audio LFO 1 at 64, MIDI LFO 1 at 72; every frame for 330, from 100 on (the display tick has
+    # copied the tables by then)
     g = 1000
     steps += ["--step", f"{g}:poke:{tab + 1:#x}=64;{tab + 49:#x}=72"]
     steps += ["--step", f"{g + 420}:dump:{sym['lps_m']:#x},96={d}/m",
               "--step", f"{g + 420}:dump:{sym['lps_sh']:#x},48={d}/sh",
               "--step", f"{g + 420}:dump:{sym['lps_phs']:#x},48={d}/phs"]
-    for f in range(g + 30, g + 430):
+    for f in range(g + 100, g + 430):
         steps += ["--step", f"{f}:dump:{AUDIO_REC + 8:#x},4={d}/av{f}",
                   "--step", f"{f}:dump:{sym['lps_y']:#x},4={d}/ay{f}",
                   "--step", f"{f}:dump:{MIDI_REC + 4:#x},4={d}/mv{f}",
@@ -178,7 +179,7 @@ def engines(image, card, sym):
     # SMT: each pass the model's step
     def series(prefix):
         out = []
-        for f in range(g + 30, g + 430):
+        for f in range(g + 100, g + 430):
             v, y = d / f"{prefix}v{f}", d / f"{prefix}y{f}"
             if v.is_file() and y.is_file():
                 out.append((struct.unpack(">i", v.read_bytes())[0], struct.unpack(">i", y.read_bytes())[0]))
@@ -186,14 +187,14 @@ def engines(image, card, sym):
     a = series("a")
     bad = sum(y != glide(y0, v, *want_a) for (_v0, y0), (v, y) in zip(a, a[1:]))
     moved = sum(y0 != y for (_v0, y0), (_v, y) in zip(a, a[1:]))
-    check("SMT 64, audio: every frame one pass of the model's glide toward the waveform", len(a) == 400 and
-          bad == 0 and moved > 300 and any(abs((y >> 6) - v) > 0x10000 for v, y in a),
+    check("SMT 64, audio: every frame one pass of the model's glide toward the waveform", len(a) == 330 and
+          bad == 0 and moved > 250 and any(abs((y >> 6) - v) > 0x10000 for v, y in a),
           f"{len(a)} frames, {bad} off the model, {moved} moved")
     mi = series("m")
     passes = [k for k in range(1, len(mi)) if mi[k][1] != mi[k - 1][1]]
     bad = sum(mi[k][1] != glide(mi[k - 1][1], mi[k][0], *want_m) for k in passes)
     gaps = [b - a for a, b in zip(passes, passes[1:])]
-    check("SMT 72, MIDI: each pass the model's glide; a pass every 14 to 15 frames", len(mi) == 400 and
+    check("SMT 72, MIDI: each pass the model's glide; a pass every 14 to 15 frames", len(mi) == 330 and
           bad == 0 and len(passes) > 20 and gaps and min(gaps) >= 14 and max(gaps) <= 15,
           f"{len(passes)} passes, {bad} off the model, gaps {sorted(set(gaps))}")
 

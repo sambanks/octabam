@@ -1322,6 +1322,36 @@
       "firmware_sha256": "4a782d28e82980f2e034cf6b741b240fb6e55d874e31bec3ea2bf5fbb25ba5cd"
     }
   },
+  "lfo-waves": {
+    "sin": {
+      "image": "lfo-waves/sin.png",
+      "caption": "LFO SETUP with WAVE at SIN, the first value after T8.",
+      "remix": "test/lfo-waves",
+      "source": "emulator panel UART",
+      "firmware_sha256": "df91137ce79a16d81169207128c99834e935e18ed13038ce052ab000c91beb1c"
+    },
+    "srnd": {
+      "image": "lfo-waves/srnd.png",
+      "caption": "LFO SETUP with WAVE at SRND, the random that glides.",
+      "remix": "test/lfo-waves",
+      "source": "emulator panel UART",
+      "firmware_sha256": "df91137ce79a16d81169207128c99834e935e18ed13038ce052ab000c91beb1c"
+    },
+    "usin": {
+      "image": "lfo-waves/usin.png",
+      "caption": "LFO SETUP with WAVE at +SIN, a sine above the knob only.",
+      "remix": "test/lfo-waves",
+      "source": "emulator panel UART",
+      "firmware_sha256": "df91137ce79a16d81169207128c99834e935e18ed13038ce052ab000c91beb1c"
+    },
+    "nrnd": {
+      "image": "lfo-waves/nrnd.png",
+      "caption": "LFO SETUP with WAVE at -RND, the last value.",
+      "remix": "test/lfo-waves",
+      "source": "emulator panel UART",
+      "firmware_sha256": "df91137ce79a16d81169207128c99834e935e18ed13038ce052ab000c91beb1c"
+    }
+  },
   "lfo-phase-smooth": {
     "page": {
       "image": "lfo-phase-smooth/page.png",

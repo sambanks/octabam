@@ -28,7 +28,7 @@ The ISR mean alternates between consecutive 2 s cycles on a playing unit
 (a 4 s period), so the summary also prints the two phases' means and
 their average, which an odd number of cycles would otherwise lean.
 """
-import argparse, math, statistics, sys, wave
+import argparse, statistics, sys, wave
 import numpy as np
 
 CLK = 132e6

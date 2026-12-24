@@ -23,7 +23,7 @@ Page 1: DRV FOLD WDTH COMP TONE MIX; page 2: SAT KEY KLVL TXTR."""
 
 from remix import stations
 from remix.schema import (Store, Gate, Category, Evidence, Level, BusRole, Claims, DspSection, Formatter, Harness,
-                          Kind, MenuEntry, ModeView, Module, Param, YBase)
+                          Kind, MenuEntry, Module, Param, YBase)
 
 _PLAIN = Formatter.PLAIN
 _STEP = Formatter.STEPPED
@@ -53,11 +53,8 @@ TUBE = _tube()
 # 17 words, interpolated (idx = knob >> 19, frac = the 19 bits under it),
 # placed after TUBE's 34 in the P table:
 TAPE_D8 = (0x0ccccd, 0x0ec7fd, 0x1111af, 0x13b608, 0x16c311, 0x1a48fe, 0x1e5a84, 0x230d41, 0x287a27, 0x2ebe07, 0x35fa27, 0x3e54f4, 0x47facd, 0x531ef0, 0x5ffc89, 0x6ed7eb, 0x7fffff)
-# TXTR (Airwindows Pockey2, MIT): its mu-law codec as two 257-point tables
-# over [0, 1] (index = the top 8 bits, linearly interpolated), then T, the 32
-# mantissas floor(2^(21 + j/32)) the resolution is built from.
-POCKEY_ENC = tuple(round(8388607 * min(1.0, _m.log(1 + 255 * i / 256) / _m.log(255))) for i in range(257))
-POCKEY_DEC = tuple(round(8388607 * (256 ** (i / 256) - 1) / 255) for i in range(257))
+# TXTR (Airwindows Pockey2, MIT): T, the 32 mantissas floor(2^(21 + j/32)) its
+# resolution is built from. The mu-law curves are worked out in the source.
 POCKEY_T = tuple(int(_m.floor(2 ** (21 + j / 32))) for j in range(32))
 
 
@@ -111,7 +108,7 @@ MODULE = Module(
     mode_slot=6,                      # SAT names itself (TAPE / TUBE / INFL)
     dsp=DspSection(
         asm="modules/character/character.asm",
-        ptable=TUBE + TAPE_D8 + POCKEY_ENC + POCKEY_DEC + POCKEY_T,
+        ptable=TUBE + TAPE_D8 + POCKEY_T,
         window_x_tables=True,
         priority=13,                  # after the Spectrum station
         bus_role=BusRole.NONE,        # an insert; never on the bus

@@ -118,5 +118,6 @@ MODULE = Module(
         Gate("tools/verify/verify_seq_tonal_port.py", venv=True, stage="image"),
         Gate("tools/verify/verify_seq_func_bank.py", venv=True, stage="image"),
         Gate("tools/verify/verify_seq_scenarios.py", venv=True, stage="image"),
+        Gate("tools/verify/verify_seq_midi_edit.py", venv=True, stage="image"),
     ),
 )

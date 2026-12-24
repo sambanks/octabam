@@ -34,7 +34,7 @@ enum {
     LOCK_WRITE = 0x40042158u,   /* (track, flat slot, value, step, ctx): the recorder's p-lock (0x4004fd1a) */
     MIDI_OCT  = 0x400beba2u,    /* long: the MIDI tracks' CHROMATIC octave, 0..10 (FUNC + LEFT / RIGHT), shown - 1 */
     MIDI_OCT0 = 4,              /* its power-up value, shown 3: a chord plays as built there */
-    AUDIO_OCT0 = 3,             /* a WAVE track's keys' octave where a chord plays as built: 3, as MIDI's shows it */
+    AUDIO_OCT0 = 0,             /* a WAVE track's keys' octave where a chord plays as built (stock's 0, SCALE QUANTIZER's 0) */
     OCT_WORD  = 0x460d16fcu,    /* long: stock's CHROMATIC octave of the audio tracks, 0 or 1 (FUNC + LEFT / RIGHT) */  /* byte: the audio track shown (FREE LOOP) */
     AKEY      = 0x4004fb94u,    /* (track, key index 0..24, pressed): stock's CHROMATIC key of an audio track; on a WAVE
                                  * track the pitch is raw TUNE + index - 12 (WAVE CF wc_chrom) */

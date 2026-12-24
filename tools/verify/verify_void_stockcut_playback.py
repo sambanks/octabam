@@ -9,7 +9,6 @@ readback. A silent T5 makes the result invalid.
 import collections
 import math
 import pathlib
-import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]

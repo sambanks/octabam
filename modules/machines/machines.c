@@ -27,6 +27,7 @@ enum {
 typedef uint32_t (*mc_page_fn)(const volatile uint8_t *type_ptr);
 typedef void (*mc_tick_fn)(void);
 typedef void (*mc_keep_fn)(uint8_t *part, unsigned track, int restore);
+typedef void (*mc_sign_fn)(volatile uint8_t *part, unsigned track);
 extern const uint32_t mc_count;
 extern const uint32_t mc_sigs[];            /* 'A' 'B' version 0 */
 extern const uint8_t *const mc_defaults[];  /* 12 knob bytes: page 1, then page 2 */
@@ -34,6 +35,10 @@ extern const uint32_t mc_flags[];
 extern const mc_page_fn mc_pages[];
 extern const mc_tick_fn mc_ticks[];         /* 0: none */
 extern const mc_keep_fn mc_keeps[];         /* 0: none */
+extern const mc_sign_fn mc_signs[];         /* 0: none */
+extern const uint32_t mc_limits[];          /* a client's tracks a Part may hold, 0: no limit */
+
+static const char limit_msg[] = "MACHINE LIMIT";
 
 /* The row a pick of the base's slot list came from (0: no pick), and the
  * base's page it displaced from PB_TABLE meanwhile. DRAM .bss is not zeroed. */
@@ -94,21 +99,33 @@ unsigned mc_type(unsigned type, const volatile uint8_t *ptr)
     return i >= 0 && type == base_of((unsigned)i) ? ROW0 + (unsigned)i : type;
 }
 
-/* Both copies of a track's signature: the working Part's and its battery copy. */
-static void sign_one(volatile uint8_t *s, int i)
+/* How many of a Part's tracks other than `skip` client i signs. */
+static unsigned held(const volatile uint8_t *part, int i, unsigned skip)
+{
+    unsigned t, n = 0;
+    for (t = 0; t < TRACKS; ++t)
+        n += t != skip && mc_client(part, t) == i;
+    return n;
+}
+
+/* One copy of a track's signature (the working Part's or its battery copy);
+ * 1 on a first signing, after the client's knob defaults. */
+static int sign_one(volatile uint8_t *s, int i)
 {
     unsigned k;
+    int first;
     if (i < 0) {
         int j;
         uint32_t cur = sig_at(s);
         for (j = 0; j < (int)mc_count; ++j)
             if (mc_sigs[j] == cur) {
                 s[0] = s[1] = s[2] = 0;
-                return;
+                return 0;
             }
-        return;
+        return 0;
     }
-    if (sig_at(s) != mc_sigs[i]) {          /* a first signing: the client's knob defaults */
+    first = sig_at(s) != mc_sigs[i];
+    if (first) {                            /* a first signing: the client's knob defaults */
         const uint8_t *d = mc_defaults[i];
         for (k = 0; k < 6; ++k) {
             s[KNOBS1 - SIG + k] = d[k];
@@ -118,6 +135,7 @@ static void sign_one(volatile uint8_t *s, int i)
     s[0] = (uint8_t)(mc_sigs[i] >> 24);
     s[1] = (uint8_t)(mc_sigs[i] >> 16);
     s[2] = (uint8_t)(mc_sigs[i] >> 8);
+    return first;
 }
 
 /* The machine change's init (CX OSC's rule, Tim, 10 Oct 2026: "all the parameters, including any LFO
@@ -180,17 +198,25 @@ static void trk_init(volatile uint8_t *p, volatile uint8_t *c, unsigned t)
  * client's signature and returns the row. A change to or from a client gives
  * the track the new machine's init: the client's knob defaults (FLEX's when
  * it leaves for a stock machine) and trk_init. The same client again keeps
- * the patch. */
+ * the patch. A client's row past its limit (the Part's other tracks hold that
+ * many of it already) shows MACHINE LIMIT and stores the base unsigned. A
+ * first signing calls the client's sign hook, on the Part then its copy. */
 unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
 {
     int i = row >= ROW0 && row - ROW0 < mc_count ? (int)(row - ROW0) : -1;
     uintptr_t off = (uintptr_t)part - U32(BANK_PTR) - PART_OFF;
+    unsigned store = i >= 0 ? base_of((unsigned)i) : row;
     if (t < TRACKS) {
         volatile uint8_t *c = ADDR(PART_CS1 + off);
         int was = mc_client(part, t);
         unsigned k;
-        sign_one(part + SIG + 30u * t, i);
-        sign_one(c + SIG + 30u * t, i);
+        int first, first_c;
+        if (i >= 0 && was != i && mc_limits[i] && held(part, i, t) >= mc_limits[i]) {
+            FN(NOTIFY, const char *, uint32_t)(limit_msg, 0x30);
+            i = -1;
+        }
+        first = sign_one(part + SIG + 30u * t, i);
+        first_c = sign_one(c + SIG + 30u * t, i);
         if (was != i) {
             if (i < 0 && was >= 0) {        /* leaving for a stock machine: FLEX starts clean */
                 const volatile uint8_t *d = ADDR(FLEX_DEFAULTS);
@@ -202,8 +228,14 @@ unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
             if (i >= 0 || was >= 0)
                 trk_init(part, c, t);
         }
+        if (i >= 0 && mc_signs[i]) {
+            if (first)
+                mc_signs[i](part, t);
+            if (first_c)
+                mc_signs[i](c, t);
+        }
     }
-    return i >= 0 ? base_of((unsigned)i) : row;
+    return store;
 }
 
 /* The page of the client at row `row` for the machine byte at type_ptr. */
@@ -262,7 +294,9 @@ void mc_ui_tick(void)
 
 /* The Part validator sees the base's defaults on a signed track's 12 knob
  * bytes (its ranges would clamp a client's values), then they are put back;
- * a client's keep hook saves and restores any other byte it borrows. */
+ * a client's keep hook saves and restores any other byte it borrows. A Part
+ * with more of a client's tracks than its limit keeps the first in track
+ * order; the rest are unsigned with the base's defaults and play as the base. */
 extern int mc_stock_validate(void *part);
 int mc_validate(uint8_t *part)
 {
@@ -272,6 +306,19 @@ int mc_validate(uint8_t *part)
     int who[TRACKS], result;
     for (t = 0; t < TRACKS; ++t) {
         who[t] = mc_client(part, t);
+        if (who[t] >= 0 && mc_limits[who[t]]) {
+            unsigned before = 0, u;
+            for (u = 0; u < t; ++u)
+                before += who[u] == who[t];
+            if (before >= mc_limits[who[t]]) {
+                part[SIG + 30u * t] = part[SIG + 30u * t + 1] = part[SIG + 30u * t + 2] = 0;
+                for (k = 0; k < 6; ++k) {
+                    part[KNOBS1 + 30u * t + k] = stock[k];
+                    part[KNOBS2 + 30u * t + k] = stock[6 + k];
+                }
+                who[t] = -1;
+            }
+        }
         if (who[t] < 0)
             continue;
         for (k = 0; k < 12; ++k) {

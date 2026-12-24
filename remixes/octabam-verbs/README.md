@@ -52,5 +52,5 @@ FX1 lists SPECTRUM, CHARACTER, MODULATION, VIBRATO, TRANSIENT, RESONATOR, then t
 
 The demand loader, the core modules and the ColdFire modules are octabam's; its README describes them. SCALES,
 CHORDS FACTORY with PAGES, SCREEN, SLOW LFO, BAR LED, REC CS1 SKIP, TRACK TRIG MODE, XF CURVE,
-LAZY CHOP with LAZY CHOP TEMPO, LOCK EDIT, ZOOM KEEP, SRC3 KEY, APPLY SCENE and LFO PHASE SMOOTH are here as in octabam.
+LAZY CHOP with LAZY CHOP TEMPO, LOCK EDIT, ZOOM KEEP, SRC3 KEY, APPLY SCENE and LFO WAVES are here as in octabam.
 

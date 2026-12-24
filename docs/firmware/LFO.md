@@ -111,7 +111,14 @@ eight modes' records are not decoded individually.
 
 Handler ABI: `a0` = the state record, input at `a0@(0)`, result written
 to `a0@(4)`; the designer handler also reads `sp@(20)`. Everything after
-the call is shape-agnostic.
+the call is shape-agnostic. The phase runs over `0..0x7fffff` (one cycle is
+`0x800000`); a ONE or HALF mode parks it at `0x800000` or `0x400000`, which
+stock SQR, RMP and RND read as 0. `d0` is non-zero on a restart (the TRIG
+record's bytes 14 and 15 masking the wrap test); RND draws a new value on
+it. A value runs from `-0x800000` to `+0x800000`. Stock's handlers change
+only d0, d1 and a1 (RND saves d2), and RND keeps its state in the record's
+`+12` (the sixteenth of the cycle it drew for), `+16` and `+20` (an additive
+generator).
 
 `0x400d6210`, 32 longwords (audio LFOs); `0x400d6290`, 32 longwords (MIDI
 LFOs, consumer `0x40003f56`, which masks the index to 31):
@@ -165,7 +172,7 @@ page words take `and #>$7f0000` first (`contributing/TRAPS.md`).
 
 ## 6. Extending it
 
-Measured against the image; none built.
+A slew is not built. LFO WAVES (`modules/lfo-waves`) builds the waveforms past 19.
 
 **A slew (one-pole on the LFO value).** One insertion site: between the
 load at `0x4000d054` and the `macl`, smoothing every waveform identically
@@ -195,6 +202,12 @@ slot.
    `0x400be3da`) and jumps to `0x40013a08`. The array has exactly one
    reference, the `lea` immediate at `0x4003be5c`. So: a relocated array,
    the immediate at `0x4003be5c`, and the `moveq #19` at `0x4003be50`.
+5. Icon: the WAVE widget `0x400468e4` draws nothing for a value past 19
+   (`moveq #19` at `0x4004693c`) and takes its icon from a table of 19
+   record pointers at `0x400bdf36`, referenced by the `lea`s at
+   `0x400469ea` and `0x40046a54`. A record is 20 bytes: width 17, height
+   9, 1, a bitmap and a mask, each 17 longs, one per column, bit 23 the
+   top row and bit 31 the bottom; the masks are `0xff800000`.
 
 **A fourth LFO per track** changes the Part layout (every LFO field is
 packed three-wide, section 7) and is not planned.

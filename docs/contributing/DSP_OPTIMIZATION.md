@@ -73,7 +73,8 @@ instance, at the dearest setting:
 | VERBERATION | 9.5 % | 5.0 % | the ring walked by four pointers, one coefficient table |
 | SHATTER | 8.7 % | 6.0 % | constants in registers, one table a channel, Tcc clamp |
 | MODULATION, dearest mode | 8.1 % | 4.3 % | L and R side by side, no calls, modulo rings with the write pointers in registers |
-| CHARACTER, dearest setting | 9.3 % | 6.7 % | L and R side by side, saturators written out per channel, fold and ramps skipped at rest |
+| CHARACTER, TXTR at 0 | 9.3 % | 5.5 % | one loop a stage over the block, one channel after the other where a stage runs out of registers, knob maths skipped at rest |
+| CHARACTER, TXTR at 1 to 50 | 11.4 % | 7.6 % | the same, and the codec's two tables replaced by the exponent and a cubic |
 
 Each row below is a pattern that applies to other effects.
 
@@ -183,7 +184,8 @@ where it was a sign branch. Read
 - RESONATOR with LIM 0 skips the limiter's envelope and gain path
   (`; CYCLES_FORWARD_BRANCHES` in the header tells `cycle_count.py` to price
   the worst path).
-- CHARACTER skips its fold and its knob ramps while they are at rest.
+- CHARACTER skips its fold at rest, and its knob glides, decode and ramps while
+  no knob moves.
 - DISTORX at its bypassed setting costs about 4 cycles a sample.
 - An OCTA303 SEAM voice whose VCA has stayed closed sleeps: the DSP repeats
   the chain's last word for about 12 cycles a sample instead of 485 to 826.
@@ -247,8 +249,8 @@ left is often the better change.
   shared window (`0x30000..0x3ffff`) costs about one more cycle for every
   word it fetches, so an ordinary one-word instruction costs 2 there. The
   cycle model prices internal P; add the fetched words for a window effect.
-  CHARACTER TUBE at its dearest is 6.6 % of a core from internal P and about
-  11.5 % from the window; MODULATION PHSR 4.2 % and about 7.7 %. Two cores
+  CHARACTER TUBE at its dearest is 7.6 % of a core from internal P and about
+  13.2 % from the window; MODULATION PHSR 4.2 % and about 7.7 %. Two cores
   fetching from one 8K block also contend (`docs/firmware/CHIP.md`). Keep a
   hot sample loop in internal P where the layout allows
   ([PLACEMENT.md](PLACEMENT.md)).

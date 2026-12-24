@@ -35,6 +35,8 @@ while the sequencer plays ends every WAVE note immediately regardless of the AMP
 settings. A note played from a key with the sequencer stopped keeps to its AMP
 settings; [STOP] [STOP] ends it.
 
+MIDI notes on the track's channel play it in semitones, from an external keyboard or a MIDI track sent there with [MIDI LOOPBACK](midi-loopback.md), arp included: note 84 plays the track at its TUNE, every note on the channel plays (stock's note functions such as sample trigs and mutes do not run for it), and a note past C1–C5 moves by octaves into that range. This needs CX OSC in the image, as in octabam, octabam-bus and octabam-verbs.
+
 Changing a track to or from WAVE starts it fresh, as a new track: its SRC, SRC SETUP, AMP, AMP
 SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps WAVE's
 knob values. FX1, FX2 and trig locks are kept. Choosing WAVE again on a WAVE track keeps its settings.
@@ -45,7 +47,7 @@ knob values. FX1, FX2 and trig locks are kept. Choosing WAVE again on a WAVE tra
 |---|---|---|
 | SRC | TUNE | the note, C1–C5 by name; the CHROMATIC keys play semitones |
 | SRC | FRAM | position in the table: sine, triangle, saw, square, pulses 1/4, 1/8, 1/16, 1/32; between two positions it morphs |
-| SRC | CHRD | one of 32 chord shapes: UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK |
+| SRC | CHRD | one of 32 chord shapes: UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK; then SL1–SL16, [CHORDS FACTORY](chords.md)'s chords (below) |
 | SRC | VOIC | 1–4: how many notes of the chord sound |
 | SRC | SPRD | voicing spread: 0 close; each step of 32 lifts the next upper note of the chord an octave (chord mode) |
 | SRC | GLID | pitch glide: 0 about 3 ms, up to about a quarter of a second |
@@ -57,9 +59,19 @@ knob values. FX1, FX2 and trig locks are kept. Choosing WAVE again on a WAVE tra
 | SETUP | COMP | 0 off; above it, a drive into a soft clip (saturation) with makeup |
 | SETUP | MODE | CHORD: a trig plays the chord and replaces the last. POLY: each trig takes the next of the VOIC voices and plays one note; older notes keep sounding until the AMP page closes them |
 
-If SCALE QUANTIZER has an active scale, every note (including chord notes)
+## CHORDS FACTORY's chords
+
+Past STCK, CHRD goes on to **SL1** to **SL16**: the chord slots of
+[CHORDS FACTORY](chords.md)'s current bank. WAVE then plays that slot's chord
+with TUNE as its bass note, keeping the chord's own spacing, on as many voices
+as the chord has notes. VOIC and SPRD play no part. An empty slot plays the
+bass alone. CHRD can be locked per step, so a pattern can step through a
+progression. CHORDS' trig mode works on a WAVE track too (see
+[Playing on a WAVE track](chords.md#playing-on-a-wave-track)).
+
+If SCALE QUANTIZER has an active scale, every note of WAVE's own chords
 quantizes to the nearest scale tone; ties round down, so a major chord in a
-minor scale becomes minor. The AMP page (ATK, HOLD, REL) shapes how long each
+minor scale becomes minor. CHORDS FACTORY's chords play as written. The AMP page (ATK, HOLD, REL) shapes how long each
 note sounds. On the LFO SETUP page, WAVE destinations still display the stock
 FLEX labels (PTCH, STRT, LEN, RATE, RTRG, RTIM), though they modulate the six
 SRC knobs listed above.
