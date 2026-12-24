@@ -1,5 +1,5 @@
 ; ---------------------------------------------------------------------------
-; CHARACTER -- fold, saturate, tilt, compress, width.
+; CHARACTER -- fold, texture, saturate, tilt, compress, width.
 ;
 ; Insert contract: frames in place at
 ; x:(r0)/x:(r0+n0), knobs from r6, state in this instance's r7 block. The
@@ -8,7 +8,8 @@
 ;
 ; ---- the chain, fixed order ----------------------------------------------
 ;   f     = fold(x * gain) / gain                       FOLD (held level)
-;   s     = TAPE: TapeHead(f; DRV) | TUBE | INFL          DRV, SAT (held level)
+;   p     = pockey2(f; TXTR)                             TXTR (0 = skip)
+;   s     = TAPE: TapeHead(p; DRV) | TUBE | INFL          DRV, SAT (held level)
 ;   t     = tilt(s; TONE)                                TONE (64 = flat)
 ;   c     = t * gain(env)                                COMP (GLUE on the master)
 ;   w     = width(c)                                     WDTH
@@ -46,7 +47,7 @@
 ;   $19 wet L, $1a wet R (r4 -> $1a at the loop's head)
 ;   $60..$6f the main ring (r5, m5 = 15), in the order the sample reads
 ;     them: the head flag (< 0 a ramp is moving, > 0 folds, 0 no fold), gq,
-;     trim/2, the SAT word (1 TUBE, 0 TAPE, -1 = DRV 0 skips, -2 INFL), k
+;     trim/2, the SAT word (1 TUBE, 0 TAPE, -1 = DRV 0 skips, -2 INFL, -3 = TXTR first, then $12's), k
 ;     (the tilt's 0.157), t/2, $26, the KEY word $17, $2d $2e $22 $28 $27,
 ;     a spare, $2b $20. COMP off steps over its six words and the spare
 ;     (n5 = 7, else 1)
@@ -65,6 +66,11 @@
 ;   a makeup m (per block), whose run values are their main-ring words
 ;   $15 T1's counter last seen, $16 blocks since it moved (both zeroed at
 ;     init), $17 the KEY word (per block: -1 SELF, else T1's level)
+;   TXTR (Pockey2): $03 the knob (0 = skip), $04 the hold countdown (both
+;     channels, zeroed at init), $05 the hold length, $06..$0f in the order the
+;     loop reads them: RS mask DEC's offset inv 0.618 hL lastL 0.618 hR lastR
+;     (h and last zeroed at init), $12 the SAT word proper, $13 the knob the
+;     words were made for, $14 the P table's address
 ; free: $1b..$1f, $2c, $2f, $34..$36, $3c/$3d, $40/$41, $5c..$5f
 ;
 ; ---- the master, by position ---------------------------------------------
@@ -123,6 +129,12 @@ init:
         move    a,x:(r7+$55)            ; the ramps at their targets
         move    a,x:(r7+$15)            ; KEY's counter last seen and the
         move    a,x:(r7+$16)            ; blocks since it moved
+        move    a,x:(r7+$04)            ; TXTR's countdown, its held samples
+        move    a,x:(r7+$0b)            ; and previous dries, and the knob its
+        move    a,x:(r7+$0c)            ; words were made for
+        move    a,x:(r7+$0e)
+        move    a,x:(r7+$0f)
+        move    a,x:(r7+$13)
         rts
 
 proc:
@@ -366,6 +378,7 @@ ch_kset:
         move    a,x1                    ; shared by the selected saturator decode
         move    #>$fab1e0,r1            ; TUBE -- also the base of TAPE_D8
         move    #>$ffffff,m1
+        move    r1,x:(r7+$14)           ; for the loop, after TXTR has used r1
         move    x:(r7+$29),b            ; mode: calculate only the active curve's words
         cmp     #>$1,b
         beq     onlysat_tube_decode_block
@@ -444,6 +457,69 @@ norep_ch_04:
         asl     #$1,a,a
         move    a,x:(r7+$31)            ; k3mag (< 0.98)
 onlysat_decode_finish:
+; ---- TXTR: page-2 slot 9 (r6+$d bits 8-15). One knob k drives both of
+; Pockey2's sliders: the hold is floor((k/128)^3 * 32) samples and the
+; resolution R = floor(2^(16 - 12k/128)) steps over the mu-law domain. R is
+; kept as RS = R << s, s = 21 - floor(the exponent), so RS sits in [2^21,
+; 2^22): T[j] = floor(2^(21 + j/32)), j = -3k mod 32, with the low s bits
+; cleared. The loop floors y RS to the 2^s grid and multiplies by inv = 2^44/RS
+; (computed as (2^21 - 1)/2^23 over RS/2^23: below 1 even at RS = 2^21).
+; The words are remade only when the knob moves.
+        move    x:(r6+$d),a             ; TXTR, the companion byte
+        and     #>$007f00,a
+        move    a1,x:(r7+$03)           ; 0 = skip
+        tst     a
+        beq     ch_txoff
+        move    x:(r7+$13),x0           ; the knob the words were made for
+        cmp     x0,a
+        move    a1,x:(r7+$13)
+        beq     ch_txoff
+        asr     #$8,a,a
+        move    a1,x0                   ; k
+        mpy     x0,x0,a                 ; 2 k^2, an integer in a0
+        asr     a
+        move    a0,x1                   ; k^2
+        mpy     x1,x0,a                 ; 2 k^3 in a0 (< 2^23)
+        asr     #$11,a,a                ; k^3 / 2^16
+        move    a0,x1
+        move    x1,x:(r7+$05)           ; the hold length
+        move    x0,a
+        asl     a
+        add     x0,a                    ; 3k
+        move    a1,y0
+        neg     a
+        and     #$1f,a                   ; j = -3k mod 32 (6-bit immediate)
+        add     #>$235,a                ; T follows ENC and DEC: 51 + 514
+        move    a1,n1
+        move    y0,a
+        add     #$1f,a                   ; (6-bit immediate)
+        asr     #$5,a,a                 ; ceil(3k/32) = 16 - floor(rez)
+        add     #$5,a                    ; s = 21 - floor(rez), 5..17 (6-bit immediate)
+        move    a1,n2
+        move    p:(r1+n1),x1            ; T[j]
+        move    #>$ffffff,a             ; a2 = $ff: the mask shifts in zeros
+        do      n2,>ch_txm
+        asl     a
+ch_txm:
+        move    a1,x0                   ; mask = -(2^s)
+        move    x0,x:(r7+$07)
+        move    x1,a
+        and     x0,a
+        move    a1,x0                   ; RS
+        move    x0,x:(r7+$06)
+        move    #>$1fffff,a             ; (2^21 - 1)/2^23: a clean load, a0 = 0
+        andi    #$fe,ccr
+        do      #$18,>norep_ch_06
+        div     x0,a
+norep_ch_06:
+        move    a0,x0                   ; inv = 2^44 / RS, under 2^23
+        move    x0,x:(r7+$09)
+        move    #>$202000,x0            ; DEC's offset, 257 << 13
+        move    x0,x:(r7+$08)
+        move    #>$4f1bbd,x0            ; the blur's 0.618034, a ring word
+        move    x0,x:(r7+$0a)
+        move    x0,x:(r7+$0d)
+ch_txoff:
 ; WDTH -> mid and side gains. 64 = (1, 1); 0 = (1, 0) mono; 127 = (1, ~2).
 ; side gain = WDTH/64, mid stays 1 -- widening only touches the difference,
 ; so a mono source is untouched at every setting.
@@ -467,6 +543,9 @@ onlysat_decode_finish:
         tst     a
         bne     ch_live
         move    x:(r7+$51),a             ; COMP
+        tst     a
+        bne     ch_live
+        move    x:(r7+$03),a            ; TXTR
         tst     a
         bne     ch_live
         move    x:(r7+$2b),a            ; side gain/2: 64 -> exactly 0.5
@@ -512,6 +591,11 @@ ch_live:
         teq     x0,b
         move    x:(r7+$4d),a
         move    #>$ffffff,x0
+        tst     a
+        tne     x0,b
+        move    b,x:(r7+$12)            ; the SAT word proper; TXTR on: the loop reads -3
+        move    x:(r7+$03),a
+        move    #>$fffffd,x0
         tst     a
         tne     x0,b
         move    b,x:(r3)+
@@ -702,7 +786,7 @@ ch_hfz:
         tne     x0,b
         move    b,x:(r7+$60)
 ; r3's step from level_s to where the SAT stage wants it, by the SAT word
-        move    x:(r7+$63),a
+        move    x:(r7+$12),a
         move    #>$2,x1                 ; INFL, the skip: to the tilt's states
         tst     a
         blt     ch_n3
@@ -797,7 +881,152 @@ ch_fzero:
         beq     ch_tape
 ch_sneg:
         add     #1,b                    ; (6-bit immediate)
+        beq     ch_sskip
+        add     #1,b
+        beq     ch_infl
+; ---- TEXTURE: Airwindows Pockey2 (Chris Johnson, MIT, 2022), L and R side
+; by side, on the SAT word -3: mu-law encode (ENC, 257 points), floor to R
+; steps, decode (DEC), a hold on one countdown for both channels, and the blur
+; out = hp + blur (coded - hp), blur = 0.618 - |coded - the previous dry|
+; floored at 0. While a sample is held the blur's two ends are equal, so the
+; output is the held sample and only the previous dry is kept up to date.
+; r3 walks the words at $06, r1 and r2 the tables; all three are put back.
+ch_pockey:
+        move    x:(r7+$04),a            ; the countdown
+        tst     a
+        bgt     ch_txheld
+        move    x:(r7+$05),a            ; the hold length
+        sub     #1,a
+        lua     (r7+$06),r3
+        lua     (r1+$33),r1             ; ENC
+        move    a,x:(r7+$04)
+        move    r1,r2
+        tfr     x0,a        x0,x:(r4)   ; L's dry (R's is in its slot)
+        tfr     y0,b
+        abs     a
+        abs     b
+        asr     #$f,a,a                 ; |x| >> 15: the segment in a1, the fraction in a0
+        asr     #$f,b,b
+        move    a1,n1
+        move    b1,n2
+        move    a0,a
+        move    b0,b
+; the mu-law encode
+        lsr     a           (r1)+n1     ; r1, r2 -> the segment
+        lsr     b           (r2)+n2
+        move    a1,x0                   ; L's fraction
+        move    b1,x1                   ; R's
+        move    p:(r1)+,y0              ; ENC[i], L
+        move    p:(r1)-,a               ; ENC[i + 1]
+        sub     y0,a        (r1)-n1
+        tfr     y0,b
+        move    p:(r2)+,y0              ; ENC[i], R
+        move    a,y1
+        mac     x0,y1,b                 ; y, L
+        move    p:(r2)-,a
+        sub     y0,a        (r2)-n2
+        move    b,x0
+        move    a,y1
+        tfr     y0,b
+        mac     y1,x1,b     x:(r3)+,y1  ; y, R ; RS
+; floor(y R) / R, and DEC's index
+        mpy     x0,y1,a
+        move    b,x0
+        mpy     x0,y1,b     x:(r3)+,y0  ; the mask
+        and     y0,a
+        and     y0,b        x:(r3)+,y0  ; DEC's offset
+        move    a1,x0
+        move    b1,x1
+        tfr     y0,a        x:(r3)+,y1  ; inv
+        tfr     y0,b
+        mac     x0,y1,a
+        mac     y1,x1,b
+        asr     #$d,a,a
+        asr     #$d,b,b
+        move    a1,n1
+        move    b1,n2
+        move    a0,a
+        move    b0,b
+; the mu-law decode
+        lsr     a           (r1)+n1     ; r1, r2 -> the segment
+        lsr     b           (r2)+n2
+        move    a1,x0                   ; L's fraction
+        move    b1,x1                   ; R's
+        move    p:(r1)+,y0              ; DEC[i], L
+        move    p:(r1)-,a               ; DEC[i + 1]
+        sub     y0,a        (r1)-n1
+        tfr     y0,b
+        move    p:(r2)+,y0              ; DEC[i], R
+        move    a,y1
+        mac     x0,y1,b                 ; |coded|, L
+        move    p:(r2)-,a
+        sub     y0,a        (r2)-n2
+        move    b,x0
+        move    a,y1
+        tfr     y0,b
+        mac     y1,x1,b
+        move    b,n2                    ; |coded|, R, while L is blurred
+; L: x0 = |coded|
+        tfr     x0,b        x:(r4),a    ; the dry
+        neg     b           x:(r3)+,x1  ; 0.618034
+        tst     a           x:(r3)+,y1  ; hp, the held sample
+        tpl     x0,b                    ; coded, with the dry's sign
+        move    x:(r3)-,x0              ; the previous dry
+        sub     x0,b        b,y0        ; coded
+        abs     b           y0,x:(r3)+  ; the new held sample
+        tfr     x1,a        a,x:(r3)+   ; the new previous dry
+        sub     b,a         #0,x0       ; blur = 0.618 - |coded - last dry| (moves keep the flags)
+        tmi     x0,a                    ; floored at 0
+        tfr     y0,b
+        sub     y1,b        a,x0        ; coded - hp, halved below: it can reach 2
+        asr     b
+        tfr     y1,a
+        move    b,x1
+        mac     x1,x0,a                 ; hp + blur (coded - hp), the half added twice
+        mac     x1,x0,a
+        move    n2,x0                   ; R, |coded|
+        move    a,x:(r4)+               ; wet L
+; R: x0 = |coded|
+        tfr     x0,b        x:(r4),a    ; the dry
+        neg     b           x:(r3)+,x1  ; 0.618034
+        tst     a           x:(r3)+,y1  ; hp, the held sample
+        tpl     x0,b                    ; coded, with the dry's sign
+        move    x:(r3)-,x0              ; the previous dry
+        sub     x0,b        b,y0        ; coded
+        abs     b           y0,x:(r3)+  ; the new held sample
+        tfr     x1,a        a,x:(r3)+   ; the new previous dry
+        sub     b,a         #0,x0       ; blur = 0.618 - |coded - last dry| (moves keep the flags)
+        tmi     x0,a                    ; floored at 0
+        tfr     y0,b
+        sub     y1,b        a,x0        ; coded - hp, halved below: it can reach 2
+        asr     b
+        tfr     y1,a
+        move    b,x1
+        mac     x1,x0,a                 ; hp + blur (coded - hp), the half added twice
+        mac     x1,x0,a
+        lua     (r4+$2e),r3             ; level_s again
+        move    a,x:(r4)-               ; wet R
+        move    x:(r7+$14),r1           ; TUBE again
+        move    x:(r7+$12),b
+        tst     b           x:(r4)+,x0
+        lua     (r1+$11),r2
+        move    x:(r4)-,y0
+        bra     ch_txgo
+ch_txheld:
+        sub     #1,a
+        move    x0,x:(r7+$0c)           ; last dry
+        move    x:(r7+$0b),x0           ; held
+        move    a,x:(r7+$04)
+        move    y0,x:(r7+$0f)
+        move    x:(r7+$0e),y0
+        move    x:(r7+$12),b
+        tst     b           y0,x:(r4+n4)
+ch_txgo:
+        bgt     ch_tube
+        beq     ch_tape
+        add     #1,b
         bne     ch_infl
+ch_sskip:
         move    x0,x:(r4)               ; DRV 0: skip the saturator
         move    x:(r5)+,y0  
         move    (r3)-n3

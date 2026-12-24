@@ -1,4 +1,4 @@
-CHARACTER is a channel strip effect that processes audio in the order fold, saturate, tilt, compress, width, and mix, placing distortion before dynamics. At its default settings, the signal passes through unchanged.
+CHARACTER is a channel strip effect that processes audio in the order fold, texture, saturate, tilt, compress, width, and mix, placing distortion before dynamics. At its default settings, the signal passes through unchanged.
 
 ## Access
 
@@ -8,6 +8,7 @@ Press FX1 or FX2 on a track; CHARACTER appears in the effect chooser alongside t
 
 - SAT on page 2 selects the saturation model: TAPE, TUBE, or INFL. DRV controls saturation drive and adds up to +12 dB of input gain at 127 on top of each model's transfer curve.
 - FOLD controls the wavefolder, introducing stronger overtones as you turn it up.
+- TXTR on page 2 adds lo-fi texture after the wavefolder: turning it up lowers the bit depth from 16 to about 4 bits and holds each sample for longer, up to 31 samples. 0 turns it off. It uses the most DSP between 1 and 50.
 - COMP compresses the signal after the distortion stage. On the master track (T8), it automatically uses a slower, soft-knee glue response; on tracks T1–T7, it uses a faster response. There is no knob to switch between them.
 - KEY on page 2 selects the compressor's sidechain key. SELF uses the track's own input; when no external key source is present, T1 also behaves as SELF.
 - TONE tilts the tonal balance: 0 (center) is flat, positive values brighten the signal, and negative values darken it.
@@ -27,3 +28,4 @@ Press FX1 or FX2 on a track; CHARACTER appears in the effect chooser alongside t
 | 2 | SAT | TAPE / TUBE / INFL | — | Saturation model |
 | 2 | KEY | SELF / T1–T8 | — | Compressor key: this track's input, or another track's level. T1–T8 come from KEYBUS in remixes that include it (`octabam`, `octabam-verbs`); without KEYBUS, T1 comes from the bus delay host (`octabam-bus`) and T2–T8 behave as SELF |
 | 2 | KLVL | 0–127 | 64 | Scales the keyed track's level; 64 is unity |
+| 2 | TXTR | 0–127 | 0 | Texture: bit reduction and sample hold; 0 bypasses the stage |
