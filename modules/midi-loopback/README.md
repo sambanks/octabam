@@ -27,6 +27,24 @@ or **B** for BOTH. CHAN OFF disables sequencer output.
 For example, MIDI T1 on channel 1 with INT and CC 34 can control audio T1's
 FILTER BASE when that track receives channel 1 and audio CC reception is enabled.
 
+### CHAN T1..T8: play one audio track
+
+CHAN runs OFF, 1..16, then **T1..T8**. A MIDI track on T*n* plays audio track
+*n* directly. The audio track needs no MIDI channel, and AUDIO NOTE IN can be
+OFF. Its notes never leave the DIN/USB ports, and no other track or the auto
+channel hears them. The audio track plays them as the chromatic keys do (the
+STANDARD map whatever AUDIO NOTE IN is set to). A track that is not a keyboard
+for MIDI notes gets notes outside 72..96 folded by octaves into that range;
+CX OSC, WAVE and OCTA-303 tracks play every note in semitones (`po_is_keyed` in
+CX OSC). Only notes go: the track's CCs, bend, pressure and bank/program
+changes are dropped. ROUTING shows the target in place of DEST, which cannot
+be edited while a target is set.
+
+Inside, the MIDI track keeps its own number as a stand-in channel, so stock
+produces its notes, and LOOPBACK marks each note for its audio track. Another
+MIDI track playing the same pitch on that same channel shares the held note
+with it (the stock note pool merges them).
+
 ## Routing behavior
 
 - Covers sequencer/arp notes, live trig keys, preview, track CCs and LFOs,
@@ -58,7 +76,8 @@ FILTER BASE when that track receives channel 1 and audio CC reception is enabled
 
 ## Storage and composition
 
-DEST is stored per MIDI track in each native Part. Part save/reload/clear,
+DEST is stored per MIDI track in each native Part, and a T1..T8 target as CHAN
+OFF plus the audio track in the same flags byte. Part save/reload/clear,
 copy/paste and project save/load carry it; fresh Parts use EXT. Playback uses
 each MIDI track's applied Part, independently of retained audio voices and
 the Part selected for editing.
@@ -71,13 +90,15 @@ to any selection carrying both; it needs **USB**.
 ### Returning to stock 1.40C
 
 STORE native Part access changes the allowed-value count at `0x400d4082` from 1 to
-`0x10`: the Part's MIDI SETUP flags byte accepts 0–15 instead of only zero.
-DEST occupies bits 2–3 (INT = 4, BOTH = 8); EXT is zero. This uses an existing
+`0x90`: the Part's MIDI SETUP flags byte accepts up to 0x90 instead of only zero.
+DEST occupies bits 2–3 (INT = 4, BOTH = 8); EXT is zero. A T1..T8 target
+occupies bits 4–7 (1..8) with the Part's CHAN at 0 (OFF). This uses an existing
 Part field and does not enlarge the file format.
 
 Stock 1.40C loads such a Part but clamps the entire flags byte to zero, in
 **both working and saved Part copies**. INT and BOTH therefore become EXT:
-MIDI-track output goes to the normal external destination. Saving the current
+MIDI-track output goes to the normal external destination. A T1..T8 track
+loads as CHAN OFF: silent, sending nothing to external gear. Saving the current
 bank/project on stock writes that reset into its `.work` and `.strd` bank
 files. Returning to Loopback cannot recover those saved routes. Loading alone
 does not rewrite the other bank files; this is not a promise that later edits

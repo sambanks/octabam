@@ -103,6 +103,33 @@ for future shared MIDI settings. DEST 3 or invalid flags decode as EXT. `lb_rout
 runtime cache; tools must use `lb_dest_write(track, route)` to edit native
 settings. `lb_set_route` remains the low-level cache/cleanup helper.
 
+### CHAN T1..T8
+
+Bits 4–7 of the same flags byte hold an audio-track target (1..8), valid only
+while the Part's CHAN is 0 (OFF); `lb_target_at` reads it and `lb_targets[8]`
+caches the playing Part's. NOTE SETUP's CHAN count (`0x400d3ef0`) runs to 24;
+17..24 show as T1..T8 (`lb_channel_format`, and `lb_stage_open` at NOTE SETUP's
+open). Every CHAN commit (`lb_slot_commit`: the press, its release, ROUTING's
+key records) and NOTE SETUP's YES (STORE's `note_confirm` callback) run
+`lb_note_confirm` first: it writes the target and stages CHAN 0, so the stock
+commit stores OFF and sends no bank/program for the track.
+
+`lb_part_sync` gives a target track its own number as a live channel
+(`0x46c76de0 + 68t`), so stock produces its notes, and routes it INT. In
+`lb_capture`, a target track's notes are marked in ring byte 3 (`0x80 | audio
+track`); its other messages and unowned releases are dropped. An owned release
+takes its owner's target; a target change flushes first. A note is folded by
+octaves into 72..96 unless `po_is_keyed` (CX OSC, weak) says the track takes
+the whole range. `lb_next` publishes the mark as `lb_rx_target`; `lb_rx_map`
+then gives every channel the one audio track's bit, with no auto channel and no
+MIDI track. Three receiver detours act only on a marked message: `0x4000e34c`
+(note-on without AUDIO NOTE IN), `0x4000e3b0` (the STANDARD map, whatever
+AUDIO NOTE IN is) and `0x4000e002` (the release without AUDIO NOTE IN). The
+note handlers are reached only from the MIDI task's dispatch table
+(`0x400d6490`), so the mark is always the current message's. STOP panic skips
+target tracks: their stand-in channel is no one's to silence.
+`verify_midi_loopback_tracks` is the gate.
+
 Boundaries:
 
 | Boundary | Purpose |

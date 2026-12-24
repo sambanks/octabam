@@ -8,7 +8,8 @@
     .global lb_head, lb_tail, lb_accepted, lb_delivered, lb_dropped, lb_highwater
     .global lb_owned, lb_internal_held, lb_ring, lb_current
     .global lb_owned_counts
-    .global lb_wake, lb_wake_pending, lb_external_turn, lb_rx_internal
+    .global lb_wake, lb_wake_pending, lb_external_turn, lb_rx_internal, lb_rx_target
+    .weak po_is_keyed
 .set MIDI_Q, 0x46c7e974
 .set POST, 0x40000c3c
 .set RECEIVE, 0x40000d00
@@ -35,6 +36,9 @@ lb_send:
     rts
 
 /* d0=source PC, d1=track, d2=len, a0=message. Returns d0 != 0 for external.
+ * A track with an audio-track target (lb_targets, CHAN T1..T8) sends its
+ * notes inside only, marked in ring byte 3 (0x80 | audio track); its other
+ * messages and unowned releases go nowhere: its channel is only a stand-in.
  * Ownership byte: high nibble track+1, bit0 internal, bit1 external.
  * A nonzero high nibble with no destination is a cleanup/drop tombstone:
  * swallow the stock pool's eventual old release, without releasing twice.
@@ -85,6 +89,20 @@ lb_capture:
 .new_event:
     cmpil #7,%d1
     bhi.w .capture_done
+    lea lb_targets,%a1
+    tstb %a1@(0,%d1:l)
+    beq.s .new_routed
+    movel %d1,%d7
+    addql #1,%d7
+    lsll #4,%d7
+    movel %d2,%d3
+    andil #0xf0,%d3
+    moveq #0,%d4
+    cmpil #0x90,%d3
+    bne.w .capture_done
+    moveq #1,%d4
+    bra.w .admit
+.new_routed:
     movel %d1,%d7
     addql #1,%d7
     lsll #4,%d7
@@ -137,7 +155,14 @@ lb_capture:
     bne.w .capture_done
 .release:
     moveq #-1,%d7
+    cmpil #7,%d1
+    bhi.s .admit
+    lea lb_targets,%a1
+    tstb %a1@(0,%d1:l)
+    beq.s .admit
+    moveq #0,%d4               /* a target track's unowned release stays inside */
 .admit:
+    subal %a3,%a3              /* ring byte 3: no target */
     mvzb %a0@(1),%d3
     cmpil #127,%d3
     bhi.w .capture_done
@@ -188,6 +213,7 @@ lb_capture:
     movel %d7,%d0
     orl %d4,%d0
     moveb %d0,%a1@
+    bsr.w .target_mark
     btst #0,%d4
     bne.w .append
     bra.w .unlock
@@ -216,6 +242,10 @@ lb_capture:
     movel %d0,%d4
     andil #3,%d4
     clrb %a1@
+    movel %d0,%d7
+    andil #0xf0,%d7
+    bsr.w .target_mark         /* the owner's target, before any change flushes */
+    movel %d7,%d0
     tstl %d4
     beq.w .unlock              /* late/drop tombstone has no live count */
     lsrl #3,%d0               /* original owner, not the releasing track */
@@ -236,9 +266,16 @@ lb_capture:
     lea %a2@(0,%d0:l:4),%a2
     moveb %d2,%a2@
     mvzb %a0@(1),%d3
+    movel %d0,%sp@-
+    movel %a3,%d0
+    beq.s .append_note
+    bsr.w .target_fold
+.append_note:
+    movel %a3,%d0
+    moveb %d0,%a2@(3)
+    movel %sp@+,%d0
     moveb %d3,%a2@(1)
     moveb %d1,%a2@(2)
-    clrb %a2@(3)
     addql #1,%d0
     andil #255,%d0
     movel %d0,lb_head
@@ -266,6 +303,50 @@ lb_capture:
     andil #2,%d0
     moveml %sp@,%d7/%a3-%a4
     lea %sp@(12),%sp
+    rts
+
+/* d7 = (owner track+1)<<4 -> a3 = 0x80 | the owner's audio target, or 0. */
+.target_mark:
+    movel %d7,%d0
+    lsrl #4,%d0
+    subql #1,%d0
+    cmpil #7,%d0
+    bhi.s .mark_none
+    lea lb_targets,%a3
+    mvzb %a3@(0,%d0:l),%d0
+    beq.s .mark_none
+    subql #1,%d0
+    oril #0x80,%d0
+    moveal %d0,%a3
+    rts
+.mark_none:
+    subal %a3,%a3
+    rts
+/* d3 note, a3 marker -> d3 the note the target plays. A track that is not a
+ * keyboard for MIDI notes (po_is_keyed: CX OSC, WAVE, OCTA-303) gets the note
+ * folded by octaves into the chromatic keys 72..96, so no note reaches the
+ * stock map's sample trigs and mutes. Preserves all but d0. */
+.target_fold:
+    movel #po_is_keyed,%d0
+    beq.s .fold
+    movel %d2,%sp@-
+    movel %a3,%d2
+    andil #7,%d2
+    jsr po_is_keyed
+    movel %sp@+,%d2
+    tstl %d0
+    bne.s .fold_done
+.fold:
+    cmpil #72,%d3
+    bcc.s .fold_high
+    addil #12,%d3
+    bra.s .fold
+.fold_high:
+    cmpil #96,%d3
+    bls.s .fold_done
+    subil #12,%d3
+    bra.s .fold_high
+.fold_done:
     rts
 
 /* C ABI lb_flush(track): release only that producer's owned destinations.
@@ -439,6 +520,7 @@ lb_next:
     moveq #1,%d0
     moveb %d0,lb_external_turn
     moveb %d0,lb_rx_internal
+    moveb %d1,lb_rx_target
     movew %d3,%sr
     movel #lb_current,%d0
     bra.s .next_done
@@ -452,9 +534,10 @@ lb_next:
     /* Wake token never reaches the MIDI parser/handler table. */
     clrb lb_wake_pending
     clrb lb_external_turn
-    bra.s .next_again
+    bra.w .next_again
 .native_done:
     clrb lb_rx_internal
+    clrb lb_rx_target
     clrb lb_external_turn
 .next_done:
     moveml %sp@,%d2-%d3/%a2-%a3
@@ -468,6 +551,7 @@ lb_channels: .space 8,0xff
 lb_wake_pending: .byte 0
 lb_external_turn: .byte 0
 lb_rx_internal: .byte 0
+lb_rx_target: .byte 0
     .balign 4
 lb_head: .long 0
 lb_tail: .long 0

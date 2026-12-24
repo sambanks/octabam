@@ -671,6 +671,20 @@
       "remix": "midi-loopback",
       "source": "emulator panel UART; composed-plane pixel equality checked",
       "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
+    },
+    "channel-target": {
+      "image": "midi-loopback/channel-target.png",
+      "caption": "MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.",
+      "remix": "midi-loopback",
+      "source": "emulator panel UART",
+      "firmware_sha256": "930e634b21e361a6f529cd4759d61b0d5b0980b817ff4f12b876a6ae155d7858"
+    },
+    "routing-target": {
+      "image": "midi-loopback/routing-target.png",
+      "caption": "ROUTING: a T1..T8 track shows its audio track in place of DEST.",
+      "remix": "midi-loopback",
+      "source": "emulator panel UART",
+      "firmware_sha256": "930e634b21e361a6f529cd4759d61b0d5b0980b817ff4f12b876a6ae155d7858"
     }
   },
   "copy-project": {

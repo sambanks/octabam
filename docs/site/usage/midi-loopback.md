@@ -1,6 +1,7 @@
 Route each MIDI track to external MIDI, the Octatrack's internal MIDI receiver,
 or both. For example, an internal MIDI track can sequence audio-track CC
-controls while another MIDI track drives external equipment.
+controls while another MIDI track drives external equipment. A MIDI track can
+also play one audio track directly: set its CHAN to T1..T8.
 
 ## Operation
 
@@ -10,7 +11,25 @@ controls while another MIDI track drives external equipment.
 4. Press A, YES or NO to close. Track/page keys close the window first.
 
 CHAN shows an I or B suffix for INT or BOTH. CHAN OFF still disables sequencer
-output. Receiver channel assignments and receive switches still apply.
+output.
+
+## Play an audio track (T1..T8)
+
+Turn CHAN past 16 to T1..T8, then press A. The MIDI track's notes, arp and
+chords now play that audio track, and nothing else:
+
+- The audio track needs no MIDI channel and AUDIO NOTE IN can stay OFF.
+- No note leaves the DIN or USB ports. Other tracks, whatever channel they
+  listen on, and the auto channel never hear these notes.
+- The audio track plays them as the chromatic keys do. CX OSC, WAVE and
+  OCTA-303 tracks play every note in semitones. Any other machine gets notes
+  outside 72..96 folded by octaves into that range, so no note triggers
+  samples or mutes the way the STANDARD note map does.
+- Only notes are sent. The MIDI track's CCs, pitch bend, pressure and
+  bank/program changes go nowhere.
+
+ROUTING shows the audio track in place of DEST. Choose a channel or OFF to go
+back to normal routing. Receiver channel assignments and receive switches still apply.
 DEST is saved per MIDI track in each native Part. Fresh Parts use EXT.
 
 ## Notes
@@ -33,8 +52,10 @@ Clock, transport, SysEx and project-wide program-change sync stay global.
 
 Stock 1.40C cold project load resets the destination flags to zero (EXT) in
 both working and saved Parts. The native flags field accepts only zero on stock,
-whereas STORE allows 0–15; INT/BOTH occupy bits 2–3.
-Saving that bank on stock loses its INT/BOTH settings. Other bank files stay
+whereas STORE allows 0–0x90; INT/BOTH occupy bits 2–3 and T1..T8 bits 4–7.
+A T1..T8 track is stored as CHAN OFF, so stock loads it silent: it sends
+nothing to external gear. Saving that bank on stock loses its INT/BOTH and
+T1..T8 settings. Other bank files stay
 unchanged until saved; keep a separate backup before returning to stock.
 
 

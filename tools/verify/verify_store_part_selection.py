@@ -30,9 +30,10 @@ def registrations():
         chosen=registry.bound(registry.remix(remix))['STORE']
         assert chosen.linked==base.linked and chosen.detours==base.detours
         assert chosen.pokes==base.pokes and chosen.claims==base.claims
-    # octabam and octabam-verbs carry MIDI LOOPBACK (with SCALES): Loopback's DEST writes the flags byte.
-    for remix,setup in (('midi-loopback',False),('midi-loopback-scenes',False),('octabam',False),
-                        ('octabam-verbs',False),('midi-follow',True),('midi-follow-events',True)):
+    # octabam and octabam-verbs carry MIDI LOOPBACK (with SCALES): Loopback's DEST writes the flags byte,
+    # and its CHAN T1..T8 needs NOTE SETUP's YES (the setup walk's note_confirm callback).
+    for remix,setup in (('midi-loopback',True),('midi-loopback-scenes',True),('octabam',True),
+                        ('octabam-verbs',True),('midi-follow',True),('midi-follow-events',True)):
         r=registry.remix(remix);m=registry.bound(r)['STORE']
         assert len(m.detours)==len(base.detours)+3+int(setup)
         assert len({d.site for d in m.detours})==len(m.detours)

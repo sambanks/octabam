@@ -163,6 +163,9 @@ lb_panic:
     move.l %d7,-(%sp)
     jsr lb_flush
     addq.l #4,%sp
+    lea lb_targets,%a0
+    tst.b (%a0,%d7.l)
+    bne.s .panic_next          /* its stand-in channel is no one's to silence */
     move.l %d7,%d0
     moveq #68,%d1
     mulu.l %d1,%d0
@@ -236,6 +239,22 @@ lb_rx_map:
     beq.s .rx_map_done
     lea -16(%sp),%sp
     movem.l %d0-%d2/%a1,(%sp)
+    moveq #0,%d0
+    move.b lb_rx_target,%d0
+    beq.s .rx_map_listeners
+    /* A target note reaches its one audio track on any channel: no
+     * listener of the stand-in channel, no auto channel, no MIDI track. */
+    andi.l #7,%d0
+    moveq #1,%d1
+    lsl.l %d0,%d1
+    lea lb_rx_channels,%a1
+    moveq #16,%d2
+.rx_map_target:
+    move.l %d1,(%a1)+
+    subq.l #1,%d2
+    bne.s .rx_map_target
+    bra.s .rx_map_built
+.rx_map_listeners:
     move.l #0x1ff,%d1
     tst.l 0x80000012
     beq.s .rx_map_audio
@@ -249,6 +268,7 @@ lb_rx_map:
     move.l %d0,(%a1)+
     subq.l #1,%d2
     bne.s .rx_map_copy
+.rx_map_built:
     lea lb_rx_channels,%a0
     /* A note with no internal listener must not enter native held bookkeeping.
      * The note-on handler otherwise records a held count before discovering
@@ -267,3 +287,42 @@ lb_rx_map:
     rts
     .balign 4
 lb_rx_channels: .space 64,0
+
+/* Notes LOOPBACK delivers to a target (CHAN T1..T8) play the audio track
+ * with AUDIO NOTE IN off and use the STANDARD map whatever it is set to:
+ * the audio track needs no channel and no note input of its own. */
+    .global lb_note_in, lb_note_map, lb_note_off_in
+lb_note_in:  /* 0x4000e34c: move.b AUDIO NOTE IN,d5 / beq.w no listener */
+    tst.b lb_rx_target
+    bne.s .note_in_target
+    move.b 0x8000004b,%d5
+    bne.s .note_in_go
+    jmp 0x4000e792
+.note_in_target:
+    moveq #1,%d5
+.note_in_go:
+    jmp 0x4000e356
+lb_note_map: /* 0x4000e3b0: MAP/TRACK (3) or the STANDARD map */
+    tst.b lb_rx_target
+    bne.s .note_map_target
+    mvs.b 0x8000004b,%d0
+    moveq #3,%d1
+    cmp.l %d0,%d1
+    bne.s .note_standard
+    jmp 0x4000e3be
+.note_standard:
+    jmp 0x4000e452
+.note_map_target:
+    moveq #1,%d0               /* as stock leaves it on the STANDARD map */
+    moveq #3,%d1
+    jmp 0x4000e452
+lb_note_off_in: /* 0x4000e002: release needs AUDIO NOTE IN on */
+    tst.b lb_rx_target
+    bne.s .note_off_target
+    move.b 0x8000004b,%d3
+    bne.s .note_off_go
+    jmp 0x4000e00c
+.note_off_target:
+    moveq #1,%d3
+.note_off_go:
+    jmp 0x4000dd1a

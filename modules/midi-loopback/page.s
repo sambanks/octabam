@@ -5,15 +5,92 @@
     .text
     .global lb_channel_press,lb_channel_format,lb_page_open,lb_page_close
     .global lb_page_noop,lb_page_encoder,lb_page_draw,lb_page_win,lb_page_track
-    .global lb_dest_format
+    .global lb_dest_format,lb_note_confirm,lb_stage_open,lb_slot_commit
+.set CHAN_STAGE, 0x460d5cb4
+/* CHAN 17..24 (T1..T8) is stored as CHAN OFF plus the target in the flags
+ * byte: commit the stage as OFF, then show the target again. */
 lb_channel_press:
     move.l 8(%sp),-(%sp)
     move.l 8(%sp),-(%sp)
-    jsr 0x4004ae08
+    bsr.s lb_slot_commit
     addq.l #8,%sp
     jsr lb_part_sync
     jsr lb_sync
     bra.w lb_page_open
+/* Stock's per-slot commit (slot, phase), at the CHAN press and its release:
+ * a committing CHAN (slot 0x38, phase 0, not suppressed) goes through
+ * lb_note_confirm. */
+lb_slot_commit:
+    move.l 4(%sp),%d0
+    cmpi.l #0x38,%d0
+    bne.s .slot_stock
+    tst.l 8(%sp)
+    bne.s .slot_stock
+    tst.l 0x46c7d324
+    bne.s .slot_stock
+    bsr.s lb_note_confirm
+    move.l %d0,-(%sp)
+    move.l 12(%sp),-(%sp)
+    move.l 12(%sp),-(%sp)
+    jsr 0x4004ae08
+    addq.l #8,%sp
+    move.l (%sp)+,%d0
+    beq.s .slot_done
+    move.l %d0,CHAN_STAGE
+.slot_done:
+    jsr lb_part_sync
+    tst.l lb_page_win          /* the release commits after ROUTING opened */
+    beq.s .slot_drawn
+    bsr.w lb_page_draw
+.slot_drawn:
+    rts
+.slot_stock:
+    jmp 0x4004ae08
+/* Before a NOTE SETUP commit: write the UI track's target from the CHAN
+ * stage and stage CHAN OFF in its place. d0 = the staged T value (17..24)
+ * to show again, or 0. Preserves all other registers. */
+lb_note_confirm:
+    lea -8(%sp),%sp
+    movem.l %d1-%d2,(%sp)
+    moveq #0,%d1
+    move.l CHAN_STAGE,%d2
+    cmpi.l #17,%d2
+    bcs.s .confirm_set
+    cmpi.l #24,%d2
+    bhi.s .confirm_keep
+    move.l %d2,%d1
+    subi.l #16,%d1
+    clr.l CHAN_STAGE
+.confirm_set:
+    moveq #0,%d0
+    move.b 0x100b14cc,%d0
+    jsr lb_target_set
+    move.l %d2,%d0
+    tst.l %d1
+    bne.s .confirm_done
+.confirm_keep:
+    moveq #0,%d0
+.confirm_done:
+    movem.l (%sp),%d1-%d2
+    lea 8(%sp),%sp
+    rts
+/* 0x4005991c, NOTE SETUP open after the stage is built: a target shows as
+ * CHAN T1..T8. Replays the displaced pea. */
+lb_stage_open:
+    move.l %d0,-(%sp)
+    moveq #0,%d0
+    move.b 0x100b14cc,%d0
+    cmpi.l #7,%d0
+    bhi.s .stage_done
+    jsr lb_target_get
+    tst.l %d0
+    beq.s .stage_done
+    addi.l #16,%d0
+    move.l %d0,CHAN_STAGE
+.stage_done:
+    move.l (%sp)+,%d0
+    pea 0x400bc60a
+    jmp 0x40059922
 lb_page_open:
     tst.l lb_page_win
     bne.w lb_page_close
@@ -72,6 +149,10 @@ lb_page_encoder:
     lea 12(%sp),%sp
     move.l %d0,%d2
     move.l lb_page_track,%d0
+    jsr lb_target_get
+    tst.l %d0
+    bne.s .delta_target        /* a target track has no DEST to edit */
+    move.l lb_page_track,%d0
     jsr lb_dest_get
     add.l %d2,%d0
     bpl.s .delta_max
@@ -84,6 +165,7 @@ lb_page_encoder:
     move.l %d0,%d1
     move.l lb_page_track,%d0
     jsr lb_dest_set
+.delta_target:
     move.l (%sp)+,%d2
     bra.w lb_page_draw
 lb_page_draw:
@@ -102,12 +184,28 @@ lb_page_draw:
      * Full layout, no lock highlight; the modal owns its own surface.
      */
     move.l lb_page_track,%d0
+    jsr lb_target_get
+    tst.l %d0
+    beq.s .page_dest
+    move.l %d0,-(%sp)
+    pea .page_target
+    move.l %a2,-(%sp)
+    jsr 0x40013a08
+    lea 12(%sp),%sp
+    moveq #18,%d0
+    moveq #38,%d1
+    move.l %a2,%a0
+    bsr.w .page_text
+    bra.s .page_dest_done
+.page_dest:
+    move.l lb_page_track,%d0
     jsr lb_dest_get
     move.l %d0,%d1
     moveq #10,%d0
     lea lb_dest_format,%a0
     lea 0x40046d9c,%a1
     bsr.w .page_selector
+.page_dest_done:
     bsr.w .page_grid
     move.l lb_page_track,%d0
     addq.l #1,%d0
@@ -201,6 +299,18 @@ lb_dest_format:
 lb_channel_format:
     move.l %a2,-(%sp)
     move.l 8(%sp),%a2
+    move.l 12(%sp),%d0
+    subi.l #17,%d0
+    cmpi.l #7,%d0
+    bhi.s .channel_stock
+    addq.l #1,%d0
+    move.l %d0,-(%sp)
+    pea .page_target
+    move.l %a2,-(%sp)
+    jsr 0x40013a08
+    lea 12(%sp),%sp
+    bra.s .channel_done
+.channel_stock:
     move.l 12(%sp),-(%sp)
     move.l %a2,-(%sp)
     jsr 0x4003c770
@@ -224,6 +334,7 @@ lb_channel_format:
     move.l (%sp)+,%a2
     rts
 .page_dest_label: .asciz "DEST"
+.page_target: .asciz "T%d"
 .page_title: .asciz "ROUTING M%d"
 .page_back: .asciz "NO:BACK"
 .ext: .asciz "EXT"
@@ -242,7 +353,7 @@ lb_page_keys:
     /* The opening A key's release is consumed; only a new press closes. */
     .irp key,0x31,0x32,0x38,0x22,0x23,0x24,0x25,0x26,0x35
     .byte \key,0
-    .long lb_page_close,0x4004ae08,0,0,0
+    .long lb_page_close,lb_slot_commit,0,0,0
     .word 0,0
     .endr
     /* Held knob pushes must not commit stock NOTE SETUP values. */

@@ -37,7 +37,9 @@ def main():
             obj=d/'unit.o';elf=d/'unit.elf';binary=d/'unit.bin'
             subprocess.run(['m68k-elf-as','-mcpu='+unit.cpu,'-I',str(d),'-o',str(obj),unit.source],check=True)
             undefined=subprocess.check_output(['m68k-elf-nm','-u',str(obj)],text=True)
-            imports=[line.split()[-1] for line in undefined.splitlines() if line.strip()]
+            # A weak import the remix lacks links as zero, as in the runtime.
+            imports=[line.split()[-1] for line in undefined.splitlines()
+                     if line.strip() and (line.split()[0]!='w' or line.split()[-1] in exports)]
             assert all(name in exports for name in imports),(unit.label,imports)
             subprocess.run(['m68k-elf-ld','-Ttext='+hex(address),'-e',hex(address),*[f'--defsym={n}={hex(exports[n])}' for n in imports],'-o',str(elf),str(obj)],check=True,stdout=subprocess.DEVNULL)
             subprocess.run(['m68k-elf-objcopy','-O','binary',str(elf),str(binary)],check=True)

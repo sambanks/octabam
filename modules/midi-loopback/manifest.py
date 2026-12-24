@@ -5,13 +5,13 @@ modules/midi-loopback at 0ebe11e7f19fd6c48bf0109544d5da84326db86d, MIT; NOTICE b
 """
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent
-from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Proof, SymbolRef
+from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Poke, Proof, SymbolRef
 
 MODULE = Module(
     name="midi-loopback", key="MIDI LOOPBACK", kind=Kind.CF_PATCH,
     category=Category.MIDI_USB, author='radiohagen',
     author_url="https://github.com/radiohagen/octatrack-modules",
-    doc="Press CHAN for per-Part EXT/INT/BOTH routing of MIDI-track notes and controls.",
+    doc="Press CHAN for per-Part EXT/INT/BOTH routing of MIDI-track notes and controls; CHAN T1..T8 plays one audio track.",
     proof=Proof.PORT,
     proof_note="STORE native Part/context and client machine checks pass; hardware testing outstanding",
     requires=("STORE",),
@@ -32,7 +32,17 @@ MODULE = Module(
                "loopback", "lb_receive", "MIDI task receives complete internal messages", pad_to=8),
         Detour(0x4009f26e, bytes.fromhex("4cd77cfc4fef003c"),
                "loopbackproducers", "lb_control_tail", "route live CC/bend/pressure before restoring source track", pad_to=8),
+        Detour(0x4000e34c, bytes.fromhex("1a398000004b6700043e"),
+               "loopbackproducers", "lb_note_in", "a target note plays with AUDIO NOTE IN off", pad_to=10),
+        Detour(0x4000e3b0, bytes.fromhex("71398000004b7203b28066000096"),
+               "loopbackproducers", "lb_note_map", "a target note uses the STANDARD map", pad_to=14),
+        Detour(0x4000e002, bytes.fromhex("16398000004b6600fd10"),
+               "loopbackproducers", "lb_note_off_in", "a target note's release with AUDIO NOTE IN off", pad_to=10),
+        Detour(0x4005991c, bytes.fromhex("4879400bc60a"),
+               "loopbackpage", "lb_stage_open", "NOTE SETUP shows a target as CHAN T1..T8"),
     ),
+    pokes=(Poke(0x400d3ef0, bytes.fromhex("00000011"), bytes.fromhex("00000019"),
+                "NOTE SETUP CHAN: OFF, 1..16, then T1..T8"),),
     symbol_refs=tuple(SymbolRef(site, 0x40010bc8, "loopback", "lb_send",
                                 "route a proven MIDI-track producer before DIN/USB")
                       for site in (0x4009fbae, 0x4009fcf6, 0x4009feee, 0x4009ffba,
@@ -46,11 +56,13 @@ MODULE = Module(
             ("lb_control_send", (0x4009efe4, 0x4009f096, 0x4009f236)),
         ) for site in sites) + (
         SymbolRef(0x400bc556, 0x4004ae08, "loopbackpage", "lb_channel_press", "confirm CHAN then open MIDI ROUTING"),
+        SymbolRef(0x400bc55a, 0x4004ae08, "loopbackpage", "lb_slot_commit", "CHAN release commits T1..T8 as CHAN OFF + target"),
         SymbolRef(0x400d3f20, 0x4003c770, "loopbackpage", "lb_channel_format", "CHAN internal/both marker"),),
     gates=(Gate('tools/verify/verify_midi_loopback_reference.py', stage='image', venv=True),
            Gate("tools/verify/verify_midi_loopback_producers.py", venv=True, stage="image"),
            Gate('tools/verify/verify_midi_loopback_settings.py', venv=True, stage='image'),
            Gate('tools/verify/verify_midi_loopback_context.py', venv=True, stage='image'),
            Gate('tools/verify/verify_midi_loopback_stress.py', venv=True, stage='image'),
-           Gate("tools/verify/verify_midi_loopback.py", venv=True, stage="image"),),
+           Gate("tools/verify/verify_midi_loopback.py", venv=True, stage="image"),
+           Gate("tools/verify/verify_midi_loopback_tracks.py", remix_arg=False, venv=True, stage="image", project=True),),
 )
