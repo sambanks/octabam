@@ -74,7 +74,9 @@ A chord goes on a trig by live recording (one trig: NOTE and NOT2-4) or,
 in GRID RECORDING, with trigs held and **UP**: a chooser of MAIN MENU's
 size lists the bank's chords (UP / DOWN, heard; YES places it on the held
 trigs, NO closes it). Beside SCALES a chord step plays as written
-(SCALES' `HAVE_CHORDS`).
+(SCALES' `HAVE_CHORDS`). On a track with MIDI HARMONY's HARM ON, both write
+and record the keys that play the chord (`hm_key`; `ch_harm_key` in
+hooks.s), and the box reads a step back through `hm_sound`.
 
 ## Detours and pokes
 

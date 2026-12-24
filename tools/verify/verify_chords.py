@@ -68,6 +68,12 @@ back at the end.
   page), trig 1 held 3 s with the sequencer stopped: the arpeggiator plays
   the chord's notes one at a time (at least eight note-ons, only D F A C,
   not four at once): stock's arpeggiator takes the chord as keys held.
+- harmpick, harmlive (with MIDI HARMONY): pick's and live's scripts on a
+  card whose MIDI track 1 has HARM ON and KEY D minor. The track plays keys
+  in C, so the chooser writes the keys that play its chords (Dm7: NOTE 48,
+  NOT2-4 68 71 75; G7: NOTE 48, NOT2-4 68 69 73, its B on D minor's
+  nearest, Bb) and live recording records them (Dm7 again); the recorded
+  step replays D F A, and no key is heard as a pitch.
 - hold: B +1 alone: the chord sounds for HOLD_TICKS of the display loop;
   its length in frames is printed beside a sequencer step's (120 BPM: 125
   ms) to calibrate HOLD_TICKS to about a second.
@@ -193,7 +199,9 @@ def run(out, image, sym, name, script_lines, card=None, extra=()):
         dumps.append(f"0x10000000,0x100000={out}/{name}.cs1all")      # the power cycle's CS1 (power())
     if name == "leave":
         dumps.append(f"{CS1_MODE:#x},4={out}/{name}.cs1mode")
-    if name == "pick" or name.startswith("box"):
+    if name.startswith("harm"):
+        card = out / "harm.img"
+    if name in ("pick", "harmpick") or name.startswith("box"):
         b = sym["ch_bank"]
         pk = [f"{b:#x}=4"] + [f"{b + 1 + i:#x}={n}" for i, n in enumerate((50, 53, 57, 60))] + [f"{b + 11:#x}={MODE_EDIT}"]
         pk += [f"{b + SLOT:#x}=4"] + [f"{b + SLOT + 1 + i:#x}={n}" for i, n in enumerate((50, 53, 55, 59))]
@@ -201,11 +209,11 @@ def run(out, image, sym, name, script_lines, card=None, extra=()):
         extra = ("--poke", ";".join(pk))
         dumps.append(f"{MIDI_TRACK1:#x},{0x30 + 64 * 32}={out}/{name}.trk")
         dumps.append(f"{CS1_TRACK1:#x},{0x30 + 64 * 32}={out}/{name}.cs1")
-        if name != "pick":
+        if "pick" not in name:
             extra += ("--lcd", str(out / f"{name}.lcd"))
         for k in ("ch_pk_win", "ch_up_pushed", "ch_pk_pushed"):
             dumps.append(f"{sym[k]:#x},1={out}/{name}.{k}")
-    if name in ("live", "octave"):
+    if name in ("live", "octave", "harmlive"):
         b = sym["ch_bank"]                          # slot 1 of bank 1: Dm7, EDIT
         extra = ("--poke", ";".join([f"{b:#x}=4"] + [f"{b + 1 + i:#x}={n}" for i, n in enumerate((50, 53, 57, 60))]
                                     + [f"{b + 11:#x}={MODE_EDIT}"]))
@@ -223,6 +231,19 @@ def run(out, image, sym, name, script_lines, card=None, extra=()):
     with (out / f"{name}.log").open("w") as f:
         rc = subprocess.run(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT).returncode
     return rc
+
+
+def harm_fixture(source, dest):
+    """The project with MIDI track 1 on HARM ON (setup record +5) and KEY D minor (+0x11) in every Part."""
+    from hw import ot_project as otp
+    shutil.copytree(source, dest)
+    for path in dest.glob("bank*.work"):
+        def mutate(data):
+            for part in range(otp.NPARTS_ALL):
+                setup = otp.PART_BASE + part * otp.PART_STRIDE + 9 + 0x4E2
+                data[setup + 5] = 1
+                data[setup + 0x11] = 6
+        otp._bank_write(dest, int(path.stem[4:]), mutate, guard=False)
 
 
 def slot(bank, i, b=0):
@@ -374,6 +395,11 @@ def main():
     midi_fixture.fixture(vt.fresh(out, image), out / "project")
     card, _ = emu_card.stage_project(out / "project", "OCTABAM", PROJECT, tree=out / "tree")
     (out / "card.img").write_bytes(card)
+    if "MIDI HARMONY" in mods:
+        harm_fixture(out / "project", out / "harm")
+        card, _ = emu_card.stage_project(out / "harm", "OCTABAM", PROJECT, tree=out / "harmtree")
+        (out / "harm.img").write_bytes(card)
+        RUNS.update(harmpick=RUNS["pick"], harmlive=RUNS["live"])
 
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         rcs = dict(zip(RUNS, pool.map(lambda kv: run(out, image, sym, *kv), RUNS.items())))
@@ -481,6 +507,27 @@ def main():
             left = {k: (out / f"pick.{k}").read_bytes()[0] for k in ("ch_pk_win", "ch_up_pushed", "ch_pk_pushed")}
             if any(left.values()):
                 bad.append(f"after the trig was let go: {left}; want the chooser closed and both layers popped")
+        if name == "harmpick":
+            trk = (out / "harmpick.trk").read_bytes()
+            lk = list(trk[0x30 + 32 * 2:0x30 + 32 * 2 + 6])
+            if lk[0] != 48 or lk[3:6] != [68, 69, 73]:
+                bad.append(f"HARM ON, D minor: step 3's locks {lk}; want NOTE 48, NOT2-4 68 69 73 (G7's keys)")
+        if name == "harmlive":
+            trk = (out / "harmlive.trk").read_bytes()
+            steps = [s for s in range(64) if trk[0x30 + 32 * s] == 48]
+            locks = [list(trk[0x30 + 32 * s:0x30 + 32 * s + 6]) for s in steps]
+            bars = {}
+            for f, k, c, n in notes:
+                if k == "on" and c == 1:
+                    bars.setdefault(f, set()).add(n)
+            replays = [f for f, ns in bars.items() if {50, 53, 57} <= ns]
+            stray = sorted({n for ns in bars.values() for n in ns} & {48, 52, 55, 59})     # Dm7's keys as pitches
+            if len(steps) != 1 or locks[0][3:6] != [68, 71, 75]:
+                bad.append(f"HARM ON: the recorded steps {steps}, locks {locks}; want one step NOTE 48, "
+                           f"NOT2-4 68 71 75 (Dm7's keys)")
+            if len(replays) < 2 or stray:
+                bad.append(f"HARM ON: D F A heard together {len(replays)} time(s), other notes {stray}; want the "
+                           f"played one and a replay, no key heard as a pitch")
         if name.startswith("box"):
             trk = (out / f"{name}.trk").read_bytes()
             locks = [[trk[0x30 + 32 * s]] + list(trk[0x30 + 32 * s + 3:0x30 + 32 * s + 6]) for s in (0, 2)]

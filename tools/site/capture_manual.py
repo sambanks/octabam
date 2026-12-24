@@ -556,6 +556,29 @@ def capture_lfo_phase_smooth(p,r):
     shot(p,'lfo-phase-smooth','stock','LFO a third time: the stock LFO page again.',r)
 
 
+def capture_midi_harmony(p,r):
+    # MIDI T1's NOTE SETUP (FUNC + SRC): HARM (encoder F) turned ON, read back from the
+    # window's staged value of slot F (0x460d5cb4 + 4 * 5) and pushed, which commits it to the
+    # Part as stock commits CHAN, BANK and PROG; then the NOTE page with NOT2 turned
+    # to +4 (encoder D), read back from bank 1 Part 1's page-1 record (0x400e21e0 + 0x8f162 + 3).
+    press(p,'midi');press(p,'t1')
+    p.chord('func','pg_playback')
+    for _ in range(64):
+        if p.peek(0x460d5cc8,4)[3]==1: break
+        enc(p,5,1)
+    else:
+        raise SystemExit('midi-harmony capture: HARM does not reach ON')
+    press_encoder(p,5)
+    shot(p,'midi-harmony','setup','NOTE SETUP with HARM ON: every note the track plays follows its scale.',r)
+    press(p,'pg_playback')
+    for _ in range(64):
+        if p.peek(0x40171345,1)[0]==68: break
+        enc(p,3,1 if p.peek(0x40171345,1)[0]<68 else -1)
+    else:
+        raise SystemExit('midi-harmony capture: NOT2 does not reach +4')
+    shot(p,'midi-harmony','note','The NOTE page with HARM ON: NOTE 1:3, degree 1 in octave 3; NOT2 +4 plays the scale\'s third, E 3 on KEY OFF.',r)
+
+
 def press_encoder(p, n):
     # Encoder push switches are panel matrix row 0x27, A-F = bits 0-5.
     p.proc.command(f'key 0x27 {1 << n:#x}', 'ok');p.run(40)
@@ -818,7 +841,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth'])
+    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','midi-harmony'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -835,6 +858,7 @@ def main():
         elif group=='filler':jobs=[('filler',capture_filler,[])]
         elif group=='lfo-waves':jobs=[('test/lfo-waves',capture_lfo_waves,[])]
         elif group=='lfo-phase-smooth':jobs=[('test/lfo-phase-smooth',capture_lfo_phase_smooth,[])]
+        elif group=='midi-harmony':jobs=[('test/midi-harmony',capture_midi_harmony,[])]
         elif group=='pickup-window':jobs=[('test/pickup-window',capture_pickup_window,[])]
         elif group=='masterless-pickup':jobs=[('test/masterless-pickup',capture_masterless_pickup,[])]
         elif group=='midi-scales':jobs=[('midi-scales',capture_midi_scales,[])]
