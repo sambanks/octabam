@@ -194,6 +194,9 @@ class ModuleAndRemixTests(unittest.TestCase):
         self.assertEqual(commands(["remixes/miniverb/README.md"]), ["python3 tools/verify/verify_docs.py"])
         self.assertEqual(commands(["modules/miniverb/README.md"]), ["python3 tools/verify/verify_docs.py"])
 
+    def test_shared_coldfire_selection_reaches_all_official_remixes(self):
+        self.assertEqual(commands(["tools/remix/official.py"]), EVERY + [ACCEPT_ALL])
+
     def test_one_remix_stays_make_check(self):
         self.assertEqual(commands(["remixes/miniverb/remix.py"])[0], "make check REMIX=miniverb")
 
