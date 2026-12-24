@@ -1119,6 +1119,119 @@ lps_part_reload:
 	jra draw
 	.size	lps_part_reload, .-lps_part_reload
 	.align	2
+	.globl	lps_part_copy
+	.type	lps_part_copy, @function
+lps_part_copy:
+	jsr lps_ctx_ui
+	moveq #63,%d1
+	cmp.l %d0,%d1
+	jcs .L180
+	mov3q.l #3,%d1
+	cmp.l 4(%sp),%d1
+	jcs .L180
+	moveq #-4,%d1
+	and.l %d1,%d0
+	lea lps_clip,%a1
+	move.l #lps_clip+96,%d1
+	or.l 4(%sp),%d0
+	mulu.w #96,%d0
+	move.l %d0,%a0
+	add.l #lps_tab,%a0
+.L182:
+	move.b (%a0)+,(%a1)+
+	cmp.l %d1,%a1
+	jne .L182
+.L180:
+	rts
+	.size	lps_part_copy, .-lps_part_copy
+	.align	2
+	.globl	lps_part_snap
+	.type	lps_part_snap, @function
+lps_part_snap:
+	jsr lps_ctx_ui
+	moveq #63,%d1
+	cmp.l %d0,%d1
+	jcs .L186
+	mov3q.l #3,%d1
+	cmp.l 4(%sp),%d1
+	jcs .L186
+	moveq #-4,%d1
+	and.l %d1,%d0
+	lea lps_undo,%a1
+	move.l #lps_undo+96,%d1
+	or.l 4(%sp),%d0
+	mulu.w #96,%d0
+	move.l %d0,%a0
+	add.l #lps_tab,%a0
+.L188:
+	move.b (%a0)+,(%a1)+
+	cmp.l %d1,%a1
+	jne .L188
+.L186:
+	rts
+	.size	lps_part_snap, .-lps_part_snap
+	.align	2
+	.globl	lps_part_paste
+	.type	lps_part_paste, @function
+lps_part_paste:
+	move.l %d3,-(%sp)
+	move.l %d2,-(%sp)
+	move.l 12(%sp),%d2
+	move.l 16(%sp),%d3
+	jsr lps_ctx_ui
+	moveq #63,%d1
+	cmp.l %d0,%d1
+	jcs .L192
+	mov3q.l #3,%d1
+	cmp.l %d3,%d1
+	jcs .L192
+	cmp.l #1175224610,%d2
+	jeq .L196
+	cmp.l #1175187992,%d2
+	jeq .L200
+.L192:
+	move.l (%sp)+,%d2
+	move.l (%sp)+,%d3
+	rts
+.L200:
+	moveq #-4,%d1
+	and.l %d1,%d0
+	lea lps_undo,%a0
+	move.l %a0,%d2
+	add.l #96,%d2
+	or.l %d3,%d0
+	move.w %d0,%d1
+	mulu.w #96,%d1
+	move.l %d1,%a1
+	add.l #lps_tab,%a1
+.L195:
+	move.b (%a0)+,(%a1)+
+	cmp.l %a0,%d2
+	jne .L195
+	moveq #1,%d1
+	move.b %d1,lps_dirty
+	tst.l lps_win
+	jeq .L192
+	mvs.b lps_win_ctx,%d1
+	cmp.l %d1,%d0
+	jne .L192
+	move.l (%sp)+,%d2
+	move.l (%sp)+,%d3
+	jra draw
+.L196:
+	moveq #-4,%d1
+	and.l %d1,%d0
+	lea lps_clip,%a0
+	move.l %a0,%d2
+	add.l #96,%d2
+	or.l %d3,%d0
+	move.w %d0,%d1
+	mulu.w #96,%d1
+	move.l %d1,%a1
+	add.l #lps_tab,%a1
+	jra .L195
+	.size	lps_part_paste, .-lps_part_paste
+	.align	2
 	.globl	lps_part_clear
 	.type	lps_part_clear, @function
 lps_part_clear:
@@ -1127,10 +1240,10 @@ lps_part_clear:
 	jsr lps_ctx_ui
 	moveq #63,%d1
 	cmp.l %d0,%d1
-	jcs .L180
+	jcs .L201
 	mov3q.l #3,%d1
 	cmp.l %d2,%d1
-	jcs .L180
+	jcs .L201
 	moveq #-4,%d1
 	and.l %d1,%d0
 	or.l %d2,%d0
@@ -1140,21 +1253,21 @@ lps_part_clear:
 	add.l #lps_tab,%a0
 	move.l %a0,%d1
 	add.l #96,%d1
-.L182:
+.L203:
 	clr.b (%a0)+
 	cmp.l %d1,%a0
-	jne .L182
+	jne .L203
 	moveq #1,%d1
 	move.b %d1,lps_dirty
 	tst.l lps_win
-	jeq .L180
+	jeq .L201
 	mvs.b lps_win_ctx,%d1
 	cmp.l %d1,%d0
-	jeq .L186
-.L180:
+	jeq .L207
+.L201:
 	move.l (%sp)+,%d2
 	rts
-.L186:
+.L207:
 	move.l (%sp)+,%d2
 	jra draw
 	.size	lps_part_clear, .-lps_part_clear
@@ -1178,15 +1291,15 @@ lps_st_newproj:
 	lea lps_tab,%a0
 	move.b %d0,lps_nowrite
 	move.b %d0,lps_backup
-.L192:
+.L213:
 	clr.b (%a0)+
 	cmp.l #lps_tab+6144,%a0
-	jne .L192
+	jne .L213
 	lea lps_sav,%a0
-.L193:
+.L214:
 	clr.b (%a0)+
 	cmp.l #lps_sav+6144,%a0
-	jne .L193
+	jne .L214
 	clr.b %d0
 	move.b %d0,lps_dirty
 	rts
@@ -1196,11 +1309,11 @@ lps_st_newproj:
 	.type	lps_st_bankw_post, @function
 lps_st_bankw_post:
 	tst.b lps_nowrite.l
-	jne .L198
+	jne .L219
 	tst.b lps_dirty.l
-	jeq .L198
+	jeq .L219
 	jra (save.part.0)
-.L198:
+.L219:
 	rts
 	.size	lps_st_bankw_post, .-lps_st_bankw_post
 	.align	2
@@ -1208,11 +1321,11 @@ lps_st_bankw_post:
 	.type	lps_st_pstore_pre, @function
 lps_st_pstore_pre:
 	tst.b lps_nowrite.l
-	jne .L202
+	jne .L223
 	tst.b lps_dirty.l
-	jeq .L202
+	jeq .L223
 	jra (save.part.0)
-.L202:
+.L223:
 	rts
 	.size	lps_st_pstore_pre, .-lps_st_pstore_pre
 	.align	2
@@ -1224,10 +1337,10 @@ lps_st_pstore_post:
 	subq.l #4,%sp
 	or.l %d1,%d0
 	tst.b %d0
-	jeq .L210
+	jeq .L231
 	addq.l #4,%sp
 	rts
-.L210:
+.L231:
 	pea lps_path
 	pea STRD
 	lea lps_file_path,%a0
@@ -1263,23 +1376,23 @@ lps_st_preload_post:
 	jsr 1073832840
 	lea (28,%sp),%sp
 	tst.l %d0
-	jlt .L212
+	jlt .L233
 	move.l (%sp)+,%a2
 	jra load
-.L212:
+.L233:
 	clr.b %d0
 	lea lps_tab,%a0
 	move.b %d0,lps_nowrite
 	move.b %d0,lps_backup
-.L213:
+.L234:
 	clr.b (%a0)+
 	cmp.l #lps_tab+6144,%a0
-	jne .L213
+	jne .L234
 	lea lps_sav,%a0
-.L214:
+.L235:
 	clr.b (%a0)+
 	cmp.l #lps_sav+6144,%a0
-	jne .L214
+	jne .L235
 	clr.b %d0
 	move.l (%sp)+,%a2
 	move.b %d0,lps_dirty
@@ -1291,24 +1404,24 @@ lps_st_preload_post:
 lps_answer:
 	move.l 4(%sp),%d0
 	tst.l %d0
-	jeq .L219
+	jeq .L240
 	subq.l #2,%d0
 	tst.l %d0
-	jeq .L227
+	jeq .L248
 	clr.b %d1
 	moveq #1,%d0
 	move.b %d1,lps_nowrite
 	move.b %d0,lps_dirty
-.L219:
+.L240:
 	rts
-.L227:
+.L248:
 	moveq #1,%d0
 	clr.b %d1
 	move.b %d0,lps_backup
 	moveq #1,%d0
 	move.b %d1,lps_nowrite
 	move.b %d0,lps_dirty
-	jra .L219
+	jra .L240
 	.size	lps_answer, .-lps_answer
 	.section	.rodata
 	.align	2
@@ -1327,6 +1440,18 @@ T.0:
 	.size	zero.1, 2
 zero.1:
 	.zero	2
+	.globl	lps_undo
+	.section	.data,"aw"
+	.type	lps_undo, @object
+	.size	lps_undo, 96
+lps_undo:
+	.zero	96
+	.globl	lps_clip
+	.type	lps_clip, @object
+	.size	lps_clip, 96
+lps_clip:
+	.zero	96
+	.section	.rodata
 	.type	BAK, @object
 	.size	BAK, 14
 BAK:
@@ -1340,7 +1465,7 @@ STRD:
 WORK:
 	.string	"%s/lfophs.work"
 	.globl	lps_text
-	.section	.data,"aw"
+	.section	.data
 	.type	lps_text, @object
 	.size	lps_text, 8
 lps_text:
@@ -1967,13 +2092,14 @@ lps_phs:
 
 | ---- hooks.s ----
 | LFO PHASE SMOOTH -- page.c's calls into STORE (register ABI) and PAGES'
-| key layer, the stock Part Reload's hook, and the file's buffers.
+| key layer, the stock Part Reload's, copy's, undo snapshot's and paste's
+| hooks, and the file's buffers.
         .text
         .include "remix.inc"
         .globl  lps_ctx_ui, lps_ctx_audio, lps_ctx_midi
         .globl  lps_file_path, lps_file_open, lps_file_read, lps_file_write, lps_file_close
         .globl  lps_file_crc, lps_file_refuse, lps_st_answer, lps_st_partsaved, lps_st_partclear,
-        .globl  lps_reload, lps_layer, lps_path, lps_path2, lps_stage
+        .globl  lps_reload, lps_copy, lps_snap, lps_paste, lps_layer, lps_path, lps_path2, lps_stage
 
 | int32_t lps_ctx_ui(void), lps_ctx_audio(track), lps_ctx_midi(track): the
 | context (bank x 4 + Part) the pages edit, the audio and the MIDI engine
@@ -2060,6 +2186,52 @@ lps_reload:
         lea     16(%sp),%sp
         move.l  #0x9b332,%d0            | displaced
         jmp     0x4004ab70
+
+| 0x4002932c, the stock Part Copy's entry (the Part into the clipboard):
+| 4(sp) = the Part. d0 is the copy's scratch; every other register is kept.
+lps_copy:
+        lea     -12(%sp),%sp
+        movem.l %d1/%a0-%a1,(%sp)
+        move.l  16(%sp),-(%sp)
+        jsr     lps_part_copy
+        addq.l  #4,%sp
+        movem.l (%sp),%d1/%a0-%a1
+        lea     12(%sp),%sp
+        pea     0x18b2                  | displaced
+        move.l  8(%sp),%d0              | displaced
+        jmp     0x40029334
+
+| 0x400292a0, the stock Part undo snapshot's entry (the Part into the undo
+| buffer, before a paste or a clear): 8(sp) = the Part. d0 and a0 are its
+| scratch; every other register is kept.
+lps_snap:
+        lea     -8(%sp),%sp
+        movem.l %d1/%a1,(%sp)
+        move.l  16(%sp),-(%sp)
+        jsr     lps_part_snap
+        addq.l  #4,%sp
+        movem.l (%sp),%d1/%a1
+        lea     8(%sp),%sp
+        move.l  8(%sp),%d0              | displaced
+        lea     4(%sp),%a0              | displaced
+        jmp     0x400292a8
+
+| 0x40029a84, in the stock Part paste's store (0x40029a4c: the paste and the
+| undo of a paste or a clear), after its copy into the Part: d4 = the Part'
+| stored (the clipboard, or the undo buffer), d5 = the Part. Every register
+| is kept but a0, which the displaced load sets. VARISPEED takes the store's
+| entry.
+lps_paste:
+        lea     -12(%sp),%sp
+        movem.l %d0-%d1/%a1,(%sp)
+        move.l  %d5,-(%sp)
+        move.l  %d4,-(%sp)
+        jsr     lps_part_paste
+        addq.l  #8,%sp
+        movem.l (%sp),%d0-%d1/%a1
+        lea     12(%sp),%sp
+        movea.l 0x46c82456,%a0          | displaced
+        jmp     0x40029a8a
 
 | The window's key layer (PAGES' clients' form, CHORDS FACTORY's ch_layer):
 | the six encoders turn PHS and SMT; their pushes do nothing. Every other key

@@ -1,11 +1,12 @@
 | LFO PHASE SMOOTH -- page.c's calls into STORE (register ABI) and PAGES'
-| key layer, the stock Part Reload's hook, and the file's buffers.
+| key layer, the stock Part Reload's, copy's, undo snapshot's and paste's
+| hooks, and the file's buffers.
         .text
         .include "remix.inc"
         .globl  lps_ctx_ui, lps_ctx_audio, lps_ctx_midi
         .globl  lps_file_path, lps_file_open, lps_file_read, lps_file_write, lps_file_close
         .globl  lps_file_crc, lps_file_refuse, lps_st_answer, lps_st_partsaved, lps_st_partclear,
-        .globl  lps_reload, lps_layer, lps_path, lps_path2, lps_stage
+        .globl  lps_reload, lps_copy, lps_snap, lps_paste, lps_layer, lps_path, lps_path2, lps_stage
 
 | int32_t lps_ctx_ui(void), lps_ctx_audio(track), lps_ctx_midi(track): the
 | context (bank x 4 + Part) the pages edit, the audio and the MIDI engine
@@ -92,6 +93,52 @@ lps_reload:
         lea     16(%sp),%sp
         move.l  #0x9b332,%d0            | displaced
         jmp     0x4004ab70
+
+| 0x4002932c, the stock Part Copy's entry (the Part into the clipboard):
+| 4(sp) = the Part. d0 is the copy's scratch; every other register is kept.
+lps_copy:
+        lea     -12(%sp),%sp
+        movem.l %d1/%a0-%a1,(%sp)
+        move.l  16(%sp),-(%sp)
+        jsr     lps_part_copy
+        addq.l  #4,%sp
+        movem.l (%sp),%d1/%a0-%a1
+        lea     12(%sp),%sp
+        pea     0x18b2                  | displaced
+        move.l  8(%sp),%d0              | displaced
+        jmp     0x40029334
+
+| 0x400292a0, the stock Part undo snapshot's entry (the Part into the undo
+| buffer, before a paste or a clear): 8(sp) = the Part. d0 and a0 are its
+| scratch; every other register is kept.
+lps_snap:
+        lea     -8(%sp),%sp
+        movem.l %d1/%a1,(%sp)
+        move.l  16(%sp),-(%sp)
+        jsr     lps_part_snap
+        addq.l  #4,%sp
+        movem.l (%sp),%d1/%a1
+        lea     8(%sp),%sp
+        move.l  8(%sp),%d0              | displaced
+        lea     4(%sp),%a0              | displaced
+        jmp     0x400292a8
+
+| 0x40029a84, in the stock Part paste's store (0x40029a4c: the paste and the
+| undo of a paste or a clear), after its copy into the Part: d4 = the Part'
+| stored (the clipboard, or the undo buffer), d5 = the Part. Every register
+| is kept but a0, which the displaced load sets. VARISPEED takes the store's
+| entry.
+lps_paste:
+        lea     -12(%sp),%sp
+        movem.l %d0-%d1/%a1,(%sp)
+        move.l  %d5,-(%sp)
+        move.l  %d4,-(%sp)
+        jsr     lps_part_paste
+        addq.l  #8,%sp
+        movem.l (%sp),%d0-%d1/%a1
+        lea     12(%sp),%sp
+        movea.l 0x46c82456,%a0          | displaced
+        jmp     0x40029a8a
 
 | The window's key layer (PAGES' clients' form, CHORDS FACTORY's ch_layer):
 | the six encoders turn PHS and SMT; their pushes do nothing. Every other key
