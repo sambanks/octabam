@@ -38,5 +38,9 @@ def image_row(key, root=ROOT) -> int:
         return 5
     from remix import registry
     keys = {m.key for m in registry.selected(registry.remix(side.read_text().split()[0]))}
+    if "MACHINES" in keys:              # a MACHINES client: its row in MACHINES's order (modules/machines)
+        clients = [c[0] for c in runpy.run_path(str(ROOT / "modules/machines/manifest.py"))["present"](keys)]
+        if key in clients:
+            return 5 + clients.index(key)
     on = _hooks()["machines"](keys)
     return 5 + on.index(key) if key in on else 5

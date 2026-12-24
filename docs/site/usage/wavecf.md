@@ -14,7 +14,9 @@ the track to a plain FLEX machine. Pasting a track, a Part or a FLEX SRC page
 is pasted and the clipboard is kept. Loading a project with more than two
 converts the extra tracks to FLEX. Each playing machine takes a significant
 share of processor time, and running more than two causes the front panel to
-stop responding even while audio continues to play.
+stop responding even while audio continues to play. In a remix where WAVE sits
+beside [DRUMMER](drummer.md) on the machine list, the limit counts WAVE tracks
+only: two a Part.
 
 WAVE is in Octabam, Octabam Verbs and Octabam Bus. On an image without it, a WAVE track plays as FLEX. If that image has
 VARISPEED, a track with COMP at 4 opens on VARI and its TUNE is reset
