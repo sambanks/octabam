@@ -1200,6 +1200,13 @@ copies on top of its FX2 copies. Over the usable budget, `cycle_count.py`
 fails the project's own remixes and only warns for a test or community
 remix, so an expensive module can still merge.
 
+An effect that runs one loop per stage over the block, rather than one loop
+per sample, puts `; CYCLES_STAGE_LOOPS` in its source and ends the `do` line
+of every loop that has a register for its count with a price:
+`; CYCLES <stage>[/<mode>] <passes a sample>`. The stages add; the modes of a
+stage are alternatives and the dearest counts. A loop off the dearest path
+says `; CYCLES none <why>`. A loop without a price is refused.
+
 #### What is different about FX1
 
 For an eligible module: the slot size and the state block.
