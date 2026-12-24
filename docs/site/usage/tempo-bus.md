@@ -1,8 +1,20 @@
-In Octabam Bus, [TEMPO] opens the shared delay and reverb as well as the tempo.
-The window has two boxes, DELAY and REVERB, that list their settings. Press
-[TEMPO] again for the [sends page](aux-control.md).
+Octabam Bus has one delay and one reverb that every track can use. They run
+outside the tracks and play into MAIN, or into T8's input when MASTER TRACK is
+on. Press **[TEMPO]** to work with them.
 
-## Controls
+## Hear it in four steps
+
+1. Press **[TEMPO]** twice for the [sends page](aux-control.md).
+2. Turn **C** to pick a track, then **D** to send it to the delay or **E** to
+   send it to the reverb.
+3. Press **[TEMPO]** to go back to the settings. **LEFT** and **RIGHT** pick
+   DELAY or REVERB, **UP** and **DOWN** pick a setting, and **A** changes it.
+4. Press **[NO]** to close the window, and SAVE PROJECT to keep the result.
+
+## The settings page
+
+The window has two boxes, DELAY and REVERB, that list their settings. The
+[delay](busdelay.md) and [reverb](busverb.md) pages explain each one.
 
 | Control | Does |
 |---|---|
@@ -37,6 +49,3 @@ can open the window before or after pressing the scene key.
 
 Copying, pasting, clearing and undoing a scene includes these locks. They do not
 count towards the eight [page-2 scene locks](scenes-p2.md) a scene can hold.
-
-See the [delay's knobs](busdelay.md) and the [reverb's knobs](busverb.md) for
-what each row does.

@@ -1,8 +1,6 @@
-## What it does
-
 On stock OS, saving a project does not save audio held in the recorder buffers. If you forget to run SAVE THIS RECORDING before turning the unit off, those recordings are lost when you reload the project. BUFFER SAVER prompts you to save unsaved recorder buffers during SAVE PROJECT so your recordings are preserved with the project.
 
-## How to use it
+## Operation
 
 Record as usual, then save the project using PROJECT > SAVE, [FUNC] + [PROJ], or PROJECT > SAVE TO NEW. If any recorder buffer contains an unsaved recording, a prompt appears first:
 

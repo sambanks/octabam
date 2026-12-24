@@ -1,8 +1,6 @@
-## What it does
-
 Jump from a step straight to its slice in the audio editor. In grid recording, hold a trig and press [BANK]: the editor opens on the sample that step plays, with the step's slice selected and the whole slice on screen, ready to edit.
 
-## How to use it
+## Operation
 
 1. Turn on grid recording ([REC]).
 2. Hold the trig of the step you want and press **[BANK]**.

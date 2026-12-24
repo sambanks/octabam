@@ -47,7 +47,7 @@ particular to one remix is in its section of the hand-written
 - `index.md`: the introduction: the remixes (`SUMMARY`), conventions, the
   table of which remix has which feature, installing
 - one page per feature a musician operates, in the section `PLACE` gives it:
-  `effects/`, `bus/`, `machines/`, `sequencer/`, `parts/`, `midi-usb/`,
+  `effects/`, `bus/`, `machines/`, `sequencer/`, `sampling/`, `parts/`, `midi-usb/`,
   `utilities/`. A module `PLACE` does not name goes by its category, so a new
   module is not left out
 - `fixes.md` and `inside.md` ("Behind the scenes"): one page each, a section
@@ -55,7 +55,8 @@ particular to one remix is in its section of the hand-written
   effect loader, the bridges) has nothing to operate, so it is explained and
   credited there rather than given a chapter
 - a module that is part of another feature's use is a section of that
-  feature's page (`FOLD`: RIG HOSTS and FX2 LOCK on SEND, TEMPO SYNC on the
+  feature's page (`FOLD`, in its order: the sends page, SEND and RIG HOSTS on the TEMPO window, LAZY CHOP TEMPO on
+  LAZY CHOP, REMIX SWITCH on BRAIN's Remixes page (`BRAIN_FOLD`), TEMPO SYNC on the
   bus delay, the VERB rows and VERB PARTS on VERBERATION). The folded rows of a
   chooser that run the host's code (`MenuEntry.dsp_of`) are one table, "<host>
   on other rows", a line each with the starting values that differ from the

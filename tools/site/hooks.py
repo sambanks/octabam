@@ -20,6 +20,19 @@ MOVED = {
     "remix-octabam-verbs.html": "choose-remix.html#octabam-verbs",
     "remix-octabam-bus.html": "choose-remix.html#octabam-bus",
     "reference/manual/parts/lfo-reload.html": "reference/manual/fixes.html#lfo-reload",
+    "reference/manual/bus/aux-control.html": "reference/manual/bus/tempo-bus.html#sends-page-and-midi",
+    "reference/manual/bus/send.html": "reference/manual/bus/tempo-bus.html#send-effect",
+    "reference/manual/sequencer/rec-threshold.html": "reference/manual/sampling/rec-threshold.html",
+    "reference/manual/sequencer/rec-trig-mute.html": "reference/manual/sampling/rec-trig-mute.html",
+    "reference/manual/sequencer/stems.html": "reference/manual/sampling/stems.html",
+    "reference/manual/sequencer/varispeed.html": "reference/manual/sampling/varispeed.html",
+    "reference/manual/utilities/buffer-saver.html": "reference/manual/sampling/buffer-saver.html",
+    "reference/manual/utilities/lazy-chop.html": "reference/manual/sampling/lazy-chop.html",
+    "reference/manual/utilities/chop-tempo.html": "reference/manual/sampling/lazy-chop.html#lazy-chop-tempo",
+    "reference/manual/utilities/lock-edit.html": "reference/manual/sampling/lock-edit.html",
+    "reference/manual/utilities/remix-switch.html": "reference/manual/brain/remixes.html",
+    "reference/manual/utilities/src3-key.html": "reference/manual/sampling/src3-key.html",
+    "reference/manual/utilities/zoom-keep.html": "reference/manual/sampling/zoom-keep.html",
 }
 FORWARD = ('<!doctype html><meta charset="utf-8"><title>Moved</title><meta name="robots" content="noindex">'
            '<link rel="canonical" href="{url}"><meta http-equiv="refresh" content="0; url={url}">'

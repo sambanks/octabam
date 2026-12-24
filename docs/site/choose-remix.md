@@ -34,8 +34,8 @@ of the three opens in the others ([what changes](#moving-a-project-between-remix
   melodies, [Track Patterns](reference/manual/sequencer/trackpatterns.md),
   [Direct Jump](reference/manual/sequencer/direct-jump-kyoti.md) and
   [Pattern Mute](reference/manual/sequencer/pattern-mute.md).
-- **Sampling:** [Lazy Chop](reference/manual/utilities/lazy-chop.md) and
-  [stem recording](reference/manual/sequencer/stems.md) to the card.
+- **Sampling:** [Lazy Chop](reference/manual/sampling/lazy-chop.md) and
+  [stem recording](reference/manual/sampling/stems.md) to the card.
 - **Computer and MIDI:** [USB audio and MIDI](reference/manual/midi-usb/usb.md),
   [scales](reference/manual/midi-usb/scales.md) and
   [chords](reference/manual/midi-usb/chords.md).
@@ -85,7 +85,7 @@ when a track first uses them, as in Octabam.
 One delay and one reverb run outside the tracks, and every track has its own
 send to each. You set the sends and edit both effects in the
 [TEMPO window](reference/manual/bus/tempo-bus.md), by MIDI CC, or with the FX2
-[SEND](reference/manual/bus/send.md) effect. They play into MAIN, or into T8's
+[SEND](reference/manual/bus/tempo-bus.md#send-effect) effect. They play into MAIN, or into T8's
 input when MASTER TRACK is on.
 
 The bus takes the memory of 13 stock effects. FX1 has SPECTRUM, CHARACTER and
