@@ -34,6 +34,7 @@ from remix import registry as remix_registry  # noqa: E402
 from remix.schema import (DEFAULT_HARVEST, NO_FALLBACK, Linked, YBase, enable_words)
 from remix.state import fx1_hazard  # noqa: E402
 from remix import stock as stock_mod  # noqa: E402
+from remix import brain as brain_mod, keep as keep_mod  # noqa: E402
 import label_fmt  # noqa: E402
 from norep import refuse_rep  # noqa: E402
 from nolabelprefix import refuse_label_prefix  # noqa: E402
@@ -771,104 +772,9 @@ def _tree_lock():
     return f
 
 
-def main():
-    _lock = _tree_lock()  # noqa: F841 (held for the process's life)
-    _p = os.environ.get("DELAYPROBE", "")
-    probe = {"1": "silence", "silence": "silence", "send": "send",
-             "stock": "stock"}.get(_p)
-    if _p and not probe:
-        sys.exit("DELAYPROBE must be 'stock', 'silence' or 'send'")
-    delayprobe = probe is not None
-    if delayprobe:
-        # Make it unmistakable ON THE UNIT which firmware is running. Three
-        # debugging rounds were lost to exactly this ambiguity, and a probe
-        # build that reads "BusVerb22" like the product build is that hazard
-        # in its worst form -- this one deliberately silences a stock effect.
-        FULLNAME["REVERB SERVER"] = (b"BusVerb" + BUILD_TAG +
-                                     {"silence": b"P", "send": b"S",
-                                      "stock": b"C"}[probe])
-    if not DIS.exists():
-        sys.exit(f"missing {DIS} -- run 'make setup'")
-    # Resource collisions between the selected modules, BEFORE a byte is
-    # written. Silent when clean: the build report is parsed by other tools,
-    # so a check that passes says nothing.
-    _clashes = ledger.check([remix_modules()[k] for k in REMIX.modules])
-    if _clashes:
-        sys.exit("remix %r has colliding modules:\n  %s"
-                 % (REMIX.name, "\n  ".join(_clashes)))
-    img = bytearray(IMG.read_bytes())
-    # Kept bytes (schema.Keep) must hold stock before anything is written ...
-    from remix import keep as _keep
-    _kept = _keep.violations(img, BASE, [remix_modules()[k] for k in REMIX.modules])
-    if _kept:
-        sys.exit("not 1.40C where a module keeps stock bytes:\n  " + "\n  ".join(_kept))
-
-    _virt = idspace.new_virt(img) if ID_SPACE == 64 else None
-
-    def rd32(a):
-        if _virt is not None and a >= idspace.VIRT:
-            return int.from_bytes(_virt[a - idspace.VIRT:a - idspace.VIRT + 4], "big")
-        return int.from_bytes(img[a - BASE:a - BASE + 4], "big")
-
-    def wr32(a, v):
-        if _virt is not None and a >= idspace.VIRT:
-            _virt[a - idspace.VIRT:a - idspace.VIRT + 4] = v.to_bytes(4, "big")
-            return
-        img[a - BASE:a - BASE + 4] = v.to_bytes(4, "big")
-
-    def rdw_p(a):
-        if _virt is not None and a >= idspace.VIRT:
-            i = a - idspace.VIRT
-            return _virt[i] | _virt[i + 1] << 8 | _virt[i + 2] << 16
-        i = a - BASE
-        return img[i] | img[i + 1] << 8 | img[i + 2] << 16
-
-    def wrw_p(a, v):
-        if _virt is not None and a >= idspace.VIRT:
-            i = a - idspace.VIRT
-            _virt[i], _virt[i + 1], _virt[i + 2] = v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff
-            return
-        i = a - BASE
-        img[i], img[i + 1], img[i + 2] = v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff
-
-    # ==== 1. ColdFire menu tables (task 11) =================================
-    if TEMPO_CAVE_MODE == "REPLAY":
-        FULLNAME["DELAY SERVER"] = b"BusDlyRPL" + BUILD_TAG
-    elif TEMPO_CAVE_MODE == "OFF":
-        FULLNAME["DELAY SERVER"] = b"BusDlyNOC" + BUILD_TAG
-    # ---- the descriptor clones: ROM, or DRAM in a remix with DRAM units --
-    # With a DRAM runtime the clones are built at a STAGING address past the
-    # image (every pass below writes them there), linked into the runtime as
-    # CLONE_<key> (a generated unit, 1e), filled from the staging bytes and
-    # every reference repointed before the image is written (8 Oct 2026;
-    # the clone window until then). The staging range is one no word of the
-    # stock image holds, so the repoint scan finds only what this build wrote.
-    _dram_clones = bool(CLONED_ORDER) and any(
-        _u.dram for _k in REMIX.modules for _u in getattr(remix_modules()[_k], "linked", ()))
-    _img_len = len(img)
-    _stage_base = None
-    if _dram_clones:
-        _span = CLONE_STRIDE * len(CLONED_ORDER)
-        _stage_base = (BASE + _img_len + 0xffff) & ~0xffff
-        # a run of this build that found a staging-range word in the linked
-        # runtime asks for staging this many 64 KiB steps higher (the check
-        # after the clones' repoint, below); 0 for every build that passes
-        _stage_base += 0x10000 * int(os.environ.get("OCTABAM_STAGE_SHIFT", "0"))
-        # the earlier run's staging (OCTABAM_STAGE_PREV, set by that check): this
-        # run's range must not overlap it, or nothing in the runtime could move
-        _prev_lo = (int(os.environ["OCTABAM_STAGE_PREV"].split(",")[1], 16)
-                    if os.environ.get("OCTABAM_STAGE_PREV") else None)
-        _pristine = IMG.read_bytes()
-        while (any(_stage_base <= int.from_bytes(_pristine[o:o + 4], "big") < _stage_base + _span
-                   for o in range(0, len(_pristine) - 3, 2))
-               or (_prev_lo is not None and _prev_lo < _stage_base + _span
-                   and _stage_base < _prev_lo + _span)):
-            _stage_base += 0x10000
-        img.extend(bytes(_stage_base + _span - BASE - len(img)))
-    cave_end = CLONE_BASE if _dram_clones else CLONE_BASE + CLONE_STRIDE * len(CLONED_ORDER)
-    if any(img[NEW_LIST - BASE:cave_end - BASE]):
-        sys.exit("menu cave not free")
-
+def _clone_descriptors(img, rd32, wr32, _dram_clones, _stage_base):
+    """The remix's cloned descriptors and the id tables that name them. Returns
+    {module key: descriptor P}, the stock rows' own descriptors included."""
     # ---- both name fields are NUL-TERMINATED --------------------------------
     for name in CLONED_ORDER:
         if len(ABBR[name]) > 4:
@@ -881,8 +787,7 @@ def main():
                      f"-- the field is 13 bytes NUL-terminated, so 12 is the "
                      f"maximum")
 
-    from remix import brain as _brain
-    for _line in _brain.report(REMIX, remix_registry.modules()):
+    for _line in brain_mod.report(REMIX, remix_registry.modules()):
         print(_line)
     clone_addr = {}
     print("=== ColdFire: three cloned descriptors (task 11) ===")
@@ -1026,6 +931,11 @@ def main():
         clone_addr[name] = stock_P
         print(f"  {name:14s} id 0x{NEW_IDS[name]:02x}  STOCK P=0x{stock_P:08x}"
               f"  (no clone, no code: the row is the only edit)")
+    return clone_addr
+
+
+def _fx2_chooser(img, rd32, wr32, cave_end, clone_addr, delayprobe):
+    """The FX2 chooser: its list, its viewport and the id-to-cursor table."""
     if delayprobe == "send" and NO_FB:
         sys.exit("DELAYPROBE=send reuses the SEND client, and this remix has "
                  f"no SEND (fallback={NO_FALLBACK})")
@@ -1101,6 +1011,855 @@ def main():
     # hosts it lands somewhere real instead of on whatever stock left there.
     for name in HIDDEN:
         wr32(ID2POS + NEW_IDS[name] * 4, fb_pos)
+    return cave_limit, fb_pos, list_addr, real, rows
+
+
+def _raw_descriptor_words(wr32, _sym, _wrapping, clone_addr):
+    """The descriptor words a manifest gives outright, over what the passes above wrote."""
+    # ---- raw descriptor words (Param.formatter_word/widget_word/word_12a) --
+    # Written last of the descriptor passes, so they are what the slot
+    # holds. A raw slot's undeclared words are put back to the donor's: the
+    # stepped pass above zeroes A and B for every slot of a module with a
+    # stepped select.
+    _pristine_desc = IMG.read_bytes()
+    _regd = {(c.registers_formatter.module, c.registers_formatter.slot)
+             for k in REMIX.modules
+             for c in (*remix_modules()[k].cf_patches, *remix_modules()[k].linked)
+             if c.registers_formatter is not None and not c.registers_formatter.wraps}
+    for name in CLONED_ORDER:
+        for idx, _pr in enumerate(_MODS[name].params):
+            if not _pr.has_raw_words:
+                continue
+            if (name, idx) in _regd:
+                sys.exit(f"{name} p{idx}: raw descriptor words and a "
+                         f"FormatterReg both draw this slot")
+            _out = []
+            for _off, _w in zip((0x0ca, 0x0fa, 0x12a), _pr.raw_words):
+                _a = clone_addr[name] + _off + idx * 4
+                if _w is None:
+                    _da = DESC_DONORS[name] + 0x38 + _off + idx * 4 - BASE
+                    _v = int.from_bytes(_pristine_desc[_da:_da + 4], "big")
+                elif isinstance(_w, tuple):
+                    if _w[0] not in _sym or _w[1] not in _sym[_w[0]]:
+                        sys.exit(f"{name} p{idx}: {_w[0]}:{_w[1]} is not a "
+                                 f"symbol of a unit in this remix")
+                    _v = _sym[_w[0]][_w[1]]
+                else:
+                    _v = _w
+                wr32(_a, _v)
+                _out.append(_v)
+            print(f"  {name} p{idx} {(_pr.name or b'').decode()}: descriptor words "
+                  f"A 0x{_out[0]:08x} B 0x{_out[1]:08x} 0x12a 0x{_out[2]:08x}")
+    # Wrapping formatters (FormatterReg.wraps): over A only, after the raw
+    # words, so the declared formatter they wrap stays the B/0x12a slot's.
+    for _mk, _ul, _reg, _fa in _wrapping:
+        _pr = _MODS[_reg.module].params[_reg.slot]
+        if not (_pr.has_raw_words and isinstance(_pr.formatter_word, tuple)):
+            sys.exit(f"{_mk} {_ul}: wraps {_reg.module} p{_reg.slot}, which declares no "
+                     f"formatter of its own to wrap")
+        wr32(clone_addr[_reg.module] + 0x0ca + _reg.slot * 4, _fa)
+        print(f"  {_mk} {_ul}: {_reg.symbol} 0x{_fa:08x} wraps {_reg.module} p{_reg.slot}'s "
+              f"formatter {_pr.formatter_word[0]}:{_pr.formatter_word[1]}")
+
+
+def _fx1_rows(img, rd32, wr32, _lbl_top, _ovf_top, cave_limit, clone_addr):
+    """The FX1 chooser, relocated and grown when a module asks for a row on it."""
+    # ==== 1d. FX1 ROWS, for modules that asked for one =====================
+    # THE OTHER HALF OF "BOTH SLOTS". The DSP dispatch is ONE table indexed by
+    # the raw id and shared by the menus, so a module's CODE already runs from
+    # FX1 the moment FX1 selects its id -- and a REPLACEMENT already gets the
+    # row, because it inherits the stock effect's (above, in place). What was
+    # missing is a row for a module on a NEW id, and it was missing for one
+    # mechanical reason: FX1's list ends at 0x400d608c and FX2's begins at
+    # 0x400d6090, so it cannot grow where it is.
+    #
+    # So it moves, exactly as the FX2 list does when it outgrows NEW_LIST:
+    # rebuilt in the cave, three `lea` references repointed. That relocation
+    # is not new -- tools/build/build_fx1.py proved it standalone against the stock
+    # image (data only, 74 bytes changed) and it still applies today.
+    #
+    # It costs NO WORDS. The code is in the image either way; this is four
+    # bytes of cave per row plus the relocated list. What it does cost is
+    # CYCLES: an FX1 effect runs on a track that is already running an FX2
+    # one, so the worst per-core load can gain four more copies of it
+    # (tools/build/cycle_count.py, which prices FX1 slots for exactly this reason).
+    _fx1 = list(REMIX.fx1)
+    if _fx1:
+        # WHAT EACH ROW MAY BE. A module of ours needs an FX2 row, because
+        # that is where its descriptor CLONE comes from, and must survive on
+        # FX1 at all (state.fx1_hazard: not an allocator reader, not fixed
+        # FX2 buffers, not a bus server). A stock effect must be one FX1
+        # already lists -- DELAY and the three reverbs are FX2-only on a
+        # stock unit for exactly the reason our allocator readers are, they
+        # do not fit a 3,072-word FX1 allocation.
+        _fx1_desc = []
+        for _n in _fx1:
+            _m = _MODS.get(_n)
+            if _m is None:
+                sys.exit(f"fx1={_n!r}: no such effect")
+            if _m.is_stock:
+                _rep = [k for k in CARRIED if _MODS[k].menu is not None
+                        and _MODS[k].menu.replaces == _n]
+                if _rep:
+                    sys.exit(f"fx1={_n!r}: {_rep[0]} replaces it in this "
+                             f"remix, so its row would draw the stock name "
+                             f"over our code -- list {_rep[0]!r} instead")
+                if _m.menu.fx2_id not in stock_mod.fx1_ids():
+                    sys.exit(f"fx1={_n!r}: stock does not list it on FX1, "
+                             f"and it is FX2-only because it does not fit a "
+                             f"3,072-word FX1 allocation")
+                _fx1_desc.append(_m.menu.donor_desc + 0x38)
+                continue
+            if _n not in CARRIED:
+                sys.exit(f"fx1={_n!r}: this remix does not carry it, so "
+                         f"there is no descriptor clone for FX1 to point at")
+            _hz = fx1_hazard(_m)
+            if _hz:
+                sys.exit(f"fx1={_n!r}: {_hz}")
+            _fx1_desc.append(clone_addr[_n])
+
+        # THE FIRMWARE'S OWN NONE IS ALWAYS ROW 0. It is how the slot is
+        # turned off, stock has it there, and a remix naming effects must not
+        # be able to lose it by omission.
+        _new = [FX1_NONE] + _fx1_desc + [0]
+        _need = len(_new) * 4
+        # A table of absolute pointers: position independent, so it takes
+        # the overflow run when the clone window is full, like a formatter.
+        _fx1_addr, _fx1_ovf = _lbl_top, False
+        if _lbl_top + _need > cave_limit:
+            _fx1_addr, _fx1_ovf = _ovf_top, True
+            if _fx1_addr + _need > OVERFLOW_RUN_END:
+                sys.exit(f"FX1 chooser list of {len(_new) - 1} rows needs "
+                         f"{_need} B; the clone window ends at "
+                         f"0x{cave_limit:08x} and the overflow run at "
+                         f"0x{OVERFLOW_RUN_END:08x}")
+        if any(img[_fx1_addr - BASE:_fx1_addr - BASE + _need]):
+            sys.exit(f"FX1 chooser list cave at 0x{_fx1_addr:08x} is not free")
+        for _i, _v in enumerate(_new):
+            wr32(_fx1_addr + _i * 4, _v)
+        if _fx1_ovf:
+            _ovf_top = (_fx1_addr + _need + 3) & ~3
+        else:
+            _lbl_top += _need
+        # REPOINT, having proved each site is what we think it is. A `lea.l
+        # <abs>.l,aN` is 0x4?f9 followed by the address, so the two bytes
+        # before the operand pin the instruction as well as the value.
+        for _r in FX1_LIST_REFS:
+            if rd32(_r) != FX1_LIST:
+                sys.exit(f"FX1 list ref at 0x{_r:08x} is 0x{rd32(_r):08x}, "
+                         f"not stock FX1_LIST -- refusing")
+            if bytes(img[_r - BASE - 2:_r - BASE]) not in (
+                    b"\x41\xf9", b"\x47\xf9", b"\x4b\xf9"):
+                sys.exit(f"FX1 list ref at 0x{_r:08x} is not preceded by a "
+                         f"lea.l opcode -- refusing")
+            wr32(_r, _fx1_addr)
+        # AND SIZE THE VIEWPORT, which is what makes a list SHORTER than
+        # stock's safe: the draw loop iterates this literal independently of
+        # the real length, so a short list has it reading past the terminator
+        # and rendering raw memory as text (the "bunch of symbols" of
+        # hardware test 1, on FX2). Same instruction, same offset from the
+        # list reference, same bytes -- FX1's setup function differs from
+        # FX2's only in the list address.
+        if rd32(FX1_ROWCOUNT_INSN) != 0x48780007:
+            sys.exit(f"FX1 row-count site 0x{FX1_ROWCOUNT_INSN:08x} is not "
+                     f"`pea (0x7).w` -- refusing")
+        _fx1_rows = min(CHOOSER_ROWS, len(_new) - 1)
+        img[FX1_ROWCOUNT_AT - BASE:FX1_ROWCOUNT_AT - BASE + 2] = \
+            _fx1_rows.to_bytes(2, "big")
+        # FX1 RESOLVES ITS OWN DESCRIPTOR AND ITS OWN CURSOR ROW. Writing
+        # only the list would draw the row and then open the stock NONE page
+        # under it -- "a slot can draw a knob and publish nothing", one table
+        # further along.
+        #
+        # ⚠️ AND EVERY OTHER ID IS CLAMPED TO ROW 0, which the FX2 path does
+        # NOT do. FX2 has only ever been able to grow its list from three
+        # rows, so a stale position could not point past the end; FX1 can now
+        # be made SHORTER than stock's eleven, and an old project holding an
+        # id this list dropped would seed the cursor past the last row.
+        for _i in range(0x20):
+            wr32(FX1_ID2POS + _i * 4, 0)
+        for _pos, _n in enumerate(_fx1):
+            _m = _MODS[_n]
+            _eid = _m.menu.fx2_id
+            if not _m.is_stock:
+                _slot = FX1_IDS + _eid * 4
+                # A replacement's slot already holds its clone: the
+                # repoint above wrote it there in place of stock's.
+                if rd32(_slot) not in (FX1_NONE, clone_addr[_n]):
+                    sys.exit(f"{_n}: FX1_IDS[0x{_eid:02x}] is "
+                             f"0x{rd32(_slot):08x}, not NONE -- this id is "
+                             f"already on FX1 and the row would be a "
+                             f"duplicate")
+                wr32(_slot, clone_addr[_n])
+            wr32(FX1_ID2POS + _eid * 4, _pos + 1)      # past NONE at row 0
+        _ours = [n for n in _fx1 if not _MODS[n].is_stock]
+        print(f"  FX1 chooser = {len(_new) - 1} rows at 0x{_fx1_addr:08x} "
+              f"(NONE + {', '.join(_fx1)}), {len(FX1_LIST_REFS)} refs "
+              f"repointed, viewport {_fx1_rows}, id and cursor tables "
+              f"written -- {len(_ours)} of ours, no words: their code is "
+              f"already placed")
+
+    print(f"  cave: 0x{_lbl_top:08x}..0x{cave_limit:08x}, "
+          f"{cave_limit - _lbl_top} B of cave left")
+
+
+def _fallback_aliases(rd32, wr32, clone_addr, delayprobe, fb_pos, list_addr, real, rows):
+    """Id 0 and the ids of absent modules, aliased to the fallback; then the menu report."""
+    # A fresh part's FX2 id is 0. Rather than hunt down the part-init template,
+    # alias id 0 to SEND: its descriptor, its cursor position, and (below) its
+    # DSP dispatch. Every unassigned track is then a SEND automatically.
+    fb_desc = FX1_NONE if NO_FB else clone_addr[REMIX.fallback]
+    wr32(FX2_IDS + NONE_ID * 4, fb_desc)
+    wr32(ID2POS + NONE_ID * 4, fb_pos)
+    # A module this remix leaves out still owns an id, and a saved project can
+    # carry it. Alias it to the fallback for exactly the reason id 0 is
+    # aliased: the alternative is a chooser entry dispatching into whatever
+    # code now occupies that address. Empty whenever the remix carries every
+    # module the registry knows.
+    # A STOCK effect the remix leaves out is NOT aliased: its descriptor,
+    # id entry and dispatch stay stock, so an old project that selects it
+    # still runs it -- it simply has no chooser row. That is what every
+    # remix did to all fourteen before, and it is what keeps
+    # FX1 (which shares the dispatch tables) whole.
+    _omitted = [m for m in remix_modules().values()
+                if m.menu is not None and m.key not in REMIX.modules
+                and not m.is_stock
+                and m.menu.fx2_id not in {c.menu.fx2_id for c in _SEL}]   # an id a carried module holds is not aliased
+    # ⚠️ A REPLACEMENT THAT IS NOT IN THIS REMIX LEAVES STOCK ALONE. Aliasing
+    # its id to the fallback would take the stock effect away from BOTH menus
+    # -- which is exactly what happened for four days when Rungs sat on
+    # EQUALIZER's 0x0c: the remixes without Rungs aliased 0x0c to SEND, so
+    # the shipping image had no EQUALIZER on FX1 either. The id belongs to a
+    # stock effect; absent our replacement, it goes back to being one.
+    _restored = [m for m in _omitted if m.menu.replaces]
+    _omitted = [m for m in _omitted if not m.menu.replaces]
+    # With AUX FRAME every track sends from the mixer, whatever its FX2 is, so an
+    # effect this remix lacks need not become a SEND: it is dry, its page is NONE
+    # and the Part keeps its settings for the remix that has it. As a SEND it fed
+    # the buses with its first two knobs.
+    _dry = "AUX FRAME" in REMIX.modules and not NO_FB
+    for _m in _omitted:
+        wr32(FX2_IDS + _m.menu.fx2_id * 4, FX1_NONE if _dry else fb_desc)
+        wr32(ID2POS + _m.menu.fx2_id * 4, fb_pos)
+    if _restored:
+        print(f"  not in this remix, LEFT STOCK: "
+              f"{', '.join(sorted(m.key for m in _restored))} -- each replaces "
+              f"a stock effect, so its id keeps that effect's descriptor and "
+              f"dispatch on both menus")
+    if _omitted:
+        print(f"  not in this remix: "
+              f"{', '.join(sorted(m.key for m in _omitted))} -- their ids "
+              f"alias to {'NONE' if _dry else REMIX.fallback}")
+    if delayprobe:
+        wr32(ID2POS + STOCK_DELAY_ID * 4, len(real) - 1)
+        if rd32(FX2_IDS + STOCK_DELAY_ID * 4) != STOCK_DELAY_P:
+            sys.exit("DELAY's FX2_IDS entry is not stock -- refusing to probe")
+        print(f"  *** DELAY PROBE: stock DELAY restored to the menu at "
+              f"position {len(real) - 1} ***")
+    _none = "with NONE at row 0" if NO_FB else "no NONE"
+    print(f"  chooser list = {len(real)} entries, {_none}, viewport shrunk to "
+          f"{len(real)} rows (no padding)" if len(real) <= CHOOSER_ROWS else
+          f"  chooser list = {len(real)} entries at 0x{list_addr:08x} (the "
+          f"long list cave), {_none}, viewport {rows} rows -- it scrolls")
+    if HIDDEN:
+        _b = [k for k in HIDDEN if k in BLANKED]
+        _f = [k for k in HIDDEN if k not in BLANKED and k in REMIX.fx1]
+        _n = [k for k in HIDDEN if k not in BLANKED and k not in REMIX.fx1]
+        print(f"  placed but NOT LISTED on FX2: {', '.join(HIDDEN)} -- code, "
+              f"id and clone present, no chooser row"
+              + (f"; names blanked (page draws nothing): {', '.join(_b)}" if _b
+                 else "")
+              + (f"; names KEPT (on the FX1 chooser): {', '.join(_f)}" if _f
+                 else "")
+              + (f"; names KEPT (NAMED: the host page draws all twelve): "
+                 f"{', '.join(_n)}" if _n else ""))
+    if STOCK_ROWS:
+        print(f"  stock rows kept: {', '.join(STOCK_ROWS)} -- descriptors, "
+              f"code and dispatch untouched on both cores")
+    # ⚠️ WORDING FROZEN for the SEND arm: the build report is API (refhash
+    # hashes it verbatim). Only the NONE arm is new.
+    print(f"  id 0x00 aliased to NONE: a fresh/unassigned track is off, as "
+          f"on a stock unit\n" if NO_FB else
+          f"  id 0x00 aliased to SEND: a fresh/unassigned track is a send\n")
+    return _dry, _omitted
+
+
+def _dsp_sources():
+    """The bus servers' and SEND's source text, with this build's flags applied."""
+    XBUS_BASE = None            # set, and read, under XBUS only
+    # ==== 2. DSP code placement + dispatch (task 13) ========================
+    print("=== DSP: code placed, dispatch wired, both payloads ===")
+    delay_src = (pathlib.Path(ASM_SRC["DELAY SERVER"]).read_text()
+                 if "DELAY SERVER" in ASM_SRC else None)
+    if delay_src is not None:
+        # The line geometry follows the placement: `; @B` lines ship (two
+        # 32K lines, LineR in core 1's private FX2 buffer region), `; @DEV`
+        # lines are the hatch's (payload A beside the reverb's tank: the two
+        # 16K lines in the shared half). tools/remix/geom.py.
+        from remix import geom as _geom
+        _nb, _nd = _geom.census(delay_src)
+        delay_src = _geom.select(delay_src, DEV)
+        print(f"  DELAY SERVER: line geometry {'DEV (16K lines, payload A)' if DEV else 'shipping (32K lines, LineR private)'}"
+              f" -- {_nd if DEV else _nb} placement lines kept, {_nb if DEV else _nd} dropped")
+    if delay_src is None:
+        # The overrides below splice into the delay's source. Asking for one
+        # in a remix that has no delay is a mistake worth naming, not a
+        # traceback.
+        _dset = [v for v in ("DMODE", "DINT", "DNOTE")
+                 if os.environ.get(v) is not None]
+        if _dset:
+            sys.exit(f"{'/'.join(_dset)} set, but remix {REMIX.name!r} "
+                     f"carries no DELAY SERVER")
+    reverb_src = (pathlib.Path(ASM_SRC["REVERB SERVER"]).read_text()
+                  if "REVERB SERVER" in ASM_SRC else None)
+    if reverb_src is None:
+        # Same courtesy as the delay's guard above: every one of these arms
+        # splices into or substitutes the reverb's source, so asking for one
+        # in a remix that has no reverb is a mistake worth naming.
+        _rset = [v for v in ("NOSHIM", "MARKER", "BURN", "MODE", "PROBE",
+                             "XPROBE", "TPROBE", "RVSRC")
+                 if os.environ.get(v) is not None]
+        if _rset:
+            sys.exit(f"{'/'.join(_rset)} set, but remix {REMIX.name!r} "
+                     f"carries no REVERB SERVER")
+    if os.environ.get("PROBE") == "1":
+        print("  *** PROBE BUILD: BusVerb replaced by dsp/page2_probe.asm ***")
+    send_src = (pathlib.Path(ASM_SRC["SEND"]).read_text()
+                if "SEND" in ASM_SRC else None)
+    if os.environ.get("NOSHIM") == "1":
+        i = reverb_src.index("; SHIMMER_BEGIN")
+        j = reverb_src.index("; SHIMMER_END") + len("; SHIMMER_END")
+        cut = reverb_src[i:j].count("\n")
+        reverb_src = reverb_src[:i] + "; SHIMMER REMOVED (NOSHIM=1)" + reverb_src[j:]
+        print(f"  shimmer excised ({cut} lines) -- NOSHIM=1 set")
+    elif reverb_src is not None:
+        print("  shimmer IN (default) -- NOSHIM=1 to excise")
+    # ---- MARKER=1: inject the staged audible execution marks ---------------
+    # See the MARKER MODE naming block above. Three marks, three sites in
+    # modules/busverb/reverb_server.asm, each a distinct sound so one flash reports how
+    # far proc() executes on hardware:
+    #   M1 proc entry      -> whole block asr #2   = -12 dB, always
+    #   M2 past role lock  -> extra -6 dB on alternating calls = ~1.4 kHz AM
+    #   M3 past warm-up    -> first 4 frames zeroed = ~2.8 kHz gap train
+    # The block buffer is 16 stereo frames at X:0 (dispatcher ABI, see the
+    # proc: header), so the marks use absolute addresses -- no register
+    # copies. M1 sits AFTER the incoming-a capture, which it would clobber.
+    # CORRECTION 10 Aug: r7+$0a is NOT free -- it is a per-block tap temp for
+    # line 6 (the whole r7 block $00..$83 is now full). Harmless here by
+    # ordering: the engine rewrites the temp after this point and before it
+    # reads it, so the engine is unaffected; the cost is that M2's flutter
+    # alternation is erratic (the toggle reads the temp's LSB, not its own
+    # last value). Fine for a diagnostic; do NOT copy this slot choice.
+    if os.environ.get("MARKER") == "1":
+        if os.environ.get("NOSHIM") != "1":
+            sys.exit("MARKER=1 needs NOSHIM=1 -- the marks cost ~38 words and "
+                     "payload A free words are in the build report; NOSHIM frees ~2k")
+        _marks = {
+            # The buffer base comes from r0 (dispatcher ABI) so the marks work
+            # in BOTH the emulator harness and on hardware, and the loop count
+            # from n7 (2*n7 words = this call's frames) so a split call can
+            # never write past its sub-buffer.
+            "; MARKER_ENTRY": """\
+; ---- MARKER M1 (diagnostic): proc ran -> this call's frames -12 dB -------
+        move    #>$ffffff,m5
+        move    r0,x0
+        move    x0,r5
+        move    n7,a
+        asl     #$1,a,a
+        do      a,>mken
+        move    x:(r5),a
+        asr     #$2,a,a
+        move    a,x:(r5)+
+mken:""",
+            "; MARKER_LOCK": """\
+; ---- MARKER M2 (diagnostic): role lock passed -> alternating -6 dB -------
+        move    x:(r7+$0a),a
+        and     #>$1,a
+        move    a1,x0
+        move    x0,a
+        tst     a
+        beq     mkset
+        clr     a
+        move    a,x:(r7+$0a)
+        move    #>$ffffff,m5
+        move    r0,x0
+        move    x0,r5
+        move    n7,a
+        asl     #$1,a,a
+        do      a,>mkflu
+        move    x:(r5),a
+        asr     #$1,a,a
+        move    a,x:(r5)+
+mkflu:
+        bra     mkgo
+mkset:
+        move    #>$1,a
+        move    a,x:(r7+$0a)
+mkgo:""",
+            "; MARKER_WARM": """\
+; ---- MARKER M3 (diagnostic): warm-up complete -> loud 2.8 kHz pulse ------
+; A +0.5 pulse overwrites this call's first frame: unmissable, and it fires
+; even if the wet path is silent -- it is what separates "stuck in warm-up"
+; (no pulse) from "engine ran but wet is dead" (pulse, no tail).
+        move    #>$ffffff,m5
+        move    r0,x0
+        move    x0,r5
+        move    #>$400000,a
+        move    a,x:(r5)+
+        move    a,x:(r5)+""",
+        }
+        for _tag, _code in _marks.items():
+            if reverb_src.count(_tag) != 1:
+                sys.exit(f"MARKER: expected exactly one '{_tag}' in "
+                         f"{ASM_SRC['REVERB SERVER']}")
+            reverb_src = reverb_src.replace(_tag, _code)
+        print("  *** MARKER BUILD: staged audible marks injected -- "
+              "diagnostic, NOT a product build ***")
+
+    # ---- BURN=1: INJECT the cycle burn into the LIVE engine ----------------
+    if os.environ.get("BURN") == "1":
+        _anchors = [
+            # block 1 goes AFTER the call-flag stash at the top of proc: `a` is
+            # already saved and nothing else is live, which is what makes the
+            # register state trivially known there.
+            ("dsp/burn_block1.inc",
+             "        move    a,x:(r7+$14)            ; the dispatcher's call flag, stashed\n"
+             "                                        ; (0 = the a=0 sub-block, $010000 = a=1)\n"),
+            # block 2 goes after the LO filter's own comment, forcing p3's
+            # coefficient to its documented exact bypass so sweeping the burn
+            # knob cannot change the timbre.
+            # ...and block 2 AFTER the engine's own coefficient write, not
+            # before it: injected before, the real coefficient overwrites the
+            # forced bypass on the next line and the burn knob keeps filtering.
+            ("dsp/burn_block2.inc",
+             "        move    a,x:(r7+$40)\n"),          # the glided store (20 Sep 2026)
+        ]
+        for inc, anchor in _anchors:
+            if reverb_src.count(anchor) != 1:
+                sys.exit(f"BURN: anchor for {inc} appears "
+                         f"{reverb_src.count(anchor)} times in "
+                         f"{ASM_SRC['REVERB SERVER']}, expected exactly 1. The "
+                         f"engine moved under the probe -- re-cut the anchor "
+                         f"rather than measuring a stale copy")
+            reverb_src = reverb_src.replace(
+                anchor, anchor + pathlib.Path(inc).read_text(), 1)
+        print("  BURN: cycle burn injected into the LIVE engine "
+              "(dsp/burn_block1.inc + burn_block2.inc); p3 is the burn knob, "
+              "32 cycles/step, and its filter is forced to exact bypass")
+
+    mode_env = os.environ.get("MODE")
+    if mode_env is not None:
+        assert reverb_src.count("; MODE_OVERRIDE") == 1
+        reverb_src = reverb_src.replace(
+            "; MODE_OVERRIDE",
+            "        move    #>%d,a" % (int(mode_env) << 16))
+        print(f"  *** MODE OVERRIDE: forced to {int(mode_env)} ***")
+
+    if os.environ.get("WIDTH") is not None:
+        sys.exit("WIDTH= is retired (v6, 23 Aug 2026): the knob is SHFT, the "
+                 "shimmer interval select, and dsp_host drives companion "
+                 "fields directly -- use render_reverb -p SHFT=n")
+
+    dmode_env = os.environ.get("DMODE")
+    if dmode_env is not None:
+        if delay_src.count("; DMODE_OVERRIDE") != 1:
+            sys.exit("DMODE=n set but the DELAY source has no single "
+                     "; DMODE_OVERRIDE marker -- a v1 delay_server.asm cannot "
+                     "take a mode override")
+        # DECIMAL immediate, deliberately: mode 3 << 16 is 0x30000, which
+        # spelled as $30000 is indistinguishable from the payload-A Y base --
+        # the census below would refuse the build, and worse, the blanket
+        # $30000 -> $38000 payload substitution would rewrite the mode to
+        # 0x38. dsp_asm takes decimal immediates (move #>1407,a is shipped
+        # code); the string "196608" collides with nothing.
+        delay_src = delay_src.replace(
+            "; DMODE_OVERRIDE",
+            "        move    #>%d,a" % (int(dmode_env) << 16))
+        print(f"  *** DMODE OVERRIDE: BusDelay MODE forced to {int(dmode_env)} ***")
+
+    # DINT=n forces BusDelay's PITCH interval select (0=+12, 1=+7, 2=-12,
+    # 3=detune), same mechanism and reason as DMODE: the select is a companion
+    # LOW-byte field (r6+$d), which dsp_host's -params cannot drive. Plain
+    # small index, decimal for consistency with the DMODE precedent.
+    dint_env = os.environ.get("DINT")
+    if dint_env is not None:
+        if delay_src.count("; DINT_OVERRIDE") != 1:
+            sys.exit("DINT=n set but the DELAY source has no single "
+                     "; DINT_OVERRIDE marker -- a pre-stage-2 delay_server.asm "
+                     "cannot take an interval override")
+        delay_src = delay_src.replace(
+            "; DINT_OVERRIDE",
+            "        move    #>%d,a" % int(dint_env))
+        print(f"  *** DINT OVERRIDE: BusDelay PITCH interval forced to {int(dint_env)} ***")
+
+    # DNOTE=n forces the MIDI-note word the ColdFire cave publishes at r6+$9
+    # (0 = no note ever; 72..96 = the OT's chromatic range, 84 = unison).
+    # dsp_host has no cave, so this is the only local way to hear note ->
+    # interval (branch midi). Same immediate-substitution
+    # mechanism as DMODE/DINT; the marker follows the asr, so the
+    # plain value (DINT's precedent).
+    dnote_env = os.environ.get("DNOTE")
+    if dnote_env is not None:
+        if delay_src.count("; DNOTE_OVERRIDE") != 1:
+            sys.exit("DNOTE=n set but the DELAY source has no single "
+                     "; DNOTE_OVERRIDE marker")
+        delay_src = delay_src.replace(
+            "; DNOTE_OVERRIDE", "        move    #>%d,a" % int(dnote_env))
+        print(f"  *** DNOTE OVERRIDE: BusDelay MIDI note word forced to {int(dnote_env)} ***")
+
+    # ---- XBUS=1: move the bus scratch into the SHARED window ---------------
+    if os.environ.get("XBUS") == "1":
+        # Overridable so the next round is a one-liner, not a code edit.
+        XBUS_BASE = int(os.environ.get("XBUS_BASE", "36000"), 16)
+
+        def xbus(src, name, label):
+            n = len(re.findall(r"\$9[0-9a-f]{2}\b", src))
+            if not n:
+                sys.exit(f"XBUS: {name} has no bus scratch literals to move")
+            n_priv = len(re.findall(r"\$09[0-9a-f]{2}\b", src))
+            # RATE increments were 4 refs (0901h/0902h) until the wow went,
+            # 15 Sep 2026; a v6+ source has 4 for the freeze-crossfade ramp
+            # (satdrv tail load/store, per-block re-arm load/store). Keyed on
+            # the words' presence so verify_delay can still build an older
+            # REFERENCE source.
+            n_want = (4 if "y:>$0901" in src else 0) + (4 if "y:>$0904" in src else 0)
+            # + 2 for the TIME slew state (load + store)
+            n_want += 2 if "y:>$0907" in src else 0
+            # + 4 for the sticky-snap state: last knob + held division,
+            # load + store each
+            n_want += 4 if "y:>$0908" in src else 0
+            n_want += (3 if "note starts at NONE" in src else 2) \
+                if "y:>$090a" in src else 0
+            # + 5 for the RETD return-liveness state: the grace
+            # counter $090b (load + store) and this block's host print gain
+            # $090c (store, then one load per channel in the output stage)
+            n_want += 5 if "y:>$090b" in src else 0
+            # + 3 for the MIDI-clock period derived from stock's tempo24:
+            # $090d (store, then the two sticky-snap reads)
+            n_want += 3 if "y:>$090d" in src else 0
+            if name == "DELAY SERVER" and n_priv != n_want:
+                sys.exit(f"XBUS: {name} expected exactly {n_want} core-private "
+                         f"$09xx refs (RATE state, freeze ramp, slew, snap, note, RETD, tempo), "
+                         f"found {n_priv}")
+            src = re.sub(r"\$9([0-9a-f]{2})\b",
+                         lambda m: "$%x" % (XBUS_BASE + int(m.group(1), 16)), src)
+            if src.count("; XBUS_GATE") != 1:
+                sys.exit(f"XBUS: {name} is missing its ; XBUS_GATE marker")
+            hkb = os.environ.get("HKB") == "1"
+            print(f"  XBUS: {name} -- {n} scratch refs moved to 0x{XBUS_BASE:05x}, "
+                  f"housekeeping gated to payload {'B  *** HKB=1 DIAGNOSTIC ***' if hkb else 'A'}")
+            return src
+
+        # DELAY SERVER is dropped for this test -- it is an untested first
+        # draft and the architecture question needs only a SERVER and a SENDER.
+        # Its words are what pays for the gates (historical sizing: 507 words
+        # against a region that then had 11 free).
+        if send_src is not None:
+            send_src = xbus(send_src, "SEND", "notfirst")
+        # A PROBE build replaces the reverb's engine with a diagnostic that is
+        # not a bus client at all: it has no scratch literals to relocate and
+        # no housekeeping to gate, so xbus() would refuse it for lacking the
+        # very things it correctly does not have. That refusal is what made
+        # PROBE/XPROBE/TPROBE unbuildable in the one layout where they fit --
+        # the layout that stubs the delay and leaves room for them.
+        #
+        # The guard stays exactly as strict for every real engine: this skips
+        # the treatment for a substituted probe source, it does not weaken the
+        # check for anything that is actually on the bus.
+        if reverb_src is None:
+            pass                    # this remix carries no reverb at all
+        elif not _REVERB_IS_PROBE:
+            reverb_src = xbus(reverb_src, "REVERB SERVER", "bus_notfirst")
+        else:
+            print("  XBUS: REVERB SERVER is a PROBE -- no bus scratch to move, "
+                  "no housekeeping to gate")
+        # ...except under DEV, where the delay IS present and must reach the
+        # same relocated scratch as everyone else -- 14 scratch refs and a
+        # ; XBUS_GATE marker are already in modules/busdelay/delay_server.asm, and its
+        # housekeeping block exits to bus_notfirst exactly like the reverb's.
+        # A delay that still read Y:0x900 would find an empty accumulator and
+        # render silence, which is the failure this hatch exists to prevent.
+        # ...and under SPEC for the same reason: payload B's BusDelay IS a real
+        # server reading the shared accumulator, so it needs the identical
+        # relocation. Its housekeeping gate is what keeps payload B from
+        # zeroing buffers payload A owns.
+        if (DEV or SPEC) and delay_src is not None:
+            delay_src = xbus(delay_src, "DELAY SERVER", "bus_notfirst")
+
+    # Every source now carries a $30000 that must be substituted per payload,
+    # not just DELAY SERVER's Y base -- the gate above uses the same literal as
+    # its payload discriminator, which is why this count is 2 under XBUS.
+    # Plain build: 1 (the Y base). XBUS: 0, the source is a stub. XBUS+DEV: 2 --
+    # the Y base AND the payload-discriminator literal the gate injection just
+    # added, and _sub below is meant to rewrite BOTH (base -> 0x38000 is
+    # correct for payload B's delay; discriminator -> 0x38000 is what makes the
+    # gate compare equal there).
+    # Was 2 under XBUS+DEV/SPEC when the gate injection added a second
+    # $30000 as its payload discriminator. The gate is emitted per payload now
+    # and carries no literal, so only the Y base remains.
+    _want = (1 if DEV or SPEC else 0) if os.environ.get("XBUS") == "1" else 1
+    if delay_src is not None and ybase_lit.count(delay_src) != _want:
+        sys.exit(f"expected exactly {_want} $30000 literal(s) in the DELAY source")
+    _delay_lit_want = _want
+    return XBUS_BASE, _delay_lit_want, delay_src, mode_env, reverb_src, send_src
+
+
+def _demand_guards(rdw_p, _loader_check, guard_records, loader_next, window_records):
+    """The demand loader's stub and the reverb guard, placed from `loader_next` on."""
+    stub_syms = {}
+    if DEMAND:
+        # one stub body for every demand effect; INIT[id] is `init`, PROCESS[id] a trampoline that names the entry
+        _tr = "".join(f"dls_p{k}:\n        move    #>${DL_ENTRY + DL_STRIDE * k:x},x0\n        move    x0,x:>$3f4c\n        bra     proc\n"
+                      for _dk2, k in DEMAND.items() if not remix_modules()[_dk2].dsp.hooks)   # a hooked one has no id
+        _sw, stub_syms = assemble_syms(pathlib.Path("modules/dlcopy/dlstub.asm").read_text().replace("; TRAMPOLINES\n", _tr),
+                                       loader_next, label="demand stub")
+        _loader_check("demand stub", loader_next, len(_sw))
+        window_records["demand stub"] = (loader_next, list(_sw))
+        print(f"  demand stub   P:0x{loader_next:05x}..0x{loader_next + len(_sw):05x} ({len(_sw)} words)")
+        loader_next += len(_sw)
+    guard_syms = {}
+    if GUARD:
+        # One body (modules/dlcopy/dlwrap.asm) for both payloads, behind each payload's trampolines; the
+        # trampolines hold the stock entries, which differ between payloads, and point at the body.
+        _body_src = pathlib.Path("modules/dlcopy/dlwrap.asm").read_text()
+        if _body_src.count("        do      #4,>dw_next\n") != 1:
+            sys.exit("modules/dlcopy/dlwrap.asm: dw_over's entry loop (`do #4,>dw_next`) is not where the build expects it")
+        _body_src = _body_src.replace("        do      #4,>dw_next\n", f"        do      #{DL_SLOTS},>dw_next\n")
+
+        # Each reverb's record, per payload: its stock init, its stock proc, its extent (one more than the highest word it
+        # writes above its base). The trampolines only name a record; two loaders, shared by both payloads, copy it into
+        # the cells the body reads (x:$3fd1 the stock entry, x:$3fd2 the extent, x:$3fd3 the stock init) and enter the
+        # body. The records follow the code as data, read with `move p:(r5)+` (the window is one memory on the chip, and
+        # dsp_host keeps P, where the upload puts them). r5 is free at both entries: the body writes it before any stock code runs.
+        _recs = []
+        for _tag in ("A", "B"):
+            for _n, _gk in enumerate(GUARD):
+                _gid = stock_mod.BY_KEY[_gk].menu.fx2_id
+                _gi, _gq = rdw_p(PP[_tag]["xtab"] + _gid * 3), rdw_p(PP[_tag]["xtab"] + (PROC_OFF + _gid) * 3)
+                _gx = stock_mod.SLOT_EXTENT[_gk] + 1
+                guard_records[f"{_gk}:{_tag}"] = {"stock_init": _gi, "stock_proc": _gq, "extent": _gx}
+                _recs += [_gi, _gq, _gx]
+
+        def _tramps(rec_at, body_init, body_proc):
+            out = []
+            for _p, _tag in enumerate(("a", "b")):
+                for _n in range(len(GUARD)):
+                    _r = rec_at + 3 * (_p * len(GUARD) + _n)
+                    out.append(f"dwi{_tag}{_n}:\n        move    #>${_r:x},r5\n        bra     dwlqi\n"
+                               f"dwp{_tag}{_n}:\n        move    #>${_r:x},r5\n        bra     dwlqp\n")
+            out.append("dwlqi:\n        move    p:(r5)+,x0\n        move    x0,x:>$3fd1\n"
+                       "        move    p:(r5)+,x0\n        move    p:(r5)+,x0\n        move    x0,x:>$3fd2\n"
+                       f"        move    #>${body_init:x},r2\n        jmp     (r2)\n"
+                       "dwlqp:\n        move    p:(r5)+,x0\n        move    x0,x:>$3fd3\n"
+                       "        move    p:(r5)+,x0\n        move    x0,x:>$3fd1\n"
+                       "        move    p:(r5)+,x0\n        move    x0,x:>$3fd2\n"
+                       f"        move    #>${body_proc:x},r2\n        jmp     (r2)\n")
+            return "".join(out)
+
+        # the code's length does not depend on the records' or the body's address (all immediates are 24-bit)
+        _lt = len(assemble_syms(_tramps(0x30000, 0x30000, 0x30000), loader_next, label="guard trampolines")[0])
+        _rat = loader_next + _lt
+        _bat = _rat + len(_recs)
+        _bw, _bs = assemble_syms(_body_src, _bat, label="reverb guard body")
+        _tw, _ts = assemble_syms(_tramps(_rat, _bs["init"], _bs["proc"]), loader_next, label="guard trampolines")
+        if len(_tw) != _lt:
+            sys.exit("guard trampolines: the code changed length with its addresses")
+        _loader_check("reverb guard trampolines", loader_next, len(_tw) + len(_recs))
+        window_records["guard trampolines"] = (loader_next, list(_tw) + _recs)
+        for _tag in ("A", "B"):
+            guard_syms[_tag] = {}
+            for _n, _gk in enumerate(GUARD):
+                guard_syms[_tag][f"dwi_{_n}"] = _ts[f"dwi{_tag.lower()}{_n}"]
+                guard_syms[_tag][f"dwp_{_n}"] = _ts[f"dwp{_tag.lower()}{_n}"]
+                guard_records[f"{_gk}:{_tag}"].update(init=guard_syms[_tag][f"dwi_{_n}"], proc=guard_syms[_tag][f"dwp_{_n}"])
+        _loader_check("reverb guard body", _bat, len(_bw))
+        window_records["guard body"] = (_bat, list(_bw))
+        print(f"  reverb guard  trampolines P:0x{loader_next:05x}..0x{_rat:05x} ({_lt} words), records P:0x{_rat:05x}..0x{_bat:05x} "
+              f"({len(_recs)} words), body P:0x{_bat:05x}..0x{_bat + len(_bw):05x} ({len(_bw)} words)")
+        loader_next = _bat + len(_bw)
+    return guard_syms, loader_next, stub_syms
+
+
+def _write_image(img, _virt, _appends, dev_delay, mode_env, out, probe):
+    """The finished image, its .remix note and, under DEV, the memory dump."""
+    if ID_SPACE == 64:
+        try:
+            _id_report = idspace.convert(img, _virt, pathlib.Path("out/idspace"))
+        except idspace.Refusal as _e:
+            sys.exit(f"remix {REMIX.name!r}: id_space=64 cannot be applied: {_e}")
+        for _l in _id_report:
+            print(_l)
+
+    # ... and after everything is written but the appends.
+    _kept = keep_mod.violations(img, BASE, [remix_modules()[k] for k in REMIX.modules])
+    if _kept:
+        sys.exit("this build wrote bytes a module keeps stock:\n  " + "\n  ".join(_kept))
+
+    _grown = ""
+    for _aname, _append in _appends:
+        img.extend(_append)
+        _grown += f" (+{len(_append):,} B {_aname} appended)"
+    out.write_bytes(bytes(img))
+    out.with_suffix(".remix").write_text(
+        f"{REMIX.name} {hashlib.sha256(bytes(img)).hexdigest()}\n")
+    d = sum(1 for x, y in zip(IMG.read_bytes(), img) if x != y)
+    note = _grown
+    if mode_env is not None:
+        note = "   *** DIAGNOSTIC, MODE FORCED -- DO NOT FLASH ***"
+    elif probe == "silence":
+        note = ("   *** DIAGNOSTIC DELAY PROBE -- flashable, but stock DELAY "
+                "writes SILENCE. Not a product build. ***")
+    elif probe == "send":
+        note = ("   *** DIAGNOSTIC DELAY PROBE -- flashable; stock DELAY's "
+                "slot runs SEND. Not a product build. ***")
+    elif probe == "stock":
+        note = ("   *** CONTROL BUILD -- DELAY in the menu, dispatch STOCK. "
+                "Flash this FIRST. Not a product build. ***")
+    elif DEV:
+        note = ("   *** DEV BUILD -- local render only, DO NOT FLASH "
+                "(CHORUS is overwritten). ***")
+    print(f"\n{out}: {len(img):,} bytes, {d} changed" + note)
+
+    if DEV:
+        # Dump payload A straight away. The whole point of the hatch is that
+        # send_probe.py / render_reverb.py can drive the delay, and both take a
+        # .mem -- making the developer remember a separate dsp_modmap
+        # incantation after every build is how the hatch stops being used.
+        import dsp_modmap
+        mem = pathlib.Path("out/dsp/mem_dev_A.mem")
+        mem.parent.mkdir(parents=True, exist_ok=True)
+        dsp_modmap.dumpmem(bytes(img), ["A", str(mem)])
+        if dev_delay is not None:
+            # The delay's code is not IN the payload (no record slack; see
+            # DEV_DELAY_P) -- append its module record to the dump, the same
+            # [u8 space][u32 addr][u32 count][count*u32] format dumpmem
+            # writes. Absent under DEV+SPEC, where payload A legitimately
+            # carries no delay and dev_delay stays None.
+            import struct
+            term = struct.pack("<BII", 0xff, 0, 0)
+            blob = mem.read_bytes()
+            if not blob.endswith(term):
+                sys.exit("mem dump does not end with the 0xff terminator "
+                         "record -- dumpmem's format changed under us")
+            with open(mem, "wb") as fh:
+                fh.write(blob[:-len(term)])
+                fh.write(struct.pack("<BII", 0, DEV_DELAY_P, len(dev_delay)))
+                for w in dev_delay:
+                    fh.write(struct.pack("<I", w))
+                fh.write(term)
+            print(f"  + DELAY SERVER record appended to the dump: "
+                  f"P:0x{DEV_DELAY_P:05x} ({len(dev_delay)} words)")
+        if "DELAY SERVER" in NEW_IDS:
+            print(f"\nDEV hatch ready. All three servers are real in payload A:\n"
+                  f"  python3 tools/harness/send_probe.py --mem {mem}\n"
+                  f"  python3 tools/harness/render_reverb.py loop.wav --mem {mem}\n"
+                  f"DELAY SERVER is id 0x{NEW_IDS['DELAY SERVER']:02x}; "
+                  f"send_probe's entry_points() resolves it from the dump.")
+        else:
+            print(f"\nDEV dump ready ({REMIX.name} carries no DELAY SERVER):\n"
+                  f"  drive dsp_host against {mem} directly, or through "
+                  f"send_probe for the modules it knows.")
+
+
+def main():
+    _lock = _tree_lock()  # noqa: F841 (held for the process's life)
+    _p = os.environ.get("DELAYPROBE", "")
+    probe = {"1": "silence", "silence": "silence", "send": "send",
+             "stock": "stock"}.get(_p)
+    if _p and not probe:
+        sys.exit("DELAYPROBE must be 'stock', 'silence' or 'send'")
+    delayprobe = probe is not None
+    if delayprobe:
+        # Make it unmistakable ON THE UNIT which firmware is running. Three
+        # debugging rounds were lost to exactly this ambiguity, and a probe
+        # build that reads "BusVerb22" like the product build is that hazard
+        # in its worst form -- this one deliberately silences a stock effect.
+        FULLNAME["REVERB SERVER"] = (b"BusVerb" + BUILD_TAG +
+                                     {"silence": b"P", "send": b"S",
+                                      "stock": b"C"}[probe])
+    if not DIS.exists():
+        sys.exit(f"missing {DIS} -- run 'make setup'")
+    # Resource collisions between the selected modules, BEFORE a byte is
+    # written. Silent when clean: the build report is parsed by other tools,
+    # so a check that passes says nothing.
+    _clashes = ledger.check([remix_modules()[k] for k in REMIX.modules])
+    if _clashes:
+        sys.exit("remix %r has colliding modules:\n  %s"
+                 % (REMIX.name, "\n  ".join(_clashes)))
+    img = bytearray(IMG.read_bytes())
+    # Kept bytes (schema.Keep) must hold stock before anything is written ...
+    _kept = keep_mod.violations(img, BASE, [remix_modules()[k] for k in REMIX.modules])
+    if _kept:
+        sys.exit("not 1.40C where a module keeps stock bytes:\n  " + "\n  ".join(_kept))
+
+    _virt = idspace.new_virt(img) if ID_SPACE == 64 else None
+
+    def rd32(a):
+        if _virt is not None and a >= idspace.VIRT:
+            return int.from_bytes(_virt[a - idspace.VIRT:a - idspace.VIRT + 4], "big")
+        return int.from_bytes(img[a - BASE:a - BASE + 4], "big")
+
+    def wr32(a, v):
+        if _virt is not None and a >= idspace.VIRT:
+            _virt[a - idspace.VIRT:a - idspace.VIRT + 4] = v.to_bytes(4, "big")
+            return
+        img[a - BASE:a - BASE + 4] = v.to_bytes(4, "big")
+
+    def rdw_p(a):
+        if _virt is not None and a >= idspace.VIRT:
+            i = a - idspace.VIRT
+            return _virt[i] | _virt[i + 1] << 8 | _virt[i + 2] << 16
+        i = a - BASE
+        return img[i] | img[i + 1] << 8 | img[i + 2] << 16
+
+    def wrw_p(a, v):
+        if _virt is not None and a >= idspace.VIRT:
+            i = a - idspace.VIRT
+            _virt[i], _virt[i + 1], _virt[i + 2] = v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff
+            return
+        i = a - BASE
+        img[i], img[i + 1], img[i + 2] = v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff
+
+    # ==== 1. ColdFire menu tables (task 11) =================================
+    if TEMPO_CAVE_MODE == "REPLAY":
+        FULLNAME["DELAY SERVER"] = b"BusDlyRPL" + BUILD_TAG
+    elif TEMPO_CAVE_MODE == "OFF":
+        FULLNAME["DELAY SERVER"] = b"BusDlyNOC" + BUILD_TAG
+    # ---- the descriptor clones: ROM, or DRAM in a remix with DRAM units --
+    # With a DRAM runtime the clones are built at a STAGING address past the
+    # image (every pass below writes them there), linked into the runtime as
+    # CLONE_<key> (a generated unit, 1e), filled from the staging bytes and
+    # every reference repointed before the image is written (8 Oct 2026;
+    # the clone window until then). The staging range is one no word of the
+    # stock image holds, so the repoint scan finds only what this build wrote.
+    _dram_clones = bool(CLONED_ORDER) and any(
+        _u.dram for _k in REMIX.modules for _u in getattr(remix_modules()[_k], "linked", ()))
+    _img_len = len(img)
+    _stage_base = None
+    if _dram_clones:
+        _span = CLONE_STRIDE * len(CLONED_ORDER)
+        _stage_base = (BASE + _img_len + 0xffff) & ~0xffff
+        # a run of this build that found a staging-range word in the linked
+        # runtime asks for staging this many 64 KiB steps higher (the check
+        # after the clones' repoint, below); 0 for every build that passes
+        _stage_base += 0x10000 * int(os.environ.get("OCTABAM_STAGE_SHIFT", "0"))
+        # the earlier run's staging (OCTABAM_STAGE_PREV, set by that check): this
+        # run's range must not overlap it, or nothing in the runtime could move
+        _prev_lo = (int(os.environ["OCTABAM_STAGE_PREV"].split(",")[1], 16)
+                    if os.environ.get("OCTABAM_STAGE_PREV") else None)
+        _pristine = IMG.read_bytes()
+        while (any(_stage_base <= int.from_bytes(_pristine[o:o + 4], "big") < _stage_base + _span
+                   for o in range(0, len(_pristine) - 3, 2))
+               or (_prev_lo is not None and _prev_lo < _stage_base + _span
+                   and _stage_base < _prev_lo + _span)):
+            _stage_base += 0x10000
+        img.extend(bytes(_stage_base + _span - BASE - len(img)))
+    cave_end = CLONE_BASE if _dram_clones else CLONE_BASE + CLONE_STRIDE * len(CLONED_ORDER)
+    if any(img[NEW_LIST - BASE:cave_end - BASE]):
+        sys.exit("menu cave not free")
+
+    clone_addr = _clone_descriptors(img, rd32, wr32, _dram_clones, _stage_base)
+    cave_limit, fb_pos, list_addr, real, rows = _fx2_chooser(img, rd32, wr32, cave_end, clone_addr, delayprobe)
     # ==== 1b. ColdFire caves, from whichever modules carry them =============
     # A cave is how a module changes the firmware's BEHAVIOUR rather than
     # adding an effect: assert the hook site still holds the stock bytes,
@@ -1559,8 +2318,8 @@ def main():
         _dram_defs: dict[str, int] = {}
         _unit_defs: dict[str, tuple] = {}
         _build_defs = {"ARENA_BASE": pbase}
-        if _brain.has_brain(REMIX):
-            _build_defs["CS1_EARLY_BASE"] = _brain.early_layout(REMIX, _sel)[0]
+        if brain_mod.has_brain(REMIX):
+            _build_defs["CS1_EARLY_BASE"] = brain_mod.early_layout(REMIX, _sel)[0]
         for _m, _u in _dram:
             _mine = tuple((n, _build_defs.get(n, _exports.get(n, v))) for n, v in _u.defsyms)
             for _n, _v in _mine:
@@ -1997,580 +2756,10 @@ def main():
             _ovf_top = (_at + len(_wb) + 3) & ~3
         print(f"  shared wide dial: {len(_wb)} B at 0x{_at:08x}, "
               + ", ".join(f"{n} p{i} {nm}" for _, _, n, i, nm in _wide))
-    # ---- raw descriptor words (Param.formatter_word/widget_word/word_12a) --
-    # Written last of the descriptor passes, so they are what the slot
-    # holds. A raw slot's undeclared words are put back to the donor's: the
-    # stepped pass above zeroes A and B for every slot of a module with a
-    # stepped select.
-    _pristine_desc = IMG.read_bytes()
-    _regd = {(c.registers_formatter.module, c.registers_formatter.slot)
-             for k in REMIX.modules
-             for c in (*remix_modules()[k].cf_patches, *remix_modules()[k].linked)
-             if c.registers_formatter is not None and not c.registers_formatter.wraps}
-    for name in CLONED_ORDER:
-        for idx, _pr in enumerate(_MODS[name].params):
-            if not _pr.has_raw_words:
-                continue
-            if (name, idx) in _regd:
-                sys.exit(f"{name} p{idx}: raw descriptor words and a "
-                         f"FormatterReg both draw this slot")
-            _out = []
-            for _off, _w in zip((0x0ca, 0x0fa, 0x12a), _pr.raw_words):
-                _a = clone_addr[name] + _off + idx * 4
-                if _w is None:
-                    _da = DESC_DONORS[name] + 0x38 + _off + idx * 4 - BASE
-                    _v = int.from_bytes(_pristine_desc[_da:_da + 4], "big")
-                elif isinstance(_w, tuple):
-                    if _w[0] not in _sym or _w[1] not in _sym[_w[0]]:
-                        sys.exit(f"{name} p{idx}: {_w[0]}:{_w[1]} is not a "
-                                 f"symbol of a unit in this remix")
-                    _v = _sym[_w[0]][_w[1]]
-                else:
-                    _v = _w
-                wr32(_a, _v)
-                _out.append(_v)
-            print(f"  {name} p{idx} {(_pr.name or b'').decode()}: descriptor words "
-                  f"A 0x{_out[0]:08x} B 0x{_out[1]:08x} 0x12a 0x{_out[2]:08x}")
-    # Wrapping formatters (FormatterReg.wraps): over A only, after the raw
-    # words, so the declared formatter they wrap stays the B/0x12a slot's.
-    for _mk, _ul, _reg, _fa in _wrapping:
-        _pr = _MODS[_reg.module].params[_reg.slot]
-        if not (_pr.has_raw_words and isinstance(_pr.formatter_word, tuple)):
-            sys.exit(f"{_mk} {_ul}: wraps {_reg.module} p{_reg.slot}, which declares no "
-                     f"formatter of its own to wrap")
-        wr32(clone_addr[_reg.module] + 0x0ca + _reg.slot * 4, _fa)
-        print(f"  {_mk} {_ul}: {_reg.symbol} 0x{_fa:08x} wraps {_reg.module} p{_reg.slot}'s "
-              f"formatter {_pr.formatter_word[0]}:{_pr.formatter_word[1]}")
-    # ==== 1d. FX1 ROWS, for modules that asked for one =====================
-    # THE OTHER HALF OF "BOTH SLOTS". The DSP dispatch is ONE table indexed by
-    # the raw id and shared by the menus, so a module's CODE already runs from
-    # FX1 the moment FX1 selects its id -- and a REPLACEMENT already gets the
-    # row, because it inherits the stock effect's (above, in place). What was
-    # missing is a row for a module on a NEW id, and it was missing for one
-    # mechanical reason: FX1's list ends at 0x400d608c and FX2's begins at
-    # 0x400d6090, so it cannot grow where it is.
-    #
-    # So it moves, exactly as the FX2 list does when it outgrows NEW_LIST:
-    # rebuilt in the cave, three `lea` references repointed. That relocation
-    # is not new -- tools/build/build_fx1.py proved it standalone against the stock
-    # image (data only, 74 bytes changed) and it still applies today.
-    #
-    # It costs NO WORDS. The code is in the image either way; this is four
-    # bytes of cave per row plus the relocated list. What it does cost is
-    # CYCLES: an FX1 effect runs on a track that is already running an FX2
-    # one, so the worst per-core load can gain four more copies of it
-    # (tools/build/cycle_count.py, which prices FX1 slots for exactly this reason).
-    _fx1 = list(REMIX.fx1)
-    if _fx1:
-        # WHAT EACH ROW MAY BE. A module of ours needs an FX2 row, because
-        # that is where its descriptor CLONE comes from, and must survive on
-        # FX1 at all (state.fx1_hazard: not an allocator reader, not fixed
-        # FX2 buffers, not a bus server). A stock effect must be one FX1
-        # already lists -- DELAY and the three reverbs are FX2-only on a
-        # stock unit for exactly the reason our allocator readers are, they
-        # do not fit a 3,072-word FX1 allocation.
-        _fx1_desc = []
-        for _n in _fx1:
-            _m = _MODS.get(_n)
-            if _m is None:
-                sys.exit(f"fx1={_n!r}: no such effect")
-            if _m.is_stock:
-                _rep = [k for k in CARRIED if _MODS[k].menu is not None
-                        and _MODS[k].menu.replaces == _n]
-                if _rep:
-                    sys.exit(f"fx1={_n!r}: {_rep[0]} replaces it in this "
-                             f"remix, so its row would draw the stock name "
-                             f"over our code -- list {_rep[0]!r} instead")
-                if _m.menu.fx2_id not in stock_mod.fx1_ids():
-                    sys.exit(f"fx1={_n!r}: stock does not list it on FX1, "
-                             f"and it is FX2-only because it does not fit a "
-                             f"3,072-word FX1 allocation")
-                _fx1_desc.append(_m.menu.donor_desc + 0x38)
-                continue
-            if _n not in CARRIED:
-                sys.exit(f"fx1={_n!r}: this remix does not carry it, so "
-                         f"there is no descriptor clone for FX1 to point at")
-            _hz = fx1_hazard(_m)
-            if _hz:
-                sys.exit(f"fx1={_n!r}: {_hz}")
-            _fx1_desc.append(clone_addr[_n])
-
-        # THE FIRMWARE'S OWN NONE IS ALWAYS ROW 0. It is how the slot is
-        # turned off, stock has it there, and a remix naming effects must not
-        # be able to lose it by omission.
-        _new = [FX1_NONE] + _fx1_desc + [0]
-        _need = len(_new) * 4
-        # A table of absolute pointers: position independent, so it takes
-        # the overflow run when the clone window is full, like a formatter.
-        _fx1_addr, _fx1_ovf = _lbl_top, False
-        if _lbl_top + _need > cave_limit:
-            _fx1_addr, _fx1_ovf = _ovf_top, True
-            if _fx1_addr + _need > OVERFLOW_RUN_END:
-                sys.exit(f"FX1 chooser list of {len(_new) - 1} rows needs "
-                         f"{_need} B; the clone window ends at "
-                         f"0x{cave_limit:08x} and the overflow run at "
-                         f"0x{OVERFLOW_RUN_END:08x}")
-        if any(img[_fx1_addr - BASE:_fx1_addr - BASE + _need]):
-            sys.exit(f"FX1 chooser list cave at 0x{_fx1_addr:08x} is not free")
-        for _i, _v in enumerate(_new):
-            wr32(_fx1_addr + _i * 4, _v)
-        if _fx1_ovf:
-            _ovf_top = (_fx1_addr + _need + 3) & ~3
-        else:
-            _lbl_top += _need
-        # REPOINT, having proved each site is what we think it is. A `lea.l
-        # <abs>.l,aN` is 0x4?f9 followed by the address, so the two bytes
-        # before the operand pin the instruction as well as the value.
-        for _r in FX1_LIST_REFS:
-            if rd32(_r) != FX1_LIST:
-                sys.exit(f"FX1 list ref at 0x{_r:08x} is 0x{rd32(_r):08x}, "
-                         f"not stock FX1_LIST -- refusing")
-            if bytes(img[_r - BASE - 2:_r - BASE]) not in (
-                    b"\x41\xf9", b"\x47\xf9", b"\x4b\xf9"):
-                sys.exit(f"FX1 list ref at 0x{_r:08x} is not preceded by a "
-                         f"lea.l opcode -- refusing")
-            wr32(_r, _fx1_addr)
-        # AND SIZE THE VIEWPORT, which is what makes a list SHORTER than
-        # stock's safe: the draw loop iterates this literal independently of
-        # the real length, so a short list has it reading past the terminator
-        # and rendering raw memory as text (the "bunch of symbols" of
-        # hardware test 1, on FX2). Same instruction, same offset from the
-        # list reference, same bytes -- FX1's setup function differs from
-        # FX2's only in the list address.
-        if rd32(FX1_ROWCOUNT_INSN) != 0x48780007:
-            sys.exit(f"FX1 row-count site 0x{FX1_ROWCOUNT_INSN:08x} is not "
-                     f"`pea (0x7).w` -- refusing")
-        _fx1_rows = min(CHOOSER_ROWS, len(_new) - 1)
-        img[FX1_ROWCOUNT_AT - BASE:FX1_ROWCOUNT_AT - BASE + 2] = \
-            _fx1_rows.to_bytes(2, "big")
-        # FX1 RESOLVES ITS OWN DESCRIPTOR AND ITS OWN CURSOR ROW. Writing
-        # only the list would draw the row and then open the stock NONE page
-        # under it -- "a slot can draw a knob and publish nothing", one table
-        # further along.
-        #
-        # ⚠️ AND EVERY OTHER ID IS CLAMPED TO ROW 0, which the FX2 path does
-        # NOT do. FX2 has only ever been able to grow its list from three
-        # rows, so a stale position could not point past the end; FX1 can now
-        # be made SHORTER than stock's eleven, and an old project holding an
-        # id this list dropped would seed the cursor past the last row.
-        for _i in range(0x20):
-            wr32(FX1_ID2POS + _i * 4, 0)
-        for _pos, _n in enumerate(_fx1):
-            _m = _MODS[_n]
-            _eid = _m.menu.fx2_id
-            if not _m.is_stock:
-                _slot = FX1_IDS + _eid * 4
-                # A replacement's slot already holds its clone: the
-                # repoint above wrote it there in place of stock's.
-                if rd32(_slot) not in (FX1_NONE, clone_addr[_n]):
-                    sys.exit(f"{_n}: FX1_IDS[0x{_eid:02x}] is "
-                             f"0x{rd32(_slot):08x}, not NONE -- this id is "
-                             f"already on FX1 and the row would be a "
-                             f"duplicate")
-                wr32(_slot, clone_addr[_n])
-            wr32(FX1_ID2POS + _eid * 4, _pos + 1)      # past NONE at row 0
-        _ours = [n for n in _fx1 if not _MODS[n].is_stock]
-        print(f"  FX1 chooser = {len(_new) - 1} rows at 0x{_fx1_addr:08x} "
-              f"(NONE + {', '.join(_fx1)}), {len(FX1_LIST_REFS)} refs "
-              f"repointed, viewport {_fx1_rows}, id and cursor tables "
-              f"written -- {len(_ours)} of ours, no words: their code is "
-              f"already placed")
-
-    print(f"  cave: 0x{_lbl_top:08x}..0x{cave_limit:08x}, "
-          f"{cave_limit - _lbl_top} B of cave left")
-
-    # A fresh part's FX2 id is 0. Rather than hunt down the part-init template,
-    # alias id 0 to SEND: its descriptor, its cursor position, and (below) its
-    # DSP dispatch. Every unassigned track is then a SEND automatically.
-    fb_desc = FX1_NONE if NO_FB else clone_addr[REMIX.fallback]
-    wr32(FX2_IDS + NONE_ID * 4, fb_desc)
-    wr32(ID2POS + NONE_ID * 4, fb_pos)
-    # A module this remix leaves out still owns an id, and a saved project can
-    # carry it. Alias it to the fallback for exactly the reason id 0 is
-    # aliased: the alternative is a chooser entry dispatching into whatever
-    # code now occupies that address. Empty whenever the remix carries every
-    # module the registry knows.
-    # A STOCK effect the remix leaves out is NOT aliased: its descriptor,
-    # id entry and dispatch stay stock, so an old project that selects it
-    # still runs it -- it simply has no chooser row. That is what every
-    # remix did to all fourteen before, and it is what keeps
-    # FX1 (which shares the dispatch tables) whole.
-    _omitted = [m for m in remix_modules().values()
-                if m.menu is not None and m.key not in REMIX.modules
-                and not m.is_stock
-                and m.menu.fx2_id not in {c.menu.fx2_id for c in _SEL}]   # an id a carried module holds is not aliased
-    # ⚠️ A REPLACEMENT THAT IS NOT IN THIS REMIX LEAVES STOCK ALONE. Aliasing
-    # its id to the fallback would take the stock effect away from BOTH menus
-    # -- which is exactly what happened for four days when Rungs sat on
-    # EQUALIZER's 0x0c: the remixes without Rungs aliased 0x0c to SEND, so
-    # the shipping image had no EQUALIZER on FX1 either. The id belongs to a
-    # stock effect; absent our replacement, it goes back to being one.
-    _restored = [m for m in _omitted if m.menu.replaces]
-    _omitted = [m for m in _omitted if not m.menu.replaces]
-    # With AUX FRAME every track sends from the mixer, whatever its FX2 is, so an
-    # effect this remix lacks need not become a SEND: it is dry, its page is NONE
-    # and the Part keeps its settings for the remix that has it. As a SEND it fed
-    # the buses with its first two knobs.
-    _dry = "AUX FRAME" in REMIX.modules and not NO_FB
-    for _m in _omitted:
-        wr32(FX2_IDS + _m.menu.fx2_id * 4, FX1_NONE if _dry else fb_desc)
-        wr32(ID2POS + _m.menu.fx2_id * 4, fb_pos)
-    if _restored:
-        print(f"  not in this remix, LEFT STOCK: "
-              f"{', '.join(sorted(m.key for m in _restored))} -- each replaces "
-              f"a stock effect, so its id keeps that effect's descriptor and "
-              f"dispatch on both menus")
-    if _omitted:
-        print(f"  not in this remix: "
-              f"{', '.join(sorted(m.key for m in _omitted))} -- their ids "
-              f"alias to {'NONE' if _dry else REMIX.fallback}")
-    if delayprobe:
-        wr32(ID2POS + STOCK_DELAY_ID * 4, len(real) - 1)
-        if rd32(FX2_IDS + STOCK_DELAY_ID * 4) != STOCK_DELAY_P:
-            sys.exit("DELAY's FX2_IDS entry is not stock -- refusing to probe")
-        print(f"  *** DELAY PROBE: stock DELAY restored to the menu at "
-              f"position {len(real) - 1} ***")
-    _none = "with NONE at row 0" if NO_FB else "no NONE"
-    print(f"  chooser list = {len(real)} entries, {_none}, viewport shrunk to "
-          f"{len(real)} rows (no padding)" if len(real) <= CHOOSER_ROWS else
-          f"  chooser list = {len(real)} entries at 0x{list_addr:08x} (the "
-          f"long list cave), {_none}, viewport {rows} rows -- it scrolls")
-    if HIDDEN:
-        _b = [k for k in HIDDEN if k in BLANKED]
-        _f = [k for k in HIDDEN if k not in BLANKED and k in REMIX.fx1]
-        _n = [k for k in HIDDEN if k not in BLANKED and k not in REMIX.fx1]
-        print(f"  placed but NOT LISTED on FX2: {', '.join(HIDDEN)} -- code, "
-              f"id and clone present, no chooser row"
-              + (f"; names blanked (page draws nothing): {', '.join(_b)}" if _b
-                 else "")
-              + (f"; names KEPT (on the FX1 chooser): {', '.join(_f)}" if _f
-                 else "")
-              + (f"; names KEPT (NAMED: the host page draws all twelve): "
-                 f"{', '.join(_n)}" if _n else ""))
-    if STOCK_ROWS:
-        print(f"  stock rows kept: {', '.join(STOCK_ROWS)} -- descriptors, "
-              f"code and dispatch untouched on both cores")
-    # ⚠️ WORDING FROZEN for the SEND arm: the build report is API (refhash
-    # hashes it verbatim). Only the NONE arm is new.
-    print(f"  id 0x00 aliased to NONE: a fresh/unassigned track is off, as "
-          f"on a stock unit\n" if NO_FB else
-          f"  id 0x00 aliased to SEND: a fresh/unassigned track is a send\n")
-
-    # ==== 2. DSP code placement + dispatch (task 13) ========================
-    print("=== DSP: code placed, dispatch wired, both payloads ===")
-    delay_src = (pathlib.Path(ASM_SRC["DELAY SERVER"]).read_text()
-                 if "DELAY SERVER" in ASM_SRC else None)
-    if delay_src is not None:
-        # The line geometry follows the placement: `; @B` lines ship (two
-        # 32K lines, LineR in core 1's private FX2 buffer region), `; @DEV`
-        # lines are the hatch's (payload A beside the reverb's tank: the two
-        # 16K lines in the shared half). tools/remix/geom.py.
-        from remix import geom as _geom
-        _nb, _nd = _geom.census(delay_src)
-        delay_src = _geom.select(delay_src, DEV)
-        print(f"  DELAY SERVER: line geometry {'DEV (16K lines, payload A)' if DEV else 'shipping (32K lines, LineR private)'}"
-              f" -- {_nd if DEV else _nb} placement lines kept, {_nb if DEV else _nd} dropped")
-    if delay_src is None:
-        # The overrides below splice into the delay's source. Asking for one
-        # in a remix that has no delay is a mistake worth naming, not a
-        # traceback.
-        _dset = [v for v in ("DMODE", "DINT", "DNOTE")
-                 if os.environ.get(v) is not None]
-        if _dset:
-            sys.exit(f"{'/'.join(_dset)} set, but remix {REMIX.name!r} "
-                     f"carries no DELAY SERVER")
-    reverb_src = (pathlib.Path(ASM_SRC["REVERB SERVER"]).read_text()
-                  if "REVERB SERVER" in ASM_SRC else None)
-    if reverb_src is None:
-        # Same courtesy as the delay's guard above: every one of these arms
-        # splices into or substitutes the reverb's source, so asking for one
-        # in a remix that has no reverb is a mistake worth naming.
-        _rset = [v for v in ("NOSHIM", "MARKER", "BURN", "MODE", "PROBE",
-                             "XPROBE", "TPROBE", "RVSRC")
-                 if os.environ.get(v) is not None]
-        if _rset:
-            sys.exit(f"{'/'.join(_rset)} set, but remix {REMIX.name!r} "
-                     f"carries no REVERB SERVER")
-    if os.environ.get("PROBE") == "1":
-        print("  *** PROBE BUILD: BusVerb replaced by dsp/page2_probe.asm ***")
-    send_src = (pathlib.Path(ASM_SRC["SEND"]).read_text()
-                if "SEND" in ASM_SRC else None)
-    if os.environ.get("NOSHIM") == "1":
-        i = reverb_src.index("; SHIMMER_BEGIN")
-        j = reverb_src.index("; SHIMMER_END") + len("; SHIMMER_END")
-        cut = reverb_src[i:j].count("\n")
-        reverb_src = reverb_src[:i] + "; SHIMMER REMOVED (NOSHIM=1)" + reverb_src[j:]
-        print(f"  shimmer excised ({cut} lines) -- NOSHIM=1 set")
-    elif reverb_src is not None:
-        print("  shimmer IN (default) -- NOSHIM=1 to excise")
-    # ---- MARKER=1: inject the staged audible execution marks ---------------
-    # See the MARKER MODE naming block above. Three marks, three sites in
-    # modules/busverb/reverb_server.asm, each a distinct sound so one flash reports how
-    # far proc() executes on hardware:
-    #   M1 proc entry      -> whole block asr #2   = -12 dB, always
-    #   M2 past role lock  -> extra -6 dB on alternating calls = ~1.4 kHz AM
-    #   M3 past warm-up    -> first 4 frames zeroed = ~2.8 kHz gap train
-    # The block buffer is 16 stereo frames at X:0 (dispatcher ABI, see the
-    # proc: header), so the marks use absolute addresses -- no register
-    # copies. M1 sits AFTER the incoming-a capture, which it would clobber.
-    # CORRECTION 10 Aug: r7+$0a is NOT free -- it is a per-block tap temp for
-    # line 6 (the whole r7 block $00..$83 is now full). Harmless here by
-    # ordering: the engine rewrites the temp after this point and before it
-    # reads it, so the engine is unaffected; the cost is that M2's flutter
-    # alternation is erratic (the toggle reads the temp's LSB, not its own
-    # last value). Fine for a diagnostic; do NOT copy this slot choice.
-    if os.environ.get("MARKER") == "1":
-        if os.environ.get("NOSHIM") != "1":
-            sys.exit("MARKER=1 needs NOSHIM=1 -- the marks cost ~38 words and "
-                     "payload A free words are in the build report; NOSHIM frees ~2k")
-        _marks = {
-            # The buffer base comes from r0 (dispatcher ABI) so the marks work
-            # in BOTH the emulator harness and on hardware, and the loop count
-            # from n7 (2*n7 words = this call's frames) so a split call can
-            # never write past its sub-buffer.
-            "; MARKER_ENTRY": """\
-; ---- MARKER M1 (diagnostic): proc ran -> this call's frames -12 dB -------
-        move    #>$ffffff,m5
-        move    r0,x0
-        move    x0,r5
-        move    n7,a
-        asl     #$1,a,a
-        do      a,>mken
-        move    x:(r5),a
-        asr     #$2,a,a
-        move    a,x:(r5)+
-mken:""",
-            "; MARKER_LOCK": """\
-; ---- MARKER M2 (diagnostic): role lock passed -> alternating -6 dB -------
-        move    x:(r7+$0a),a
-        and     #>$1,a
-        move    a1,x0
-        move    x0,a
-        tst     a
-        beq     mkset
-        clr     a
-        move    a,x:(r7+$0a)
-        move    #>$ffffff,m5
-        move    r0,x0
-        move    x0,r5
-        move    n7,a
-        asl     #$1,a,a
-        do      a,>mkflu
-        move    x:(r5),a
-        asr     #$1,a,a
-        move    a,x:(r5)+
-mkflu:
-        bra     mkgo
-mkset:
-        move    #>$1,a
-        move    a,x:(r7+$0a)
-mkgo:""",
-            "; MARKER_WARM": """\
-; ---- MARKER M3 (diagnostic): warm-up complete -> loud 2.8 kHz pulse ------
-; A +0.5 pulse overwrites this call's first frame: unmissable, and it fires
-; even if the wet path is silent -- it is what separates "stuck in warm-up"
-; (no pulse) from "engine ran but wet is dead" (pulse, no tail).
-        move    #>$ffffff,m5
-        move    r0,x0
-        move    x0,r5
-        move    #>$400000,a
-        move    a,x:(r5)+
-        move    a,x:(r5)+""",
-        }
-        for _tag, _code in _marks.items():
-            if reverb_src.count(_tag) != 1:
-                sys.exit(f"MARKER: expected exactly one '{_tag}' in "
-                         f"{ASM_SRC['REVERB SERVER']}")
-            reverb_src = reverb_src.replace(_tag, _code)
-        print("  *** MARKER BUILD: staged audible marks injected -- "
-              "diagnostic, NOT a product build ***")
-
-    # ---- BURN=1: INJECT the cycle burn into the LIVE engine ----------------
-    if os.environ.get("BURN") == "1":
-        _anchors = [
-            # block 1 goes AFTER the call-flag stash at the top of proc: `a` is
-            # already saved and nothing else is live, which is what makes the
-            # register state trivially known there.
-            ("dsp/burn_block1.inc",
-             "        move    a,x:(r7+$14)            ; the dispatcher's call flag, stashed\n"
-             "                                        ; (0 = the a=0 sub-block, $010000 = a=1)\n"),
-            # block 2 goes after the LO filter's own comment, forcing p3's
-            # coefficient to its documented exact bypass so sweeping the burn
-            # knob cannot change the timbre.
-            # ...and block 2 AFTER the engine's own coefficient write, not
-            # before it: injected before, the real coefficient overwrites the
-            # forced bypass on the next line and the burn knob keeps filtering.
-            ("dsp/burn_block2.inc",
-             "        move    a,x:(r7+$40)\n"),          # the glided store (20 Sep 2026)
-        ]
-        for inc, anchor in _anchors:
-            if reverb_src.count(anchor) != 1:
-                sys.exit(f"BURN: anchor for {inc} appears "
-                         f"{reverb_src.count(anchor)} times in "
-                         f"{ASM_SRC['REVERB SERVER']}, expected exactly 1. The "
-                         f"engine moved under the probe -- re-cut the anchor "
-                         f"rather than measuring a stale copy")
-            reverb_src = reverb_src.replace(
-                anchor, anchor + pathlib.Path(inc).read_text(), 1)
-        print("  BURN: cycle burn injected into the LIVE engine "
-              "(dsp/burn_block1.inc + burn_block2.inc); p3 is the burn knob, "
-              "32 cycles/step, and its filter is forced to exact bypass")
-
-    mode_env = os.environ.get("MODE")
-    if mode_env is not None:
-        assert reverb_src.count("; MODE_OVERRIDE") == 1
-        reverb_src = reverb_src.replace(
-            "; MODE_OVERRIDE",
-            "        move    #>%d,a" % (int(mode_env) << 16))
-        print(f"  *** MODE OVERRIDE: forced to {int(mode_env)} ***")
-
-    if os.environ.get("WIDTH") is not None:
-        sys.exit("WIDTH= is retired (v6, 23 Aug 2026): the knob is SHFT, the "
-                 "shimmer interval select, and dsp_host drives companion "
-                 "fields directly -- use render_reverb -p SHFT=n")
-
-    dmode_env = os.environ.get("DMODE")
-    if dmode_env is not None:
-        if delay_src.count("; DMODE_OVERRIDE") != 1:
-            sys.exit("DMODE=n set but the DELAY source has no single "
-                     "; DMODE_OVERRIDE marker -- a v1 delay_server.asm cannot "
-                     "take a mode override")
-        # DECIMAL immediate, deliberately: mode 3 << 16 is 0x30000, which
-        # spelled as $30000 is indistinguishable from the payload-A Y base --
-        # the census below would refuse the build, and worse, the blanket
-        # $30000 -> $38000 payload substitution would rewrite the mode to
-        # 0x38. dsp_asm takes decimal immediates (move #>1407,a is shipped
-        # code); the string "196608" collides with nothing.
-        delay_src = delay_src.replace(
-            "; DMODE_OVERRIDE",
-            "        move    #>%d,a" % (int(dmode_env) << 16))
-        print(f"  *** DMODE OVERRIDE: BusDelay MODE forced to {int(dmode_env)} ***")
-
-    # DINT=n forces BusDelay's PITCH interval select (0=+12, 1=+7, 2=-12,
-    # 3=detune), same mechanism and reason as DMODE: the select is a companion
-    # LOW-byte field (r6+$d), which dsp_host's -params cannot drive. Plain
-    # small index, decimal for consistency with the DMODE precedent.
-    dint_env = os.environ.get("DINT")
-    if dint_env is not None:
-        if delay_src.count("; DINT_OVERRIDE") != 1:
-            sys.exit("DINT=n set but the DELAY source has no single "
-                     "; DINT_OVERRIDE marker -- a pre-stage-2 delay_server.asm "
-                     "cannot take an interval override")
-        delay_src = delay_src.replace(
-            "; DINT_OVERRIDE",
-            "        move    #>%d,a" % int(dint_env))
-        print(f"  *** DINT OVERRIDE: BusDelay PITCH interval forced to {int(dint_env)} ***")
-
-    # DNOTE=n forces the MIDI-note word the ColdFire cave publishes at r6+$9
-    # (0 = no note ever; 72..96 = the OT's chromatic range, 84 = unison).
-    # dsp_host has no cave, so this is the only local way to hear note ->
-    # interval (branch midi). Same immediate-substitution
-    # mechanism as DMODE/DINT; the marker follows the asr, so the
-    # plain value (DINT's precedent).
-    dnote_env = os.environ.get("DNOTE")
-    if dnote_env is not None:
-        if delay_src.count("; DNOTE_OVERRIDE") != 1:
-            sys.exit("DNOTE=n set but the DELAY source has no single "
-                     "; DNOTE_OVERRIDE marker")
-        delay_src = delay_src.replace(
-            "; DNOTE_OVERRIDE", "        move    #>%d,a" % int(dnote_env))
-        print(f"  *** DNOTE OVERRIDE: BusDelay MIDI note word forced to {int(dnote_env)} ***")
-
-    # ---- XBUS=1: move the bus scratch into the SHARED window ---------------
-    if os.environ.get("XBUS") == "1":
-        # Overridable so the next round is a one-liner, not a code edit.
-        XBUS_BASE = int(os.environ.get("XBUS_BASE", "36000"), 16)
-
-        def xbus(src, name, label):
-            n = len(re.findall(r"\$9[0-9a-f]{2}\b", src))
-            if not n:
-                sys.exit(f"XBUS: {name} has no bus scratch literals to move")
-            n_priv = len(re.findall(r"\$09[0-9a-f]{2}\b", src))
-            # RATE increments were 4 refs (0901h/0902h) until the wow went,
-            # 15 Sep 2026; a v6+ source has 4 for the freeze-crossfade ramp
-            # (satdrv tail load/store, per-block re-arm load/store). Keyed on
-            # the words' presence so verify_delay can still build an older
-            # REFERENCE source.
-            n_want = (4 if "y:>$0901" in src else 0) + (4 if "y:>$0904" in src else 0)
-            # + 2 for the TIME slew state (load + store)
-            n_want += 2 if "y:>$0907" in src else 0
-            # + 4 for the sticky-snap state: last knob + held division,
-            # load + store each
-            n_want += 4 if "y:>$0908" in src else 0
-            n_want += (3 if "note starts at NONE" in src else 2) \
-                if "y:>$090a" in src else 0
-            # + 5 for the RETD return-liveness state: the grace
-            # counter $090b (load + store) and this block's host print gain
-            # $090c (store, then one load per channel in the output stage)
-            n_want += 5 if "y:>$090b" in src else 0
-            # + 3 for the MIDI-clock period derived from stock's tempo24:
-            # $090d (store, then the two sticky-snap reads)
-            n_want += 3 if "y:>$090d" in src else 0
-            if name == "DELAY SERVER" and n_priv != n_want:
-                sys.exit(f"XBUS: {name} expected exactly {n_want} core-private "
-                         f"$09xx refs (RATE state, freeze ramp, slew, snap, note, RETD, tempo), "
-                         f"found {n_priv}")
-            src = re.sub(r"\$9([0-9a-f]{2})\b",
-                         lambda m: "$%x" % (XBUS_BASE + int(m.group(1), 16)), src)
-            if src.count("; XBUS_GATE") != 1:
-                sys.exit(f"XBUS: {name} is missing its ; XBUS_GATE marker")
-            hkb = os.environ.get("HKB") == "1"
-            print(f"  XBUS: {name} -- {n} scratch refs moved to 0x{XBUS_BASE:05x}, "
-                  f"housekeeping gated to payload {'B  *** HKB=1 DIAGNOSTIC ***' if hkb else 'A'}")
-            return src
-
-        # DELAY SERVER is dropped for this test -- it is an untested first
-        # draft and the architecture question needs only a SERVER and a SENDER.
-        # Its words are what pays for the gates (historical sizing: 507 words
-        # against a region that then had 11 free).
-        if send_src is not None:
-            send_src = xbus(send_src, "SEND", "notfirst")
-        # A PROBE build replaces the reverb's engine with a diagnostic that is
-        # not a bus client at all: it has no scratch literals to relocate and
-        # no housekeeping to gate, so xbus() would refuse it for lacking the
-        # very things it correctly does not have. That refusal is what made
-        # PROBE/XPROBE/TPROBE unbuildable in the one layout where they fit --
-        # the layout that stubs the delay and leaves room for them.
-        #
-        # The guard stays exactly as strict for every real engine: this skips
-        # the treatment for a substituted probe source, it does not weaken the
-        # check for anything that is actually on the bus.
-        if reverb_src is None:
-            pass                    # this remix carries no reverb at all
-        elif not _REVERB_IS_PROBE:
-            reverb_src = xbus(reverb_src, "REVERB SERVER", "bus_notfirst")
-        else:
-            print("  XBUS: REVERB SERVER is a PROBE -- no bus scratch to move, "
-                  "no housekeeping to gate")
-        # ...except under DEV, where the delay IS present and must reach the
-        # same relocated scratch as everyone else -- 14 scratch refs and a
-        # ; XBUS_GATE marker are already in modules/busdelay/delay_server.asm, and its
-        # housekeeping block exits to bus_notfirst exactly like the reverb's.
-        # A delay that still read Y:0x900 would find an empty accumulator and
-        # render silence, which is the failure this hatch exists to prevent.
-        # ...and under SPEC for the same reason: payload B's BusDelay IS a real
-        # server reading the shared accumulator, so it needs the identical
-        # relocation. Its housekeeping gate is what keeps payload B from
-        # zeroing buffers payload A owns.
-        if (DEV or SPEC) and delay_src is not None:
-            delay_src = xbus(delay_src, "DELAY SERVER", "bus_notfirst")
-
-    # Every source now carries a $30000 that must be substituted per payload,
-    # not just DELAY SERVER's Y base -- the gate above uses the same literal as
-    # its payload discriminator, which is why this count is 2 under XBUS.
-    # Plain build: 1 (the Y base). XBUS: 0, the source is a stub. XBUS+DEV: 2 --
-    # the Y base AND the payload-discriminator literal the gate injection just
-    # added, and _sub below is meant to rewrite BOTH (base -> 0x38000 is
-    # correct for payload B's delay; discriminator -> 0x38000 is what makes the
-    # gate compare equal there).
-    # Was 2 under XBUS+DEV/SPEC when the gate injection added a second
-    # $30000 as its payload discriminator. The gate is emitted per payload now
-    # and carries no literal, so only the Y base remains.
-    _want = (1 if DEV or SPEC else 0) if os.environ.get("XBUS") == "1" else 1
-    if delay_src is not None and ybase_lit.count(delay_src) != _want:
-        sys.exit(f"expected exactly {_want} $30000 literal(s) in the DELAY source")
-    _delay_lit_want = _want
-
+    _raw_descriptor_words(wr32, _sym, _wrapping, clone_addr)
+    _fx1_rows(img, rd32, wr32, _lbl_top, _ovf_top, cave_limit, clone_addr)
+    _dry, _omitted = _fallback_aliases(rd32, wr32, clone_addr, delayprobe, fb_pos, list_addr, real, rows)
+    XBUS_BASE, _delay_lit_want, delay_src, mode_env, reverb_src, send_src = _dsp_sources()
     dev_delay = None            # (words) for the .mem dump append, DEV only
     tail_records = {}           # {payload: [P start, words]}: the tail's record
     window_records = {}         # {module key: (P start, words)}: Remix.window's records, payload A's upload
@@ -2592,77 +2781,8 @@ mkgo:""",
         if at < 0x30000 + min((_a for _k, _a in WINDOW.items() if _k.removesuffix(":B") not in DEMAND), default=0x40000) - 0x30000:
             sys.exit(f"{label}: P:0x{at:05x} is below the lowest uploaded window word; payload A's boot zero loop "
                      f"would wipe it")
-    stub_syms = {}
-    if DEMAND:
-        # one stub body for every demand effect; INIT[id] is `init`, PROCESS[id] a trampoline that names the entry
-        _tr = "".join(f"dls_p{k}:\n        move    #>${DL_ENTRY + DL_STRIDE * k:x},x0\n        move    x0,x:>$3f4c\n        bra     proc\n"
-                      for _dk2, k in DEMAND.items() if not remix_modules()[_dk2].dsp.hooks)   # a hooked one has no id
-        _sw, stub_syms = assemble_syms(pathlib.Path("modules/dlcopy/dlstub.asm").read_text().replace("; TRAMPOLINES\n", _tr),
-                                       loader_next, label="demand stub")
-        _loader_check("demand stub", loader_next, len(_sw))
-        window_records["demand stub"] = (loader_next, list(_sw))
-        print(f"  demand stub   P:0x{loader_next:05x}..0x{loader_next + len(_sw):05x} ({len(_sw)} words)")
-        loader_next += len(_sw)
-    guard_syms = {}
-    if GUARD:
-        # One body (modules/dlcopy/dlwrap.asm) for both payloads, behind each payload's trampolines; the
-        # trampolines hold the stock entries, which differ between payloads, and point at the body.
-        _body_src = pathlib.Path("modules/dlcopy/dlwrap.asm").read_text()
-        if _body_src.count("        do      #4,>dw_next\n") != 1:
-            sys.exit("modules/dlcopy/dlwrap.asm: dw_over's entry loop (`do #4,>dw_next`) is not where the build expects it")
-        _body_src = _body_src.replace("        do      #4,>dw_next\n", f"        do      #{DL_SLOTS},>dw_next\n")
-
-        # Each reverb's record, per payload: its stock init, its stock proc, its extent (one more than the highest word it
-        # writes above its base). The trampolines only name a record; two loaders, shared by both payloads, copy it into
-        # the cells the body reads (x:$3fd1 the stock entry, x:$3fd2 the extent, x:$3fd3 the stock init) and enter the
-        # body. The records follow the code as data, read with `move p:(r5)+` (the window is one memory on the chip, and
-        # dsp_host keeps P, where the upload puts them). r5 is free at both entries: the body writes it before any stock code runs.
-        _recs = []
-        for _tag in ("A", "B"):
-            for _n, _gk in enumerate(GUARD):
-                _gid = stock_mod.BY_KEY[_gk].menu.fx2_id
-                _gi, _gq = rdw_p(PP[_tag]["xtab"] + _gid * 3), rdw_p(PP[_tag]["xtab"] + (PROC_OFF + _gid) * 3)
-                _gx = stock_mod.SLOT_EXTENT[_gk] + 1
-                guard_records[f"{_gk}:{_tag}"] = {"stock_init": _gi, "stock_proc": _gq, "extent": _gx}
-                _recs += [_gi, _gq, _gx]
-
-        def _tramps(rec_at, body_init, body_proc):
-            out = []
-            for _p, _tag in enumerate(("a", "b")):
-                for _n in range(len(GUARD)):
-                    _r = rec_at + 3 * (_p * len(GUARD) + _n)
-                    out.append(f"dwi{_tag}{_n}:\n        move    #>${_r:x},r5\n        bra     dwlqi\n"
-                               f"dwp{_tag}{_n}:\n        move    #>${_r:x},r5\n        bra     dwlqp\n")
-            out.append("dwlqi:\n        move    p:(r5)+,x0\n        move    x0,x:>$3fd1\n"
-                       "        move    p:(r5)+,x0\n        move    p:(r5)+,x0\n        move    x0,x:>$3fd2\n"
-                       f"        move    #>${body_init:x},r2\n        jmp     (r2)\n"
-                       "dwlqp:\n        move    p:(r5)+,x0\n        move    x0,x:>$3fd3\n"
-                       "        move    p:(r5)+,x0\n        move    x0,x:>$3fd1\n"
-                       "        move    p:(r5)+,x0\n        move    x0,x:>$3fd2\n"
-                       f"        move    #>${body_proc:x},r2\n        jmp     (r2)\n")
-            return "".join(out)
-
-        # the code's length does not depend on the records' or the body's address (all immediates are 24-bit)
-        _lt = len(assemble_syms(_tramps(0x30000, 0x30000, 0x30000), loader_next, label="guard trampolines")[0])
-        _rat = loader_next + _lt
-        _bat = _rat + len(_recs)
-        _bw, _bs = assemble_syms(_body_src, _bat, label="reverb guard body")
-        _tw, _ts = assemble_syms(_tramps(_rat, _bs["init"], _bs["proc"]), loader_next, label="guard trampolines")
-        if len(_tw) != _lt:
-            sys.exit("guard trampolines: the code changed length with its addresses")
-        _loader_check("reverb guard trampolines", loader_next, len(_tw) + len(_recs))
-        window_records["guard trampolines"] = (loader_next, list(_tw) + _recs)
-        for _tag in ("A", "B"):
-            guard_syms[_tag] = {}
-            for _n, _gk in enumerate(GUARD):
-                guard_syms[_tag][f"dwi_{_n}"] = _ts[f"dwi{_tag.lower()}{_n}"]
-                guard_syms[_tag][f"dwp_{_n}"] = _ts[f"dwp{_tag.lower()}{_n}"]
-                guard_records[f"{_gk}:{_tag}"].update(init=guard_syms[_tag][f"dwi_{_n}"], proc=guard_syms[_tag][f"dwp_{_n}"])
-        _loader_check("reverb guard body", _bat, len(_bw))
-        window_records["guard body"] = (_bat, list(_bw))
-        print(f"  reverb guard  trampolines P:0x{loader_next:05x}..0x{_rat:05x} ({_lt} words), records P:0x{_rat:05x}..0x{_bat:05x} "
-              f"({len(_recs)} words), body P:0x{_bat:05x}..0x{_bat + len(_bw):05x} ({len(_bw)} words)")
-        loader_next = _bat + len(_bw)
+    guard_syms, loader_next, stub_syms = _demand_guards(rdw_p, _loader_check, guard_records, loader_next,
+                                                        window_records)
     # ---- HOOKED DEMAND MODULES (docs/contributing/DEMAND_LOADER.md) --------------------------------------
     # A Remix.window_demand module reached by DspHooks, not by an id (SIDECHAIN_COMPRESSOR): its hooks
     # run whether or not its code is loaded, so each jsr goes to a resident stub, reserved here and
@@ -4540,83 +4660,7 @@ hostquit:
         _appends[_platform_at] = (
             "octabam loader + payloads (" + ", ".join(_pnames) + ")", _pappend)
 
-    if ID_SPACE == 64:
-        try:
-            _id_report = idspace.convert(img, _virt, pathlib.Path("out/idspace"))
-        except idspace.Refusal as _e:
-            sys.exit(f"remix {REMIX.name!r}: id_space=64 cannot be applied: {_e}")
-        for _l in _id_report:
-            print(_l)
-
-    # ... and after everything is written but the appends.
-    _kept = _keep.violations(img, BASE, [remix_modules()[k] for k in REMIX.modules])
-    if _kept:
-        sys.exit("this build wrote bytes a module keeps stock:\n  " + "\n  ".join(_kept))
-
-    _grown = ""
-    for _aname, _append in _appends:
-        img.extend(_append)
-        _grown += f" (+{len(_append):,} B {_aname} appended)"
-    out.write_bytes(bytes(img))
-    out.with_suffix(".remix").write_text(
-        f"{REMIX.name} {hashlib.sha256(bytes(img)).hexdigest()}\n")
-    d = sum(1 for x, y in zip(IMG.read_bytes(), img) if x != y)
-    note = _grown
-    if mode_env is not None:
-        note = "   *** DIAGNOSTIC, MODE FORCED -- DO NOT FLASH ***"
-    elif probe == "silence":
-        note = ("   *** DIAGNOSTIC DELAY PROBE -- flashable, but stock DELAY "
-                "writes SILENCE. Not a product build. ***")
-    elif probe == "send":
-        note = ("   *** DIAGNOSTIC DELAY PROBE -- flashable; stock DELAY's "
-                "slot runs SEND. Not a product build. ***")
-    elif probe == "stock":
-        note = ("   *** CONTROL BUILD -- DELAY in the menu, dispatch STOCK. "
-                "Flash this FIRST. Not a product build. ***")
-    elif DEV:
-        note = ("   *** DEV BUILD -- local render only, DO NOT FLASH "
-                "(CHORUS is overwritten). ***")
-    print(f"\n{out}: {len(img):,} bytes, {d} changed" + note)
-
-    if DEV:
-        # Dump payload A straight away. The whole point of the hatch is that
-        # send_probe.py / render_reverb.py can drive the delay, and both take a
-        # .mem -- making the developer remember a separate dsp_modmap
-        # incantation after every build is how the hatch stops being used.
-        import dsp_modmap
-        mem = pathlib.Path("out/dsp/mem_dev_A.mem")
-        mem.parent.mkdir(parents=True, exist_ok=True)
-        dsp_modmap.dumpmem(bytes(img), ["A", str(mem)])
-        if dev_delay is not None:
-            # The delay's code is not IN the payload (no record slack; see
-            # DEV_DELAY_P) -- append its module record to the dump, the same
-            # [u8 space][u32 addr][u32 count][count*u32] format dumpmem
-            # writes. Absent under DEV+SPEC, where payload A legitimately
-            # carries no delay and dev_delay stays None.
-            import struct
-            term = struct.pack("<BII", 0xff, 0, 0)
-            blob = mem.read_bytes()
-            if not blob.endswith(term):
-                sys.exit("mem dump does not end with the 0xff terminator "
-                         "record -- dumpmem's format changed under us")
-            with open(mem, "wb") as fh:
-                fh.write(blob[:-len(term)])
-                fh.write(struct.pack("<BII", 0, DEV_DELAY_P, len(dev_delay)))
-                for w in dev_delay:
-                    fh.write(struct.pack("<I", w))
-                fh.write(term)
-            print(f"  + DELAY SERVER record appended to the dump: "
-                  f"P:0x{DEV_DELAY_P:05x} ({len(dev_delay)} words)")
-        if "DELAY SERVER" in NEW_IDS:
-            print(f"\nDEV hatch ready. All three servers are real in payload A:\n"
-                  f"  python3 tools/harness/send_probe.py --mem {mem}\n"
-                  f"  python3 tools/harness/render_reverb.py loop.wav --mem {mem}\n"
-                  f"DELAY SERVER is id 0x{NEW_IDS['DELAY SERVER']:02x}; "
-                  f"send_probe's entry_points() resolves it from the dump.")
-        else:
-            print(f"\nDEV dump ready ({REMIX.name} carries no DELAY SERVER):\n"
-                  f"  drive dsp_host against {mem} directly, or through "
-                  f"send_probe for the modules it knows.")
+    _write_image(img, _virt, _appends, dev_delay, mode_env, out, probe)
 
 
 if __name__ == "__main__":
