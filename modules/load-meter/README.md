@@ -69,10 +69,10 @@ the last finished frame's:
 | 16 | the sum of bytes 0-15, mod 256 |
 
 `meter.s`'s `lm_scrub` (a detour at `0x4000d310`, the `tstl` before the
-stock recorder reads MAIN) copies the bytes out and zeroes them, before the
-recorder (`0x400068e4`), USB's audio producer and STEMS read the buffer: every
-reader sees stock's bytes; it runs once per frame interrupt (its pass
-count equals the interrupt count, `verify_load_meter` every), ahead of the
+stock recorder reads MAIN) copies and clears the 23 low bytes at fixed offsets.
+It sums the first 16 as it copies them. The upper bytes stay intact. The
+recorder (`0x400068e4`), USB's audio producer and STEMS see the cleaned buffer.
+The scrub runs once per frame interrupt, ahead of the
 recorder's call at `0x4000d340` and USB's audio producer's at `0x4000d9a0`. STEM
 REC reads MAIN from the transfer routine (`0x40004b12`), outside that
 order, and needs none: the meter's bytes are only in the low byte of MAIN's

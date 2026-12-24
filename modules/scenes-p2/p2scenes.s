@@ -73,40 +73,54 @@ frame_hook:
         moveal  %sp@(136),%a5          | a5 = voice records, 64 B a track
         lea     P2W,%a4                | a4 = this track's cache row
         moveq   #0,%d7                 | d7 = track
+| Row: bank/Part, selectors A/B, 24 lock bytes, selector address,
+| and the all-empty test. The address depends only on bank and Part.
 tloop:  lea     TRK_BANK,%a0
-        movel   #BANK_STRIDE,%d2       | here, between the lea and the load: no address-use stall
-        mvzb    %a0@(0,%d7:l),%d0      | bank
+        mvzb    %a0@(0,%d7:l),%d0
         cmpil   #0xff,%d0
         beq     tnext
-        mvzb    %a0@(8,%d7:l),%d1      | part
-        mulu.l  %d0,%d2
+        mvzb    %a0@(8,%d7:l),%d1
+        lsll    #8,%d0
+        orl     %d1,%d0
+        cmpw    %a4@,%d0
+        bne.s   newpart
+        moveal  %a4@(28),%a0
+        swap    %d0
+        movew   %a0@,%d0               | reread both selectors every frame
+        cmpl    %a4@,%d0
+        bne.s   newscene
+        tstl    %a4@(32)
+        beq     tnext
+        moveal  %a0,%a3
+        subal   #SEL_OFF,%a3
+        bra.s   locked
+newpart:
+        movel   %d0,%d2
+        lsrl    #8,%d2
+        movel   #BANK_STRIDE,%d3
+        mulu.l  %d3,%d2
         movel   #PART_STRIDE,%d3
         mulu.l  %d1,%d3
         addl    %d3,%d2
-        addil   #BLOB,%d2
-        moveal  %d2,%a3                | a3 = the track's part window
-        lsll    #8,%d0
-        orl     %d1,%d0
-        addil   #SEL_OFF,%d2
+        addil   #BLOB+SEL_OFF,%d2
         moveal  %d2,%a0
-        lsll    #8,%d0                 | here, between the moveal and the load
-        mvzb    %a0@,%d1               | scene A
-        orl     %d1,%d0
-        lsll    #8,%d0
-        mvzb    %a0@(1),%d1            | scene B
-        orl     %d1,%d0                | d0 = key
-        cmpl    %a4@,%d0
-        beq.s   cached
-        bsr.w   unpack                 | a3, a4, d0 (key), d7 (track)
-cached: movel   %a4@(4),%d0            | any lock at all?
+        movel   %d2,%a4@(28)
+        swap    %d0
+        movew   %a0@,%d0
+newscene:
+        moveal  %a0,%a3
+        subal   #SEL_OFF,%a3
+        bsr.w   unpack
+        movel   %a4@(4),%d0
         andl    %a4@(8),%d0
         andl    %a4@(12),%d0
         andl    %a4@(16),%d0
         andl    %a4@(20),%d0
         andl    %a4@(24),%d0
         addql   #1,%d0
+        movel   %d0,%a4@(32)
         beq     tnext
-        moveq   #0,%d5                 | d5 = disabled sides: bit 0 A, bit 1 B
+locked: moveq   #0,%d5                 | d5 = disabled sides: bit 0 A, bit 1 B
         tstb    SCENE_A_OFF
         beq.s   fa
         moveq   #1,%d5
@@ -146,7 +160,7 @@ fb:     cmpil   #3,%d5
         moveal  %a0@(0,%d0:l:4),%a2
         lea     %a4@(16),%a0
         bsr.w   morph6
-tnext:  lea     %a4@(32),%a4
+tnext:  lea     %a4@(36),%a4
         addql   #1,%d7
         cmpil   #8,%d7
         bne     tloop
@@ -663,7 +677,7 @@ pinval: lea     P2W,%a0
         moveq   #-1,%d0
         moveq   #8,%d1
 pcinv:  movel   %d0,%a0@
-        lea     %a0@(32),%a0
+        lea     %a0@(36),%a0
         subql   #1,%d1
         bne.s   pcinv
         rts
@@ -866,9 +880,10 @@ srdone: movem.l %sp@,%d0-%d1/%a0-%a1
         lea     %sp@(16),%sp
         rts
 
-| The cache: 8 rows of 32 -- key (bank, part, scene A, scene B), then the
-| FX2 A locks (6), FX2 B (6), FX1 A (6), FX1 B (6). A key of -1 never
-| matches (a bank of 0xff is skipped before the compare). In .text: the
+| The cache: 8 rows of 36 -- key (bank, part, scene A, scene B), then the
+| FX2 A locks (6), FX2 B (6), FX1 A (6), FX1 B (6), selector address (4), lock test (4).
+| A key of -1 never matches. A bank of 0xff is skipped before the compare.
+| The row lives in .text because the
 | depacked window is RAM, and a .data section would cost an 8 KB boundary.
         .align  4
-P2W:    .fill   256,1,0xff
+P2W:    .fill   8*36,1,0xff
