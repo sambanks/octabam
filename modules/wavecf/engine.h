@@ -44,6 +44,7 @@ typedef struct {
     int32_t amp_cur, amp_tgt;   /* the track's AMP level, Q30 (1.0 = 1 << 30): ramps across a call (the DSP sees a fixed ATK 0 / HOLD INF / REL INF) */
     int32_t amp_on, amp_htim;   /* 1: attack or hold; 0: releasing. HOLD frames left (0: none) */
     int32_t frames, fstep, last_step, fps;   /* frames counted, at the last step change, the last step word, frames a step */
+    int32_t bend;               /* pitch bend, octaves Q30, on every voice (MIDI LOOPBACK's T1..T8 bend; 0 = none) */
 } Engine;
 
 void eng_init(Engine *e, const int16_t *table, int32_t atk_d0, int32_t rel_d0);

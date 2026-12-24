@@ -671,6 +671,27 @@
       "remix": "midi-loopback",
       "source": "emulator panel UART; composed-plane pixel equality checked",
       "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
+    },
+    "channel-target": {
+      "image": "midi-loopback/channel-target.png",
+      "caption": "MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.",
+      "remix": "midi-loopback",
+      "source": "emulator panel UART",
+      "firmware_sha256": "930e634b21e361a6f529cd4759d61b0d5b0980b817ff4f12b876a6ae155d7858"
+    },
+    "routing-target": {
+      "image": "midi-loopback/routing-target.png",
+      "caption": "ROUTING: a T1..T8 track shows its audio track in place of DEST.",
+      "remix": "midi-loopback",
+      "source": "emulator panel UART",
+      "firmware_sha256": "930e634b21e361a6f529cd4759d61b0d5b0980b817ff4f12b876a6ae155d7858"
+    },
+    "ctrl-target": {
+      "image": "midi-loopback/ctrl-target.png",
+      "caption": "MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.",
+      "remix": "midi-loopback",
+      "source": "emulator panel UART",
+      "firmware_sha256": "4addaac54620f7b61cc707593a9c7f3e3ad213a2d08f7ba402ecd211dff8653f"
     }
   },
   "copy-project": {
@@ -1350,6 +1371,22 @@
       "remix": "test/lfo-waves",
       "source": "emulator panel UART",
       "firmware_sha256": "df91137ce79a16d81169207128c99834e935e18ed13038ce052ab000c91beb1c"
+    }
+  },
+  "lfo-phase-smooth": {
+    "page": {
+      "image": "lfo-phase-smooth/page.png",
+      "caption": "LFO pressed again on the LFO page: PHS1-3 over SMT1-3. Here LFO 1 starts a quarter cycle on and glides (SMT 64), LFO 3 starts half a cycle on and glides briefly.",
+      "remix": "test/lfo-phase-smooth",
+      "source": "emulator panel UART",
+      "firmware_sha256": "2a040b2b0d0adbf3aaf9344ece652f83e5afe8c5662932fde260487f215fd9a9"
+    },
+    "stock": {
+      "image": "lfo-phase-smooth/stock.png",
+      "caption": "LFO a third time: the stock LFO page again.",
+      "remix": "test/lfo-phase-smooth",
+      "source": "emulator panel UART",
+      "firmware_sha256": "2a040b2b0d0adbf3aaf9344ece652f83e5afe8c5662932fde260487f215fd9a9"
     }
   }
 }
