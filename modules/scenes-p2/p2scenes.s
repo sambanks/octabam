@@ -74,7 +74,7 @@ frame_hook:
         lea     P2W,%a4                | a4 = this track's cache row
         moveq   #0,%d7                 | d7 = track
 | Row: bank/Part, selectors A/B, 24 lock bytes, selector address,
-| and the all-empty test. The address depends only on bank and Part.
+| and the locked slots. The address depends only on bank and Part.
 tloop:  lea     TRK_BANK,%a0
         mvzb    %a0@(0,%d7:l),%d0
         cmpil   #0xff,%d0
@@ -89,10 +89,8 @@ tloop:  lea     TRK_BANK,%a0
         movew   %a0@,%d0               | reread both selectors every frame
         cmpl    %a4@,%d0
         bne.s   newscene
-        tstl    %a4@(32)
+        movel   %a4@(32),%d3
         beq     tnext
-        moveal  %a0,%a3
-        subal   #SEL_OFF,%a3
         bra.s   locked
 newpart:
         movel   %d0,%d2
@@ -111,25 +109,18 @@ newscene:
         moveal  %a0,%a3
         subal   #SEL_OFF,%a3
         bsr.w   unpack
-        movel   %a4@(4),%d0
-        andl    %a4@(8),%d0
-        andl    %a4@(12),%d0
-        andl    %a4@(16),%d0
-        andl    %a4@(20),%d0
-        andl    %a4@(24),%d0
-        addql   #1,%d0
-        movel   %d0,%a4@(32)
+        movel   %a4@(32),%d3
         beq     tnext
-locked: moveq   #0,%d5                 | d5 = disabled sides: bit 0 A, bit 1 B
+locked: moveal  %a4@(28),%a3           | a3 = the selectors, d3 = the locked slots
+        moveq   #0,%d4
         tstb    SCENE_A_OFF
-        beq.s   fa
-        moveq   #1,%d5
-fa:     tstb    SCENE_B_OFF
-        beq.s   fb
-        addql   #2,%d5
-fb:     cmpil   #3,%d5
-        beq     tnext                  | both off: stock skips the morph too
-        | Each register below is written at least one instruction before it forms an address (no address-use stall).
+        sne     %d4                    | d4, d5 = 0xff where a side is disabled
+        moveq   #0,%d5
+        tstb    SCENE_B_OFF
+        sne     %d5
+        movel   %d4,%d0
+        andl    %d5,%d0
+        bne     tnext                  | both off: stock skips the morph too
         lea     WEIGHTS,%a0
         movel   %d7,%d0
         movel   %a0@(0,%d7:l:4),%d6
@@ -138,28 +129,57 @@ fb:     cmpil   #3,%d5
         extl    %d6
         negl    %d6                    | d6 = wA = xf*258 (0..0x8000)
         lea     %a5@(0,%d0:l),%a1      | a1 = this track's voice record
-        | FX2: id -> descriptor, locks at a4@(4) (A) / a4@(10) (B), bytes 48..53
-        movel   %a3,%d0
-        addil   #ID2_OFF,%d0
-        addl    %d7,%d0
-        moveal  %d0,%a2                | the id's address; a2 takes the descriptor below
-        lea     DESC2,%a0
-        mvzb    %a2@,%d0
-        moveq   #48,%d4
-        moveal  %a0@(0,%d0:l:4),%a2    | a2 = descriptor (0 = none)
-        lea     %a4@(4),%a0
-        bsr.w   morph6
-        | FX1: locks at a4@(16) / a4@(22), bytes 36..41
-        movel   %a3,%d0
-        addil   #ID1_OFF,%d0
-        addl    %d7,%d0
-        moveal  %d0,%a2
-        lea     DESC1,%a0
-        mvzb    %a2@,%d0
-        moveq   #36,%d4
-        moveal  %a0@(0,%d0:l:4),%a2
-        lea     %a4@(16),%a0
-        bsr.w   morph6
+        | One locked slot a pass. d0 = its place in the row: 4..9 FX2, 16..21 FX1.
+mloop:  movel   %d3,%d1
+        ff1     %d1
+        moveq   #31,%d0
+        subl    %d1,%d0
+        bclr    %d0,%d3
+        cmpil   #16,%d0
+        bcs.s   mfx2
+        mvzb    %a3@(ID1_OFF-SEL_OFF,%d7:l),%d1
+        lea     DESC1,%a2
+        lea     %a1@(20,%d0:l),%a0     | a0 = the slot's byte in the record, 36..41
+        moveal  %a2@(0,%d1:l:4),%a2    | a2 = the descriptor (0 = none)
+        bra.s   mcount
+mfx2:   mvzb    %a3@(ID2_OFF-SEL_OFF,%d7:l),%d1
+        lea     DESC2,%a2
+        lea     %a1@(44,%d0:l),%a0     | 48..53
+        moveal  %a2@(0,%d1:l:4),%a2
+        movel   %a2,%d1
+        beq.s   mlerp
+        lea     %a2@(48),%a2           | its slots start 12 places earlier in the row
+mcount: movel   %a2,%d1
+        beq.s   mlerp                  | no descriptor: a plain lerp
+        movel   %a2@(0x9a+24-64,%d0:l:4),%d1    | the slot's value count
+        cmpil   #128,%d1
+        bge.s   mlerp
+        subal   %a2,%a2                | a select snaps at the midpoint: all B,
+        cmpil   #0x4000,%d6
+        blt.s   mvals
+        moveal  #0x8000,%a2            | or all A
+        bra.s   mvals
+mlerp:  moveal  %d6,%a2
+mvals:  mvzb    %a4@(0,%d0:l),%d1      | A
+        orl     %d4,%d1
+        mvzb    %a4@(6,%d0:l),%d2      | B
+        orl     %d5,%d2
+        cmpil   #0xff,%d1
+        bne.s   mA
+        mvzb    %a0@,%d1               | no lock: the knob, as the copier left it
+mA:     cmpil   #0xff,%d2
+        bne.s   mB
+        mvzb    %a0@,%d2
+mB:     movel   %a2,%d0                | B + ((A - B)*wA + 0.5) >> 15
+        subl    %d2,%d1
+        mulsl   %d0,%d1
+        addil   #0x4000,%d1
+        asrl    #8,%d1
+        asrl    #7,%d1
+        addl    %d2,%d1
+        moveb   %d1,%a0@
+        tstl    %d3
+        bne     mloop
 tnext:  lea     %a4@(36),%a4
         addql   #1,%d7
         cmpil   #8,%d7
@@ -168,69 +188,9 @@ tnext:  lea     %a4@(36),%a4
         addal   #0x80000660,%a2
         jmp     0x4000cf4a
 
-| morph6: six slots. a0 = A locks (B at a0@(6)), a1 = record, a2 = descriptor
-| or 0, d4 = record byte offset of slot 0, d5 = disabled sides, d6 = wA.
-| Clobbers d0-d3, keeps d4-d7 and a0-a5.
-morph6: movel   %d4,%sp@-
-        moveq   #0,%d3                 | d3 = k, set here: it keeps the index from the loop's first load
-        movel   %a3,%sp@-
-mloop:  mvzb    %a0@(0,%d3:l),%d0      | A
-        mvzb    %a0@(6,%d3:l),%d1      | B
-        btst    #0,%d5
-        beq.s   ma
-        movel   #0xff,%d0
-ma:     btst    #1,%d5
-        beq.s   mb
-        movel   #0xff,%d1
-mb:     movel   %d0,%d2
-        andl    %d1,%d2
-        cmpil   #0xff,%d2
-        beq.s   mnext                  | neither side locked
-        mvzb    %a1@(0,%d4:l),%d2      | the knob, as the copier left it
-        cmpil   #0xff,%d0
-        bne.s   mA
-        movel   %d2,%d0
-mA:     cmpil   #0xff,%d1
-        bne.s   mB
-        movel   %d2,%d1
-mB:     movel   %a2,%d2
-        beq.s   mlerp                  | no descriptor: a plain lerp
-        movel   %d3,%d2
-        addql   #6,%d2
-        lsll    #2,%d2
-        addl    %a2,%d2
-        moveal  %d2,%a3
-        movel   %a3@(0x9a),%d2         | the slot's value count
-        cmpil   #128,%d2
-        bge.s   mlerp
-        cmpil   #0x4000,%d6            | a select snaps at the midpoint
-        blt.s   msel_b
-        movel   %d0,%d2
-        bra.s   mstore
-msel_b: movel   %d1,%d2
-        bra.s   mstore
-mlerp:  movel   %d6,%d2
-        mulu.l  %d2,%d0                | A*wA
-        movel   #0x8000,%d2
-        subl    %d6,%d2
-        mulu.l  %d2,%d1                | B*wB
-        addl    %d1,%d0
-        addil   #0x4000,%d0
-        lsrl    #8,%d0
-        lsrl    #7,%d0                 | (A*wA + B*wB + 0.5) >> 15
-        movel   %d0,%d2
-mstore: moveb   %d2,%a1@(0,%d4:l)
-mnext:  addql   #1,%d4
-        addql   #1,%d3
-        cmpil   #6,%d3
-        bne     mloop
-        moveal  %sp@+,%a3
-        movel   %sp@+,%d4
-        rts
-
 | unpack: a3 = part window, a4 = cache row, d0 = key, d7 = track. Fills the
-| row's 24 lock bytes from scene A's and scene B's cells. Clobbers d0-d6,
-| a0, a1.
+| row's 24 lock bytes from scene A's and scene B's cells, and its locked
+| slots: bit n for a lock in row byte n (A) or n + 6 (B). Clobbers d0-d6, a0, a1.
 unpack: movel   %d0,%a4@
         moveq   #-1,%d1
         movel   %d1,%a4@(4)
@@ -246,11 +206,16 @@ unpack: movel   %d0,%a4@
         andil   #0xff,%d6              | d6 = scene B
         moveal  %a4,%a1                | the A sides
         movel   %d5,%d1
+        moveq   #0,%d0                 | the locked slots
         bsr.s   ucells
         lea     %a4@(6),%a1            | the B sides
         movel   %d6,%d1
+        bsr.s   ucells
+        movel   %d0,%a4@(32)
+        rts
 | ucells: d1 = scene, a1 = the row's side base, a3, d7 as above. A lock of
-| FX2 slot k goes to a1@(4 + k), FX1's to a1@(16 + k). Clobbers d1-d4, a0.
+| FX2 slot k goes to a1@(4 + k), FX1's to a1@(16 + k), and sets d0's bit
+| 4 + k or 16 + k. Clobbers d1-d4, a0.
 ucells: cmpil   #15,%d1
         bhi.s   ucdone
         lsll    #8,%d1
@@ -273,7 +238,8 @@ ucloop: mvzb    %a0@,%d1               | track<<4 | fx1<<3 | slot2
         btst    #3,%d1
         beq.s   ucfx
         addil   #12,%d4                | FX1
-ucfx:   moveb   %a0@(1),%d2            | the value
+ucfx:   bset    %d4,%d0
+        moveb   %a0@(1),%d2            | the value
         moveb   %d2,%a1@(0,%d4:l)
 ucnext: lea     %a0@(32),%a0
         subql   #1,%d3
@@ -881,7 +847,7 @@ srdone: movem.l %sp@,%d0-%d1/%a0-%a1
         rts
 
 | The cache: 8 rows of 36 -- key (bank, part, scene A, scene B), then the
-| FX2 A locks (6), FX2 B (6), FX1 A (6), FX1 B (6), selector address (4), lock test (4).
+| FX2 A locks (6), FX2 B (6), FX1 A (6), FX1 B (6), selector address (4), locked slots (4).
 | A key of -1 never matches. A bank of 0xff is skipped before the compare.
 | The row lives in .text because the
 | depacked window is RAM, and a .data section would cost an 8 KB boundary.

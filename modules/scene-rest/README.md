@@ -22,8 +22,10 @@ to one. So a parameter with no lock on either side is multiplied, added
 and rounded back to the value it had.
 
 `rest.s` reads a track's scene bytes in one pass. When none of them is a
-lock it goes on to the next track. Otherwise it mixes the locked
-parameters with stock's multiplies and passes over the rest. Stock has
+lock it goes on to the next track. Otherwise it takes the parameters two at
+a time: a pair with no lock is passed over, a pair locked throughout is
+mixed in one go, and any other pair is mixed one parameter at a time. The
+multiplies are stock's. Stock has
 three copies of the loop, and each has its detour:
 
 | entry | when | site |
@@ -32,7 +34,7 @@ three copies of the loop, and each has its detour:
 | `sr_bonly` | scene A muted | `0x4000cc96` |
 | `sr_aonly` | scene B muted | `0x4000cd7a` |
 
-With no scene locks the loops take about 330 instructions a frame, where
+With no scene locks the loops take about 350 instructions a frame, where
 stock takes about 2,270.
 
 The fourth detour, `sr_part` (`0x4000c0b4`), is the copy a track's first
@@ -44,9 +46,10 @@ starting together in a new Part, that is about 7,900 fewer in one frame.
 
 ## Limits
 
-- A parameter with a lock costs a little more here than in stock. A track
-  comes out even when about 4 in 10 of its pairs of neighbouring
-  parameters hold a lock. Two scenes that lock every parameter on all
-  eight tracks cost about 1,400 instructions a frame more than stock.
+- Two scenes that lock every parameter on all eight tracks cost about 200
+  instructions a frame less than stock. The case that costs more than stock
+  is locks scattered so that neighbouring parameters differ, in more than
+  about 4 in 10 of the pairs of neighbours, with both scenes on: up to about
+  900 instructions a frame when every track is like that.
 
 <!-- no-screen: The frame interrupt skips unlocked parameters without changing the scene editor or its display. -->
