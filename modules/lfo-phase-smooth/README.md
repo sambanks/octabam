@@ -30,21 +30,24 @@ because stock's step and scene locks then take the knobs.
 SAVE PART, RELOAD PART and CLEAR PART take PHS and SMT with the rest of the
 Part: each Part has a saved copy, as stock's has. A Part copied and pasted
 takes them too, and an undo of the paste or of a clear puts them back.
+SAVE CUR BANK and RELOAD CUR BANK take the bank's.
 
 ## Saved
 
 With the project, in `lfophs.work` (and `lfophs.strd` at SAVE PROJECT),
 as a STORE client (id 16): 96 bytes for each Part of each bank, then 96 for
-each saved Part. A project saved without this module loads with every value
+each saved Part. The page writes `lfophs.work` when LFO closes it after a
+change, so a power cut after that keeps the values: stock's battery RAM has
+no room left for a copy. A project saved without this module loads with every value
 at 0 and OFF.
 
 ## Limits
 
 These are not followed yet; each is a follow-up:
 
-- **A power cut.** Values turned since the last SAVE PROJECT or bank change
-  are lost: they have no copy in battery RAM.
-- **SAVE and RELOAD CUR BANK.** They leave PHS and SMT as they were.
+- **A power cut with the values not yet written.** Values turned on a page
+  that was closed by another key, or by a held trig or scene, are written at
+  the next bank change or SAVE PROJECT. A power cut before then loses them.
 - **Locks.** PHS and SMT take no step or scene locks.
 - **Kits.** A Kit does not carry PHS and SMT: LOAD KIT gives the Part the
   values it was last saved with.
@@ -65,7 +68,10 @@ them into the saved Part and clear both. Three more keep the values beside
 stock's clipboard at a Part copy (`0x4002932c`) and beside its undo buffer
 at the undo snapshot (`0x400292a0`), and put the matching ones into the
 Part in the paste's store (`0x40029a84`, after its copy), which a paste and
-an undo both end in.
+an undo both end in. STORE's `bankcopy` (after stock's copy of `bankNN.work` to
+`bankNN.strd` or back) copies the bank's four Parts and their saved copies
+between the tables and `lfophs.strd`; at a reload `lfophs.work` is written
+at once, as the bank load that follows reads it.
 
 `page.c` is the page (a PAGES client on the LFO key in audio and MIDI
 mode, a window over the six knobs' cells), the display tick that copies
