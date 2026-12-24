@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 """Full firmware MIDI/UI/project checks. Uses a copied project and virtual CF only."""
-import argparse
-import hashlib
 import json
 import pathlib
 import subprocess
@@ -12,7 +10,7 @@ import midi_machine
 ROOT=midi_machine.ROOT
 sys.path.insert(0,str(ROOT/'tools'))
 import emu_card
-from hw import ot_project as otp
+from hw import ot_project as otp  # noqa: F401
 OUT=ROOT/'out/midi-loopback-port'
 
 

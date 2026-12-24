@@ -35,7 +35,7 @@ PRE borrows what SIZE frees); `--impulse` prints the predelay a setting actually
 
 Sample rate 44,100 Hz, 16-sample blocks, mono input (left and right summed), stereo out.
 """
-import argparse, math, pathlib, random, struct, sys, wave
+import argparse, math, pathlib, random, sys, wave
 
 SR = 44100
 FRAMES = 16

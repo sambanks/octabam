@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Execute stock track producers through the installed routing adapters."""
-from verify_midi_loopback import Machine, MSG, REGS, STACK, DONE, decode, symbols, Q
+from verify_midi_loopback import Machine, MSG, decode, symbols
 from unicorn.m68k_const import *
 
 

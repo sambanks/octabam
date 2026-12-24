@@ -1,6 +1,6 @@
 """vectors for ssawhost: per frame int32 track, int32 words[84], int32 expected[16]"""
 import random, struct, sys
-import ssaw_int as S, gen_ssaw as G
+import ssaw_int as S
 random.seed(303)
 V = [S.Voice() for _ in range(4)]
 out = open(sys.argv[1], 'wb'); nfr = int(sys.argv[2]) if len(sys.argv) > 2 else 20000

@@ -10,7 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
-import toolpath
+import toolpath  # noqa: F401
 from remix import registry
 from verify_system_events import Fixture
 import tempfile

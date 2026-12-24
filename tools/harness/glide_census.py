@@ -7,7 +7,7 @@ census on a port run).
 
     python3 tools/harness/glide_census.py [mode]      # needs the SPEC dumps of verify_one_bus
 """
-import pathlib, struct, subprocess, sys, math
+import pathlib, subprocess, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa
 import send_probe, verify_one_bus as vo  # noqa
 from remix import registry  # noqa

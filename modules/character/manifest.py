@@ -23,7 +23,7 @@ Page 1: DRV FOLD WDTH COMP TONE MIX; page 2: SAT KEY KLVL TXTR."""
 
 from remix import stations
 from remix.schema import (Store, Gate, Category, Evidence, Level, BusRole, Claims, DspSection, Formatter, Harness,
-                          Kind, MenuEntry, ModeView, Module, Param, YBase)
+                          Kind, MenuEntry, Module, Param, YBase)
 
 _PLAIN = Formatter.PLAIN
 _STEP = Formatter.STEPPED

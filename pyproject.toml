@@ -39,10 +39,15 @@ package = false
 # f-string's braces), which CI's own 3.12 accepts and a 3.10 user's first
 # `make` dies on. E9/F63/F7: syntax and misplaced statements; F82: undefined
 # names; F601: a dict literal that repeats a key (the later value silently
-# wins). Authors' trees (modules/*/upstream) and vendor/ are theirs.
+# wins). F401: an unused import; `import toolpath` is there for what it does to
+# sys.path, and a name imported for another file to take from here, both marked
+# `# noqa: F401`. Authors' trees (modules/*/upstream) and vendor/ are theirs.
 [tool.ruff]
 target-version = "py310"
 extend-exclude = ["vendor", "out", "modules/*/upstream", ".claude"]
 
 [tool.ruff.lint]
-select = ["E9", "F63", "F7", "F82", "F601"]
+select = ["E9", "F63", "F7", "F82", "F601", "F401"]
+
+[tool.ruff.lint.per-file-ignores]
+"modules/_template*/*" = ["F401"]   # the template shows the names a module may need

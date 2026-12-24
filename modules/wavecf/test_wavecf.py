@@ -5,7 +5,6 @@ under Unicorn agree sample for sample on one command stream, and the sound is wh
     python3 modules/wavecf/test_wavecf.py
 
 Needs m68k-elf-gcc / -objcopy / -nm / -objdump, a host cc and .venv/lib/unicorn-emac (make setup)."""
-import os
 import pathlib
 import shutil
 import subprocess

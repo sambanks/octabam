@@ -22,7 +22,6 @@ from remix.schema import Category, Claims, DspHook, DspRange, DspSection, Eviden
 
 _HERE = os.path.relpath(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "tools", "octa303"))
-import o3tables as _T  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "tools", "octa303", "seam"))
 import gen_o3h as _G  # noqa: E402  (generates nothing on import but its lines in memory)
