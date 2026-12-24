@@ -301,6 +301,7 @@ moment it costs real work, and add its line here.
 - [A MIDI start sent 0.1 s after a program change did not start the sequencer](docs/contributing/TRAPS.md#trap-start-after-pc) — wait 3 s and require `0x800065b8` byte 3 = 1 before measuring.
 - [`wait_running` returns before the loaded project's own state has arrived](docs/contributing/TRAPS.md#trap-load-settle) — wait for the BUS channel and a stored value to read as the new project's before sending.
 - [A closed file's block count changes when the kernel writes it back](docs/contributing/TRAPS.md#trap-writeback-blocks) — `card_retention` failed a passed gate; never compare `st_blocks` to tell whether a file changed.
+- [A re-enumeration can fit inside one audio block of the port](docs/contributing/TRAPS.md#trap-usb-reenumerate) — after alt 0, poll EP3 IN to pass device time; a `sleep` in the script passes none.
 - [A short `run` can end before the port has taken a USB transfer](docs/contributing/TRAPS.md#trap-usb-run-end) — `run` on until the reply is there; waiting on the wall clock never ends it.
 
 ## How docs are written here

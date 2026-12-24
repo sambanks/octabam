@@ -2239,6 +2239,16 @@ stored value read as the loaded project's, twice 2 s apart, before sending. **Ga
 card's `st_blocks`, and ext4 changes that count when it writes the page cache to disk, with the size, mtime and ctime as
 they were. **Fix:** identify a file by device, inode, size, mtime and ctime. **Gate:** `test_card_retention`.
 
+<a name="trap-usb-reenumerate"></a>
+
+### A re-enumeration can fit inside one audio block of the port
+
+**`verify_usb` FAILED NOW AND THEN ON ITS FULL-SPEED PACKETS** with `sizes [880, 960]`, which are high-speed packets. The
+device takes alt 0 down at its next audio block, and the port holds device time while a streaming endpoint waits for the
+host. Alt 0, the reset, the enumeration and alt 1 could all land in one block, so the stream never stopped and never read
+the new bus speed. A `sleep` in the script need not pass any device time. **Fix:** poll EP3 IN after alt 0; each poll takes one poll
+interval of device time. **Gate:** `verify_usb` polls 40 times before it changes speed.
+
 <a name="trap-usb-run-end"></a>
 
 ### A short `run` can end before the port has taken a USB transfer
