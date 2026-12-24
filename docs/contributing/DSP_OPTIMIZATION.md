@@ -211,14 +211,12 @@ add up across a remix. Every technique has a row in
   idle cycle (T25). An address register written by a move and used within
   three cycles costs up to three (T26). Move independent work between them;
   in a chain of taps through one `nN`, load each offset right after the
-  previous access, not just before its own (T33: MINIVERB, 101 cycles a
-  sample). Fold plain moves into the parallel slots of the arithmetic beside
+  previous access, not just before its own (T33: up to 3 cycles a tap). Fold plain moves into the parallel slots of the arithmetic beside
   them (T16). This is the "fewer waits" pass that SPECTRUM, MODULATION,
   VIBRATO, CHARACTER and TRANSIENT took.
 - **Walk state by pointer.** `x:(r7+d)` is 2 cycles (3 with a two-word
   displacement); `x:(r3)+` is 1 (T14). Effects that address their state from
-  r7 (VOID, LOFI2, MINIVERB) have 59 to 94 cycles a sample of displaced
-  moves left. Lay the state block out in the order the loop reads it.
+  r7 (VOID, LOFI2) have 88 to 94 cycles a sample of displaced moves left. Lay the state block out in the order the loop reads it.
 - **One-word constants.** A data-register move of a constant whose low 16
   bits are zero has a one-word form (`move #$40,x0` loads `$400000`, T31). An
   `add`, `sub`, `cmp` or `and` of 0 to 63 has a 6-bit form (`add #$1,a`,
@@ -386,7 +384,6 @@ section 3 has the sites):
 | VOCODER | 26.3 % | P reads 151, arithmetic stalls 127, displaced moves 96 | the band table into X once a block; walk the state |
 | CHARACTER TXTR | 15.4 % | arithmetic stalls 88, P reads 41 to 61 | the tables into X; break `chtx2`'s serial chain across channels |
 | LOFI2 | 14.1 % | displaced moves 88, arithmetic stalls 59 | walk the state by pointer |
-| MINIVERB | 11.2 % | displaced moves 59, arithmetic stalls 54 | walk the smoother and damping state by pointer |
 | BBD | 11.5 % | displaced moves 50, arithmetic stalls 40 | walk the state by pointer |
 | VOID | 10.9 % | displaced moves 94, arithmetic stalls 46, branches 36 | walk the state by pointer; Tcc for the short branches |
 
