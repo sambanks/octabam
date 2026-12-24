@@ -14,25 +14,28 @@ interface, and a copy of stock OS 1.40C. Although the Startup Menu is stored
 separately from the main OS, this procedure cannot recover a unit if its Startup
 Menu or MIDI input is not working.
 
-## Reinstall stock OS over MIDI
+## Reinstall the stock OS
 
-1. Power off the unit, then hold **FUNC** while powering on to open the
+If the unit still starts, install Elektron's own `.bin` from the CF card, as in
+[Build and Install](web-builder.md#from-the-cf-card).
+
+If it does not start, send the stock OS over MIDI:
+
+1. Get `OCTATRACK_OS1.40C.syx` from Elektron's Octatrack download page. It is
+   inside the OS 1.40C zip.
+2. Connect your interface's **MIDI OUT** to the Octatrack's **MIDI IN**. The USB
+   port cannot receive an OS upgrade.
+3. Switch the unit off, then hold **FUNC** while switching it on to open the
    **STARTUP MENU**.
-2. Press **TRIG 3** (MIDI UPGRADE) and wait for "READY TO RECEIVE MIDI UPGRADE".
-3. Send `downloads/extracted/OCTATRACK_OS1.40C.syx` (from `make os`, or
-   Elektron's official download) over DIN MIDI using a SysEx app, or run:
+4. Press **TRIG 3** (MIDI UPGRADE) and wait for "READY TO RECEIVE MIDI UPGRADE".
+5. Send the `.syx` file with a SysEx utility, and nothing else on that port.
+6. Wait through PREPARING FLASH and UPDATING FLASH without switching off.
 
-   ```bash
-   make midi-flash PORT=<port> SYX=downloads/extracted/OCTATRACK_OS1.40C.syx
-   ```
-4. Wait through PREPARING FLASH and UPDATING FLASH without powering off.
+If you build from source, `make midi-flash` sends the file for you
+([build guide](https://github.com/sambanks/octabam/blob/main/docs/guide/BUILDING.md#7-if-it-goes-wrong)).
 
-If the Octatrack still boots far enough to enter USB DISK MODE, you can also
-reinstall stock OS from the CF card. The Octatrack's USB port cannot receive OS
-upgrades.
-
-`TRIG 2 → EMPTY RESET` clears battery-backed RAM and settings without touching
-the CF card.
+In the same menu, **TRIG 2** (EMPTY RESET) clears the battery-backed memory and
+settings. It does not touch the CF card.
 
 ## Resolve a saved-data file warning
 

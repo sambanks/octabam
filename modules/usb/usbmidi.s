@@ -390,6 +390,8 @@ usbmidi_tx_ring: .space RING_CAP
 .set CLK_T,         0x46c8345a      | DTCN0 at the last 0xF8
 .set CLK_DT,        0x46c83466      | DTCN0 delta between the last two 0xF8: the MIDI clock handler's tempo input
 .set CLK_GAP,       1881600         | DTCN0 counts (167 ms): the clock handler's resync gap (0x40005a96)
+.set CLK_HANDLER,   0x40005a48      | the MIDI task's 0xF8 handler
+.set CLK_RING,      32              | USB ticks that can wait for it (a power of two)
 .set EP2_RX_DTD,    0x4ec953e0      | next-dTD word; token at +4, buffer at +8
 .set QH_EP2OUT_TOK, 0x4ec9490c      | dQH overlay token
 .set QH_EP2IN_TOK,  0x4ec9494c      | EP2 IN dQH overlay token (QH_EP2IN_W0 0x4ec94940 + 0x0c)
@@ -404,6 +406,7 @@ usbmidi_tx_ring: .space RING_CAP
 
     .global usbmidi_rx_setcfg_shim, usbmidi_rx_isr_shim
     .global usbmidi_rx_reset_shim, usbmidi_rx_sessend_shim, usbmidi_rx_bus_end
+    .global usbmidi_clk_tick
     .global usbmidi_rx_state, usbmidi_rx_errs, usbmidi_rx_sysex, usbmidi_rx_clk_t, usbmidi_rx_dropped
 
 | ---- SET_CONFIGURATION hook (replaces usbmidi.s's detour) ------------------
@@ -700,6 +703,7 @@ usbmidi_rx_decode:
     movel   %d0,CLK_DT
     movel   %d1,CLK_T
     movel   %d1,usbmidi_rx_clk_t
+    bsr     usbmidi_clk_push
     mvzb    %a2@(1,%d2:l),%d0       | the 0xF8 again
 9:  cmpil   #0xf0,%d0
     bnes    12f
@@ -719,6 +723,53 @@ usbmidi_rx_decode:
     subql   #1,%d3
     bgtw    3b
 8:  rts
+
+| ---- one interval per tick ------------------------------------------------
+| The clock handler (0x40005a48) runs in the MIDI task, after the interrupt, and
+| takes its interval from CLK_DT. Two ticks in one packet, or a tick that lands
+| while the last one still waits for the task, overwrite it: each of them then
+| read the last interval, about 0, the long one before it was lost, and the
+| tempo jumped. So each USB tick's interval waits in a ring, and
+| usbmidi_clk_tick, in the handler's place in the realtime table (0x400d2db8),
+| puts the tick's own back into CLK_DT first. A DIN tick puts none in the ring,
+| so with the ring empty CLK_DT is the UART interrupt's, as stock.
+| Indexes count up and are masked; write - read is how many wait.
+
+| usbmidi_clk_push: at SR 0x2700, d0 = the interval. A gap past CLK_GAP starts
+| the ring again (nothing that old still waits), as the handler starts its own;
+| a full ring drops its oldest. Trashes d0-d1/a0.
+usbmidi_clk_push:
+    cmpil   #CLK_GAP,%d0
+    bles    1f
+    movel   usbmidi_clk_wr,%d1
+    movel   %d1,usbmidi_clk_rd
+1:  movel   usbmidi_clk_wr,%d1
+    andil   #CLK_RING-1,%d1
+    lea     usbmidi_clk_ring,%a0
+    movel   %d0,%a0@(0,%d1:l:4)
+    addql   #1,usbmidi_clk_wr
+    movel   usbmidi_clk_wr,%d1
+    subl    usbmidi_clk_rd,%d1
+    moveq   #CLK_RING,%d0
+    cmpl    %d1,%d0
+    bges    2f
+    addql   #1,usbmidi_clk_rd
+2:  rts
+
+| usbmidi_clk_tick: the realtime table's 0xF8 entry, in the MIDI task.
+usbmidi_clk_tick:
+    movew   %sr,%d1
+    movew   #0x2700,%sr
+    movel   usbmidi_clk_rd,%d0
+    cmpl    usbmidi_clk_wr,%d0
+    beqs    1f
+    addql   #1,usbmidi_clk_rd
+    andil   #CLK_RING-1,%d0
+    lea     usbmidi_clk_ring,%a0
+    movel   %a0@(0,%d0:l:4),%d0
+    movel   %d0,CLK_DT
+1:  movew   %d1,%sr
+    jmp     CLK_HANDLER
 
 | usbmidi_rx_din_owns: at SR 0x2700, a2 = the event. Z clear (d0 = 1) when
 | the event is a clock or transport message and DIN is clocking: CLK_T is not
@@ -825,6 +876,9 @@ usbmidi_rx_sysex: .byte 0           | 1 = an F0 arrived over USB since the last 
 usbmidi_rx_errs:  .long 0
 usbmidi_rx_snap:  .long 0           | ENDPTCOMPLETE's EP2 bits as read by the current usb_isr entry
 usbmidi_rx_clk_t: .long 0           | DTCN0 at the last 0xF8 this decoder stamped
+usbmidi_clk_wr:   .long 0           | intervals put in the ring, and taken (usbmidi_clk_push)
+usbmidi_clk_rd:   .long 0
+usbmidi_clk_ring: .fill CLK_RING,4,0
 usbmidi_rx_dropped: .long 0         | USB clock and transport events dropped while DIN clocked
 usbmidi_rx_rs:    .long 0           | DIN's framer state across a USB message (usbmidi_rx_rs_save)
 usbmidi_rx_pend:  .long 0

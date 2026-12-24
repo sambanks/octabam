@@ -64,6 +64,9 @@ make reverb IN=loop.wav ARGS='--wet --mode all'
 Never claim something works because it assembled or linked. `make check` (run by CI) is
 the floor; `docs/contributing/TESTING.md` says what each gate proves and what
 none of them can see.
+`docs/contributing/TESTING_MAP.md` is where to start: which instrument
+answers which question, what to run for each kind of change, and how to
+drive a unit over USB (REMOTE, REMIX SWITCH, LOAD METER) without the panel.
 
 **Before opening a PR:** rebase onto `origin/main`. A draft PR runs no
 gates (only classify, docs and the unit tests); marking it ready runs them,
@@ -182,7 +185,8 @@ moment it costs real work, and add its line here.
 - [A measurement can be structurally blind to what it rules out](docs/contributing/TRAPS.md#trap-blind-instrument) — before a null result, ask what the instrument cannot see.
 - [`dsp_host -trace` skips the body of a `do` loop](docs/contributing/TRAPS.md#trap-trace-do) — the interpreter runs the loop in one step; trace with `-steptrace`.
 - [Sequential sample loops were priced as alternative modes](docs/contributing/TRAPS.md#trap-sequential-limiter): mark sequential loops explicitly; first-transient render gates catch previous-block gain lag.
-- [A permanent delay can lose its live flag](docs/contributing/TRAPS.md#trap-aux-frame-stamp) — AUX FRAME keeps the chain open and gives every core B sender the same block counter.
+- [A permanent delay can lose its live flag](docs/contributing/TRAPS.md#trap-aux-frame-stamp) — AUX FRAME keeps the chain open.
+- [A block counter of core B's own keeps the offset it booted with](docs/contributing/TRAPS.md#trap-core-label) — read core A's rotation at the frame-head handshake (`aux_label`), never count blocks separately.
 - [A bus client that registers and writes zero steals everyone's level](docs/contributing/TRAPS.md#trap-bus-zero-client) — N/(N+1) dilution; gate registration on the knob.
 - [r7 scratch `$00..$83` is the per-instance block; `$84+` hangs the unit](docs/contributing/TRAPS.md#trap-r7-scratch) — the slot census of the source is the truth, not the header map.
 - [A dump can resolve a dispatch entry for an effect it does not contain](docs/contributing/TRAPS.md#trap-dump-alias) — `SPEC=1` aliases the absent server to SEND; check which code the entry points at before believing negatives.

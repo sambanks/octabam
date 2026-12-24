@@ -95,7 +95,7 @@ MODULE = Module(
         Param(b"DLY", 18, active=True, formatter=_PLAIN,
               doc="sweep centre, 0.2 to 23 ms; in COMB the pitch, in PHSR the stages (2, 4, 6, 8)"),
         Param(b"FDBK", 64, 128, active=True, formatter=_BIPOL,
-              doc="64 is none: feedback from the swept tap; PHSR regen; COMB decay time and polarity"),
+              doc="0 is none: feedback from the swept tap; PHSR regen; COMB decay time and polarity"),
         Param(b"LOFI", 0, active=True, formatter=_PLAIN,
               doc="coarse clock and bit depth on the line: hold up to 65 samples, 24 bits then 16 to 5"),
         # MIX bottom right, as on every effect (Sam, image 29)

@@ -187,9 +187,12 @@ FX1 and FX2 rows of one setting price the same and are shown once.
   ran from internal P (window placement landed that evening, `1a7bf9d7`,
   `36b86291`). Where the 27 Oct images (`COST-*`: BBD, DISTORX, MINIVERB,
   STUTTR, VOID) put their effects is not recorded; their figures fit the model
-  about as well as the internal ones. A window effect's real cost may be higher than its figure
-  here. To settle it, read one effect's slot cost on a unit from internal P
-  and from the window, the same code.
+  about as well as the internal ones. An effect that runs from the window
+  costs about its cycles here plus one for every word it fetches, so there an
+  ordinary one-word instruction costs 2: CHARACTER TUBE at its dearest is
+  6.6 % from internal P and about 11.5 % from the window, MODULATION PHSR
+  4.2 % and about 7.7 %. That sum lands within about 0.6 points of slot costs
+  read on a MKII. Word count matters as much as cycles there.
 
 ## 2. What each effect costs
 
@@ -197,22 +200,22 @@ FX1 and FX2 rows of one setting price the same and are shown once.
 
 | effect | setting (variant) | instr/sample | cycles/sample | % of a frame | stalls | where the cycles above one an instruction go |
 |---|---|---|---|---|---|---|
-| MODULATION | JUNO (def) | 191.6 | 278.4 | 6.1 % | 27.7 | branches 18, calls 16, arithmetic stalls 14 |
-| MODULATION | DIM (def) | 234.5 | 338.7 | 7.5 % | 26.7 | branches 26, arithmetic stalls 16, calls 16 |
-| MODULATION | FLNG (def) | 230.4 | 349.6 | 7.7 % | 33.8 | calls 28, branches 26, arithmetic stalls 16 |
-| MODULATION | COMB (def) | 224.5 | 297.7 | 6.6 % | 31.7 | arithmetic stalls 21, calls 16, displaced moves 8 |
-| MODULATION | PHSR (def) | 271.5 | 366.9 | 8.1 % | 40.1 | arithmetic stalls 34, calls 29, do/rep 8 |
+| MODULATION | JUNO (def) | 101.7 | 139.7 | 3.1 % | 12.2 | arithmetic stalls 9, branches 7, displaced moves 6 |
+| MODULATION | DIM (def) | 127.3 | 174.2 | 3.8 % | 12.1 | branches 15, arithmetic stalls 9, displaced moves 6 |
+| MODULATION | FLNG (def) | 127.9 | 182.7 | 4.0 % | 14.2 | branches 15, arithmetic stalls 10, `lua` 9 |
+| MODULATION | COMB (def) | 153.1 | 195.3 | 4.3 % | 20.6 | arithmetic stalls 14, displaced moves 6, `lua` 4 |
+| MODULATION | PHSR (def) | 153.6 | 191.4 | 4.2 % | 10.6 | displaced moves 10, arithmetic stalls 9, calls 5 |
 | SPECTRUM | LADR (max) | 207.9 | 289.1 | 6.4 % | 44.4 | arithmetic stalls 42, calls 21, displaced moves 5 |
 | SPECTRUM | SEM (def) | 137.0 | 193.2 | 4.3 % | 23.6 | arithmetic stalls 22, calls 10, displaced moves 9 |
 | SPECTRUM | ISO (def) | 213.2 | 303.9 | 6.7 % | 31.2 | arithmetic stalls 27, (rn+nn) addresses 21, calls 14 |
 | SPECTRUM | VOWL (def) | 224.9 | 308.6 | 6.8 % | 37.4 | arithmetic stalls 35, calls 23, displaced moves 7 |
-| CHARACTER | SAT=TAPE (max) | 261.8 | 406.2 | 9.0 % | 79.5 | arithmetic stalls 62, branches 16, calls 14 |
-| CHARACTER | SAT=TUBE (max) | 257.9 | 423.0 | 9.3 % | 72.7 | arithmetic stalls 53, branches 24, P reads (movem) 20 |
-| CHARACTER | SAT=INFL (max) | 223.9 | 353.9 | 7.8 % | 70.2 | arithmetic stalls 52, branches 24, stalls after lua 13 |
+| CHARACTER | SAT=TAPE (max) | 224.9 | 301.4 | 6.7 % | 32.9 | arithmetic stalls 29, branches 24, displaced moves 6 |
+| CHARACTER | SAT=TUBE (max) | 214.2 | 297.3 | 6.6 % | 30.1 | arithmetic stalls 24, P reads (movem) 20, branches 17 |
+| CHARACTER | SAT=INFL (max) | 186.9 | 264.6 | 5.8 % | 28.6 | branches 32, arithmetic stalls 25, displaced moves 6 |
 | CHARACTER TXTR | SAT=TAPE (max) | 416.1 | 676.0 | 14.9 % | 114.6 | arithmetic stalls 88, P reads (movem) 41, calls 26 |
 | CHARACTER TXTR | SAT=TUBE (max) | 411.1 | 696.3 | 15.4 % | 111.8 | arithmetic stalls 83, P reads (movem) 61, branches 28 |
 | CHARACTER TXTR | SAT=INFL (max) | 385.8 | 634.7 | 14.0 % | 107.8 | arithmetic stalls 81, P reads (movem) 41, branches 28 |
-| TRANSIENT | defaults (def) | 169.0 | 266.9 | 5.9 % | 33.5 | displaced moves 27, P reads (movem) 21, arithmetic stalls 19 |
+| TRANSIENT | defaults (def) | 162.0 | 242.9 | 5.4 % | 16.5 | displaced moves 27, P reads (movem) 21, two-word forms 16 |
 | SHATTER | HARD (max) | 170.8 | 252.2 | 5.6 % | 14.6 | branches 40, arithmetic stalls 12, displaced moves 11 |
 | SHATTER | SOFT (max) | 182.8 | 270.2 | 6.0 % | 18.6 | branches 40, arithmetic stalls 16, displaced moves 11 |
 | SHATTER | CHAOS (max) | 171.2 | 253.2 | 5.6 % | 14.6 | branches 40, arithmetic stalls 12, displaced moves 11 |
@@ -313,14 +316,18 @@ have.
   A-1's 6 cycles hold (section 1): BAND's 30 words copied into X or Y once a
   block would remove them. 96 of displaced moves.
   T34 later took four small constants into the 6-bit form: 4 words.
-- **CHARACTER TXTR** (15.4 %) and **CHARACTER** (9.3 %; 9.5 % before
-  CHARACTER's pass). The passes (their READMEs) loaded constants
-  in one word, short immediates and 6-bit ones: six in CHARACTER (6 words),
-  ten in CHARACTER TXTR (10 words, 1.6 cycles a sample). Left in both:
-  arithmetic stalls (55 to 88; TXTR's `chtx2`, 30 a sample, is one serial
-  chain a channel), P reads (20 to 61) and a `lua` followed at once by a read
+- **CHARACTER TXTR** (15.4 %). The pass (its README) loaded ten constants in
+  one word, short immediates and 6-bit ones (10 words, 1.6 cycles a sample).
+  Left: arithmetic stalls (81 to 88; `chtx2`, 30 a sample, is one serial chain
+  a channel), P reads (41 to 61) and a `lua` followed at once by a read
   through its register (`lua (r5+$2),r5` then `move x:(r5),a`, 13 to 16 if a
-  `lua` destination interlocks).
+  `lua` destination interlocks). CHARACTER's rewrite below has not been carried
+  over.
+- **CHARACTER** (up to 6.7 %). The loop works L and R side by side, writes each
+  saturator out per channel instead of calling it, and skips the fold and the
+  ramps when they are at rest. Left: TUBE's four table reads from P (20), one
+  serial chain a channel in each saturator (about 25 of stalls) and the
+  dispatches (17 to 32).
 - **RESONATOR** (6.4 %; 14.0 % with the filter as a subroutine). The band
   filter runs inline, four passes a channel, with the coefficients and the sum
   in registers. Left: one arithmetic stall a pass.
@@ -350,17 +357,11 @@ have.
   (about 40 cycles a sample).
   T34 later took two small constants into the 6-bit form: 2 words, 1.0 cycle a
   sample.
-- **MODULATION** (up to 8.1 %, PHSR; FLNG 7.7 %). The stall pass
-  (its README) took `mo_tap`'s and `mo_herm`'s stalls from 6 to 2 a call, the
-  line writes' address stalls, and the frame advance's `lua`: 23 to 28 cycles
-  a sample in the line modes and COMB, 5 in PHSR. Left: `mo_tap`'s last
-  2-cycle AGU wait, `mo_itrd`'s `sub b,a` / `move a,x0`, FLNG's fixed-tap line
-  write (`mo_whl`: `move r6,r5` then the step), and the 1-cycle stalls of the
-  mix tails. Calls (16 to 29) and LINE's arm
-  branches (18 to 26) are the forms. 35 to 45 cycles a sample of stalls,
-  depending on the mode.
-  T34 later took thirteen small constants into the 6-bit form: 13 words, FLNG
-  2.4 cycles a sample.
+- **MODULATION** (up to 4.3 %). Every loop works L and R side by side with no
+  calls: the delay lines are modulo rings with the write pointer in a register,
+  LOFI's counter and compare serve both channels, and PHSR's allpass stage is
+  three instructions. Left: LINE's branch to the mode's tail (7 to 15) and
+  about ten single-cycle stalls.
 - **VIBRATO** (3.9 %; 4.6 % before the stall pass, its README).
   The pass took `vb_tap`'s stalls from 6 to 2 a call, the line writes' address
   and transfer stalls, and the frame advance's two steps: 30 cycles a sample.
@@ -383,7 +384,7 @@ have.
 - **DISTORX** (8.3 % at RAT and TURB). Displaced moves (70), arithmetic stalls
   (35). The pass (its README) loaded fifteen constants in one word,
   in the template: 15 words, 0.5 cycles a sample.
-- **TRANSIENT** (5.9 %; 6.0 % before its passes, its README: five
+- **TRANSIENT** (5.4 %; 6.0 % before its passes, its README: five
   constants in one word, 5 words and 3.1 cycles a sample) and **EUCLID** (4.9 %;
   5.1 % before EUCLID's pass, its README: the frame advance one
   `lua` in both loops, the parked input taken from its register, three constants
@@ -405,16 +406,16 @@ have.
 The sites of each effect's dearest setting, largest first (the full list:
 `--top N`):
 
-**MODULATION**, FLNG (def): 349.6 cycles a sample, 33.8 of them stalls.
+**MODULATION**, COMB (def): 195.3 cycles a sample, 20.6 of them stalls.
 
 | stall/sample | kind | the instruction that waits | waits on |
 |---|---|---|---|
-| 6.00 | agu | `move (r5)+n5` at mo_tap+12 | `move a1,n5` at mo_tap+10 |
-| 4.00 | arith | `move a,x0` at mo_itrd+3 | `sub b,a` at mo_itrd+2 |
-| 3.00 | agu-lua | `move a,x:(r3)+` at mo_whl+0 | `lua (r3+$2),r3` at mo_nhl+0 |
-| 2.00 | agu | `move (r5)+n5` at mo_whl+8 | `move r6,r5` at mo_whl+6 |
-| 1.00 | arith | `move a,x:(r1)+` at mo_line+113 | `add x0,a r2,r5` at mo_line+112 |
-| 1.00 | arith-tcc | `move a1,n1` at mo_line+136 | `tge x0,a` at mo_line+135 |
+| 1.88 | agu | `move x:(r1)+,x0` at norep_md_01+62 | `move r4,r1` at norep_md_01+188 |
+| 1.00 | arith | `move a,x:(r1)+` at norep_md_01+67 | `add x0,a` at norep_md_01+66 |
+| 1.00 | agu-lua | `move y:(r5)-,x1` at norep_md_01+81 | `lua (r2)-n2,r5` at norep_md_01+78 |
+| 1.00 | transfer | `sub x1,a a,x0 y:(r5)-,b` at norep_md_01+83 | `move y:(r5)-,a` at norep_md_01+82 |
+| 1.00 | arith | `tfr x1,a a,y0` at norep_md_01+93 | `add x1,a` at norep_md_01+92 |
+| 1.00 | arith | `move b,x1` at norep_md_01+102 | `mac y1,x1,b` at norep_md_01+101 |
 
 **SPECTRUM**, ISO (def): 303.9 cycles a sample, 31.2 of them stalls.
 
@@ -427,16 +428,16 @@ The sites of each effect's dearest setting, largest first (the full list:
 | 2.00 | arith | `asl a a,x:(r1)+` at fs_ccore+20 | `mpy x0,y1,a` at fs_ccore+19 |
 | 2.00 | arith | `move a,x:(r1)+` at fs_ccore+24 | `add #>$7fffff,a` at fs_ccore+22 |
 
-**CHARACTER**, SAT=TUBE (max): 423.0 cycles a sample, 72.7 of them stalls.
+**CHARACTER**, SAT=TUBE (max): 297.3 cycles a sample, 30.1 of them stalls.
 
 | stall/sample | kind | the instruction that waits | waits on |
 |---|---|---|---|
-| 3.00 | agu-lua | `move x:(r5),a` at proc+575 | `lua (r5+$2),r5` at proc+574 |
-| 3.00 | agu-lua | `move x:(r5),a` at proc+579 | `lua (r5+$6),r5` at proc+578 |
-| 3.00 | agu-lua | `move x:(r5),a` at proc+586 | `lua (r5+$2),r5` at proc+585 |
-| 2.00 | agu-lua | `move x:(r3)+,x0` at proc+568 | `lua (r4+$3d),r3` at proc+566 |
-| 2.00 | arith | `abs a a,x1` at proc+830 | `mpy x0,y1,a #$40,b` at proc+829 |
-| 2.00 | arith | `tst b b,y0` at proc+832 | `sub a,b #$0,x0` at proc+831 |
+| 1.00 | arith | `mpy y0,x0,a b,x0` at proc+647 | `asl b a,x0` at proc+646 |
+| 1.00 | arith | `asl b a,x0` at proc+650 | `asl a` at proc+649 |
+| 1.00 | arith | `move x:(r5)+,b b,y0` at proc+651 | `asl b a,x0` at proc+650 |
+| 1.00 | arith | `move b,a` at proc+832 | `sub a,b` at proc+831 |
+| 1.00 | arith | `move b1,n1` at proc+836 | `asr #$12,b,b` at proc+835 |
+| 1.00 | agu | `move p:(r2+n2),y1` at proc+840 | `move b1,n2` at proc+837 |
 
 **CHARACTER TXTR**, SAT=TUBE (max): 696.3 cycles a sample, 111.8 of them stalls
 (after the pass; 697.9 before).
@@ -450,17 +451,16 @@ The sites of each effect's dearest setting, largest first (the full list:
 | 2.00 | agu-lua | `move x:(r3)+,x0` at ch_rdone+4 | `lua (r4+$3d),r3` at ch_rdone+2 |
 | 2.00 | arith | `move a,b` at chtx2+2 | `abs a` at chtx2+1 |
 
-**TRANSIENT**, defaults (def): 266.9 cycles a sample, 33.5 of them stalls (after the
- pass, its README: four constants in one word; 270.0 before).
+**TRANSIENT**, defaults (def): 242.9 cycles a sample, 16.5 of them stalls.
 
 | stall/sample | kind | the instruction that waits | waits on |
 |---|---|---|---|
 | 1.00 | arith | `move b,x0` at proc+63 | `abs b` at proc+62 |
 | 1.00 | arith-tcc | `move a,x1` at proc+66 | `tlt x0,a` at proc+65 |
-| 1.00 | transfer | `move a1,x0` at proc+69 | `move x:(r7+$6),a0` at proc+68 |
-| 1.00 | arith-tcc | `move a1,x:(r7+$4)` at proc+75 | `tlt x1,a` at proc+74 |
-| 1.00 | arith | `move a1,x1` at proc+88 | `asl #$1,a,a` at proc+87 |
-| 1.00 | arith | `move a1,n5` at proc+90 | `asr #$12,a,a` at proc+89 |
+| 1.00 | arith | `move a1,n5` at proc+89 | `asr #$12,a,a` at proc+88 |
+| 1.00 | arith | `move b,y1` at proc+100 | `sub a,b` at proc+99 |
+| 1.00 | arith-tcc | `move a,x0` at proc+114 | `tgt x0,a` at proc+113 |
+| 1.00 | arith-tcc | `move a,x0` at proc+126 | `tgt x0,a` at proc+125 |
 
 **SHATTER**, SOFT (max): 270.2 cycles a sample, 18.6 of them stalls.
 

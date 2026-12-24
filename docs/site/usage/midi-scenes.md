@@ -32,7 +32,7 @@ affects an audio track, and an audio lock never affects a MIDI track.
 - A track's locks affect only that track.
 - Locks are saved with the project when you run SAVE PROJECT, and the current
   bank's working copy survives a power-off.
-- Kits do not include a Part's MIDI locks.
+- A [Kit](kits.md) includes its Part's MIDI locks.
 - Page 2 of FX1 and FX2 has its own scene locks (SCENES P2).
 - Holding a scene button while pressing MIDI shows that scene's locks for the
   tracks you switch to, just as if you had pressed the scene button after

@@ -147,8 +147,9 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**CLOCK FIX**](clock-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Keep playing to an external MIDI clock when the unit is very busy. |
 | [**DELAY REST**](delay-rest/README.md) | [Sam Banks](https://github.com/sambanks) | Tracks whose stock DELAY is silent skip the delay's ring transfers: less ColdFire time every frame. |
 | [**FRAME GUARD**](frame-guard/README.md) | [Sam Banks](https://github.com/sambanks) | A late frame interrupt waits out the window in which the DSP's frame exchange stalls at START and at a program change. |
+| [**FRAME LOOPS**](frame-loops/README.md) | [Sam Banks](https://github.com/sambanks) | Reduce ColdFire work during sample playback and on tracks with no active parameter smoothing. |
 | [**LFO REST**](lfo-rest/README.md) | [Sam Banks](https://github.com/sambanks) | Track LFOs at depth 0 skip their waveform and destination write: less ColdFire time every frame. |
-| [**LOCK SKIP**](lock-skip/README.md) | [Sam Banks](https://github.com/sambanks) | A trig with no parameter locks skips stock's lock loops: less ColdFire time in every frame a note starts. |
+| [**LOCK SKIP**](lock-skip/README.md) | [Sam Banks](https://github.com/sambanks) | A trig handles only the parameters it locks: less ColdFire time in every frame a note starts. |
 | [**LOFI AMF FIX**](lofi-amf-fix/README.md) | [Bryan T](https://github.com/bryantysinger) | Fixes stock LO-FI's AMF knob. Ported from bryantysinger/octa-bt-pt. |
 | [**PART SRAM**](part-sram/README.md) | [Sam Banks](https://github.com/sambanks) | The frame interrupt's 16 per-track recorder calls read the current Part from SRAM, not CS1: less ColdFire time every frame. |
 | [**PART SWITCH FIX**](part-switch-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Keep audio trigs playing when a pattern change selects a different Part. |
@@ -156,6 +157,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**REC CS1 SKIP**](rec-cs1-skip/README.md) | [Bryan T](https://github.com/bryantysinger) | The recorder's per-frame control-record update without its redundant CS1 writes: less ColdFire time per recording track. |
 | [**RECORDER LOOP FIX**](recorder-loop-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Fixes the recorder's loop click: a re-bound sample keeps its place, a take is exactly the arm spacing, and sound-on-sound no longer plays a zero at the seam. |
 | [**SAMPLE ADVANCE**](sample-advance/README.md) | [Sam Banks](https://github.com/sambanks) | Advance sample positions in one operation at a 1:1 ratio. |
+| [**SCENE REST**](scene-rest/README.md) | [Sam Banks](https://github.com/sambanks) | Parameters no scene locks skip the crossfader's maths: less ColdFire time every frame. |
 | [**SLIDE REST**](slide-rest/README.md) | [Sam Banks](https://github.com/sambanks) | Skip redundant parameter calculations on tracks with empty slide records. |
 | [**TIMER FIX**](timer-fix/README.md) | [Sam Banks](https://github.com/sambanks) | Keep screens and pop-ups redrawing after a tap tempo with FUNC held. |
 | [**USB RESET FIX**](usb-reset-fix/README.md) | [xynta](https://github.com/xynta) | Fixes stock's USB bus reset leaving the last mass-storage transfer slot active, which hung the unit when a computer reset it with a reply unread (a Mac waking from sleep). |

@@ -91,7 +91,7 @@ MODULE = Module(
         # chain to the reverb carries wet*DLY, DLY being BusVerb's page-2
         # knob (a crossfade until 15 Sep 2026).
         Param(b"WET", 127, active=True, formatter=_PLAIN,
-              doc="level of the repeats on this track (the reverb's DLY sets what the reverb hears)"),
+              doc="level of the delay's return (the reverb's DLY sets what the reverb hears)"),
         # ---- page 2 -------------------------------------------------------
         # MODE on slot 6: an even slot is the one the panel's page-2 knob
         # editor writes (docs/firmware/MAINMENU.md 9c-ii). The DSP reads $c's
@@ -116,7 +116,7 @@ MODULE = Module(
         # PTCH on page-2 slot 10: the DSP reads $e's KNOB field. GRAIN's
         # pitch; idle in other modes.
         Param(b"PTCH", 64, 128, active=True, formatter=_PLAIN, link=True,
-              doc="GRAIN: pitch +-2 octaves, 64 unison (a held MIDI note overrides); idle in other modes"),
+              doc="GRAIN: pitch +-2 octaves, 64 unison; idle in other modes"),
         # TIME on page-2 slot 11, $e's companion field (page-1 slot 1 until
         # 26 Sep 2026, when WOW left to make room for REV). Tempo-sync's
         # division formatter follows it here.

@@ -7,7 +7,7 @@ Writes the generated pages (gitignored, so the deploy builds them fresh):
 
   manual/...          the manual of the published remixes, one for all of them (gen_manual.py)
   community.md         the community remixes (remixes/community/), one section each
-  _remix-<name>.md     the module table of each published remix's overview page
+  _remix-<name>.md     the module table of each published remix, included in choose-remix.md
 
 Only the remixes in release.REMIXES are published. The pages are rendered at
 deploy time (the Pages workflow on main; the site job of ci.yml on a PR), so
@@ -99,6 +99,7 @@ def _label(m) -> str:
         "delay-rest": "Delay rest",
         "sample-advance": "Sample advance",
         "slide-rest": "Slide rest",
+        "scene-rest": "Scene rest",
         "lock-skip": "Lock skip",
         "lfo-rest": "LFO rest",
         "rec-trig-mute": "Recorder trig mute",
@@ -329,7 +330,7 @@ def module_page(m, mods, book) -> str:
         n = html.escape(name)
         names.append(f'<a href="{html.escape(url)}">{n}</a>' if url else n)
     byline = ", ".join(names)
-    lines = ["---", "not_in_nav: true", "---", "", f"# {_label(m)}", "", f'<p class="byline">By {byline}</p>', ""]
+    lines = ["---", "not_in_nav: true", f"in_manual: {str(m.key in book.has).lower()}", "---", "", f"# {_label(m)}", "", f'<p class="byline">By {byline}</p>', ""]
     import gen_manual
     import release
     v = release.VERSION

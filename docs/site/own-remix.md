@@ -1,4 +1,4 @@
-# Build Your Own Remix
+# Create a Remix
 
 You can build a custom remix from any compatible combination of modules in
 octabam. A remix defines which modules are included and which effects appear in
@@ -66,7 +66,7 @@ This creates `out/OCTATRACK_OCTABAM1.bin` (CF card image),
 `out/OCTATRACK_OS1.40C_OCTABAM1.syx` (MIDI image), and an `.RMX` file. See the
 [build guide](https://github.com/sambanks/octabam/blob/main/docs/guide/BUILDING.md)
 for details on the `BUILD` tag, and follow
-[Install the image](web-builder.md#install-the-image) to install.
+[Install the image](web-builder.md#3-install-the-image) to install.
 
 ## 5. Share it
 
@@ -81,9 +81,7 @@ passes `make check` when that release is built. Leave the files under
 
 ## Next steps
 
-- Ready-made remixes: [Octabam v0.7.3](remix-octabam.md),
-  [Octabam Verbs](remix-octabam-verbs.md), and
-  [Octabam Bus](remix-octabam-bus.md).
+- Compare the [ready-made remixes](choose-remix.md).
 - Browse [Community Remixes](reference/community.md) shared by other users.
 - Read the
   [developer documentation](https://github.com/sambanks/octabam/blob/main/CONTRIBUTING.md)

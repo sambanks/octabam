@@ -1,14 +1,7 @@
 """octabam-verbs -- octabam with VERBERATION in place of the three stock reverbs: the core ColdFire modules, every other ColdFire module that fits, the 11 other stock effects, and MODULATION, SPECTRUM, CHARACTER, SHATTER and COMPRESSOR's side-chain loaded on demand, and VIBRATO, TRANSIENT and RESONATOR resident in the reverbs' words. PLATE REV, SPRING REV and DARK REV are off both choosers and their ids are VERB PLATE, VERB ROOM and VERB HALL: VERBERATION's code starting in PLATE, ROOM and HALL mode."""
 from remix.schema import Pin, Evidence, Level, Remix
+from remix.official import CORE, COLDFIRE
 
-CORE = ("BRAIN", "STORE", "KITS", "MIDI SCENES", "SCENES P2", "PLOCKS P2",
-        "CC MAP", "CC FEEDBACK", "USB",
-        "RECORDER LOOP FIX", "BATCH_BUGFIXES", "ERASE_EMPTY_TRIGLESS_LOCKS",
-        "QUANTIZE_LIVE_REC_TOGGLE", "REC_TRIG_MUTE", "MUTE_MODES", "PATTERN MUTE",
-        "SCALE QUANTIZER", "TUNER", "SCOPE", "DIRECT_JUMP_KYOTI", "RELOAD_FROM_PROJECT", "RLEN PLEN",
-        "ATA WRITE GUARD", "ARR ROW CAP", "BROWSE PATH GUARD", "USB RESET FIX", "EVENTS",
-        "LOAD METER", "FRAME GUARD", "FRAME RECOVERY", "PART SRAM", "PART SWITCH FIX", "TIMER FIX", "CLOCK FIX", "DELAY REST",
-        "SAMPLE ADVANCE", "SLIDE REST", "LOCK SKIP", "LFO REST", "REMOTE")
 # COMPRESSOR's row is SIDECHAIN_COMPRESSOR's: stock COMPRESSOR with a side-chain KEY on page 2, its DSP
 # loaded on demand while a track uses COMPRESSOR (docs/contributing/DEMAND_LOADER.md). Out 1 Nov 2026 (433e22e)
 # with TRANSIENT and DISTORX, back 4 Nov 2026: KEY reads "--" while the side-chain is not loaded (#934).
@@ -21,34 +14,6 @@ OURS = ("MODULATION", "SPECTRUM", "CHARACTER", "SHATTER", "VERBERATION", "VERB P
 RESIDENT = ("VIBRATO", "TRANSIENT", "RESONATOR")
 # VERB PARTS converts a Part saved with a stock reverb to its row's defaults as the firmware applies it.
 VERB_PARTS = ("VERB PARTS",)
-# Every other ColdFire module that can share this image (the ledger; HOOKS joins the pairs that
-# share a stock site). Not here: ANALOG BD (its fixed pre-boot DSP scratch 0x40b00000 is under
-# this much DRAM code), SYNTH MACHINE (the cave 0x400d24d0 the stock DELAY reads, and OCTA303's
-# renderer and resolver; CX OSC takes that machine slot instead),
-# CF METER IDLE and WAVE LOAD (CF METER's FX2 id is MODULATION's),
-# DIRECT JUMP and PERSISTENT BUFFERS (DIRECT_JUMP_KYOTI and BUFFER
-# SAVER do their jobs), and the bus and diagnostic modules (TEMPO SYNC, TEMPO BUS, RIG HOSTS, BOOT TRACE).
-# SCOPE and MIDI SCALES are not here either: images with them left program changes
-# unapplied in a loader soak (2 to 5 of 32 transitions; none in the images without them) on Sam's MKII, 1 Nov 2026.
-# RND NAME returns here with octabam (pools 128x128); re-soak on this composition is still open
-# (docs/contributing/FAILURE_MODES.md).
-# STEM REC was left out with MIDI SCALES and is back from 2 Dec 2026: its author reports it stable on his MKII after his ColdFire changes.
-# FX2 LOCK is not here: it makes the FX2 chooser's YES close without selecting, and this remix has no engine to lock to a track.
-# Added 7 Nov 2026 (each builds beside the rest; not yet soaked here): SCALES, as in octabam; CHORDS FACTORY with PAGES, the page
-# key it cycles; SCREEN, SLOW LFO, BAR LED and REC CS1 SKIP.
-# CX OSC back in with octabam after #1276. The 1 Nov USB-audio stall recipe has not been re-run (FAILURE_MODES.md).
-# PLACE=DRAM beside OCTA303.
-# Added for 0.7 (each builds beside the rest; not yet soaked here): LAZY CHOP with LAZY CHOP TEMPO, LOCK EDIT,
-# SRC3 KEY, TRACK TRIG MODE, XF CURVE and ZOOM KEEP. TRIG MUTE is not here: its trig + FUNC takes the
-# trig-held FUNC + knob turn that removes a lock (PLOCKS P2's page 2 included). PAGE LOOP is not here: a
-# TRACK PATTERNS change to a shorter pattern leaves its looped page past the pattern's end (issue to its author).
-COLDFIRE = ("SCALES", "OCTA303", "WAVE CF", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER", "COPY PROJECT",
-            "RND NAME", "SEQ",
-            "TRACK PATTERNS", "VARISPEED", "LFO RELOAD",
-            "CHORDS FACTORY", "PAGES", "SCREEN", "SLOW LFO", "BAR LED", "REC CS1 SKIP",
-            "LAZY CHOP", "LAZY CHOP TEMPO", "LOCK EDIT", "SRC3 KEY",
-            "TRACK TRIG MODE", "XF CURVE", "ZOOM KEEP",
-            "MIDI LOOPBACK", "MIDI LOOPBACK SCENES", "STEM REC", "ONEHANDFILL", "APPLY SCENE")
 STOCK_FX1 = ("FILTER", "EQUALIZER", "DJ EQ", "PHASER", "FLANGER", "CHORUS", "SPATIALIZER",
              "COMB FILTER", "SIDECHAIN_COMPRESSOR", "LO-FI")
 
@@ -86,15 +51,15 @@ REMIX = Remix(
     # DLCOPY follows the five demand entries (x:$33da3 + 8 k, k = 0..4).
     window=(("DLCOPY", 0x33DCB), ("KEYBUS", 0x37EA0), ("LOAD METER", 0x37DA3),
             ("SPECTRUM", 0x33820), ("CHARACTER", 0x37820), ("MODULATION", 0x3B820),
-            ("SIDECHAIN_COMPRESSOR", 0x3F820), ("SHATTER", 0x3BE00)),
+            ("SIDECHAIN_COMPRESSOR", 0x3F820), ("SHATTER", 0x3BDA3)),
     # DLPUMP loads in this order, and the first free home wins: SIDECHAIN_COMPRESSOR has one home, the fourth
     # block, which the others reach only as their second or later home.
-    # SHATTER window record at 0x3be00 (after MODULATION); was behind CHARACTER until LIM + CHARACTER growth
-    # overlapped LOAD METER. Demand homes: 0x33820 and 0x3f820 (not 0x3b820 — same block as 0x3be00).
+    # SHATTER (FX2 only) sits in MODULATION's block, after it and above the highest word DARK REV writes (offset 0x3da2);
+    # it has to end by 0x3c000, where T4's FX2 buffer starts. Its other homes leave that block out.
     window_demand=("MODULATION", "SPECTRUM", "CHARACTER", "SIDECHAIN_COMPRESSOR", "SHATTER"),
     # The other homes: each effect can be loaded into any block it fits (the code is assembled once per home). The loader
-    # sends the first home whose block holds no other demand effect (no reverb here reaches a home). MODULATION (1,561 words) needs a block with 2,016
-    # words above 0x3820, which the third and fourth have; the first two end at the loader (1,411 words).
+    # sends the first home whose block holds no other demand effect (no reverb here reaches a home). MODULATION's
+    # homes are the third and fourth blocks, with 2,016 words above 0x3820; the first two end at the loader (1,411 words).
     window_homes=(("MODULATION", 0x3F820),
                   ("SPECTRUM", 0x37820), ("SPECTRUM", 0x3B820), ("SPECTRUM", 0x3F820),
                   ("CHARACTER", 0x33820), ("CHARACTER", 0x3B820), ("CHARACTER", 0x3F820),
