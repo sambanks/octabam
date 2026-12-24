@@ -550,26 +550,26 @@ def capture_lfo_waves(p,r):
 
 
 def capture_midi_harmony(p,r):
-    # MIDI T1's NOTE SETUP (FUNC + SRC): HARM (encoder F) turned to CHORD, read back from the
+    # MIDI T1's NOTE SETUP (FUNC + SRC): HARM (encoder F) turned ON, read back from the
     # window's staged value of slot F (0x460d5cb4 + 4 * 5) and pushed, which commits it to the
     # Part as stock commits CHAN, BANK and PROG; then the NOTE page with NOT2 turned
-    # to +2 (encoder D), read back from bank 1 Part 1's page-1 record (0x400e21e0 + 0x8f162 + 3).
+    # to +4 (encoder D), read back from bank 1 Part 1's page-1 record (0x400e21e0 + 0x8f162 + 3).
     press(p,'midi');press(p,'t1')
     p.chord('func','pg_playback')
     for _ in range(64):
-        if p.peek(0x460d5cc8,4)[3]==2: break
+        if p.peek(0x460d5cc8,4)[3]==1: break
         enc(p,5,1)
     else:
-        raise SystemExit('midi-harmony capture: HARM does not reach CHORD')
+        raise SystemExit('midi-harmony capture: HARM does not reach ON')
     press_encoder(p,5)
-    shot(p,'midi-harmony','setup','NOTE SETUP with HARM at CHORD: NOTE is a degree of the scale, NOT2-4 count steps of it.',r)
+    shot(p,'midi-harmony','setup','NOTE SETUP with HARM ON: every note the track plays follows its scale.',r)
     press(p,'pg_playback')
     for _ in range(64):
-        if p.peek(0x40171345,1)[0]==66: break
-        enc(p,3,1 if p.peek(0x40171345,1)[0]<66 else -1)
+        if p.peek(0x40171345,1)[0]==68: break
+        enc(p,3,1 if p.peek(0x40171345,1)[0]<68 else -1)
     else:
-        raise SystemExit('midi-harmony capture: NOT2 does not reach +2')
-    shot(p,'midi-harmony','note','The NOTE page under CHORD: NOTE 1:3, degree 1 in octave 3; NOT2 +2 plays the scale\'s third, E 3 on KEY OFF.',r)
+        raise SystemExit('midi-harmony capture: NOT2 does not reach +4')
+    shot(p,'midi-harmony','note','The NOTE page with HARM ON: NOTE 1:3, degree 1 in octave 3; NOT2 +4 plays the scale\'s third, E 3 on KEY OFF.',r)
 
 
 def press_encoder(p, n):

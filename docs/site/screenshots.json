@@ -1355,17 +1355,17 @@
   "midi-harmony": {
     "setup": {
       "image": "midi-harmony/setup.png",
-      "caption": "NOTE SETUP with HARM at CHORD: NOTE is a degree of the scale, NOT2-4 count steps of it.",
+      "caption": "NOTE SETUP with HARM ON: every note the track plays follows its scale.",
       "remix": "test/midi-harmony",
       "source": "emulator panel UART",
-      "firmware_sha256": "1b378c1b4017139d2041d7866584e33c3b576381532557b988156a5177e8cf96"
+      "firmware_sha256": "432427de0a7779bc52c3b747f4cab92a4d0e3711fc87e389bfb68e1ab755dc94"
     },
     "note": {
       "image": "midi-harmony/note.png",
-      "caption": "The NOTE page under CHORD: NOTE 1:3, degree 1 in octave 3; NOT2 +2 plays the scale's third, E 3 on KEY OFF.",
+      "caption": "The NOTE page with HARM ON: NOTE 1:3, degree 1 in octave 3; NOT2 +4 plays the scale's third, E 3 on KEY OFF.",
       "remix": "test/midi-harmony",
       "source": "emulator panel UART",
-      "firmware_sha256": "1b378c1b4017139d2041d7866584e33c3b576381532557b988156a5177e8cf96"
+      "firmware_sha256": "432427de0a7779bc52c3b747f4cab92a4d0e3711fc87e389bfb68e1ab755dc94"
     }
   }
 }
