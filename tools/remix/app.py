@@ -43,7 +43,7 @@ from rich.markup import escape  # noqa: E402  (rich ships with textual)
 
 from remix import audition, registry, rig, stock  # noqa: E402
 from remix.schema import CATEGORY_TITLE, Category, NO_FALLBACK, on_the_bus  # noqa: E402
-from remix.state import (BUILT_IMAGE, CAVE_BYTES, DONOR_WORDS, ROOT,  # noqa: E402
+from remix.state import (BUILT_IMAGE, CAVE_BYTES, ROOT,  # noqa: E402
                          State)
 
 
@@ -167,8 +167,7 @@ def save_config(cfg):
 def source_dir():
     """The directory the SOURCE row browses, in precedence order: the env
     override, what `d` last chose, then out/dry/."""
-    env = (os.environ.get("REMIXER_SOURCES")
-           or os.environ.get("WORKBENCH_SOURCES"))
+    env = os.environ.get("REMIXER_SOURCES")
     if env:
         return pathlib.Path(env).expanduser()
     saved = load_config().get("source_dir")
@@ -2330,8 +2329,7 @@ class Remixer(App):
         # (e.g. gruvbox, nord, textual-dark) for anyone who wants otherwise.
         import os
         from textual.theme import BUILTIN_THEMES
-        want = (os.environ.get("REMIXER_THEME")
-                or os.environ.get("WORKBENCH_THEME") or "ansi-dark")
+        want = os.environ.get("REMIXER_THEME") or "ansi-dark"
         self.theme = want if want in BUILTIN_THEMES else "ansi-dark"
         self.switch_mode("remixer")
 

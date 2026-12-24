@@ -62,17 +62,17 @@ REMIX = Remix(
             ("SIDECHAIN_COMPRESSOR", 0x3F820), ("SHATTER", 0x33820)),
     # DLPUMP loads in this order, and the first free home wins: SIDECHAIN_COMPRESSOR has one home, the fourth
     # block, which the others reach only as their second or later home.
-    # CHARACTER (1,879 words with TXTR's tables) fits only the third and fourth blocks, so the others, SHATTER
-    # (FX2 only) included, try the first two before those. SHATTER's home in the third block is above the highest word
-    # DARK REV writes (offset 0x3da2) and ends by 0x3c000, where T4's FX2 buffer starts.
+    # MODULATION, SPECTRUM and SHATTER (FX2 only) try the first two blocks first, CHARACTER the third.
+    # SHATTER's home in the third block is above the highest word DARK REV writes (offset 0x3da2) and ends
+    # by 0x3c000, where T4's FX2 buffer starts.
     window_demand=("MODULATION", "SPECTRUM", "CHARACTER", "SIDECHAIN_COMPRESSOR", "SHATTER"),
     # The other homes: each effect can be loaded into any block it fits (the code is assembled once per home). The loader
     # sends the first home whose block holds no other demand effect and whose FX2 slot is not a stock reverb that reaches
-    # the code, and moves a loaded effect when such a reverb arrives. CHARACTER's
-    # homes are the third and fourth blocks, with 2,016 words above 0x3820; the first two end at the loader (1,411 words).
+    # the code, and moves a loaded effect when such a reverb arrives.
+    # The first two blocks end at the loader, 1,411 words above 0x3820; the third and fourth have 2,016.
     window_homes=(("MODULATION", 0x33820), ("MODULATION", 0x3B820), ("MODULATION", 0x3F820),
                   ("SPECTRUM", 0x37820), ("SPECTRUM", 0x3B820), ("SPECTRUM", 0x3F820),
-                  ("CHARACTER", 0x3F820),
+                  ("CHARACTER", 0x33820), ("CHARACTER", 0x37820), ("CHARACTER", 0x3F820),
                   ("SHATTER", 0x37820), ("SHATTER", 0x3BDA3), ("SHATTER", 0x3F820)),
     window_guard=("PLATE REV", "DARK REV", "SPRING REV"),
     # The loader follows DLCOPY (164 words, one free word between); SC's bridged stubs then end at 0x33FFE, two

@@ -1,7 +1,7 @@
 from pathlib import Path
-import concurrent.futures,hashlib,json,re,shutil,subprocess,sys
+import concurrent.futures,hashlib,json,shutil,subprocess,sys
 ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT/'tools'));import toolpath,emu_card
+sys.path.insert(0,str(ROOT/'tools'));import toolpath,emu_card  # noqa: F401
 import argparse
 ap=argparse.ArgumentParser(description='Native A03 EXT to A02 INT regression, with/without retained audio T1. Uses a disposable LB-CHECK/LB-FRESH v23 fixture; never writes the source.')
 ap.add_argument('--image',type=Path,required=True)

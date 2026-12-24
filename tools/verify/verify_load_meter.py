@@ -49,7 +49,7 @@ port's cycle table; its timer moves in 1,024-count steps, so only means over
 many samples are compared), DMA timing, hardware jitter. Every % and count is
 a hardware-round item.
 """
-import argparse, concurrent.futures, os, pathlib, re, shutil, struct, subprocess, sys
+import argparse, concurrent.futures, os, pathlib, shutil, struct, subprocess, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401
 from remix import registry  # noqa: E402

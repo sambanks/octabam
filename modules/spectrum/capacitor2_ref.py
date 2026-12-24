@@ -4,7 +4,6 @@ Capacitor2Proc.cpp's processDoubleReplacing with the per-buffer parameter
 chase held at its target (ours chases per block) and the dither dropped.
 A = lowpass (0..1, 1 open), B = highpass (0..1, 0 off), C = NonLin (0 mild
 .. 1 intense), wet = 1."""
-import math
 
 
 class Capacitor2:

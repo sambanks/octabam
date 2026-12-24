@@ -230,7 +230,6 @@ check('penv_starts_high_falls_to_the_note_and_restarts', o[0] == (48 << 8) + 604
 o = pitchrun('penv_down', (0, 2, 0, 64, 0, 0), hold(Wn(64), 3000))
 check('penv_down_rises_to_the_note', o[0] == (48 << 8) - 6144 and o[-1] in (48 << 8, (48 << 8) - 1) and all(b >= a for a, b in zip(o, o[1:])), (o[0], o[-1]))
 o = pitchrun('vibrato', (0, 2, 127, 127, 64, 0), hold(Wn(64), 1200))
-import itertools
 ups = [i for i in range(1, len(o) - 1) if o[i - 1] < (48 << 8) <= o[i]]
 check('vibrato_a_semitone_each_way_at_25_hz', max(o) - (48 << 8) in range(250, 255) and (48 << 8) - min(o) in range(250, 256)
       and len(ups) >= 9 and all(abs((b - a) - 2756.25 / 25.0) <= 1.5 for a, b in zip(ups, ups[1:])), (max(o), min(o), ups[:4]))
