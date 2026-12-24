@@ -34,16 +34,17 @@ BASE_IMG = 0x40000400
 FLEX = 1
 
 TEST_CLIENTS = (
-    ("TA", "ta", b"TA\x01", "TESTA", FLEX, True, ("page", "tick", "keep")),
-    ("TB", "tb", b"TB\x02", "TESTB", FLEX, False, ("page",)),
-    ("TC", "tc", b"TC\x03", "TESTC", FLEX, False, ("page",)),
+    ("TA", "ta", b"TA\x01", "TESTA", FLEX, True, ("page", "tick", "keep"), 0),
+    ("TB", "tb", b"TB\x02", "TESTB", FLEX, False, ("page", "sign"), 1),
+    ("TC", "tc", b"TC\x03", "TESTC", FLEX, False, ("page",), 0),
 )
 PAGES = {"TA": 0x41A00000, "TB": 0x41B00000, "TC": 0x41B80000}
 DEFAULTS = {"TA": bytes(range(1, 13)), "TB": bytes(range(21, 33)), "TC": bytes(range(41, 53))}
-TICKS, KEEPS, SEEN = 0x41C00000, 0x41C00004, 0x41C00008
+TICKS, KEEPS, SEEN, SIGNS, SIGNED_AT, TOASTS = 0x41C00000, 0x41C00004, 0x41C00008, 0x41C0000C, 0x41C00010, 0x41C00020
+NOTIFY = 0x4005A2B8
 TEST_UNIT = f"""
         .text
-        .global ta_mc_page, ta_mc_tick, ta_mc_keep, ta_mc_defaults, tb_mc_page, tb_mc_defaults
+        .global ta_mc_page, ta_mc_tick, ta_mc_keep, ta_mc_defaults, tb_mc_page, tb_mc_defaults, tb_mc_sign
         .global tc_mc_page, tc_mc_defaults
 ta_mc_page:
         move.l  #0x{PAGES['TA']:08x},%d0
@@ -59,6 +60,15 @@ ta_mc_tick:
         rts
 ta_mc_keep:
         addq.l  #1,(0x{KEEPS:08x}).l
+        rts
+tb_mc_sign:                             | records each call's Part and track, in call order (two at most)
+        move.l  (0x{SIGNS:08x}).l,%d0
+        lsl.l   #3,%d0
+        movea.l %d0,%a0
+        adda.l  #0x{SIGNED_AT:08x},%a0
+        move.l  4(%sp),(%a0)+
+        move.l  8(%sp),(%a0)
+        addq.l  #1,(0x{SIGNS:08x}).l
         rts
 ta_mc_defaults:
         .byte   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
@@ -121,6 +131,7 @@ def unicorn(clients):
             unit = dataclasses.replace(UNIT, include=inc)        # this manifest's tables, not the registry's
             segs, sym = vh._link_units(work, keys, [("MACHINES", unit), ("TEST", client)])
             validator = asm(work, "validator", VALIDATOR)
+            notify = asm(work, "notify", f"addq.l #1,(0x{TOASTS:08x}).l\nrts\n")
     finally:
         inc.__globals__["CLIENTS"] = saved
     u = vh._uc(segs)
@@ -133,6 +144,7 @@ def unicorn(clients):
     for stub in (0x4005213C, 0x4007E940):                                       # the tick's two stock calls
         u.mem_write(stub, b"\x4e\x75")
     u.mem_write(0x40002320, validator)
+    u.mem_write(NOTIFY, notify)
     u.mem_write(FLEX_DEFAULTS, bytes(range(0x40, 0x4C)))
     u.mem_map(0x80000000, 0x2000)                                                # the live lane, its words and slews
     LFO_D, AMP_D = bytes(range(0x60, 0x6C)), bytes(range(0x70, 0x7C))
@@ -154,7 +166,7 @@ def unicorn(clients):
         u.mem_write(CUR_TRACK, b"\x02")
         for i, p in enumerate(stock_pages):
             wr(PB_TABLE + 4 * i, p)
-        for a in (TICKS, KEEPS, SEEN, SRC_CURSOR, SRC_FOCUS, SRC_WIN):
+        for a in (TICKS, KEEPS, SEEN, SIGNS, TOASTS, SRC_CURSOR, SRC_FOCUS, SRC_WIN):
             wr(a, 0)
         u.mem_write(sym["mc_pick"], b"\x00")
         u.mem_write(sym["mc_pb_held"], b"\x00")
@@ -271,7 +283,9 @@ def unicorn(clients):
             pages = [rb(a + 0x11A + 96, 24) + rb(a + 0x2F2 + 120, 30) for a in (PARTX, SRAM)]
             want_pages = INIT_P1 + bytes(12) + INIT_P2 if init else bytes(54)
             lane = rb(0x80000810 + 72 * 4 + 6, 12)
-            ok = (pc == 0x40079822 and rb(PARTX + 0x22 + 4)[0] == (FLEX if client else row)
+            want_signs = 2 if first and "sign" in client[6] else 0
+            signs = [(rd(SIGNED_AT + 8 * k), rd(SIGNED_AT + 8 * k + 4)) for k in range(rd(SIGNS))]
+            ok = (pc == 0x40079822 and signs == [(PARTX, 4), (SRAM, 4)][:want_signs] and rb(PARTX + 0x22 + 4)[0] == (FLEX if client else row)
                   and rb(PARTX + 0x3C + 120, 3) == sig and rb(SRAM + 0x3C + 120, 3) == sig
                   and knobs == want_knobs and pages[0] == want_pages and pages[1] == want_pages
                   and (not init or lane == INIT_P1))
@@ -283,7 +297,8 @@ def unicorn(clients):
     check(not bad, f"[{name}] mc_main_commit: {res} cases -- a client's row stores FLEX and signs the Part and its "
                    f"battery copy, its defaults on a first signing only; any other row clears it, FLEX's defaults "
                    f"when it leaves a client; a change to or from a client gives the stock new-track AMP, AMP "
-                   f"SETUP, LFO and LFO SETUP in both copies and the live lane, FX kept"
+                   f"SETUP, LFO and LFO SETUP in both copies and the live lane, FX kept; a first signing calls "
+                   f"the client's sign hook on the Part, then its copy"
                    f"{f' {bad}' if bad else ''}")
 
     # 5. SRC SETUP: the commit, and RIGHT on TA's row picking FLEX's slot list
@@ -374,6 +389,50 @@ def unicorn(clients):
           and rd(KEEPS) == 2,
           f"[{name}] mc_validate: stock sees FLEX's defaults on a client's knobs, they are put back after, the "
           f"client's keep hook runs before and after, stock's result returned")
+    if n < 2:
+        return
+
+    # 10. TB's limit of one: a second TB track is refused, from the list and from SRC SETUP
+    reset()
+    track(1, "TB")
+    track(1, "TB", SRAM)
+    track(4, "flex")
+    pc, x, _ = run(sym["mc_main_commit"], 0x40079822, {0: 0, 1: 4, 4: rows["TB"], 8: PARTX + 0x22 + 4, 9: BANK})
+    refused = (rb(PARTX + 0x22 + 4)[0], rb(PARTX + 0x3C + 120, 3), rb(SRAM + 0x3C + 120, 3), rd(TOASTS), rd(SIGNS))
+    reset()
+    track(1, "TB")
+    track(4, "flex")
+    wr(SRC_CURSOR, rows["TB"])
+    pc1, x1, _ = run(sym["mc_src_commit"], 0x4005A61C, {0: 0, 2: 4, 9: BANK})
+    refused_src = (x1[1], rb(PARTX + 0x3C + 120, 3), rd(TOASTS))
+    check(refused == (FLEX, bytes(3), bytes(3), 1, 0) and refused_src == (FLEX, bytes(3), 1),
+          f"[{name}] TB's limit of one: a second TB track from the list or SRC SETUP shows MACHINE LIMIT and "
+          f"stores FLEX unsigned in both copies, no sign hook ({refused}, {refused_src})")
+    reset()
+    track(1, "TB")
+    track(1, "TB", SRAM)
+    u.mem_write(PARTX + 0x30 + 30, b"\x66")
+    run(sym["mc_main_commit"], 0x40079822, {0: 0, 1: 1, 4: rows["TB"], 8: PARTX + 0x22 + 1, 9: BANK})
+    again = (rb(PARTX + 0x3C + 30, 3), rb(PARTX + 0x30 + 30)[0], rd(TOASTS))
+    reset()
+    track(1, "TA")
+    track(2, "TA")
+    track(4, "flex")
+    run(sym["mc_main_commit"], 0x40079822, {0: 0, 1: 4, 4: rows["TA"], 8: PARTX + 0x22 + 4, 9: BANK})
+    ta3 = (rb(PARTX + 0x3C + 120, 3), rd(TOASTS))
+    check(again == (b"TB\x02", 0x66, 0) and ta3 == (b"TA\x01", 0),
+          f"[{name}] TB again on its own track keeps it, and TA (no limit) takes a third track ({again}, {ta3})")
+    # a loaded Part with two TB tracks keeps the first; TA keeps all three
+    reset()
+    for t, k in ((0, "TA"), (2, "TB"), (3, "TA"), (5, "TB"), (6, "TA")):
+        track(t, k)
+    u.mem_write(PARTX + 0x30 + 150, b"\x77")
+    pc, x, _ = run(sym["mc_validate_entry"], DONE, stack=(DONE, PARTX))
+    kept = [rb(PARTX + 0x3C + 30 * t, 3) for t in range(8)]
+    check(pc == DONE and kept == [b"TA\x01", bytes(3), b"TB\x02", b"TA\x01", bytes(3), bytes(3), b"TA\x01", bytes(3)]
+          and rb(PARTX + 0x30 + 150, 6) + rb(PARTX + 0x1E0 + 150, 6) == bytes(range(0x40, 0x4C)),
+          f"[{name}] mc_validate: a Part with two TB tracks keeps the first, the second unsigned with FLEX's "
+          f"defaults; TA keeps three ({kept})")
 
 
 def real_clients():
