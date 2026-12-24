@@ -19,11 +19,13 @@
     python3 tools/hw/ot_project.py clean SRC_DIR DEST_DIR              # a copy with FX1/FX2 = NONE everywhere, pages zero
 
 Writes edit GAIN= lines only, preserve CRLF and byte length discipline of the
-rest of the file, and refuse to run without a same-day backup directory
-matching /Users/sambanks/octa/backups/*pregain*.
+rest of the file, and refuse to run without a backup directory matching
+*pregain* in ~/octa/backups, or in the directory OT_BACKUPS names.
 """
 import os
 import json, pathlib, re, sys, glob
+
+BACKUPS = pathlib.Path(os.environ.get("OT_BACKUPS") or "~/octa/backups").expanduser()
 
 # ⚠️ EIGHT PART RECORDS, not four: 1-4 are the CURRENT parts and 5-8 are the
 # SAVED copies the unit restores on RELOAD PART. Verified against
@@ -211,8 +213,9 @@ def clone_samples(src, dest, template, length=64, scale="1/4X"):
 
 
 def guard_backup():
-    if not glob.glob("/Users/sambanks/octa/backups/*pregain*"):
-        sys.exit("no pregain backup found -- refusing to write")
+    if not glob.glob(str(BACKUPS / "*pregain*")):
+        sys.exit(f"no backup matching {BACKUPS}/*pregain* -- refusing to write (copy the project there first, "
+                 "or name your backup directory in OT_BACKUPS)")
 
 def apply_gains(pdir, changes):
     guard_backup()

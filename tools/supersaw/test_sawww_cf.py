@@ -279,5 +279,8 @@ check('all_twelve_knobs_drawn_and_named', _rec and _rig.cpu.mem.r(_rec + 0x18a, 
       _rec and [_txt(_rec + 0x3a + 6 * i, 4) for i in range(6)])
 check('lfo_names_flex_and_others_stock', lfoname(False)[:2] == (('stock', PB_TABLE, 1), True)
       and lfoname(False, machine=2)[:2] == (('stock', PB_TABLE, 2), True), (lfoname(False)[:2], lfoname(False, 2)[:2]))
+import subprocess
+_g = subprocess.run([sys.executable, os.path.join(HERE, 'gen_ssaw.py'), '--check'], capture_output=True, text=True)
+check('ssaw_asm_is_what_gen_ssaw_writes', _g.returncode == 0, (_g.stdout + _g.stderr).strip())
 print('test_sawww_cf: %s' % ('OK' if not fails else 'FAILED ' + ', '.join(fails)))
 sys.exit(1 if fails else 0)

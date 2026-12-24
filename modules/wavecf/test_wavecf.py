@@ -43,6 +43,10 @@ def E():
 def main():
     check(tables.text() == (HERE / "tables.s").read_text() and tables.text_c() == (HERE / "wcf_data.c").read_text(),
           "tables.s and wcf_data.c are what tables.py makes")
+    # the build links wavecf.s; everything below compiles the C
+    r = subprocess.run([sys.executable, str(HERE / "generate.py"), "--check"], capture_output=True, text=True)
+    check(r.returncode == 0, "wavecf.s carries the engine generate.py compiles from the C"
+          + ("" if r.returncode == 0 else ": " + (r.stderr.strip() or "?").splitlines()[-1]))
     with tempfile.TemporaryDirectory(prefix="wavecf-") as td:
         td = pathlib.Path(td)
         SRC = [str(HERE / f) for f in ("engine.c", "wcf.c", "wcf_data.c")]

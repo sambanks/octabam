@@ -20,7 +20,7 @@ In the DIN + USB run every USB tick must be dropped (usbmidi_rx_dropped,
 and reads about twice DIN's tempo.
 
 Then two USB runs in which a tick is held back and arrives in one packet with the next one or two, as from a
-computer that stalls: the tempo, read after every tick, must stay where the same late ticks over DIN put it. A handler that reads the last
+computer that stalls: the tempo, read after every tick, must stay in the band late ticks move it to over DIN (LATE_LO..LATE_HI). A handler that reads the last
 interval for each of them loses the long one and the tempo jumps.
 
 Then, with TRANSPORT RECEIVE set (0x80000029), a START, 48 clocks and a STOP
@@ -56,6 +56,10 @@ TRANSPORT_RECEIVE = 0x80000029  # byte, nonzero: START/STOP are taken (docs/firm
 TRANSPORT = 0x800065b8          # longword: 1 = the sequencer plays, 0 = stopped and rewound (docs/firmware/STEM_REC.md 1.7)
 CLK_DT = 0x46c83466             # DTCN0 delta between the last two 0xF8
 TICKS = 48
+# The tempo (BPM * 24) a late tick may move to, with a clock of 2400. The handler's own swing depends on where
+# the ticks fall in its task's schedule, so one DIN run is no bound for one USB run: over DIN and USB alike it
+# reaches 2354..2637. With stock's handler in the table's 0xF8 entry (0x400d2db8), the fault, USB reaches 2866..3169.
+LATE_LO, LATE_HI = 2300, 2740
 TASK_TICK = 10.0                # ms: the kernel's tick, the step in which an idle port's time advances
 RUNS = [("DIN", 25.0), ("DIN+USB", 25.0), ("USB", 50.0), ("USB", 37.5)]     # ms per tick asked; the port lands them at 25.0, 30.0 (two 12.5 ms halves), 50.0, 40.0 ms (100, 83.3, 50, 62.5 BPM)
 
@@ -208,8 +212,8 @@ def main():
                 send(b, src, 0xfc, 250)
                 seen[src] = (min(got), max(got))
             (dl, dh), (ul, uh) = seen["DIN"], seen["USB"]
-            check(f"every 24th tick held back and sent with the next {bunch - 1}: USB tempo {ul}..{uh}, DIN's {dl}..{dh} +-2%",
-                  0.98 * dl <= ul and uh <= 1.02 * dh)
+            check(f"every 24th tick held back and sent with the next {bunch - 1}: USB tempo {ul}..{uh}, "
+                  f"want {LATE_LO}..{LATE_HI} (DIN's {dl}..{dh})", LATE_LO <= ul and uh <= LATE_HI)
         cmd(f"poke {TRANSPORT_RECEIVE:#x} {peek(TRANSPORT_RECEIVE, 1) | 1:02x}")
         seen = {}
         for src in ("DIN", "USB"):
