@@ -21,13 +21,13 @@ rebuilds them.
 Generated, gitignored:
 
 - the manual, `reference/manual/` (below): one manual for every published remix
-- `modules.md`, the Feature Directory (in the nav under More): what is in the release by the
+- `modules.md`, the Feature Directory (in the nav under Look Up): what is in the release by the
   manual's sections, with the remixes that have each feature, linked to the manual, then every
   other contributed module by category, linked to its own page
 - `modules/<name>.md`, one page per contributed module: the usage fragment, which published
   remixes have it (and its manual page), and its facts; no test status.
   The pages are not in the nav (each carries a `not_in_nav` line); the directory reaches them
-- `community.md`, Community Remixes (in the nav under More): one section per remix under
+- `community.md`, Community Remixes (in the nav under Community): one section per remix under
   `remixes/community/`, from its `remix.py`: the features no published remix has (linked to their
   Feature Directory pages) first, then the rest (linked to the manual), the stock effects it keeps,
   and the `make image` line. CI's reach leaves them out; a remix the builder's
@@ -107,6 +107,13 @@ The pages are listed by hand under the manual in `mkdocs.yml`:
 `python3 tools/site/gen_manual.py --nav` prints the block. `verify_docs.py`
 refuses a nav that differs from the pages the manifests produce, naming the
 page.
+
+## Pages to keep up to date by hand
+
+- `whats-new.md`: a section per release, written for players. `verify_docs.py`
+  refuses a release (`release.VERSION`) without one.
+- `keys.md`, Key Combinations: a new or changed key goes here as well as on its
+  feature's page.
 
 ## Release version, search and theme
 

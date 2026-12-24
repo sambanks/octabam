@@ -19,6 +19,9 @@ MKII, and this site covers **%VERSION%**.
 2. [Build and install](web-builder.md) it. Back up your CF card first.
 3. Open the [Octabam Manual](reference/manual/index.md) to learn a feature.
 
+Updating? See [What's New](whats-new.md). For the new shortcuts on one page, see
+[Key Combinations](keys.md).
+
 !!! warning "Unofficial firmware"
     Octabam is not made, endorsed or supported by Elektron, and Elektron is not
     responsible for any damage to your Octatrack. You can go back to the stock
