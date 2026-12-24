@@ -726,6 +726,9 @@ store_info_lks: .asciz "LOCKS NOT LOADED"
         .ifdef  STORE_AUX
 store_info_ax: .asciz "BUS SETTINGS NOT LOADED"
         .endif
+        .ifdef  STORE_LPS
+store_info_lps: .asciz "LFO PHS AND SMT NOT LOADED"
+        .endif
 store_info_bad: .asciz "UNREADABLE OR INCOMPATIBLE"
 store_info_next: .asciz "NO: KEEP FILE  YES: OPTIONS"
         .align  4
@@ -754,6 +757,13 @@ store_info_text: .long store_info_plk, store_info_kits, store_info_scn, store_in
         .endif
         .ifdef  STORE_AUX               | id 15, only in a remix with AUX CONTROL
         .long   store_info_ax
+        .else
+        .ifdef  STORE_TAIL15
+        .long   0
+        .endif
+        .endif
+        .ifdef  STORE_LPS               | id 16, only in a remix with LFO PHASE SMOOTH
+        .long   store_info_lps
         .endif
 store_info_lines: .long store_info_plk, store_info_bad, store_info_next
         .align  4

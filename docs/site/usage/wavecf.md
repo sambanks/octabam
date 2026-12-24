@@ -37,6 +37,8 @@ while the sequencer plays ends every WAVE note immediately regardless of the AMP
 settings. A note played from a key with the sequencer stopped keeps to its AMP
 settings; [STOP] [STOP] ends it.
 
+MIDI notes on the track's channel play it in semitones, from an external keyboard or a MIDI track sent there with [MIDI LOOPBACK](midi-loopback.md), arp included: note 84 plays the track at its TUNE, every note on the channel plays (stock's note functions such as sample trigs and mutes do not run for it), and a note past C1–C5 moves by octaves into that range. This needs CX OSC in the image, as in octabam, octabam-bus and octabam-verbs.
+
 Changing a track to or from WAVE starts it fresh, as a new track: its SRC, SRC SETUP, AMP, AMP
 SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps WAVE's
 knob values. FX1, FX2 and trig locks are kept. Choosing WAVE again on a WAVE track keeps its settings.

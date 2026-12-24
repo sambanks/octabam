@@ -528,6 +528,34 @@ def capture_varispeed(p,r):
     shot(p,'varispeed','quan','The SRC page of a VARI track: PTCH is QUAN, here 3/2.',r)
 
 
+def capture_lfo_waves(p,r):
+    # T1's LFO SETUP: WAVE (encoder B) stepped to three of the new values, one detent at a time
+    # (a long turn accelerates; a value takes about four), reading WAVE back from T1's live lane
+    # (LFO 1: 0x80000810 + 0x29).
+    press(p,'t1')
+    p.chord('func','pg_lfo')
+
+    def wave(value):
+        for _ in range(256):
+            now=p.peek(0x80000839,1)[0]
+            if now==value: return
+            enc(p,1,1 if now<value else -1)
+        raise SystemExit(f'lfo-waves capture: WAVE stays at {now}, not {value}')
+    for value,name,caption in ((19,'sin','LFO SETUP with WAVE at SIN, the first value after T8.'),
+                               (20,'srnd','LFO SETUP with WAVE at SRND, the random that glides.'),
+                               (23,'usin','LFO SETUP with WAVE at +SIN, a sine above the knob only.'),
+                               (30,'nrnd','LFO SETUP with WAVE at -RND, the last value.')):
+        wave(value)
+        shot(p,'lfo-waves',name,caption,r)
+def capture_lfo_phase_smooth(p,r):
+    # T1's LFO page, LFO again: PHS and SMT over the six knobs; then the same in MIDI mode.
+    press(p,'t1');press(p,'pg_lfo');p.run(800);press(p,'pg_lfo')   # apart: two quick presses are LFO SETUP
+    enc(p,0,32);enc(p,2,64);enc(p,3,64);enc(p,5,20)
+    shot(p,'lfo-phase-smooth','page','LFO pressed again on the LFO page: PHS1-3 over SMT1-3. Here LFO 1 starts a quarter cycle on and glides (SMT 64), LFO 3 starts half a cycle on and glides briefly.',r)
+    p.run(800);press(p,'pg_lfo')
+    shot(p,'lfo-phase-smooth','stock','LFO a third time: the stock LFO page again.',r)
+
+
 def press_encoder(p, n):
     # Encoder push switches are panel matrix row 0x27, A-F = bits 0-5.
     p.proc.command(f'key 0x27 {1 << n:#x}', 'ok');p.run(40)
@@ -571,6 +599,13 @@ def capture_midi_loopback(p,r):
     shot(p,'midi-loopback','routing-both','ROUTING: BOTH sends internally and externally.',r)
     press_encoder(p,0)
     shot(p,'midi-loopback','channel-both','MIDI NOTE SETUP: CHAN 1B indicates both destinations.',r)
+    for _ in range(18):
+        enc(p,0,4)
+    shot(p,'midi-loopback','channel-target','MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.',r)
+    press_encoder(p,0)
+    shot(p,'midi-loopback','routing-target','ROUTING: a T1..T8 track shows its audio track in place of DEST.',r)
+    press_encoder(p,0);press(p,'no');press(p,'pg_fx1')
+    shot(p,'midi-loopback','ctrl-target','MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.',r)
 
 
 def capture_midi_scales(p,r):
@@ -783,7 +818,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window'])
+    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -798,6 +833,8 @@ def main():
         elif group=='audiomidiout':jobs=[('audiomidiout',capture_audiomidiout,[])]
         elif group=='microtuning':jobs=[('microtuning',capture_microtuning,[])]
         elif group=='filler':jobs=[('filler',capture_filler,[])]
+        elif group=='lfo-waves':jobs=[('test/lfo-waves',capture_lfo_waves,[])]
+        elif group=='lfo-phase-smooth':jobs=[('test/lfo-phase-smooth',capture_lfo_phase_smooth,[])]
         elif group=='pickup-window':jobs=[('test/pickup-window',capture_pickup_window,[])]
         elif group=='masterless-pickup':jobs=[('test/masterless-pickup',capture_masterless_pickup,[])]
         elif group=='midi-scales':jobs=[('midi-scales',capture_midi_scales,[])]
