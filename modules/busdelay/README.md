@@ -1,10 +1,15 @@
 # `busdelay` — DELAY SERVER
 
 A multi-mode delay: CLEAN, GRAIN (a pitched granular cloud over the delay
-lines: four grain readers per line, one continuous pitch) and
-REVERSE, with a tape wow on the loop tap in every mode. Hosted
+lines: four grain readers per line, one continuous pitch) and REVERSE. Hosted
 on payload B (core 1), which serves tracks 1–4. Stage 1 of the one aux bus:
 its output goes on to BusVerb; the repeats come out on the host track.
+
+**In `octabam-bus` no track hosts an engine.** [AUX FRAME](../aux-frame/README.md) runs
+both engines once per block, off the tracks, and [AUX RETURNS](../aux-returns/README.md)
+sends their output to MAIN (or into T8 with MASTER TRACK on). Where
+this page speaks of a host track (T1), it describes a remix without AUX FRAME, such as
+`remixes/test/bus`. The engine is the same in both.
 
 ## Knobs
 
@@ -19,16 +24,13 @@ its output goes on to BusVerb; the repeats come out on the host track.
 | TIME (p11) | delay time, a free dial that sticky-snaps to tempo divisions | the same | the same |
 
 Each mode's `ModeView` re-defaults the knobs and names every knob the mode
-never reads `---` (20 Sep 2026, every effect). PING 0 by default: an aux
+never reads `---`. PING 0 by default: an aux
 delay sits still; the bounce is the knob's. DEL (p0) is the host's own dry
 send into the delay; REV (p1) its dry send into the reverb's REV
-accumulator (26 Sep 2026, SEND's recipe: ramped per sample, counted as a
+accumulator (SEND's recipe: ramped per sample, counted as a
 REV client only while nonzero). On the host page these two are the only
 knobs drawn (the remix's `host_slots`); the rest are the TEMPO window's.
-TIME moved from p1 to p11 the same day, and the tape wow that sat on p11
-(20 Sep 2026, in the freeze's slot) went: at WOW 0 it added exactly 0 to
-the lag, so every render at WOW 0 is unchanged (verify-bus). The freeze
-hold is gone.
+
 In REVERSE LineL alone is the 32K mono ring (the R line is not read or
 written; XTRM = 16,384 samples = 371 ms, the mode's default), PING is forced
 off and the output is mono to both channels.
@@ -43,7 +45,7 @@ off and the output is mono to both channels.
 
 ## Memory: two 32K lines, 741 ms
 
-Since 15 Sep 2026 each line is 32,768 words: LineL is core 1's whole
+Each line is 32,768 words: LineL is core 1's whole
 shared half (`Y:0x38000–0x3FFFF`), LineR the core's private FX2 buffer
 region (`Y:0x4000–0xBFFF`) — the region BusVerb's tank owns on core 0 and
 nothing writes on core 1 (measured under the port: OCTABAM89 C02, 900
@@ -90,10 +92,10 @@ override. On the unit: +12/+6/0/−5/−12 within 1/4 semitone.
 TIME glides toward the knob (1/1024 per block), the glided value ramps
 across each block a sixteenth of the step per sample (the whole step at the
 block edge was a click per block for the ~1 s a big move glides, in every
-mode; measured and fixed 20 Sep 2026, `tools/harness/glide_census.py`),
-and the loop tap reads between samples at the ramp's fraction (the integer
-read since the wow went skipped a sample at every integer crossing -- a
-click per crossing, recirculating). REVERSE's lag floor and GRAIN's read
+mode; `tools/harness/glide_census.py`),
+and the loop tap reads between samples at the ramp's fraction (an
+integer read would skip a sample at every integer crossing, a click that
+recirculates). REVERSE's lag floor and GRAIN's read
 base follow the ramp per sample. The step is never smaller than 1/16
 sample per block toward the target and never past it, so the state lands
 exactly and the fraction is 0 at rest (a standing fraction is a two-sample
@@ -101,9 +103,9 @@ average on every pass, which dulled the repeats after a TIME increase in
 image 33; images 34-39 snapped from 4 samples out instead). FDBK, TONE,
 PING and WET move an eighth of the way to their knob per block, and the
 loop steps FDBK, TONE and PING toward that per sample, 1/16 of the gap
-(26 Sep 2026; GRAIN's makeup and read step the same way, and the host's
+(GRAIN's makeup and read step the same way, and the host's
 DEL and REV sends 1/64 per sample, `make verify-knobs`). All of it
-runs on the first call of a block only (21 Sep 2026): a trig splits the
+runs on the first call of a block only: a trig splits the
 block into two dispatcher calls, and a glide that ran on both restarted
 the ramp at the trig -- a click at every trig while TIME moved. The glide
 state is guarded against boot garbage (negative or past the line: start
@@ -111,7 +113,7 @@ at the target).
 
 ## T1's key level
 
-29 Sep 2026: every call publishes the peak |mono in| of
+Every call publishes the peak |mono in| of
 the block so far to `y:$990` (zeroed on the block's first call, held in raw
 `$79`) and increments a counter at `y:$991`. Character reads them when its
 KEY is T1. The host's own output is bit-identical with the publish

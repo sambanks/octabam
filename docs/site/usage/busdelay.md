@@ -1,4 +1,4 @@
-The bus delay is shared by every track and plays on its own stereo return. It has three modes: CLEAN, GRAIN (a pitched granular cloud over the delay lines) and REVERSE, with tape wow in all of them. It follows the project tempo, and its repeats can also feed the bus reverb.
+The bus delay is shared by every track and plays on its own stereo return. It has three modes: CLEAN, GRAIN (a pitched granular cloud over the delay lines) and REVERSE. It follows the project tempo, and its repeats can also feed the bus reverb.
 
 The return plays into MAIN, or into track 8's input with MASTER TRACK on.
 

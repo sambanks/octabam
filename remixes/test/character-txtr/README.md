@@ -33,8 +33,8 @@ stamp-defaults <project> character-txtr` writes the new layout.
    the result that lets TXTR into octabam-bus.
 3. If it fails, repeat with three, then two Characters at TXTR: the count at
    which it plays says what the stage costs on the unit.
-4. TXTR on the master (T8) is where 's unreproduced squeal was
-   heard with the first texture; note whether it recurs.
+4. Try TXTR on the master (T8): an earlier texture squealed there once and
+   it was not reproduced. Note whether it recurs.
 
-Report the image number, the configuration and what was heard on the PR or
-to Sam.
+Report the image number, the configuration and what was heard in a GitHub
+issue.

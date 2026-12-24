@@ -332,7 +332,7 @@ CC 83-89 are admitted as stock admits a Program Change (PROG CH RECEIVE
 on; the PROG CH channel, or the AUTO channel when it is AUTO), except that
 the AUTO channel is admitted in MIDI mode too: they drive the transport and
 the banks, not a track (stock refuses a Program Change on AUTO in MIDI
-mode, `0x40033970`; the user's MKII, 31 Oct 2026: CC 83 did nothing with
+mode, `0x40033970`; the user's MKII: CC 83 did nothing with
 MIDI on; scenario `midistop`). A change of
 the playing bank while the sequencer runs clears R1-R8.
 
@@ -576,7 +576,7 @@ MORPH opens its morph with the same TRACK + UP; the build refuses the pair
 by name (one key, two meanings: not a site a bridge can share).
 
 REC_TRIG_MUTE and REC THRESHOLD share an image with FREE LOOP through
-[HOOKS](../hooks/README.md) (1 Nov 2026):
+[HOOKS](../hooks/README.md):
 - `status_icon` (`0x4004bee2`): `blink_gate`, then `fl_glyph`, so on a track
   FREE LOOP manages its ring or dot is drawn over the blink.
 - `rec_gate` (`0x4009d9a4`), codeless: this detour stays, and the unit,
@@ -619,7 +619,7 @@ REC_TRIG_MUTE and REC THRESHOLD share an image with FREE LOOP through
   does, `keep_tick`): the loop keeps its length and tempo; its first
   ~12 ms (at most a UI tick) are overwritten. FREE LOOP's own starts are
   the free take and the recorder trigs its gate lets through or injects
-  (`fl_takes`). On the owner's MKII (5 Nov 2026) the first PLAY after a
+  (`fl_takes`). On the owner's MKII the first PLAY after a
   reboot, in MIDI mode, filled R1 with T1 idle (the popup said FINISHING),
   and a double STOP before it prevented it: a QREC start staged at
   `0x800018be` / `0x800018de` (REC_POST's quantized branch) is inferred,
@@ -653,7 +653,7 @@ four ticks. [INVESTIGATION.md](INVESTIGATION.md) has the firmware findings.
 - Whether `0x4009c708` and the REC mailbox may run on the MIDI thread
   (they do here, for the timing; the alternative is the UI tick, ~17 ms).
 - The status icon blink while armed (REC THRESHOLD's site `0x4004bee2`).
-- FREE LOOP beside REC_TRIG_MUTE on the unit: HOOKS since 1 Nov 2026, under
+- FREE LOOP beside REC_TRIG_MUTE on the unit: HOOKS, under
   Unicorn and the port; flashed in the owner's rig remix (live-djib, images
   42 to 79, 5-10 Nov 2026) and played there with FREE LOOP, REC_TRIG_MUTE's
   own gestures beside it not reported separately. `track_key` is not needed:

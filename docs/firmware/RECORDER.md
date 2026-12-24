@@ -158,7 +158,7 @@ firmware's arithmetic:
   term.
 - At MAX the recording ends at the next trig.
 - ❓ "The filter introduces clicks at the loop point": open.
-- Under the emulator (
-  `git show 3ceba41:docs/history/RTOS_FORK.md` section 10.16): 128 BPM / RLEN 4
+- Under the emulator
+  (`git show 3ceba41:docs/history/RTOS_FORK.md` section 10.16): 128 BPM / RLEN 4
   writes 20,672 every pass with arm spacings 20,672 ×7 then 20,671; 128 /
   16 writes 82,687 with trigs at ⌊event⌋ (offsets 15, 15, 14, 14).

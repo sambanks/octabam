@@ -135,7 +135,7 @@ CC-loop routine called at its end (`0x400a1dfe`). Identities of his sites:
 | `0x400a19da` | inside the per-track loop: `moveml` of 32 B from `0x46c78960 + 32·(slot)` to the destination `sp@(136)` |
 | `0x400a1d32` | after the 30-param loop of the track (`d5` = track): `0x400a1d06` loop compares each of 30 params with the trig's lock byte, copies, sets bit `d4<<d1` in the mask long at `sp@(120)` (`orl d0,a3@` at `0x400a1d24`), and `moveb #-1` clears the lock |
 | `0x400a1742` | `mvsb 0x46c7a934,d2` / `0x46c7a850,d3`, then `jsr 0x4009ec70(bank=0x46c7a850, part=0x46c7a934)`: the MIDI Part push, guarded by `0x46c76a22 != 0` and flag `0x46c77b87` |
-| `0x400a3c2a`, `0x400a44f4`, `0x400a47f0`, `0x400a4ba0` | inside `0x400a1e10` (the tick, one routine to `0x400a4070`+): timing store `0x46c76aae`; the queued-pattern switch (`PARTS.md` section 3); `0x400a47f0` writes `0x46c7a934` (the Part the MIDI push uses); `0x400a4ba0` the per-tick playback step (hit 1,183 times in 1,600 frames ) |
+| `0x400a3c2a`, `0x400a44f4`, `0x400a47f0`, `0x400a4ba0` | inside `0x400a1e10` (the tick, one routine to `0x400a4070`+): timing store `0x46c76aae`; the queued-pattern switch (`PARTS.md` section 3); `0x400a47f0` writes `0x46c7a934` (the Part the MIDI push uses); `0x400a4ba0` the per-tick playback step (hit 1,183 times in 1,600 frames) |
 | `0x4009faaa` / `0x4009fe4e` | in `0x4009f794`: the note-on build (`0x90 | ch` at `0x4009fac2`) and the start of the per-track CC loop over `0x46c76dc0` |
 
 Which path sets the Part step 1 plays, on both images, PTN + TRIG while
@@ -224,7 +224,7 @@ reads: the screen equals a fresh press (`hm`). octabam's `scn_mkey` hooks
 ## 9. Which hook sites need a ROM-resident target
 
 The boot detour `0x40000518` is reached at instruction 4.38 M
-(`--watch-pc`,). First arrivals of the sites that run in a plain load,
+(`--watch-pc`). First arrivals of the sites that run in a plain load,
 stock image: `0x40009094` 19.1 M, `0x40025aa2` 18.8 M, `0x4001fbd0` 42.1 M,
 `0x400622c6` 45.8 M; `0x400622aa`, `0x40087d44`, `0x40087eac`,
 `0x40062216` were not reached in a load (reached by UI/bank/project

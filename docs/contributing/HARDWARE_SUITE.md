@@ -12,7 +12,7 @@ under `out/suite/`.
 
 `make image REMIX=octabam BUILD=<tag>`. LOAD METER is in the remix, so every phase has audio and load figures.
 The effect list comes from the remix's manifests when `build` runs, and the loader transitions from its
-`window_demand` (MODULATION, SPECTRUM, CHARACTER in 0.1). Rebuild
+`window_demand` (MODULATION, SPECTRUM and CHARACTER among them). Rebuild
 the projects after the remix changes.
 
 ## Use
@@ -39,7 +39,7 @@ write-back change the Part and the card copy.
 
 | project | made by | holds |
 |---|---|---|
-| `SFX_01..NN` | `ot_matrix.py proj --clean --stimuli hits,pink,two_tones,sweep,ladder,impulses` | BASE + up to 31 layouts each: every effect on all 8 tracks in FX1 and FX2, each MODE with and without `dear`; 74 layouts + BASE in 3 projects on (`octabam` 0.1) |
+| `SFX_01..NN` | `ot_matrix.py proj --clean --stimuli hits,pink,two_tones,sweep,ladder,impulses` | BASE + up to 31 layouts each: every effect on all 8 tracks in FX1 and FX2, each MODE with and without `dear` |
 | `SSCN` | SFX_01 + `ot_scenes.py stamp --banks 1-2 --all-scenes --trigs grid4` | MIDI track 1 on channel 11, CC 1 locked in all 16 scenes, MIDI trigs on steps 4, 8, 12, 16, clock and transport receive on |
 | `SDJ` | SFX_01 + `ot_scenes.py stamp --banks 1-2 --pattern-steps 2=1,2,4,7,8,11,13` | pattern 2 notes on steps 1, 2, 4, 7, 8, 11, 13 |
 
@@ -69,30 +69,18 @@ About 135 min of rig time plus loads. Panel steps inside phases: DIRECT_JUMP tog
 [HARDWARE_MATRIX.md](HARDWARE_MATRIX.md) "DIRECT_JUMP_KYOTI on a unit" (landing on the first step after the
 program change with the toggle on, at the pattern end with it off).
 
-## Results on a unit
+## Reading the results
 
- Sam's MKII, image `OCTABAMR3` (`octabam` 0.1: the stations, PATTERN MUTE and the ColdFire modules
-OCTA303, MORPH, REC THRESHOLD, BUFFER SAVER, COPY PROJECT, SEQ, FX2 LOCK and TRACK PATTERNS), USB TRACKS PRE, the
-projects of `ot_suite.py build` (74 layouts + BASE). Each project loaded from a pristine copy.
+- `fxNN` flags are differences from BASE, not faults. SPECTRUM, CHARACTER and MODULATION at `dear` settings flag
+  LEVEL, CLIP, STATIC or DC; CRASH, FREEZE, DROPS and OVERLOAD are the ones to chase.
+- Each `loaderNN` transition leaves about 340 ms of silence.
+- The frame interrupt's longest run is about 300 to 320 µs in steady play and up to about 500 µs across a program
+  change.
+- `ot_djump.py` fits 16-step patterns; `build` sets the two patterns it uses to 16 steps (the stimuli projects'
+  patterns are 64 steps).
 
-| phase | result |
-|---|---|
-| `pre-meter`, `pre-transport`, `pre-usb` | PASS; `underruns=0 bankdup=0` |
-| `dsp-watch` | PASS: 20 cycles, 6,464 polls, 2,756 records a second |
-| `fx01`, `fx02`, `fx03` | 32, 32 and 13 layouts ran, no CRASH or stall; 16, 19 and 4 flagged (CLICKS: DJ EQ, LO-FI, MODULATION and SPECTRUM modes; ROUGH, LEVEL, DC, CLIP: MODULATION `dear`; STATIC, LEVEL, CLIP: SPECTRUM and CHARACTER `dear`) |
-| `loader01`, `loader02` | 18 + 2 transitions applied, `bad 0`, 340 ms of silence at each, ColdFire longest run in the window 404 to 476 us (steady 303 to 317 us) |
-| `kits-identity` | PASS: 603 program changes over 605 s; ColdFire longest run 493 us; 44 bad DSP records |
-| `scenes-sweep` | PASS: 2,289 operations over 604 s; longest ColdFire run 483 us; 18 bad DSP records |
-| `scenes-latency` | crossfader to lock CC, median / p95 / max ms: stopped 0.83 / 0.99 / 1.01, playing 0.77 / 1.32 / 1.34, flood 0.95 / 1.71 / 2.08 (39 of 40 answered) |
-| `djump-off`, `djump-on` | toggle off: landing at step 32 (the pattern end) in 6 usable trials; on: landing 0 to 5 steps after the program change, `since-start` in 11 of 12, the 12th ambiguous |
-| `djump-burst` | PASS: 536 operations over 604 s, `bad 0` |
-| `mix-soak` | not run on `R3` |
-
-Not run: the manual plan ([HARDWARE_MANUAL.md](HARDWARE_MANUAL.md)). `ot_djump.py` fits 16-step patterns; `build` sets
-the two patterns it uses to 16 steps (the stimuli projects' patterns are 64 steps).
-
-Failures found while running the suite on earlier images, and the module sets they led to leaving out of `octabam`:
-[FAILURE_MODES.md](FAILURE_MODES.md), "CX OSC in the image" and "Program changes left unapplied in a loader soak".
+Known failures of this kind: [FAILURE_MODES.md](FAILURE_MODES.md), "CX OSC in the image" and "Program changes left
+unapplied in a loader soak".
 
 ## What the cable exercises, by module
 

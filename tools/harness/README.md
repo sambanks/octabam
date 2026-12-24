@@ -334,7 +334,7 @@ out/emu/ot_emu --image out/mainos_bus.bin --card out/stress-run/card.img \
 
 Check for `run ended REACHED` and nonzero audio. On hardware, copy the generated `.work` and `.strd` files into a project directory under your set, and keep the generated `AUDIO` folder inside that project so `AUDIO/STRESS_LOOP.wav` resolves. Select A01, then switch through A02-A04. Lower monitoring level before starting: eight tracks at their dearest settings sum loudly. Watch for a freeze, dropout, incorrect Part/effect mode, or a parameter that stops following locks or LFOs. Repeat after each feature change and compare with the same image and project. The emulator run checks loading and short playback; a long hardware soak and manual pattern switching remain separate checks.
 
-## The burn knob (hardware, retired
+## The burn knob (retired)
 
 A temporary diagnostic, not a shipping feature: `make burn` built the
 shipping remix plus a `BURN` knob on SEND's second slot (`BURN=1` with

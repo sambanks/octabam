@@ -8,11 +8,11 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 |---|---|---|
 | [**AUX CONTROL**](aux-control/README.md) | [Sam Banks](https://github.com/sambanks) | Edit the bus engines in TEMPO, with scene locks and the crossfader; saved with each bank and Part. |
 | [**BUS PARTS**](bus-parts/README.md) | [Sam Banks](https://github.com/sambanks) | A Part from an older bus project, with an engine hosted on T1's or T5's FX2, opens with SEND there at the same levels. |
-| [**DELAY SERVER**](busdelay/README.md) | [Sam Banks](https://github.com/sambanks) | Multi-mode delay: CLEAN / pitched GRAIN cloud / REVERSE, tape wow. |
+| [**DELAY SERVER**](busdelay/README.md) | [Sam Banks](https://github.com/sambanks) | Multi-mode delay: CLEAN / pitched GRAIN cloud / REVERSE. |
 | [**REVERB SERVER**](busverb/README.md) | [Sam Banks](https://github.com/sambanks) | Eight-line FDN reverb: ROOM/PLATE/BIG, shimmer, gate, mid/side width. |
 | [**FX2 LOCK**](fx2-lock/README.md) | [Sam Banks](https://github.com/sambanks) | Locks each track's FX2 effect: the FX2 chooser cannot change it. |
 | [**MODE DEFAULTS**](mode-defaults/README.md) | [Sam Banks](https://github.com/sambanks) | Turning a MODE knob resets the knobs around it to that mode's defaults, on FX1 and FX2. |
-| [**RIG HOSTS**](rig-hosts/README.md) | [Sam Banks](https://github.com/sambanks) | A new Part starts wired for the bus: the bus delay on T1's FX2, the bus reverb on T5's, the stock DELAY on T8's and SEND on the rest. |
+| [**RIG HOSTS**](rig-hosts/README.md) | [Sam Banks](https://github.com/sambanks) | A new Part starts with SEND on the FX2 of T1 to T7, so each can feed the bus, and the stock DELAY on T8. |
 | [**SEND**](send/README.md) | [Sam Banks](https://github.com/sambanks) | Bus client: DEL into the delay, REV into the reverb, from any track. The default effect. |
 | [**TEMPO BUS**](tempo-bus/README.md) | [Sam Banks](https://github.com/sambanks) | The TEMPO window lists and edits BusDelay's and BusVerb's knobs (UP/DOWN = row, A or B = value, LEFT/RIGHT = engine, FUNC + LEVEL = 0.1 BPM, FUNC + REC / STOP = copy / paste, again to undo); with a scene held, A or B sets that scene's lock. |
 | [**TEMPO SYNC**](tempo-sync/README.md) | [Sam Banks](https://github.com/sambanks) | Syncs the bus delay to the tempo: TIME shows as a tempo division, and the held MIDI note reaches the delay. |

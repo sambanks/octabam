@@ -34,7 +34,7 @@ preserved as the displaced callee preserves them.
 CC MAP's cave calls `CC_MODEDEF2` / `CC_MODEDEF1` after its page-2
 write (a2 = slot2, d2 = the clamped value, d4 = track, d5 = part); the
 build resolves the two symbols to this unit's entries when it is in the
-image (ROM units are linked before the caves since 15 Sep 2026; the cave's
+image (ROM units are linked before the caves; the cave's
 ratified-bytes oracle is set aside for it, as for a bridged CC_NEXT) and
 to a stock `rts` (0x40027e1a) otherwise. Under the port: CC 102 = 1 on
 T1's channel lands GRAIN's view in the lane, and a CC 103 in the same frame
@@ -44,4 +44,4 @@ then sets SCTR over it.
 
 Generated per remix by `manifest.table_inc` (`Linked.include`), one entry
 per module in the image with views: `id, mode slot, nviews`, then per view
-`mode, npairs, (slot, value)*`; `0xff` ends it. 528 B linked in bottleservice.
+`mode, npairs, (slot, value)*`; `0xff` ends it.

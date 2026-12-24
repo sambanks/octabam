@@ -10,7 +10,7 @@ module that changes its id must change that compare.
 
 ## The units
 
-**The note unit** (`tempo_cave.s`, a DRAM unit; a floating ROM cave until 12 Oct 2026) is entered from the per-frame voice-record writer
+**The note unit** (`tempo_cave.s`, a DRAM unit) is entered from the per-frame voice-record writer
 at `0x40004d40` (replacing `move.b 0xdbc(a0),d2 / ext.w d2 / move.w
 d2,0x38(a2)` with `jsr` + two `nop`s; the unit replays them), and for a track
 whose FX2 is BusDelay (id 6) stores the held MIDI note
@@ -31,9 +31,7 @@ but unregistered (no note reaches the DSP; TIME draws in milliseconds;
 BusDelay reads `BusDlyNOC`): `remixes/test/bus-notempo`.
 `REPLAY` hooks a symbol that only replays the displaced instructions,
 isolating the hook mechanism from the store (`BusDlyRPL`):
-`remixes/test/bus-tempo-replay`. Until 11 Oct 2026 these were `NOTEMPO=1`
-and `TEMPOCAVE=replay` in the environment, which acted on every module's
-caves; the build now refuses both variables.
+`remixes/test/bus-tempo-replay`. The build refuses the old `NOTEMPO=1` and `TEMPOCAVE=replay` environment variables.
 
 Background: [`docs/firmware/DSP.md`](../../docs/firmware/DSP.md) section 6c,
 [`docs/firmware/PARAM_PAGES.md`](../../docs/firmware/PARAM_PAGES.md) section 7,

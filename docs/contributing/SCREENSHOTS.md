@@ -133,10 +133,10 @@ reference. If every image has a placement, Screen reference is omitted.
 |---|---|
 | `screenshots.json` + `docs/site/img/<module>/*.png` for capture records | A second inline copy of the same panel image |
 | Panel images beside their controls or instructions in usage | A separate screen inventory repeating those placements |
-| PR body **Screenshots** (raw.githubusercontent.com) for Sam | Re-embedding the same PNGs again inside usage for the site |
+| PR body **Screenshots** (raw.githubusercontent.com) for reviewers | Re-embedding the same PNGs again inside usage for the site |
 
-PR descriptions still embed changed PNGs once (ritual). That is for GitHub
-reviewers — not a second site copy.
+PR descriptions embed each changed PNG once, for reviewers on GitHub. That
+is not a second copy for the site.
 
 ## Review each capture
 

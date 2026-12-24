@@ -171,14 +171,14 @@ SCENES keeps `scenes.work`. MORPH is a client of STORE (`modules/store`), which 
   scene indicator changed. v1.1: it stays open after the release; YES closes it and starts its
   held tracks, NO, UP or another TEMPO-class window closes it and starts nothing (a track that was
   parked is parked again); either way its tracks are armed for the long press.
-- (port,) **The scene indicator** is the main page footer's: `0x4004d640` sets two
+- **The scene indicator** is the main page footer's: `0x4004d640` sets two
   boxes (`0x40012254` mode 1) x 95..103 and 109..117, y 0..6, and writes scene A and scene B (the
   bytes at bank + part × `0x18b2` + `0x8ed90` / `0x8ed91`, part `0x80000003`, shown from 1) with
   `0x40013904` (the small font, x `0x60` / `0x6e`, y 1, `"%02d"` `0x400b437c` in the width of
   `"00"` `0x400b4382`, inverted); `0x4003577c` sets the box x 104..108, y 0..6, clears y 2..4 and
   draws the 5 × 3 sprite `0x400bcd7c[4 - ((xf + 16) >> 5)]` (0..4) at (104, 2). The window makes
   the same calls 6 to the left and 3 up; on the port its pixels equal the footer's.
-- (port,) **The long press** is TRACK MENU's (measured on the owner's MKI, 24 Oct):
+- **The long press** is TRACK MENU's (measured on the owner's MKI):
   the PRESS field of T1..T8 in the MKI key table `0x400bfc10` and the MKII one `0x400c01f4`
   (stock `0x40040250`) points at `lp_tpress`, which calls stock first, then counts ~1 s with a soft
   timer while that track key stays the only key down (`HELD` and the panel rows `0x46100b18`). The

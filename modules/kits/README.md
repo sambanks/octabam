@@ -125,8 +125,7 @@ which is not what an MD or MnM Kit holds.
   ANALOG BD draws its engine list at the same site and cannot share a
   remix with KITS. FUNC+YES
   is the quick save in SAVE KIT only; in LOAD KIT it shows `LOAD KIT: NO
-  SAVE` and nothing else (until 1 Nov 2026 it fell through to stock's
-  FUNC+YES, which arms every track and shows `ARM ALL`: a field report).
+  SAVE` and nothing else.
 - In either list, LEVEL moves the cursor a row per detent (Octakit's
   LEVEL scroll; the encoder dispatch call `0x40061e00`), seven with FUNC
   held or LEVEL pushed (key `0x3e`; stock's sample slot list turns 7 a
@@ -173,10 +172,7 @@ which is not what an MD or MnM Kit holds.
   byte the Kit KITS recorded there (and, with MIDI SCENES, the slot's
   lock table the Kit's). A slot with no Kit recorded is free when no
   pattern of the bank names it, or when it holds the stock default Part
-  (`0x40005638`, what Part Clear writes; every slot of a NEW PROJECT)
-  with no scene lock: until 12 Oct 2026 a NEW PROJECT's patterns all
-  shared slot 1, and a playing switch to another Kit found no free slot
-  and played the Kit already there.
+  (`0x40005638`, what Part Clear writes; every slot of a NEW PROJECT) with no scene lock.
 - **Kits are clamped as Parts are.** Stock's Part validator (`0x40002318`)
   pulls every page byte of a loaded Part inside its parameter's range, but
   it never sees the library. KITS runs every Kit through it after the
@@ -207,8 +203,7 @@ which is not what an MD or MnM Kit holds.
   dropped for a Kit that is written, cleared or loaded with LOAD KIT. It
   is kept on the card in `kitsedit.work` (below), so its edits survive a
   project load, a power cycle and SAVE PROJECT / RELOAD as the slots'
-  unsaved edits do. Until 13 Oct 2026 a bank whose slots all held edits
-  played the resident Part instead (`verify_kits` editfull, editback,
+  unsaved edits do (`verify_kits` editfull, editback,
   poolsave, poolboot, poolpower).
 - **Unassigned patterns keep their Kit.** A pattern with no Kit plays
   whatever its slot holds; before a Kit is copied over a slot, every such
