@@ -29,8 +29,9 @@
  * and the paste's store (a paste, or an undo) puts the matching ones in.
  *
  * Both are saved with the project in lfophs.work (a STORE client): at the
- * bank writer and before the project store, when they changed; lfophs.strd
- * is its copy at the project store, copied back at a reload. As CHORDS
+ * bank writer, before the project store and when LFO closes the page, when
+ * they changed; lfophs.strd is its copy at the project store, copied back
+ * at a reload. SAVE and RELOAD CUR BANK copy one bank's rows. As CHORDS
  * FACTORY's chords.work. */
 
 #include <stdint.h>
@@ -254,8 +255,13 @@ unsigned lps_page_shown(void) {
     return lps_win != 0;
 }
 
+static void save(void);
+
+/* PAGES' close, at a page key: the window's edits are written at once
+ * (stock keeps no room in battery RAM for a copy). */
 void lps_page_close(void) {
     page_close();
+    save();
 }
 
 void lps_page_open(void) {
@@ -340,6 +346,33 @@ static void fresh(void) {
     lps_dirty = 0;
 }
 
+/* The stage as a file: 1 written. */
+static int write_stage(const char *format) {
+    uint32_t head[4] = { MAGIC, VERSION, 2 * FILE_B, lps_file_crc(lps_stage, 2 * FILE_B) };
+    lps_file_path(format, lps_path);
+    int32_t ok = lps_file_open(lps_path, "w") >= 0;
+    if (ok) {
+        ok = lps_file_write(head, sizeof head) == 1 && lps_file_write(lps_stage, 2 * FILE_B) == 1;
+        lps_file_close();
+    }
+    return ok;
+}
+
+/* A file into the stage, as version 2 (a version 1 file's saved copies are
+ * its Parts): 1 read, 0 no file, -1 one this cannot use. */
+static int read_stage(const char *format) {
+    uint32_t head[4];
+    lps_file_path(format, lps_path);
+    if (lps_file_open(lps_path, "r") < 0) return 0;
+    unsigned good = lps_file_read(head, sizeof head) == 1 && head[0] == MAGIC;
+    uint32_t n = !good ? 0 : head[1] == 1 ? FILE_B : head[1] == VERSION ? 2 * FILE_B : 0;
+    good = n && head[2] == n && lps_file_read(lps_stage, n) == 1;
+    lps_file_close();
+    if (!good || lps_file_crc(lps_stage, n) != head[3]) return -1;
+    if (n == FILE_B) copy_bytes(lps_stage + FILE_B, lps_stage, FILE_B);
+    return 1;
+}
+
 static void save(void) {
     if (lps_nowrite || !lps_dirty) return;
     lps_dirty = 0;                              /* a turn during the write: written again next time */
@@ -349,34 +382,64 @@ static void save(void) {
         lps_backup = 0;
         file_copy(BAK, WORK);
     }
-    uint32_t head[4] = { MAGIC, VERSION, 2 * FILE_B, lps_file_crc(lps_stage, 2 * FILE_B) };
-    lps_file_path(WORK, lps_path);
-    int32_t ok = lps_file_open(lps_path, "w") >= 0;
-    if (ok) {
-        ok = lps_file_write(head, sizeof head) == 1 && lps_file_write(lps_stage, 2 * FILE_B) == 1;
-        lps_file_close();
-    }
-    if (!ok) lps_dirty = 1;
+    if (!write_stage(WORK)) lps_dirty = 1;
 }
 
 static void load(void) {
-    uint32_t head[4];
     lps_nowrite = 0;
     lps_backup = 0;
     fresh();
-    lps_file_path(WORK, lps_path);
-    if (lps_file_open(lps_path, "r") < 0) return;   /* none: a project from before the module, all at 0 */
-    unsigned good = lps_file_read(head, sizeof head) == 1 && head[0] == MAGIC;
-    uint32_t n = !good ? 0 : head[1] == 1 ? FILE_B : head[1] == VERSION ? 2 * FILE_B : 0;
-    good = n && head[2] == n && lps_file_read(lps_stage, n) == 1;
-    lps_file_close();
-    if (!good || lps_file_crc(lps_stage, n) != head[3]) {
+    int r = read_stage(WORK);                   /* none: a project from before the module, all at 0 */
+    if (r < 0) {
         lps_nowrite = 1;
         lps_file_refuse();
         return;
     }
+    if (!r) return;
     copy_bytes(lps_tab, lps_stage, FILE_B);
-    copy_bytes(lps_sav, lps_stage + (n == FILE_B ? 0 : FILE_B), FILE_B);
+    copy_bytes(lps_sav, lps_stage + FILE_B, FILE_B);
+}
+
+/* ---- SAVE and RELOAD CUR BANK ----
+ * Stock's bank store copies bankNN.work to bankNN.strd, its reload the other
+ * way (STORE's bankcopy, after stock's copy; the project store and reload
+ * copy each bank the same way, then copy lfophs.work whole). A bank's four
+ * Parts and their saved copies go the same way between lps_tab/lps_sav and
+ * lfophs.strd; at a reload lfophs.work is written at once, as the bank load
+ * that follows reads it. */
+
+static int bank_of(const char *p, unsigned *to_strd) {
+    const char *b = 0;
+    for (const char *q = p; *q; q++)
+        if (q[0] == '/' && (q[1] | 32) == 'b' && (q[2] | 32) == 'a' && (q[3] | 32) == 'n' && (q[4] | 32) == 'k')
+            b = q + 5;
+    if (!b || b[0] < '0' || b[0] > '9' || b[1] < '0' || b[1] > '9' || b[2] != '.') return -1;
+    int n = (b[0] - '0') * 10 + (b[1] - '0') - 1;
+    *to_strd = (b[3] | 32) == 's';
+    return n >= 0 && n < 16 ? n : -1;
+}
+
+void lps_bankcopy(const char *dst, const char *src) {
+    unsigned dst_strd, src_strd;
+    int bank = bank_of(dst, &dst_strd);
+    if (bank < 0 || bank != bank_of(src, &src_strd) || dst_strd == src_strd || lps_nowrite) return;
+    uint32_t at = (uint32_t)bank * 4u * PART_B, len = 4u * PART_B;
+    int r = read_stage(STRD);
+    if (dst_strd) {                             /* the bank stored */
+        if (r <= 0) {                           /* no copy yet: the other banks as they are */
+            copy_bytes(lps_stage, lps_tab, FILE_B);
+            copy_bytes(lps_stage + FILE_B, lps_sav, FILE_B);
+        }
+        copy_bytes(lps_stage + at, &lps_tab[0][0] + at, len);
+        copy_bytes(lps_stage + FILE_B + at, &lps_sav[0][0] + at, len);
+        write_stage(STRD);
+    } else if (r > 0) {                         /* the bank reloaded */
+        copy_bytes(&lps_tab[0][0] + at, lps_stage + at, len);
+        copy_bytes(&lps_sav[0][0] + at, lps_stage + FILE_B + at, len);
+        lps_dirty = 1;
+        save();
+        if (lps_win) draw();
+    }
 }
 
 /* ---- the Part's saved copy ----

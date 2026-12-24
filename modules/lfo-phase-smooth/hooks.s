@@ -5,7 +5,8 @@
         .include "remix.inc"
         .globl  lps_ctx_ui, lps_ctx_audio, lps_ctx_midi
         .globl  lps_file_path, lps_file_open, lps_file_read, lps_file_write, lps_file_close
-        .globl  lps_file_crc, lps_file_refuse, lps_st_answer, lps_st_partsaved, lps_st_partclear,
+        .globl  lps_file_crc, lps_file_refuse, lps_st_answer, lps_st_partsaved, lps_st_partclear
+        .globl  lps_st_bankcopy
         .globl  lps_reload, lps_copy, lps_snap, lps_paste, lps_layer, lps_path, lps_path2, lps_stage
 
 | int32_t lps_ctx_ui(void), lps_ctx_audio(track), lps_ctx_midi(track): the
@@ -73,6 +74,12 @@ lps_st_partsaved:                       | d0 = the Part (the end of Part Save an
         move.l  %d0,-(%sp)
         jsr     lps_part_saved
         addq.l  #4,%sp
+        rts
+lps_st_bankcopy:                        | d0 = the destination's path, d1 the source's
+        move.l  %d1,-(%sp)
+        move.l  %d0,-(%sp)
+        jsr     lps_bankcopy
+        addq.l  #8,%sp
         rts
 lps_st_partclear:                       | d0 = the Part (the start of Part Clear)
         move.l  %d0,-(%sp)
