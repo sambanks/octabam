@@ -477,11 +477,27 @@ missing.
 
 Removing the first track calls changed the reverb three blocks after the
 first repeat. The old clear-on-read check could miss a delay stamp written
-between the read and the clear. Seeding the delay counter from the other
-core's rotation also made its starting phase depend on track processing
-time. AUX FRAME keeps the chain open and derives all core B send labels
-from the delay's frame counter. `verify_aux_frame.py` compares the stereo
-returns with and without the first track calls at several core offsets.
+between the read and the clear. AUX FRAME keeps the chain open.
+`verify_aux_frame.py` compares the stereo returns with and without the first
+track calls at several core offsets.
+
+<a name="trap-core-label"></a>
+
+### A block counter of core B's own keeps the offset it booted with
+
+**Symptom:** on some boots octabam-bus's delay and reverb are about 1.3 dB
+quieter until the next boot, when the same sound is sent from T1-T4 and T5-T7.
+
+**Cause:** core B counted its own blocks and kept a difference of one from
+core A's rotation, since a read at an arbitrary time cannot tell a real
+offset from a flip in progress. A core that started one block off stayed
+there, so its tracks' sends landed 16 samples from the other core's.
+
+**Fix and gate:** AUX FRAME's `aux_label` reads the rotation at core B's
+`P:0x76`, between the two handshakes with core A, where it cannot move, and
+core B keeps no counter. `verify_aux_frame.py` starts core B at four labels
+and requires a send from either core to give the same samples.
+Rule: read the other core's state at a handshake, not at an arbitrary time.
 
 <a name="trap-bus-zero-client"></a>
 
