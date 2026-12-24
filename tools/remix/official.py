@@ -25,7 +25,7 @@ BUS_CORE = _COMMON + _EVENTS + _CONTROLS + _FRAME
 # CX OSC lives in DRAM to keep DELAY's bytes and chain the PLAYBACK page
 # beside OCTA303. ANALOG BD's fixed scratch overlaps the linked runtime.
 # TRIG MUTE would take the held-trig gesture that removes a lock.
-_SCALES = ("SCALES", "MIDI HARMONY")
+_SCALES = ("SCALES",)
 _MACHINES = (
     "OCTA303", "WAVE CF", "CX OSC", "MORPH", "REC THRESHOLD", "BUFFER SAVER",
     "COPY PROJECT", "RND NAME", "SEQ", "TRACK PATTERNS",

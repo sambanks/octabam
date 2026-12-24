@@ -1,4 +1,5 @@
-/* MIDI HARMONY -- a MIDI track's notes follow the track's scale.
+/* SCALES' HARM -- a MIDI track's notes follow the track's scale.
+ * After an idea by radiohagen (#1019).
  *
  * HARM (NOTE SETUP encoder F, the setup record's byte +5) is OFF or ON.
  * Under ON every note the track plays (NOTE, and NOTE plus each NOT2-4
@@ -9,7 +10,7 @@
  * seven notes plays degree for degree; any other plays its note nearest the
  * key (sharps included), the lower on a tie, in the key's own octave.
  *
- * Pure functions here; hooks.s has the stock-facing entries and SCALES' and
+ * Pure functions here; harmony_hooks.s has the stock-facing entries and SCALES' and
  * STORE's register calls.
  */
 #include <stdint.h>
@@ -28,7 +29,7 @@ typedef unsigned char u8;
 #define HARM_OFF  5
 #define MAJOR     0xab5
 
-int32_t hm_scale_ui(unsigned t);        /* hooks.s: mask << 4 | tonic, -1 KEY OFF */
+int32_t hm_scale_ui(unsigned t);        /* harmony_hooks.s: mask << 4 | tonic, -1 KEY OFF */
 int32_t hm_scale_play(unsigned t);
 
 static const u8 white[12] = {0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6};
@@ -94,7 +95,7 @@ void hm_chord(const u8 *lane, int32_t scale, u8 *out)
     }
 }
 
-/* hooks.s hm_seq: track t's trig, its lane, its live record (HARM at +0x25),
+/* harmony_hooks.s hm_seq: track t's trig, its lane, its live record (HARM at +0x25),
  * the four bytes stock built. HARM OFF leaves them. */
 void hm_fill(unsigned t, const u8 *lane, const u8 *live, u8 *out)
 {

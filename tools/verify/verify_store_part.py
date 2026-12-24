@@ -28,7 +28,7 @@ def main():
     fields = set()
     if 'MIDI FOLLOW' in keys: fields.update((3,12,13,15))
     if 'MIDI ROUTING' in keys: fields.add(12)
-    reader = bool({'SCALES', 'MIDI HARMONY'} & keys)   # read the MIDI setup window, write no native byte
+    reader = 'SCALES' in keys   # read the MIDI setup window, write no native byte
     seq_reader = 'SEQ' in keys
     assert fields or reader or seq_reader, 'this gate needs a native Part client'
     fields = tuple(sorted(fields))

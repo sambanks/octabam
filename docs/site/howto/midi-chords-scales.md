@@ -120,7 +120,7 @@ The sequencer moves single notes to the nearest note of the scale. A step
 that holds a chord plays as written.
 
 To have the chords follow a later change of KEY, turn on HARM in NOTE SETUP
-first ([MIDI Harmony](../reference/manual/midi-usb/midi-harmony.md)). The
+first ([SCALES](../reference/manual/midi-usb/scales.md#notes-follow-the-scale-harm)). The
 chords then play as you chose them, and move with the scale when KEY
 changes.
 

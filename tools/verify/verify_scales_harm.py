@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""MIDI HARMONY: a MIDI track's notes follow its scale under HARM ON.
+"""SCALES' HARM: a MIDI track's notes follow its scale under HARM ON.
 
-    python3 tools/verify/verify_midi_harmony.py <remix>
+    python3 tools/verify/verify_scales_harm.py <remix>
 
-Skips a remix without MIDI HARMONY. Two parts:
+Skips a remix without SCALES. Two parts:
 
 - unit: the built image's routines under Unicorn against the model below.
   The trig's detour and the descriptor's pokes are in place; hm_degree on
@@ -277,7 +277,7 @@ def fixture(source, dest):
 def port(remix):
     import emu_card
     import page_port as vt
-    out = ROOT / "out/midi-harmony"
+    out = ROOT / "out/scales-harm"
     image = out / "mainos.bin"
     shutil.copy2(ROOT / "out/mainos_bus.bin", image)
     fixture(vt.fresh(out, image), out / "project")
@@ -303,9 +303,9 @@ def port(remix):
 
 def main():
     remix = sys.argv[1]
-    if "MIDI HARMONY" not in registry.remix(remix).modules:
+    if "SCALES" not in registry.remix(remix).modules:
         return 0
-    out = ROOT / "out/midi-harmony"
+    out = ROOT / "out/scales-harm"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     env = dict(os.environ, REMIX=remix, XBUS="1", SPEC="1")
@@ -313,7 +313,7 @@ def main():
                    stdout=subprocess.DEVNULL, check=True)
     fails = unit(remix)
     fails += port(remix)
-    print(f"verify_midi_harmony: {fails} failed part(s)")
+    print(f"verify_scales_harm: {fails} failed part(s)")
     return int(bool(fails))
 
 
