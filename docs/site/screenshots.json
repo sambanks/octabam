@@ -629,67 +629,67 @@
       "firmware_sha256": "d3a2476762978a946d1733c2f153ea23ab67b81ee40017d0349e2cbc65a3edcf"
     }
   },
-  "midi-loopback": {
+  "midi-routing": {
     "channel-ext": {
-      "image": "midi-loopback/channel-ext.png",
+      "image": "midi-routing/channel-ext.png",
       "caption": "MIDI NOTE SETUP: CHAN 1 uses external output.",
-      "remix": "midi-loopback",
+      "remix": "midi-routing",
       "source": "emulator panel UART; composed-plane pixel equality checked",
       "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
     },
     "routing-ext": {
-      "image": "midi-loopback/routing-ext.png",
+      "image": "midi-routing/routing-ext.png",
       "caption": "ROUTING: EXT sends to external MIDI.",
-      "remix": "midi-loopback",
+      "remix": "midi-routing",
       "source": "emulator panel UART; composed-plane pixel equality checked",
       "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
     },
     "routing-int": {
-      "image": "midi-loopback/routing-int.png",
+      "image": "midi-routing/routing-int.png",
       "caption": "ROUTING: INT sends to the internal MIDI receiver.",
-      "remix": "midi-loopback",
+      "remix": "midi-routing",
       "source": "emulator panel UART; composed-plane pixel equality checked",
       "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
     },
     "channel-int": {
-      "image": "midi-loopback/channel-int.png",
+      "image": "midi-routing/channel-int.png",
       "caption": "MIDI NOTE SETUP: CHAN 1I indicates internal routing.",
-      "remix": "midi-loopback",
+      "remix": "midi-routing",
       "source": "emulator panel UART; composed-plane pixel equality checked",
       "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
     },
     "routing-both": {
-      "image": "midi-loopback/routing-both.png",
+      "image": "midi-routing/routing-both.png",
       "caption": "ROUTING: BOTH sends internally and externally.",
-      "remix": "midi-loopback",
+      "remix": "midi-routing",
       "source": "emulator panel UART; composed-plane pixel equality checked",
       "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
     },
     "channel-both": {
-      "image": "midi-loopback/channel-both.png",
+      "image": "midi-routing/channel-both.png",
       "caption": "MIDI NOTE SETUP: CHAN 1B indicates both destinations.",
-      "remix": "midi-loopback",
+      "remix": "midi-routing",
       "source": "emulator panel UART; composed-plane pixel equality checked",
       "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
     },
     "channel-target": {
-      "image": "midi-loopback/channel-target.png",
+      "image": "midi-routing/channel-target.png",
       "caption": "MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.",
-      "remix": "midi-loopback",
+      "remix": "midi-routing",
       "source": "emulator panel UART",
       "firmware_sha256": "930e634b21e361a6f529cd4759d61b0d5b0980b817ff4f12b876a6ae155d7858"
     },
     "routing-target": {
-      "image": "midi-loopback/routing-target.png",
+      "image": "midi-routing/routing-target.png",
       "caption": "ROUTING: a T1..T8 track shows its audio track in place of DEST.",
-      "remix": "midi-loopback",
+      "remix": "midi-routing",
       "source": "emulator panel UART",
       "firmware_sha256": "930e634b21e361a6f529cd4759d61b0d5b0980b817ff4f12b876a6ae155d7858"
     },
     "ctrl-target": {
-      "image": "midi-loopback/ctrl-target.png",
+      "image": "midi-routing/ctrl-target.png",
       "caption": "MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.",
-      "remix": "midi-loopback",
+      "remix": "midi-routing",
       "source": "emulator panel UART",
       "firmware_sha256": "4addaac54620f7b61cc707593a9c7f3e3ad213a2d08f7ba402ecd211dff8653f"
     }
