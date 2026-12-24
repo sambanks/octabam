@@ -208,6 +208,9 @@ first-dispatched core-0 instance (position 0 = track 5) run it.
   a flip); two or more means lost blocks or boot garbage, and the count
   snaps to R. A count cannot flap with the flip's phase, and a label one
   off in either direction is inside the eight buffers' margin.
+- With [AUX FRAME](../aux-frame/README.md) core 1 keeps no count: it takes
+  R at its frame head, where core 0 cannot be flipping it, and every client
+  and the delay use R + 1.
 - Before it (9 to 21 Sep 2026) one tracker per core followed R, advancing
   at position 0 and keeping `T == R + 1` as the pre-flip phase, which could
   not tell a genuine lead of one from it; images 40–47's washes were that
