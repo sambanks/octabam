@@ -27,22 +27,27 @@ The page edits the track and Part the other pages edit; each track plays
 the values of the Part it plays. It closes while a trig or a scene is held,
 because stock's step and scene locks then take the knobs.
 
+SAVE PART, RELOAD PART and CLEAR PART take PHS and SMT with the rest of the
+Part: each Part has a saved copy, as stock's has.
+
 ## Saved
 
 With the project, in `lfophs.work` (and `lfophs.strd` at SAVE PROJECT),
-as a STORE client (id 16): 96 bytes for each Part of each bank. A project
-saved without this module loads with every value at 0 and OFF.
+as a STORE client (id 16): 96 bytes for each Part of each bank, then 96 for
+each saved Part. A project saved without this module loads with every value
+at 0 and OFF.
 
 ## Limits
 
 These are not followed yet; each is a follow-up:
 
-- **PART SAVE and RELOAD.** RELOAD PART leaves PHS and SMT as they were.
 - **Part copy and paste.** A pasted Part keeps the PHS and SMT it had.
 - **A power cut.** Values turned since the last SAVE PROJECT or bank change
   are lost: they have no copy in battery RAM.
 - **SAVE and RELOAD CUR BANK.** They leave PHS and SMT as they were.
 - **Locks.** PHS and SMT take no step or scene locks.
+- **Kits.** A Kit does not carry PHS and SMT: LOAD KIT gives the Part the
+  values it was last saved with.
 
 ## How it works
 
@@ -53,7 +58,10 @@ put back after the call; at the read of the LFO's value before DEP scales
 it (`0x4000d054`, `0x40003fa6`) the value is glided:
 `y += (v − y) × m / 2^(14 + sh)` each pass, from a 127-entry table for a
 time constant of 2^(j/8) passes (`engine.s`). With every value at 0 the
-hooks add a load and a test to each LFO's pass.
+hooks add a load and a test to each LFO's pass. A fifth detour, in the
+stock Part Reload past its has-saved check (`0x4004ab6a`), copies the saved
+Part's values back (`hooks.s`); STORE's `partsaved` and `partclear` copy
+them into the saved Part and clear both.
 
 `page.c` is the page (a PAGES client on the LFO key in audio and MIDI
 mode, a window over the six knobs' cells), the display tick that copies

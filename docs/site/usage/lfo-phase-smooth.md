@@ -17,7 +17,8 @@ square, a random or a ramp's reset.
 4. Press LFO again, or any other page key, to go back.
 
 The page edits the track and Part the other pages edit. Values are saved
-with the project.
+with the project, and SAVE PART, RELOAD PART and CLEAR PART take them with
+the rest of the Part.
 
 ## Notes
 
@@ -26,6 +27,8 @@ with the project.
   at 120 BPM SMT up to 31 does nothing there.
 - The page closes while a trig or a scene is held: stock's locks then take
   the knobs.
-- Not yet followed: RELOAD PART, a Part copy and paste, SAVE and RELOAD CUR
-  BANK, and a power cut before saving leave PHS and SMT as they were. They
-  take no step or scene locks.
+- Not yet followed: a Part copy and paste, SAVE and RELOAD CUR BANK, and a
+  power cut before saving leave PHS and SMT as they were. They take no step
+  or scene locks.
+- A Kit does not carry PHS and SMT: LOAD KIT gives the Part the values it
+  was last saved with.

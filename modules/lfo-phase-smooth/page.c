@@ -18,10 +18,18 @@
  * Part, STORE's native Part access): 48 for the audio tracks, then 48 for
  * the MIDI tracks, each track's three LFOs' PHS, SMT. The display tick
  * copies each track's from the Part it plays (STORE's audio and MIDI engine
- * contexts) into engine.s's tables. They are saved with the project in
- * lfophs.work (a STORE client): at the bank writer and before the project
- * store, when they changed; lfophs.strd is its copy at the project store,
- * copied back at a reload. As CHORDS FACTORY's chords.work. */
+ * contexts) into engine.s's tables.
+ *
+ * Each context also has a saved copy, as each stock Part has: Part Save
+ * copies the values into it (STORE's partsaved), Part Reload copies them
+ * back (engine.s's hook in the stock reload, past its has-saved check), and
+ * Part Clear sets both to 0 (STORE's partclear, then the save stock's clear
+ * ends in).
+ *
+ * Both are saved with the project in lfophs.work (a STORE client): at the
+ * bank writer and before the project store, when they changed; lfophs.strd
+ * is its copy at the project store, copied back at a reload. As CHORDS
+ * FACTORY's chords.work. */
 
 #include <stdint.h>
 #include "ot_stock.h"
@@ -52,9 +60,10 @@ uint32_t lps_file_crc(const void *buffer, uint32_t length);
 void     lps_file_refuse(void);
 extern const uint8_t lps_layer[];
 extern char    lps_path[260], lps_path2[260];
-extern uint8_t lps_stage[FILE_B];     /* hooks.s, in the image: the file's bytes as read or written */
+extern uint8_t lps_stage[2 * FILE_B];  /* hooks.s, in the image: the file's bytes as read or written */
 
 DATA uint8_t lps_tab[CTXS][PART_B] = { { 0 } };
+DATA uint8_t lps_sav[CTXS][PART_B] = { { 0 } };   /* the saved Parts' */
 DATA uint8_t lps_dirty, lps_nowrite, lps_backup;
 
 /* SMT's glide: entry j - 1 for a time constant of 2^(j/8) engine passes, the
@@ -299,9 +308,11 @@ void lps_page_push(unsigned code, unsigned event) {
 }
 
 /* ---- lfophs.work, through STORE (docs/specs/STORE.md), client 16 ----
- * 'LFPS', version 1, payload length FILE_B, CRC-32; then lps_tab. */
+ * 'LFPS', version 2, payload length 2 x FILE_B, CRC-32; then lps_tab, then
+ * lps_sav. Version 1 (lps_tab alone) loads with each saved copy the same
+ * as its Part. */
 
-enum { MAGIC = 0x4c465053u, VERSION = 1u };
+enum { MAGIC = 0x4c465053u, VERSION = 2u };
 static const char WORK[] = "%s/lfophs.work", STRD[] = "%s/lfophs.strd", BAK[] = "%s/lfophs.bak";
 
 static void copy_bytes(void *dst, const void *src, uint32_t n) {
@@ -323,6 +334,7 @@ static int32_t file_copy(const char *to, const char *from) {
 
 static void fresh(void) {
     clear_bytes(lps_tab, FILE_B);
+    clear_bytes(lps_sav, FILE_B);
     lps_dirty = 0;
 }
 
@@ -330,15 +342,16 @@ static void save(void) {
     if (lps_nowrite || !lps_dirty) return;
     lps_dirty = 0;                              /* a turn during the write: written again next time */
     copy_bytes(lps_stage, lps_tab, FILE_B);
+    copy_bytes(lps_stage + FILE_B, lps_sav, FILE_B);
     if (lps_backup) {
         lps_backup = 0;
         file_copy(BAK, WORK);
     }
-    uint32_t head[4] = { MAGIC, VERSION, FILE_B, lps_file_crc(lps_stage, FILE_B) };
+    uint32_t head[4] = { MAGIC, VERSION, 2 * FILE_B, lps_file_crc(lps_stage, 2 * FILE_B) };
     lps_file_path(WORK, lps_path);
     int32_t ok = lps_file_open(lps_path, "w") >= 0;
     if (ok) {
-        ok = lps_file_write(head, sizeof head) == 1 && lps_file_write(lps_stage, FILE_B) == 1;
+        ok = lps_file_write(head, sizeof head) == 1 && lps_file_write(lps_stage, 2 * FILE_B) == 1;
         lps_file_close();
     }
     if (!ok) lps_dirty = 1;
@@ -351,15 +364,49 @@ static void load(void) {
     fresh();
     lps_file_path(WORK, lps_path);
     if (lps_file_open(lps_path, "r") < 0) return;   /* none: a project from before the module, all at 0 */
-    unsigned good = lps_file_read(head, sizeof head) == 1 && head[0] == MAGIC && head[1] == VERSION
-                 && head[2] == FILE_B && lps_file_read(lps_stage, FILE_B) == 1;
+    unsigned good = lps_file_read(head, sizeof head) == 1 && head[0] == MAGIC;
+    uint32_t n = !good ? 0 : head[1] == 1 ? FILE_B : head[1] == VERSION ? 2 * FILE_B : 0;
+    good = n && head[2] == n && lps_file_read(lps_stage, n) == 1;
     lps_file_close();
-    if (!good || lps_file_crc(lps_stage, FILE_B) != head[3]) {
+    if (!good || lps_file_crc(lps_stage, n) != head[3]) {
         lps_nowrite = 1;
         lps_file_refuse();
         return;
     }
     copy_bytes(lps_tab, lps_stage, FILE_B);
+    copy_bytes(lps_sav, lps_stage + (n == FILE_B ? 0 : FILE_B), FILE_B);
+}
+
+/* ---- the Part's saved copy ----
+ * Stock's Part Save, Reload and Clear act on a Part of the bank the pages
+ * show: the pages' context's bank, the Part they are given. */
+
+static int part_ctx(unsigned part) {
+    int32_t c = lps_ctx_ui();
+    return c >= 0 && c < CTXS && part < 4 ? (int)((c & ~3) | part) : -1;
+}
+
+void lps_part_saved(unsigned part) {
+    int c = part_ctx(part);
+    if (c < 0) return;
+    copy_bytes(lps_sav[c], lps_tab[c], PART_B);
+    lps_dirty = 1;
+}
+
+void lps_part_reload(unsigned part) {
+    int c = part_ctx(part);
+    if (c < 0) return;
+    copy_bytes(lps_tab[c], lps_sav[c], PART_B);
+    lps_dirty = 1;
+    if (lps_win && lps_win_ctx == c) draw();
+}
+
+void lps_part_clear(unsigned part) {
+    int c = part_ctx(part);
+    if (c < 0) return;
+    clear_bytes(lps_tab[c], PART_B);
+    lps_dirty = 1;
+    if (lps_win && lps_win_ctx == c) draw();
 }
 
 void lps_st_loadall_post(void)  { load(); }
