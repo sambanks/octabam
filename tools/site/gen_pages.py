@@ -99,6 +99,7 @@ def _label(m) -> str:
         "delay-rest": "Delay rest",
         "sample-advance": "Sample advance",
         "slide-rest": "Slide rest",
+        "scene-rest": "Scene rest",
         "lock-skip": "Lock skip",
         "lfo-rest": "LFO rest",
         "rec-trig-mute": "Recorder trig mute",

@@ -1,95 +1,147 @@
 /*
- * LOCK SKIP: a trig with no parameter locks leaves out stock's lock loops.
+ * LOCK SKIP: a trig's parameter locks without a walk over the 32 parameters it does not lock.
  *
  * Every trig that starts a voice runs two loops in the frame ISR (docs/firmware/STEP_LOCKS.md section 5):
  * the restore, which walks the 32 bits of the track's mask (0x80001538 + 4t, read through sp@(184))
  * and puts the Part's byte back into the live lane for each lock the last trig applied, and the apply,
  * which walks the 32 bytes of the trig's lock record (0x80001558 + 32t) and applies each one that is
- * not 0xff. A trig with no locks after one with no locks finds a zero mask and 32 bytes of 0xff: the
- * loops read 64 times and write nothing. Here they are left out when that is so.
+ * not 0xff. Both walk all 32 whether or not anything is locked. Here the restore goes from one set bit to
+ * the next and the apply passes over the record four bytes at a time, with the same writes.
  *
- * Each loop's exit is reproduced: the registers it leaves are set to what it would have left with no
- * write, so the code after it runs from the same state as stock. A loop with anything to do runs as
- * stock's, from the instruction this module displaced.
+ *   lskip_rest   0x4000c436  the restore, to the join at 0x4000c59e, where stock comes with the mask clear.
+ *   lskip_apply  0x4000c5a4  the apply, to 0x4000c614. PLOCKS P2 (plk_apply, 0x4000c59e) jumps here for
+ *                            the apply, as to stock.
  *
- *   lskip_rest   0x4000c52e  the restore's second loop (bits 6..31), after its setup: a mask with none
- *                            of those bits goes to 0x4000c562. Its first loop (bits 0..5) runs as stock's;
- *                            its branch target 0x4000c4ac would sit inside a detour on its head.
- *   lskip_apply  0x4000c5a4  the apply loop's setup: a record of 32 bytes of 0xff goes to 0x4000c614.
- *                            PLOCKS P2 (plk_apply, 0x4000c59e) jumps here for the apply, as to stock.
+ * In: sp+114 the track, sp+184 the mask's address, sp+208 where the machine's setup byte goes, d6 the bank
+ * and d7 the Part (the restore), a4 the trig's flags, kept. The track loop reads no other register after
+ * either exit: each has another way in with other values in them.
  */
         .text
+        .equ    PARTS, 0x40170f70       /* bank 0's Part 0 */
+        .equ    LANE, 0x80000810        /* 72 bytes a track: the values, + 32 the setup bytes */
+        .equ    WORDS, 0x80000a50       /* 64 bytes a track: the values as the high byte of a word */
+        .equ    RECORD, 0x80001558      /* 32 bytes a track: the trig's locks */
 
-/*
- * 0x4000c52e: `adda.l #0x40171252,%a0`, the last of the second loop's setup. Here d5 = 6 (the first
- * loop's count), a0/a1/a2/d2 its four pointers. The loop (0x4000c534..0x4000c560) runs d5 = 6..31,
- * each pass: d1 = 1, d0 = 1 << d5, a3 = sp@(184), d0 &= mask; a write when set; then a2, a1, a0 += 1,
- * d2 += 2. It ends with d0 = 32 (`moveq #32` before its compare), d5 = 32 and Z set.
- */
+/* a3 = the track's lane, a5 = its words, from the track in d3; d0 is scratch */
+        .macro  LIVE
+        move.l  %d3,%d0
+        lsl.l   #3,%d0
+        lea     LANE,%a3
+        adda.l  %d0,%a3
+        lsl.l   #3,%d0
+        adda.l  %d0,%a3                 /* + 72 t */
+        lea     WORDS,%a5
+        adda.l  %d0,%a5                 /* + 64 t */
+        .endm
+
         .global lskip_rest
 lskip_rest:
-        adda.l  #0x40171252,%a0         /* displaced */
-        movea.l 184(%sp),%a3
-        move.l  (%a3),%d0
-        andi.l  #0xffffffc0,%d0
+        movea.l 184(%sp),%a0
+        move.l  (%a0),%d5
         bne.s   1f
-        moveq   #26,%d0                 /* the 26 passes, none of them writing */
-        adda.l  %d0,%a2
-        adda.l  %d0,%a1
-        adda.l  %d0,%a0
-        add.l   %d0,%d2
-        add.l   %d0,%d2
-        moveq   #32,%d5
-        moveq   #1,%d1
-        moveq   #32,%d0
-        jmp     0x4000c562
-1:      jmp     0x4000c534
+        jmp     0x4000c59e              /* the last trig locked nothing */
+1:      clr.l   (%a0)
+        move.l  #6322,%d0
+        mulu.l  %d0,%d7
+        move.l  #635712,%d0
+        mulu.l  %d0,%d6
+        add.l   %d7,%d6
+        add.l   #PARTS,%d6
+        movea.l %d6,%a0                 /* the Part */
+        move.l  114(%sp),%d3            /* the track */
+        move.l  %d5,%d7                 /* the mask, for its bit 31 */
+        LIVE
+        move.l  %d3,%d0
+        lsl.l   #5,%d0
+        sub.l   %d3,%d0
+        sub.l   %d3,%d0
+        mvs.b   0x12(%a0,%d3.l),%d2     /* the machine */
+        lea     (%a0,%d0.l),%a1         /* + 30 t: the setup bytes of 6 up */
+        move.l  %d2,%d0
+        add.l   %d2,%d0
+        add.l   %d2,%d0
+        lea     (%a1,%d0.l*2),%a2       /* + 6 machines: values and setup bytes 0..5 */
+        move.l  %d3,%d0
+        add.l   %d3,%d0
+        add.l   %d3,%d0
+        lsl.l   #3,%d0
+        adda.l  %d0,%a0                 /* + 24 t: the values of 6 up */
+        moveq   #6,%d4
+        moveq   #-1,%d1                 /* d1 = the parameter */
+3:      addq.l  #1,%d1
+        lsr.l   #1,%d5
+        bcc.s   3b
+        cmp.l   %d4,%d1
+        bcc.s   4f
+        lea     (%a2,%d1.l),%a6
+        move.b  0x1a(%a6),%d0
+        move.b  0x1ca(%a6),%d2
+        bra.s   5f
+4:      lea     (%a0,%d1.l),%a6
+        move.b  0x104(%a6),%d0          /* 0x10a, from parameter 6 */
+        lea     (%a1,%d1.l),%a6
+        move.b  0x2dc(%a6),%d2          /* 0x2e2, from parameter 6 */
+5:      move.b  %d0,(%a3,%d1.l)
+        move.b  %d2,32(%a3,%d1.l)
+        lsl.l   #8,%d0
+        move.w  %d0,(%a5,%d1.l*2)
+        tst.l   %d5
+        bne.s   3b
+        tst.l   %d7
+        bpl.s   6f                      /* bit 31: the machine's setup byte, over the one just written */
+        movea.l 208(%sp),%a6
+        movea.l %d6,%a0
+        mvs.b   0x12(%a0,%d3.l),%d2
+        lea     (%a0,%d3.l*4),%a0
+        adda.l  %d3,%a0
+        adda.l  %d2,%a0
+        move.b  0x2ba(%a0),(%a6)
+6:      jmp     0x4000c59e
 
-/*
- * 0x4000c5a4: `move.l 114(%sp),%d1 / lsl.l #5,%d1`, the apply's first two instructions (sp@(114) is
- * the track). The loop (0x4000c5e0..0x4000c612) with every byte 0xff writes nothing and leaves:
- * a1 = record + 32, d3 = 0x80000a50 + 64t + 64, a0 = 0x80000810 + 72t + 32, d2 = 32, d0 = 32,
- * d6 = -1, d5 = 1, d4 = a4 & 4, and d1 = t << 3 with its low byte the last record byte (0xff; t < 8,
- * so d1 = 0xff). a2 and a3 are written only by a lock.
- */
         .global lskip_apply
 lskip_apply:
-        move.l  114(%sp),%d1            /* displaced */
-        lsl.l   #5,%d1                  /* displaced */
+        move.l  114(%sp),%d3
+        move.l  %d3,%d1
+        lsl.l   #5,%d1
         movea.l %d1,%a1
-        adda.l  #0x80001558,%a1
-        moveq   #-1,%d0
-        cmp.l   (%a1)+,%d0
-        bne.s   9f
-        cmp.l   (%a1)+,%d0
-        bne.s   9f
-        cmp.l   (%a1)+,%d0
-        bne.s   9f
-        cmp.l   (%a1)+,%d0
-        bne.s   9f
-        cmp.l   (%a1)+,%d0
-        bne.s   9f
-        cmp.l   (%a1)+,%d0
-        bne.s   9f
-        cmp.l   (%a1)+,%d0
-        bne.s   9f
-        cmp.l   (%a1)+,%d0
-        bne.s   9f
-        move.l  114(%sp),%d1            /* t */
-        move.l  %d1,%d3
-        lsl.l   #6,%d3
-        movea.l %d3,%a0                 /* 64t */
-        addi.l  #0x80000a90,%d3         /* 0x80000a50 + 64t + 64 */
-        lsl.l   #3,%d1
-        adda.l  %d1,%a0                 /* 72t */
-        adda.l  #0x80000830,%a0         /* 0x80000810 + 72t + 32 */
-        move.l  %a4,%d4
-        moveq   #4,%d5
-        and.l   %d5,%d4
-        moveq   #1,%d5
+        adda.l  #RECORD,%a1
+        movea.l %a1,%a0
         moveq   #-1,%d6
-        move.l  #0xff,%d1
-        moveq   #32,%d2
-        moveq   #32,%d0
+        .rept   8
+        cmp.l   (%a1)+,%d6
+        bne.s   1f
+        .endr
+        jmp     0x4000c614              /* 32 bytes of 0xff */
+1:      LIVE
+        subq.l  #4,%a1
+        move.l  %a1,%d1
+        sub.l   %a0,%d1                 /* the first parameter of the long */
+        movea.l 184(%sp),%a2
+        move.l  (%a2),%d5
+        moveq   #4,%d4                  /* flag 4: the record is kept */
+        move.l  %a4,%d0
+        and.l   %d0,%d4
+        moveq   #32,%d7
+2:      moveq   #4,%d3
+3:      mvs.b   (%a1)+,%d0
+        cmp.l   %d6,%d0
+        beq.s   4f
+        move.b  %d0,(%a3,%d1.l)
+        lsl.l   #8,%d0
+        move.w  %d0,(%a5,%d1.l*2)
+        bset    %d1,%d5
+        tst.l   %d4
+        bne.s   4f
+        move.b  %d6,-1(%a1)
+4:      addq.l  #1,%d1
+        subq.l  #1,%d3
+        bne.s   3b
+5:      cmp.l   %d7,%d1
+        beq.s   6f
+        cmp.l   (%a1),%d6
+        bne.s   2b
+        addq.l  #4,%a1
+        addq.l  #4,%d1
+        bra.s   5b
+6:      move.l  %d5,(%a2)
         jmp     0x4000c614
-9:      jmp     0x4000c5aa              /* stock's loop, d1 = t << 5 */

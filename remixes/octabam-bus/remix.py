@@ -16,7 +16,7 @@ CORE = ("BRAIN", "STORE", "KITS", "MIDI SCENES", "SCENES P2", "PLOCKS P2", "EVEN
         "SCALE QUANTIZER", "TUNER", "SCOPE", "DIRECT_JUMP_KYOTI", "RELOAD_FROM_PROJECT", "RLEN PLEN",
         "ATA WRITE GUARD", "ARR ROW CAP", "BROWSE PATH GUARD", "USB RESET FIX",
         "LOAD METER", "FRAME GUARD", "FRAME RECOVERY", "PART SRAM", "PART SWITCH FIX", "TIMER FIX", "CLOCK FIX", "DELAY REST",
-        "SAMPLE ADVANCE", "SLIDE REST", "LOCK SKIP", "LFO REST", "REMOTE")
+        "SAMPLE ADVANCE", "SLIDE REST", "SCENE REST", "LOCK SKIP", "LFO REST", "REMOTE")
 # The ColdFire modules octabam carries beyond CORE (FX2 LOCK is in MODULES below).
 # Added 7 Nov 2026 (each builds beside the rest; not yet soaked here): SCALES and VARISPEED, as in octabam; CHORDS FACTORY with PAGES, the page
 # key it cycles; SCREEN, SLOW LFO, BAR LED and REC CS1 SKIP.
