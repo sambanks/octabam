@@ -335,6 +335,7 @@ have.
   output. Every remix reads its tables from X, which takes 4 cycles off each of
   the P reads above. From the shared window CHARACTER at SAT=TAPE costs about
   12.0 % with TXTR at 0, 18.8 % at 40, 16.3 % at 51 and 14.0 % at 127.
+  Slot costs read on a unit are within 0.7 points of that sum for every SAT mode.
 - **RESONATOR** (6.4 %; 14.0 % with the filter as a subroutine). The band
   filter runs inline, four passes a channel, with the coefficients and the sum
   in registers. Left: one arithmetic stall a pass.
