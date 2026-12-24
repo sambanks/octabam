@@ -89,6 +89,9 @@ CLIENTS = (
     ("LOCKS", "lks", ("loadall_post", "loadmask_post", "newproj", "bankw_post", "pstore_pre",
                       "pstore_post", "preload_post", "partsaved", "partclear")),
     ("CLYPS", "cl", ("loadmask_pre", "loadmask_post", "fromcs1", "partsaved")),
+    # lfophs.work: PHS and SMT of every Part's LFOs (modules/lfo-phase-smooth); no CS1 copy
+    ("LFO PHASE SMOOTH", "lps", ("loadall_post", "loadmask_post", "newproj", "bankw_post",
+                                 "pstore_pre", "pstore_post", "preload_post")),
 )
 
 
@@ -96,11 +99,12 @@ CLIENTS = (
 # clients that keep a side file (VARISPEED keeps none and has no entry).
 CLIENT_IDS = {"PLOCKS P2": 0, "KITS": 1, "MIDI SCENES": 2, "PERSISTENT BUFFERS": 3, "MORPH": 4,
               "FREE LOOP": 5, "SCALES": 6, "CHORDS FACTORY": 7, "DRUMMER": 8, "SEQ": 9, PAGES_LOCKS: 10,
-              "PATTERN MUTE": 11, "AUDIOMIDIOUT": 12, "FILLER": 13, "LOCKS": 14, "AUX CONTROL": 15}
+              "PATTERN MUTE": 11, "AUDIOMIDIOUT": 12, "FILLER": 13, "LOCKS": 14, "AUX CONTROL": 15,
+              "LFO PHASE SMOOTH": 16}
 # Ids past the last one every remix carries: their name_tab, ans_tab and store_info_text
 # entries are emitted only when the client is in the remix, so a remix without one is
 # the same bytes as before the id existed. They must stay the highest ids.
-TAIL_IDS = ("AUDIOMIDIOUT", "FILLER", "LOCKS", "AUX CONTROL")
+TAIL_IDS = ("AUDIOMIDIOUT", "FILLER", "LOCKS", "AUX CONTROL", "LFO PHASE SMOOTH")
 
 
 def _tails(modules):
@@ -115,7 +119,8 @@ def store_inc(modules, remix):
     fil = present("FILLER", modules)
     aux = present("AUX CONTROL", modules)
     tails = _tails(modules)
-    labels = {"AUDIOMIDIOUT": "nm_amo", "FILLER": "nm_fil", "LOCKS": "nm_lks", "AUX CONTROL": "nm_ax"}
+    labels = {"AUDIOMIDIOUT": "nm_amo", "FILLER": "nm_fil", "LOCKS": "nm_lks", "AUX CONTROL": "nm_ax",
+              "LFO PHASE SMOOTH": "nm_lps"}
     out = ["ev_ctl:", "        .long   kits_level" if "KITS" in modules else "        .long   0",
            "cp_cbs:", "        .long   name_fp" if "COPY PROJECT" in modules else "        .long   0",
            "name_tab:", "        .long   nm_plk, nm_kits, nm_scn, nm_pbf, nm_mrp, nm_fl, nm_sc, nm_ch, nm_dr, nm_ef, nm_pg, nm_pm"
@@ -135,7 +140,9 @@ def store_inc(modules, remix):
         out += ['nm_lks: .asciz "LOCKS.WORK"', "        .set    STORE_LOCKS, 1"]
     if aux:
         out += ['nm_ax: .asciz "AUXBUS.WORK"', "        .set    STORE_AUX, 1"]
-    for n, sym in ((1, "STORE_TAIL12"), (2, "STORE_TAIL13"), (3, "STORE_TAIL14")):
+    if present("LFO PHASE SMOOTH", modules):
+        out += ['nm_lps: .asciz "LFOPHS.WORK"', "        .set    STORE_LPS, 1"]
+    for n, sym in ((1, "STORE_TAIL12"), (2, "STORE_TAIL13"), (3, "STORE_TAIL14"), (4, "STORE_TAIL15")):
         if len(tails) > n:
             out += [f"        .set    {sym}, 1"]
     out += [".balign 2", "ans_tab:"]

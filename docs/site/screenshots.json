@@ -1367,5 +1367,21 @@
       "source": "emulator panel UART",
       "firmware_sha256": "432427de0a7779bc52c3b747f4cab92a4d0e3711fc87e389bfb68e1ab755dc94"
     }
+  },
+  "lfo-phase-smooth": {
+    "page": {
+      "image": "lfo-phase-smooth/page.png",
+      "caption": "LFO pressed again on the LFO page: PHS1-3 over SMT1-3. Here LFO 1 starts a quarter cycle on and glides (SMT 64), LFO 3 starts half a cycle on and glides briefly.",
+      "remix": "test/lfo-phase-smooth",
+      "source": "emulator panel UART",
+      "firmware_sha256": "2a040b2b0d0adbf3aaf9344ece652f83e5afe8c5662932fde260487f215fd9a9"
+    },
+    "stock": {
+      "image": "lfo-phase-smooth/stock.png",
+      "caption": "LFO a third time: the stock LFO page again.",
+      "remix": "test/lfo-phase-smooth",
+      "source": "emulator panel UART",
+      "firmware_sha256": "2a040b2b0d0adbf3aaf9344ece652f83e5afe8c5662932fde260487f215fd9a9"
+    }
   }
 }
