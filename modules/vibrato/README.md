@@ -85,7 +85,7 @@ block-based:
   not H, keeps the rate and the swing consistent (the depth stays DEP's
   through an SPD move). Taken at once, each step of a twist resized H and
   moved the centre 2 + H in one block, and the walk chased it at its limit:
-  30 cents block to block on an SPD twist, 175 on DEP (5 Nov 2026, heard on
+  30 cents block to block on an SPD twist, 175 on DEP (heard on
   the unit; gate 8e). With the glide: 5.8 at most.
 - **The walk's limit**: the delay may move at most 1.5 dev a sample (at
   least 0.006, 10.4 cents). A knob jump (a p-lock, a scene, a fast twist)
@@ -122,7 +122,7 @@ with VIBRATO at 4.5 % a slot.
 ## Open
 
 - The glide's cost on the slot: 75 instructions a block more in dsp_host's
-  block meter (1,840 to 1,915 at SINE, one instance, 16 frames, 5 Nov 2026;
+  block meter (1,840 to 1,915 at SINE, one instance, 16 frames;
   two calls of 38), about 4 %; the 4.5 % a
   slot and 63.0 % for eight instances above were measured before it.
 - The slot cost on a unit.

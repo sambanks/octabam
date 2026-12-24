@@ -29,7 +29,7 @@ make ci                          the CI jobs that need no firmware; the `gates` 
 | **the build** (`tools/build/build_bus.py`) | assembles every selected DSP module, links every ColdFire unit, places both, writes `out/mainos_bus.bin` and a build report; refuses on a collision, an overrun or oracle drift; round-trips every assembled DSP word through the disassembler | `make setup` | every gate |
 | **`dsp_host`** (`tools/harness/dsp_host/`) | the assembled DSP code on the dsp56300 emulator: renders audio, meters instructions per block, polices memory (`-guard`, `-dirty`), both cores in one process with the shared window (`-memB`), instruction interleave fuzz (`-skew`) | `make setup` | render gates, bit-identity gates, the knob census, the dirty-state gate |
 | **the port** (`tools/emu/ot_emu`) | the whole machine: the ColdFire firmware booting the built image, a staged CF card with a real project, the sequencer, both DSP cores, MIDI in and out, USB device and a scripted host, the panel link | `make emu-cf` (per worktree, ~1 min) | the DRAM boot, the set gates, USB, every ColdFire module's behaviour gate |
-| **Tier-0** (`tools/emu/emu_bringup.py`, Unicorn with the EMAC patch) | boots the firmware to its scheduler handoff and calls its draw and formatter routines directly | `make emu-setup` (the `.venv`) | label gates, CC MAP, CC FEEDBACK, REPITCH's page gate |
+| **Tier-0** (`tools/emu/emu_bringup.py`, Unicorn with the EMAC patch) | boots the firmware to its scheduler handoff and calls its draw and formatter routines directly | `make emu-setup` (the `.venv`) | label gates, CC MAP, CC FEEDBACK |
 
 Inputs every gate assumes: `out/raw/section_3_MAIN_OS.bin` (`make os && make
 recon`, from your own 1.40C), the submodules (`git submodule update
@@ -37,11 +37,9 @@ recon`, from your own 1.40C), the submodules (`git submodule update
 or `~/.octabam_project`. `tools/harness/README.md` is `dsp_host` in depth,
 `tools/emu/README.md` the port and Tier-0.
 
-**The hardware lab's MIDI.** The Rytm is clock master over its own USB port
-(`ot_midi.py -p "Elektron Analog Rytm MKII" start|stop`); start/stop is
-never sent to the OT's own port. A Midihub reverts to its stored preset on
-a power or USB blip, so its session pipes are saved (FROM A →
-drop-realtime-only → OCTATRACK).
+**With another device as clock master.** Send start and stop to the master's
+own port (`ot_midi.py -p "<port name>" start|stop`), never to the
+Octatrack's.
 
 **The one-cable rig.** The unit on USB and nothing else: program change
 selects a layout, MIDI START and a host clock play it, the unit's USB audio
@@ -50,7 +48,7 @@ is the capture and LOAD METER (`tools/hw/load_meter.py`) the load readout.
 `tools/hw/ot_matrix.py` stamps up to 32 layouts of a remix per project and
 runs them (`docs/contributing/TOOLING.md`). `verify_usb_midi_clock` checks
 under the port that START and STOP over USB drive the sequencer's transport
-word as DIN's do. None of the three has run on a unit.
+word as DIN's do.
 
 **The verdict vocabulary.** A gate prints `[ok]`/`[PASS]` per check and
 exits non-zero on any `[FAIL]`. `[SKIP]` means an instrument, a project
@@ -101,7 +99,7 @@ Each step runs through `tools/verify/step.py`, which prints one line after the s
 | `verify_labels`, `verify_mode_names`, `verify_hidden` | the firmware's own formatter code prints each select's words; the MODE formatter renames its neighbours; a hidden engine is placed, dispatched, off the chooser and draws nothing | `.venv` |
 | `module_gates.py --stage isolated --remix-only` | the manifest gates declared `remix_arg=True` and not `once` | per gate |
 | `verify_menu` | the FX1/FX2 choosers and every cloned descriptor against the chooser logic decompiled from the firmware: row order, formatter vs value count, name-field lengths, link bits |  |
-| `verify_replaces --image` | on this image, every stock effect id is stock's or declared by `replaces`, on both menus (until the shared half built all 35 remixes for this: 41 s warm, 402 s on a cold build memo) |  |
+| `verify_replaces --image` | on this image, every stock effect id is stock's or declared by `replaces`, on both menus |  |
 | `verify_set` | a real project on the image under the port: the load completes, live ids equal the part's, page-2 lanes reach the DSP record, every track with audio has chain output, CCs over MIDI IN move the right bytes, CC FEEDBACK's wire and cache, the load rewrote no project file, the firmware's log is clean | port, `.venv`, project |
 | `verify_usb` | the image enumerates under the port with the descriptors its USB modules declare; the streams run at their cadence; mass storage still answers | port |
 | `module_gates.py --stage image` | the manifest gates that read the finished image | per gate |
@@ -110,13 +108,16 @@ Each step runs through `tools/verify/step.py`, which prints one line after the s
 `out/mainos_bus.bin` and at the end, so the shipping image is on disk after
 a green run.
 
-## 3. Every gate
+## 3. The gates
 
 ### Run by `make check` for every remix
 
 The two tables above.
 
 ### Declared by modules (`schema.Gate`), run only for remixes that carry the module
+
+This table describes a selection. The full list is each manifest's `gates`, and
+a gate's docstring says what it proves and what it cannot see.
 
 | gate | owners | half | proves | needs |
 |---|---|---|---|---|
@@ -126,14 +127,13 @@ The two tables above.
 | `verify_tempo` | DELAY SERVER | per remix | the delay's tempo snap lands on the tempo word the frame builder publishes | `dsp_host` |
 | `verify_character`, `verify_spectrum`, `verify_modulation` | the three stations | shared | each station against arithmetic you can predict or a float reference: bypass bit-exact, every mode, bounded resonance, the FX1-only promise | `dsp_host` |
 | `verify_miniverb` | MINIVERB | image | eight instances isolated, dirty memory, buffer guards, audio gates | `dsp_host` |
-| `verify_brain` | CORE | image | the card store under the port: card-layer defaults land on a chooser select (none, card.work, recovered, damaged, wrong layout, duplicate), a mode record through MODE DEFAULTS, SAVE AS DEFAULT as an engine job (records, kept bytes, card.strd, a fresh card's folder, the second boot), stock's load-time clamp; `generate_brain.py --check` | `.venv`, port, project |
+| `verify_brain` | BRAIN | shared | the card store under the port: card-layer defaults land on a chooser select (none, card.work, recovered, damaged, wrong layout, duplicate), a mode record through MODE DEFAULTS, SAVE AS DEFAULT as an engine job (records, kept bytes, card.strd, a fresh card's folder, the second boot), stock's load-time clamp; `generate_brain.py --check` | `.venv`, port, project |
 | `verify_euclid` | EUCLID | image | control math, the ColdFire hooks, DSP renders, playback under the port | `.venv`, port, project |
 | `verify_tapeecho_cpu` | TAPE ECHO | image | the C reference against the compiled ColdFire port, through the stock delay routine and its DMA protocol | `.venv`, `cc`, port |
 | `verify_mode_defaults` | MODE DEFAULTS | per remix | a MODE turn through the panel's editor, and a MODE over CC MAP, lands that mode's view in the live lane (one boot, `--step`) | port, project |
 | `verify_scenes_p2` | SCENES P2 | per remix | page-2 scene locks reach the DSP frame through the crossfader (snap for a select, lerp for a knob); a page-2 turn with a scene held writes the pool, not the Part (one load, four forked scenarios, `--scenario`) | port, project |
 | `verify_scenes_p2_frame` | SCENES P2 | per remix | the linked frame pass over 2,048 frames of random Parts, scenes, fader positions and scene mutes: every byte of the frame's memory equals the formula's | port |
 | `verify_tempo_bus` | TEMPO BUS | image | the TEMPO key opens the bus window, its rows edit the hosts, LEVEL and FUNC + LEVEL set the BPM, the window closes clean (a panel script, `--live-script`, on the image and card `verify_set` stages; `verify_set --stage-only` stages them without running) | port |
-| `verify_repitch` | REPITCH | per remix | the hook contracts, the page (Tier-0), and playback pitch and position speed through a live tempo change, seven cases | port, `.venv`, project |
 | `verify_granular` | GRANULAR | shared | serialized zero-initialized boot data, linked ColdFire descriptor retention/handlers, stock cursor ABI, every Q16 pitch coefficient and fractional carry, exact unity/fractional mono/stereo 16-/24-bit pool-page interpolation, grain overlap/tail and maximum-position overflow guard; synthetic pool/stock-call stubs, not playback proof | `.venv`, built runtime, stock image |
 | `verify_granular_port` | GRANULAR | image | firmware-generated project and synthetic samples through actual FLEX pool, sequencer, both DSPs and MAIN: exact musical pitch, source formats, scan/size/density/scatter, pitch locks/scenes/LFO, retrigger/Stop, ordinary-source/post-FX identity, mixed and multiple tracks, dense two-track load, MAIN clipping/tone-integrity assertions, isolated FX1 versus unchanged FX2, isolated bus sends, bit-identical source under effects, demand-kernel checksum publication and built code words on both cores. Cannot see: chip cycles/cache/DMA deadlines, arbitrary controls or all module combinations; private WAVs/logs/JSON in `out/` | `.venv`, port, built image, stock image; no hardware/card input |
 | `verify_cc_map` | CC MAP | shared | the CC cave re-assembles to its pinned bytes; CC 102-111, 14, 15 write page 2 and clamp to the count; every other CC (62-73 among them) reaches stock | `.venv` |
@@ -141,8 +141,8 @@ The two tables above.
 | `verify_kits` | KITS | once, on octabam or else the smallest carrier | staging through the Part slots, LOAD/SAVE KIT and the list ops, kits.work over a save, reboot and power cycle, migration, Octakit import, a rejected bank file | a project (OT_PROJECT), the port |
 | `verify_quantizer_ui` | SCALE QUANTIZER | once, on octabam or else the smallest carrier | TRACK → CHROMATIC through the panel, audio and MIDI on MKI and MKII: the keyboard draws and returns with the mode selected; the MIDI path executes the stock stack push the audio detour must keep | port, project (empty fixture if none supplied) |
 | `verify_scenes` | MIDI SCENES | once, on octabam or else the smallest carrier | MIDI lock scenarios (hold-to-lock, readout, unlock, XF morph, scene apply and release, Part clear / copy / paste) with MIDI OUT bytes and frames, against stock and, with `--oracle`, against bkkbrls-del's MIDISC2.1 image; `--persist` (final gate, not in `make check`): `scenes.work` / `.strd` over a save, reboot and power cycle with CS1, a refused file under IGNORE / OVERWRITE / BACKUP, a 2.x project read once, Kits carrying the locks. Cannot see: the hardware, the sequencer sites (phase 3) | port, project |
-| `verify_usb_in` | USB INPUTS AB, CD, ABCD | image | the host's channels land bit-exact on their RX slots, the others stay the jacks', the recorder ring fills, the jacks return at alt 0 | port, `.venv` |
-| `verify_usb_align` | USB LAYOUT TRACKS MAIN CUE | image | MAIN and CUE are in phase with the tracks in the twenty-channel stream (lag 0) | port, `.venv` |
+| `verify_usb_in` | USB | image | the host's channels land bit-exact on their RX slots, the others stay the jacks', the recorder ring fills, the jacks return at alt 0 | port, `.venv` |
+| `verify_usb_align` | USB | image | MAIN and CUE are in phase with the tracks in the twenty-channel stream (lag 0) | port, `.venv` |
 | `verify_cfmeter` | CF METER | per remix | the DSP meter under the port with T8's FX2 = CF METER: frames counted within 8 of the frames run; spin min <= max and > 0; period min <= max and > 0; DBRN 40 lowers the spin minimum with the period maximum unchanged (within 10 %); DBRN 127 raises the period maximum past 1.5 x run 1's. Cannot see: the unit's cycle costs (the port prices each instruction at one step) and the ESAI's real underrun behaviour | `.venv`, port, project |
 | `verify_usb_load_meter` | LOAD METER | image | the USB vendor request `0xc0/0x57` returns `lm_stats`, `lm_dsp` and `lm_ot` (20, 48, 256 bytes) equal to the cells at their symbols, seq rising, a 0.5 s window on timer 3, plausible period and busy, sampled slots; wValue 3 STALLs. Cannot see: the unit's timers (the port's timer 0 moves in 1,024-count steps), a project playing | `.venv`, port |
 | `verify_remote` | REMOTE | image | the ring's header, request sizes and bounds; a project load, PLAY, STOP and a program change read back through `tools/hw/ot_events.py`'s `wait_for`; the screen count; consecutive record numbers; PEEK and its refused windows; the last 64 frame-interrupt PCs; the card log's `RMT` lines equal to the records after the load and after a SAVE PROJECT; COMMAND ids 1 to 4 (disk mode entered, left and the project reloaded; the REMIX SWITCH list read over PEEK; wrong hash, index and name refused; a listed file staged), the command table free of OS UPGRADE's routines. Cannot see: the unit's timer, a host's USB stack, the frame interrupt's added time, the boot of the staged image (the port does not reset) | `.venv`, port, project |
@@ -165,9 +165,6 @@ The two tables above.
 | `verify_analog_bassdrum_cf` | ANALOG BD | image | the built ColdFire control transport and source setup ABI. Instruction counts are diagnostics, not hardware timing | `.venv` |
 | `verify_analog_bassdrum_port` | ANALOG BD | image | the real source transport and main output, 808 on T1 and 909 on T5, with no audio sample staged: integration, not 808/909 timbre | port |
 | `verify_analog_bassdrum_ui` | ANALOG BD | image | choosing Analog Bassdrum and selecting its engine with actual stock panel events | port |
-
-`verify_repitch_ui` is called by `verify_repitch`; `verify_repitch_reference`
-is an offline specification test nothing runs.
 
 ### On demand (own `make` target, not in `make check`)
 
@@ -301,9 +298,8 @@ shared check verifies payload placement, not the correctness of mutable values.
 floor, the cover or identity. A change to a module that only test remixes
 carry (CF METER, EUCLID, MINIVERB, TAPE ECHO, most USB variants)
 reaches that module's own gates on its test remixes (`check-shared` for the
-module, `check-remix` with the module's gates), not the selftest alone: before
- it reached the selftest and a green run read as a checked
-module. Other changes to a test remix, and the cover and identity,
+module, `check-remix` with the module's gates), not the selftest
+alone. Other changes to a test remix, and the cover and identity,
 still leave the test remixes out; `TESTS=1` brings them back.
 
 **Two tiers.** The default is QUICK, for working without losing the
@@ -312,9 +308,8 @@ machine: a module change checks the remixes users flash that carry it
 floor for tool and build changes is the one cover remix carrying the most
 modules; a build change runs refhash but not `make identity`; no
 `make accept`; a shard per gate slot no other session holds (at least
-two; a fixed two); every command at nice 10 (the performance cores,
-below the desktop; measured on the M3: a CPU task 2.8 s at nice 0 and at
-nice 10, 19.9 s under background QoS, `taskpolicy -b`). `FULL=1` is everything below at
+two); every command at nice 10, which keeps the desktop responsive and
+still uses the performance cores. `FULL=1` is everything below at
 full speed. What QUICK gives up: the pressure stages (the dearest layouts
 priced and rendered, which catch a module that overruns beside others),
 identity's image comparison, and the test remixes and other cover remixes
@@ -357,9 +352,7 @@ Files under `tools/` are placed by dependency: the Python imports and the
 comment, docstring or message is not an edge.
 
 **The cover** is the fewest remixes that between them carry every module,
-computed from the registry each run (9 of 35: bottleservice,
-cfmeter, euclid, miniverb, mods, tapeecho, usb-io-main-ab,
-usb-io-main-cue-abcd, usb-io-tracks-ab). `REACHARGS=--all` makes the floor
+computed from the registry each run. `REACHARGS=--all` makes the floor
 every remix.
 
 **Identity** (`make identity`, `tools/verify/image_identity.py`) builds
@@ -374,12 +367,9 @@ and the check lines stay.
 
 **Scoped shared half**. `make check-shared MODULES="A,B"`
 runs the selftest, slots, replaces, docs, the remixer and `label_fmt` as
-always (about 45 s together, measured under load 10-36), and the knob
+always (about 45 s together), and the knob
 census and the shared module gates for those modules only: the census
-says "not reached" when none of them is a DSP module of its fixture. The
-whole shared half for bottleservice runs nine module gates (twocore,
-onebus, spectrum, character, charkey, modulation, ccmap, ccfeedback,
-kits) and the 90 s census; a KITS change needs one of them. Two scoped
+says "not reached" when none of them is a DSP module of its fixture. Two scoped
 lines merge into one with the union of their modules; an unscoped line
 stands for every module of its own remixes.
 
@@ -391,8 +381,9 @@ module the keys reach (`module_gates.reached`): the keys and, transitively,
 every selected module coupled to one of them by `requires`, `conflicts`
 or an override in either direction, a formatter registered in its
 descriptor, the bus, a fixed write span both claim, or a DRAM unit linking
-a global the other defines. On bottleservice a RIG HOSTS change runs no
-module gate, a KITS change runs SCENES P2's and PLOCKS P2's. What it cannot
+a global the other defines. On `octabam-bus` a RIG HOSTS
+change runs only its own gates; KITS is coupled to most of the image through
+STORE and HOOKS, so a change to it runs the gates of about forty modules. What it cannot
 see: two modules coupled through a stock routine both call (TEMPO BUS and
 MODE DEFAULTS share the page writer `0x40054cd8`), or through state one
 reads and the other writes at run time; the floor's set gate boots the
@@ -436,8 +427,7 @@ caches the gates that take no remix (`gate_cache.shared_key`): the key has no
 image or remix and covers the gate's script closure, the files of `dsp/`,
 `tools/build/`, `tools/remix/` and `tools/harness/` (of their Python, only what
 the build reaches from `reach.BUILD_ROOTS`: a tool or gate there, such as
-`selftest.py`, is in the key only through a gate's own closure; a
-one-line `selftest.py` edit on main moved every shared gate's key), the directories of the gate's module and of
+`selftest.py`, is in the key only through a gate's own closure), the directories of the gate's module and of
 every module `reached()` from it (their manifests with them), the stock OS slice, the
 port, the toolchain, the project, `BUILD` and `OT_BANK`. Each gate prints
 `gate: <s> s` when it runs. The `rest` steps of `check-shared`, the
@@ -449,8 +439,7 @@ from the actions cache by `refhash_store.py key`.
 unit per gate job, `check-remix <remix> (<job>)`, which runs `check_shards --only-jobs <job> <remix>`; the job names are
 `check_shards.job_names` (the `verify-remix` recipe's scripts, `cycles`, every module gate, `set`, `usb`, and the jobs of
 `reach.SPLIT_EXTRA_UNITS`). A gate with sections is one job per section (`reach.SPLIT_GATE_SECTIONS`: `scales:mki` and
-`scales:mkii`, `verify_scales.py --section`, one model's port runs each; run 43734790095: `scales` alone was
-3630 s on octabam, 4430 s on octabam-verbs and 2687 s on octabam-bus, each unit's whole wall time; `dlload:core`, `:guard`,
+`scales:mkii`, `verify_scales.py --section`, one model's port runs each; `dlload:core`, `:guard`,
 `:pick`, `:pick-move`, `:pick-stuck` and `:runs`, `verify_dlload.py --section`, at most three chooser scenarios to a
 pick section so each is one wave of the port's forked runs; `image:load-meter:open`, `:wrap`, `:calibrate` and `:usb`,
 `verify_load_meter.py --section`, which an image-stage job passes through `module_gates.py --section`). Whole,
@@ -528,10 +517,8 @@ The units that read `OT_PROJECT` get a project: `tools/hw/ot_fresh.py` boots the
 so a rerun for the same inputs is the image build alone (41 s locally). The plan builds the remixes' images at once
 (`tools/verify/plan_images.py`: the first in its own tree, each other in a worktree of its own, sharing the build memo)
 and boots a copy of each as soon as it is built (`--image <copy> --name <remix>`). The units download it as the artifact
-`fresh-projects`. The `image:` jobs without `Gate.project` have none: with a project `verify_brain` failed and the one `image` job ran
-2869 s on cxosc-core.
-Each image-stage module gate is a job of its own, `image:<script>` (until 
-one `image` job ran them in turn: 2723 s of a 3031 s unit); a gate whose script names
+`fresh-projects`. The `image:` jobs without `Gate.project` have none.
+Each image-stage module gate is a job of its own, `image:<script>`; a gate whose script names
 `verify_set` stages its card first. `brain`, `brain-stores`, `brain-templates`, `brain-panes` and
 `brain-screens` (`reach.SPLIT_EXTRA_UNITS`) are gate jobs of `octabam` only, each its own
 `check-remix octabam (brain...)` unit with a generated project; they are cached like the others. Each is `verify_brain.py octabam --section <group>`:
@@ -539,8 +526,8 @@ one `image` job ran them in turn: 2723 s of a 3031 s unit); a gate whose script 
 project load, the menu, the settings and the USB pair rule; `templates` is SAVE and LOAD TEMPLATE, the AMP, LFO and
 SRC targets; `panes` is the BRAIN > TEMPLATES screens, the PART templates and the PART default;
 `screens` is the knob names, the project settings, the live screens, the debug log and MODE
-DEFAULTS. No `--section` runs all five (about 830 s on an M-series Mac). Measured in CI (runs 41730853350
-and 41744406390), cold, three jobs to a 4-vCPU runner: `image:buffer-saver`
+DEFAULTS. No `--section` runs all five (about 830 s on an M-series Mac). Cold, with three jobs to a
+4-vCPU CI runner: `image:buffer-saver`
 1426-1646 s, `image:rec-threshold` 840-1002 s (its per-run timeout is 3600 s),
 `image:usb-load-meter` 242-469 s, `usb` 257-336 s, every other `image:` job 12-233 s;
 `check-remix octabam` 1646-1737 s wall. `module_gates --shared`: `test_morph` 373-578 s,
@@ -586,14 +573,11 @@ the runner fail and prints `[FAIL] card retention`. Acceptance reports keep
 removals print a count/size and append filenames and bytes to
 `out/card-retention.jsonl`; `out/card-retention.json` holds the last removal.
 
-**Gate slots** ( `tools/verify/slots.py`). Each `check_shards`
+**Gate slots** (`tools/verify/slots.py`). Each `check_shards`
 job and each command `reach` runs in its own tree holds one of the
 machine's slots (`OCTABAM_SLOTS`, default 3) while it runs; the rest wait
 and print who holds the slots. `python3 tools/verify/slots.py` lists the
-holders. The same gate measured 35.7 s to 395 s across runs that shared
-the machine (`verify_set` on bottleservice, `times.json` of eight
-worktrees, 29 Sep-; the Rosetta port accounts for up to 1.75x
-of that before 6 Oct). A `make check` run by hand takes no slot.
+holders. A `make check` run by hand takes no slot.
 
 **Every failure is recorded.** `module_gates.py` (each module gate),
 `check_shards.py` (each failed remix half or gate job) and `reach.py`
@@ -602,8 +586,7 @@ of that before 6 Oct). A `make check` run by hand takes no slot.
 whether the tree had uncommitted changes), the worktree, the gate, the
 remix and the first `[FAIL]` line. `python3 tools/verify/gate_ledger.py`
 counts them per gate (`--all` lists every record). The gate cache keeps
-only passes, so nothing said which gates ever caught
-anything. A failed module gate inside a remix half appears twice, once
+only passes, so this file is the record of what each gate has caught. A failed module gate inside a remix half appears twice, once
 under its script and once under `check-remix` or its `job:` name.
 
 ## 7. Parallel runs: shards
@@ -621,17 +604,13 @@ recreates, `--rm` removes). Remixes are handed out from one queue. Logs:
 runs as its gate jobs in the same queue as the other remixes' whole
 halves, and the queue runs longest first (local runs; CI runs one gate job a runner). check_shards records every job's
 duration in `<git common dir>/octabam-gate-times.json` after each run,
-one record for every worktree (`out/check_shards/times.json`, so a fresh worktree's first run split nothing); `--split auto`
+one record for every worktree; `--split auto`
 (the default) splits a remix run alone, and a remix whose last time
 exceeds both 300 s and the run's total over the shard count. A split
 remix's gate jobs leave out the `once=True` module gates, as `make
-check-remix` does: the shared half runs them (until a split
-bottleservice ran `verify_kits` twice, 625-1,172 s each). `--split none` or `--split a,b` overrides. Measured on the cover
-with three shards: 681 s whole, 574 s split, for 1,621 s of
-work (the floor for three shards is 540 s). The image-stage module gates
-then became their own job (`verify_set.py --stage-only` stages the image and
-card without running; TEMPO BUS reads its host ids from its own run): 530 s
-for 1,585 s of work, at the three-shard floor of 528 s.
+check-remix` does: the shared half runs them. `--split none` or `--split a,b` overrides. The image-stage module gates
+are their own jobs (`verify_set.py --stage-only` stages the image and
+card without running).
 
 `make check-remix-gates REMIX=<name>` (`--by-gate`) splits one remix's
 half into one job per gate over the shards and prints each gate's time:
@@ -730,9 +709,8 @@ and project gates still apply). A module is never rendered at default
 settings and called covered; a module PR that wants the pressure stages
 adds `dear` beside its gates.
 
-Declared: SEND, DELAY SERVER, REVERB SERVER, CHARACTER,
-SPECTRUM, MODULATION. Blocked until their authors declare one: MINIVERB,
-TAPE ECHO, EUCLID, CF METER.
+A remix is blocked by any module without `dear`, among them MINIVERB, TAPE
+ECHO, EUCLID and SIDECHAIN_COMPRESSOR; `preflight` names each one.
 
 A generated project's automated playback checks A01 through the existing
 `verify_set`. A02-A04 exist for further testing; this workflow does not
@@ -743,13 +721,13 @@ coverage is the operator's responsibility.
 A result below the static DSP wall is not proof of real-time headroom.
 The counter omits contention and has known error. ColdFire instruction
 counts, DSP static costs and emulator meters are different measurements.
-No calibrated CPU deadline or storage budget is introduced by this PR.
+Acceptance sets no calibrated CPU deadline or storage budget.
 
 `passed` means the required local stages passed for these inputs.
 It does not mean safe on every combination or verified on hardware.
 Reports always carry `hardware_validated: false` and the known
 limitations. Hardware captures, listening and timing remain separate
-evidence; unresolved upstream burst failures are not waived.
+evidence.
 
 ### Report v2
 
@@ -828,25 +806,21 @@ with the load average noted because it moves every number:
 |---|---|
 | `make check-shared` for a cover | 250-375 s |
 | per-remix half, a USB test remix | 115-260 s |
-| per-remix half, bottleservice | 468 s, 3 shards; 788 s before the scenesp2 fork, 1,143 s on 27 Sep) |
-| per-remix half, mods | 432-627 s (2,580 s before `verify_repitch` stopped loading seven times) |
-| the cover's per-remix halves, `JOBS=3` | 530 s (574 s before the image job was split out, 681 s whole, 986 s before the scenesp2 fork) |
-| `verify_scenes_p2` on bottleservice, quiet machine | 109-111 s one load per run, 73-74 s one load and forked scenarios |
-| `verify_tempo_bus`, quiet machine | 49 s wall-clock paced, 34 s scripted |
-| `verify_kits` on bottleservice, quiet machine | 630 s: 29 scenarios, 371 s emulated, no DSP cores, 3 at a time, native binary; the first reach run took 3,375 s for the whole per-remix half with the cores on, 6 at a time on two shards, under Rosetta) |
+| `verify_scenes_p2`, quiet machine | 73-74 s |
+| `verify_tempo_bus`, quiet machine | 34 s |
+| `verify_kits`, quiet machine | 630 s: 29 scenarios, no DSP cores, 3 at a time |
 
 Typical changes (with `JOBS=4`, kept shards):
 
 | change | remixes | wall |
 |---|---|---|
 | a module or remix README, or a manifest's or `remix.py`'s display fields | none | seconds (`verify_docs`) |
-| one USB LAYOUT or INPUTS | its few `usb-io-*` remixes (+ bottleservice if it carries it) | 5-15 min |
-| USB (every USB remix) | ~24 | 15-20 min, floored by bottleservice |
+| one USB LAYOUT or INPUTS | its few `usb-io-*` remixes, and the project remixes when they reach it | 5-15 min |
+| USB (every USB remix) | ~24 | 15-20 min |
 | the build | the cover + identity's moved remixes | 25-40 min |
 
-The floor of most runs is bottleservice's half, and inside it the Octakit
-project loads (`verify_set`, `verify_tempo_bus`, `verify_mode_defaults`,
-`verify_scenes_p2`).
+Most of a remix's own half is project loads under the port (`verify_set`,
+`verify_tempo_bus`, `verify_mode_defaults`, `verify_scenes_p2`).
 
 ## 11. What GitHub Actions checks
 
@@ -874,8 +848,7 @@ Toolchain and ColdFire Port Unit Tests run them for every diff that plans them (
 `make reach RUN=1` still runs them). `--lookup` leaves out the units with a recorded pass (the plan's `cached`). `--only <unit>`
 plans again from the same diff, without the lookup, and keeps that unit, so the plan job and the unit jobs must pass the same
 `--jobs`. A unit's setup is the whole job's (checkout, caches, `make os`, `make recon`, `make emu-setup`, the port from the
-cache; `.github/actions/gates-setup`): 47-94 s without a project and 248-411 s with the fresh project step it had before the
-plan made them (run 43811384156). The gate cache and the slots are per machine; the pass store is how a runner
+cache; `.github/actions/gates-setup`): 47-94 s. The gate cache and the slots are per machine; the pass store is how a runner
 sees another's passes. `identity` queues the checks of the remixes it names inside its own unit.
 
 The run's summary page has one section per unit (its `check_shards` and `reach` result tables, and the failure excerpts when a gate failed) and the `Gates — make reach` table of units with result, time and a link to each job.
@@ -884,13 +857,16 @@ The run's summary page has one section per unit (its `check_shards` and `reach` 
 Building, booting and playing one needs 1.40C, which that job fetches into
 the runner.
 
-Two more workflows: `.github/workflows/pages.yml` (`📖 Pages`) builds the
+Four more workflows: `.github/workflows/pages.yml` (`📖 Pages`) builds the
 manual site and deploys it to
 [sambanks.github.io/octabam](https://sambanks.github.io/octabam/) on every push
 to `main` (the same `gen_pages.py` and `mkdocs build --strict` as the Docs
 job); `.github/workflows/fuzz.yml` (`🎲 Port stress`, by hand only) replays
 stress sequences of program changes and CCs under the port over many runners
-(`docs/contributing/HARDWARE_MATRIX.md`).
+(`docs/contributing/HARDWARE_MATRIX.md`); `.github/workflows/release.yml`
+(`🏷️ Release`) publishes the GitHub release for a pushed `v*` tag; and
+`.github/workflows/build-stats.yml` (`📈 Build stats`) rolls up the web
+builder's build counts daily.
 
 ## 12. What none of this can see
 

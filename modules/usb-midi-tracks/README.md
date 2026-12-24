@@ -83,8 +83,7 @@ unit sends on a turn and CC FEEDBACK sends). They are read from the frame's
 parameter record, not the live lane, so each carries what the voice gets at that
 note: the trig's locks, the crossfader's morph between scenes, and an LFO on the
 knob. SLIC has no CC: it is the page-2 ON/OFF switch, and the slice is chosen with
-STRT. Until 3 Nov 2026 this module sent PTCH on CC 20 and SLIC on CC 21, which are
-RTRG and RTIM everywhere else.
+STRT.
 
 Constants (`CC_FIRST`, `VEL`, `GATE_FRAMES`) are `.set`s at the top of `utm.s`.
 
@@ -131,7 +130,7 @@ A batch that does not fit USB MIDI's 256-byte accumulator goes into its 4 KB
 ring; only a batch the ring has no room for is dropped, whole, and counted in
 `usbmidi_tx_drops`.
 
-## On a unit (MKII, 16 Nov 2026)
+## On a unit (MKII)
 
 `tools/hw/ot_usbtracks.py` on the owner's MKII, three images of
 [`test/usb-midi-tracks-hw`](../../remixes/test/usb-midi-tracks-hw/README.md)
@@ -180,7 +179,7 @@ stuck-note case was not reached; the fixture now has both. Stock's MIDI
 tracks sent 59 CCs (20..29, 46..63, 80..88) on channels 8 and 9 at the
 program change; not this module's.
 
-### Frame-entry lateness, SEND on against OFF (MKII, 22 Nov 2026)
+### Frame-entry lateness, SEND on against OFF (MKII)
 
 trap-late-frame: a frame interrupt that enters about 150 us late stops the
 DSP's frame exchange. Two images of `test/usb-midi-tracks-hw` at `14ac6909`
@@ -217,7 +216,7 @@ report: CCs, notes per trig, repeats, fader moves; nothing counted).
 
 ## Measured (under the port)
 
-`tools/verify/verify_usbmidi_tracks.py`, 16 Nov 2026, on this build, no
+`tools/verify/verify_usbmidi_tracks.py`, on this build, no
 project (CI runs it):
 
 - T1's TRIG CHANNEL set to 13: one START gives CC 16..21 in that order, the

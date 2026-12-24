@@ -100,7 +100,7 @@ folder at the bank writer, so the module copies only what is still missing;
 `FCOPY` calls from DRAM code were 3 for 2 sidecars on the `octabam` image and
 include those clients'. Unit: the first version
 (which also copied `.strd`) carried `kits.work`, `scenes.*`, `p2lk01-16`,
-`brain.*` and a 10.6 MB `BUFFERS/` byte for byte, 24 Nov 2026; this
+`brain.*` and a 10.6 MB `BUFFERS/` byte for byte; this
 version has not been on a unit.
 
 Limits that refuse COPY (the menu's) with `COPY FAILED` (no silent truncate / partial

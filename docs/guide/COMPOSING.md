@@ -25,16 +25,9 @@ exceeds a payload's available space, the build stops with an error naming the
 payload, for example:
 `payload B: SPECTRUM overruns the region (3599 > 2724 words)`.
 
-Payload A word costs for built-in modules:
-
-- Send: 262
-- Euclid: 362 (+33 table)
-- MiniVerb: 457
-- Character: 999 (+51)
-- Spectrum: 1,346 (+54)
-- Modulation: 1,481 (+148)
-- BusVerb: 2,035 (+194 LFO lines and table)
-- BusDelay: 1,437 (+60, payload B)
+As a rough guide, SEND takes a few hundred words, CHARACTER about 1,000,
+SPECTRUM and MODULATION about 1,300 to 1,500 each, and the two bus engines about
+1,500 to 2,200 each. The build report prints the exact figure for every module.
 
 The build rejects invalid selections with a descriptive error:
 
@@ -70,8 +63,8 @@ that helper in place and works around it (DARK REV calls 35 words in SPRING's
 span, PLATE calls 93 words in DARK's, and five effects call 27 words in FILTER's;
 the build logs these as `kept (... called by ...)` via `stock.pinned`).
 
-Each module must fit within one contiguous span—two separate 1,500-word gaps
-cannot hold a 2,000-word module—so the build report prints both total free words
+Each module must fit within one contiguous span: two separate 1,500-word gaps
+cannot hold a 2,000-word module. The build report prints both total free words
 and the largest single opening. Removing a stock effect sitting between two free
 spans merges them. Note that unlisting an effect makes its space available
 without immediately erasing it: the placer packs upward from the lowest address
@@ -85,9 +78,9 @@ FILTER uses 192 cycles per instance).
 ### FX1 rows
 
 Setting `Remix.fx1` puts effects in the FX1 chooser. Adding a row to FX1 costs
-no DSP words—both menus share the same DSP dispatch table, and the build
+no DSP words: both menus share the same DSP dispatch table, and the build
 rebuilds the FX1 menu list in a cave with its three `lea` references, ID lookup,
-and cursor table updated—but it does increase worst-case cycle counts. Because
+and cursor table updated. It does increase worst-case cycle counts. Because
 FX1 adds four more slots across the same four tracks per core, putting an effect
 on both FX1 and FX2 can double its worst-case load (from 4 to 8 instances per
 core). Only buffer-free inserts, or effects that read the allocator and declare

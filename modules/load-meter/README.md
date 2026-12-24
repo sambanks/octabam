@@ -48,8 +48,7 @@ both cores share, so one copy in the shared window serves both; no modifier
 register is written (the address registers used are ones the stock code
 right after each hook relies on being linear).
 
-**The path to the ColdFire.** Measured under the port with `--block-dump`
-(11 Oct 2026): what the DSPs send each frame is core 0's 512-word pull
+**The path to the ColdFire.** Measured under the port with `--block-dump`: what the DSPs send each frame is core 0's 512-word pull
 (channel 1, the 256-word read-back of the eight tracks; channel 6, 128
 words of MAIN and CUE at `0x80005e60`; channel 7, 128 words of the inputs)
 and core 1's 256-word read-back. Every word is audio, so there are no spare
@@ -66,7 +65,7 @@ the last finished frame's:
 | 1 | core 0's frame count, low byte |
 | 2-4, 5-7 | core 0 busy, period (timer-0 counts, high byte first) |
 | 8-10, 11-13 | core 1 busy, period |
-| 14, 15 | reserved, zero (core 0's ESAI TUE and ROE frame counts until 13 Oct 2026: the words went to OTOP, which `octabam-bus` could not hold otherwise) |
+| 14, 15 | reserved, zero |
 | 16 | the sum of bytes 0-15, mod 256 |
 
 `meter.s`'s `lm_scrub` (a detour at `0x4000d310`, the `tstl` before the
@@ -79,7 +78,7 @@ REC reads MAIN from the transfer routine (`0x40004b12`), outside that
 order, and needs none: the meter's bytes are only in the low byte of MAIN's
 longs, which STEM REC never writes to a file (its 16-bit path keeps the top
 16 bits, its 24-bit path shifts the low byte off). Either order gives the
-same files; the two share `octabam` since 28 Oct 2026. A record whose magic, sum, period (20,000 to
+same files; the two share `octabam`. A record whose magic, sum, period (20,000 to
 60,000 counts; nominal 36,256) or busy (at most its period) is wrong is
 counted as bad and changes nothing. CF METER's page-lane route (an FX2
 insert printing values as audio) was the alternative; it takes a track and
@@ -126,12 +125,8 @@ Credit: the view and its rules (bounded reads, `-` and `?`, the refresh
 counter, the zero-cost close) follow Hamish Renton's ([SamplesAndSnacks](https://github.com/SamplesAndSnacks)) LOAD
 view design for the Machinedrum. The code here is octabam's.
 
-**Payload room.** 193 words on each payload (257 with OTOP before the cost cells
-were laid out from one per-core pointer and the ESAI counts dropped, 13 Oct
-2026; 156 without OTOP). The remixes carrying LOAD METER are `octabam-bus` and
-`octabam-inserts`: on `octabam-bus` payload A has 14 words free, payload B 575
-(the build report, 13 Oct 2026). A remix it does not fit is refused by the
-build's region fit, by name.
+**Payload room.** 193 words on each payload (156 without OTOP). `octabam`, `octabam-bus` and `octabam-verbs` carry it. The build
+refuses, by name, a remix it does not fit.
 
 **Calibration.** `LM_BURN=N` builds put a DO loop of N one-cycle `nop`s
 at each core's frame end, before the busy stamp: N core cycles plus the

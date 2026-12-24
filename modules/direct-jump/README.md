@@ -16,7 +16,7 @@ or after its CHAIN AFTER length -- the Analog Four / Analog Rytm direct
 jump. Off by default: DIRECT is a position of a setting every project
 already stores, so a project that never selects it plays exactly as stock.
 `upstream/direct-jump/README.md` is the full description, with what was
-measured (audio-measured hand-over timing, 26 Sep 2026) and what was
+measured (audio-measured hand-over timing) and what was
 inferred.
 
 ## How it is built

@@ -29,7 +29,7 @@ The descriptor every UI call passes (`0x400bf10a`):
 Both buffers are 1,024 bytes = 128 × 64 ÷ 8: two 1-bit planes. `+12`
 is the picture, and it is stored a quarter turn round: 64 columns × 128
 rows, 8 bytes per row, MSB left, screen pixel (x, y) = column 63−y of row
-x (rendered from a port dump under every candidate layout,;
+x (rendered from a port dump under every candidate layout;
 `ot_emu --lcd` + `tools/emu/lcd_view.py`, `tools/emu/README.md`). `+16` read as all
 `0xff` after a boot and a load; the UI init at `0x40063264` clears both
 with `0x40020950(buf, 0x400)` (a memset — ~~the refresh or DMA setup~~,
@@ -559,7 +559,7 @@ the port (SCREEN, `verify_screen`), a copy of `[0x400b970c]` equals
 the frame decoded from the UART1 stream to the pixel, with the boot's "NOT
 WORKING IN ANY PROJECT" popup up (the plane then differs by 2,314 pixels)
 and with MIXER up (3,132). On a unit, a copy of the plane showed the page
-screens and none of the windows (SCREEN on Sam's MKII).
+screens and none of the windows (SCREEN on an MKII).
 
 ### Traffic per action (empty card, stock image)
 

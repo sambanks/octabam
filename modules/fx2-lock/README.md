@@ -17,7 +17,6 @@ Untouched: FX1's handler (`0x400526e4`, its own cursor and list), Part
 and pattern paste, Kit load, the project's stored ids, `ot_project.py
 host` / `set-fx` from a computer.
 
-For a rig whose engines are locked to their tracks (bottleservice:
-BusDelay on T1, BusVerb on T5, the stock DELAY on T8). Image 99, 4 Oct
-2026: an FX2 change on T5 took the reverb off the track, and with the
-engines hidden from the chooser there was no row to put it back.
+For a rig whose engines are locked to their tracks and hidden from the
+chooser: without it, an FX2 change on an engine's track takes the engine off
+and there is no row to put it back.
