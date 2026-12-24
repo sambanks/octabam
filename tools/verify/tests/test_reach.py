@@ -530,12 +530,12 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(context.gate_owners[script], ["STORE"])
         self.assertEqual(context.gate_remixes[script],
                          {"chords", "chords-alone", "cxosc-core", "granular-bus", "granular-octabam", "hooks-boot",
-                          "midi-follow", "midi-follow-events", "midi-loopback", "midi-loopback-scenes", "octabam",
+                          "midi-follow", "midi-follow-events", "midi-harmony", "midi-loopback", "midi-loopback-scenes", "octabam",
                           "octabam-bus", "octabam-verbs", "scales", "scales-quantizer", "seq"})
         rows = reach.classify([script], context)
         self.assertEqual(reach.remixes_reached(rows),
                          ["chords", "chords-alone", "cxosc-core", "granular-bus", "granular-octabam", "hooks-boot",
-                          "midi-follow", "midi-follow-events", "midi-loopback", "midi-loopback-scenes", "octabam",
+                          "midi-follow", "midi-follow-events", "midi-harmony", "midi-loopback", "midi-loopback-scenes", "octabam",
                           "octabam-bus", "octabam-verbs", "scales", "scales-quantizer", "seq"])
 
     def test_remixes_reached(self):
