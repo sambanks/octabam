@@ -1092,6 +1092,7 @@ def main():
              "usb-reset-fix": (),   # USB RESET FIX: ColdFire, two pokes, on the 14 stock effects
              "slow-lfo": (),   # SLOW LFO: ColdFire, no DSP words, on the 14 stock effects
              "lfo-waves": (),   # LFO WAVES: ColdFire, no DSP words, on the 14 stock effects
+             "midi-harmony": (),   # MIDI HARMONY: ColdFire, no DSP words, on the 14 stock effects
              "bar-led": (),   # BAR LED: ColdFire, no DSP words, on the 14 stock effects
              "xfcurve": (), "xfcurve-scurve": (),   # XF CURVE: ColdFire, no DSP words, on the 14 stock effects
              "microtuning": (),   # MICROTUNING: ColdFire, no DSP words, on the 14 stock effects

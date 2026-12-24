@@ -17,7 +17,8 @@ def midi_fields(*fields):
 PART_CLIENTS = {
     'MIDI FOLLOW': (((MIDI_BASE, MIDI_SIZE),), midi_fields(3, 12, 13, 15)),
     'MIDI LOOPBACK': (((MIDI_BASE, MIDI_SIZE),), midi_fields(12)),
-    'MIDI HARMONY': (((MIDI_BASE, MIDI_SIZE),), midi_fields(5, 16, 18, 19)),
+    # Reads the engines' Part contexts (the trig's scale); writes no native byte.
+    'MIDI HARMONY': (((MIDI_BASE, MIDI_SIZE),), ()),
     'MIDI SRAM': ((), ()),
     # SEQ's MIDI lock depth is based on the Part the MIDI sequencer plays.
     # Publishing this window also provides STORE's per-track context readers.
@@ -32,8 +33,8 @@ PART_CLIENTS = {
 # snapshot_pre gets d0=bank address before publication; replace_pre gets
 # d0=working Part address after publication. All registers may be clobbered.
 PART_CALLBACKS = {
-    'snapshot_pre': (('MIDI HARMONY', 'hd_scenes_before'),),
-    'replace_pre': (('MIDI HARMONY', 'hd_part_before'),),
+    'snapshot_pre': (),
+    'replace_pre': (),
 }
 
 
