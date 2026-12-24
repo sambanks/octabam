@@ -1272,7 +1272,11 @@ wc_type:
         move.l  %d1,%d0
         bsr     wc_sig
         beq     .Lty_1
+        .if     WC_CLIENT
+        move.l  wc_mc_row,%d0           | a MACHINES client: its row is MACHINES's word, never a constant
+        .else
         moveq   #WC_ROW,%d0
+        .endif
         bra     .Lty_x
 .Lty_1:
         moveq   #1,%d0
@@ -1474,6 +1478,60 @@ wc_mdesc:
         lea     wc_mover,%a1
         moveq   #1,%d1
         bra     wc_clone
+
+        .if     WC_CLIENT
+| ---- WAVE as a MACHINES client (modules/machines): MACHINES holds the machine list, SRC SETUP, the Part
+|      validator and the pages; WAVE keeps its engine's sites (the CHROMATIC keys, the START's command byte,
+|      the renderer). Its hooks, C convention (d0-d1 / a0-a1 free):
+| wc_mc_page(type_ptr) -> d0 = WAVE's PLAYBACK record.  wc_mc_defaults: the twelve knob bytes of a new track.
+| wc_mc_sign(Part', track): a first signing, after MACHINES's defaults and the machine change's init: the
+|      finite AMP (ATK, HOLD, REL), in that copy, and in the live lane when the copy is the playing Part.
+        .global wc_mc_page, wc_mc_sign, wc_mc_defaults
+        .set    wc_mc_defaults, wc_mdefs
+wc_mc_page:
+        bra     wc_mdesc
+wc_mc_sign:
+        move.l  4(%sp),%a1              | Part'
+        move.l  8(%sp),%d0              | the track
+        moveq   #24,%d1
+        muls.l  %d0,%d1
+        lea     AMP_PAGE(%a1),%a0
+        adda.l  %d1,%a0
+        moveq   #AMP_ATK,%d1
+        move.b  %d1,(%a0)
+        moveq   #AMP_HOLD,%d1
+        move.b  %d1,1(%a0)
+        moveq   #AMP_REL,%d1
+        move.b  %d1,2(%a0)
+        move.l  %d0,-(%sp)
+        bsr     wc_curpart              | a0 = the playing Part', d1 = 0 when no bank
+        move.l  (%sp)+,%d0
+        tst.l   %d1
+        beq     .Lms_x
+        cmp.l   %a0,%a1
+        bne     .Lms_x                  | the battery copy, or another Part: no lane
+        moveq   #CV_STRIDE,%d1
+        muls.l  %d0,%d1
+        lea     CURVALS+12,%a0          | the lane's AMP slots 12..14
+        adda.l  %d1,%a0
+        lsl.l   #6,%d0
+        add.l   #TI_CV_WORDS+24,%d0     | ... and their value words (byte << 8)
+        move.l  %d0,%a1
+        moveq   #AMP_ATK,%d1
+        move.b  %d1,(%a0)
+        lsl.l   #8,%d1
+        move.w  %d1,(%a1)
+        moveq   #AMP_HOLD,%d1
+        move.b  %d1,1(%a0)
+        lsl.l   #8,%d1
+        move.w  %d1,2(%a1)
+        moveq   #AMP_REL,%d1
+        move.b  %d1,2(%a0)
+        lsl.l   #8,%d1
+        move.w  %d1,4(%a1)
+.Lms_x:
+        rts
+        .endif
 
 | ---- the hooks (ANALOG BD's, the same sites and contracts) ---------------------------------------
 | wc_machine_name -- Detour 0x400334d8 (`move.l d2,-(sp); move.l 8(sp),d1`): name(row) -> d0.

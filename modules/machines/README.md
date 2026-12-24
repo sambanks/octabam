@@ -18,7 +18,7 @@ FLEX or any stock machine again clears the signature. A change to or from an add
 starts the track fresh, as CX OSC does: the new machine's knob defaults (FLEX's
 when it leaves for a stock machine) and the stock new-track AMP, AMP SETUP, LFO
 and LFO SETUP, in the Part, its battery copy and the live lane. FX1, FX2 and the
-locks are kept. The HOOKS machines (OCTA303, WAVE CF, SAWWW) do the same through
+locks are kept. The HOOKS machines (OCTA303, SAWWW, and WAVE CF without MACHINES) do the same through
 `trkinit.inc`. On a machine that plays
 FLEX's sample slot (DRUMMER), RIGHT on its row in SRC SETUP opens FLEX's slot
 list, and LEFT returns to the row. While the list is open, FLEX's SETUP knobs
@@ -40,7 +40,8 @@ them back to FLEX.
 4. Where the client needs its row, read `<prefix>_mc_row`.
 
 DRUMMER (`modules/drummer/adapter.c`) and ANALOG BD
-(`modules/analog-bassdrum/control.c`) are the reference clients.
+(`modules/analog-bassdrum/control.c`) are the reference clients; WAVE CF
+(`modules/wavecf/wavecf.s`, `wc_mc_*`) is one with a limit and a sign hook.
 
 ## How it works
 
@@ -84,8 +85,10 @@ each site in a built image holds MACHINES's jump.
 
 ## Open
 
-- OCTA303, CX OSC and WAVE CF are still on HOOKS's `machine_rows` chain, and
-  conflict with MACHINES until each is a client.
+- OCTA303 and CX OSC are still on HOOKS's `machine_rows` chain, and conflict
+  with MACHINES until each is a client. WAVE CF is a client (limit two, a
+  sign hook for its finite AMP); beside MACHINES it cannot share an image
+  with OCTA303 or CX OSC.
 - The base is FLEX: the validator masks a client's knobs with FLEX's defaults.
 - BLACKPYRAMIDS_303 and SYNTH MACHINE are ports. They stay outside until their
   authors' builds are clients.

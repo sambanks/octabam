@@ -121,10 +121,11 @@ A client that needs another stock site claims it itself, as any module does.
 - **Three clients in one remix.** PB_TABLE (`0x400d5f38`) has room for rows
   5 to 7. Six stock instructions read the table, two of them at MACHINES's
   own sites, so a `TableGrow` can move it and lift the limit.
-- **Five machines are not clients:** OCTA303, CX OSC and WAVE CF are still
-  on HOOKS's `machine_rows` chain, and BLACKPYRAMIDS_303 and SYNTH MACHINE
-  are ports. MACHINES conflicts with each until it is a client
-  (`modules/machines/manifest.py`).
+- **Four machines are not clients:** OCTA303 and CX OSC are still on
+  HOOKS's `machine_rows` chain, and BLACKPYRAMIDS_303 and SYNTH MACHINE are
+  ports. MACHINES conflicts with each until it is a client
+  (`modules/machines/manifest.py`). WAVE CF is a client when MACHINES is in
+  the remix, and a HOOKS machine otherwise.
 - **The base is FLEX.** The validator masks a client's knobs with FLEX's
   defaults, so `CLIENTS` refuses another base until it looks them up per
   base.
