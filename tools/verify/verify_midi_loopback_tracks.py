@@ -10,14 +10,15 @@ stand-in channel and route, notes marked and folded, controls and unowned releas
 
 Port checks (OT_PROJECT=<a fresh project>), two runs on a fresh project with no audio trigs:
   M1 -> T3 (plain FLEX) plays 62, 79 and 100; M2 -> T1 (CX OSC, when the remix has it) plays 48. The MIDI tracks' notes carry no chord.
-  quiet: every audio channel OFF, AUDIO NOTE IN OFF, auto channel OFF.
+  quiet: every audio channel OFF, AUDIO NOTE IN OFF, AUDIO CC IN OFF, auto channel OFF.
   traps: AUDIO NOTE IN on, T5 listening on channel 1 (M1's stand-in), auto channel 2 (M2's stand-in), the
          active track T8; UART plays note 84 on channel 1, then on channel 2.
 Panel (OT_PROJECT too): NOTE SETUP CHAN turned from 1 to T3 and pressed stores CHAN OFF + T3 and shows T3 on
 ROUTING; the project saved through the native SAVE keeps that form in its bank file.
 Each run must give T3 the locks of 74, 79 and 88 (notes outside the chromatic keys 72..96 folded by octaves, so no
 stock sample trig or mute fires) and T1 CX OSC's 48 unfolded; the traps run must give T5 and T8 only the UART notes;
-no other track may move, every note must be released, and the MIDI output must match a run with no targets.
+M1's CC1 (CC 16, base 90, a step-9 lock of 30) must move only T3's playback A, and its CC2 (CC 48, the crossfader)
+nothing; no other track may move, every note must be released, and the MIDI output must match a run with no targets.
 
     OT_PROJECT=<a fresh project> python3 tools/verify/verify_midi_loopback_tracks.py
 """
@@ -37,6 +38,7 @@ B, BS, PS = 0x400e21e0, 0x9b340, 0x18b2
 STAGE, UI_TRACK, LIVE = 0x460d5cb4, 0x100b14cc, 0x46c76de0
 OUT = ROOT / "out/midi-loopback-tracks"
 LOCKS, HELD = 0x80001558, 0x400d64c2
+SLOT0 = 0x100a4ece + 0x30                  # the Part's playback slot A (PTCH), track 0; 30 bytes a track
 # MIDI track: (audio track, [(step, note)])
 MIDI = {0: (2, [(0, 62), (8, 79), (12, 100)]), 1: (0, [(4, 48)])}
 # a MIDI track's note page: NOTE 84, VEL 100, LEN, NOT2..NOT4 0 (no chord), as a fresh project's otherwise
@@ -107,11 +109,25 @@ def linked():
         assert m.capture((0x80, note, 0), 0x4009f8c2) == 0
         assert m.next() == bytes((0x80, played, 0)) and m.get("lb_rx_target", 1) == 0x82, note
     assert m.get("lb_internal_held") == 0
+    # CCs: per-track ones go in, marked, with AUDIO CC IN on for their handler only; global ones stay out.
+    head = m.get("lb_head")
+    for cc in (0, 14, 48, 54, 55, 56, 61, 102, 112, 119, 127):
+        assert m.capture((0xb0, cc, 5), 0x4009fef2) == 0 and m.get("lb_head") == head, f"CC {cc} reached the target"
+    m.put(0x80000049, 0, 1)
+    for cc in (7, 8, 16, 45, 46, 47, 49, 53, 57, 60):
+        assert m.capture((0xb0, cc, 5), 0x4009fef2) == 0
+        assert m.next() == bytes((0xb0, cc, 5)) and m.get("lb_rx_target", 1) == 0x82, cc
+        assert m.get(0x80000049, 1) == 1, "AUDIO CC IN not on for a target's CC"
+        assert m.capture((0x90, 74, 100)) == 0 and m.next() == bytes((0x90, 74, 100))
+        assert m.get(0x80000049, 1) == 0, "AUDIO CC IN not restored"
+        m.capture((0x80, 74, 0), 0x4009f8c2)
+        m.next()
     flags(0, 0x00)
     m.call("lb_part_sync")
     assert m.get("lb_targets", 1) == 0 and m.get("lb_routes", 1) == 0 and m.get(LIVE, 1) == 0
     print("[ok] T3: stand-in channel 1, inside only; CC and unowned releases kept in; 62/79/100 play 74/79/88 "
-          "marked for T3; clearing the target takes the stand-in away")
+          "marked for T3; per-track CCs in with AUDIO CC IN on for their handler only, global CCs out; "
+          "clearing the target takes the stand-in away")
 
 
 def fixture(src, dest, trap, targets=True):
@@ -132,6 +148,9 @@ def fixture(src, dest, trap, targets=True):
                     data[at] = 0                                        # CHAN OFF
                     data[at + 2] = 128                                  # no program change
                     data[at + 12] = (MIDI[t][0] + 1) << 4 if targets and t in MIDI else 0
+                data[base + 0x4e2 + 20] = 16                            # M1 CC1 sends CC 16 (playback A)
+                data[base + 0x4e2 + 21] = 48                            # M1 CC2: the crossfader, kept out
+                data[base + 0x3e2 + 20:base + 0x3e2 + 22] = bytes((90, 100))
             for p in range(16):
                 end = 0x16 + (p + 1) * 0x8eec
                 data[end - 11:end - 6] = bytes((16, 2, 64, 2, 0))
@@ -145,10 +164,12 @@ def fixture(src, dest, trap, targets=True):
                         data[at + 9:at + 17] = sum(1 << s for s, _ in MIDI[t][1]).to_bytes(8, "big")
                         for s, n in MIDI[t][1]:
                             data[at + 0x39 + s * 32:at + 0x39 + s * 32 + 3] = bytes((n, 100, 6))
+                        if t == 0:                                      # step 9 locks CC1 30, CC2 10
+                            data[at + 0x39 + 8 * 32 + 20:at + 0x39 + 8 * 32 + 22] = bytes((30, 10))
                     a = otp.trac_off(p, t)
                     data[a:a + 8] = bytes(8)                            # no audio trigs
         otp._bank_write(proj, int(bank.stem[4:]), mutate, guard=False)
-    values = dict(TRACK=7, MIDI_MODE=0, MIDI_AUTO_CHANNEL=1 if trap else -1, MIDI_AUDIO_TRK_CC_IN=1,
+    values = dict(TRACK=7, MIDI_MODE=0, MIDI_AUTO_CHANNEL=1 if trap else -1, MIDI_AUDIO_TRK_CC_IN=1 if trap else 0,
                   MIDI_AUDIO_TRK_NOTE_IN=1 if trap else 0, MIDI_AUDIO_TRK_CC_OUT=0, MIDI_AUDIO_TRK_NOTE_OUT=0,
                   MIDI_CLOCK_RECEIVE=0, MIDI_TRANSPORT_RECEIVE=0, MIDI_CLOCK_SEND=0, MIDI_TRANSPORT_SEND=0,
                   MIDI_PROGRAM_CHANGE_SEND=0, PATTERN_TEMPO_ENABLED=0, TEMPOx24=2880)
@@ -173,7 +194,8 @@ def port_run(src, name, trap, targets=True):
     cmd = [str(ROOT / "out/emu/ot_emu"), "--image", str(ROOT / "out/mainos_bus.bin"), "--card", str(d / "card.img"),
            "--set", "OCTABAM", "--project", "TGT", "--sequencer", "--internal-clock", "--frames", "4800",
            "--load-ms", "90000", "--midi", str(d / "in.midi"), "--midi-out", str(d / "out.midi"),
-           "--watch-mem", ";".join(f"{LOCKS + 32 * t:#x},1" for t in range(8)),
+           "--watch-mem", ";".join([f"{LOCKS + 32 * t:#x},1" for t in range(8)] +
+                                   [f"{SLOT0 + 30 * t:#x},1" for t in range(8)]),
            "--mem-dump", f"{HELD:#x},8={d / 'held.bin'}"]
     with (d / "port.log").open("w") as log:
         r = subprocess.run(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=1500)
@@ -181,8 +203,11 @@ def port_run(src, name, trap, targets=True):
     assert r.returncode == 0 and "ILLEGAL" not in text, f"the port run failed ({d / 'port.log'})"
     locks = {t: [int(v, 16) >> 24 for v in re.findall(rf"\[{LOCKS + 32 * t:#x}\] <- 0x([0-9a-f]+) \(4\)", text)]
              for t in range(8)}
+    # the received-parameter setter runs in the sys task; the engine's load copies are not CCs
+    slots = {t: [int(v, 16) for v in re.findall(rf"\[{SLOT0 + 30 * t:#x}\] <- 0x([0-9a-f]+) \(1\) at pc \S+ in sys",
+                                                 text)] for t in range(8)}
     out = (d / "out.midi").read_bytes() if (d / "out.midi").exists() else b""
-    return locks, (d / "held.bin").read_bytes(), out
+    return locks, slots, (d / "held.bin").read_bytes(), out
 
 
 def remix_modules():
@@ -198,10 +223,13 @@ def port(src):
     want_t3 = [lock(74), lock(79), lock(88)]
     # CX OSC's own law, the whole range; without CX OSC, T1 is a plain FLEX track: 48 folds to 72
     want_t1 = [48 - 20] if "CX OSC" in remix_modules() else [lock(72)]
-    _, _, baseline = port_run(src, "none", trap=False, targets=False)
+    _, none_slots, _, baseline = port_run(src, "none", trap=False, targets=False)
     fails = 0
+    ok = not any(none_slots.values())
+    fails += not ok
+    print(("PASS " if ok else "FAIL ") + f"none: no target, no CC reaches an audio track {none_slots}")
     for name, trap in (("quiet", False), ("traps", True)):
-        locks, held, out = port_run(src, name, trap)
+        locks, slots, held, out = port_run(src, name, trap)
         want = {t: [] for t in range(8)}
         want[2], want[0] = want_t3, want_t1
         if trap:
@@ -211,6 +239,11 @@ def port(src):
             fails += not ok
             if not ok or want[t]:
                 print(("PASS " if ok else "FAIL ") + f"{name}: T{t + 1} locks {locks[t]} (want {want[t]})")
+        want_slots = {t: [90, 30, 90] if t == 2 else [] for t in range(8)}
+        ok = slots == want_slots
+        fails += not ok
+        print(("PASS " if ok else "FAIL ") + f"{name}: CC 16 (base 90, step-9 lock 30) moves only T3's playback A "
+              f"{ {t: v for t, v in slots.items() if v} } (want {{2: [90, 30, 90]}})")
         ok = all(b == 0xFF for b in held)
         fails += not ok
         print(("PASS " if ok else "FAIL ") + f"{name}: every note released (held {held.hex()})")

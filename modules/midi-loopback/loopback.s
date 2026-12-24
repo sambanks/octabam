@@ -99,7 +99,21 @@ lb_capture:
     andil #0xf0,%d3
     moveq #0,%d4
     cmpil #0x90,%d3
+    beq.s .target_inside
+    cmpil #0xb0,%d3
     bne.w .capture_done
+    /* A CC reaches the target only when stock reads it per track. */
+    mvzb %a0@(1),%d3
+    cmpil #127,%d3
+    bhi.w .capture_done
+    movel %d3,%d0
+    lsrl #3,%d0
+    lea lb_target_ccs,%a1
+    mvzb %a1@(0,%d0:l),%d0
+    andil #7,%d3
+    btst %d3,%d0
+    beq.w .capture_done
+.target_inside:
     moveq #1,%d4
     bra.w .admit
 .new_routed:
@@ -224,6 +238,7 @@ lb_capture:
 .cc:
     btst #0,%d4
     beq.w .unlock
+    bsr.w .target_mark
     movel lb_head,%d5
     subl lb_tail,%d5
     andil #255,%d5
@@ -269,6 +284,10 @@ lb_capture:
     movel %d0,%sp@-
     movel %a3,%d0
     beq.s .append_note
+    movel %d2,%d0
+    andil #0xe0,%d0
+    cmpil #0x80,%d0            /* notes and releases only */
+    bne.s .append_note
     bsr.w .target_fold
 .append_note:
     movel %a3,%d0
@@ -499,12 +518,18 @@ lb_receive:
 lb_next:
     lea %sp@(-16),%sp
     moveml %d2-%d3/%a2-%a3,%sp@
+    /* The last target CC's handler has finished: AUDIO CC IN back as it was. */
+    tstb lb_ccin_held
+    beq.s .next_again
+    moveb lb_ccin_saved,%d0
+    moveb %d0,0x80000049
+    clrb lb_ccin_held
 .next_again:
     movew %sr,%d3
     movew #0x2700,%sr
     movel lb_tail,%d0
     cmpl lb_head,%d0
-    beq.s .native
+    beq.w .native
     tstb lb_external_turn
     beq.s .internal
     tstl MIDI_Q+4
@@ -521,6 +546,22 @@ lb_next:
     moveb %d0,lb_external_turn
     moveb %d0,lb_rx_internal
     moveb %d1,lb_rx_target
+    /* A target's CC applies with AUDIO CC IN off: switch it on for this
+     * message's handler only (stock reads 0x80000049 in each CC branch). */
+    tstb %d1
+    beq.s .next_unlock
+    movel %d1,%d0
+    moveq #24,%d2
+    lsrl %d2,%d0
+    andil #0xf0,%d0
+    cmpil #0xb0,%d0
+    bne.s .next_unlock
+    moveb 0x80000049,%d0
+    moveb %d0,lb_ccin_saved
+    moveq #1,%d0
+    moveb %d0,0x80000049
+    moveb %d0,lb_ccin_held
+.next_unlock:
     movew %d3,%sr
     movel #lb_current,%d0
     bra.s .next_done
@@ -552,6 +593,8 @@ lb_wake_pending: .byte 0
 lb_external_turn: .byte 0
 lb_rx_internal: .byte 0
 lb_rx_target: .byte 0
+lb_ccin_held: .byte 0
+lb_ccin_saved: .byte 0
     .balign 4
 lb_head: .long 0
 lb_tail: .long 0
@@ -563,6 +606,13 @@ lb_internal_held: .long 0
 lb_current: .long 0
 lb_wake: .long 0
 lb_owned: .space 2048,0
+/* CCs a target track sends: those stock's audio CC handler (0x4000e79c)
+ * applies through the channel's track mask, so they reach the target only.
+ * 7 and 46 level, 8 balance, 16-45 track parameters, 47 cue level, 49-53
+ * track functions, 57-58, 59-60 note via CC. Global ones stay out:
+ * 0 bank, 48 crossfader, 54-56 scenes, 61, 112-127 track-numbered. */
+lb_target_ccs:
+    .byte 0x80,0x01,0xff,0xff,0xff,0xff,0x3e,0x1e,0,0,0,0,0,0,0,0
 lb_ring: .space 1024,0
 /* 0..2048 live channel/pitch owners per track; zero skips cleanup.
  * Updated with lb_owned under the same interrupt mask. Not persisted. */
