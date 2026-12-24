@@ -28,7 +28,8 @@ the values of the Part it plays. It closes while a trig or a scene is held,
 because stock's step and scene locks then take the knobs.
 
 SAVE PART, RELOAD PART and CLEAR PART take PHS and SMT with the rest of the
-Part: each Part has a saved copy, as stock's has.
+Part: each Part has a saved copy, as stock's has. A Part copied and pasted
+takes them too, and an undo of the paste or of a clear puts them back.
 
 ## Saved
 
@@ -41,7 +42,6 @@ at 0 and OFF.
 
 These are not followed yet; each is a follow-up:
 
-- **Part copy and paste.** A pasted Part keeps the PHS and SMT it had.
 - **A power cut.** Values turned since the last SAVE PROJECT or bank change
   are lost: they have no copy in battery RAM.
 - **SAVE and RELOAD CUR BANK.** They leave PHS and SMT as they were.
@@ -61,7 +61,11 @@ time constant of 2^(j/8) passes (`engine.s`). With every value at 0 the
 hooks add a load and a test to each LFO's pass. A fifth detour, in the
 stock Part Reload past its has-saved check (`0x4004ab6a`), copies the saved
 Part's values back (`hooks.s`); STORE's `partsaved` and `partclear` copy
-them into the saved Part and clear both.
+them into the saved Part and clear both. Three more keep the values beside
+stock's clipboard at a Part copy (`0x4002932c`) and beside its undo buffer
+at the undo snapshot (`0x400292a0`), and put the matching ones into the
+Part in the paste's store (`0x40029a84`, after its copy), which a paste and
+an undo both end in.
 
 `page.c` is the page (a PAGES client on the LFO key in audio and MIDI
 mode, a window over the six knobs' cells), the display tick that copies

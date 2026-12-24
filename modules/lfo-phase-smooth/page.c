@@ -24,7 +24,9 @@
  * copies the values into it (STORE's partsaved), Part Reload copies them
  * back (engine.s's hook in the stock reload, past its has-saved check), and
  * Part Clear sets both to 0 (STORE's partclear, then the save stock's clear
- * ends in).
+ * ends in). A Part copy keeps the values beside stock's clipboard, the undo
+ * snapshot before a paste or a clear keeps them beside stock's undo buffer,
+ * and the paste's store (a paste, or an undo) puts the matching ones in.
  *
  * Both are saved with the project in lfophs.work (a STORE client): at the
  * bank writer and before the project store, when they changed; lfophs.strd
@@ -397,6 +399,29 @@ void lps_part_reload(unsigned part) {
     int c = part_ctx(part);
     if (c < 0) return;
     copy_bytes(lps_tab[c], lps_sav[c], PART_B);
+    lps_dirty = 1;
+    if (lps_win && lps_win_ctx == c) draw();
+}
+
+/* Beside stock's clipboard and undo buffer: the values of the Part last
+ * copied, and of the Part last snapshotted for an undo. */
+enum { CLIP = 0x460c8122u, UNDO = 0x460bf218u };
+DATA uint8_t lps_clip[PART_B], lps_undo[PART_B];
+
+void lps_part_copy(unsigned part) {
+    int c = part_ctx(part);
+    if (c >= 0) copy_bytes(lps_clip, lps_tab[c], PART_B);
+}
+
+void lps_part_snap(unsigned part) {
+    int c = part_ctx(part);
+    if (c >= 0) copy_bytes(lps_undo, lps_tab[c], PART_B);
+}
+
+void lps_part_paste(uint32_t from, unsigned part) {
+    int c = part_ctx(part);
+    if (c < 0 || (from != CLIP && from != UNDO)) return;
+    copy_bytes(lps_tab[c], from == CLIP ? lps_clip : lps_undo, PART_B);
     lps_dirty = 1;
     if (lps_win && lps_win_ctx == c) draw();
 }

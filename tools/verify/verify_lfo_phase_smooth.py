@@ -29,8 +29,11 @@ it. Every value is track 1's, bank A Part 1 (context 0).
    (the Parts alone) loads with each saved copy the same as its Part.
 4. The saved Part, through stock's own entries (called on the loaded
    project): Part Save of Part 1 copies context 0's values into lps_sav;
-   values changed, Part Reload puts the saved ones back; Part Clear sets
-   both to 0. Part 2 (context 1) is left alone by all three.
+   values changed, Part Reload puts the saved ones back. Part 1 copied, an
+   undo snapshot of Part 2 and a paste into it: Part 2 has Part 1's values;
+   the undo buffer stored back into Part 2 gives it its own again. Part
+   Clear sets Part 1 and its saved copy to 0. Part 2 (context 1) is left
+   alone by all but the paste.
 
 What it cannot see: the LFO as heard, the MIDI bytes the glide sends, and the
 page as drawn (tools/site/capture_manual.py lfo-phase-smooth draws it).
@@ -297,6 +300,12 @@ def parts(image, card, sym):
     step("poke", pokes(tab, second))
     step("call", "0x4004aab4,0")                      # Part Reload, Part 1
     dump("reloaded")
+    step("call", "0x4002932c,0")                      # Part Copy, Part 1
+    step("call", "0x400292a0,0,1")                    # the undo snapshot of Part 2
+    step("call", "0x40029b78,1")                      # Part Paste into Part 2
+    dump("pasted")
+    step("call", "0x40029a4c,0x460bf218,1")           # the undo buffer back into Part 2
+    dump("undone")
     step("call", "0x4004a9d0,0")                      # Part Clear, Part 1
     dump("cleared")
     script = d / "quit.script"
@@ -314,6 +323,11 @@ def parts(image, card, sym):
     t = read("reloaded", "tab")
     check("Part Reload: the saved values back in Part 1", t[:6] == first, t[:6].hex())
     check("Part Reload: Part 2 untouched", t[96:98] == other, t[96:98].hex())
+    t = read("pasted", "tab")
+    check("Part Paste: Part 1's values in Part 2", t[96:102] == first and t[:6] == first, t[96:102].hex())
+    t = read("undone", "tab")
+    check("the undo of the paste: Part 2's own values back", t[96:98] == other and not any(t[98:192]),
+          t[96:102].hex())
     t, v = read("cleared", "tab"), read("cleared", "sav")
     check("Part Clear: Part 1 and its saved copy at 0", len(t) == 192 and not any(t[:96]) and not any(v[:96]),
           f"{t[:6].hex()} {v[:6].hex()}")
