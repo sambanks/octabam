@@ -28,7 +28,8 @@ C major and the same steps play C, F and G major.
 
 Chords from CHORDS FACTORY keep their notes on a track with HARM ON, whether
 you place them with the chooser or record them live. A chord note outside
-the track's scale plays the scale's nearest note.
+the track's scale plays the scale's nearest note. SEQ's notes and chords
+keep theirs the same way.
 
 Step locks of NOTE and NOT2-4 work as they do on any MIDI track. HARM is
 saved with the Part, so Part save, reload and copy keep it.
@@ -54,5 +55,6 @@ note in its own octave, and a higher key never plays a lower note.
 - Turning HARM on reads the notes already on the track as keys in C. A part
   written in another key changes pitch when it is switched on.
 - Notes you play live from the trig keys or MIDI IN play as written, and
-  record as played. CHORDS FACTORY's chords are the exception above.
+  record as played. CHORDS FACTORY's chords and SEQ's fills are the
+  exceptions above.
 - A key whose note would pass 127 plays no note.

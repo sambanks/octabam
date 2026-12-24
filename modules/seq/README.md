@@ -65,8 +65,7 @@ write-only YES, LOCK_COLL + floor, PLCK overwrite and TRIG reshape preserving
 other destinations.
 
 SEQ generates track rhythms and pitch. The DSP
-[EUCLID](../euclid/README.md) effect modulates filter and amp. SEQ's scale
-and root remain separate from the PROJECT SCALE QUANTIZER.
+[EUCLID](../euclid/README.md) effect modulates filter and amp.
 
 Rhythm names, ranges, and the TRIG PULS default match filter EUCLID; **LEN**
 shows the active length (it is not a knob).
@@ -198,7 +197,18 @@ Manual site: [`docs/site/usage/seq.md`](../../docs/site/usage/seq.md).
 ## MIDI tracks
 
 The tonal page applies to audio and MIDI tracks. **SCAL** selects MAJ, MIN,
-PENT, DOR, PHR, MIX, WHOL or CHRO; **ROOT** selects C through B. **JUMP** is
+PENT, DOR, PHR, MIX, WHOL, CHRO or KEY; **ROOT** selects C through B. KEY
+needs [SCALES](../scales/README.md) and is where new settings start: it
+plays the track's own scale, a MIDI track's **KEY** (or the Part scale it
+follows) in the Part the MIDI engine plays, or an audio track's Part scale.
+Under KEY, **ROOT** shows that scale's tonic, and a track with no scale
+plays C major. Without SCALES the list stops at CHRO and new settings start
+on MAJ. A setting saved before KEY existed keeps its scale.
+
+On a track with [MIDI HARMONY](../midi-harmony/README.md)'s HARM ON, the
+track plays keys in C on its scale. SEQ reads the Part's **NOTE** as the
+pitch it plays and writes each NOTE lock as the key that plays SEQ's note,
+and NOT2-4 as the offsets between those keys. **JUMP** is
 available on both audio and MIDI. It sets the spacing between successive
 phrase notes (range 0..127). For UP, DOWN, ALT and TRI, 0 advances one
 scale position and higher values skip farther. For RAND, JUMP 0 moves one
