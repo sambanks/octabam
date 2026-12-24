@@ -279,6 +279,15 @@ Sometimes the saving is to move the work, not shorten it.
   stock delay's per-track ring; their DSP entry is a passthrough stub. TAPE
   ECHO moved for memory, not cycles: on the DSP its time was capped at
   249 ms.
+- **A long delay back on the DSP** is possible if it gives up bandwidth.
+  A prototype of TAPE ECHO's tape loop on the DSP, not in any remix, keeps
+  the full three seconds in one FX2 buffer (15,744 mono samples) by writing
+  the tape at a stride of one to nine samples, with a low-pass before the
+  decimation. It costs 166 to 201 instructions a sample at its peak. At
+  three seconds the tape runs at 4.9 kHz, so long repeats lose their top
+  end. Packing two 12-bit samples into each 24-bit word doubles what a
+  buffer holds at half the resolution. A live version still has to keep
+  the feedback tail through TIME, tempo and parameter locks.
 - **The WAVE DSP effect** (about 33 % of a core a slot, overloading the unit
   on eight tracks) was replaced by the WAVE ColdFire machine.
 
