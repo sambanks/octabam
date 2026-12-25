@@ -100,7 +100,7 @@ nav:
           - Chords Factory: reference/manual/midi-usb/chords.md
           - MIDI Follow: reference/manual/midi-usb/midi-follow.md
           - MIDI Harmony: reference/manual/midi-usb/midi-harmony.md
-          - MIDI Loopback: reference/manual/midi-usb/midi-loopback.md
+          - MIDI Routing: reference/manual/midi-usb/midi-routing.md
           - Scales: reference/manual/midi-usb/scales.md
           - Screen: reference/manual/midi-usb/screen.md
           - USB: reference/manual/midi-usb/usb.md

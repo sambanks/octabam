@@ -147,7 +147,7 @@ unused by stock's pages; the record has no byte left that no module uses.
 | 4 | `+0x04` | SBNK | — | stock |
 | 5 | `+0x05` | unused (NOTE SETUP slot F) | MIDI HARMONY: OFF / NOTE / CHORD | radiohagen's repo |
 | 6-11 | `+0x06..0x0b` | LFO PMTR, WAVE | — | stock |
-| 12 | `+0x0c` | unused (ARP SETUP slot A) | the shared flags byte, owned by STORE: MIDI FOLLOW mode / response (bits 0-1), MIDI LOOPBACK DEST (bits 2-3) | in use |
+| 12 | `+0x0c` | unused (ARP SETUP slot A) | the shared flags byte, owned by STORE: MIDI FOLLOW mode / response (bits 0-1), MIDI ROUTING DEST (bits 2-3) | in use |
 | 13 | `+0x0d` | unused (ARP SETUP slot B) | MIDI FOLLOW: remembered fixed octave | in use |
 | 14 | `+0x0e` | ARP LEN | — | stock |
 | 15 | `+0x0f` | unused (ARP SETUP slot D) | MIDI FOLLOW: remembered relative octave | in use |

@@ -2,7 +2,7 @@
 """Physical panel reports test Loopback routing-window ownership across track changes."""
 import argparse, hashlib, json, re, subprocess, sys
 from pathlib import Path
-import midi_loopback_port as p
+import midi_routing_port as p
 sys.path.insert(0, str(p.ROOT/'tools'))
 from panel.panel_server import PortProc
 from panel.panel_link import PanelLink

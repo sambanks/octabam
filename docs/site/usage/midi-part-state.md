@@ -1,10 +1,10 @@
-MIDI PART STATE provides the native Part-state access used by MIDI Loopback.
-Include it when selecting MIDI LOOPBACK in a custom remix. It adds no screen
+MIDI PART STATE provides the native Part-state access used by MIDI Routing.
+Include it when selecting MIDI ROUTING in a custom remix. It adds no screen
 or control of its own.
 
 Routing settings belong to the native Part, so Save, Reload, Clear, and Paste
 use the existing Part operations. Each consumer selects which Part context to
-read: Loopback reads each MIDI track's applied Part independently of the Part
+read: MIDI Routing reads each MIDI track's applied Part independently of the Part
 selected for editing or retained by an audio voice.
 
 ## Stock compatibility

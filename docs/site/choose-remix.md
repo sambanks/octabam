@@ -13,7 +13,7 @@ differ in their effects, so choose by the effects you want.
 | **[SPECTRUM](reference/manual/effects/spectrum.md), [CHARACTER](reference/manual/effects/character.md), [MODULATION](reference/manual/effects/modulation.md)** | FX1 and FX2 | FX1 and FX2 | FX1 |
 | **[SHATTER](reference/manual/effects/shatter.md), [COMPRESSOR side-chain](reference/manual/effects/sidechain-compressor.md)** | Yes | Yes | No |
 | **[VIBRATO](reference/manual/effects/vibrato.md), [TRANSIENT](reference/manual/effects/transient.md), [RESONATOR](reference/manual/effects/resonator.md)** | No | Yes | No |
-| **[MIDI loopback](reference/manual/midi-usb/midi-loopback.md)** | Yes | Yes | No |
+| **[MIDI routing](reference/manual/midi-usb/midi-routing.md)** | Yes | Yes | No |
 
 If you are not sure, take **Octabam**. You can change later: a project from one
 of the three opens in the others ([what changes](#moving-a-project-between-remixes)).
@@ -55,13 +55,6 @@ is silent for about 0.34 s
 
 A loaded effect and a stock reverb can need the same memory. The menu then
 refuses the second one and shows a warning.
-
-!!! warning "Known fault: DARK REV while MODULATION is loaded"
-    The sound can stop if a program change puts DARK REV on several tracks while
-    MODULATION is loaded, and you then press PLAY. MODULATION stays loaded for 10
-    seconds after the last track stops using it. The panel and USB still answer,
-    and a power-cycle clears it. Avoid DARK REV on several tracks in a song that
-    uses MODULATION. Octabam Verbs and Octabam Bus do not have this fault.
 
 ??? note "Everything in Octabam, with authors"
 

@@ -583,7 +583,7 @@ wc_knobs:
 .Lkb_x:
         rts
 
-| ---- wc_bend: the track's pitch bend from MIDI LOOPBACK (a T1..T8 MIDI track's PB: lb_bend_st, Q8
+| ---- wc_bend: the track's pitch bend from MIDI ROUTING (a T1..T8 MIDI track's PB: lb_bend_st, Q8
 |      semitones a track, a weak reference: 0 without it) into the engine when it changed.  The bend moves
 |      the sounding voices; the record's PTCH word carries it too (lb_bend_w), and wc_start takes that
 |      back out of a new note.  d2 = track, a3.  Clobbers d0, d1, a0, a1.
@@ -604,7 +604,7 @@ wc_bend:
 .Lbd_x:
         rts
 
-| ---- wc_unbend: d0 = the record's PTCH word -> d0 without the bend MIDI LOOPBACK added to it (lb_bend_w:
+| ---- wc_unbend: d0 = the record's PTCH word -> d0 without the bend MIDI ROUTING added to it (lb_bend_w:
 |      the engine bends the voices itself).  d2 = track.  Clobbers d1, a0.
 wc_unbend:
         move.l  #lb_bend_w,%d1
