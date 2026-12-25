@@ -690,7 +690,7 @@ index 48d1cbc..2e1c754 100644
  	// exec_do_end
  	//
 diff --git a/source/dsp56kEmu/dsp.h b/source/dsp56kEmu/dsp.h
-index 0e2665d..01dc22e 100644
+index 0e2665d..0386b25 100644
 --- a/source/dsp56kEmu/dsp.h
 +++ b/source/dsp56kEmu/dsp.h
 @@ -1,6 +1,7 @@
@@ -775,6 +775,197 @@ index 0e2665d..01dc22e 100644
  		bool	rep_exec						(TWord _loopCount);
  
  		void	traceOp							();
+@@ -607,7 +659,12 @@ namespace dsp56k
+ 		}
+ 
+ 		// value needs to fit into 48 (arithmetic saturation mode) or 56 bits
+-		void sr_v_update( const int64_t& _notLimitedResult, TReg56& _result )
++		// V after _result = _a + _b. Left-aligned, the 56 bits fill bits 63..8, so a result that does not fit in
++		// 56 bits is a signed overflow of the 64 bit sum: the sign of the result differs from the signs of both
++		// operands (as in alu_add). Comparing the sum with its masked copy, as this did, could never see it: the
++		// mask only clears the low byte, so V stayed clear after every MAC, MPY with accumulate and RND that
++		// overflowed. The unit sets V, and L with it, when a MAC passes 56 bits (FORM PROBE).
++		void sr_v_update( const uint64_t _a, const uint64_t _b, TReg56& _result )
+ 		{
+ 			if( sr_test_noCache(SR_SM) )
+ 			{
+@@ -616,10 +673,23 @@ namespace dsp56k
+ 			}
+ 			else
+ 			{
+-				sr_toggle( CCR_V, ((_notLimitedResult>>(48 + g_aluShift))^(_result.var>>(48 + g_aluShift)))&255);
++				const uint64_t sum = _a + _b;
++				sr_toggle( CCR_V, (((sum ^ _a) & (sum ^ _b)) >> 63) != 0 );
+ 			}
+ 		}
+ 
++		// S, the Scaling bit, on a move of a whole accumulator to the data bus (FM 5.4.2.1): set, and sticky, when
++		// the two bits below the read-out word's sign differ. No scaling, bits 46 and 45; Scale Down reads one bit
++		// higher (47, 46) and Scale Up one lower (45, 44). sr_s_update has never been called; MOVE changes S
++		// on the unit (FORM PROBE).
++		void sr_s_update_transfer( const TReg56& _src )
++		{
++			const int up = sr_val_noCache(SRB_S0) - sr_val_noCache(SRB_S1);
++			const auto bits = static_cast<uint64_t>(_src.var) >> (45 + g_aluShift + up);
++			if( (bits ^ (bits >> 1)) & 1 )
++				sr_set( CCR_S );
++		}
++
+ 		void setSR(const TReg24& _sr)
+ 		{
+ 			ccrCache.dirty = 0;
+@@ -724,6 +794,7 @@ namespace dsp56k
+ 
+ 		template<typename T> T getA()
+ 		{
++			sr_s_update_transfer( reg.a );
+ 			TReg56 temp = reg.a;
+ 			scale( temp );
+ 			T res;
+@@ -733,6 +804,7 @@ namespace dsp56k
+ 
+ 		template<typename T> T getB()
+ 		{
++			sr_s_update_transfer( reg.b );
+ 			TReg56 temp(reg.b);
+ 			scale(temp);
+ 			T res;
+@@ -973,6 +1045,7 @@ namespace dsp56k
+ 		// flip the sign of the limit.
+ 		void limitTransferLong(const TReg56& _src, TWord& _x, TWord& _y)
+ 		{
++			sr_s_update_transfer(_src);
+ 			int64_t value = static_cast<int64_t>(static_cast<uint64_t>(_src.var) << (8 - g_aluShift)) >> 8;
+ 
+ 			if(sr_test_noCache(SR_S1))
+@@ -1002,6 +1075,7 @@ namespace dsp56k
+ 		// 32 bits, X gets the 16 MSBs sign-extended, Y the 16 LSBs zero-extended
+ 		void limitTransferSixteenBitLong(TReg56 _src, TWord& _x, TWord& _y)
+ 		{
++			sr_s_update_transfer(_src);
+ 			scale(_src);
+ 			const int64_t test = _src.var;
+ 			if(test < (-140737488355328ll << g_aluShift))
+diff --git a/source/dsp56kEmu/dsp_ops_alu.inl b/source/dsp56kEmu/dsp_ops_alu.inl
+index 1949da3..62e7086 100644
+--- a/source/dsp56kEmu/dsp_ops_alu.inl
++++ b/source/dsp56kEmu/dsp_ops_alu.inl
+@@ -359,7 +359,7 @@ namespace dsp56k
+ 		aluMask(d);
+ 
+ 		sr_z_update(d);
+-		sr_v_update(res, d);
++		sr_v_update(halved, static_cast<uint64_t>(s.var), d);
+ 		sr_l_update_by_v();
+ 		sr_toggle(CCR_C, carry);
+ 		setCCRDirty(ab, d, CCR_E | CCR_U | CCR_N);
+@@ -429,15 +429,14 @@ namespace dsp56k
+ 
+ 		TReg56& d = ab ? reg.b : reg.a;
+ 
+-		if( _accumulate )
+-			res += aluSignextend(d);
++		const uint64_t acc = _accumulate ? static_cast<uint64_t>(aluSignextend(d)) : 0;
+ 
+-		d.var = res;
++		d.var = static_cast<TReg56::MyType>(static_cast<uint64_t>(res) + acc);
+ 		aluMask(d);
+ 
+ 		// Update SR
+ 		sr_z_update(d);
+-		sr_v_update(res,d);
++		sr_v_update(static_cast<uint64_t>(res), acc, d);
+ 
+ 		sr_l_update_by_v();
+ 
+@@ -471,17 +470,14 @@ namespace dsp56k
+ 
+ 		TReg56& d = ab ? reg.b : reg.a;
+ 
+-		const TReg56 old = d;
+-
+-		if( _accumulate )
+-			res += aluSignextend(d);
++		const uint64_t acc = _accumulate ? static_cast<uint64_t>(aluSignextend(d)) : 0;
+ 
+-		d.var = res;
++		d.var = static_cast<TReg56::MyType>(static_cast<uint64_t>(res) + acc);
+ 		aluMask(d);
+ 
+ 		// Update SR
+ 		sr_z_update( d );
+-		sr_v_update(res,d);
++		sr_v_update(static_cast<uint64_t>(res), acc, d);
+ 
+ 		sr_l_update_by_v();
+ 		setCCRDirty(ab, d, CCR_E | CCR_U | CCR_N);
+@@ -511,18 +507,14 @@ namespace dsp56k
+ 
+ 		const TReg56 old = d;
+ 
+-		TInt64 dShifted = aluSignextend(d) >> 24;
+-
+-		res += dShifted;
+-
+-	//	LOG( "DMAC  " << std::hex << old.var << std::hex << " + " << _s1.var << " * " << std::hex << _s2.var << " = " << std::hex << res );
++		const TInt64 dShifted = aluSignextend(d) >> 24;
+ 
+-		d.var = res;
++		d.var = static_cast<TReg56::MyType>(static_cast<uint64_t>(res) + static_cast<uint64_t>(dShifted));
+ 		aluMask(d);
+ 
+ 		// Update SR
+ 		sr_z_update( d );
+-		sr_v_update(res,d);
++		sr_v_update(static_cast<uint64_t>(res), static_cast<uint64_t>(dShifted), d);
+ 
+ 		sr_l_update_by_v();
+ 		setCCRDirty(ab, d, CCR_E | CCR_U | CCR_N);
+@@ -551,17 +543,15 @@ namespace dsp56k
+ 
+ 		TReg56& d = ab ? reg.b : reg.a;
+ 
+-		res += d.var;
++		const auto acc = static_cast<uint64_t>(d.var);
+ 
+-		const TReg56 old = d;
+-
+-		d.var = res;
++		d.var = static_cast<TReg56::MyType>(static_cast<uint64_t>(res) + acc);
+ 
+ 		aluMask(d);
+ 
+ 		// Update SR
+ 		sr_z_update( d );
+-		sr_v_update(res,d);
++		sr_v_update(static_cast<uint64_t>(res), acc, d);
+ 
+ 		sr_l_update_by_v();
+ 		setCCRDirty(ab, d, CCR_E | CCR_U | CCR_N);
+@@ -579,7 +569,8 @@ namespace dsp56k
+ 		if		(sr_test_noCache(SR_S1)) rounder>>=1;
+ 		else if	(sr_test_noCache(SR_S0)) rounder<<=1;
+ 		
+-		_alu.var += rounder;
++		const auto before = static_cast<uint64_t>(_alu.var);
++		_alu.var = static_cast<TReg56::MyType>(before + static_cast<uint64_t>(rounder));
+ 
+ 		const auto mask = (rounder<<1)-1;		// all the bits to the right of, and including the rounding position
+ 
+@@ -591,12 +582,10 @@ namespace dsp56k
+ 
+ 		_alu.var&=~mask;						// all bits to the right of and including the rounding position are cleared.
+ 
+-		const auto res = _alu.var;
+-
+ 		aluMask(_alu);
+ 
+ 		sr_z_update(_alu);
+-		sr_v_update(res, _alu);
++		sr_v_update(before, static_cast<uint64_t>(rounder), _alu);
+ 
+ 		sr_l_update_by_v();
+ 		setCCRDirty(ab, _alu, CCR_E | CCR_U | CCR_N);
 diff --git a/source/dsp56kEmu/hdi08.cpp b/source/dsp56kEmu/hdi08.cpp
 index c045c70..308c4ce 100644
 --- a/source/dsp56kEmu/hdi08.cpp
@@ -991,6 +1182,125 @@ index e453ada..74c5bd3 100644
  		bool m_waitServeRXInterrupt = false;
  		std::atomic<int32_t> m_pendingHostFlags01{-1};	// pulse latch: UC/queue thread sets, DSP thread reads+clears
  
+diff --git a/source/dsp56kEmu/interpreterunittests.cpp b/source/dsp56kEmu/interpreterunittests.cpp
+index 424a40d..be5e840 100644
+--- a/source/dsp56kEmu/interpreterunittests.cpp
++++ b/source/dsp56kEmu/interpreterunittests.cpp
+@@ -10,6 +10,8 @@ namespace dsp56k
+ 	{
+ 		testCCCC();
+ 		testSubr();
++		testOverflowV();
++		testScalingS();
+ 		testCycleAccounting();
+ 		
+ 		runAllTests();
+@@ -90,6 +92,91 @@ namespace dsp56k
+ 		verify(!dsp.sr_test(CCR_V));
+ 	}
+ 
++	void InterpreterUnitTests::testOverflowV()
++	{
++		// A MAC whose sum passes 56 bits sets V, and L with it (DSP56300FM 13, MAC; FORM PROBE on the unit). Left-aligned
++		// the overflow is a signed overflow of the 64 bit sum, which the masked result alone cannot show.
++		const auto run = [&](const char* _code, const int64_t _a, const bool _v, const TWord _orOpcode = 0)
++		{
++			dsp.resetHW();
++			dsp.setSR(TReg24(0xc00300));
++			dsp.x0(TReg24(0x400000));
++			dsp.y0(TReg24(0x400000));
++			dsp.setALU(false, TReg56(static_cast<TReg56::MyType>(_a)));
++			const auto a = assembler.assemble(_code);
++			verify(a.success());
++			emit(a.word[0] | _orOpcode, a.word[1]);
++			verify((dsp.sr_test(CCR_V) != 0) == _v);
++			verify((dsp.sr_test(CCR_L) != 0) == _v);
++		};
++
++		run("mac x0,y0,a", 0x7fffffffffffff, true);		// max + 0.25: wraps negative
++		run("mac -x0,y0,a", 0x80000000000000, true);	// min - 0.25
++		run("mac x0,y0,a", 0x7fbfffffffffff, false);	// max - 0.25 + 0.25 still fits
++		run("mac x0,y0,a", 0x00000000000000, false);
++		run("mac x0,y0,a", 0x7fffffffffffff, true, 1);	// MACR: the same opcode with the round bit; L at least stays
++		run("mpy x0,y0,a", 0x7fffffffffffff, false);	// no accumulate, no overflow
++		run("rnd a", 0x7fffffffffffff, true);			// the rounding constant carries it past the maximum
++		run("rnd a", 0x00123456000000, false);
++
++		// ADDR: B/2 + A past the maximum
++		dsp.resetHW();
++		dsp.setSR(TReg24(0xc00300));
++		dsp.setALU(false, TReg56(static_cast<TReg56::MyType>(0x7fffffffffffff)));
++		dsp.setALU(true , TReg56(static_cast<TReg56::MyType>(0x7fffffffffffff)));
++		emit("addr a,b");
++		verify(dsp.sr_test(CCR_V));
++	}
++
++	void InterpreterUnitTests::testScalingS(const TWord _sr, const int64_t _a, const bool _s)
++	{
++		dsp.resetHW();
++		dsp.setSR(TReg24(_sr));		// resetHW leaves the CCR as it was
++		dsp.setALU(false, TReg56(static_cast<TReg56::MyType>(_a)));
++		emit("move a,x0");
++		verify((dsp.sr_test(CCR_S) != 0) == _s);
++	}
++
++	void InterpreterUnitTests::testScalingS()
++	{
++		// S is set when a move of a whole accumulator to the bus sees the two bits under the word's sign differ
++		// (DSP56300FM 5.4.2.1; FORM PROBE on the unit). Scale Down reads bits 47 and 46, Scale Up 45 and 44.
++		constexpr TWord none = 0xc00300, down = none | 0x400, up = none | 0x800;
++
++		testScalingS(none, 0x00400000000000, true);		// 46 and 45: 1 0
++		testScalingS(none, 0x00200000000000, true);		// 0 1
++		testScalingS(none, 0x00600000000000, false);	// 1 1
++		testScalingS(none, 0x00100000000000, false);	// 0 0
++		testScalingS(none, 0xffe00000000000, false);	// negative, 1 1
++		testScalingS(none, 0xff900000000000, false);	// negative, 0 0
++		testScalingS(none, 0xffc00000000000, true);		// negative, 1 0
++		testScalingS(down, 0x00400000000000, true);		// 47 and 46: 0 1
++		testScalingS(down, 0x00200000000000, false);	// 0 0
++		testScalingS(up,   0x00100000000000, true);		// 45 and 44: 0 1
++		testScalingS(up,   0x00400000000000, false);	// 0 0
++
++		// sticky: a later move that would not set it leaves it set
++		testScalingS(none, 0x00400000000000, true);
++		dsp.setALU(false, TReg56(static_cast<TReg56::MyType>(0)));
++		emit("move a,x0");
++		verify(dsp.sr_test(CCR_S));
++
++		// a1 is not the whole accumulator: no scaling, no limiting, no S
++		dsp.resetHW();
++		dsp.setSR(TReg24(none));
++		dsp.setALU(false, TReg56(static_cast<TReg56::MyType>(0x00400000000000)));
++		emit("move a1,x0");
++		verify(!dsp.sr_test(CCR_S));
++
++		// a whole-accumulator long move sets it too
++		dsp.resetHW();
++		dsp.setSR(TReg24(none));
++		dsp.setALU(true, TReg56(static_cast<TReg56::MyType>(0x00400000000000)));
++		dsp.regs().r[0].var = 0x10;
++		emit("move b,l:(r0)");
++		verify(dsp.sr_test(CCR_S));
++	}
++
+ 	void InterpreterUnitTests::testCCCC()
+ 	{
+ 		constexpr auto T=true;
+diff --git a/source/dsp56kEmu/interpreterunittests.h b/source/dsp56kEmu/interpreterunittests.h
+index 2412c55..3105bfd 100644
+--- a/source/dsp56kEmu/interpreterunittests.h
++++ b/source/dsp56kEmu/interpreterunittests.h
+@@ -10,6 +10,9 @@ namespace dsp56k
+ 		InterpreterUnitTests();
+ 	private:
+ 		void testSubr();
++		void testOverflowV();
++		void testScalingS();
++		void testScalingS(TWord _sr, int64_t _a, bool _s);
+ 		void testCCCC();
+ 		void testCCCC(int64_t _val, int64_t _compareValue, bool _lt, bool _le, bool _eq, bool _ge, bool _gt, bool _neq);
+ 		void testCycleAccounting();
 diff --git a/source/dsp56kEmu/jit.h b/source/dsp56kEmu/jit.h
 index 5dc2773..841963e 100644
 --- a/source/dsp56kEmu/jit.h
