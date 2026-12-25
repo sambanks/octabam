@@ -34,9 +34,16 @@ def _ours(modules):
     return SCALES in modules and 'MIDI SCALES' not in modules
 
 
+def _theirs(modules):
+    """The set upstream sees: with radiohagen's MIDI SCALES selected, octabam's SCALES is
+    not FOLLOW's provider, and upstream refuses SCALES by name. The ledger and the remixer
+    try selections holding both; the two modules' own claims decide whether they fit."""
+    return frozenset(modules) - {SCALES}
+
+
 def include(modules, remix=None):
     if not _ours(modules):
-        text = _up['pitch_inc'](modules, remix)
+        text = _up['pitch_inc'](_theirs(modules), remix)
         if 'HAVE_LOOPBACK' not in text and any(k in modules for k in ROUTING):
             text += '.set HAVE_LOOPBACK,1\n'
         return text
@@ -55,11 +62,20 @@ _LINKED = tuple(replace(u, include=include) if u.include is not None else u for 
 _OWN = {u.label for u in _LINKED if u.include is include}
 
 
+def _narrow(unit):
+    """An upstream unit whose include reads the selection sees the set upstream sees."""
+    if unit.label in _OWN:
+        return replace(unit, include=include)
+    if unit.include is None:
+        return unit
+    up = unit.include
+    return replace(unit, include=lambda modules, remix=None: up(_theirs(modules), remix))
+
+
 def select(modules):
     if not _ours(modules):
-        picked = _up['select'](modules)
-        return {**picked, 'linked': tuple(replace(u, include=include) if u.label in _OWN else u
-                                         for u in picked.get('linked', UPSTREAM.linked))}
+        picked = _up['select'](_theirs(modules))
+        return {**picked, 'linked': tuple(_narrow(u) for u in picked.get('linked', UPSTREAM.linked))}
     # SCALES owns the KEY field (its formatter and encoder), so upstream's two
     # KEY detours stay out; a follower's KEY shows its own setting.
     linked = _LINKED + (Linked('followscales', str(HERE / 'scale_bridge.s'), dram=True),
