@@ -1,4 +1,4 @@
-| MIDI HARMONY -- the hand-written part of the unit: the trig's detour and
+| SCALES' HARM -- the hand-written part of the unit: the trig's detour and
 | SCALES' and STORE's register calls. generate.py appends this to the
 | compiled harmony.c.
         .text

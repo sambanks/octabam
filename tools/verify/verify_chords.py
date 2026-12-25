@@ -68,7 +68,7 @@ back at the end.
   page), trig 1 held 3 s with the sequencer stopped: the arpeggiator plays
   the chord's notes one at a time (at least eight note-ons, only D F A C,
   not four at once): stock's arpeggiator takes the chord as keys held.
-- harmpick, harmlive (with MIDI HARMONY): pick's and live's scripts on a
+- harmpick, harmlive (with SCALES' HARM): pick's and live's scripts on a
   card whose MIDI track 1 has HARM ON and KEY D minor. The track plays keys
   in C, so the chooser writes the keys that play its chords (Dm7: NOTE 48,
   NOT2-4 68 71 75; G7: NOTE 48, NOT2-4 68 69 73, its B on D minor's
@@ -395,7 +395,7 @@ def main():
     midi_fixture.fixture(vt.fresh(out, image), out / "project")
     card, _ = emu_card.stage_project(out / "project", "OCTABAM", PROJECT, tree=out / "tree")
     (out / "card.img").write_bytes(card)
-    if "MIDI HARMONY" in mods:
+    if "SCALES" in mods:
         harm_fixture(out / "project", out / "harm")
         card, _ = emu_card.stage_project(out / "harm", "OCTABAM", PROJECT, tree=out / "harmtree")
         (out / "harm.img").write_bytes(card)

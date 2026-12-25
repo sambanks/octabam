@@ -17,8 +17,6 @@ def midi_fields(*fields):
 PART_CLIENTS = {
     'MIDI FOLLOW': (((MIDI_BASE, MIDI_SIZE),), midi_fields(3, 12, 13, 15)),
     'MIDI ROUTING': (((MIDI_BASE, MIDI_SIZE),), midi_fields(12)),
-    # Reads the engines' Part contexts (the trig's scale); writes no native byte.
-    'MIDI HARMONY': (((MIDI_BASE, MIDI_SIZE),), ()),
     'MIDI SRAM': ((), ()),
     # SEQ's MIDI lock depth is based on the Part the MIDI sequencer plays.
     # Publishing this window also provides STORE's per-track context readers.

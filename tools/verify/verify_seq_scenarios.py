@@ -1205,7 +1205,7 @@ def run_scenarios() -> int:
             # SCAL KEY (8) plays the track's own scale: D minor on MIDI T1's KEY in
             # the Part the MIDI engine plays (bank 2 / Part 3), the live setup and the UI bank.
             engine_setup = PARTS_BASE + BANK_STR + 2 * PART_STR + 0x4e2
-            # MIDI HARMONY reads the Part the pages edit, whichever of the bank's four that is.
+            # HARM reads the Part the pages edit, whichever of the bank's four that is.
             ui_setups = [port.long(DBPTR_ADDR) + FX1_OFF + 0x4e2 + p * PART_STR for p in range(4)]
             live_setup = 0x46c76de0
             cells = [engine_setup, live_setup, *ui_setups]
@@ -1221,7 +1221,7 @@ def run_scenarios() -> int:
             check("SCAL KEY fills from the track's KEY: D minor up from the Part NOTE",
                   key_notes == [60, 62, 64, 65, 67, 69, 70, 72, 74, 76, 77, 79, 81, 82, 84, 86],
                   f"notes={key_notes}")
-            if "MIDI HARMONY" in remix.modules:
+            if "SCALES" in remix.modules:
                 # HARM ON: the Part NOTE (60, key C4) plays D4, and the locks are the keys that
                 # play the D minor run: C major up from C4. VOIC 3 MIN on the D it plays: D F A,
                 # written as the keys C E G (HARM OFF would write C minor: C Eb G).

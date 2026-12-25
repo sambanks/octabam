@@ -53,7 +53,7 @@ from panel_link import PanelLink  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 LIVE = 0x46c76de0                         # MIDI track t's live setup record: + 68 * t
 STEP_REC = 0x46c76dc0                     # stock's output a5 for MIDI track t: + 32 * t
-KEY, EXT = 0x11, 0x12                     # EXT: a native byte SCALES must leave alone (MIDI HARMONY's)
+KEY, EXT = 0x11, 0x12                     # EXT: a native byte SCALES must leave alone (radiohagen's MIDI Harmony's)
 BANK0 = 0x400e21e0
 PART_SETUP = 0x400e21e0 + 0x8f262         # bank 1, Part 1, track 1's setup record
 CS1_SETUP = 0x100a53b0

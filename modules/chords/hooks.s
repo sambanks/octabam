@@ -4,7 +4,7 @@
 | adapter.c. The page itself is opened, closed and ticked by PAGES
 | (ch_page_shown / _open / _close / _tick, adapter.c).
         .text
-        .include "remix.inc"            | HAVE_SCALES, HAVE_HARMONY, CH_CLIENT (STORE's client id)
+        .include "remix.inc"            | HAVE_SCALES, HAVE_HARM, CH_CLIENT (STORE's client id)
         .globl  ch_scale, ch_channel, ch_layer, ch_keyboard
         .globl  ch_file_path, ch_file_open, ch_file_read, ch_file_write, ch_file_close
         .globl  ch_file_crc, ch_file_refuse, ch_st_answer, ch_path, ch_path2, ch_fbuf, ch_fsaved
@@ -35,18 +35,18 @@ ch_scale:
         .endif
 
 | int ch_harm_key(unsigned t, int pitch): the key that plays pitch on MIDI
-| track t (MIDI HARMONY's hm_key: itself unless the track has HARM ON).
+| track t (SCALES' hm_key: itself unless the track has HARM ON).
 | int ch_harm_sound(unsigned t, int key): the pitch that key plays there.
         .globl  ch_harm_key, ch_harm_sound
 ch_harm_key:
-        .if     HAVE_HARMONY
+        .if     HAVE_HARM
         jmp     hm_key
         .else
         move.l  8(%sp),%d0
         rts
         .endif
 ch_harm_sound:
-        .if     HAVE_HARMONY
+        .if     HAVE_HARM
         jmp     hm_sound
         .else
         move.l  8(%sp),%d0

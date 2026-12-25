@@ -568,7 +568,7 @@
   "remix-switch": {
     "remixes": {
       "image": "brain/remixes.png",
-      "caption": "The remix switch uses BRAIN \u2192 REMIXES.",
+      "caption": "The remix switch uses BRAIN → REMIXES.",
       "remix": "manual-features",
       "source": "emulator panel UART",
       "firmware_sha256": "64122fb623b81885b532e646b06ea81ab72ecab3db0a0130c1cf640bfabae750"
@@ -933,14 +933,14 @@
     },
     "xy": {
       "image": "scope/xy.png",
-      "caption": "SCOPE XY (L\u00d7R Lissajous) with G/P HUD (unit).",
+      "caption": "SCOPE XY (L×R Lissajous) with G/P HUD (unit).",
       "remix": "scope",
       "source": "unit SysEx (screendump / SCREEN module), inverted to black-on-white",
       "firmware_sha256": "b801f1106f82f90f21dcd5de33c3ad21e163dad510eb38fb7acfabeaed30b1bd"
     },
     "all": {
       "image": "scope/all.png",
-      "caption": "SCOPE ALL: 4\u00d72 mini OSC grid T1\u2013T8 (unit).",
+      "caption": "SCOPE ALL: 4×2 mini OSC grid T1–T8 (unit).",
       "remix": "scope",
       "source": "unit SysEx (screendump / SCREEN module), inverted to black-on-white",
       "firmware_sha256": "b801f1106f82f90f21dcd5de33c3ad21e163dad510eb38fb7acfabeaed30b1bd"
@@ -1083,7 +1083,7 @@
   "delay-pingpong": {
     "setup": {
       "image": "delay-pingpong/setup.png",
-      "caption": "FX2 SETUP with DELAY PINGPONG, X at \u221232: X, TAPE, DIR, SYNC, LOCK, PASS.",
+      "caption": "FX2 SETUP with DELAY PINGPONG, X at −32: X, TAPE, DIR, SYNC, LOCK, PASS.",
       "remix": "delay-pingpong",
       "source": "emulator panel UART",
       "firmware_sha256": "2cfc2717e268e66912f8129e528f80e6ce98c7719f56ed0739c7f419ad132a08"
@@ -1373,22 +1373,6 @@
       "firmware_sha256": "df91137ce79a16d81169207128c99834e935e18ed13038ce052ab000c91beb1c"
     }
   },
-  "midi-harmony": {
-    "setup": {
-      "image": "midi-harmony/setup.png",
-      "caption": "NOTE SETUP with HARM ON: every note the track plays follows its scale.",
-      "remix": "test/midi-harmony",
-      "source": "emulator panel UART",
-      "firmware_sha256": "432427de0a7779bc52c3b747f4cab92a4d0e3711fc87e389bfb68e1ab755dc94"
-    },
-    "note": {
-      "image": "midi-harmony/note.png",
-      "caption": "The NOTE page with HARM ON: NOTE 1:3, degree 1 in octave 3; NOT2 +4 plays the scale's third, E 3 on KEY OFF.",
-      "remix": "test/midi-harmony",
-      "source": "emulator panel UART",
-      "firmware_sha256": "432427de0a7779bc52c3b747f4cab92a4d0e3711fc87e389bfb68e1ab755dc94"
-    }
-  },
   "lfo-phase-smooth": {
     "page": {
       "image": "lfo-phase-smooth/page.png",
@@ -1403,6 +1387,22 @@
       "remix": "test/lfo-phase-smooth",
       "source": "emulator panel UART",
       "firmware_sha256": "2a040b2b0d0adbf3aaf9344ece652f83e5afe8c5662932fde260487f215fd9a9"
+    }
+  },
+  "scales": {
+    "harm-setup": {
+      "image": "scales/harm-setup.png",
+      "caption": "NOTE SETUP with HARM ON: every note the track plays follows its scale.",
+      "remix": "test/scales",
+      "source": "emulator panel UART",
+      "firmware_sha256": "432427de0a7779bc52c3b747f4cab92a4d0e3711fc87e389bfb68e1ab755dc94"
+    },
+    "harm-note": {
+      "image": "scales/harm-note.png",
+      "caption": "The NOTE page with HARM ON: NOTE 1:3, degree 1 in octave 3; NOT2 +4 plays the scale's third, E 3 on KEY OFF.",
+      "remix": "test/scales",
+      "source": "emulator panel UART",
+      "firmware_sha256": "432427de0a7779bc52c3b747f4cab92a4d0e3711fc87e389bfb68e1ab755dc94"
     }
   }
 }

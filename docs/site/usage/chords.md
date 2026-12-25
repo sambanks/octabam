@@ -22,7 +22,7 @@ Each chord plays exactly as you built it at octave 3, the keyboard's octave at p
 
 The box on the main screen shows the octave on the left, as in CHROMATIC mode, and the name of the last chord played. In GRID RECORDING, holding a trig displays that step's chord instead, so you can read it before changing it; no name shows when the step has no chord.
 
-To record chords into a pattern, record live (press REC + PLAY and play the trig keys), or hold trigs in GRID RECORDING and press **UP** to select a chord from the list (use UP and DOWN to audition each slot, then press **YES**). When SCALES is active, sequenced chord steps play as written regardless of the KEY setting. On a track with [MIDI HARMONY](midi-harmony.md)'s HARM ON, a chord is written as the keys that play it, so it plays as you chose it and then follows the track's KEY.
+To record chords into a pattern, record live (press REC + PLAY and play the trig keys), or hold trigs in GRID RECORDING and press **UP** to select a chord from the list (use UP and DOWN to audition each slot, then press **YES**). When SCALES is active, sequenced chord steps play as written regardless of the KEY setting. On a track with [HARM](scales.md#notes-follow-the-scale-harm) ON, a chord is written as the keys that play it, so it plays as you chose it and then follows the track's KEY.
 
 ## Playing on a WAVE track
 

@@ -3,8 +3,8 @@
 FOLLOW asks one optional pitch provider (a Harmony) and one scale reader
 through build-time bindings (upstream/integration/pitch_response.py and
 scale_provider.py). Upstream's bindings name radiohagen's MIDI HARMONY and
-MIDI SCALES; octabam's main remixes carry octabam's own MIDI HARMONY and
-SCALES instead, so this wrapper binds FOLLOW's macros to two small units of
+MIDI SCALES; octabam's main remixes carry octabam's own SCALES, with its HARM
+switch, instead, so this wrapper binds FOLLOW's macros to two small units of
 octabam's (pitch_bridge.s, scale_bridge.s) and links upstream's own
 scale_math.s beside them. No upstream file is changed.
 """
@@ -18,8 +18,7 @@ UP = HERE / 'upstream'
 _up = runpy.run_path(str(UP / 'modules/midi-follow/manifest.py'), run_name='remix_manifest_midi_follow')
 UPSTREAM = _up['MODULE']
 
-HARMONY = 'MIDI HARMONY'        # octabam's (modules/midi-harmony): pitch_bridge.s answers for it
-SCALES = 'SCALES'               # octabam's (modules/scales): scale_bridge.s reads it
+SCALES = 'SCALES'               # octabam's (modules/scales): scale_bridge.s reads it, pitch_bridge.s its HARM
 ROUTING = ('MIDI ROUTING', 'MIDI LOOPBACK')     # lb_track_send under either name
 
 
@@ -28,15 +27,6 @@ def _macros(kind, entries):
     for callback, symbol in entries:
         out += [f'.macro {kind}_{callback}', f'    jsr {symbol}', '.endm']
     return out
-
-
-def _harm(modules):
-    """True when the remix has HARM (hm_play, hm_scale_play): from MIDI HARMONY, or from SCALES
-    once HARM lives there."""
-    if HARMONY in modules:
-        return True
-    return SCALES in modules and any('hm_play' in f.read_text()
-                                     for f in (HERE.parent / 'scales').glob('*.s'))
 
 
 def _ours(modules):
@@ -52,7 +42,7 @@ def include(modules, remix=None):
         return text
     out = ['.set SCALE_OWNS_KEY_UI,1']
     out += _macros('scale', (('read', 'scf_read'), ('quant', 'msp_quant'), ('legacy', 'msp_legacy')))
-    if _harm(modules):
+    if SCALES in modules:
         out.append('.set HAVE_PITCH_RESPONSE,1')
         out += _macros('pitch', ((c, f'hmf_{c}') for c in
                                  ('capture', 'prepare', 'owned', 'quant', 'target', 'shift')))
@@ -73,9 +63,8 @@ def select(modules):
     # SCALES owns the KEY field (its formatter and encoder), so upstream's two
     # KEY detours stay out; a follower's KEY shows its own setting.
     linked = _LINKED + (Linked('followscales', str(HERE / 'scale_bridge.s'), dram=True),
-                        Linked('followscalemath', str(UP / 'integration/scale_math.s'), dram=True))
-    if _harm(modules):
-        linked += (Linked('followharmony', str(HERE / 'pitch_bridge.s'), dram=True),)
+                        Linked('followscalemath', str(UP / 'integration/scale_math.s'), dram=True),
+                        Linked('followharmony', str(HERE / 'pitch_bridge.s'), dram=True))
     return {'linked': linked}
 
 

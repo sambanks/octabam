@@ -1,9 +1,9 @@
-| MIDI FOLLOW's pitch-response calls, answered by octabam's MIDI HARMONY.
+| MIDI FOLLOW's pitch-response calls, answered by SCALES' HARM.
 |
 | radiohagen's FOLLOW asks one optional pitch provider six questions
 | (upstream/integration/pitch_response.py has the contract). The wrapper
 | (manifest.py) binds its pitch_* macros to these entries when octabam's
-| MIDI HARMONY is in the remix. Every entry keeps every register but its
+| SCALES is in the remix. Every entry keeps every register but its
 | documented result.
 |
 | A track is the provider's while its HARM is ON (the live setup record's
