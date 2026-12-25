@@ -1,8 +1,46 @@
 #!/usr/bin/env python3
 """Compare Follow's final KEY correction with executable stock 1.40C."""
 import argparse
+import re
+import subprocess
 from midi_machine import Machine, ROOT
 from unicorn.m68k_const import *
+
+
+def runtime_symbols():
+    """Every global and local text/data symbol of the linked runtime."""
+    raw = subprocess.check_output(['m68k-elf-nm', str(ROOT / 'out/platform/runtime/runtime.elf')], text=True)
+    return {name: int(address, 16) for address, name in re.findall(r'^([0-9a-f]+) [TtDdBb] (\w+)$', raw, re.M)}
+
+
+def scales_cases(m):
+    """octabam's SCALES reads through modules/midi-follow/scale_bridge.s: the followed source's
+    scale, all 52, corrects the follower. SCALES' own sc_snap is the oracle."""
+    sym = runtime_symbols()
+    m.sym.update({k: sym[k] for k in ('scf_read', 'sc_snap', 'sc_mask', 'sc_lib')})
+    # SCALES owns KEY's encoder and formatter: FOLLOW's two KEY detours stay out.
+    assert bytes(m.uc.mem_read(0x4007a3e2, 6)) != b'\x4e\xf9' + m.sym['bf_key_encoder'].to_bytes(4, 'big')
+    cases = 0
+    for key in range(25, 85):               # the five modes SCALES keeps in MIDI SCALES' KEY values
+        k = key - 25
+        scale = ((1, 2, 3, 4, 6)[k % 5] + 1) << 4 | k // 5
+        m.set_key(0, key)
+        for pitch in range(128):
+            assert m.call('bf_quant', pitch, 2) == m.call('sc_snap', pitch, scale), (key, pitch)
+            cases += 1
+    for ident in range(8, 53):              # sc_lib's scales: the KEY holds their Major / Minor stand-in
+        mask = m.call('sc_mask', ident)
+        minor = mask >> 3 & 1 and not mask >> 4 & 1
+        for tonic in (0, 5, 11):
+            m.set_key(0, 2 * tonic + (2 if minor else 1))
+            m.uc.mem_write(m.sym['sc_lib'] + 0, bytes((ident,)))     # bank 0 Part 0, track 0
+            for pitch in range(128):
+                assert m.call('bf_quant', pitch, 2) == m.call('sc_snap', pitch, ident << 4 | tonic), \
+                    (ident, tonic, pitch)
+                cases += 1
+    m.uc.mem_write(m.sym['sc_lib'], b'\0')
+    print(f'[ok] {cases} SCALES cases: the five modes and sc_lib\'s 45 scales correct a follower; '
+          'KEY stays SCALES\'')
 
 
 def main():
@@ -61,6 +99,8 @@ def main():
                 expected = m.call('ms_snap', pitch, key)
                 assert m.call('bf_quant', pitch, 2) == expected
         print('[ok] 60 additional MIDI Scales choices use the extension after TRAN')
+    elif 'scf_read' in runtime_symbols():
+        scales_cases(m)
     else:
         # Native-only UI retains the original formatter/setter. The installed
         # hooks supply inherited KEY and reject edits only on followers.

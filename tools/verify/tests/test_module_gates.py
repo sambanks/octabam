@@ -126,10 +126,10 @@ class Reached(unittest.TestCase):
         # what octabam lacks keeps its couplings
         self.assertEqual(module_gates.reached({"VERB PARTS"}, verbs, octabam), module_gates.reached({"VERB PARTS"}, verbs))
         self.assertTrue({"REVERB SERVER", "SEND", "STORE"} <= module_gates.reached({"DELAY SERVER"}, bus, octabam))
-        # a module in another variant (bus's STORE) counts as one octabam lacks
+        # a module in another variant (bus's LOAD METER) counts as one octabam lacks
         o, b = ({m.key: m for m in sel} for sel in (octabam, bus))
-        self.assertNotEqual(o["STORE"], b["STORE"])
-        self.assertIn("KITS", module_gates.reached({"STORE"}, bus, octabam))
+        self.assertNotEqual(o["LOAD METER"], b["LOAD METER"])
+        self.assertIn("FRAME GUARD", module_gates.reached({"LOAD METER"}, bus, octabam))
 
     def test_a_key_alone_follows_nothing(self):
         from remix import registry

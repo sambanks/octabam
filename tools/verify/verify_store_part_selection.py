@@ -31,9 +31,10 @@ def registrations():
         assert chosen.linked==base.linked and chosen.detours==base.detours
         assert chosen.pokes==base.pokes and chosen.claims==base.claims
     # octabam and octabam-verbs carry MIDI ROUTING (with SCALES): Loopback's DEST writes the flags byte,
-    # and its CHAN T1..T8 needs NOTE SETUP's YES (the setup walk's note_confirm callback).
+    # and its CHAN T1..T8 needs NOTE SETUP's YES (the setup walk's note_confirm callback). octabam-bus
+    # carries MIDI FOLLOW, whose RFOL setting is in the same flags byte and walked the same way.
     for remix,setup in (('midi-routing',True),('midi-routing-scenes',True),('octabam',True),
-                        ('octabam-verbs',True),('midi-follow',True),('midi-follow-events',True)):
+                        ('octabam-verbs',True),('octabam-bus',True),('midi-follow',True),('midi-follow-events',True)):
         r=registry.remix(remix);m=registry.bound(r)['STORE']
         assert len(m.detours)==len(base.detours)+3+int(setup)
         assert len({d.site for d in m.detours})==len(m.detours)
@@ -42,7 +43,7 @@ def registrations():
         assert all('MIDI PART STATE' not in x.requires for x in registry.selected(r))
     # SCALES only reads the Part window: the copy/init wrappers, no setup walk, no window claim. The flags
     # byte's range is widened all the same: a route MIDI ROUTING stored in another remix stays in the Part.
-    for remix in ('octabam-bus','scales'):
+    for remix in ('scales',):
         r=registry.remix(remix);m=registry.bound(r)['STORE']
         assert len(m.detours)==len(base.detours)+3
         assert len({d.site for d in m.detours})==len(m.detours)

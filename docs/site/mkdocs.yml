@@ -39,6 +39,7 @@ nav:
       - About: about.md
   - How-to:
       - Chords from a scale on a MIDI track: howto/midi-chords-scales.md
+      - Make MIDI tracks work together: howto/midi-tracks.md
   - Octabam Manual:
       - Introduction: reference/manual/index.md
       - Effects:
@@ -97,6 +98,7 @@ nav:
           - CC Feedback: reference/manual/midi-usb/cc-feedback.md
           - CC Map: reference/manual/midi-usb/cc-map.md
           - Chords Factory: reference/manual/midi-usb/chords.md
+          - MIDI Follow: reference/manual/midi-usb/midi-follow.md
           - MIDI Routing: reference/manual/midi-usb/midi-routing.md
           - Scales: reference/manual/midi-usb/scales.md
           - Screen: reference/manual/midi-usb/screen.md
