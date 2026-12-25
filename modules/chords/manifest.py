@@ -34,11 +34,11 @@ MIDI_MODES = 0x400A74C0                 # stock's MIDI trig modes: 0, 1, 4 (TRAC
 
 
 def _inc(modules, _remix):
-    """remix.inc: whether SCALES answers ch_scale, whether MIDI HARMONY answers
+    """remix.inc: whether SCALES answers ch_scale, whether SCALES' HARM answers
     ch_harm_key, and the module's number in STORE's refusal registry."""
     ids = runpy.run_path(str(Path(__file__).parents[1] / "store/manifest.py"))["CLIENT_IDS"]
     return (f".set HAVE_SCALES, {int('SCALES' in modules)}\n"
-            f".set HAVE_HARMONY, {int('MIDI HARMONY' in modules)}\n.set CH_CLIENT, {ids['CHORDS FACTORY']}\n"
+            f".set HAVE_HARM, {int('SCALES' in modules)}\n.set CH_CLIENT, {ids['CHORDS FACTORY']}\n"
             f".set HAVE_SCALE_QUANTIZER, {int('SCALE QUANTIZER' in modules)}\n")
 
 

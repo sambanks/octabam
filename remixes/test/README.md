@@ -94,7 +94,6 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`microtuning`](microtuning/README.md) | MICROTUNING (Just Intonation, 7-limit harmonic, Pythagorean, Maqam Rast/Bayati, Bohlen-Pierce, Carlos Alpha in BRAIN > SETTINGS) with BRAIN, STORE and the stock effects. |
 | [`midi-follow`](midi-follow/README.md) | Per-track RFOL source selection on MIDI NOTE SETUP; Part-owned bass following. |
 | [`midi-follow-events`](midi-follow-events/README.md) | MIDI Follow with EUCLID and PLOCKS P2 sharing EVENTS notifications. |
-| [`midi-harmony`](midi-harmony/README.md) | stock effects with MIDI HARMONY: HARM ON on NOTE SETUP makes every note a MIDI track plays follow its scale. |
 | [`midi-routing`](midi-routing/README.md) | Stock effects plus the Part-scoped per-track MIDI routing. |
 | [`midi-routing-scenes`](midi-routing-scenes/README.md) | Stock effects plus MIDI Routing, MIDI Scenes and their bridge: scene CCs follow each track's DEST. |
 | [`midi-scales`](midi-scales/README.md) | All twelve keys and seven modes in the native ARP SETUP KEY control. |

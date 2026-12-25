@@ -152,7 +152,7 @@ unused by stock's pages; the record has no byte left that no module uses.
 | 14 | `+0x0e` | ARP LEN | — | stock |
 | 15 | `+0x0f` | unused (ARP SETUP slot D) | MIDI FOLLOW: remembered relative octave | in use |
 | 16 | `+0x10` | unused (ARP SETUP slot E) | MIDI HARMONY: VOIC / SPRD / ROOT | radiohagen's repo |
-| 17 | `+0x11` | ARP KEY | MIDI SCALES and SCALES write it (values 25-84 past stock's 0-24); MIDI FOLLOW, MIDI HARMONY and SCALES read it (`store_part_midi_key`) | merged; SCALES PR |
+| 17 | `+0x11` | ARP KEY | MIDI SCALES and SCALES write it (values 25-84 past stock's 0-24); MIDI FOLLOW and SCALES read it (`store_part_midi_key`) | merged; SCALES PR |
 | 18 | `+0x12` | unused (CTRL1 SETUP slot A) | MIDI HARMONY: CHRD (bits 0-2), SIZE (bits 3-4) | radiohagen's repo |
 | 19 | `+0x13` | unused (CTRL1 SETUP slot B) | MIDI HARMONY: DEG, 0-83 | radiohagen's repo |
 | 20-29 | `+0x14..0x1d` | CC1..CC10 numbers | — | stock |
@@ -164,7 +164,7 @@ writes it back, and CTRL1 SETUP's YES (`0x4003fe14`) writes back the value
 its window read when it opened (`0x40059620`), so a value no page shows
 survives a CTRL1 SETUP edit. `+0x13`, the same window's other slot, is
 inferred to behave the same and is not measured. The other unused bytes
-were not measured by SCALES; MIDI FOLLOW's and MIDI HARMONY's gates cover
+were not measured by SCALES; MIDI FOLLOW's and SCALES' HARM gates cover
 theirs. An unused byte can still be rewritten on a save
 ([trap](../contributing/TRAPS.md#trap-unused-bytes)): mark, load,
 save and diff before taking one. Byte numbers: radiohagen's MIDI HARMONY

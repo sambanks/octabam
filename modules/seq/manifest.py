@@ -10,7 +10,7 @@ select NOTE. [LEFT] and [RIGHT] switch pages without hiding the step grid.
 TRIG writes audio sample trigs or MIDI note trigs and the selected
 destination's locks. PLCK rewrites only that destination's locks. SCAL KEY
 (the default with SCALES) plays the track's own scale: a MIDI track's KEY or
-the Part scale. On a MIDI HARMONY track with HARM ON, NOTE and NOT2-4 locks
+the Part scale. On a MIDI track with SCALES' HARM ON, NOTE and NOT2-4 locks
 are written as the keys that play SEQ's notes. Bare [CUE]
 release randomizes the focused lane's hit positions; PHRS RAND generates
 new in-scale pitches on each fill. [CUE]+[TRACK] keeps stock cue behavior.
@@ -50,7 +50,7 @@ def _sources(modules, remix):
             f".set FX2_TBL, {idspace.fx2_ids(remix):#x}\n"
             f".set FX2_ID_MAX, {remix.id_space - 1}\n"
             f".set HAVE_SCALES, {int('SCALES' in modules)}\n"
-            f".set HAVE_HARMONY, {int('MIDI HARMONY' in modules)}\n")
+            f".set HAVE_HARM, {int('SCALES' in modules)}\n")
 
 
 MODULE = Module(

@@ -38,7 +38,7 @@
 | plays as before. A scale outside those seven keeps its ID in sc_lib (a
 | byte per bank, Part and track), saved with the project in scales.work (a
 | STORE client); the native setup record has no byte to spare (MIDI FOLLOW
-| and MIDI HARMONY hold its unused slots). The KEY then holds the tonic in
+| and radiohagen's MIDI Harmony hold its unused slots). The KEY then holds the tonic in
 | Major or Minor (the scale's third), what stock plays for it, and the ID
 | holds while the KEY agrees with it: OFF, or that Major / Minor on any
 | tonic. A KEY changed another way (a Part reload or paste, stock) gives
