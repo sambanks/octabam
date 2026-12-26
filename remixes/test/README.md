@@ -104,6 +104,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`mushrm`](mushrm/README.md) | MU-SHRM on FX1 and FX2 with its own id, and KEYBUS for its KEY, beside the stock effects but DJ EQ and LO-FI, whose words it runs in. |
 | [`mute-modes`](mute-modes/README.md) | stock effects with MUTE_MODES: PERSONALIZE > MUTE MODE (OT, OTFX, OTFX-T, DT-T). |
 | [`octa303`](octa303/README.md) | the OCTA-303 machine (a circuit-modelled TB-303 voice on the ColdFire) with the stock effects. |
+| [`octa303-sawww`](octa303-sawww/README.md) | the hybrid OCTA-303 (OCTA303 SEAM) and SAWWW chained at the DSP source seam, with dEVILish and the stock effects but DJ EQ, COMPRESSOR, LO-FI, PLATE REV and PHASER. |
 | [`octa303-seam`](octa303-seam/README.md) | the hybrid OCTA-303 (OCTA303 SEAM: FM, filter, VCA, MUFF, DIST and output on the DSP) with dEVILish and the stock effects but DJ EQ, COMPRESSOR, LO-FI and PHASER. |
 | [`octatrick`](octatrick/README.md) | SYNTH MACHINE + SCALE QUANTIZER + DIRECT JUMP + TUNER + USB (20 channels out, 4 in onto A-D) on the stock effects less SPATIALIZER. |
 | [`onehandfill`](onehandfill/README.md) | smoke: ONEHANDFILL alone |

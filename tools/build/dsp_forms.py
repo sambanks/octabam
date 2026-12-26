@@ -99,7 +99,7 @@ def assemble_words(src_path, subst=None):
 
 
 def _assemble(src):
-    src = src.replace("$fab1e0", "$000400").replace("$fab2e0", "$000400")
+    src = src.replace("$fab1e0", "$000400").replace("$fab2e0", "$000400").replace("$fab3e0", "$000400")
     with tempfile.TemporaryDirectory(prefix="dspforms.") as d:
         d = pathlib.Path(d)
         (d / "s.asm").write_text(src)
