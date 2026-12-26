@@ -1,0 +1,1 @@
+- **Tape Echo listening comparison.** `tools/harness/tapeecho` lets you hear the current effect and an experimental DSP version on the same keys, percussion and chords. The playable effect stays the same.
