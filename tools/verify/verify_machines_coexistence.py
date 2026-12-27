@@ -46,7 +46,6 @@ import ot_bank as ob  # noqa: E402
 import ot_project as otp  # noqa: E402
 import recloop  # noqa: E402
 from remix import ledger, registry, schema  # noqa: E402
-import verify_hooks as vh  # noqa: E402
 import verify_repitch as source  # noqa: E402
 
 BASE_IMG = 0x40000400
