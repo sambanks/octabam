@@ -1,0 +1,1 @@
+- **OCTA303 SEAM: less DSP load, same sound.** `modules/octa303-seam`: by the cycle model, of a DSP core per voice, a plain voice falls from 10.8 % to 9.1 % and one with FM, MUFF, DIST and DRIV all on from 19.2 % to 17.7 %. The ladder reads its state by pointer, two clamps that never act are gone, and a voice with no MUFF, DIST or DRIV takes one test a sample past them.
