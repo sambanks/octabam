@@ -188,7 +188,7 @@ where it was a sign branch. Read
   no knob moves.
 - DISTORX at its bypassed setting costs about 4 cycles a sample.
 - An OCTA303 SEAM voice whose VCA has stayed closed sleeps: the DSP repeats
-  the chain's last word for about 12 cycles a sample instead of 485 to 826.
+  the chain's last word for about 12 cycles a sample instead of 412 to 804.
 
 A skip lowers the typical load, not the bound: the bound is priced at the
 dearest setting, where nothing is skipped. It is still worth having,
@@ -316,8 +316,8 @@ Sometimes the saving is to move the work, not shorten it.
 
 - **To the DSP: OCTA303 SEAM.** The voice's chain after the oscillator (the
   filter, the VCA and the voice's effects) runs on the DSP, which takes most
-  of the voice's ColdFire work away. The DSP pays 485 cycles a sample a voice plain and
-  up to 826 with every effect on (10.7 % to 18.2 % of a core). Its sleep
+  of the voice's ColdFire work away. The DSP pays 412 cycles a sample a voice plain and
+  up to 804 with every effect on (9.1 % to 17.7 % of a core). Its sleep
   (section 2) brings a silent voice to about 12. Its 2,755-word table goes in
   the stock curve bank, which needs DJ EQ out of the remix, so the release
   remixes do not carry it ([modules/octa303-seam](../../modules/octa303-seam/README.md)).
