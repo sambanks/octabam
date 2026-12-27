@@ -46,7 +46,18 @@ RETRIG_STOCK = H("226f0072" "10309800")
 
 def remix_inc(modules, remix=None):
     from remix import hooks_flags
-    return hooks_flags.inc("SAWWW", modules)
+    return hooks_flags.inc("SAWWW", modules) + f".set SW_CLIENT, {int('MACHINES' in modules)}\n"
+
+
+# Beside MACHINES (SAWWW a client) these engine sites are all SAWWW keeps; MACHINES holds the machine list,
+# SRC SETUP, the Part validator, LFO PMTR names and the pages (modules/machines).
+ENGINE_SITES = (RETRIG_HOOK, CHROM_HOOK)
+
+
+def _select(modules):
+    if "MACHINES" not in modules:
+        return {}
+    return {"detours": tuple(d for d in MODULE.detours if d.site in ENGINE_SITES), "pokes": ()}
 
 
 def _render_ref():
@@ -112,6 +123,7 @@ MODULE = Module(
         Detour(0x40002318, H("4fefffa048d77cfc"), "sawww", "sw_validate",
                "the Part validator keeps a SAWWW track's six PLAYBACK bytes", pad_to=8),
     ),
+    select=lambda modules: _select(modules),
     pokes=(
         Poke(0x40079248, H("48780005"), H("48780006"), "machine chooser has six rows, SAWWW the last"),
         Poke(0x400585FA, H("48780005"), H("48780006"), "SRC SETUP selector has six rows"),
@@ -136,7 +148,8 @@ MODULE = Module(
     conflicts=(
         ("OCTA303 SEAM", "both hook the per-track source seam (payload A P:0x39c, B P:0x1a2) and keep their "
                          "voices in X:$7c00; the author's branch chains the two voices, upstream does not yet"),
-        ("MACHINES", "both own the machine list's sites until SAWWW is a MACHINES client, and ANALOG BD's glue hooks the same source seam"),
+        ("ANALOG BD", "ANALOG BD's glue and SAWWW's voice both hook the per-track source seam "
+                      "(payload A P:0x39c, B P:0x1a2)"),
         ("SYNTH MACHINE", "both own the FLEX renderer entry 0x400d6438, the PLAYBACK resolver load "
                           "0x40031ece and the command-byte copy 0x4000c634"),
         ("BLACKPYRAMIDS_303", "both are a machine on row 5: shared detour sites (the machine chooser, SRC "

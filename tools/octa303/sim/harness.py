@@ -39,12 +39,14 @@ def remix_inc(devilish=True, seam=False):
     alone, so every HOOKS flag 0 (its own bytes); O3_SEAM 1 with OCTA303 SEAM (the hybrid)."""
     return ('        .set    DEVIL_ID, 0x%x\n' % (DEVIL_ID if devilish else 0x100)
             + '        .set    O3_SEAM, %d\n' % (1 if seam else 0)
+            + '        .set    O3_CLIENT, 0\n'
+            + '        .set    SW_CLIENT, 0\n'
             + ''.join('        .set    %s, 0\n' % f for f in hooks_flags()))
 
 def _unflag(s, seam=False):
     """The .if / .else / .endif blocks on a HOOKS flag resolved as OCTA303 alone builds them (every
     flag 0), and on O3_SEAM as asked: cfsim has no conditional assembly."""
-    flags, out, keep = set(hooks_flags()), [], [True]
+    flags, out, keep = set(hooks_flags()) | {'O3_CLIENT', 'SW_CLIENT'}, [], [True]
     for line in s.split('\n'):
         tok = line.split('|')[0].split()
         if tok[:1] == ['.if']:

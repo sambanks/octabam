@@ -132,6 +132,7 @@
         .global po_retrig
         .global po_fmstart, po_fmsource, po_is_synth, po_sig, po_signed, po_slot_marker
         .global po_amp, po_amp_snap, po_amp_at, po_alaw
+        .global po_octave, po_legkey, po_legmode, po_keyrel, po_knob, po_keyrec, po_hold128, po_pgdesc
         .set    VOICE_BASE, 0x800049d8
         .set    VOICE_STRIDE, 0xa8
         .set    CURSOR, 0x80001c80
@@ -141,6 +142,12 @@
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_RENDER
         .set    STOCK_RENDER, MC_NEXT_RENDER | the next renderer in the FLEX kind entry's chain
+        .endif
+        .endif
+        .if     HK_FLEX_RENDER
+        .set    STOCK_RENDER, 0x40004008
+        .if     HK_HAS_NEXT_FLEX
+        .set    STOCK_RENDER, HK_NEXT_FLEX_RENDER
         .endif
         .endif
         .set    FMSRC_RET, 0x4000d51c    | reload the current nibble before taking the second call's start offset

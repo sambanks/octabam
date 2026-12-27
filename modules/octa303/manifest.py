@@ -34,14 +34,27 @@ RESOLVER_STOCK = H("20300c00" "6002")
 DEVIL_ID = 0x10
 
 
+CHROM_HOOK = 0x4004FC58                  # `lea (4,a2,a2.l*4),a2; mvz.b 0x100b14cf,d0` (quantizer's qz_chrom site)
+CHROM_STOCK = H("45f2ac04" "71b9100b14cf")
+
+RETRIG_HOOK = 0x4000C634                 # `movea.l 114(sp),a1; move.b (a0,a1.l),d0`
+RETRIG_STOCK = H("226f0072" "10309800")
+
+# Beside MACHINES (OCTA303 a client) these engine and step-lock sites are all OCTA303 keeps; MACHINES
+# holds the machine list, SRC SETUP, the Part validator, LFO PMTR names and the pages (modules/machines).
+ENGINE_SITES = (RETRIG_HOOK, CHROM_HOOK, 0x400434D8, 0x40060B58, 0x40060B3E)
+
+
 def remix_inc(modules, remix=None):
     """remix.inc for octa303.s: dEVILish's FX id when the remix carries it; O3_SEAM = 1 with OCTA303 SEAM
-    (modules/octa303-seam: the hybrid, the chain after u on the DSP at the source seam).
+    (modules/octa303-seam: the hybrid, the chain after u on the DSP at the source seam); O3_CLIENT = 1
+    beside MACHINES.
 
     The build calls include(modules, remix) (schema.Linked.include); the remix is not needed here."""
     from remix import hooks_flags
     return ("        .set    DEVIL_ID, 0x%x\n" % (DEVIL_ID if "DEVILISH" in modules else 0x100)
             + "        .set    O3_SEAM, %d\n" % (1 if "OCTA303 SEAM" in modules else 0)
+            + "        .set    O3_CLIENT, %d\n" % (1 if "MACHINES" in modules else 0)
             + hooks_flags.inc("OCTA303", modules))
 
 
@@ -52,19 +65,17 @@ def _render_ref(sym):
 
 
 def select(modules):
-    """Beside another machine (modules/hooks, machine_rows) the renderer is o3_render: CX OSC's
-    poly.s exports a sy_render of its own into the same runtime link."""
+    """Beside another machine or renderer (modules/hooks, machine_rows or flex_render) or MACHINES, the
+    renderer is o3_render: CX OSC's poly.s exports a sy_render of its own into the same runtime link."""
     from remix import hooks_flags
-    if hooks_flags.on("machine_rows", "OCTA303", modules):
-        return {"symbol_refs": (_render_ref("o3_render"),)}
-    return {}
-
-
-CHROM_HOOK = 0x4004FC58                  # `lea (4,a2,a2.l*4),a2; mvz.b 0x100b14cf,d0` (quantizer's qz_chrom site)
-CHROM_STOCK = H("45f2ac04" "71b9100b14cf")
-
-RETRIG_HOOK = 0x4000C634                 # `movea.l 114(sp),a1; move.b (a0,a1.l),d0`
-RETRIG_STOCK = H("226f0072" "10309800")
+    named = ("MACHINES" in modules
+             or hooks_flags.on("machine_rows", "OCTA303", modules)
+             or hooks_flags.on("flex_render", "OCTA303", modules))
+    out = {"symbol_refs": (_render_ref("o3_render"),)} if named else {}
+    if "MACHINES" in modules:
+        out["detours"] = tuple(d for d in MODULE.detours if d.site in ENGINE_SITES)
+        out["pokes"] = ()
+    return out
 
 MODULE = Module(
     name="octa303",

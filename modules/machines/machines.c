@@ -37,6 +37,7 @@ extern const mc_tick_fn mc_ticks[];         /* 0: none */
 extern const mc_keep_fn mc_keeps[];         /* 0: none */
 extern const mc_sign_fn mc_signs[];         /* 0: none */
 extern const uint32_t mc_limits[];          /* a client's tracks a Part may hold, 0: no limit */
+extern uint32_t mc_pb_table[];              /* 0x400d5f38 up to three clients, else DRAM .data */
 
 static const char limit_msg[] = "MACHINE LIMIT";
 
@@ -244,7 +245,7 @@ uint32_t mc_page(unsigned row, const volatile uint8_t *type_ptr)
     return mc_pages[row - ROW0](type_ptr);
 }
 
-/* While the base's slot list is open from a client's row, PB_TABLE[base] is
+/* While the base's slot list is open from a client's row, mc_pb_table[base] is
  * the client's page, so the SETUP knobs beside the list stay the client's. */
 void mc_pick_page(void)
 {
@@ -253,28 +254,28 @@ void mc_pick_page(void)
     if (mc_pick) {
         base = base_of(mc_pick - ROW0);
         page = mc_page(mc_pick, bank_ok() ? part_base() + MACHINE + (U8(UI_TRACK) & 7u) : 0);
-        if (U32(PB_TABLE + 4u * base) != page) {
+        if (mc_pb_table[base] != page) {
             if (!mc_pb_held) {
-                mc_pb_saved = U32(PB_TABLE + 4u * base);
+                mc_pb_saved = mc_pb_table[base];
                 mc_pb_held = (uint8_t)(base + 1u);
             }
-            U32(PB_TABLE + 4u * base) = page;
+            mc_pb_table[base] = page;
         }
     } else if (mc_pb_held) {
-        U32(PB_TABLE + 4u * (mc_pb_held - 1u)) = mc_pb_saved;
+        mc_pb_table[mc_pb_held - 1u] = mc_pb_saved;
         mc_pb_held = 0;
     }
 }
 
 /* Each client's page for the UI track as its row's, for the stock code that
- * reads PB_TABLE by row (SETUP's editor and drawer). A client calls it when
+ * reads mc_pb_table by row (SETUP's editor and drawer). A client calls it when
  * its page changes between ticks. */
 void mc_publish(void)
 {
     const volatile uint8_t *ptr = bank_ok() ? part_base() + MACHINE + (U8(UI_TRACK) & 7u) : 0;
     unsigned i;
     for (i = 0; i < mc_count; ++i)
-        U32(PB_TABLE + 4u * (ROW0 + i)) = mc_pages[i](ptr);
+        mc_pb_table[ROW0 + i] = mc_pages[i](ptr);
 }
 
 /* The UI tick: the pages, a pick's page, then each client's own tick. A pick

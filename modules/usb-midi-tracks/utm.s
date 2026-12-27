@@ -91,9 +91,24 @@
         .set    SLOTSZ,      0x448
         .set    SLOTSPAN,    0x24640        | 136 records; STATIC's table (0x100d5b30) follows FLEX's
         .set    STOCK_RENDER, 0x40004008
+        .if     HK_FLEX_RENDER
+        .if     HK_HAS_NEXT_FLEX
+        .set    STOCK_RENDER, HK_NEXT_FLEX_RENDER
+        .endif
+        .endif
         .set    START_HANDLER, 0x4000f450
         .set    DEFER,       0x40000c3c     | (queue, record {byte 21, 0, long fn}): fn runs in the task
         .set    ENGQ,        0x460d17ce     | the engine task's queue (KERNEL.md)
+
+        .if     HK_FLEX_RENDER
+        .if     UTM_CX_HEAD
+| Beside CX OSC: CX OSC's page.s and SCALE QUANTIZER read its eight accessor words immediately before
+| [0x400d6438] (`movea.l 0x400d6438,%a0; movea.l -4(%a0),%a0`), so utm_render carries that header here
+| and chains into sy_render below.
+        .balign 4
+        .long   po_octave, po_legkey, po_legmode, po_keyrel, po_knob, po_keyrec, po_hold128, po_pgdesc
+        .endif
+        .endif
 
 | utm_render(track, ping, start, end): the stock renderer's arguments, at
 | 4(%sp).. on entry. Registers saved here; the stock routine is jumped to with

@@ -108,9 +108,10 @@ def main():
     from remix import hooks_flags
     rows = image.read_bytes()[0x40079248 - 0x40000400 + 3]
     o3_row = hooks_flags.image_row("WAVE CF", ROOT) if not os.environ.get("WCF_IMAGE") else rows - 1
-    SELECT = SELECT[:-2] + [e for _ in range(rows - 1 - o3_row) for e in key(0x33, 0.25, 0.06)] + SELECT[-2:]
-    PB_TABLE5 = 0x400D5F38 + 4 * o3_row
+    SELECT = (key(0x10) + FUNC_SRC + [e for _ in range(max(6, rows - 1)) for e in key(0x20, 0.25, 0.25)]
+              + [e for _ in range(rows - 1 - o3_row) for e in key(0x33, 0.25, 0.06)] + key(0x31))
     sym = symbols()
+    PB_TABLE5 = sym.get("mc_pb_table", 0x400D5F38) + 4 * o3_row
     rec = sym["wc_desc"] + 0x194          # the machine's record (wc_desc's second, WC_DLEN apart)
 
     # 1. select WAVE

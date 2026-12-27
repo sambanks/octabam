@@ -172,9 +172,12 @@ REMIX=granular python3 tools/verify/verify_dram_boot.py
 
 ## Composition
 
-The optional test remixes `granular`, `granular-octabam`, and `granular-bus`
-exercise standalone, standard-derivative, and bus-derivative builds without
-modifying `octabam` or `octabam-bus`. GRANULAR conflicts with SYNTH MACHINE,
-OCTA303, WAVE CF, SAWWW, BLACKPYRAMIDS_303, ANALOG BD, CX OSC, and USB MIDI
-TRACKS because they share the FLEX source renderer (`0x400d6438`) and/or
-PLAYBACK page-resolver detour (`0x40031ece`).
+The optional test remixes `granular`, `granular-octabam`, `granular-bus`, and
+`machines-coexistence` exercise standalone, standard-derivative, bus-derivative,
+and multi-machine coexistence builds without modifying `octabam` or
+`octabam-bus`. Alone, GRANULAR keeps its standalone `hooks.s` bytes; beside
+USB MIDI TRACKS, CX OSC, OCTA303, WAVE CF, SAWWW, DRUMMER, or ANALOG BD, HOOKS
+chains the FLEX renderer (`0x400d6438`) and PLAYBACK page resolver
+(`0x40031ece`), and GRANULAR skips any FLEX track signed by a machine present in
+the remix even if its slot sample name begins `GRAN`. GRANULAR conflicts with
+SYNTH MACHINE and BLACKPYRAMIDS_303.

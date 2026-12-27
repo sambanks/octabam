@@ -118,17 +118,24 @@ A client that needs another stock site claims it itself, as any module does.
 
 ## Limits
 
-- **Three clients in one remix.** PB_TABLE (`0x400d5f38`) has room for rows
-  5 to 7. Six stock instructions read the table, two of them at MACHINES's
-  own sites, so a `TableGrow` can move it and lift the limit.
-- **Four machines are not clients:** OCTA303 and CX OSC are still on
-  HOOKS's `machine_rows` chain, and BLACKPYRAMIDS_303 and SYNTH MACHINE are
-  ports. MACHINES conflicts with each until it is a client
-  (`modules/machines/manifest.py`). WAVE CF is a client when MACHINES is in
-  the remix, and a HOOKS machine otherwise.
+- **Up to eight clients in one remix.** With up to three clients present,
+  `mc_pb_table` stays in place at stock `PB_TABLE` (`0x400d5f38`, rows 5 to 7)
+  with no `SymbolRef`. Past three clients (`MAX = 8`), `mc_pb_table` moves into
+  DRAM (`.data`, pre-populated with stock's five PLAYBACK descriptors plus one
+  slot per present client) and `MACHINES` repoints stock's four undisplaced
+  `lea 0x400d5f38,%a0` operands (`0x4003a526`, `0x4003c8cc`, `0x4003d136`,
+  `0x400585ec`) at `mc_pb_table` while `mc_resolve_pb` and `mc_lfo_pb` load it
+  directly.
+- **Three machines are not clients:** CX OSC is still on HOOKS's
+  `machine_rows` chain, and BLACKPYRAMIDS_303 and SYNTH MACHINE are ports.
+  MACHINES conflicts with each until it is a client
+  (`modules/machines/manifest.py`). WAVE CF, OCTA303 and SAWWW are dual-mode:
+  clients when MACHINES is in the remix (sharing `0x400d6438` and `0x4000c634`
+  through HOOKS's `flex_render` and `retrig` bridges, alongside GRANULAR and
+  USB MIDI TRACKS), and HOOKS `machine_rows` participants otherwise.
 - **The base is FLEX.** The validator masks a client's knobs with FLEX's
   defaults, so `CLIENTS` refuses another base until it looks them up per
   base.
-- **A machine's CPU cost** is the client's to bound, with its `limit`.
-  OCTA303's limit of two signed tracks a Part is its own, not MACHINES's,
-  until it is a client.
+- **A machine's CPU cost** is the client's to bound, with its `limit` (two
+  tracks a Part each for WAVE CF, OCTA303 and SAWWW, enforced on paste by
+  HOOKS's `paste_guard`).
