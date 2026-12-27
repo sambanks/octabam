@@ -16,8 +16,7 @@ def midi_fields(*fields):
 
 PART_CLIENTS = {
     'MIDI FOLLOW': (((MIDI_BASE, MIDI_SIZE),), midi_fields(3, 12, 13, 15)),
-    'MIDI LOOPBACK': (((MIDI_BASE, MIDI_SIZE),), midi_fields(12)),
-    'MIDI HARMONY': (((MIDI_BASE, MIDI_SIZE),), midi_fields(5, 16, 18, 19)),
+    'MIDI ROUTING': (((MIDI_BASE, MIDI_SIZE),), midi_fields(12)),
     'MIDI SRAM': ((), ()),
     # SEQ's MIDI lock depth is based on the Part the MIDI sequencer plays.
     # Publishing this window also provides STORE's per-track context readers.
@@ -27,13 +26,17 @@ PART_CLIENTS = {
     'SCALES': (((MIDI_BASE, MIDI_SIZE),), ()),
     # Reads the edited Part's CHAN of the UI track (the atelier's preview); writes nothing.
     'CHORDS FACTORY': (((MIDI_BASE, MIDI_SIZE),), ()),
+    # Reads the engines' and the editor's Part contexts only (its values live in lfophs.work).
+    'LFO PHASE SMOOTH': ((), ()),
 }
 # Optional companions extend replacement handling without owning native hooks.
 # snapshot_pre gets d0=bank address before publication; replace_pre gets
-# d0=working Part address after publication. All registers may be clobbered.
+# d0=working Part address after publication; note_confirm runs before NOTE
+# SETUP's YES commits the staged values. All registers may be clobbered.
 PART_CALLBACKS = {
-    'snapshot_pre': (('MIDI HARMONY', 'hd_scenes_before'),),
-    'replace_pre': (('MIDI HARMONY', 'hd_part_before'),),
+    'snapshot_pre': (),
+    'replace_pre': (),
+    'note_confirm': (('MIDI ROUTING', 'lb_note_confirm'),),
 }
 
 
@@ -144,13 +147,13 @@ def additions(modules):
         Detour(0x40020898,bytes.fromhex('2f02226f0008'),'storepartentry','store_part_copy_entry','coherent native Part copy'),
         Detour(0x40005638,bytes.fromhex('4fefffa848d77cfc'),'storepartentry','store_part_init_entry','coherent native Part initialization',pad_to=8),
     )
-    if any(MIDI_BASE+f in writes for f in (3,5)):
+    if any(MIDI_BASE+f in writes for f in (3,5)) or any(key in active for key,_ in PART_CALLBACKS['note_confirm']):
         linked += (Linked('storepartsetup','modules/store/part-setup.s',dram=True,include=part_inc),)
         hooks += (Detour(0x4004af20,bytes.fromhex('4fefffd448d77cfc'),'storepartsetup','store_part_note_confirm','preserve live native Part settings on NOTE SETUP YES',pad_to=8),)
     flags = any(MIDI_BASE+36*t+12 in writes for t in range(8))
     return dict(linked=linked,detours=hooks,
-                # with or without a module that writes the flags: a route MIDI LOOPBACK stored stays in the Part
-                pokes=(Poke(0x400d4082,bytes.fromhex('00000001'),bytes.fromhex('00000010'),'native MIDI SETUP shared flags range'),),
+                # with or without a module that writes the flags: a route MIDI ROUTING stored stays in the Part
+                pokes=(Poke(0x400d4082,bytes.fromhex('00000001'),bytes.fromhex('00000090'),'native MIDI SETUP shared flags range: Follow, DEST and MIDI ROUTING target bits'),),
                 claims=Claims(part_window=tuple((MIDI_BASE+36*t+12,1,'shared MIDI SETUP flags') for t in range(8))) if flags else Claims(),
                 gates=tuple(Gate(f'tools/verify/verify_store_part{suffix}.py',stage='image',venv=True)
                             for suffix in ('','_copy','_boot','_activation','_settings','_selection')))

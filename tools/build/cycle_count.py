@@ -12,6 +12,8 @@ nested `do`/`rep` in the body; both are checked and the count refused
 otherwise, except forward branches a module declares admissible with
 `; CYCLES_FORWARD_BRANCHES` in its header (a skip cannot cost more than the
 span). A mode fork (`; MODEFORK_*`) is priced as the worst of its arms.
+An effect with one loop per stage instead of one per sample declares
+`; CYCLES_STAGE_LOOPS` and marks each loop's `do` (`_measure_stages`).
 
 Not modelled: memory-contention stalls, which inflate the real figure. The
 result is a floor: exact for the code, optimistic about the bus.
@@ -221,6 +223,77 @@ def assemble(src, tag):
         return (d / "s.bin").read_bytes(), syms
 
 
+STAGE_LOOPS = re.compile(r"^; CYCLES_STAGE_LOOPS\s*$", re.M)
+# A loop with a register count, and its price tag: `; CYCLES <stage>[/<mode>]
+# <passes a sample>`, or `; CYCLES none <why>` for a loop off the dear path.
+REG_LOOP = re.compile(r"^\s*do\s+[a-z]\w*\s*,\s*>?(\w+)\s*(;.*)?$", re.I)
+STAGE_TAG = re.compile(r";\s*CYCLES\s+(?:(none)\s+\S|(\w+)(?:/(\w+))?\s+(\d+)\b)")
+
+
+def _measure_stages(name, src, lines):
+    """Cycles for an effect that runs each stage as a loop over the block.
+
+    Every loop with a register count carries a tag, or the count is refused.
+    Within a stage the tags with different modes are alternatives and the
+    dearest is charged; loops with the same tag add. The stages add. A loop
+    inside another is priced by its own tag, and pays DO_SETUP for each pass
+    of the loop around it; a stage's own `do` is entered once a block, which
+    is left out like the rest of the per-block code.
+    """
+    loops = []
+    for j, l in enumerate(lines):
+        m = REG_LOOP.match(l)
+        if not m:
+            continue
+        tag = STAGE_TAG.search(m.group(2) or "")
+        if tag is None:
+            sys.exit(f"{name}.asm:{j + 1}: `{l.strip()}` has no `; CYCLES` tag")
+        end = next((k for k in range(j + 1, len(lines))
+                    if lines[k].strip().startswith(m.group(1) + ":")), None)
+        if end is None:
+            sys.exit(f"{name}: no `{m.group(1)}:` label found")
+        loops.append(dict(at=j, end=end, label=m.group(1), none=bool(tag.group(1)),
+                          stage=tag.group(2), mode=tag.group(3) or "",
+                          passes=int(tag.group(4) or 0)))
+    priced = [p for p in loops if not p["none"]]
+    if not priced:
+        sys.exit(f"{name}: no loop with a price")
+    for p in priced:
+        kids = [q for q in priced if p["at"] < q["at"] and q["end"] <= p["end"]]
+        p["kids"] = [q for q in kids
+                     if not any(r["at"] < q["at"] and q["end"] <= r["end"] for r in kids)]
+        inside = {j for q in kids for j in range(q["at"], q["end"] + 1)}
+        for j in range(p["at"] + 1, p["end"]):
+            if j not in inside and CONTROL_FLOW.match(lines[j]):
+                sys.exit(f"{name}.asm:{j + 1}: {lines[j].strip()}: "
+                         f"a stage's loop has to be straight-line")
+    marked = list(lines)
+    for p in sorted(priced, key=lambda p: -p["at"]):
+        marked.insert(p["at"] + 1, f"{MARKER}{p['at']}:")
+    blob, syms = assemble("\n".join(marked), name)
+    span = {}
+    for p in priced:
+        if f"{MARKER}{p['at']}" not in syms or p["label"] not in syms:
+            sys.exit(f"{name}: assembler dropped a label")
+        span[p["at"]] = syms[p["label"]] - syms[f"{MARKER}{p['at']}"]
+    stages, words = {}, 0
+    for p in priced:
+        # `do n,label` is two words; the loop inside is priced by its own tag
+        own = span[p["at"]] - sum(span[q["at"]] + 2 for q in p["kids"])
+        words += own
+        modes = stages.setdefault(p["stage"], {})
+        modes[p["mode"]] = modes.get(p["mode"], 0) + \
+            p["passes"] * (own + DO_SETUP * len(p["kids"]))
+    cycles = sum(max(m.values()) for m in stages.values())
+    note = "stage loops (" + ", ".join(
+        f"{s} " + "/".join(str(c) for c in m.values()) for s, m in stages.items()) + ")"
+    modes = [(s, k, cycles - max(m.values()) + c)
+             for s, m in stages.items() if len(m) > 1 for k, c in m.items()]
+    return dict(name=name, words=words, cycles=cycles, inner=note,
+                loop_end=priced[-1]["label"], total_words=len(blob) // 3,
+                marked=marked, modes=modes or [("stages", "", cycles)])
+
+
 def measure(name):
     """Cycles for one module's per-sample work.
 
@@ -239,6 +312,8 @@ def measure(name):
     """
     src = prep(name)
     lines = src.split("\n")
+    if STAGE_LOOPS.search(src):
+        return _measure_stages(name, src, lines)
 
     hits = [i for i, l in enumerate(lines) if SAMPLE_LOOP.match(l)]
     if not hits:

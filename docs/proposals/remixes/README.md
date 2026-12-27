@@ -13,7 +13,7 @@ the stages below on hardware until it is **verified stable**, then lands as
 | 2. composes | `make bus REMIX=<name>` builds (no claim collision, every cave fits) | the proposal page: the build's refusal, quoted, or "builds" with the commit |
 | 3. checked | `make check REMIX=<name>`, then `OT_PROJECT=<dir> make check REMIX=<name>` (the set under the port) | the proposal page: commands, commit, result |
 | 4. on hardware | flashed on a named unit; the checklist below run | the proposal page, then `CHANGELOG.md` for the image |
-| 5. verified stable | the checklist passed on at least two units, at least one of them not Sam's, on the same image | `remixes/<name>/` lands with `Proof.HARDWARE` and the units, images and dates in `proof_note` |
+| 5. verified stable | the checklist passed on at least two units, at least one of them not the maintainer's, on the same image | `remixes/<name>/` lands with `Proof.HARDWARE` and the units, images and dates in `proof_note` |
 
 ## Hardware checklist
 
@@ -32,5 +32,5 @@ date.
 
 | proposal | modules | requested by | stage |
 |---|---|---|---|
-| [radiohagen](radiohagen.md) | the delay and reverb bus, SPECTRUM, CHARACTER, MODULATION, RLEN PLEN, TUNER | radiohagen | 2: composes |
+| [radiohagen](radiohagen.md) | the delay and reverb bus, SPECTRUM, CHARACTER, MODULATION, RLEN PLEN, TUNER | radiohagen | covered by `octabam-bus` |
 |  |

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Check actual selected callback code and installed system-hook ownership."""
-import json
 from pathlib import Path
 import runpy
 import subprocess
 import sys
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'tools'))
-import toolpath
+import toolpath  # noqa: F401
 from remix import registry
 
 def main():

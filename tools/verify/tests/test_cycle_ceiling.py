@@ -80,5 +80,65 @@ second:
         self.assertEqual(self.measure(src)["cycles"], 3)
 
 
+class StageLoopTests(unittest.TestCase):
+    """Stage loops, with a stand-in assembler: a word an instruction, two a `do`."""
+    SOURCE = """; CYCLES_STAGE_LOOPS
+proc:
+        do n3,>out      ; CYCLES fold 1 (a pass a sample while a knob moves)
+        nop
+        nop
+        do n0,>in       ; CYCLES fold 1
+        nop
+        nop
+        nop
+in:
+        nop
+out:
+        do n7,>tape     ; CYCLES sat/tape 2 (a channel at a time)
+        nop
+        nop
+tape:
+        do n7,>infl     ; CYCLES sat/infl 1
+        nop
+        nop
+        nop
+infl:
+        do n7,>held     ; CYCLES none cheaper than coding every sample
+        bra held
+held:
+        rts
+"""
+
+    @staticmethod
+    def assemble(src, tag):
+        syms, at = {}, 0
+        for line in src.split("\n"):
+            text = line.split(";")[0].strip()
+            if text.endswith(":"):
+                syms[text[:-1]] = at
+            elif text:
+                at += 2 if text.startswith("do ") else 1
+        return b"\0" * 3 * at, syms
+
+    def measure(self, source):
+        with patch.object(cycle_count, "prep", return_value=source), \
+             patch.object(cycle_count, "assemble", side_effect=self.assemble):
+            return cycle_count.measure("stage_fixture")
+
+    def test_stages_add_and_modes_take_the_maximum(self):
+        m = self.measure(self.SOURCE)
+        fold = (3 + cycle_count.DO_SETUP) + 3
+        self.assertEqual(m["cycles"], fold + max(2 * 2, 3))
+        self.assertEqual(m["modes"], [("sat", "tape", fold + 4), ("sat", "infl", fold + 3)])
+
+    def test_refuses_a_loop_without_a_price(self):
+        with self.assertRaises(SystemExit):
+            self.measure(self.SOURCE.replace("; CYCLES sat/infl 1", ""))
+
+    def test_refuses_a_branch_in_a_priced_loop(self):
+        with self.assertRaises(SystemExit):
+            self.measure(self.SOURCE.replace("; CYCLES none cheaper than", "; CYCLES hold 1 not"))
+
+
 if __name__ == "__main__":
     unittest.main()

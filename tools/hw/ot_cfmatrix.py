@@ -21,7 +21,6 @@ project once for each.
 """
 import argparse
 import pathlib
-import shutil
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -88,7 +87,6 @@ def layouts_diag():
 
 
 def chunk_of(lays, remix_name):
-    import ot_ladder as L
     from remix import registry
     mods = registry.modules()
     out = []

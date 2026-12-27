@@ -12,7 +12,7 @@ restarts on the track's trigs. [`tremolo.dsp`](tremolo.dsp) is the Faust listeni
 [`tremolo_ref.py`](tremolo_ref.py) is the integer reference the DSP is proved
 against, bit for bit (`tools/verify/verify_tremolo.py`).
 
-Run on an MKII (Bryan T, 20 Dec 2026): sixteen instances, FX1 and FX2 of
+Run on an MKII (Bryan T): sixteen instances, FX1 and FX2 of
 all eight tracks, in an everyday remix with LOAD METER, and a few hours'
 playing; TRIG restarts on sample and trigless trigs alike. The CLK and TRIG
 paths are also proven under the ColdFire port on a real project with the

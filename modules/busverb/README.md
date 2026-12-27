@@ -15,31 +15,34 @@ the 32K re-layout, the crackle, the voicing rounds up to 16 Sep 2026) is
 `git show 666b6154:docs/effects/REVERB.md`. ✅ measured on the unit, 🟡
 harness only.
 
+**In `octabam-bus` no track hosts an engine.** [AUX FRAME](../aux-frame/README.md) runs
+both engines once per block, off the tracks, and [AUX RETURNS](../aux-returns/README.md)
+sends their output to MAIN (or into T8 with MASTER TRACK on). Where
+this page speaks of a host track (T5), it describes a remix without AUX FRAME, such as
+`remixes/test/bus`. The engine is the same in both.
+
 ## Knobs
 
-Since 26 Sep 2026 the host page draws DEL and REV only (the remix's
+The host page draws DEL and REV only (the remix's
 `host_slots`); every other knob is on the TEMPO window
 ([`tempo-bus`](../tempo-bus/README.md)).
 
 | page | slot | name | reads | range | what it does |
 |---|---|---|---|---|---|
 | 1 | 0 | DEL | `r6+$0` | 0–127, default 0 | this host's own dry into the delay's aux |
-| 1 | 1 | REV | `r6+$1` | 0–127, default 0 | this host's own dry into the REV accumulator (3-bit headroom, counted through `Y:0x981`, `0x941` until 22 Sep 2026; slot 0 until 26 Sep 2026). Default 0: a non-zero default registers an idle host as a client and dilutes the real senders |
-| 1 | 2 | SIZE ⌐ | `r6+$2` | 0–127, default 100 | scales all eight taps within the mode; floor `f = 0.4` (~1,810 samples, 24 Hz mode spacing); glided 1/64 per block since 20 Sep 2026 (state `y:$09f3`, zeroed at init, clamped to f's range) |
+| 1 | 1 | REV | `r6+$1` | 0–127, default 0 | this host's own dry into the REV accumulator (3-bit headroom, counted through `Y:0x981`). Default 0: a non-zero default registers an idle host as a client and dilutes the real senders |
+| 1 | 2 | SIZE ⌐ | `r6+$2` | 0–127, default 100 | scales all eight taps within the mode; floor `f = 0.4` (~1,810 samples, 24 Hz mode spacing); glided 1/64 per block (state `y:$09f3`, zeroed at init, clamped to f's range) |
 | 1 | 3 | SHMR | `r6+$3` | 0–127, default 0 | shimmer amount, 0 off (bit-identical to no shimmer) |
 | 1 | 4 | SHFT ⌐ | `r6+$4` | 6 steps, default +12 | shimmer interval −12 / +5 / +7 / +12 / +19 / +24; drawn linked to SHMR; the first stepped select on a page 1 (✅ image 29: draws its words) |
-| 1 | 5 | WET | `r6+$5` | 0–127, default 127 | `out = in + 2 × wet × WET`, `in` the chain input at unity; 0 passes the chain input alone; the ×2 is 16 Sep 2026's makeup ("reverb is still too quiet") |
-| 2 | 6 | MODE | `$c` bits 16–23 | ROOM / PLATE / BIG, default PLATE | slot 6 since 4 Sep 2026 (an even slot is one the panel's page-2 editor writes) |
+| 1 | 5 | WET | `r6+$5` | 0–127, default 127 | `out = in + 2 × wet × WET`, `in` the chain input at unity; 0 passes the chain input alone; the ×2 is makeup gain |
+| 2 | 6 | MODE | `$c` bits 16–23 | ROOM / PLATE / BIG, default PLATE | slot 6 (an even slot is one the panel's page-2 editor writes) |
 | 2 | 7 | TONE | `$c` bits 8–15 | 0–127, default 64 | LO + HI on one knob: 0..64 = LP 0..127 with HP off, 64..127 = HP 0..126 with LP open; 64 = flat |
 | 2 | 8 | DIFF | `$d` bits 16–23 | 0–127, default 80 | allpass coefficient ~0.38–0.80 |
 | 2 | 9 | GATE | `$d` bits 8–15 | 0–127, default 0 | gated reverb: 0 off; hold `2048 + GATE×256` samples = 52 ms (1) .. 784 ms (127) before the wet shuts; envelope keyed on the tank input (`$1b`), fast attack, ~20 ms eased release, per-sample multiply on the wet |
 | 2 | 10 | DLY | `$e` bits 16–23 | 0–127, default 127 | the delay's repeats into the reverb; published to `Y:0x982` every block, read by the delay, which writes `wet × DLY` into the chain; 0 = the two engines in parallel |
-| 2 | 11 | TIME | `$e` bits 8–15 | 0–127, default 64 | the tank law `$1e = a − k_mode·(d_min + d_span·(1−t)²)`, per-line gains `G_i = a + r_i·($1e − a)`; page-1 slot 1 until 26 Sep 2026 |
+| 2 | 11 | TIME | `$e` bits 8–15 | 0–127, default 64 | the tank law `$1e = a − k_mode·(d_min + d_span·(1−t)²)`, per-line gains `G_i = a + r_i·($1e − a)` |
 
-The tank modulation is pinned at MOD 30 / RATE 1× inside the engine since
-15 Sep 2026. The 16 Sep 2026 knob pass reordered the page (before it: SEND
-TIME SHMR SIZE TONE WET / MODE — DIFF SHFT GATE —); renders at any knob
-value by name are bit-identical across the two layouts. The page-2 field
+The tank modulation is pinned at MOD 30 / RATE 1× inside the engine. The page-2 field
 map is `docs/firmware/PARAM_PAGES.md` section 6. Stock DARK reads its pre-delay
 from `$c`; BusVerb's `$c` knob field is MODE.
 
@@ -49,8 +52,8 @@ from `$c`; BusVerb's `$c` knob field is MODE.
 - A SIZE turn once killed the reverb (R44) and has not been reproduced. If it
   recurs, the diagnostic is whether tracks 5–8 all died.
 - The tank modulation depth's range (flattening after ~64 measured; the
-  top half may do nothing) — the knob went 15 Sep 2026 and the depth is
-  pinned at 30, so this is only reachable by changing the engine.
+  top half may do nothing): the depth is pinned
+  at 30, so this is only reachable by changing the engine.
 - An emulator-only divergence between one and two instances under a
   nonzero split.
 
@@ -89,7 +92,7 @@ chain in ─► 4 series allpasses ─► ┌─ FDN tank ───────�
 
 Seventeen (r7 slot, value) pairs per mode, copied into the r7 block after
 warm-up (`manifest.py` `_MODE_ROWS`; taps as fractions of the 4096-word
-line). The r7 slots are the ones before the 27 Sep 2026 slot pass; the
+line). The r7 slots are the ones before the engine's slots were renumbered; the
 manifest's `_MODE_SLOTS` is the current map.
 
 | lever | r7 | ROOM | PLATE | BIG |
@@ -131,7 +134,7 @@ holds the port's shared-window write census to it.
 
 r7 block: `$84+` hangs the DSP; `$82` warm-up counter (`$2c0000 | blocks`,
 capped 0x100), `$83` write phase; the asm header is the slot map, from a
-census of the source (23 Sep 2026: sixteen slots unreferenced, listed
+census of the source (sixteen slots unreferenced, listed
 there). The warm-up zeroes the allocation 128 words a block over 256
 blocks and outputs dry until warm. One BusVerb per bank (role lock); a
 second instance returns as a passthrough. The sample loop's register use is

@@ -19,21 +19,20 @@ output coupling and DRIV. Every voice plays here, FM, MUFF, DIST and DRIV includ
   instruction forms with a stock site or a CHIP.md register row (`forms2.py`). Its
   tables (pin 6; per ladder index LB LK KF KD for FM; the clip's; DRIV's tanh and constants; 2,755 words) are the
   section's ptable, parked in the stock curve bank when DJ EQ is out of the remix.
-- **Memory**: X `$7c00..$7cff`, four blocks of 64 words (a voice's 32 state words, then its control block, all read
-  through r7), in stock's unreferenced `X:$7a92-$7fff`.
+- **Memory**: X `$7c00..$7cff`, four blocks of 64 words (a voice's 32 state words, then its control block), in stock's unreferenced `X:$7a92-$7fff`.
 
 - **A record whose sizes do not add up**: `start` plus the pieces' `n` must be 16; any other record renders
   32 zeros and continues after the source, so a damaged record cannot write past `X:0..31`.
 
-Cycles a sample, one voice: plain 485, FM 586, MUFF 601, DIST 568, DRIV 536, all four 826
-(`interlock_scan.py`).
+Cycles a sample, one voice: plain 412, FM 503, MUFF 534, DIST 501, DRIV 492, all four 804
+(`interlock_scan.py` over frames `o3hhost` ran).
 
 ## Asleep
 
 A note that dies stops costing. When the VCA has stayed closed (level 0, not rising) for 16,384 samples (about
 0.37 s), the voice sleeps at the frame's last call. Asleep, the ColdFire runs about 100 instructions a frame instead of
 about 1,400, and writes a sleep record (start 16, no pieces, HOLD). The DSP repeats the chain's last output word
-for the whole frame: about 12 cycles a sample instead of 485..826. The chain after the VCA settles near 0
+for the whole frame: about 12 cycles a sample instead of 412..804. The chain after the VCA settles near 0
 (up to a few dozen LSB, about −59 dBFS, with DRIV at 127), so the held word is that value and the sleep
 makes no step.
 
@@ -44,9 +43,8 @@ it would have without the sleep.
 
 ## Known limits
 
-- **`make cycles` does not count it** (hook sections are not in the figure). A plain voice costs about as much as
-  DISTORX + FET76 together on that core; one with FM, MUFF, DIST and DRIV all on ~1.7 times that. Put one hybrid
-  303 in T1–T4 and one in T5–T8.
+- **`make cycles` does not count it** (hook sections are not in the figure). By the model a plain voice takes
+  9.1 % of a core, one with FM, MUFF, DIST and DRIV all on 17.7 %. Put one hybrid 303 in T1–T4 and one in T5–T8.
 - **It needs the stock curve bank**: a remix with OCTA303 SEAM leaves DJ EQ out, so the tables (2,755 words, and
   the other modules' P tables) are parked in X:$4840.. and read with `x:(`.
 - **It takes ANALOG BD's seam**: the two cannot share an image.

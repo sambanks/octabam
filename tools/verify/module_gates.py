@@ -192,7 +192,9 @@ _DEPS = None
 
 def shared_cache_key(modules, key, g, cmd, env):
     """The gate_cache key of a remix-independent gate (gate_cache.shared_key):
-    its module's directory and those of every module it reaches. None when
+    its module's directory and those of every module it reaches. A script
+    several modules declare (verify_c_units.py) runs once, listed under the
+    first, and reads them all, so every declaring module counts. None when
     the cache is off."""
     global _DEPS
     if not gate_cache.enabled():
@@ -201,7 +203,8 @@ def shared_cache_key(modules, key, g, cmd, env):
         import reach  # noqa: E402
         _DEPS = reach.scan_deps(ROOT)
     by_key = {m.key: m for m in modules}
-    dirs = [f"modules/{by_key[k].name}" for k in sorted(reached({key}, modules)) if k in by_key]
+    owners = {key} | {m.key for m in modules if any(x.script == g.script for x in getattr(m, "gates", ()))}
+    dirs = [f"modules/{by_key[k].name}" for k in sorted(reached(owners, modules)) if k in by_key]
     return gate_cache.shared_key(ROOT, g.script, [pathlib.Path(cmd[0]).name, g.script, *cmd[2:]],
                                  {g.script}, dirs, deps=_DEPS, env=env)
 

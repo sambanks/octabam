@@ -16,7 +16,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
 import toolpath  # noqa: E402,F401
-from unicorn import Uc, UC_ARCH_M68K, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE, UC_HOOK_MEM_WRITE  # noqa: E402
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE  # noqa: E402
 from unicorn.m68k_const import *  # noqa: E402,F403
 
 OUT = ROOT / 'out/midi-follow'
@@ -53,7 +53,9 @@ def machine_gate(image):
     # the register C adapter, 8 for begin->sync, 28 for sync->mode, 16 for
     # the field adapters, and 24 for STORE = 228. The extra response local
     # retains the resolved source for all four voices (previous bound: 224).
-    stack_budget = 228
+    # STORE's reader takes 4 more where the remix keeps Part snapshots (its
+    # .snapshot_address call): 232.
+    stack_budget = 232
     arrivals = []
     unexpected_writes = []
     written_addresses = set()

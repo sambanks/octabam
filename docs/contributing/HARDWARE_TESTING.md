@@ -38,15 +38,10 @@ MIDI interface or second device is involved.
     `SUBSYSTEM=="usb", ATTR{idVendor}=="1935", MODE="0666"` in
     `/etc/udev/rules.d/99-elektron.rules` (a name that sorts after
     `50-udev-default.rules`, which otherwise resets the mode to 0664).
-  - What ran, (Yves's MKII, WSL2 on Windows 11, usbipd-win 5.3.0):
-    `ot_matrix.py switch` (3 runs and a 32-transition run), `ot_dspwatch.py`
-    (100 cycles, with and without `--audio`, polling at 20 and 400 a second),
-    `load_meter.py` (313 to 433 reads a second, 0 read errors), `ot_suite.py
-    build` and `ot_matrix.py audit`. MIDI, transport and LOAD METER worked. The
-    USB audio capture did not keep up: over usbip it delivered about a quarter
-    of the frames (1.27 s of audio in 5 s, no PortAudio status flag), so every
-    measure that reads the audio (`switch`'s silence, `run`'s CRASH, FREEZE,
-    CLICKS and the rest) is not usable on this host.
+  - Under WSL2, MIDI, transport and LOAD METER work, but USB audio capture
+    does not keep up: over usbip it delivers about a quarter of the frames,
+    with no error flag. Every measure that reads the audio (`switch`'s
+    silence, `run`'s CRASH, FREEZE, CLICKS and the rest) is unusable there.
 - An Octatrack MKI or MKII with the user's own 1.40C OS, and a CF card.
 - `.venv/bin/python3 -m pip install pyusb libusb-package sounddevice numpy`, and, on a Mac,
   `brew install portaudio` for `sounddevice`.
@@ -62,8 +57,8 @@ MIDI interface or second device is involved.
 
 | remix | LOAD METER | what a run measures |
 |---|---|---|
-| `octabam-inserts`, `octabam-bus` | yes | audio, DSP busy per core, each effect slot's cost, ColdFire share, dropped frames |
-| `octabam-core` | no | audio only |
+| `octabam`, `octabam-bus`, `octabam-verbs` | yes | audio, DSP busy per core, each effect slot's cost, ColdFire share, dropped frames |
+| most remixes under `remixes/test/` | no | audio only |
 
 On an image without LOAD METER, `0xc0/0x57` answers with a STALL (`Pipe error`).
 `ot_matrix.py run` and `ot_fuzz.py run` detect that, print "the image has no
@@ -111,7 +106,7 @@ contention is not modelled, and a hook-only section is not priced.
 render. Use both to decide whether a module is worth flashing; neither gives the
 unit's busy figure.
 
-**On the unit** (an image with LOAD METER: `octabam-inserts`, `octabam-bus`).
+**On the unit** (an image with LOAD METER: `octabam`, `octabam-bus`, `octabam-verbs`).
 `ot_matrix.py plan <remix>` lists a single-effect layout per module and
 setting, `<MODULE> FX1 def`, `<MODULE> FX2 def`, `dear`, and each mode. Each puts
 that effect on all eight tracks in one slot, so each core carries four
@@ -146,7 +141,7 @@ about 0.03 point.
   (`cf` in the run output). An effect that runs on the ColdFire, like stock DELAY,
   reads 0 on the DSP and is not priced here.
 - **Results so far.** The stock effects' per-slot costs are in
-  [HARDWARE_MATRIX.md](HARDWARE_MATRIX.md), "Tests not yet run", item 1.
+  [HARDWARE_MATRIX.md](HARDWARE_MATRIX.md), "What the runs have shown".
 
 **ColdFire cost of a ColdFire module.** `tools/hw/ot_cfmatrix.py` writes a project of
 layouts whose cost is ColdFire work: OCTA-303 voices (a `TB303` sample name, or a signed
@@ -165,7 +160,7 @@ within one state.
 
 An image with REMOTE (`octabam`, `octabam-bus`, `octabam-verbs`) keeps a ring of timestamped records (project
 load and save events, PLAYING, BANK, PATTERN, the queued pair, a COMMAND having run) and the last 512 frame
-interrupts' interrupted PCs, read over USB (`modules/remote/README.md`). Run on an MKII.
+interrupts' interrupted PCs, read over USB (`modules/remote/README.md`).
 
 ```
 python3 tools/hw/ot_events.py                          # every record the ring holds
@@ -195,7 +190,7 @@ program changes this way, each with the old sleep as the fallback; the program c
 ## Without the panel: image and project over USB
 
 With an image that carries REMOTE, STORE and USB (`octabam`, `octabam-bus`, `octabam-verbs`), `tools/hw/ot_card.py`
-does the card and the image switch. Run on an MKII with the three BUILD 05 images.
+does the card and the image switch.
 
 ```
 python3 tools/hw/ot_card.py copy "OCTABAM-VRB 05.RMX" ...     # files into /BRAIN/REMIXES/, then COMMAND 4; no file: rescan only
@@ -213,9 +208,7 @@ python3 tools/hw/ot_suite.py run <label> --dest out/suite/<remix> --auto --phase
 - `boot` needs the name in REMIX SWITCH's list; a fresh image's list is empty until a scan, which `boot` sends.
 - `ot_card.py image` reads the running image's name from memory over PEEK (2.5 s), and `boot` checks it against the name it asked for. The ring fingerprint cannot tell two builds apart that differ only in DSP code.
 - `fingerprint` prints the ring header's three linked addresses
-  (RMT_TRACE, REMIX SWITCH's name list and count); they differ per image. BUILD 05: `octabam`
-  `0x40b34f44 0x40af0238 0x40af0188`, `octabam-verbs` `0x40b22a84 0x40ae7fb8 0x40ae7f08`, `octabam-bus`
-  `0x40b20a84 0x40ae7520 0x40ae7470`. The boot screen shows the flashed image's name, not the running one's.
+  (RMT_TRACE, REMIX SWITCH's name list and count); they differ per image. The boot screen shows the flashed image's name, not the running one's.
 - Leave DISK MODE with `diskutil unmount` and then `diskutil eject`, not unmount alone: after an unmount alone the Mac
   keeps `diskN` and no later DISK MODE mounts the card (FAILURE_MODES.md). After COMMAND 1 the Mac did not always mount
   the card; `ot_card.py` runs `diskutil mount` on the OCTATRACK partition after 8 s and repeats COMMAND 1 up to 4 times.

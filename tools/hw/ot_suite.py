@@ -149,7 +149,6 @@ def lean(ph):
 
 
 def build(a):
-    import ot_matrix as M
     dest = pathlib.Path(a.dest).resolve()
     dest.mkdir(parents=True, exist_ok=True)
     names = layout_names(a.remix)

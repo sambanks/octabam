@@ -1,5 +1,5 @@
 """LAZY CHOP: the trig LEDs while chopping (port; the LED state array 0x460ba9ae)."""
-import pathlib, re, struct, sys
+import pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 for p in ("tools", "tools/verify", "tools/panel"):
     sys.path.insert(0, str(ROOT / p))

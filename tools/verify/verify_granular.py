@@ -760,6 +760,12 @@ def main() -> None:
     args = parser.parse_args()
     if "GRANULAR" not in registry.remix(args.remix).modules:
         fail(f"{args.remix} carries no GRANULAR")
+    # the build links granular.s, not the C
+    result = subprocess.run([sys.executable, str(ROOT / "modules/granular/generate.py"), "--check"],
+                            capture_output=True, text=True)
+    if result.returncode:
+        fail(((result.stdout + result.stderr).strip().splitlines() or ["?"])[-1])
+    print("  [PASS] granular.s is what generate.py makes from granular.c")
     env = dict(os.environ, REMIX=args.remix, XBUS="1", SPEC="1")
     env.setdefault("BUILD", "0")
     result = subprocess.run(

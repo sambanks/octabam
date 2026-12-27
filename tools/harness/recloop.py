@@ -9,7 +9,7 @@ frequency says WHICH input pair the recorder captured), then the largest
 sample-to-sample jump in each pass relative to the tone's own slope -- a seam
 click shows as a jump far above the slope.
 """
-import sys, math, pathlib
+import sys, math
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401  (every tools/ dir on sys.path)
 import blockdump as bd
 

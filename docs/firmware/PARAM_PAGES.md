@@ -23,7 +23,7 @@ immediate references the table base; entries are reached individually.
 
 Two bases are in use. `E` = entry start (the layout below). `P = E + 0x38`
 = the pointer the lookup tables hold and every firmware routine receives
-( `FUN_40031da4`'s fixed returns are all `entry + 0x38`). A routine handed
+(`FUN_40031da4`'s fixed returns are all `entry + 0x38`). A routine handed
 `P` uses P-relative offsets: `min = P+0x6a`, `count = P+0x9a`, formatter
 array A `P+0x0ca`, widget array B `P+0x0fa`, enable bitmap
 `P+0x18a`/`P+0x18e`; the record is 0x192 bytes from `P`. The fields listed

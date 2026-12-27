@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Compare actual shipped 808/909 defaults with fixed-window hit RMS."""
 import math
-import pathlib
 import re
 import bd808
 import bd909

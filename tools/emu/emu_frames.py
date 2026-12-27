@@ -25,8 +25,6 @@ What runs, measured in the emulator (tools/emu/README.md):
 Run:  .venv/bin/python3 tools/emu/emu_frames.py --project <dir> --frames 3000 [--bpm 128] --start --internal-clock --poke-trig N
 """
 import argparse
-import collections
-import os
 import pathlib
 import sys
 

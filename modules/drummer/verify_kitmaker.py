@@ -33,7 +33,6 @@ sys.path.insert(0, str(HERE.parents[1] / "tools/verify"))
 import gatekit  # noqa: E402  (tools/verify/gatekit.py: the [PASS]/[FAIL] lines, the runtime map)
 sys.path.insert(0, str(HERE))
 import engine as E  # noqa: E402
-import kitmaker as K  # noqa: E402
 import probe_slices as ps  # noqa: E402
 
 OUT = ROOT / "out/drummer/kitmaker"
@@ -190,7 +189,6 @@ PART_IDX = 0x100B14CF
 
 def add_slot2(proj, wav_rel, frames, slices):
     """FLEX slot 2 = wav_rel with its slices (project.work's [SAMPLE] block, markers' record 2)."""
-    import re
     block = ("[SAMPLE]\r\nTYPE=FLEX\r\nSLOT=002\r\nPATH=../" + wav_rel + "\r\n"
              "TRIM_BARSx100=200\r\nLOOP_BARSx100=200\r\nBPMx24=2880\r\n"
              "TSMODE=0\r\nLOOPMODE=0\r\nGAIN=48\r\nTRIGQUANTIZATION=-1\r\n[/SAMPLE]\r\n\r\n").encode()

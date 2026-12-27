@@ -129,9 +129,10 @@ int main(int argc, char** argv) {
     };
     for (unsigned i = 0; i < cases; ++i) {
         auto got = run(m, i);
-        // Tracks without a lock rest. What scenes that lock everything on every track may cost over stock is
-        // bounded.
-        check("morph", i, refs[i], got, i % 8 == 0 ? 1400 : -1600);
+        // Tracks without a lock rest, and locking everything costs less than stock, as does anything with a scene
+        // muted. Locks scattered at random with both scenes on may cost more; by how much is bounded.
+        const int muted = i / 8 % 3 != 0;
+        check("morph", i, refs[i], got, i % 8 == 0 ? 1400 : i % 8 == 1 ? 150 : muted ? -100 : -1000);
         if (i < 24) std::printf("morph case %u: stock %u patched %u\n", i, refs[i].instructions, got.instructions);
     }
     for (unsigned i = 0; i < parts; ++i) {

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import module_gates  # noqa: E402
@@ -14,7 +15,7 @@ from remix.schema import Gate  # noqa: E402
 
 
 def module(key, *gates):
-    return types.SimpleNamespace(key=key, gates=gates)
+    return types.SimpleNamespace(key=key, name=key, gates=gates)
 
 
 class PortRequired(unittest.TestCase):
@@ -25,6 +26,19 @@ class PortRequired(unittest.TestCase):
             (d / "out/emu").mkdir(parents=True)
             (d / "out/emu/ot_emu").write_text("bin")
             self.assertTrue(module_gates.port_built(d))
+
+
+class SharedCacheKey(unittest.TestCase):
+    def test_a_gate_two_modules_declare_keys_on_both(self):
+        """It runs once, under the first: an edit to the second's sources must still move the key."""
+        gate = Gate("tools/verify/both.py", remix_arg=False)
+        mods = [module("A", gate), module("B", gate), module("C")]
+        with mock.patch.object(module_gates.gate_cache, "enabled", return_value=True), \
+                mock.patch.object(module_gates, "_DEPS", {}), \
+                mock.patch.object(module_gates, "coupled", return_value=None), \
+                mock.patch.object(module_gates.gate_cache, "shared_key") as key:
+            module_gates.shared_cache_key(mods, "A", gate, ["python3", gate.script], {})
+        self.assertEqual(key.call_args.args[4], [f"modules/{m.name}" for m in mods[:2]])
 
 
 class OnceGates(unittest.TestCase):
@@ -112,10 +126,10 @@ class Reached(unittest.TestCase):
         # what octabam lacks keeps its couplings
         self.assertEqual(module_gates.reached({"VERB PARTS"}, verbs, octabam), module_gates.reached({"VERB PARTS"}, verbs))
         self.assertTrue({"REVERB SERVER", "SEND", "STORE"} <= module_gates.reached({"DELAY SERVER"}, bus, octabam))
-        # a module in another variant (bus's STORE) counts as one octabam lacks
+        # a module in another variant (bus's LOAD METER) counts as one octabam lacks
         o, b = ({m.key: m for m in sel} for sel in (octabam, bus))
-        self.assertNotEqual(o["STORE"], b["STORE"])
-        self.assertIn("KITS", module_gates.reached({"STORE"}, bus, octabam))
+        self.assertNotEqual(o["LOAD METER"], b["LOAD METER"])
+        self.assertIn("FRAME GUARD", module_gates.reached({"LOAD METER"}, bus, octabam))
 
     def test_a_key_alone_follows_nothing(self):
         from remix import registry

@@ -24,8 +24,8 @@ Remix.window_demand (k):
   runs-b<k> / runs-a<k>  T1 (core B) / T5 (core A) uses effect k -> its loaded proc is reached on that core (--dsp-pcwatch)
   reverb-late effect 0 in use and loaded, then at 2 s the FX2 of its block's track becomes DARK REV (a route the choosers do not guard) -> effect 0 moves to its second home
   blocked    effect 0 in use, and the FX2 of its first home's track is DARK REV -> effect 0 is loaded into its second home, no toast
-  both-blocked  DARK REV on the FX2 of both homes' tracks -> not loaded, a toast at the next page key
-  stuck      effect 0 loaded in its first home, DARK REV already on the second's track, then on the first's -> it stays, a toast
+  both-blocked  DARK REV on the FX2 of every home's track -> not loaded, a toast at the next page key
+  stuck      effect 0 loaded in its first home, DARK REV already on its other homes' tracks, then on the first's -> it stays, a toast
   moveback   effect 0 loaded in its second home (DARK REV on its first's track), that track back to DELAY at 3 s, DARK REV
              on the second's at 5 s -> effect 0 moves back to its first home (the move that froze a unit, 28 Oct 2026)
   pick-reverb-t4  the same move with the panel's keys: effect 0 in its second home, its first's track back to DELAY at 3 s,
@@ -147,7 +147,10 @@ def main():
     live, part, slot = (FX1_LIVE, FX1_PART, 0) if chooser == "fx1" else (FX2_LIVE, FX2_PART, 8)
     ALT = rec["homes"][1]["addr"]                                                   # its second home
     alt_track = {0: 6, 1: 7, 2: 2, 3: 3}[(ALT - 0x30000) >> 14 & 3]                 # the FX2 track whose slot shares that block
-    both = poke(FX2_LIVE, FX2_PART, block_track, DARK) + ";" + poke(FX2_LIVE, FX2_PART, alt_track, DARK)
+    # DARK REV on the FX2 of every home's track but the first (octabam's MODULATION has four homes), and on all of them
+    others = ";".join(poke(FX2_LIVE, FX2_PART, {0: 6, 1: 7, 2: 2, 3: 3}[(h["addr"] - 0x30000) >> 14 & 3], DARK)
+                      for h in rec["homes"][1:])
+    both = poke(FX2_LIVE, FX2_PART, block_track, DARK) + ";" + others
     every_first = poke(FX1_LIVE, FX1_PART, 0, mod_id)
     reverb_row = int.from_bytes(img[0x400D6150 + 4 * DARK - 0x40000400:][:4], "big")     # DARK REV's row on the FX2 chooser
     scenarios = {
@@ -165,7 +168,7 @@ def main():
         "reverb-late": (poke(FX1_LIVE, FX1_PART, 0, mod_id), [(2000, poke(FX2_LIVE, FX2_PART, block_track, DARK))]),
         "blocked": (poke(FX1_LIVE, FX1_PART, 0, mod_id) + ";" + poke(FX2_LIVE, FX2_PART, block_track, DARK), []),      # its first home is under DARK REV
         "both-blocked": (poke(FX1_LIVE, FX1_PART, 0, mod_id) + ";" + both, []),                                         # every home is
-        "stuck": (poke(FX1_LIVE, FX1_PART, 0, mod_id) + ";" + poke(FX2_LIVE, FX2_PART, alt_track, DARK),
+        "stuck": (poke(FX1_LIVE, FX1_PART, 0, mod_id) + ";" + others,
                   [(2000, poke(FX2_LIVE, FX2_PART, block_track, DARK))]),                                              # loaded, then nowhere to move to
         "pick": (poke(live, part, 1, 0), []),
         "pick-blocked": (poke(live, part, 1, 0) + ";" + poke(FX2_LIVE, FX2_PART, block_track, DARK), []),
@@ -179,7 +182,7 @@ def main():
                            + poke(FX2_LIVE, FX2_PART, alt_track, 0),
                            [(3000, poke(FX2_LIVE, FX2_PART, block_track, 0x08))]),
         "pick-reverb": (every_first + ";" + poke(FX2_LIVE, FX2_PART, block_track, 0), []),
-        "pick-reverb-stuck": (every_first + ";" + poke(FX2_LIVE, FX2_PART, block_track, 0) + ";" + poke(FX2_LIVE, FX2_PART, alt_track, DARK), []),
+        "pick-reverb-stuck": (every_first + ";" + poke(FX2_LIVE, FX2_PART, block_track, 0) + ";" + others, []),
         "pick-reverb-unused": (every_first + ";" + poke(FX2_LIVE, FX2_PART, block_track, 0),
                                [(2000, poke(FX1_LIVE, FX1_PART, 0, FILTER))]),         # loaded, but no track uses it
         "reverb-takes": (poke(FX1_LIVE, FX1_PART, 0, mod_id),                           # unused at 2 s, a reverb arrives at 2.5 s
@@ -431,7 +434,7 @@ def guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track):
     check(f"{recs[0]['key']} is not loaded when every home is under such a reverb", peek("both-blocked", 1, "X", 0x33DA3)[:1] == [0])
     print("stuck:")
     entry = peek("stuck", 1, "X", 0x33DA3)
-    check(f"{recs[0]['key']} stays in its first home when a reverb reaches it and the other home is taken",
+    check(f"{recs[0]['key']} stays in its first home when a reverb reaches it and its other homes are taken",
           entry[0] == 0xB0A5ED and entry[3] == rec["addr"] and entry[5:8] == [3, 0, 3], f"{[hex(w) for w in entry]}")
     print("moveback:")
     entry = peek("moveback", 1, "X", 0x33DA3)

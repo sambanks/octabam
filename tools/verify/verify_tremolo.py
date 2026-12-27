@@ -30,7 +30,7 @@ Gates:
 
     python3 tools/verify/verify_tremolo.py
 """
-import math, pathlib, re, struct, subprocess, sys
+import math, pathlib, struct, subprocess, sys
 
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401
 import send_probe

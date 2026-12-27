@@ -230,7 +230,6 @@ check('penv_starts_high_falls_to_the_note_and_restarts', o[0] == (48 << 8) + 604
 o = pitchrun('penv_down', (0, 2, 0, 64, 0, 0), hold(Wn(64), 3000))
 check('penv_down_rises_to_the_note', o[0] == (48 << 8) - 6144 and o[-1] in (48 << 8, (48 << 8) - 1) and all(b >= a for a, b in zip(o, o[1:])), (o[0], o[-1]))
 o = pitchrun('vibrato', (0, 2, 127, 127, 64, 0), hold(Wn(64), 1200))
-import itertools
 ups = [i for i in range(1, len(o) - 1) if o[i - 1] < (48 << 8) <= o[i]]
 check('vibrato_a_semitone_each_way_at_25_hz', max(o) - (48 << 8) in range(250, 255) and (48 << 8) - min(o) in range(250, 256)
       and len(ups) >= 9 and all(abs((b - a) - 2756.25 / 25.0) <= 1.5 for a, b in zip(ups, ups[1:])), (max(o), min(o), ups[:4]))
@@ -279,5 +278,8 @@ check('all_twelve_knobs_drawn_and_named', _rec and _rig.cpu.mem.r(_rec + 0x18a, 
       _rec and [_txt(_rec + 0x3a + 6 * i, 4) for i in range(6)])
 check('lfo_names_flex_and_others_stock', lfoname(False)[:2] == (('stock', PB_TABLE, 1), True)
       and lfoname(False, machine=2)[:2] == (('stock', PB_TABLE, 2), True), (lfoname(False)[:2], lfoname(False, 2)[:2]))
+import subprocess
+_g = subprocess.run([sys.executable, os.path.join(HERE, 'gen_ssaw.py'), '--check'], capture_output=True, text=True)
+check('ssaw_asm_is_what_gen_ssaw_writes', _g.returncode == 0, (_g.stdout + _g.stderr).strip())
 print('test_sawww_cf: %s' % ('OK' if not fails else 'FAILED ' + ', '.join(fails)))
 sys.exit(1 if fails else 0)

@@ -36,9 +36,8 @@ never firmware listings.
 
 ## 2. Still to find
 
-Every read needs the contributor's OK, because a short listing of stock
-code passes through the assistant's conversation (kept in git-ignored
-`out/` files, never committed).
+Listings of stock code stay in git-ignored `out/` files and are never
+committed.
 
 1. **The key gesture: found and run (section 4, `0x40056b50`).** The
    trig keys under PATTERN live in the key map `0x400bef04` (not the layer

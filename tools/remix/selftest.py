@@ -19,7 +19,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401  (every tools/ dir on sys.path)
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
-from remix import ledger, registry, schema, state, stock  # noqa: E402
+from remix import ledger, registry, schema, state  # noqa: E402
 from remix.schema import (BusRole, CavePatch, Claims, Detour, DramRegion, DspHook,  # noqa: E402
                           DspRange, DspSection, Formatter, Keep, Kind, Linked, MenuEntry,
                           Module, Override, Param, Poke, Evidence, Level, Remix, SymbolRef, TableGrow, YBase)
@@ -225,10 +225,10 @@ CASES = [
      [_cf("alpha", pokes=(_poke(0x40100000),), conflicts=(("BETA", "both retime a cued pattern"),)),
       _cf("beta", pokes=(_poke(0x40100010),))], "declared conflict"),
     # ---- joined pairs (Module.joins) -------------------------------------
-    # No byte overlaps: MIDI SCENES' own CC sender bypasses MIDI LOOPBACK's
-    # routing, so the pair shares an image only with MIDI LOOPBACK SCENES.
-    ("MIDI LOOPBACK and MIDI SCENES without their bridge",
-     [registry.by_key(k) for k in ("MIDI LOOPBACK", "MIDI SCENES", "STORE", "USB")], "joined pair"),
+    # No byte overlaps: MIDI SCENES' own CC sender bypasses MIDI ROUTING's
+    # routing, so the pair shares an image only with MIDI ROUTING SCENES.
+    ("MIDI ROUTING and MIDI SCENES without their bridge",
+     [registry.by_key(k) for k in ("MIDI ROUTING", "MIDI SCENES", "STORE", "USB")], "joined pair"),
     # ---- DSP data ranges -------------------------------------------------
     ("two modules on one shared-window range from different payloads",
      [_ranged("alpha", DspRange("y", 0x3a000, 0x100, "buf")),
@@ -387,8 +387,8 @@ def main():
                          CLEAN_CLAIMS),
                         ("a bridge's symbol ref, poke and table ref overriding another's",
                          CLEAN_OVERRIDES),
-                        ("MIDI LOOPBACK and MIDI SCENES with their bridge",
-                         [registry.by_key(k) for k in ("MIDI LOOPBACK", "MIDI SCENES", "MIDI LOOPBACK SCENES",
+                        ("MIDI ROUTING and MIDI SCENES with their bridge",
+                         [registry.by_key(k) for k in ("MIDI ROUTING", "MIDI SCENES", "MIDI ROUTING SCENES",
                                                        "STORE", "USB", "MEMORY")])):
         found = ledger.check(mods)
         if found:
@@ -1034,7 +1034,7 @@ def main():
     _rig = ("FILTER", "SPATIALIZER", "EQUALIZER", "PHASER", "FLANGER", "CHORUS",
                  "PLATE REV", "SPRING REV", "DARK REV", "COMPRESSOR", "LO-FI",
                  "DJ EQ", "COMB FILTER")
-    _want = {"chords": (), "chords-alone": (), "midi-follow": (), "midi-loopback": (), "midi-loopback-scenes": (), "midi-scales": (), "scales": (), "scales-quantizer": (), "mods": (), "ata-write-guard": (), "frame-guard": (), "remote": (), "usb-out-tracks-main-cue": ("PLATE REV",), "usb-out-tracks": (), "usb-out-master": (),
+    _want = {"chords": (), "chords-alone": (), "midi-follow": (), "midi-routing": (), "midi-routing-scenes": (), "midi-scales": (), "scales": (), "scales-quantizer": (), "mods": (), "ata-write-guard": (), "frame-guard": (), "remote": (), "usb-out-tracks-main-cue": ("PLATE REV",), "usb-out-tracks": (), "usb-out-master": (),
              "usb-out-tracks-post": (),
              "remix-switch": (), "remix-switch-trace": (),   # REMIX SWITCH's park in dead vectors, no region words
              "rs64": (),   # remix-switch with BBD placed in the shared window: no region words
@@ -1055,7 +1055,7 @@ def main():
              "machines": ("SPRING REV",),   # DRUMMER + ANALOG BD on MACHINES: ANALOG BD's voices in SPRING's words
              "hooks-machines-all": (),   # OCTA303 + CX OSC + WAVE CF: ColdFire, no DSP words
              "hooks-machines-cx": (),   # OCTA303 + CX OSC: ColdFire, no DSP words
-             "wavecf": (), "wavecf-octa303": (),   # WAVE CF (+ OCTA303): ColdFire, no DSP words
+             "wavecf": (), "wavecf-octa303": (), "wavecf-machines": (),   # WAVE CF (+ OCTA303, or DRUMMER on MACHINES): ColdFire, no DSP words
              "analog-bassdrum": ("SPRING REV",),
               "blackpyramids-303": ("SPRING REV",),   # its DSP voice in SPRING's words, as ANALOG BD's
              "bp-varispeed": ("SPRING REV",),   # blackpyramids-303 + VARISPEED (ColdFire only) + STORE
@@ -1086,11 +1086,14 @@ def main():
              "track-trig-mode": (), "page-loop": (), "trig-mute": (),   # TRACK TRIG MODE, PAGE LOOP and TRIG MUTE (Hteah): ColdFire, no DSP words, on the 14 stock effects
              # octabam-lazy-chop: octabam-verbs + LAZY CHOP, so the three stock reverbs (CONSUMED), as octabam-verbs
              "rec-cs1-skip": (),   # REC CS1 SKIP: ColdFire, no DSP words, on the 14 stock effects
+             "rec-crosstrack-fix": (),   # REC CROSS-TRACK FIX: ColdFire, one 6-byte poke, on the 14 stock effects
              "part-sram": (), "delay-rest": (), "pickup-xfade": (),   # PART SRAM, DELAY REST, PICKUP XFADE: ColdFire, no DSP words, on the 14 stock effects
              "arr-row-cap": (),   # ARR ROW CAP: ColdFire, no DSP words, on the 14 stock effects
              "browse-path-guard": (),   # BROWSE PATH GUARD: ColdFire, no DSP words, on the 14 stock effects
              "usb-reset-fix": (),   # USB RESET FIX: ColdFire, two pokes, on the 14 stock effects
              "slow-lfo": (),   # SLOW LFO: ColdFire, no DSP words, on the 14 stock effects
+             "lfo-waves": (),   # LFO WAVES: ColdFire, no DSP words, on the 14 stock effects
+             "lfo-phase-smooth": (),   # LFO PHASE SMOOTH: ColdFire, no DSP words, on the 14 stock effects
              "bar-led": (),   # BAR LED: ColdFire, no DSP words, on the 14 stock effects
              "xfcurve": (), "xfcurve-scurve": (),   # XF CURVE: ColdFire, no DSP words, on the 14 stock effects
              "microtuning": (),   # MICROTUNING: ColdFire, no DSP words, on the 14 stock effects

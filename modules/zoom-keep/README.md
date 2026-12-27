@@ -38,7 +38,7 @@ All 10 `jsr 0x40077138` call sites in `1.40C` were audited:
 ## Proof
 
 - **Hardware (`UNIT`, 8thmyth's MKI):**
-  - Slice audition zoom-keep verified on `OCTABAMHC` (14 Nov 2026).
+  - Slice audition zoom-keep verified on `OCTABAMHC`.
   - TRIM and EDIT zoom-keep across ~40 track switches verified on T9 (before `0x40071b10` was added, SLICE re-fitted on sliced tracks).
-  - Sliced SLICE track-switch fix (`0x40071b10`) verified on `METALFNGRZ 02` (7 Dec 2026): SLICE, TRIM and EDIT all keep zoom across sliced tracks, and SLICES-mode auditions keep zoom.
+  - Sliced SLICE track-switch fix (`0x40071b10`) verified on `METALFNGRZ 02`: SLICE, TRIM and EDIT all keep zoom across sliced tracks, and SLICES-mode auditions keep zoom.
 - **Emulator (`EMULATOR`, `tools/verify/verify_zoom_keep.py`):** `aedview` (slice auditions) and `aedtracks` (TRIM, EDIT, and both unsliced and sliced SLICE track switches across T1 and T2) pass under the ColdFire port.

@@ -2,22 +2,21 @@
 
 <!-- no-screen: The module mixes the bus engines into MAIN and adds no controls or screens. -->
 
-Delay and reverb feed the stereo mixer directly. T1 and T5 keep their
-dry signals. Their DEL and REV controls still send audio to the effects.
-Each engine's WET controls its own return.
+Delay and reverb feed the stereo mixer directly. T1 and T5 are
+ordinary tracks. Each engine's WET controls its own return.
 
 With MASTER TRACK off, the returns enter MAIN before recorder packing.
 With it on, they enter the stereo input of the master before T8 processing.
 The mixer never takes a send from T8.
 
-The sends tap audio before the track fader. Taking the track level down
+The SEND effect taps audio before the track fader. Taking the track level down
 can leave a live send. Turn DEL and REV down to stop feeding the effects
 while their tails decay.
 
 ## Signal path
 
-The T1 and T5 FX2 calls still run the engines and supply their parameter
-blocks. Only the wet stores move. Each server uses the block rotation and
+[AUX FRAME](../aux-frame/README.md) runs the engines once per block. Without it (`remixes/test/aux-returns`), the
+T1 and T5 FX2 calls run them and only the wet stores move. Each server uses the block rotation and
 the starting sample of the current call to address a stereo ring. A split
 call continues at its sample offset.
 

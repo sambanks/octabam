@@ -93,7 +93,7 @@ resumes (it runs the stock init first if its init never ran).
   them (MODULATION takes 24 frames, 9 ms). After the last slice it compares the sum with the one staged after the code, and only then writes the effect's init and proc and BOUND last. A
   block whose sum is wrong is not published; the second send replaces it. A message for an entry that is BOUND with the same first
   word (a repeat send) is consumed without a copy: BOUND stays set, and a repeat that arrives damaged cannot unbind resident code
-  (since; `verify_dlstub`, not on a unit). A message with N = 0 only clears BOUND and the span.
+  (`verify_dlstub`). A message with N = 0 only clears BOUND and the span.
 - **The stub** (`modules/dlcopy/dlstub.asm`), assembled once by the build with a trampoline per effect. The effect's id
   dispatches to it. BOUND clear: the audio passes through (the stock null stub's loop). BOUND set: each instance runs the real
   init once, with `r0 n0 r6 r7 n7 m0 m1` kept, then jumps to the real proc.
@@ -112,7 +112,7 @@ Layout (words are `X:` or `P:` as in the window, which aliases):
 | `x:$3f00..$3f4c` | the stub's per-instance flags and saved registers; `x:$3dc0..$3e3f` the guard's state words and base cells, `x:$3fd0..$3fea` the trampolines' words, the guard's scratch and the copier's cursor and running sum |
 | `P:0x33dcb..0x33e6f` | DLCOPY (164 words; in `test/dlspike`, with four entries, `0x33dc3..0x33e67`); the stub follows at `window_loader` (`0x33e70`; `0x33e68` in `test/dlspike`), then the guard's trampolines for payload A and B with their two shared loaders, the reverbs' records (stock init, stock proc, extent; three words a reverb and payload), then its body, then the hook stubs (to `0x33ffe` in octabam: 1 free between DLCOPY and the stub, 2 at the top) |
 | `P:0x37da3..0x37eff` | LOAD METER's DSP half, FRAME RECOVERY, and KEYBUS at `0x37ea0..0x37ebb` (octabam) |
-| top of each slot | the effects, not uploaded: SPECTRUM `0x33820` (slot of T7), CHARACTER `0x37820` (T8), MODULATION `0x3b820` (T3), TRANSIENT `0x3fe00` (T4). The loader and LOAD METER sit above `0x33da3` and `0x37da3` in the first two slots, so those hold at most 1,411 words from `0x3820` (SPECTRUM, the larger of the two placed there, is 1,399); the third and fourth hold 2,016 |
+| top of each slot | the effects, not uploaded: SPECTRUM `0x33820` (slot of T7), MODULATION `0x37820` (T8), CHARACTER `0x3b820` (T3), TRANSIENT `0x3fe00` (T4). The loader and LOAD METER sit above `0x33da3` and `0x37da3` in the first two slots, so those hold at most 1,411 words from `0x3820` (SPECTRUM, the larger of the two placed there, is 1,399); the third and fourth hold 2,016 |
 
 The clear gaps are `0x33da3..0x33fff` (605 words) and `0x37da3..0x37eff` (349 words); resident code above `0x37f00` is wiped at
 boot. octabam: see "Resident words" under SIDECHAIN_COMPRESSOR for the figures.
@@ -176,7 +176,7 @@ cross-core key window (4 tracks x 4 generations x 32 words, plus GSEED/GCNT, on 
 standalone, KYOTI and Modwerk images pinned to their sha256.
 
 **Where.** The free space above offset `0x3820` is 1,411 words in blocks 0 and 1 (the loader and LOAD METER sit above) and 2,016 in blocks 2
-and 3; 1,701 fits blocks 2 and 3 only (`0x3b820` or `0x3f820`), the same ones MODULATION (1,561) needs. TRANSIENT's home at offset
+and 3; 1,701 fits blocks 2 and 3 only (`0x3b820` or `0x3f820`), CHARACTER (1,226 as built) fits all four. TRANSIENT's home at offset
 `0x3e00` of that block is shared with SC's span, so the pump treats them as one block holder. SC is ahead of TRANSIENT in `window_demand`:
 when both are wanted together (a project load) SC takes the block and TRANSIENT goes to another; if TRANSIENT already holds it when a
 COMPRESSOR is picked, SC waits (`SC KEY OFF: T4 FX2`) until the block is free.
@@ -185,7 +185,7 @@ COMPRESSOR is picked, SC waits (`SC KEY OFF: T4 FX2`) until the block is free.
 to `0x33dcb` and the loader to `0x33e5e`. The window path takes a `ptable2` (placed behind `ptable`, as the harvested path does). The window
 path plants hooks into window code. A `window_demand` module with hooks gets the stubs above and the pump gets its bodies' addresses.
 
-**Resident words.** Before the change the build report (`make bus REMIX=octabam`, `origin/main` `b36afa2`,) showed 21 free
+**Resident words.** Before the change the build report (`make bus REMIX=octabam`, `origin/main` `b36afa2`) showed 21 free
 words in runs of 6, 6 and 9, and the stubs needed 39. The guard's trampolines were then 156 words of immediates (11 + 15 a reverb and
 payload, three `move`s of constants to `x:$3fd1..$3fd3` and a `jmp (r2)`); table-driven they are 70 words plus 18 of records (the
 stock init, stock proc and extent, three words a reverb and payload), the body unchanged at 152. The guard ends at `0x33fb6`, leaving 74 free at `0x33fb6..0x33fff`, plus
@@ -323,7 +323,7 @@ Each says what it removes and what it costs.
 
 ## Open
 
-- OPEN, hardware: why a copy at the frame head that bound an effect stopped core B in the first track of that frame ( `FAILURE_MODES.md`, "DSP stall after a demand load during play"). The hook's move to the frame's end removed the
+- OPEN, hardware: why a copy at the frame head that bound an effect stopped core B in the first track of that frame (`FAILURE_MODES.md`, "DSP stall after a demand load during play"). The hook's move to the frame's end removed the
   stall in 12 runs of 12; the mechanism is not known.
 - OPEN, hardware: a move from T4's block freezes the DSP frame loop (`FAILURE_MODES.md`, "DARK REV picked on T4's FX2 ..."). `octabam` still has `window_homes`.
 - The unit: the audible dropout while an effect loads (about 25 ms), and a reverb meeting a loaded effect's block.

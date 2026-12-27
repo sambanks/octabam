@@ -55,9 +55,9 @@ import emu_card  # noqa: E402
 import ot_project as otp  # noqa: E402
 from remix import brain, brainfile, registry  # noqa: E402
 from unicorn.m68k_const import (  # noqa: E402
-    UC_M68K_REG_A0, UC_M68K_REG_A1, UC_M68K_REG_A2, UC_M68K_REG_A3,
+    UC_M68K_REG_A2, UC_M68K_REG_A3,
     UC_M68K_REG_A4, UC_M68K_REG_A5, UC_M68K_REG_A6, UC_M68K_REG_A7,
-    UC_M68K_REG_D0, UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D5,
+    UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D5,
 )
 
 IMAGE = ROOT / "out/mainos_bus.bin"

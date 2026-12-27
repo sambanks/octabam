@@ -268,7 +268,7 @@ The loops this section audits have since been rewritten
 (`modules/modulation/README.md`, "Structure"), so its sites are gone; the rows
 stay as examples of each technique.
 
-**Stamp: checklist version 1, pass 1,; version 2 rows by pass 2**
+**Stamp: checklist version 1, pass 1; version 2 rows by pass 2**
 (T31: 22 long immediates in the loops, 3 short-form), source at `cc7cffc1`
 (the same as the MODULATION rework's merge). Dearest: FLNG, 398.8 cycles a sample, 8.8 % of a
 frame (modelled). Scan: `out/dsp-audit/pilot/modulation_now.json`; the
@@ -320,7 +320,7 @@ figure matched the finding's estimate.
 
 ### VIBRATO
 
-**Stamp: checklist version 1, pass 1,; version 2 rows by pass 2**
+**Stamp: checklist version 1, pass 1; version 2 rows by pass 2**
 (T31: 4 long immediates, 3 short-form), source at `cc7cffc1`.
 Dearest: SHP=TRI at its maximum, 207.0 cycles a sample, 4.6 % of a frame
 (modelled). Scan: `out/dsp-audit/pilot/vibrato_now.json`.

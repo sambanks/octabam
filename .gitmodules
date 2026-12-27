@@ -35,11 +35,6 @@
 	path = modules/sidechain-compressor/upstream
 	url = https://github.com/Zac-Kyoti/octatrack-kyoti-fw
 
-[submodule "modules/midi-loopback/upstream"]
-	path = modules/midi-loopback/upstream
-	url = https://github.com/radiohagen/octatrack-modules.git
-	branch = codex/pr/midi-loopback
-
 [submodule "modules/midi-scales/upstream"]
 	path = modules/midi-scales/upstream
 	url = https://github.com/radiohagen/octatrack-modules.git

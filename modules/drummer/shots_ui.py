@@ -4,7 +4,7 @@
 (PNG beside it, lcd_view.py) and dumps the Part (T1 signed DR,1 and the twelve defaults).
 Paths are this worktree's; the card is probe_slices.py's (out/drummer/slices/card.img), the image
 out/drummer/drummer_4b.bin."""
-import subprocess, sys, pathlib, concurrent.futures as cf
+import subprocess, pathlib, concurrent.futures as cf
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / 'out/drummer/ui'
 OUT.mkdir(parents=True, exist_ok=True)

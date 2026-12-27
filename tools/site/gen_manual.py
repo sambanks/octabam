@@ -114,7 +114,7 @@ FOLD = {
     "FX2 LOCK": "TEMPO BUS", "TEMPO SYNC": "DELAY SERVER",
     "VERB PLATE": "VERBERATION", "VERB ROOM": "VERBERATION", "VERB HALL": "VERBERATION",
     "VERB PARTS": "VERBERATION", "STOCK VERB PARTS": "VERBERATION",
-    "MIDI LOOPBACK SCENES": "MIDI LOOPBACK", "LAZY CHOP TEMPO": "LAZY CHOP",
+    "MIDI ROUTING SCENES": "MIDI ROUTING", "LAZY CHOP TEMPO": "LAZY CHOP",
 }
 # A module whose use is one of BRAIN's pages: credited there, with its settings.
 BRAIN_FOLD = {"REMIX SWITCH": "remixes"}
@@ -735,8 +735,6 @@ def index_page(book: Book) -> str:
         doc = SUMMARY.get(n) or (book.remix(n).doc or "").strip().split("\n\n")[0].replace("\n", " ")
         lines.append(f"- [{title(n)}]({_up(here)}{OVERVIEW.get(n, 'index.md')}): {doc}")
     lines += ["",
-              "Octabam has one known fault, with DARK REV while MODULATION is loaded: "
-              "[what happens and how to avoid it](../../choose-remix.md#octabam).", "",
               "## Conventions", "",
               "Names in capitals are what the unit's screen prints. Effects sit on the FX1 and FX2 keys; "
               "each has two pages of six knobs, A to F, reached with the PAGE keys as on any Octatrack effect. "

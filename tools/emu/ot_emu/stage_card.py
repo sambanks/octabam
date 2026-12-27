@@ -4,7 +4,6 @@
     .venv/bin/python3 tools/emu/ot_emu/stage_card.py out/_testproj OCTABAM RIG \
         --tree out/_stage_card_tree --out out/card.img"""
 import argparse
-import os
 import pathlib
 import sys
 

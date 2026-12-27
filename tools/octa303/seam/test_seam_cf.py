@@ -182,5 +182,8 @@ check('seam_sleep_random', bad is None and (FRAMES < 120 or (sl >= 3 and wk >= 3
       '%d samples, %d sleeps, %d wakes, %d HOLD records' % (tot, sl, wk, hd) if bad is None else bad)
 n, nr, mm = run(scen(5, FRAMES), seam=False)
 check('no_seam_build_unchanged', mm is None and nr == 0, '%d samples' % n if mm is None else mm)
+import subprocess
+g = subprocess.run([sys.executable, os.path.join(HERE, 'gen_o3h.py'), '--check'], capture_output=True, text=True)
+check('o3h_asm_is_what_gen_o3h_writes', g.returncode == 0, (g.stdout + g.stderr).strip())
 print('test_seam_cf: %s' % ('OK' if not fails else '%d FAILED' % len(fails)))
 sys.exit(1 if fails else 0)

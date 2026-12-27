@@ -9,10 +9,7 @@ image that carries BRAIN carries REMIX SWITCH (`tools/remix/registry.py`
 appends it), and `make image` writes the `.RMX` beside the `.bin`, so any
 build can be tried by switching to it instead of flashing it.
 
-By sanderlegit (PR #542), as OS SWITCH. Until 8 Oct 2026 the list was a
-fifth MAIN MENU category of its own, OS, reading `.OBI` files in the card
-root, in every image; it moved under BRAIN, which carries it, and was
-renamed for what it switches between.
+By sanderlegit (PR #542), as OS SWITCH.
 
 The firmware facts it rests on (reset path, OS entry, OS UPGRADE, the startup menu byte) are in
 [`docs/firmware/BOOT.md`](../../docs/firmware/BOOT.md). The original design records are
@@ -74,9 +71,8 @@ selection as well, since older switchers do not save a new choice.
 
 ### Not taken: the power-on picker
 
-PR #542 also offered the card's images in a dialog at power-on, before the
-project loaded (3 s, then NO). REMIX SWITCH leaves it out (Sam Banks,
-8 Oct 2026): a power-on loads the project as stock does, and nothing of
+A dialog at power-on could offer the card's images before the project
+loads. REMIX SWITCH leaves it out: a power-on loads the project as stock does, and nothing of
 the module runs before it. Its design record is
 `git show 76fd8466:docs/proposals/BOOT_DEFAULT.md`;
 its code is PR #542's `switch.s`. A boot default costs two boots on every power-on (the gate runs before the
@@ -94,10 +90,10 @@ or remove the card at power-on; the flashed image's list can then clear
 the selection through its FLASHED row.
 
 The version string on the boot screen is the FLASHED image's, whichever OS
-runs. ✅ Measured on an MKII, 29 Sep 2026: a switch to `DSPRESET.OBI` came
+runs. ✅ Measured on an MKII: a switch to `DSPRESET.OBI` came
 up with `BSRET3OS2` under the logo, and a switch to `BASE1` did the same.
 Each image carries its own name (`<REMIX> <BUILD>`); before it did, the
-pane read `OCTABAM79` on a switch to `BASE1.OBI` (an MKII, 29 Sep 2026).
+pane read `OCTABAM79` on a switch to `BASE1.OBI` (an MKII).
 Neither `1.40C` nor the `-V` string is in the MAIN OS image, so the boot
 screen's version is read from the flash header 🟡. (SYSTEM STATUS after a switch is still
 unmeasured.)
@@ -134,7 +130,7 @@ version the image carries (`0x400dea48`, `0x0408` in 1.40C) with NOR's
 chainloader runs only an image whose word equals NOR's. `make rmx` refuses
 any other.
 
-**Where the park's words come from.** None (29 Sep 2026). Not one word of
+**Where the park's words come from.** None. Not one word of
 the effect region, where it used to cost 40. Stock leaves a run of interrupt vectors as `jmp *` -- a
 self-jump that would freeze the core if that interrupt ever fired, which is
 how you know it never does -- so the handler's 22 words live there
@@ -151,13 +147,10 @@ all self-jumps, no DMA whose vector is in one has DIE set, no ESAI control
 word has an interrupt enable, and the set of peripherals either payload
 configures is the audited one. ✅ Under the port every REMIX SWITCH check
 passes with the park in the vectors, including both cores taking the park
-command at `$1E` and re-entering their payload starts. ✅ **On an MKII, 29
-Sep 2026**: `bottleservice-ret` built this way (`BSRETVEC`, reached by a
-switch, no flash) booted, played a session with the park resident in the
-vector table, and switched away to the flashed image with audio working --
-which is the park running from the vectors, and the chip taking a host
-command at a vector stock never uses. Its payload A went from 2 free words
-to 24.
+command at `$1E` and re-entering their payload starts. On a unit, an image built
+this way boots, plays with the park resident in the vector table and
+switches away with audio working: the chip takes a host command at a vector
+stock never uses.
 
 **The DSP.** The soft reset restarts the ColdFire, not the DSP, and the
 next OS's upload (`0x40001e50`) assumes a chip reset: each core in its
@@ -210,7 +203,7 @@ again, up to three times; a fourth difference refuses the switch with
 `UPGRADE DONE` / `PLEASE REBOOT!` and waits for a power-cycle. So the
 switcher masks interrupts (between frames, above), drains the panel's UART queue (OS UPGRADE's
 first two steps), and requests a soft reset (RCR SOFTRST, `0xfc0a0000`
-bit 7, MCF54455 RM). ✅ Measured on an MKII (builds 1-14, 29 Sep 2026):
+bit 7, MCF54455 RM). ✅ Measured on an MKII (builds 1-14):
 the unit resets at once and the bootstrap runs again. Before the reset
 the switcher sends the panel `60 02`, the byte pair the OS's own MKII
 loader handshake (`0x4001f4dc`) opens with, on both models. The panel is
@@ -224,7 +217,7 @@ every power-on with `60 00`, so an MKI panel probably takes the same pair.
 
 **The USB controller.** Before the delay that follows, the switcher clears
 the controller's run bit and sets RST (`USBCMD`, `0xfc0b0140`), bounded at
-65,536 reads for RST to clear. ✅ Measured on one MKII (27 Nov 2026), self-boots
+65,536 reads for RST to clear. ✅ Measured on one MKII, self-boots
 of the running image's own `.RMX` (`ot_v06.py switch`, `COMMAND 3`, idle unit):
 without this step 6 of 22 switches stopped; with it 3 of 170 did.
 - Without it: 3 left the new image running, project loaded (REMOTE's card log

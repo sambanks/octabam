@@ -30,8 +30,8 @@ Descriptors ship inert; `0x40064c70..0x40064cac` calls `init(&desc+4,
 visible, count)` (`0x4007ec60`) at boot for the root (5 visible), the
 submenus (7) and the demo menus (2), guarded once by `tst.l 0x400cbda0`,
 count read from `+0x00`. A descriptor built in a cave is not in that run
-and must ship with `+0x10` set or its pane draws zero rows (octalab, MKI,
-; their reading of `+0x08..+0x14` as cursor / absolute
+and must ship with `+0x10` set or its pane draws zero rows (octalab, MKI;
+their reading of `+0x08..+0x14` as cursor / absolute
 selection / visible-row count / count re-verified here). Their "eleven
 pages, stride 0x1c" for the 16 × 0x14 menu-state table was dumped under
 both strides here: 0x14 holds (id 12's draw = `0x40068e00`).
@@ -119,7 +119,7 @@ at `0x40064fa0..c2` for an alternate-list swap keyed on `0x80000088`
 (semantics unknown); add rows to CONTROL or the root, not those two.
 
 Driven under the port with real keys, the MKII (PROJ) and the MKI
-(FUNC+MIXER) alike (`tools/verify/stems_menu_probe.py`,;
+(FUNC+MIXER) alike (`tools/verify/stems_menu_probe.py`;
 `STEM_REC.md` 16.1):
 
 - YES and RIGHT move the focus from the root into the selected

@@ -204,7 +204,6 @@ def run_gates(render, dirty_words=True):
         P = 1 + rd * (1 / (REF.RAT.R4 + 1 / (2 * fs * REF.RAT.C5)) + 1 / (REF.RAT.R5 + 1 / (2 * fs * REF.RAT.C6)))
         c2 = REF.RATCircuit(fs, 1, DRIV=0)
         # rebuild the stage for this exact Rd
-        import math as _m
         W = c.W
         c2.q = 1 / P
         th = max(0.5, 1 / (1 + REF.RAT.THETA_C) - P / W)

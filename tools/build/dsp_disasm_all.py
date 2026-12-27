@@ -11,7 +11,7 @@ order, plus the per-module .bin files.
 import pathlib, subprocess, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401  (every tools/ dir on sys.path)
-from dsp_modmap import BASE, IMG, PAYLOADS, SPACE, modules  # noqa: E402
+from dsp_modmap import IMG, PAYLOADS, modules  # noqa: E402
 
 DIS = pathlib.Path("vendor/dsp56300/build/source/disassemble/dsp56kDisassemble")
 OUTDIR = pathlib.Path("out/dsp")

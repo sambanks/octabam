@@ -41,9 +41,7 @@ With dEVILish on the track, its SLID replaces the OCTA-303 SETUP page's SLID.
   (`DEVIL_ID`, handed to `octa303` through `remix.inc`) and, on a match, reads the slot's knobs
   as the DSP gets them: page 1 from the track's DSP voice record, where the frame builder has applied
   the locks, the scene morph and the LFOs before the 303 renders (`docs/firmware/LFO.md` section 5,
-  MIDI.md Appendix C); page 2 from the live lane. Until 21 Oct 2026 the voice morphed the lane's bytes
-  itself, which no LFO reaches: an LFO on a dEVILish knob did nothing on the unit (the owner's MKI,
-  image DEVPR1).
+  MIDI.md Appendix C); page 2 from the live lane.
   The knob laws are tables in `tools/octa303/o3tables.py` (`DF_*`); the engine is
   `modules/octa303/octa303.s`.
 - **DSP:** a pass-through (init and proc return at once, 5 words): an in-place insert that touches no frame.

@@ -8,7 +8,7 @@ are measured through firmware by benchmark_analog_bd.py instead.
 import argparse,hashlib,json,sys
 from pathlib import Path
 from types import SimpleNamespace
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]));import toolpath
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]));import toolpath  # noqa: F401
 import benchmark_reverbs as br,send_probe
 from remix import registry,stock
 ROOT=Path(__file__).resolve().parents[2];OUT=ROOT/'out/stock_dsp_bench'

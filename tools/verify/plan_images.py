@@ -16,7 +16,6 @@ in this tree to key its gates; with the memo filled here those builds are hits.
 Exit status 1 when a build or a project failed; the failing logs are printed.
 """
 import argparse
-import os
 import pathlib
 import shutil
 import subprocess

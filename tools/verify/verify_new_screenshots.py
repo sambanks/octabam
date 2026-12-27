@@ -28,7 +28,7 @@ def captured(record):
 
 def main(base):
     added = subprocess.check_output(
-        ["git", "diff", "--no-renames", "--diff-filter=A", "--name-only",
+        ["git", "diff", "--find-renames", "--diff-filter=A", "--name-only",
          f"{base}...HEAD", "--", "modules/*/manifest.py"],
         cwd=ROOT, text=True,
     )

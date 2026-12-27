@@ -14,7 +14,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
-import toolpath  # noqa: E402
+import toolpath  # noqa: F401,E402
 import ab_fixture  # noqa: E402
 import emu_card  # noqa: E402
 from hw import ot_project as otp  # noqa: E402

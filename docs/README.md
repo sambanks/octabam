@@ -40,7 +40,6 @@ Individual modules, remixes, and tools also have their own READMEs at
 | [contributing/SCREENSHOTS.md](contributing/SCREENSHOTS.md) | How to capture screenshots for the manual |
 | [../tools/site/README.md](../tools/site/README.md) | How the manual site and web builder are generated |
 | [../AGENTS.md](../AGENTS.md) | Working rules for contributors and coding agents |
-| [../modules/granular/README.md](../modules/granular/README.md) | The GRANULAR FLEX source engine: controls, sample formats, gate, and hardware status |
 
 ## Test on a unit
 
@@ -50,12 +49,8 @@ Individual modules, remixes, and tools also have their own READMEs at
 | [contributing/HARDWARE_MATRIX.md](contributing/HARDWARE_MATRIX.md) | Running a remix across multiple configurations over USB |
 | [contributing/HARDWARE_SUITE.md](contributing/HARDWARE_SUITE.md) | Automated hardware test suite for the `octabam` remix |
 | [contributing/HARDWARE_MANUAL.md](contributing/HARDWARE_MANUAL.md) | Manual hardware checks: front panel, listening tests, CF card, and MIDI controllers |
-| [contributing/HARDWARE_TESTING.md](contributing/HARDWARE_TESTING.md) | testing a remix on your own Octatrack, and recovering from a failure |
-| [contributing/HARDWARE_MATRIX.md](contributing/HARDWARE_MATRIX.md) | running one remix in many configurations over one USB cable |
-| [contributing/HARDWARE_SUITE.md](contributing/HARDWARE_SUITE.md) | the `octabam` remix's automated hardware suite |
-| [contributing/HARDWARE_MANUAL.md](contributing/HARDWARE_MANUAL.md) | the checks done by hand: panel gestures, listening, the card, MIDI controllers |
-| [contributing/HARDWARE_V06.md](contributing/HARDWARE_V06.md) | the v0.6 unit checks: what ran over the cable, and a checklist for the rest |
-| [contributing/HARDWARE_V07.md](contributing/HARDWARE_V07.md) | the v0.7 unit checks: what changed since v0.6 and has not run on a unit |
+| [contributing/HARDWARE_V06.md](contributing/HARDWARE_V06.md) | The v0.6 release's unit checks: what ran over the cable, and a checklist for the rest |
+| [contributing/HARDWARE_V07.md](contributing/HARDWARE_V07.md) | The v0.7 release's unit checks: what changed since v0.6 |
 
 ## Specs
 
@@ -68,6 +63,7 @@ clients must do. Start with [specs/README.md](specs/README.md).
 | [specs/STORE.md](specs/STORE.md) | Saving and loading module data alongside a project |
 | [specs/EVENTS.md](specs/EVENTS.md) | Transport, MIDI, editor, and copy events |
 | [specs/HOOKS.md](specs/HOOKS.md) | Shared hook registry, sites, and attached modules |
+| [specs/MACHINES.md](specs/MACHINES.md) | Adding a machine to the track's machine list |
 | [specs/BRAIN.md](specs/BRAIN.md) | Settings system: declarations, layers, and on-card file formats |
 
 ## Tools
@@ -78,6 +74,7 @@ clients must do. Start with [specs/README.md](specs/README.md).
 | [../tools/harness/README.md](../tools/harness/README.md) | Local DSP audio rendering and measurement harness |
 | [../tools/emu/README.md](../tools/emu/README.md) | Emulators: the full-unit port and the Unicorn harness |
 | [../tools/panel/README.md](../tools/panel/README.md) | Virtual front panel; [KEYMAP.md](../tools/panel/KEYMAP.md) documents its keyboard shortcuts |
+| [../tools/supersaw/README.md](../tools/supersaw/README.md) | SAWWW's DSP generator, integer model, and test benches |
 | [../tools/ghidra/README.md](../tools/ghidra/README.md) | Ghidra project covering the OS and both DSP payloads |
 
 ## The firmware, reverse-engineered
@@ -107,7 +104,7 @@ Technical notes on how stock OS 1.40C works. Start with
 | [firmware/STORAGE.md](firmware/STORAGE.md) | CF card and filesystem layer |
 | [firmware/STEM_REC.md](firmware/STEM_REC.md) | Stock routines used by STEM REC |
 | [firmware/COLDFIRE_DELAY.md](firmware/COLDFIRE_DELAY.md) | ColdFire delay routine |
-| [firmware/REPITCH.md](firmware/REPITCH.md) | REPITCH |
+| [firmware/REPITCH.md](firmware/REPITCH.md) | Variable-speed playback: page descriptors, TSTR, and the playback increment |
 
 ## Proposals
 

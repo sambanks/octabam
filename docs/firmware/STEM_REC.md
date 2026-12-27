@@ -32,8 +32,7 @@ Every one of the 33 references in the image is a longword form: `movel`,
 `clrl`, `tstl`, `cmpl` or `orl`. There is no byte or word access to
 `0x800065b8` anywhere in the image.
 
-This confirms the warning already in `tools/emu/emu_rtos.py` and
-`RTOS_FORK.md` section 10.1: reading this address one byte at a time reports a flat
+Reading this address one byte at a time reports a flat
 0 no matter what the firmware does, because the value lands in `0x800065bb`.
 
 ### 1.2 Every reference, classified
@@ -1590,8 +1589,7 @@ function prologue and there is no `jsr` to `0x400005fc` anywhere in it:
 40061a98:	48d7 3cfc      	moveml %d2-%d7/%a2-%a5,%sp@
 ```
 
-The chain from there to the create is **one hop**, and every step is unique
- :
+The chain from there to the create is **one hop**, and every step is unique:
 
 ```
 40061b64:	4eb9 4001 dfbc 	jsr 0x4001dfbc
@@ -1723,12 +1721,10 @@ The TCB size, by watching for any access outside `tcb` to `tcb+83`:
 out/emu/ot_emu ... --watch-mem <tcb>,88
 ```
 
-Route A can do the first two today. `tools/emu/emu_rtos.py` already names
-`CREATE = 0x400005fc`, `LIST_HEADS = 0x800068dc` and `TCB_A7 = 0x48`, and its
-`EXPECTED_TASKS` table lists the same ten tasks with the same priorities,
-stacks and sizes this section derived. That is an independent agreement on
-the census, from a document written before it, but it is not a fresh
-measurement.
+A Python emulator since removed from the tree named
+`CREATE = 0x400005fc`, `LIST_HEADS = 0x800068dc` and `TCB_A7 = 0x48`, and
+listed the same ten tasks with the same priorities, stacks and sizes this
+section derived: an independent agreement on the census.
 
 **Falsifier for this whole section:** a create call whose fifth argument is
 not a byte count, an initial stack pointer that is not
@@ -6376,8 +6372,7 @@ RECORDING at T1 costs 8 more instructions than the proof of concept's 122
 (10.5). The streaming hook reads the ring's capacity and wrap point, and
 walks the track mask.
 
-The writer task's stack peak is 1,052 of 8,192 bytes, in `full()`
-.
+The writer task's stack peak is 1,052 of 8,192 bytes, in `full()`.
 
 A 20-second take (`verify_stems.py --long`,): 55,367 frames,
 past the old cap of 41,344. The file's data is 3,543,488 bytes, which is
@@ -7792,7 +7787,7 @@ most capacity × its frame's bytes + 44 ≤ its ring's size.
 
 ### 20.8 For later
 
-The ideas from the perf round and from Sam's review of it that
+The ideas from the performance work and its review that
 weren't needed for its goal are in `modules/stems/TODO.md`, "For later —
 ideas from the perf round". The review of the hook and the writer of
  ranked with its savings and risks, is
@@ -8102,7 +8097,7 @@ against a cluster's 64), for 8,000 frames:
   so their takes stream as before; a pass that writes less than a chunk
   now ends on a cluster too (`cut` streams 1,503 frames in its run where
   it streamed 1,015).
-- The other gates on this code (4 to): `verify_stems` 340
+- The other gates on this code: `verify_stems` 340
   PASS and 1 FAIL, `verify_stems_units` 126 PASS, `verify_stems_menu` 93
   PASS, `verify_docs` 0 problems. The failure is `sources`' CUE check,
   20.9's port timing again: each of `CUE.wav`'s channels equals the

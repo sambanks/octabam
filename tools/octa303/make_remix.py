@@ -12,7 +12,7 @@ module OCTA303 declares a conflict with) is dropped, OCTA303 is added, and every
 the remix -- its modules and their order (the FX2 chooser's rows), its fallback, its FX1 rows --
 is kept as Tim composed it.  Then: make docs && make check REMIX=octa303-live.
 """
-import dataclasses, os, runpy, sys
+import dataclasses, runpy, sys
 from pathlib import Path
 
 ROOT = Path.cwd()

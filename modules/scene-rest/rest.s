@@ -25,19 +25,17 @@
 
 sr_bonly:
         move.l  #0x80008000,%d7
-        move.l  #0x00800080,%d3
         bra.s   sr_go
 sr_aonly:
         move.l  #0x00800080,%d7
-        move.l  #0x80008000,%d3
         bra.s   sr_go
 sr_morph:
         moveq   #0,%d7                  | d7 = the muted scene's bytes, set as unlocked
-        move.l  #0x80808080,%d3         | d3 = the others' top bits
 sr_go:  movea.l 60(%sp),%a4
         movea.l 136(%sp),%a3
         lea     SCENES,%a2
         lea     WEIGHTS,%a0
+        move.l  #0x80808080,%d3         | d3 = the bytes' top bits: set = no lock
 sr_track:
         move.l  (%a0),%d0               | d0 = the weights
         bne.s   1f
@@ -47,6 +45,7 @@ sr_track:
         .rept   5
         and.l   (%a2)+,%d1
         .endr
+        or.l    %d7,%d1
         and.l   %d3,%d1
         cmp.l   %d3,%d1
         bne.s   sr_play
@@ -54,6 +53,7 @@ sr_dsp: move.l  (%a2)+,%d1
         .rept   8
         and.l   (%a2)+,%d1
         .endr
+        or.l    %d7,%d1
         and.l   %d3,%d1
         cmp.l   %d3,%d1
         bne.s   sr_fx
@@ -73,32 +73,60 @@ sr_next:
 8:      jmp     0x4000cefc
 9:      jmp     0x4000cd22
 
-| A record with a lock: its longs again, one at a time. a6 + a2 is the values' long, a5 the way back.
+| A record with a lock, two parameters a pass: a1 = the values, a5 = the end of its scene bytes, a6 the way back.
 sr_play:
+        movea.l %a2,%a5
         lea     -24(%a2),%a2
-        moveq   #6,%d6
-        movea.l %a4,%a6
-        lea     sr_dsp,%a5
+        movea.l %a4,%a1
+        lea     sr_dsp,%a6
         bra.s   1f
-sr_fx:  lea     -36(%a2),%a2
-        moveq   #9,%d6
-        movea.l %a3,%a6
-        lea     sr_next,%a5
-1:      suba.l  %a2,%a6
-        subq.l  #4,%a6
+sr_fx:  movea.l %a2,%a5
+        lea     -36(%a2),%a2
+        movea.l %a3,%a1
+        lea     sr_next,%a6
+1:      move.l  (%a0),%d0
+        moveq   #-1,%d6                 | two parameters as stock clears them: no lock at all
+        tst.l   %d7
+        bne.w   sr_muted
+
+| Both scenes on.
 sr_pair:
         move.l  (%a2)+,%d1
+        cmp.l   %d6,%d1
+        beq.s   sr_none
         move.l  %d1,%d2
-        and.l   %d3,%d2
-        cmp.l   %d3,%d2
+        and.l   %d3,%d2                 | d2 = which of the four bytes are no lock
         bne.s   sr_mix
-        subq.l  #1,%d6
+        move.l  %d1,%d2                 | all four locked
+        lsl.l   #8,%d1
+        and.l   #0xff00ff00,%d2         | A's values, each the high byte of a word
+        and.l   #0xff00ff00,%d1         | B's
+        msac.w  %d2u,%d0u,%acc0
+        msac.w  %d1u,%d0l,%acc0
+        msac.w  %d2l,%d0u,%acc1
+        msac.w  %d1l,%d0l,%acc1
+        movclr.l %acc0,%d2
+        move.w  %d2,(%a1)+
+        movclr.l %acc1,%d2
+        move.w  %d2,(%a1)+
+        cmpa.l  %a5,%a2
         bne.s   sr_pair
-        jmp     (%a5)
+        jmp     (%a6)
+sr_none:
+        addq.l  #4,%a1
+        cmpa.l  %a5,%a2
+        bne.s   sr_pair
+        jmp     (%a6)
 
-| one parameter: \v its value's half of d4 (u or l), \o its offset; its scene bytes A B are d1's low word
-        .macro  MIX v, o
-        tst.w   %d1
+| One parameter of a pair, on to \next: \off its scene bytes' offset from a2. d1 = A's byte as the high byte
+| of a word, d2 B's, d4 the track's value.
+        .macro  PUT next
+        movclr.l %acc0,%d2
+        move.w  %d2,(%a1)+
+        \next
+        .endm
+        .macro  MIX off,next
+        move.w  \off(%a2),%d1
         bmi.s   2f
         move.b  %d1,%d2
         bmi.s   1f
@@ -106,31 +134,80 @@ sr_pair:
         lsl.l   #8,%d2
         msac.w  %d1l,%d0u,%acc0
         msac.w  %d2l,%d0l,%acc0
-        bra.s   3f
+        PUT     \next
 1:      clr.b   %d1                     | in A
-        msac.w  %d1l,%d0u,%acc0
-        msac.w  %d4\v,%d0l,%acc0
-        bra.s   3f
+        msac.w  %d1l,%d0u,(%a1),%d4,%acc0
+        msac.w  %d4u,%d0l,%acc0
+        PUT     \next
 2:      move.b  %d1,%d2
         bmi.s   4f
         lsl.l   #8,%d2                  | in B
-        msac.w  %d4\v,%d0u,%acc0
-        msac.w  %d2l,%d0l,%acc0
-3:      movclr.l %acc0,%d2
-        move.w  %d2,\o(%a1)
-4:
+        msac.w  %d2l,%d0l,(%a1),%d4,%acc0
+        msac.w  %d4u,%d0u,%acc0
+        PUT     \next
+4:      addq.l  #2,%a1
+        .endm
+        .macro  SECOND
+        bra.s   sr_mix2
+        .endm
+        .macro  LOOP
+        cmpa.l  %a5,%a2
+        bne.w   sr_pair
+        jmp     (%a6)
         .endm
 
-sr_mix: lea     (%a6,%a2.l),%a1
+sr_mix: cmp.l   %d3,%d2
+        beq.s   sr_none
+        MIX     -4,SECOND
+sr_mix2:
+        MIX     -2,LOOP
+        LOOP
+
+| One scene muted. d5 = the shift that takes the other's bytes to the high ones.
+sr_muted:
+        moveq   #8,%d5
+        tst.l   %d7
+        bmi.s   sr_one
+        moveq   #0,%d5                  | B muted
+        swap    %d0                     | d0's low word = the lock's weight, its high word the track's own
+sr_one: move.l  (%a2)+,%d1
+        cmp.l   %d6,%d1
+        beq.s   4f
+        lsl.l   %d5,%d1
+        move.l  %d1,%d2
+        and.l   #0x80008000,%d2
+        bne.s   1f
+        and.l   #0xff00ff00,%d1         | both locked
+        msac.w  %d1u,%d0l,(%a1),%d4,%acc0
+        msac.w  %d4u,%d0u,%acc0
+        msac.w  %d1l,%d0l,%acc1
+        msac.w  %d4l,%d0u,%acc1
+        movclr.l %acc0,%d2
+        move.w  %d2,(%a1)+
+        movclr.l %acc1,%d2
+        move.w  %d2,(%a1)+
+        cmpa.l  %a5,%a2
+        bne.s   sr_one
+        jmp     (%a6)
+1:      cmpi.l  #0x80008000,%d2
+        beq.s   4f
+        and.l   #0xff00ff00,%d1         | one of them
         move.l  (%a1),%d4
-        or.l    %d7,%d1
-        swap    %d1
-        MIX     u, 0
-        swap    %d1
-        MIX     l, 2
-        subq.l  #1,%d6
-        bne.w   sr_pair
-        jmp     (%a5)
+        tst.l   %d1
+        bmi.s   2f
+        msac.w  %d1u,%d0l,%acc0
+        msac.w  %d4u,%d0u,%acc0
+        movclr.l %acc0,%d2
+        move.w  %d2,(%a1)
+        bra.s   4f
+2:      msac.w  %d1l,%d0l,%acc0
+        msac.w  %d4l,%d0u,%acc0
+        movclr.l %acc0,%d2
+        move.w  %d2,2(%a1)
+4:      addq.l  #4,%a1
+        cmpa.l  %a5,%a2
+        bne.s   sr_one
+        jmp     (%a6)
 
 | No crossfader message yet and a scene muted: stock multiplies by the weights, which are 0.
 sr_zero:

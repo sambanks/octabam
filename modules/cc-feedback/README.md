@@ -14,13 +14,13 @@ t·30`), not the live lane: locks, slides and scenes rewrite the lane every
 step and never the Part. Paced: one message per UI tick (120 Hz, `PACE`
 in `cc_feedback.s`), so a bank or pattern change with a different Kit
 reaches the controller over about three seconds instead of one burst —
-on image A2 (4 Oct 2026) the unpaced dump of the new Part locked a
+on image A2 the unpaced dump of the new Part locked a
 BCR2000 up the moment the bank changed.
 
 ## Open
 
 - What rewrote T1's lane bytes 8 and 14 at step rate on a fresh project's
-  B1 (4 Oct 2026): locks, or a CC-written lane value against the
+  B1: locks, or a CC-written lane value against the
   sequencer's refresh from the Part (`0x4000c19c`). The lane is the knob
   store the frame builder copies; the lock arrays are
   `0x80001538`/`0x80001658` (`docs/firmware/MIDI.md` section 3).
@@ -68,7 +68,7 @@ byte against the emitter's cache for the track's channel:
 | +0x32..0x37 | 108..111, 14, 15 | FX1 page 2 (CC MAP's numbering) |
 | +0x38..0x3d | 102..107 | FX2 page 2 (CC MAP's numbering) |
 
-Page 2 went out as CC 68..73 and 62..67 until 1 Nov 2026. On a MKII
+Page 2 used to go out as CC 68..73 and 62..67. On a MKII
 sequencing a Tonverk from the MIDI out (issue #981, measured under the
 port on the reporter's project): a project load sent 361 bytes, 22 CCs on
 each of channels 1–8, CC 64 = 127 among them, and with AUDIO CC OUT on EXT
@@ -95,7 +95,7 @@ gate was added after the first port run: 272 UART interrupts inside LOAD
 PROJECT re-ordered `sys` against the engine and tripped Octakit's
 part-byte lifecycle check (`gk_lifecycle_activation_publication_report_fatal`,
 the ATA-latency ordering `tools/emu/README.md` records); the same image
-loaded at `--ata-latency 32`, and the `rig` test remix (bottleservice without Octakit) loaded at the
+loaded at `--ata-latency 32`, and the `rig` test remix, without Octakit, loaded at the
 default.
 
 ## Wiring a BCR2000

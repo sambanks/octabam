@@ -3,15 +3,14 @@
 The contract for modules that declare settings and for tools that read or write the brain's files: what a module declares
 (`Store`, `Setting`, `Pin`, `Param.key`), how a value is resolved through four layers (manifest, remix, card, project),
 the run-time value table, the files on the card and in the project, the brain file's byte format, and compatibility.
-Design of (Sam Banks), restored from `git show 76fd8466:docs/proposals/BRAIN.md`, which also has the sections
+Design by Sam Banks, taken from `git show 76fd8466:docs/proposals/BRAIN.md`, which also has the sections
 left out here: 9 menu, 10 tooling, 11 gates, 12 phases, 13 to find out, 14 relation to nordseele's OTX proposal, 15 retracted.
 Section numbers are those of the original; code comments cite them as "BRAIN.md section N".
 
 The implementation is `tools/remix/schema.py` (declarations), `tools/remix/brain.py` (resolution, refusals, lock file),
 `tools/remix/brainfile.py` (the file format; the reference implementation), `tools/hw/ot_brain.py` and `modules/brain`
-(the run-time side on the unit; [BRAIN module](../../modules/brain/README.md)). Phases 0-4 are built and measured under the port;
-the module README records what has run on a unit. A statement here about what is "not built" was true; the module README and the
-code are current.
+(the run-time side on the unit; [BRAIN module](../../modules/brain/README.md)). Where this page and the code differ on what is built,
+the module README and the code are right.
 
 ## 1. What it holds
 
@@ -201,19 +200,18 @@ Layers 1 and 2 are the descriptor bytes the build writes today
 `FUN_400526e4`, `docs/firmware/PARAM_PAGES.md` 5g) and MODE DEFAULTS'
 table. For layer 3 the brain writes the card's values over those bytes in
 RAM after the card store loads; the OS image runs from cached SDRAM at
-`0x40000000` ( `docs/contributing/PLACEMENT.md`). The consuming sites
+`0x40000000` (`docs/contributing/PLACEMENT.md`). The consuming sites
 are unchanged: the stock effect select, the new-part initialiser
 `0x40005638` with RIG HOSTS' detours, and MODE DEFAULTS at `0x4003aaea` /
 `0x4003acf2`, whose table moves into the brain's data when the brain is in
 the image.
 
-Measured under the port (bottleservice,
-`tools/verify/verify_desc_defaults.py`): the FX2 chooser's select (T2 SEND
+Checked by `tools/verify/verify_desc_defaults.py`: the FX2 chooser's select (T2 SEND
 -> stock DELAY) and the FX1 chooser's select (T2 SPECTRUM -> CHARACTER)
 land the descriptor's twelve defaults in the live lane, and with those
 twelve bytes poked in RAM after the load they land the poked bytes. The
 new-part initialiser `0x40005638` reads the same bytes at execution time
-( `lea P,%a1 / lea %a1@(5e,%d2:l)`, RIG HOSTS' sites); the read watch on
+(`lea P,%a1 / lea %a1@(5e,%d2:l)`, RIG HOSTS' sites); the read watch on
 stock DELAY's defaults shows it at `0x4000583c`/`0x4000584a` during the
 project load and no other reader in that window (the watch logs the first
 64 reads). 57 stock instructions read at `+0x5e`/`+0x64` through a
@@ -309,7 +307,7 @@ rewritten when the card store loads and after an edit.
 | `0x100fbdf0..0x100ffe00` | MIDI SCENES | 16,400 |
 | `0x100ffe00..0x100fff00` | KITS | 256 |
 | `0x100f859c..0x100f85a0` | CHORDS FACTORY (the MIDI trig mode is CHORDS) | 4 |
-| `0x100f85e8..0x100f8600` | free in bottleservice | 24 |
+| `0x100f85e8..0x100f8600` | free when none of the above claims it | 24 |
 
 The block is a 4-byte header (magic, version, 16-bit sum) and the early
 values at build-assigned offsets: 20 value bytes at `0x100f85e8` in a

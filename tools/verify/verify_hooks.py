@@ -65,7 +65,7 @@ def selection():
         check(bridged({"STORE", "BOOT TRACE", client}) == ("boot",),
               f"STORE + BOOT TRACE + {client}: native Part boot bridge")
     check(ledger.check(m("STORE", "BOOT TRACE")) == [], "STORE without a Part client leaves BOOT TRACE's site alone")
-    check(ledger.check(m("STORE", "BOOT TRACE", "MIDI LOOPBACK", "EVENTS", "HOOKS")) == [],
+    check(ledger.check(m("STORE", "BOOT TRACE", "MIDI ROUTING", "EVENTS", "HOOKS")) == [],
           "STORE native Part boot bridge: claims and requirements are clean")
     check(bridged({RTM, "MORPH"}) == (), "REC_TRIG_MUTE + MORPH: no bridge (REC_TRIG_MUTE leaves the [TRACK] layer alone)")
     check(bridged({RTM, THR}) == () and bridged({RTM, THR, "MORPH"}) == (),
@@ -345,7 +345,7 @@ def frames():
     from unicorn.m68k_const import (UC_CPU_M68K_CFV4E, UC_M68K_REG_A7, UC_M68K_REG_PC,
                                     UC_M68K_REG_D0, UC_M68K_REG_A6)
     from unicorn import m68k_const as mc
-    keys = {"LOAD METER", "CF METER", "BOOT TRACE", "STORE", "MIDI LOOPBACK", "HOOKS"}
+    keys = {"LOAD METER", "CF METER", "BOOT TRACE", "STORE", "MIDI ROUTING", "HOOKS"}
     known = registry.modules()
     units = [(k, u) for k in ("LOAD METER", "CF METER", "BOOT TRACE") for u in known[k].linked]
     units += [("STORE", u) for u in schema.apply_select(known["STORE"], keys).linked if u.label == "storepartentry"]

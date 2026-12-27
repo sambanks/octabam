@@ -195,7 +195,7 @@ stronger evidence than either alone.
 
 | routine | address | named by |
 |---|---|---|
-| open | `0x40016864` | ems-octakit `runtime/abi.inc` (a submodule here until, octamax's `NOTES.md` (octamax's notes, not in this repo) |
+| open | `0x40016864` | ems-octakit `runtime/abi.inc` (once a submodule here), octamax's `NOTES.md` (octamax's notes, not in this repo) |
 | read | `0x40016564` | both |
 | seek | `0x4001660c` | ems-octakit |
 | write | `0x400166b8` | both |
@@ -267,8 +267,8 @@ builder simply does not ask.
   `tools/emu/` route A and watching for the `0x400166b8` call with length
   `0x2c` from `0x40021032`. Falsifier: if no 44 byte write precedes the audio
   chunks, the header builder is not what it looks like. A stock save path
-  HAS run on hardware by another caller: octalab's CAPTURE (nordseele, MKI,
-   ) drives the storage-job entry `0x40024168`, which reads the
+  HAS run on hardware by another caller: octalab's CAPTURE (nordseele, MKI)
+  drives the storage-job entry `0x40024168`, which reads the
   object to save from `0x460be9ec` (`movel` at `+0x08`, re-read here) and its
   kind from `0x460be9e8` — the pair `MAINMENU.md` section 7's select committer
   writes its pending edit to. With the pair unset on one path the job wrote

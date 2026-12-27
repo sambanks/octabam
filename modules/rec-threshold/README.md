@@ -76,7 +76,7 @@ docstring lists them with their addresses.
   edit. Its failure on the unit to record from inside RECORDING SETUP was
   GRID RECORDING, not that code: stock's REC keys do nothing there while
   GRID RECORDING is on, `0x460d1736` with `0x460d5db4 == 3`, tested at
-  `0x400836e4` and `0x40030ed0`; confirmed on the unit, 13 Oct.)
+  `0x400836e4` and `0x40030ed0`; confirmed on the unit.)
   FREE LOOP hooks the same load (`0x4004bee2`): beside it the registry adds
   [HOOKS](../hooks/README.md), which calls this, then FREE LOOP's fold
   (under Unicorn only, verify_hooks; not flashed). REC TRIG MUTE shared it

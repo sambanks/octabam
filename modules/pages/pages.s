@@ -38,6 +38,24 @@ pg_opener:
         pg_cycle_audio_src              | returns to 0x40055720
 3:
         .endif
+        .if     pg_midi_lfo
+        moveq   #pg_midi_lfo_code,%d1
+        cmp.l   4(%sp),%d1
+        bne.w   4f
+        tst.l   0x80000012              | MIDI mode
+        beq.w   4f
+        pg_cycle_midi_lfo
+4:
+        .endif
+        .if     pg_audio_lfo
+        moveq   #pg_audio_lfo_code,%d1
+        cmp.l   4(%sp),%d1
+        bne.w   5f
+        tst.l   0x80000012              | audio mode
+        bne.w   5f
+        pg_cycle_audio_lfo
+5:
+        .endif
 1:      move.l  4(%sp),%d0
         moveq   #3,%d1
         jmp     0x400322f6

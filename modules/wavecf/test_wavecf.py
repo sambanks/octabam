@@ -5,7 +5,6 @@ under Unicorn agree sample for sample on one command stream, and the sound is wh
     python3 modules/wavecf/test_wavecf.py
 
 Needs m68k-elf-gcc / -objcopy / -nm / -objdump, a host cc and .venv/lib/unicorn-emac (make setup)."""
-import os
 import pathlib
 import shutil
 import subprocess
@@ -43,6 +42,10 @@ def E():
 def main():
     check(tables.text() == (HERE / "tables.s").read_text() and tables.text_c() == (HERE / "wcf_data.c").read_text(),
           "tables.s and wcf_data.c are what tables.py makes")
+    # the build links wavecf.s; everything below compiles the C
+    r = subprocess.run([sys.executable, str(HERE / "generate.py"), "--check"], capture_output=True, text=True)
+    check(r.returncode == 0, "wavecf.s carries the engine generate.py compiles from the C"
+          + ("" if r.returncode == 0 else ": " + (r.stderr.strip() or "?").splitlines()[-1]))
     with tempfile.TemporaryDirectory(prefix="wavecf-") as td:
         td = pathlib.Path(td)
         SRC = [str(HERE / f) for f in ("engine.c", "wcf.c", "wcf_data.c")]
@@ -155,6 +158,15 @@ def main():
     e.cmd(5, 0, 127, 0)
     e.cmd(4, 0, 3, 4)
     check([e.v[v]["inc_tgt"] for v in range(4)] == [R.inc_of_p(256 * k) for k in (0, 16, 19, 24)], "SPRD 127: MAJ x4 is C, E, G, C all up an octave except the root")
+
+    # CHORDS FACTORY's chord (wcf_note_iv): its intervals above p, as many voices as it has notes, no scale snap
+    e = E()
+    e.cmd(7, 0xAB5, 0, 0)                                               # C major: a snap would move Eb and Bb
+    e.cmd(10, 0, 0x0003070A, 4)
+    check([e.v[v]["inc_tgt"] for v in range(4)] == [R.inc_of_p(256 * k) for k in (0, 3, 7, 10)],
+          "a CHORDS chord (Cm7) plays its own intervals on four voices, not moved by the scale")
+    e.cmd(10, 0, 0x000C0000, 2)
+    check([e.v[v]["gate"] for v in range(4)] == [1, 1, 0, 0], "a two-note CHORDS chord gates two voices and closes the others")
 
     def glide_steps(glid):                                              # calls until a sounding voice is within 1 cent of its new pitch
         e = E()

@@ -22,7 +22,7 @@ trig restores the Part display.
 
 ## Open
 
-- The CS1 copy holds 4,752 locks (`NV_MAX`; 10,234 until 10 Oct 2026, when 16,400 B of its top went to MIDI SCENES' copy, and 4,768 until 17 Nov 2026, when its top 48 B went to PATTERN MUTE's); a current bank with more has no copy
+- The CS1 copy holds 4,752 locks (`NV_MAX`); a current bank with more has no copy
   and a power cut loses its page-2 locks back to the last save.
 - That CS1 keeps its contents over a power-off on the unit is read from
   stock's use of it (the power-up check and restore), not measured here.
@@ -102,8 +102,6 @@ trig. Nothing carries page 2, and every byte of the pattern data is used.
   is rewritten when stock copies a bank into CS1 and after every change
   to that bank; at power-up it is applied after stock's restore, or, with
   no valid copy, that bank's `p2lkNN.work` is read at the first bank load.
-  Before 2 Oct 2026 nothing read the current bank at power-up, so its
-  page-2 locks came back empty even when saved (measured under the port).
 - **Files**: `p2lkNN.work` / `p2lkNN.strd` beside `bankNN.*` in the
   project directory, 16 bytes of header (`P2LK`, version 1, bank, length)
   and the bank's 98,304 B. Written where stock writes `bankNN.work`
@@ -127,7 +125,7 @@ and inferred roles distinguished.
 
 ## KITS
 
-KITS (in bottleservice beside this module since 6 Oct 2026) hooks the
+KITS hooks the
 file routines' own entries (`0x40090504`, `0x400905d4`, `0x400909d8`,
 `0x400917c8`, `0x4008ee74`, `0x4008f180`) where this module hooks their
 call sites, so the two share no site. Its CS1 ranges (`0x100f85a0..e8`,

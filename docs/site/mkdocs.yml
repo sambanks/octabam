@@ -39,6 +39,7 @@ nav:
       - About: about.md
   - How-to:
       - Chords from a scale on a MIDI track: howto/midi-chords-scales.md
+      - Make MIDI tracks work together: howto/midi-tracks.md
   - Octabam Manual:
       - Introduction: reference/manual/index.md
       - Effects:
@@ -62,6 +63,8 @@ nav:
       - Sequencer:
           - Bar LED: reference/manual/sequencer/bar-led.md
           - Direct Jump: reference/manual/sequencer/direct-jump-kyoti.md
+          - LFO Waves: reference/manual/sequencer/lfo-waves.md
+          - LFO Phase Smooth: reference/manual/sequencer/lfo-phase-smooth.md
           - Mute Modes: reference/manual/sequencer/mute-modes.md
           - One Hand Fill: reference/manual/sequencer/onehandfill.md
           - Pattern Mute: reference/manual/sequencer/pattern-mute.md
@@ -95,7 +98,8 @@ nav:
           - CC Feedback: reference/manual/midi-usb/cc-feedback.md
           - CC Map: reference/manual/midi-usb/cc-map.md
           - Chords Factory: reference/manual/midi-usb/chords.md
-          - MIDI Loopback: reference/manual/midi-usb/midi-loopback.md
+          - MIDI Follow: reference/manual/midi-usb/midi-follow.md
+          - MIDI Routing: reference/manual/midi-usb/midi-routing.md
           - Scales: reference/manual/midi-usb/scales.md
           - Screen: reference/manual/midi-usb/screen.md
           - USB: reference/manual/midi-usb/usb.md

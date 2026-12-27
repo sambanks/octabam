@@ -24,7 +24,6 @@ knob, say) keeps printing numbers in the rig, as its count is not declared.
 """
 
 import json
-import os
 import pathlib
 import sys
 
