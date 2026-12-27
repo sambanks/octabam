@@ -20,6 +20,7 @@ from __future__ import annotations
 
 SPRINTF = 0x40013a08
 CODE_LEN = 40                      # the table starts here; see _CODE below
+MAX_LABEL_LEN = 15                 # widest stock widget stack buffer: 16 B (15 ASCII + NUL) in 0x400479b4
 
 
 def emit(labels: tuple[str, ...]) -> bytes:
@@ -37,6 +38,10 @@ def emit(labels: tuple[str, ...]) -> bytes:
                              f"format string, so it would be a conversion")
         if not s.isascii():
             raise ValueError(f"label {s!r} is not ASCII")
+        if len(s) > MAX_LABEL_LEN:
+            raise ValueError(f"label {s!r} is {len(s)} characters; the widest "
+                             f"stock widget stack buffer holds {MAX_LABEL_LEN} "
+                             f"characters plus NUL (PARAM_PAGES.md section 7)")
     code = bytes([
         0x20, 0x2f, 0x00, 0x08,                          # move.l 8(sp),d0
         0x0c, 0x80, *n.to_bytes(4, "big"),               # cmp.l  #n,d0

@@ -244,6 +244,36 @@ class Formatter(Enum):
     BIPOLAR = "bipolar"   # a 0..127 knob DRAWN -64..+63 (SPRING BAL's dial: A = 0x4003c7a0, 0x12a = the signed number; 14 Sep 2026)
 
 
+# Firmware-measured stack buffer ceilings (ASCII characters before the NUL
+# terminator) passed as `buf` to `void fmt(char *buf, int value)` by each stock
+# widget B routine (docs/firmware/PARAM_PAGES.md section 7):
+#   * 7 chars (8 B buf):  0x400468e4 (20-pos icon), 0x40046ab4..0x40046f10
+#                         (PLAYBACK 5..2-pos selects), 0x400477d4 (boolean)
+#   * 8 chars (9 B buf):  0x40047084 / 0x40047254 (Formatter.STEPPED) /
+#                         0x40047424 / 0x400475f8 (tick selects)
+#   * 9 chars (10 B buf): 0x4004661c (two-line numeric bar)
+#   * 15 chars (16 B buf): 0x400467a4 (numeric bar), 0x400479b4 / B=0
+#                          (Formatter.WIDE_STEPPED, plain dial)
+STEPPED_LABEL_MAX = 8
+WIDE_STEPPED_LABEL_MAX = 15
+WIDGET_LABEL_MAX = {
+    0x4004661C: 9,
+    0x400467A4: 15,
+    0x400468E4: 7,
+    0x40046AB4: 7,
+    0x40046C28: 7,
+    0x40046D9C: 7,
+    0x40046F10: 7,
+    0x40047084: 8,
+    0x40047254: 8,
+    0x40047424: 8,
+    0x400475F8: 8,
+    0x400477D4: 7,
+    0x400479B4: 15,
+    0: 15,
+}
+
+
 @dataclass(frozen=True)
 class Param:
     """One of the twelve parameter slots on an effect's two pages.
@@ -351,6 +381,25 @@ class Param:
                 raise ValueError(
                     f"param {self.name!r}: WIDE_STEPPED needs labels and at "
                     f"least six values")
+        if self.prints_labels:
+            lim = (STEPPED_LABEL_MAX if self.formatter is Formatter.STEPPED
+                   else WIDE_STEPPED_LABEL_MAX)
+            for s in self.labels:
+                if len(s) > lim:
+                    raise ValueError(
+                        f"param {self.name!r}: label {s!r} is {len(s)} "
+                        f"characters; {self.formatter.value} widget buffer "
+                        f"holds at most {lim} characters plus NUL "
+                        f"(PARAM_PAGES.md section 7)")
+        elif (self.active and self.labels and isinstance(self.widget_word, int)
+              and self.widget_word in WIDGET_LABEL_MAX):
+            lim = WIDGET_LABEL_MAX[self.widget_word]
+            for s in self.labels:
+                if len(s) > lim:
+                    raise ValueError(
+                        f"param {self.name!r}: label {s!r} is {len(s)} "
+                        f"characters; stock widget 0x{self.widget_word:08x} "
+                        f"stack buffer holds at most {lim} characters plus NUL")
         # A default outside its own count is used as an INDEX. That shipped
         # once -- slot 7 defaulted to 64 with a count of 5 -- and stalled the
         # sequencer on hardware after two steps.
