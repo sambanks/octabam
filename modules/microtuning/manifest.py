@@ -16,6 +16,12 @@ and detours the three 6-byte table-address loads in the sample renderer:
   * 0x400081de `lea 0x400aad08,%a5` (4bf9 400a ad08) -> mt_tstr_fwd   (jsr)
   * 0x400089b6 `lea 0x400aad08,%a0` (41f9 400a ad08) -> mt_tstr_rev   (jsr)
 
+It also exports the C-ABI DRAM runtime service `uint32_t mt_lookup_q26(uint32_t ptch_u16)`
+(0x4000 -> 0x04000000 = 1.0x, preserving %d2-%d7/%a2-%a6 and %macsr/%acc0/%accext01),
+folding stock 0x400aa294 bit-for-bit when TUNE == 0 and interpolating the active
+(TUNE, ROOT) Q26 table when TUNE in 1..7 so other ColdFire engines can query the
+live tuning directly.
+
 When TUNE is 12-TET (default 0), all three hooks take the stock table path
 bit-for-bit. When an active tuning is chosen in PROJ > BRAIN > SETTINGS,
 mt_pitch_hook interpolates the precomputed (TUNE, ROOT) Q26 table across the

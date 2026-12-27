@@ -123,3 +123,100 @@ mt_tstr_rev:
         movem.l (%sp),%d0-%d1
         lea     8(%sp),%sp
         rts
+
+| uint32_t mt_lookup_q26(uint32_t ptch_u16)
+|   Shared C-ABI callable Q26 pitch service for DRAM C/ASM modules:
+|     4(%sp) = unfolded 16-bit PTCH word (0x0400..0x7c00 for -12..+12 st,
+|              0x4000 neutral -> returns 0x04000000 = 1.0x in %d0).
+|   When TUNE == 0 (12-TET), folds and interpolates stock ROM 0x400aa294
+|   with 5-bit fractional EMAC accuracy, matching stock 0x4000409e..0x40004104
+|   (at unity RATE) bit-for-bit so callers need no separate 12-TET table.
+|   When TUNE in 1..mt_tune_n, interpolates the active (TUNE, ROOT) Q26 table
+|   with 8-bit fractional EMAC accuracy (matching mt_pitch_hook bit-for-bit).
+|   Preserves %d2-%d7/%a2-%a6 and %macsr/%acc0/%accext01 so callers inside or
+|   outside the audio frame ISR can invoke it safely.
+        .balign 4
+        .globl  mt_lookup_q26
+mt_lookup_q26:
+        lea     -20(%sp),%sp
+        movem.l %d2-%d6,(%sp)
+        move.l  %macsr,%a1              | stock form (0x400031ac): macsr -> An
+        moveq   #0,%d4
+        move.l  %d4,%macsr              | integer mode before reading EMAC state
+        move.l  %accext01,%d5
+        movclr.l %acc0,%d6
+        move.l  %a1,%a0                 | keep caller macsr across %a1 table walk
+        move.l  #0x20,%macsr            | fractional EMAC mode (no 16-bit rounding)
+
+        move.l  24(%sp),%d0             | ptch_u16 argument
+        andi.l  #0xffff,%d0
+
+        get_tune %d2
+        beq.s   .Llu_stock
+        cmpi.l  #mt_tune_n,%d2
+        bhi.s   .Llu_stock
+
+        subq.l  #1,%d2
+        mulu.w  #12,%d2
+        get_root %d3
+        cmpi.l  #12,%d3
+        bcc.s   1f
+        add.l   %d3,%d2
+1:      mulu.w  #mt_pitch_stride,%d2
+        lea     mt_pitch_tables,%a1
+        adda.l  %d2,%a1
+
+        cmpi.l  #0x0400,%d0
+        bge.s   2f
+        move.l  #0x0400,%d0
+2:      cmpi.l  #0x7c00,%d0
+        ble.s   3f
+        move.l  #0x7c00,%d0
+3:      move.l  %d0,%d1
+        lsr.l   #8,%d0
+        lea     (%a1,%d0.l*4),%a1
+        andi.l  #0xff,%d1
+        moveq   #23,%d2
+        lsl.l   %d2,%d1
+        move.l  (%a1)+,%d2
+        move.l  %d2,%acc0
+        msac.l  %d1,%d2,%acc0
+        move.l  (%a1),%d2
+        mac.l   %d1,%d2,%acc0
+        movclr.l %acc0,%d0
+        bra.s   .Llu_out
+
+.Llu_stock:
+        cmpi.l  #0x7f00,%d0
+        ble.s   1f
+        move.l  #0x7f00,%d0
+1:      moveq   #1,%d3
+        cmpi.l  #0x4000,%d0
+        ble.s   2f
+        subi.l  #0x3c00,%d0
+        moveq   #0,%d3
+2:      lea     STOCK_PITCH_TAB,%a1
+        move.l  %d0,%d1
+        asr.l   #5,%d0
+        moveq   #27,%d2
+        lea     (%a1,%d0.l*4),%a1
+        lsl.l   %d2,%d1
+        move.l  (%a1)+,%d2
+        lsr.l   #1,%d1
+        move.l  %d2,%acc0
+        msac.l  %d1,%d2,%acc0
+        move.l  (%a1),%d2
+        mac.l   %d1,%d2,%acc0
+        movclr.l %acc0,%d0
+        asr.l   %d3,%d0
+
+.Llu_out:
+        moveq   #0,%d1
+        move.l  %d1,%macsr              | integer mode before restoring acc0/accext01
+        move.l  %d6,%acc0
+        move.l  %d5,%accext01
+        move.l  %a0,%a1
+        move.l  %a1,%macsr
+        movem.l (%sp),%d2-%d6
+        lea     20(%sp),%sp
+        rts
