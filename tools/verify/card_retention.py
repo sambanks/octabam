@@ -107,8 +107,10 @@ def clean_new(root, before, label="gate", include_modified=False, keep=None):
     # A gate may be writing its log elsewhere in out/. Inspect the candidate
     # cards themselves, so an open log cannot prevent card cleanup.
     names = [str(root / p) for p in new]
+    # -w: lsof warns about any mount it cannot stat (Docker's overlay and nsfs
+    # ones), wherever the cards are; its errors on a named card still print.
     for start in range(0, len(names), 100):
-        held = subprocess.run(["lsof", "-nP", "--", *names[start:start + 100]],
+        held = subprocess.run(["lsof", "-w", "-nP", "--", *names[start:start + 100]],
                               capture_output=True, text=True)
         if held.returncode != 1 or held.stdout.strip() or held.stderr.strip():
             raise RetentionError("a card has open handles or lsof could not verify it is idle")

@@ -91,6 +91,23 @@ class CardRetention(unittest.TestCase):
             self.assertEqual(card_retention.clean_new(self.root, before), (1, 4))
         self.assertFalse(card.exists())
 
+    def test_warnings_about_other_mounts_do_not_block_cleanup(self):
+        """With Docker running, lsof warns about mounts it cannot stat, on stderr, unless -w."""
+        tools = self.root / "tools"
+        tools.mkdir()
+        fake = tools / "lsof"
+        fake.write_text("#!/bin/sh\n"
+                        "case \" $* \" in *' -w '*) ;; *) echo \"lsof: WARNING: can't stat() overlay file system\" >&2;; esac\n"
+                        f"exec {shlex.quote(shutil.which('lsof'))} \"$@\"\n")
+        fake.chmod(0o755)
+        before = card_retention.snapshot(self.root)
+        card = self.card("gate/card.img")
+        with mock.patch.dict(os.environ, PATH=f"{tools}{os.pathsep}{os.environ['PATH']}"):
+            with card.open("rb"), self.assertRaises(card_retention.RetentionError):
+                card_retention.clean_new(self.root, before)
+            self.assertEqual(card_retention.clean_new(self.root, before), (1, 4))
+        self.assertFalse(card.exists())
+
     def test_pin_nested_repo_and_non_regular_cards_are_protected(self):
         pinned = self.root / "out/pinned"
         pinned.mkdir()
