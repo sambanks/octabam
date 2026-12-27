@@ -117,6 +117,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`pickup-xfade`](pickup-xfade/README.md) | stock effects with PICKUP XFADE: seamless loop-boundary and overdub crossfades on Pickup Machines. |
 | [`plocks-p2`](plocks-p2/README.md) | Page-2 parameter locks (PLOCKS P2) and page-2 scene locks (SCENES P2), stock effects. |
 | [`quantize-live-rec-toggle`](quantize-live-rec-toggle/README.md) | stock effects with QUANTIZE_LIVE_REC_TOGGLE: QUANTIZE LIVE REC from [REC] + [PLAY]. |
+| [`rec-crosstrack-fix`](rec-crosstrack-fix/README.md) | stock effects with REC CROSS-TRACK FIX: active R1-R8 buffers stay readable across tracks. |
 | [`rec-cs1-skip`](rec-cs1-skip/README.md) | stock effects with REC CS1 SKIP: the recorder's control-record update without its redundant CS1 writes. |
 | [`rec-threshold`](rec-threshold/README.md) | stock effects with the threshold-armed recorder TRIG THR, its LEV and an IN meter: the image for a unit. |
 | [`rec-trig-mute`](rec-trig-mute/README.md) | stock effects with REC_TRIG_MUTE: [TRACK]+[REC] mutes/unmutes a track's recorder trigs. |
