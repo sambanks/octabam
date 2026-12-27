@@ -1616,7 +1616,7 @@ class Override:
     module: str
 
 
-SELECTABLE = frozenset({"dsp", "linked", "detours", "symbol_refs", "overrides", "pokes", "tables", "claims", "gates"})
+SELECTABLE = frozenset({"dsp", "linked", "dram_regions", "detours", "symbol_refs", "overrides", "pokes", "tables", "claims", "gates"})
 
 
 def apply_select(m, keys):

@@ -1156,6 +1156,7 @@ def main():
              "character-txtr": _rig,   # octabam-bus with the TXTR station
              "octabam-bus": _rig,   # FX1 lists only the three stations: the 13 stock effects give up their DSP code (FX2 is locked, so no row for the reverbs)
              "granular-bus": _rig,   # octabam-bus plus GRANULAR (ColdFire, no DSP words): the same harvest as octabam-bus
+             "delay-ring-reclaim": _rig,   # octabam-bus with DELAY RING RECLAIM replacing DELAY REST: same harvest
              "stations-fx2": _rig}
     for _n in registry.remix_names():
         _r = registry.remix(_n)

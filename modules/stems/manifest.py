@@ -84,6 +84,7 @@ YES_STOCK = bytes.fromhex("222f0004" "202f0008")
 # and the repository carries no Elektron byte.
 STOCK_SLICE = pathlib.Path(__file__).resolve().parents[2] / "out/raw/section_3_MAIN_OS.bin"
 GTAB_OFF, GTAB_LEN = 0x400EA18A - 0x40000400, 258 * 3
+RECLAIMED_DELAY_RING = 0x47502C10
 
 
 def gtab_inc(modules, remix):
@@ -92,6 +93,21 @@ def gtab_inc(modules, remix):
             "        .global stems_gtab\n"
             "stems_gtab:\n"
             f"        .incbin \"{STOCK_SLICE}\", {GTAB_OFF:#x}, {GTAB_LEN}\n")
+
+
+def select_stems(keys):
+    """When DELAY RING RECLAIM is in the remix, place the 8 MiB stems_ring in
+    tracks 0..6's reclaimed ColdFire delay-ring SDRAM (0x47502c10..0x47e6eb10)
+    and drop the 1,366-page arena DramRegion. When absent, change nothing."""
+    if "DELAY RING RECLAIM" not in keys:
+        return {}
+    return {
+        "linked": (Linked("stems", "modules/stems/stems.s", dram=True, include=gtab_inc,
+                          defsyms=(("stems_ring", RECLAIMED_DELAY_RING),)),),
+        "dram_regions": (DramRegion("stems_stack", 0x2000),
+                         DramRegion("stems_buf", 14 * 512, align=512)),
+    }
+
 
 MODULE = Module(
     name="stems",
@@ -107,6 +123,7 @@ MODULE = Module(
     doc="Multitrack recording to the card: each track (after its fader), MAIN, CUE and the "
         "inputs as separate WAV files, 16 or 24 bits, up to 60 minutes. UP + REC opens STEMS.",
     linked=(Linked("stems", "modules/stems/stems.s", dram=True, include=gtab_inc),),
+    select=select_stems,
     detours=(Detour(FRAME_SITE, FRAME_STOCK, "stems", "stems_frame_hook",
                     "per-frame tap: the enabled tracks into the ring, then the stock routine",
                     kind="jsr", pad_to=8),

@@ -44,6 +44,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`cxosc`](cxosc/README.md) | CX OSC (machine list, no marker): PLAYBACK PTCH RATO INDX FINE FOLD MIX; SETUP CAR MOD DEC SYMM FDBK PWM; stock FX. |
 | [`delay-pingpong`](delay-pingpong/README.md) | DELAY with X as a cross-feed knob, alone. |
 | [`delay-rest`](delay-rest/README.md) | stock effects with DELAY REST: tracks whose stock DELAY is silent skip the delay's ring transfers. |
+| [`delay-ring-reclaim`](delay-ring-reclaim/README.md) | octabam-bus with DELAY RING RECLAIM in place of DELAY REST: reclaims tracks 1-7's 9.42 MiB ColdFire delay rings for STEM REC (+1,366 pages = +8.0 MiB of Flex/recorder sample RAM) while keeping stock Echo Freeze DELAY on track 8. |
 | [`devilish`](devilish/README.md) | OCTA303 and dEVILish (the Devil Fish mods on FX1 or FX2 of an OCTA-303 track) beside the stock effects but PHASER. |
 | [`direct-jump-kyoti`](direct-jump-kyoti/README.md) | stock effects with DIRECT_JUMP_KYOTI: [PTN] + [YES] toggles an immediate, clock-locked pattern change. |
 | [`distorx`](distorx/README.md) | DISTORX on FX1 and FX2, beside the stock effects but CHORUS, PLATE REV and SPRING REV, whose words it takes. |
