@@ -667,12 +667,14 @@ def capture_masterless_pickup(p,r):
 
 
 def capture_audiomidiout(p,r):
-    # An MKI capture (FUNC + BANK is the MKI's chord). FUNC + BANK opens PATTERN SETTINGS; DOWN, RIGHT enters T1's tab, five DOWNs scroll MIDI OUT (row 7) into view.
+    # An MKI capture (FUNC + BANK is the MKI's chord). FUNC + BANK opens PATTERN SETTINGS; DOWN, RIGHT enters T1's tab, five DOWNs scroll MIDI OUT (row 7) into view, a sixth MIDI DEST (row 8).
     p.chord('func','bank')
     press(p,'down');press(p,'right');press(p,'down',5)
     shot(p,'audiomidiout','row-off','PATTERN SETTINGS, track T1: MIDI OUT scrolled into view, OFF by default.',r)
     enc(p,6,1)  # the LEVEL encoder's row (0x36) edits the row
     shot(p,'audiomidiout','channel','PATTERN SETTINGS, track T1: MIDI OUT set to channel 1.',r)
+    press(p,'down');enc(p,6,1)  # MIDI DEST: BOTH (the default) -> DIN
+    shot(p,'audiomidiout','dest','PATTERN SETTINGS, track T1: MIDI DEST set to DIN, below MIDI OUT on channel 1.',r)
 
 
 def capture_microtuning(p,r):
