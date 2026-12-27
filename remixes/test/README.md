@@ -63,7 +63,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`frame-guard`](frame-guard/README.md) | Stock effects with a late frame interrupt held out of the DSP's stall window. |
 | [`frame-recovery`](frame-recovery/README.md) | FRAME GUARD with the repeated audio bank probe. |
 | [`free-loop`](free-loop/README.md) | stock effects with FREE LOOP: a loop pedal per track, the first free loop sets the tempo. |
-| [`granular`](granular/README.md) | The four-grain FLEX source engine and stock effects. |
+| [`granular`](granular/README.md) | The four-grain GRANULAR machine and FLEX source engine with stock effects. |
 | [`granular-bus`](granular-bus/README.md) | Standard octabam-bus's utilities, delay/reverb hosts, SEND and FX1 effects, with GRANULAR replacing OCTA303, WAVE CF and CX OSC. |
 | [`granular-octabam`](granular-octabam/README.md) | Standard octabam's utilities, stock and demand-loaded effects, with GRANULAR replacing OCTA303, WAVE CF and CX OSC. |
 | [`hooks`](hooks/README.md) | REC THRESHOLD and FREE LOOP together (HOOKS bridges the status icons) with STORE and the stock effects. |

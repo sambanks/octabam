@@ -118,9 +118,10 @@ A client that needs another stock site claims it itself, as any module does.
 
 ## Limits
 
-- **Three clients in one remix.** PB_TABLE (`0x400d5f38`) has room for rows
-  5 to 7. Six stock instructions read the table, two of them at MACHINES's
-  own sites, so a `TableGrow` can move it and lift the limit.
+- **Up to eight clients in one remix.** Stock `PB_TABLE` (`0x400d5f38`) has room
+  for rows 5 to 7 in place; a remix carrying four to eight clients moves the
+  table into `machines`'s `.data` (`mc_pb_table`) and repoints the four
+  remaining stock `PB_TABLE` loads through `SymbolRef`.
 - **Four machines are not clients:** OCTA303 and CX OSC are still on
   HOOKS's `machine_rows` chain, and BLACKPYRAMIDS_303 and SYNTH MACHINE are
   ports. MACHINES conflicts with each until it is a client

@@ -37,15 +37,17 @@ TEST_CLIENTS = (
     ("TA", "ta", b"TA\x01", "TESTA", FLEX, True, ("page", "tick", "keep"), 0),
     ("TB", "tb", b"TB\x02", "TESTB", FLEX, False, ("page", "sign"), 1),
     ("TC", "tc", b"TC\x03", "TESTC", FLEX, False, ("page",), 0),
+    ("TD", "td", b"TD\x01", "TESTD", FLEX, True, ("page",), 0),
 )
-PAGES = {"TA": 0x41A00000, "TB": 0x41B00000, "TC": 0x41B80000}
-DEFAULTS = {"TA": bytes(range(1, 13)), "TB": bytes(range(21, 33)), "TC": bytes(range(41, 53))}
+PAGES = {"TA": 0x41A00000, "TB": 0x41B00000, "TC": 0x41B80000, "TD": 0x41BC0000}
+DEFAULTS = {"TA": bytes(range(1, 13)), "TB": bytes(range(21, 33)),
+            "TC": bytes(range(41, 53)), "TD": bytes(range(61, 73))}
 TICKS, KEEPS, SEEN, SIGNS, SIGNED_AT, TOASTS = 0x41C00000, 0x41C00004, 0x41C00008, 0x41C0000C, 0x41C00010, 0x41C00020
 NOTIFY = 0x4005A2B8
 TEST_UNIT = f"""
         .text
         .global ta_mc_page, ta_mc_tick, ta_mc_keep, ta_mc_defaults, tb_mc_page, tb_mc_defaults, tb_mc_sign
-        .global tc_mc_page, tc_mc_defaults
+        .global tc_mc_page, tc_mc_defaults, td_mc_page, td_mc_defaults
 ta_mc_page:
         move.l  #0x{PAGES['TA']:08x},%d0
         rts
@@ -54,6 +56,9 @@ tb_mc_page:
         rts
 tc_mc_page:
         move.l  #0x{PAGES['TC']:08x},%d0
+        rts
+td_mc_page:
+        move.l  #0x{PAGES['TD']:08x},%d0
         rts
 ta_mc_tick:
         addq.l  #1,(0x{TICKS:08x}).l
@@ -76,6 +81,8 @@ tb_mc_defaults:
         .byte   21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32
 tc_mc_defaults:
         .byte   41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52
+td_mc_defaults:
+        .byte   61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72
 """
 # The stock validator's body (0x40002320, after the prologue mc_stock_validate replays):
 # record track 2's first knob byte as stock saw it, clamp it, return as stock returns.
@@ -155,8 +162,17 @@ def unicorn(clients):
         bytes(LFO_D[8 + (k & 1)] for k in range(6))
     stock_pages = [0x400D301C, 0x400D31AE, 0x400D3340, 0x400D34D2, 0x400D3664, 0x400D34D2, 0x400D34D2, 0]
     n = len(clients)
+    pb = sym["mc_pb_table"]
     name = " + ".join(c[0] for c in clients)
     rows = {c[0]: 5 + i for i, c in enumerate(clients)}
+    if n <= DECL["STOCK_PB_ROOM"]:
+        check(pb == PB_TABLE and DECL["symbol_refs"](n) == (),
+              f"[{name or 'no client'}] mc_pb_table stays at stock PB_TABLE (0x{PB_TABLE:08x}) with no SymbolRefs")
+    else:
+        init_pb = [rd(pb + 4 * i) for i in range(5 + n)]
+        check(pb != PB_TABLE and init_pb == list(DECL["STOCK_PB"]) + [0] * n
+              and len(DECL["symbol_refs"](n)) == 4,
+              f"[{name}] mc_pb_table relocates to .data (0x{pb:08x}) with stock's five pages + {n} slots and 4 SymbolRefs")
 
     def reset():
         u.mem_write(PARTX, bytes(0x18B2))
@@ -166,6 +182,11 @@ def unicorn(clients):
         u.mem_write(CUR_TRACK, b"\x02")
         for i, p in enumerate(stock_pages):
             wr(PB_TABLE + 4 * i, p)
+        if pb != PB_TABLE:
+            for i, p in enumerate(DECL["STOCK_PB"]):
+                wr(pb + 4 * i, p)
+            for i in range(5, 5 + n):
+                wr(pb + 4 * i, 0)
         for a in (TICKS, KEEPS, SEEN, SIGNS, TOASTS, SRC_CURSOR, SRC_FOCUS, SRC_WIN):
             wr(a, 0)
         u.mem_write(sym["mc_pick"], b"\x00")
@@ -311,7 +332,7 @@ def unicorn(clients):
     reset()
     wr(SRC_CURSOR, 5)
     run(sym["mc_setup_key"], 0x4003D1CC, stack=(DONE, 0x21))                   # RIGHT on TA's row
-    picked = (rd(SRC_CURSOR), rb(sym["mc_pick"])[0], rd(PB_TABLE + 4))
+    picked = (rd(SRC_CURSOR), rb(sym["mc_pick"])[0], rd(pb + 4))
     wr(SRC_FOCUS, 1)
     track(2, "flex")
     pc, x, _ = run(sym["mc_src_commit2"], 0x4005A856, {0: 0, 2: 2, 9: BANK})  # the slot list commits
@@ -320,7 +341,7 @@ def unicorn(clients):
     back = (rd(SRC_CURSOR), rb(sym["mc_pick"])[0])
     run(sym["mc_tick"], 0x40052228)
     check(picked == (FLEX, 5, PAGES["TA"]) and x[1] == FLEX and signed == clients[0][2] and back == (5, 0)
-          and rd(PB_TABLE + 4) == stock_pages[1],
+          and rd(pb + 4) == stock_pages[1],
           f"[{name}] RIGHT on TA's row opens FLEX's slot list with TA's page, the commit signs TA, LEFT returns "
           f"to its row and FLEX's page comes back ({picked}, {signed}, {back})")
     # a pick ends when SRC SETUP closes from the slot list (NO, FUNC + SRC: no LEFT is seen)
@@ -330,10 +351,10 @@ def unicorn(clients):
     run(sym["mc_setup_key"], 0x4003D1CC, stack=(DONE, 0x21))
     wr(SRC_FOCUS, 1)
     run(sym["mc_tick"], 0x40052228)
-    held = (rb(sym["mc_pick"])[0], rd(PB_TABLE + 4))
+    held = (rb(sym["mc_pick"])[0], rd(pb + 4))
     wr(SRC_WIN, 0)
     run(sym["mc_tick"], 0x40052228)
-    check(held == (5, PAGES["TA"]) and rb(sym["mc_pick"])[0] == 0 and rd(PB_TABLE + 4) == stock_pages[1],
+    check(held == (5, PAGES["TA"]) and rb(sym["mc_pick"])[0] == 0 and rd(pb + 4) == stock_pages[1],
           f"[{name}] a pick holds while SRC SETUP's window is open and ends when it closes, FLEX's page back")
     if n > 1:
         reset()
@@ -363,18 +384,18 @@ def unicorn(clients):
     track(3, "flex")
     pc, x, _ = run(sym["mc_resolve_pb"], 0x40031ED6, {5: 1, 8: PARTX + 0x22 + 2})
     pc1, x1, _ = run(sym["mc_resolve_pb"], 0x40031ECE, {5: 1, 8: PARTX + 0x22 + 3})
-    check((pc, x[0], pc1, x1[8]) == (0x40031ED6, PAGES[clients[-1][0]], 0x40031ECE, PB_TABLE),
-          f"[{name}] mc_resolve_pb: a client's track its client's page, a FLEX track stock's table")
+    check((pc, x[0], pc1, x1[8]) == (0x40031ED6, PAGES[clients[-1][0]], 0x40031ECE, pb),
+          f"[{name}] mc_resolve_pb: a client's track its client's page, a FLEX track mc_pb_table")
     pc, x, _ = run(sym["mc_lfo_pb"], 0x4003C058, {1: 0x1234, 8: PARTX + 0x22 + 2})
     pc1, x1, _ = run(sym["mc_lfo_pb"], 0x4003C054, {8: PARTX + 0x22 + 3})
-    check((pc, x[1], x[10], pc1, x1[8]) == (0x4003C058, 0x1234, PAGES[clients[-1][0]], 0x4003C054, PB_TABLE),
-          f"[{name}] mc_lfo_pb: a client's track names its client's knobs (d1 kept), a FLEX track stock's")
+    check((pc, x[1], x[10], pc1, x1[8]) == (0x4003C058, 0x1234, PAGES[clients[-1][0]], 0x4003C054, pb),
+          f"[{name}] mc_lfo_pb: a client's track names its client's knobs (d1 kept), a FLEX track mc_pb_table")
 
     # 8. the UI tick
     reset()
     run(sym["mc_tick"], 0x40052228)
-    check([rd(PB_TABLE + 4 * r) for r in range(5, 5 + n)] == [PAGES[c[0]] for c in clients]
-          and rd(TICKS) == 1 and rd(PB_TABLE + 4) == stock_pages[1],
+    check([rd(pb + 4 * r) for r in range(5, 5 + n)] == [PAGES[c[0]] for c in clients]
+          and rd(TICKS) == 1 and rd(pb + 4) == stock_pages[1],
           f"[{name}] mc_tick: each client's page as its row's, TA's tick once, FLEX's page untouched")
 
     # 9. the Part validator
@@ -475,10 +496,16 @@ def installed(remix):
     bad = [hex(pk.addr) for pk in pokes if img[pk.addr - BASE_IMG:pk.addr - BASE_IMG + len(pk.write)] != pk.write]
     check(not bad, f"[{remix}] the machine list has {5 + n} rows: each of the {len(pokes)} pokes in the image"
                    f"{f' {bad}' if bad else ''}")
+    refs = DECL["symbol_refs"](n)
+    bad_refs = [hex(ref.addr) for ref in refs if rd(ref.addr) != sym[ref.symbol]]
+    check(not bad_refs, f"[{remix}] PB_TABLE SymbolRefs ({len(refs)}): "
+                        f"{'relocated to mc_pb_table' if refs else 'stock PB_TABLE in place'}"
+                        f"{f' {bad_refs}' if bad_refs else ''}")
 
 
 def main():
-    for n, what in ((0, "no client"), (1, "one client"), (2, "two clients"), (3, "three clients")):
+    for n, what in ((0, "no client"), (1, "one client"), (2, "two clients"),
+                    (3, "three clients"), (4, "four clients")):
         print(f"machines: MACHINES under Unicorn, {what}")
         unicorn(TEST_CLIENTS[:n])
     print("machines: the real clients")

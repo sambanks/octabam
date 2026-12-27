@@ -8,7 +8,8 @@ in CLIENTS order), signs a track that chooses it, and answers every stock site
 that shows or stores a track's machine. A client claims none of those sites.
 """
 
-from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Poke, Evidence, Level, machine_signature_error
+import dataclasses
+from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Poke, Evidence, Level, SymbolRef, machine_signature_error
 
 H = bytes.fromhex
 
@@ -24,12 +25,27 @@ CLIENTS = (
     ("ANALOG BD", "ab", b"AB\x01", "ANALOG BD", FLEX, False, ("page",), 0),
     # WAVE's cost bounds it at two a Part (modules/wavecf, WC_MAX); its paste guard is HOOKS's (wc_admit)
     ("WAVE CF", "wc", b"WV\x01", "WAVE", FLEX, False, ("page", "sign"), 2),
+    ("GRANULAR", "gr", b"GR\x01", "GRANULAR", FLEX, True, ("page",), 0),
 )
 HOOKS = ("page", "tick", "keep", "sign")
 TRACKS = 8
-# PB_TABLE (0x400d5f38) has slots 0..6 and a spare zero word at 0x400d5f54; the FX1 table
-# starts at 0x400d5f58: three client rows at most until the table is moved.
-MAX = 3
+# Stock PB_TABLE (0x400d5f38) has slots 0..6 and a spare zero word at 0x400d5f54 before FX1's
+# table at 0x400d5f58 (room for three client rows in place); selections with four or more clients
+# move the table into machines's .data (mc_pb_table) and repoint the four remaining stock readers.
+PB_TABLE = 0x400D5F38
+STOCK_PB_ROOM = 3
+MAX = 8
+STOCK_PB = (0x400D301C, 0x400D31AE, 0x400D3340, 0x400D34D2, 0x400D3664)
+PB_REFS = (
+    SymbolRef(0x4003A526, PB_TABLE, "machines", "mc_pb_table",
+              "SETUP's editor reads the relocated PLAYBACK table"),
+    SymbolRef(0x4003C8CC, PB_TABLE, "machines", "mc_pb_table",
+              "SRC SETUP's drawer reads the relocated PLAYBACK table"),
+    SymbolRef(0x4003D136, PB_TABLE, "machines", "mc_pb_table",
+              "SRC SETUP's keys read the relocated PLAYBACK table"),
+    SymbolRef(0x400585EC, PB_TABLE, "machines", "mc_pb_table",
+              "SRC SETUP's open reads the relocated PLAYBACK table"),
+)
 STOCK_NAMES = (0x400B3EAC, 0x400B3E98, 0x400B7C67, 0x400B5413, 0x400B7A63)
 
 
@@ -66,18 +82,18 @@ def present(modules):
     on = tuple(c for c in CLIENTS if c[0] in modules)
     if len(on) > MAX:
         raise ValueError(f"MACHINES: {', '.join(c[0] for c in on)} need {len(on)} rows after the "
-                         f"stock five; PB_TABLE has room for {MAX}")
+                         f"stock five; mc_pb_table supports at most {MAX}")
     return on
 
 
 def machines_inc(modules, remix=None):
-    """remix.inc for machines.s: the clients' tables, and each client's row word."""
+    """remix.inc for machines.s: the clients' tables, each client's row word, and mc_pb_table."""
     on = present(modules)
     n = len(on)
     hook = lambda c, h: f"{c[1]}_mc_{h}" if h in c[6] else "0"            # noqa: E731
     out = [f".set MC_END, {5 + n}", "        .balign 4",
            "        .global mc_count, mc_sigs, mc_defaults, mc_flags, mc_limits, mc_pages, mc_ticks, mc_keeps, mc_signs",
-           "        .global mc_src_names",
+           "        .global mc_src_names, mc_pb_table",
            f"mc_count: .long {n}"]
     out.append("mc_sigs:")
     out += [f"        .long 0x{int.from_bytes(c[2] + bytes(1), 'big'):08x}" for c in on]
@@ -97,6 +113,19 @@ def machines_inc(modules, remix=None):
         out += [f"        .global {c[1]}_mc_row", f"{c[1]}_mc_row: .long {5 + i}"]
     for i, c in enumerate(on):
         out.append(f'mc_name_{i}: .asciz "{c[3]}"')
+    if n <= STOCK_PB_ROOM:
+        out.append(f".set mc_pb_table, 0x{PB_TABLE:08x}")
+    else:
+        out += [
+            '        .section .data,"aw"',
+            "        .balign 4",
+            "        .global mc_pb_clients",
+            "mc_pb_table:",
+            *(f"        .long 0x{a:08x}" for a in STOCK_PB),
+            "mc_pb_clients:",
+            f"        .zero {4 * n}",
+            "        .text",
+        ]
     out.append("        .balign 2")
     return "\n".join(out) + "\n"
 
@@ -160,9 +189,22 @@ check_clients(CLIENTS)
 UNIT = Linked("machines", "modules/machines/machines_unit.s", cpu="5475", dram=True, include=machines_inc)
 
 
+def symbol_refs(n):
+    """Stock PB_TABLE sites repointed to mc_pb_table when more than three clients are selected."""
+    return PB_REFS if n > STOCK_PB_ROOM else ()
+
+
+def linked_for(n):
+    """The linked unit, declaring mc_pb_clients boot-mutable when relocated into .data."""
+    if n <= STOCK_PB_ROOM:
+        return (UNIT,)
+    return (dataclasses.replace(UNIT, boot_mutable=(("mc_pb_clients", 4 * n),)),)
+
+
 def select(modules):
-    """The rows this selection's clients need."""
-    return {"pokes": pokes(len(present(modules)))}
+    """The rows and PLAYBACK table this selection's clients need."""
+    n = len(present(modules))
+    return {"linked": linked_for(n), "pokes": pokes(n), "symbol_refs": symbol_refs(n)}
 
 
 MODULE = Module(
@@ -171,11 +213,12 @@ MODULE = Module(
     kind=Kind.CF_PATCH,
     category=Category.MACHINES, author="djib", author_url="https://github.com/Djibdjib",
     evidence=(Evidence(Level.EMULATOR, ref="modules/machines/verify.py",
-        note="verify.py: the list, SRC SETUP, the commits and the validator under Unicorn, for one and two clients"),),
+        note="verify.py: the list, SRC SETUP, the commits and the validator under Unicorn, for zero through four clients"),),
     doc="Platform: the machine list and SRC SETUP, held once for every added machine.",
-    linked=(UNIT,),
+    linked=linked_for(len(CLIENTS)),
     detours=DETOURS,
     pokes=pokes(len(CLIENTS)),
+    symbol_refs=symbol_refs(len(CLIENTS)),
     select=select,
     # The machines still on HOOKS' machine_rows chain, and the ports outside it, until each is a client.
     conflicts=(
