@@ -1,0 +1,1 @@
+- **REC CROSS-TRACK FIX in Octabam, Octabam Bus and Octabam Verbs.** A recording into R1-R8 that is still running now reads back in full when another track is selected: in the Audio Editor, with SAVE THIS RECORDING, and from another track playing it. Before, it read back as empty until the track that was recording was selected again.
