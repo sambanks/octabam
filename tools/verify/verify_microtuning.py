@@ -57,7 +57,8 @@ from remix import brain, brainfile, registry  # noqa: E402
 from unicorn.m68k_const import (  # noqa: E402
     UC_M68K_REG_A2, UC_M68K_REG_A3,
     UC_M68K_REG_A4, UC_M68K_REG_A5, UC_M68K_REG_A6, UC_M68K_REG_A7,
-    UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D5,
+    UC_M68K_REG_D0, UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D3,
+    UC_M68K_REG_D4, UC_M68K_REG_D5, UC_M68K_REG_D6, UC_M68K_REG_D7,
 )
 
 IMAGE = ROOT / "out/mainos_bus.bin"
@@ -188,6 +189,82 @@ def uc_tstr_scaled_tempo(uc, ptch: int, tempo: int = 2880, reverse: bool = False
         return uc.reg_read(UC_M68K_REG_A4) & 0xFFFF
     uc.emu_start(0x4000899A, 0x400089F4, count=200)
     return uc.reg_read(UC_M68K_REG_D1) & 0xFFFF
+
+
+_CALLEE_CANARIES = (
+    (UC_M68K_REG_D2, 0x22222222),
+    (UC_M68K_REG_D3, 0x33333333),
+    (UC_M68K_REG_D4, 0x44444444),
+    (UC_M68K_REG_D5, 0x55555555),
+    (UC_M68K_REG_D6, 0x66666666),
+    (UC_M68K_REG_D7, 0x77777777),
+    (UC_M68K_REG_A2, 0x47022220),
+    (UC_M68K_REG_A3, 0x47033330),
+    (UC_M68K_REG_A4, 0x47044440),
+    (UC_M68K_REG_A5, 0x47055550),
+    (UC_M68K_REG_A6, 0x47066660),
+)
+
+
+def uc_lookup_q26(uc, tramp_addr: int, fn_addr: int, ptch_u16: int,
+                  check_abi: bool = False) -> tuple[int, bool]:
+    """Invoke `uint32_t mt_lookup_q26(uint32_t ptch_u16)` via C ABI, optionally
+    seeding and verifying preservation of %d2-%d7/%a2-%a6 and %macsr/%acc0/%accext01."""
+    stack = 0x47180000
+    dump = 0x47190000
+    # Trampoline:
+    #   moveq   #0,%d0            (7000)
+    #   move.l  %d0,%macsr        (a900)
+    #   move.l  #0x13579bdf,%d0   (203c 1357 9bdf)
+    #   move.l  %d0,%acc0         (a100)
+    #   move.l  #0x0000005a,%d0   (203c 0000 005a)
+    #   move.l  %d0,%accext01     (ab00)
+    #   movea.w #0x0080,%a1       (327c 0080)
+    #   move.l  %a1,%macsr        (a909)
+    #   move.l  %d1,-(%sp)        (2f01 -- ptch_u16 passed in %d1, fixed code!)
+    #   jsr     fn_addr           (4eb9 xxxx xxxx)
+    #   addq.l  #4,%sp            (588f)
+    #   move.l  %macsr,%a1        (a989)
+    #   moveq   #0,%d1            (7200)
+    #   move.l  %d1,%macsr        (a901)
+    #   lea     dump,%a0          (41f9 4719 0000)
+    #   move.l  %a1,(%a0)+        (20c9)
+    #   move.l  %accext01,%d1     (ab81)
+    #   move.l  %d1,(%a0)+        (20c1)
+    #   movclr.l %acc0,%d1        (a1c1)
+    #   move.l  %d1,(%a0)+        (20c1)
+    #   nop                       (4e71 -- stop address)
+    code = (
+        b"\x70\x00\xa9\x00"
+        b"\x20\x3c\x13\x57\x9b\xdf\xa1\x00"
+        b"\x20\x3c\x00\x00\x00\x5a\xab\x00"
+        b"\x32\x7c\x00\x80\xa9\x09"
+        b"\x2f\x01"
+        + b"\x4e\xb9" + struct.pack(">I", fn_addr)
+        + b"\x58\x8f"
+        b"\xa9\x89\x72\x00\xa9\x01"
+        b"\x41\xf9" + struct.pack(">I", dump)
+        + b"\x20\xc9\xab\x81\x20\xc1\xa1\xc1\x20\xc1\x4e\x71"
+    )
+    end_pc = tramp_addr + len(code) - 2
+    if bytes(uc.mem_read(tramp_addr, len(code))) != code:
+        uc.mem_write(tramp_addr, code)
+    uc.reg_write(UC_M68K_REG_A7, stack)
+    uc.reg_write(UC_M68K_REG_D1, ptch_u16 & 0xFFFFFFFF)
+    if check_abi:
+        for reg, val in _CALLEE_CANARIES:
+            uc.reg_write(reg, val)
+    uc.emu_start(tramp_addr, end_pc, count=600)
+    got_d0 = uc.reg_read(UC_M68K_REG_D0) & 0xFFFFFFFF
+    abi_ok = uc.reg_read(UC_M68K_REG_A7) == stack
+    if check_abi:
+        for reg, val in _CALLEE_CANARIES:
+            if (uc.reg_read(reg) & 0xFFFFFFFF) != val:
+                abi_ok = False
+        got_macsr, got_ext, got_acc0 = struct.unpack(">III", uc.mem_read(dump, 12))
+        if (got_macsr & 0xFF) != 0x80 or (got_ext & 0xFF) != 0x5A or got_acc0 != 0x13579BDF:
+            abi_ok = False
+    return got_d0, abi_ok
 
 
 def keys_script(keys: list[tuple[str, int]], start_ms: int = 1500) -> str:
@@ -405,11 +482,11 @@ def main(argv: list[str]) -> int:
               f"primes={sorted(seen_primes)}")
 
     syms = runtime_symbols()
-    for req in ("mt_pitch_hook", "mt_tstr_fwd", "mt_tstr_rev", "mt_pitch_tables", "mt_recip_tables"):
+    for req in ("mt_pitch_hook", "mt_tstr_fwd", "mt_tstr_rev", "mt_lookup_q26", "mt_pitch_tables", "mt_recip_tables"):
         if req not in syms:
             check(f"runtime symbol {req} present", False)
             return 1
-    check("runtime exports mt_pitch_hook, mt_tstr_fwd, mt_tstr_rev and tables", True)
+    check("runtime exports mt_pitch_hook, mt_tstr_fwd, mt_tstr_rev, mt_lookup_q26 and tables", True)
 
     tune_sym = syms.get("brain_v_octabam_microtuning_1")
     root_sym = syms.get("brain_v_octabam_microtuning_2")
@@ -590,6 +667,80 @@ def main(argv: list[str]) -> int:
                   q_lo < q_mid < q_hi and abs(q_mid - (q_lo + q_hi) // 2) <= 2 and q_half_rate < q_hi,
                   f"0x5300={q_lo:#x} 0x5380={q_mid:#x} 0x5400={q_hi:#x}")
 
+        # 1d. Shared C-ABI mt_lookup_q26(ptch_u16) service:
+        #     - 12-TET (TUNE = 0) bit-for-bit parity with stock 0x400aa294 across
+        #       all 128 raw steps + fractional LFO sub-steps + out-of-range clamps
+        #     - All 84 (TUNE, ROOT) active tables + fractional LFO sub-steps
+        #     - Full C-ABI %d2-%d7/%a2-%a6 and %macsr/%acc0/%accext01 preservation
+        fn_lu = syms["mt_lookup_q26"]
+        tramp_lu = 0x47001000
+        lu_12tet_bad = 0
+        lu_abi_ok = True
+        stock_bytes = STOCK.read_bytes()
+
+        def stock_12tet_oracle(pw_u16: int) -> int:
+            if ok_emac and pw_u16 <= 0x7F00:
+                return uc_increment(uc_s, tramp, pw_u16)
+            d0 = min(0x7F00, pw_u16 & 0xFFFF)
+            shr = 1
+            if d0 > 0x4000:
+                d0 -= 0x3C00
+                shr = 0
+            idx = d0 >> 5
+            off = (0x400AA294 - 0x40000400) + idx * 4
+            y0, y1 = struct.unpack(">II", stock_bytes[off:off + 8])
+            frac = d0 & 0x1F
+            if frac == 0:
+                return y0 >> shr
+            # ColdFire fractional EMAC: acc0 = y0 - ((frac<<26)*y0 >> 31) + ((frac<<26)*y1 >> 31)
+            q31 = frac << 26
+            acc = y0 - ((q31 * y0) >> 31) + ((q31 * y1) >> 31)
+            return acc >> shr
+
+        for r_idx in (0, 7, 11):
+            set_tune_root(0, r_idx)
+            for raw in range(128):
+                pw = raw << 8
+                got_lu, abi_ok = uc_lookup_q26(uc_p, tramp_lu, fn_lu, pw, check_abi=(raw in (0, 64, 127)))
+                lu_abi_ok = lu_abi_ok and abi_ok
+                if got_lu != stock_12tet_oracle(pw):
+                    lu_12tet_bad += 1
+            if ok_emac:
+                for pw in (0x0400, 0x1937, 0x2A5F, 0x3FFF, 0x4000, 0x4001, 0x5480, 0x63A5, 0x7C00):
+                    got_lu, abi_ok = uc_lookup_q26(uc_p, tramp_lu, fn_lu, pw, check_abi=True)
+                    lu_abi_ok = lu_abi_ok and abi_ok
+                    if got_lu != uc_increment(uc_s, tramp, pw):
+                        lu_12tet_bad += 1
+            for pw_hi in (0x8000, 0xFFFF):
+                got_hi, abi_ok = uc_lookup_q26(uc_p, tramp_lu, fn_lu, pw_hi, check_abi=True)
+                lu_abi_ok = lu_abi_ok and abi_ok
+                if got_hi != 0x08000000:
+                    lu_12tet_bad += 1
+        check("mt_lookup_q26 in 12-TET matches stock 0x400aa294 bit-for-bit across all 128 raw steps + fractional LFOs",
+              lu_12tet_bad == 0, f"mismatches={lu_12tet_bad}")
+
+        lu_84_bad = 0
+        for t_idx, t_name in enumerate(m.TUNE_LABELS[1:], start=1):
+            for r_idx in range(12):
+                set_tune_root(t_idx, r_idx)
+                pt = m.pitch_table(t_name, r_idx)
+                for raw in (0, 4, 19, 39, 64, 69, 84, 94, 99, 109, 114, 119, 124, 127):
+                    pw = raw << 8
+                    got_lu, abi_ok = uc_lookup_q26(uc_p, tramp_lu, fn_lu, pw, check_abi=(raw == 84))
+                    lu_abi_ok = lu_abi_ok and abi_ok
+                    if got_lu != pt[raw]:
+                        lu_84_bad += 1
+                if ok_emac:
+                    for pw in (0x2B40, 0x4080, 0x5380, 0x67C0):
+                        got_lu, abi_ok = uc_lookup_q26(uc_p, tramp_lu, fn_lu, pw, check_abi=(r_idx == 0))
+                        lu_abi_ok = lu_abi_ok and abi_ok
+                        if got_lu != uc_increment(uc_p, tramp, pw):
+                            lu_84_bad += 1
+        check("mt_lookup_q26 matches all 84 (TUNE, ROOT) Q26 tables + fractional LFO steps bit-for-bit",
+              lu_84_bad == 0, f"mismatches={lu_84_bad}")
+        check("mt_lookup_q26 preserves %d2-%d7/%a2-%a6 and %macsr/%acc0/%accext01 under C ABI",
+              lu_abi_ok)
+
     # =========================================================================
     # TIER 2: Front-panel PROJ > BRAIN > SETTINGS menu & card.work persistence
     # =========================================================================
@@ -618,17 +769,57 @@ def main(argv: list[str]) -> int:
             v_dump = work / "vals.bin"
             ui_log = work / "ui.log"
             ui_card_out = work / "ui_settings_out.img"
+            frac_12tet_cases = (0x0400, 0x1937, 0x2A5F, 0x3FFF, 0x4000, 0x4001, 0x5480, 0x63A5, 0x7C00)
+            frac_ji_cases = (0x2B40, 0x4080, 0x5380, 0x67C0)
+            ji_idx = m.TUNE_LABELS.index("5-LIM JI")
+            step_args: list[str] = []
+            for pw in frac_12tet_cases:
+                step_args += ["--step", f"-:call:{fn_lu:#x},{pw:#x}"]
+            step_args += ["--step", f"-:poke:{tune_sym + 3:#x}={ji_idx}"]
+            for pw in frac_ji_cases:
+                step_args += ["--step", f"-:call:{fn_lu:#x},{pw:#x}"]
+            step_args += ["--step", f"-:poke:{tune_sym + 3:#x}=0"]
             cmd = [
                 str(EMU), "--image", str(IMAGE), "--mkii", "--card", str(card_in),
                 "--set", "OCTABAM", "--project", "MTUNE", "--load-ms", "90000",
+                *step_args,
                 "--live-script", str(ui_script), "--card-out", str(ui_card_out),
                 "--mem-dump", f"{tune_sym:#x},4={v_dump}.t;{root_sym:#x},4={v_dump}.r",
             ]
             with ui_log.open("w") as fh:
                 res = subprocess.run(cmd, cwd=ROOT, stdout=fh, stderr=subprocess.STDOUT, timeout=600)
-            ended = res.returncode == 0 and "ended on quit" in ui_log.read_text()
+            ui_txt = ui_log.read_text()
+            ended = res.returncode == 0 and "ended on quit" in ui_txt
             check("BRAIN > SETTINGS panel script completed cleanly under ot_emu", ended)
             if ended:
+                call_d0s = [int(x, 16) for x in re.findall(r"call\s+:\s+0x[0-9a-f]+\(1 arg\) returned, d0 = (0x[0-9a-f]+)", ui_txt)]
+                ji_pt = m.pitch_table("5-LIM JI", 0)
+
+                def emac_interp_u32(y0: int, y1: int, q31: int) -> int:
+                    acc = (y0 << 8) - (((q31 * y0) >> 23) & ~0) + ((q31 * y1) >> 23)
+                    return (acc >> 8) & 0xFFFFFFFF
+
+                want_calls: list[int] = []
+                for pw in frac_12tet_cases:
+                    d0 = min(0x7FFF, pw)
+                    shr = 1
+                    if d0 > 0x4000:
+                        d0 -= 0x3C00
+                        shr = 0
+                    idx = d0 >> 5
+                    off = (0x400AA294 - 0x40000400) + idx * 4
+                    y0, y1 = struct.unpack(">II", stock_bytes[off:off + 8])
+                    q31 = (d0 & 0x1F) << 26
+                    want_calls.append(emac_interp_u32(y0, y1, q31) >> shr)
+                for pw in frac_ji_cases:
+                    idx = pw >> 8
+                    q31 = (pw & 0xFF) << 23
+                    want_calls.append(emac_interp_u32(ji_pt[idx], ji_pt[idx + 1], q31))
+
+                frac_bad = sum(1 for g, w in zip(call_d0s, want_calls) if g != w)
+                check("ot_emu hardware-EMAC mt_lookup_q26 matches fractional 12-TET & 5-LIM JI LFO steps",
+                      len(call_d0s) == len(want_calls) and frac_bad == 0,
+                      f"calls={len(call_d0s)}/{len(want_calls)} mismatches={frac_bad}")
                 got_t = struct.unpack(">I", pathlib.Path(f"{v_dump}.t").read_bytes())[0]
                 got_r = struct.unpack(">I", pathlib.Path(f"{v_dump}.r").read_bytes())[0]
                 check("BRAIN > SETTINGS updated live brain_values[] to TUNE=BOHLEN-PRC (6), ROOT=D (2)",
