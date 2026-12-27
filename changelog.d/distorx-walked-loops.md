@@ -1,0 +1,1 @@
+- **DISTORX: less DSP load, same sound.** `modules/distorx`: by the cycle model, of a DSP core per instance, the RAT and the TURBO fall from 8.3 % to 4.8 % at their dearest and the SD-1 from 6.3 % to 3.6 %. The sample loops walk their coefficients and state by pointer, in the order they use them.
