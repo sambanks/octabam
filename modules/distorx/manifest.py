@@ -316,7 +316,8 @@ PTABLE = WF + LN + EXP + TAPER + TP + OM + MK
 CONSTQ = {k: _q(v) for k, v in {**CONST, **RCONST}.items()}
 CONSTQ.update(WF_AT=WF_AT, LN_AT=LN_AT, EXP_AT=EXP_AT, TAP_AT=TAP_AT, TP_AT=TP_AT, OM_AT=OM_AT,
               MK_AT=MK_AT, MK_AT6=MK_AT + 6, OMB=OM_AT + 7 * 16,
-              OMB16=OM_AT + 7 * 16 - 16)   # OMB16: the RAT loop's lookup runs 16 high (the 2m form)
+              OMP16=OM_AT + 7 * 16 + 16)   # OMP16: the RAT loop's lookup runs 16 low (2m read as a signed word)
+CONSTQ.update(WFP16=WF_AT + 14 * 16 + 16)      # the SD-1 loop's, the same way
 
 _P = Formatter.PLAIN
 _B = Formatter.BIPOLAR
@@ -341,7 +342,10 @@ MODULE = Module(
              "octa303_optimus_23, and ACIDV97 (remix acidhyb, fork branch octa303-ibrido3, 20 Nov), where the "
              "table sits in the stock curve bank. On FX1 and on FX2, every MODE, at most three DISTORX so far, on "
              "almost all tracks but never T8; an LFO and scenes worked. By ear, no fault heard. Not a measurement. "
-             "Id 0x1b itself is still not flashed"),),
+             "Id 0x1b itself is still not flashed"),
+              Evidence(Level.UNIT, unit="MKI", who="MaMarko", image="a private remix, BUILD 13", date="2026-12-26",
+        note="v11's loops (distorx.asm's code as here) on T1, T5 and T6 beside two hybrid OCTA303s. By ear, no fault "
+             "heard. Not a measurement"),),
     doc="SD-1 + RAT + Turbo RAT in one insert: MODE picks the pedal (OFF first), a 3 ms fade between them.",
     menu=MenuEntry(
         fx2_id=0x1b,                  # a free id (README "FX id"); stock SPATIALIZER keeps 0x05
