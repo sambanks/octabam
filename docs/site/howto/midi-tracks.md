@@ -13,7 +13,7 @@ octabam, octabam-verbs and octabam-bus have all five tools.
 | [HARM](../reference/manual/midi-usb/scales.md#notes-follow-the-scale-harm), part of SCALES | whether the notes follow the scale when KEY changes | NOTE SETUP (**FUNC + SRC**), encoder **F** |
 | [CHORDS FACTORY](../reference/manual/midi-usb/chords.md) | which chords a track plays | **SRC** twice opens the CHORDS page; CHORDS trig mode (**FUNC + DOWN**) |
 | [MIDI FOLLOW](../reference/manual/midi-usb/midi-follow.md) | which notes a track plays: another track's | NOTE SETUP, encoder **D** (RFOL) |
-| [MIDI ROUTING](../reference/manual/midi-usb/midi-routing.md) | where a track's notes go | NOTE SETUP, encoder **A** (CHAN), then press **A** or **YES** |
+| [MIDI ROUTING](../reference/manual/midi-usb/midi-routing.md) | where a track's notes go | NOTE SETUP, encoder **A** (CHAN), then **YES** |
 
 A track's notes pass through them in this order. CHORDS FACTORY or the
 steps give the notes. HARM moves them onto the scale. FOLLOW can swap them
@@ -51,7 +51,7 @@ to track 1's scale.
 ### 3. Play the bass on an audio track
 
 1. On track 2's NOTE SETUP, turn **A** (CHAN) past 16 to **T5** and press
-   **A** or **YES**. As with any CHAN change, it applies only then. The bass now plays audio track 5 and leaves no MIDI port.
+   **YES**. The bass now plays audio track 5 and leaves no MIDI port.
 2. Press **AUDIO**, **TRACK 5**, and choose a machine that plays notes, such
    as CX OSC or OCTA-303.
 

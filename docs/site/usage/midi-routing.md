@@ -18,8 +18,8 @@ output.
 
 ## Play an audio track (T1..T8)
 
-Turn CHAN past 16 to T1..T8, then press A or YES. As with CHAN 1..16, the
-new CHAN applies only then: leaving NOTE SETUP without it keeps the old one.
+Turn CHAN past 16 to T1..T8, then press YES, as for any NOTE SETUP change.
+Leaving NOTE SETUP without YES keeps the old CHAN.
 The MIDI track's notes, arp and chords now play that audio track, and nothing
 else:
 
