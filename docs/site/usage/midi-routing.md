@@ -10,6 +10,8 @@ MIDI Routing was called MIDI LOOPBACK before.
 2. Turn A: CHAN past 16 to T1..T8.
 3. Press A or YES to apply it, as for any NOTE SETUP value.
 
+Leaving NOTE SETUP without pressing A or YES keeps the old CHAN.
+
 ![MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.](../../img/midi-routing/channel-target.png)
 
 The MIDI track then plays that audio track:
