@@ -4,6 +4,6 @@
 [`octabam-verbs`](../../remixes/octabam-verbs/README.md) it is hidden (`Remix.hidden`): no chooser row and no knob
 names. It has no DSP code of its own: `MenuEntry(dsp_of="VERBERATION")` points its id at VERBERATION's init and proc
 on both payloads, so an id that reaches the engine runs VERBERATION. Its defaults are HALL's knob values;
-[VERB PARTS](../verb-parts/README.md) writes them, with VERBERATION's id, over a Part saved with DARK REV.
+[VERB PARTS](../verb-parts/README.md) starts from them, with VERBERATION's id, for a Part saved with DARK REV.
 
 Knobs, modes, measurements and costs are VERBERATION's.

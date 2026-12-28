@@ -148,7 +148,7 @@ def unit_ctrl(dev):
     return lambda off, n: bytes(dev.ctrl_transfer(0xc0, 0x5a, off, 0, n, timeout=1000))
 
 
-CMD_DISK_ENTER, CMD_DISK_LEAVE, CMD_BOOT, CMD_SCAN = 1, 2, 3, 4
+CMD_DISK_ENTER, CMD_DISK_LEAVE, CMD_BOOT, CMD_SCAN, CMD_BOOT_ONCE = 1, 2, 3, 4, 5
 NLEN = 24                       # bytes a name of REMIX SWITCH's list (modules/remix-switch/switch.s)
 
 
@@ -170,16 +170,17 @@ def remixes(ctrl, peek1):
     return [raw[NLEN * i:NLEN * (i + 1)].split(b"\0")[0] for i in range(n)]
 
 
-def boot(cmd1, ctrl, peek1, name):
+def boot(cmd1, ctrl, peek1, name, once=False):
     """Boot /BRAIN/REMIXES/<name> through REMIX SWITCH (COMMAND 3: the file's index in the unit's list and
     the hash of its name, which the unit checks against that list). True when taken: the unit stops the
     sequencer, syncs the card, stages the file and resets, so it leaves the bus. False when the name is
-    not in the list (send COMMAND 4 first after writing a file) or the unit refuses."""
+    not in the list (send COMMAND 4 first after writing a file) or the unit refuses. once: COMMAND 5, the same
+    boot without saving the file as the choice a power-on boots."""
     name = name.encode() if isinstance(name, str) else name
     names = remixes(ctrl, peek1)
     if name not in names:
         return False
-    return command(cmd1, CMD_BOOT | names.index(name) << 8, name_hash(name))
+    return command(cmd1, (CMD_BOOT_ONCE if once else CMD_BOOT) | names.index(name) << 8, name_hash(name))
 LOADS = ("LOADALL", "LOADMASK", "PRELOAD")
 
 

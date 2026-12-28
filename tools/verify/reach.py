@@ -44,7 +44,9 @@ HOW A PATH IS PLACED (28 Sep 2026; before, by directory):
   modules/<name>/           the remixes carrying the module: the shared half
                             scoped to the module (MODULES=<key>), the
                             per-remix half and make accept for each
-  remixes/<name>/remix.py   that remix (remixes/test/<name>/ and remixes/community/<name>/ too)
+  remixes/<name>/remix.py   that remix (remixes/test/<name>/ and remixes/community/<name>/ too); QUICK, a
+                            user remix other than octabam whose change only adds or removes modules:
+                            its floor and those modules' gates (MODULES)
   tools/, scripts/          by DEPENDENCY: the Python imports (`from remix
                             import`, `import send_probe`) and the
                             `tools/x/y.py` path strings in every tools/ file
@@ -65,7 +67,11 @@ HOW A PATH IS PLACED (28 Sep 2026; before, by directory):
                                 -> make check-remix for the cover
                               a manifest gate with remix_arg=True
                                 -> make check-remix for its owners' remixes
-                                   (once=True: the shared half, scoped)
+                                   (once=True: the shared half, scoped);
+                                   a verifier under tools/verify/ (or a
+                                   helper only gates use) runs its own gate
+                                   jobs alone (GATES=, check_shards --gates;
+                                   MODULE_GATES_ONLY= in the shared half)
                               the acceptance machinery (acceptance.py,
                               module_gates.py, stress_project.py, pressure.py)
                                 -> the runner tests, the cover, accept for the cover
@@ -150,6 +156,8 @@ BUILD_ROOTS = ("tools/build/build_bus.py", "tools/build/cycle_count.py")
 ACCEPTANCE = ("tools/verify/acceptance.py", "tools/verify/module_gates.py",
               "tools/harness/stress_project.py", "tools/harness/pressure.py")
 CLASSIFIER = ("tools/verify/reach.py",)
+# What plans and runs the gate jobs: a file they depend on is no verifier, whatever else imports it.
+RUNNER = ("tools/verify/check_shards.py", "tools/verify/gate_cache.py")
 # The bus's bit-identity gate, and the remix whose modules reach it.
 BUS_GATE = "tools/verify/verify_bus.py"
 BUS_REMIX = "bus"
@@ -182,13 +190,39 @@ def cmd_check(remix):
     return ("check", f"make check REMIX={remix}")
 
 
-def cmd_check_remix(remix, modules=None):
+def cmd_check_remix(remix, modules=None, gates=None):
     """A remix's per-remix half; with `modules` (a module change), its floor
-    and the module gates of what those modules reach (12 Oct 2026)."""
+    and the module gates of what those modules reach (12 Oct 2026); with
+    `gates` (gate scripts a change edited, route_tool), those scripts' gate
+    jobs: alone, nothing else of the half (19 Dec 2026). A line with GATES
+    runs through check_shards (--gates), never as `make check-remix`."""
     line = f"make check-remix REMIX={remix}"
     if modules:
         line += f' MODULES="{",".join(sorted(set(modules)))}"'
+    if gates:
+        line += f' GATES="{",".join(sorted(set(gates)))}"'
     return ("check-remix", line)
+
+
+def remix_gates(command):
+    """A check-remix line's GATES, or None."""
+    return command.split('GATES="')[1].split('"')[0].split(",") if 'GATES="' in command else None
+
+
+def remix_scope(command):
+    """A check-remix line's (modules, gates); both None for the whole half."""
+    modules = command.split(' MODULES="')[1].split('"')[0].split(",") if ' MODULES="' in command else None
+    return modules, remix_gates(command)
+
+
+def merge_scopes(scopes):
+    """One (modules, gates) for several check-remix scopes: (None, None), the whole half, when any is whole; else
+    the union of each."""
+    if any(m is None and g is None for m, g in scopes):
+        return None, None
+    modules = sorted({k for m, _ in scopes for k in (m or ())})
+    gates = sorted({x for _, g in scopes for x in (g or ())})
+    return modules or None, gates or None
 
 
 def shards_line(command):
@@ -198,7 +232,7 @@ def shards_line(command):
     words = shlex.split(command.split("check_shards.py", 1)[1])
     remixes, modules, i = [], None, 0
     while i < len(words):
-        if words[i] in ("--jobs", "--modules", "--only-jobs", "--skip-jobs"):
+        if words[i] in ("--jobs", "--modules", "--gates", "--only-jobs", "--skip-jobs"):
             if words[i] == "--modules":
                 modules = words[i + 1].split(",")
             i += 2
@@ -207,18 +241,59 @@ def shards_line(command):
     return remixes, modules
 
 
-def cmd_check_shared(remixes, modules=None):
+def shards_gates(command):
+    """A check_shards line's --gates, or None."""
+    import shlex
+    words = shlex.split(command.split("check_shards.py", 1)[1])
+    return words[words.index("--gates") + 1].split(",") if "--gates" in words else None
+
+
+def cmd_check_shared(remixes, modules=None, gates=None):
     """The shared half once for `remixes`; with `modules`, only those
-    modules' shared gates (MODULES: a module change, 11 Oct 2026)."""
+    modules' shared gates (MODULES: a module change, 11 Oct 2026); with
+    `gates` (gate scripts a change edited, route_tool), only those module
+    gates, and not the rest of the half (19 Dec 2026)."""
     line = f'make check-shared REMIXES="{" ".join(sorted(remixes))}"'
     if modules:
         line += f' MODULES="{",".join(sorted(set(modules)))}"'
+    if gates:
+        line += SHARED_GATES + ",".join(sorted(set(gates)))
     return ("check-shared", line)
+
+
+# A check-shared line cut to named module gates: the module half only, those scripts (the Makefile's own switches).
+SHARED_GATES = " SHARED_PART=modules MODULE_GATES_ONLY="
 
 
 def shared_modules(command):
     """A check-shared line's MODULES, or None for the whole shared half."""
     return command.split('MODULES="')[1].split('"')[0].split(",") if 'MODULES="' in command else None
+
+
+def shared_gates(command):
+    """A check-shared line's named module gates (cmd_check_shared's `gates`), or None."""
+    return command.split(SHARED_GATES)[1].split()[0].split(",") if SHARED_GATES in command else None
+
+
+def shared_runs(whole, gated, keys_of=None):
+    """Whether the shared line `whole` (no named gates) runs the gate of the line `gated` (one script, MODULES its
+    owners, REMIXES carriers of them): module_gates --shared runs the gates of every module of its remixes that is in
+    its MODULES, so it does when one owner is both: every owner in MODULES (or none named) and every carrier among
+    the remixes, or with `keys_of` (remix -> module keys) one owner in MODULES that one of the remixes carries."""
+    remixes, modules = set(shared_remixes(whole)), shared_modules(whole)
+    owners = set(shared_modules(gated) or ())
+    if not owners:
+        return False
+    if set(shared_remixes(gated)) <= remixes and (modules is None or owners <= set(modules)):
+        return True
+    # keys_of names the remixes in play only (a test remix carries nothing there): the rule above is for those
+    carried = {k for r in remixes for k in keys_of(r)} if keys_of and modules is not None else set()
+    return bool(owners & set(modules or ()) & carried)
+
+
+def shared_base(command):
+    """A check-shared line without its named module gates."""
+    return command.split(SHARED_GATES)[0]
 
 
 def cmd_accept(remix):
@@ -451,7 +526,7 @@ class Context:
     def __init__(self, module_key, remixes_of, gate_owners, remixes, exists=None, deps=None,
                  shared_scripts=(), remix_scripts=(), gate_shared=None, make_base=None, make_head=None,
                  all_remixes=False, read=None, read_base=None, quick=False, test_remixes=(),
-                 test_carriers=None, include_tests=True, gate_once=None, gate_remixes=None):
+                 test_carriers=None, include_tests=True, gate_once=None, gate_remixes=None, outside=None):
         self.module_key = module_key        # module directory -> key
         self.remixes_of = remixes_of        # key -> sorted remix names carrying it
         self.gate_owners = gate_owners      # verifier path -> keys whose manifests name it
@@ -481,6 +556,10 @@ class Context:
         self.make_base, self.make_head = make_base, make_head
         self.read = read or (lambda path: (ROOT / path).read_text() if (ROOT / path).is_file() else None)
         self.read_base = read_base or (lambda path: None)   # the file at the base commit, or None
+        # {file: text} of the Python outside the tools/ graph that may import a verifier's helper (a module's own
+        # gate scripts: modules/drummer/verify.py imports tools/verify/gatekit.py); None, none
+        self.outside = outside or {}
+        self._outside_deps = None
         self._dependents = None
 
     def keys_of(self, remix):
@@ -508,6 +587,50 @@ class Context:
             return user
         count = self._modules_of()
         return [min(remixes, key=lambda r: (count.get(r, 0), r))]
+
+    def selection_scope(self, name, path):
+        """The sorted module keys to scope `name`'s check to when its remix.py (path) changed only by adding or
+        removing modules (QUICK, a user remix other than the default), else None: the whole remix. The default
+        remix carries the test load; another user remix runs its floor and the gates of what its selection
+        changed, which is where it differs."""
+        if not self.quick or name == DEFAULT_REMIX or name in self.test_remixes:
+            return None
+        if name not in self.remixes or DEFAULT_REMIX not in self.remixes:
+            return None
+        keys = remix_selection_change(self.read_base(path), self.read(path))
+        return sorted(keys) if keys else None
+
+    def differing(self, gates):
+        """`gates` with the scoped per-remix line of each user remix other than the default cut to where that remix
+        differs from it (QUICK): the named modules, and the couplings the default remix does not carry in the same
+        variants (module_gates.reached). The default remix's check stands for the pairs it has. The keys are written
+        `=KEY`, so the runner follows no coupling again. A line for the default remix, a test remix, a whole half or
+        named gates alone is unchanged."""
+        if not self.quick or DEFAULT_REMIX not in self.remixes:
+            return gates
+        out = []
+        for kind, command in gates:
+            if kind == "check-remix":
+                name, (modules, scripts) = accept_remix(command), remix_scope(command)
+                if modules and name != DEFAULT_REMIX and name in self.remixes and name not in self.test_remixes:
+                    keys = sorted("=" + k for k in self.reached_beyond(name, modules))
+                    kind, command = cmd_check_remix(name, keys or modules, scripts)
+            out.append((kind, command))
+        return out
+
+    @staticmethod
+    def reached_beyond(name, modules):
+        """The module keys a change to `modules` reaches on remix `name` beyond the default remix's own check; none for
+        a remix the registry does not know (a fixture's)."""
+        sys.path.insert(0, str(ROOT / "tools"))
+        import toolpath  # noqa: F401,E402
+        from remix import registry  # noqa: E402
+        import module_gates  # noqa: E402
+        try:
+            selected, default = (registry.selected(registry.remix(r)) for r in (name, DEFAULT_REMIX))
+        except (KeyError, ValueError, FileNotFoundError, SystemExit):
+            return set()
+        return module_gates.reached(set(modules), selected, default)
 
     def cover(self):
         """Greedy set cover of the modules by the remixes: the remix adding
@@ -557,6 +680,41 @@ class Context:
             return [CMD["refhash"], CMD["verify-bus"], CMD["test-acceptance"], cmd_check_shared(self.floor)]
         return [CMD["refhash"], CMD["verify-bus"], self.identity(), CMD["test-acceptance"],
                 cmd_check_shared(self.floor)]
+
+    def used_outside(self, path):
+        """The files outside the tools/ graph (self.outside) that import `path` or run or read it (path_refs, as
+        scan_deps counts them): dependents scan_deps cannot see."""
+        if self._outside_deps is None:
+            self._outside_deps = {}
+            for f, text in self.outside.items():
+                d = set(path_refs(text))
+                for m in IMPORT.finditer(text):
+                    names = ([m.group(1)] + [x.strip().split(" as ")[0] for x in m.group(2).split(",")]
+                             if m.group(1) else [m.group(3)])
+                    d |= {n.rsplit(".", 1)[-1] for n in names}
+                self._outside_deps[f] = d
+        seen, todo = set(), [path]
+        while todo:          # transitively: a module's helper that imports it, and what imports that helper
+            p = todo.pop()
+            stem = pathlib.PurePosixPath(p).stem
+            for f, d in self._outside_deps.items():
+                if f not in seen and (p in d or stem in d) and pathlib.PurePosixPath(f).name != "manifest.py":
+                    seen.add(f); todo.append(f)
+        return sorted(seen)
+
+    def runs_outside(self, f):
+        """Whether CI can run the outside file `f`: a gate script, or a file whose name another outside file (a
+        manifest, a gate, a helper) spells anywhere, prose included; under a probes/ directory, one a gate names.
+        A file nothing names (a one-off script) is run by hand, never by a gate."""
+        if f in self.gate_owners:
+            return True
+        name = pathlib.PurePosixPath(f).name
+        word = re.compile(rf"\b{re.escape(name[:-3])}\b")
+        named = [g for g, text in self.outside.items() if g != f and (name in text or word.search(text))]
+        if "probes" in pathlib.PurePosixPath(f).parts:
+            # a module's probes/ (lazy-chop's) name one another; a gate is what would run one
+            return any(g in self.gate_owners for g in named)
+        return bool(named)
 
     def dependents(self, path):
         """Every file that depends on `path`, transitively."""
@@ -642,11 +800,30 @@ class Context:
                    gate_shared=gate_shared, make_base=make_base, make_head=make_head,
                    all_remixes=all_remixes, read_base=read_base, quick=quick,
                    test_remixes=tests, test_carriers=test_carriers, include_tests=include_tests,
-                   gate_once=gate_once, gate_remixes=gate_remixes)
+                   gate_once=gate_once, gate_remixes=gate_remixes, outside=outside_python())
+
+
+def outside_python(root=ROOT):
+    """{path: text} of the Python under modules/ and remixes/ (not a submodule's): scan_deps reads tools/ only. The
+    manifests are in it for what they name (Context.runs_outside); a manifest's gate is gate_owners, not a dependent."""
+    out = {}
+    for top in ("modules", "remixes"):
+        for p in (root / top).glob("**/*.py"):
+            if "upstream" in p.parts:
+                continue
+            try:
+                out[p.relative_to(root).as_posix()] = p.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+    return out
 
 
 def route_tool(path, ctx):
     """A tools/ or scripts/ file: the gates that depend on it."""
+    if path == "tools/remix/official.py":
+        # A shared selection edit can change every official image without touching a remix.py.
+        names = sorted(set(ctx.remixes) - set(ctx.test_remixes))
+        return [gate for name in names for gate in (cmd_check(name), cmd_accept(name))], "shared ColdFire selection"
     if path.startswith("dsp/") or path in BUILD_ROOTS:
         return ctx.build_change(), f"the build: refhash the flag matrix, identity the remixes whose image moved (their checks follow), the shared half once for {ctx.floor_note()}"
     if path in CLASSIFIER or path.startswith("tools/verify/tests/"):
@@ -686,6 +863,22 @@ def route_tool(path, ctx):
     if users & ctx.remix_scripts:
         gates += ctx.every_remix()
         notes.append(f"a gate of the per-remix half, run for {ctx.floor_note()}: " + ", ".join(sorted(pathlib.PurePosixPath(u).stem for u in users & ctx.remix_scripts)))
+    # A verifier, or a helper only verifiers use: the image and every other gate are what they were on the base, so
+    # the gates it reaches run alone, without the remix's floor or the rest of the shared half (19 Dec 2026; until
+    # then an edit to verify_chords.py ran 73 units on octabam for its one job). Only under tools/verify/: a file
+    # the build, the recipes, the runner, the port or a project generator depends on keeps the whole scope.
+    # A module's own Python is outside the graph. A gate script there that imports the file (DRUMMER's gates import
+    # gatekit.py) is reached like the others; a file there that something else runs (a module's helper) is a
+    # dependent no plan can follow, so the gates keep their owners' scope. One nothing names (a probe) runs by hand.
+    # In the tools/ graph the same holds: a dependent outside tools/verify/ that is no gate (ot_fresh.py, which makes
+    # the project every project unit loads, imports verify_kits.py) keeps the scope.
+    outside = {f for u in users for f in ctx.used_outside(u) if ctx.runs_outside(f)}
+    alone = path.startswith("tools/verify/") and not users & (
+        set(BUILD_ROOTS) | set(ACCEPTANCE) | set(CLASSIFIER) | set(RUNNER) | {BUS_GATE}
+        | ctx.shared_scripts | ctx.remix_scripts) and outside <= set(ctx.gate_owners) and all(
+        u.startswith("tools/verify/") or u in ctx.gate_owners for u in users)
+    if alone:
+        users = users | outside
     for script in sorted(users & set(ctx.gate_owners)):
         owners = ctx.gate_owners[script]
         if script in ctx.gate_remixes:
@@ -694,18 +887,20 @@ def route_tool(path, ctx):
             remixes = sorted({r for k in owners for r in ctx.carriers(ctx.remixes_of.get(k, []))})
         if not remixes:
             continue
+        scope = dict(gates=[script]) if alone else dict(modules=owners)
         if ctx.gate_shared.get(script) or ctx.gate_once.get(script):
             # remix_arg=False or once=True: run by the shared half
-            gates.append(cmd_check_shared(remixes, owners))
+            gates.append(cmd_check_shared(remixes, owners, [script] if alone else None))
             # The shared half has no project, so a gate that needs one SKIPs there and its split unit
             # (SPLIT_EXTRA_UNITS) is where it runs: plan the remix's line too, scoped to the owners, as a
             # change to the owning module does. Until 13 Nov 2026 a change to verify_scenes.py planned only the
             # shared half, which printed the SKIP (sambanks/octabam#1091's own run).
-            gates += [cmd_check_remix(r, owners) for r in remixes
+            gates += [cmd_check_remix(r, **scope) for r in remixes
                       if any(script in command.split() for _, command in SPLIT_EXTRA_UNITS.get(r, {}).values())]
         else:
-            gates += [cmd_check_remix(r, owners) for r in remixes]
-        notes.append(f"{pathlib.PurePosixPath(script).stem}, a gate of " + ", ".join(owners))
+            gates += [cmd_check_remix(r, **scope) for r in remixes]
+        notes.append(f"{pathlib.PurePosixPath(script).stem}, a gate of " + ", ".join(owners)
+                     + (" (its jobs alone)" if alone else ""))
     if path.startswith("tools/verify/") and not gates and path.startswith("tools/verify/verify_"):
         notes.append("a verifier no recipe or manifest runs (its own make target)")
     if not gates and not notes:
@@ -772,6 +967,37 @@ def manifest_display_only(base_src, head_src):
         return normal(base_src) == normal(head_src)
     except SyntaxError:
         return False
+
+
+def remix_selection_change(base_src, head_src):
+    """The module keys a remix.py change adds or removes, when that is all it changes: the two files' REMIX are
+    the same but for `modules` and the display fields (DISPLAY_FIELDS, `family`). None for any other change, a new
+    remix or one that does not load."""
+    if base_src is None or head_src is None:
+        return None
+    import dataclasses
+    import types
+    tools = str(ROOT / "tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+
+    def load(src):
+        ns = types.ModuleType("remix_sel_compare")
+        exec(compile(src, "remix.py", "exec"), ns.__dict__)
+        return ns.REMIX
+
+    try:
+        base, head = load(base_src), load(head_src)
+    except Exception:  # noqa: BLE001  (a remix that does not load is a real change)
+        return None
+    if not dataclasses.is_dataclass(base) or type(base) is not type(head):
+        return None
+    skip = DISPLAY_FIELDS | {"family", "modules"}
+    for f in dataclasses.fields(base):
+        if f.name not in skip and getattr(base, f.name) != getattr(head, f.name):
+            return None
+    changed = set(base.modules) ^ set(head.modules)
+    return changed or None
 
 
 PORT_STAMP = "out/emu/.sources.sha256"      # written by `make emu-cf`: the digest of the sources it built
@@ -925,6 +1151,12 @@ def classify(paths, ctx):
             elif name in ctx.test_remixes and not ctx.include_tests:
                 note = "a test remix: not checked (TESTS=1 runs it)"
                 gates = [CMD["selftest"], CMD["verify_docs"]]
+            elif (keys := ctx.selection_scope(name, path)):
+                # QUICK: a user remix other than the default gains or loses modules and nothing else of it changed.
+                # The default remix carries the test load; this one runs its floor and the gates the changed
+                # modules reach (MODULES, with every module coupled to them), not every gate of every module again.
+                gates = [cmd_check_shared([name], keys), cmd_check_remix(name, keys), cmd_accept(name)]
+                note = f"{name}: modules {', '.join(keys)} added or removed (the floor and their gates)"
             else:
                 gates = [cmd_check(name), cmd_accept(name)]
         elif top in ("tools", "scripts", "dsp"):
@@ -940,7 +1172,7 @@ def classify(paths, ctx):
         else:
             gates = ctx.every()
             note = f"unclassified: {ctx.floor_note()}"
-        out.append((path, gates, note))
+        out.append((path, ctx.differing(gates), note))
     return out
 
 
@@ -995,13 +1227,13 @@ def plan(rows, accept_runs_check=True, keys_of=None):
     for r, entries in per.items():
         if len(entries) < 2:
             continue
-        scopes = [shared_modules(c) for c, _ in entries]
-        merged = None if any(m is None for m in scopes) else sorted({k for m in scopes for k in m})
+        # GATES (a verifier's jobs alone) join a scoped line's MODULES; a whole line takes both
+        modules, gates = merge_scopes([remix_scope(c) for c, _ in entries])
         paths = sorted({p for _, v in entries for p in v})
         for c, _ in entries:
             del by_cmd[("check-remix", c)]
-        by_cmd[cmd_check_remix(r, merged)] = paths
-    shared = {k: v for k, v in by_cmd.items() if k[0] == "check-shared"}
+        by_cmd[cmd_check_remix(r, modules, gates)] = paths
+    shared = {k: v for k, v in by_cmd.items() if k[0] == "check-shared" and not shared_gates(k[1])}
     if len(shared) > 1:
         names = sorted({r for _, c in shared for r in shared_remixes(c)})
         scopes = [shared_modules(c) for _, c in shared]
@@ -1020,9 +1252,26 @@ def plan(rows, accept_runs_check=True, keys_of=None):
         for k in shared:
             del by_cmd[k]
         by_cmd[cmd_check_shared(names, modules)] = paths
+    # The shared lines cut to named module gates (a verifier's alone, route_tool: one script each, MODULES its
+    # owners): one the whole line already runs goes into it, the rest are one line.
+    whole = next((k for k in by_cmd if k[0] == "check-shared" and not shared_gates(k[1])), None)
+    gated = {k: v for k, v in by_cmd.items() if k[0] == "check-shared" and shared_gates(k[1])}
+    for k in list(gated):
+        if whole and shared_runs(whole[1], k[1], keys_of):
+            by_cmd[whole].extend(by_cmd.pop(k))
+            del gated[k]
+    if len(gated) > 1:
+        paths = sorted({p for v in gated.values() for p in v})
+        for k in gated:
+            del by_cmd[k]
+        line = cmd_check_shared(sorted({r for _, c in gated for r in shared_remixes(c)}),
+                                sorted({k for _, c in gated for k in shared_modules(c) or ()}),
+                                sorted({g for _, c in gated for g in shared_gates(c)}))
+        by_cmd[line] = paths
     # Both recipes run the registry selftest unconditionally, including
     # when MODULES restricts the module gates. Preserve its path attribution.
-    shared_check = next((k for k in by_cmd if k[0] in ("check-shared", "check")), None)
+    # A gated shared line (SHARED_PART=modules) does not run it.
+    shared_check = next((k for k in by_cmd if k[0] in ("check-shared", "check") and not shared_gates(k[1])), None)
     if shared_check and CMD["selftest"] in by_cmd:
         by_cmd[shared_check].extend(by_cmd.pop(CMD["selftest"]))
     keyed = sorted(by_cmd.items(), key=lambda kv: (ORDER.index(kv[0][0]), kv[0][1]))
@@ -1041,9 +1290,9 @@ def remixes_reached(rows):
 
 
 def sharded(items, jobs):
-    """The check-remix lines as one `check_shards.py --jobs N` line, in
-    the first one's place: each remix's half in its own worktree, N at a
-    time (the halves all write out/mainos_bus.bin, so one tree runs one).
+    """The check-remix lines as `check_shards.py --jobs N` lines, one per
+    scope, in the first one's place: each remix's half in its own worktree,
+    N at a time (the halves all write out/mainos_bus.bin, so one tree runs one).
     An accept line over several remixes gets `JOBS=N`: the runner runs
     their per-remix halves the same way."""
     items = [(k, c + f" JOBS={jobs}", p) if k == "accept" and "REMIXES=" in c and "JOBS=" not in c else (k, c, p)
@@ -1060,21 +1309,49 @@ def sharded(items, jobs):
             halves.append((k, c, p))
     items = halves
     lines = [c for k, c, _ in items if k == "check-remix"]
-    remixes = [accept_remix(c) for c in lines]
-    if not remixes:
+    if not lines:
         return items
-    scopes = [shared_modules(c) for c in lines]
-    # one module list for the run: the union, or every gate when any remix
-    # is checked whole
-    modules = None if any(m is None for m in scopes) else sorted({k for m in scopes for k in m})
+    # A line per scope: each remix keeps its own (modules, gates). check_shards takes one scope a run, and a single line
+    # over scopes that differ could only take their union, or every gate when one remix is checked whole: an edit to
+    # octabam's remix.py then ran every gate of octabam-bus and octabam-verbs too, whatever their own scope.
+    groups = {}
+    for c in lines:
+        groups.setdefault(tuple(tuple(x) if x else None for x in remix_scope(c)), []).append(accept_remix(c))
     out, done = [], False
     for kind, command, paths in items:
         if kind != "check-remix":
             out.append((kind, command, paths))
         elif not done:
-            all_paths = sorted({p for k, _, ps in items if k == "check-remix" for p in ps})
-            out.append(("check-remix", f"python3 tools/verify/check_shards.py --jobs {jobs} "
-                        + (f'--modules "{",".join(modules)}" ' if modules else "") + " ".join(remixes), all_paths))
+            for (modules, gates), remixes in groups.items():
+                scope_paths = sorted({p for k, c, ps in items if k == "check-remix" and accept_remix(c) in remixes
+                                      for p in ps})
+                out.append(("check-remix", shards_command(jobs, remixes, modules, gates), scope_paths))
+            done = True
+    return out
+
+
+def shards_command(jobs, remixes, modules=None, gates=None, extra=""):
+    return (f"python3 tools/verify/check_shards.py --jobs {jobs} "
+            + (f'--modules "{",".join(modules)}" ' if modules else "")
+            + (f'--gates "{",".join(gates)}" ' if gates else "") + extra + " ".join(remixes))
+
+
+def gated_sharded(items):
+    """With one shard (no sharded()): the check-remix lines cut to named gates as ONE check_shards line, which is
+    what runs a gate job alone (`make check-remix` has no such switch). One line: two check_shards runs at once
+    would share out/shards/."""
+    lines = [c for k, c, _ in items if k == "check-remix" and remix_gates(c)]
+    if not lines:
+        return items
+    modules, gates = merge_scopes([remix_scope(c) for c in lines])
+    remixes = [accept_remix(c) for c in lines]
+    paths = sorted({p for k, c, ps in items if c in lines for p in ps})
+    out, done = [], False
+    for kind, command, ps in items:
+        if command not in lines:
+            out.append((kind, command, ps))
+        elif not done:
+            out.append(("check-remix", shards_command(1, remixes, modules, gates), paths))
             done = True
     return out
 
@@ -1087,7 +1364,7 @@ def unsharded(items):
         if kind == "check-remix" and "check_shards.py" in command:
             remixes, modules = shards_line(command)
             for r in remixes:
-                out.append((kind, cmd_check_remix(r, modules)[1], paths))
+                out.append((kind, cmd_check_remix(r, modules, shards_gates(command))[1], paths))
         elif kind == "accept" and " JOBS=" in command:
             out.append((kind, command.split(" JOBS=")[0], paths))
         else:
@@ -1110,7 +1387,7 @@ def replan(queue, extra, stress, jobs, keys_of=None):
             rows.append((path, [(kind, command)], ""))
     rows += [("image_identity", [g], "") for g in extra]
     items = plan(rows, accept_runs_check=bool(stress), keys_of=keys_of)
-    return sharded(items, jobs) if jobs > 1 else items
+    return sharded(items, jobs) if jobs > 1 else gated_sharded(items)
 
 
 # The commands that take seconds and share one entry; every other command
@@ -1213,11 +1490,11 @@ def project_gate_jobs(remix_name):
     return out
 
 
-def remix_units(remix, modules):
-    """[(gate job, runs with a project)] of the remix's per-remix half under `modules` (a list or None), in job order;
-    None for a name the registry does not know (a fixture's)."""
+def remix_units(remix, modules, gates=None):
+    """[(gate job, runs with a project)] of the remix's per-remix half under `modules` and `gates` (lists or None),
+    in job order; None for a name the registry does not know (a fixture's)."""
     try:
-        names = check_shards.job_names(remix, modules)
+        names = check_shards.job_names(remix, modules, gates)
     except (KeyError, ValueError, FileNotFoundError, SystemExit):
         return None
     project = {n for _, n in project_gate_jobs(remix)} | set(SPLIT_EXTRA_UNITS.get(remix, {}))
@@ -1273,10 +1550,10 @@ def _entries(items, jobs, size):
             light.append(item)
         elif is_shards(item):
             remixes, modules = shards_line(command)
+            gates = shards_gates(command)
             for r in remixes:
-                line = lambda extra="": (f"python3 tools/verify/check_shards.py --jobs {jobs} "
-                                         + (f'--modules "{",".join(modules)}" ' if modules else "") + extra + r)
-                units = remix_units(r, modules)
+                line = lambda extra="": shards_command(jobs, [r], modules, gates, extra)
+                units = remix_units(r, modules, gates)
                 if units is None:
                     out.append({"name": f"check-remix {r}", "items": [(kind, line(), paths)], "remix": r, "project": False})
                     continue
@@ -1285,18 +1562,23 @@ def _entries(items, jobs, size):
                         label = chunk[0] if len(chunk) == 1 else f"{chunk[0]} +{len(chunk) - 1}"
                         out.append({"name": f"check-remix {r} ({label})",
                                     "items": [(kind, line(f"--only-jobs {','.join(chunk)} "), paths)],
-                                    "remix": r, "modules": modules, "jobs": chunk, "project": project})
+                                    "remix": r, "modules": modules, "gates": gates, "jobs": chunk, "project": project})
         elif kind == "check-shared":
-            remixes, modules = shared_remixes(command), shared_modules(command)
+            remixes, modules, gates = shared_remixes(command), shared_modules(command), shared_gates(command)
             units = shared_units(remixes, modules)
             if units is None:
                 out.append({"name": "check-shared", "items": [item], "remix": remixes[0], "project": False})
                 continue
-            out.append({"name": "check-shared", "items": [(kind, command + " SHARED_PART=rest", paths)],
-                        "remix": remixes[0], "project": False})
+            base = shared_base(command)
+            if gates:
+                # named module gates alone: not the rest of the half
+                units = [u for u in units if str(u["script"]) in gates]
+            else:
+                out.append({"name": "check-shared", "items": [(kind, command + " SHARED_PART=rest", paths)],
+                            "remix": remixes[0], "project": False})
             for u in units:
                 out.append({"name": f"check-shared ({u['name']})",
-                            "items": [(kind, command + f" SHARED_PART=modules MODULE_GATES_ONLY={u['script']}", paths)],
+                            "items": [(kind, base + f"{SHARED_GATES}{u['script']}", paths)],
                             "remix": u["remix"], "project": u["project"], "shared": u})
         else:
             out.append({"name": entry_name(kind, command), "items": [item], "remix": None, "project": False})
@@ -1319,11 +1601,11 @@ def entries(items, jobs, limit=MATRIX_LIMIT):
     the unit runs with the generated project (ci.yml). Past `limit` units the gate jobs of a remix share units, as few
     to a unit as fits (`check-remix <remix> (<job> +<n>)`). A unit is run alone with `--only NAME`, which plans again
     from the same diff: `jobs` must match between the two calls. `identity` still queues the checks of the remixes it
-    names inside its own entry."""
+    names inside its own entry. `limit=None`: one unit per gate job however many (fit_runners packs them by time)."""
     size = 1
     while True:
         out = _entries(items, jobs, size)
-        if len(out) <= limit or size >= 64:
+        if limit is None or len(out) <= limit or size >= 64:
             return out
         size += 1
 
@@ -1348,12 +1630,13 @@ def cached_units(units, log):
     groups = {}
     for u in units:
         if "jobs" in u:
-            groups.setdefault((u["remix"], tuple(u["modules"] or ())), []).append(u)
-    for (remix, modules), us in groups.items():
+            groups.setdefault((u["remix"], tuple(u["modules"] or ()), tuple(u.get("gates") or ())), []).append(u)
+    for (remix, modules, gates), us in groups.items():
         projects = {j for u in us if u["project"] for j in u["jobs"]}
         have = project_dir(remix).is_dir()
         got = check_shards.job_keys(remix, list(modules) or None,
-                                    lambda job: project_dir(remix) if job in projects and have else None, deps, log)
+                                    lambda job: project_dir(remix) if job in projects and have else None, deps, log,
+                                    gates=list(gates) or None)
         for u in us:
             if u["project"] and not have:
                 continue
@@ -1504,9 +1787,10 @@ def merge_units(members):
         label = members[0]["name"][members[0]["name"].index("(") + 1:-1]
     prefix = members[0]["name"][:members[0]["name"].index(" (")] if " (" in members[0]["name"] else members[0]["name"]
     out = {"name": f"{prefix} (pack: {label} +{len(members) - 1})", "items": [(kind, command, paths)],
-           "remix": members[0]["remix"], "project": members[0]["project"], "pack": [m["name"] for m in members]}
+           "remix": members[0]["remix"], "project": members[0]["project"], "pack": [m["name"] for m in members],
+           "_members": members}
     if group[0] == "jobs":
-        out.update(jobs=names, modules=members[0].get("modules"))
+        out.update(jobs=names, modules=members[0].get("modules"), gates=members[0].get("gates"))
     return out
 
 
@@ -1543,18 +1827,70 @@ def pack_small(units, times):
     return out
 
 
+def fit_runners(units, times, limit=MATRIX_LIMIT):
+    """`units` (after pack_small) packed further by recorded time: the two shortest that can share a runner (one
+    _pack_group) are merged, again and again, while the pair's time stays within the plan's longest unit (or
+    PACK_TARGET_S), and past that only while there are more than `limit`. A unit is a runner with minutes of setup and
+    an image build, and a run's runners count against the account's 40 at once, so fewer units queue less; a pack no
+    longer than the longest unit leaves the run's wall time where it was. entries() met the limit by putting a remix's
+    gate jobs two to a runner in list order, blind to their times: verify_scales mki (15 min) beside another long job
+    made a 29-minute unit, and octa303-ui, paste-guard and load-meter:usb units of 26-28 minutes, the runs' longest. A
+    unit with no record is never merged (it may be the slow one). None when the limit cannot be met that way."""
+    est = [unit_seconds(u, times) for u in units]
+    known = [e for e in est if e is not None]
+    ceiling = max([PACK_TARGET_S] + known)
+    bins = [[u] for u in units]
+    groups = [_pack_group(u) for u in units]
+    alive = set(range(len(units)))
+    while True:
+        cand = sorted((i for i in alive if groups[i] is not None and est[i] is not None), key=lambda i: (est[i], i))
+        pair = None
+        for n, i in enumerate(cand):
+            j = next((j for j in cand[n + 1:] if groups[j] == groups[i]), None)
+            if j is not None and (pair is None or est[i] + est[j] < est[pair[0]] + est[pair[1]]):
+                pair = (i, j)
+            if pair is not None and est[i] * 2 >= est[pair[0]] + est[pair[1]]:
+                break
+        over = len(alive) > limit
+        if pair is None:
+            if over:
+                return None
+            break
+        if not over and est[pair[0]] + est[pair[1]] > ceiling:
+            break
+        i, j = sorted(pair)
+        bins[i] += bins[j]
+        est[i] += est[j]
+        alive.discard(j)
+    out = []
+    for i in sorted(alive):
+        if len(bins[i]) == 1:
+            out.append(bins[i][0])
+        else:
+            out.append(merge_units([m for u in bins[i] for m in (u.get("_members") or [u])]))
+    return out
+
+
 def plan_json(base, merge_base, quick, jobs, remixes, items, lookup=False, log=None):
     """The plan as data, for a caller that fans the gates out (a CI matrix): `gates`, one entry per command in run
     order with the paths that put it there, and `matrix`, the units entries() makes of them, each `{"name",
     "commands", "remix", "project"}`. `projects` is the remixes a project unit needs; `cached` the units left out
     because every gate job of them has a pass recorded (`lookup`; the matrix is then longest_first). `${STRESS_SOURCE}` and `${BASE}` are left in the
     commands as printed; --run substitutes them."""
-    units = entries(items, jobs)
+    # the plan CI runs keys every gate job on a runner of its own, then packs by recorded time (fit_runners)
+    units = entries(items, jobs, limit=None if lookup else MATRIX_LIMIT)
     hits = cached_units(units, log or sys.stderr) if lookup else {}
     live = [e for e in units if e["name"] not in hits]
     if lookup:              # the plan CI runs: small units packed, then the slowest first
         times = stale_times(live, recorded_seconds())
-        live = longest_first(pack_small(live, times), times)
+        fitted = fit_runners(pack_small(live, times), times)
+        if fitted is None:  # too few records to pack by time: a remix's jobs share runners in list order
+            done = {(u["remix"], j) for u in units if u["name"] in hits and "jobs" in u for j in u["jobs"]}
+            live = pack_small([e for e in entries(items, jobs) if e["name"] not in hits
+                               and not ("jobs" in e and all((e["remix"], j) in done for j in e["jobs"]))], times)
+        else:
+            live = fitted
+        live = longest_first(live, times)
     return {"base": base, "merge_base": merge_base, "tier": "quick" if quick else "full", "jobs": jobs,
             "remixes": remixes,
             "gates": [{"kind": k, "command": c, "paths": list(ps)} for k, c, ps in items],
@@ -1652,8 +1988,13 @@ def main(argv=None):
         items = [it for it in items if it[0] != "accept"]
     if a.jobs > 1:
         items = sharded(items, a.jobs)
+    else:
+        items = gated_sharded(items)
     if a.only is not None:
-        by_name = {e["name"]: e for e in entries(items, a.jobs)}
+        # a pack names its members as one-job units (the CI plan, entries(limit=None)); a unit of the capped plan
+        # (`<job> +<n>`) is found as itself
+        by_name = {e["name"]: e for e in entries(items, a.jobs, limit=None)}
+        by_name.update({e["name"]: e for e in entries(items, a.jobs)})
         members = [n for n in a.pack.split(";") if n]
         if a.only not in by_name and members:
             missing = [n for n in members if n not in by_name]
@@ -1754,7 +2095,9 @@ def main(argv=None):
         # order.
         group = [(kind, command)]
         if kind in OVERLAP:
-            while queue and (queue[0][0] in OVERLAP or is_shards(queue[0])):
+            # one check_shards line in a group: two at once would share out/shards/
+            while queue and (queue[0][0] in OVERLAP or is_shards(queue[0]) and not any(
+                    is_shards((k, c, None)) for k, c in group)):
                 group.append(queue.pop(0)[:2])
         if len(group) > 1:
             # the scratch trees are made inside each step's own thread (a

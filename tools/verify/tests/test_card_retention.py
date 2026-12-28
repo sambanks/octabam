@@ -46,6 +46,22 @@ class CardRetention(unittest.TestCase):
         self.assertEqual(__import__("json").loads((self.root / "out/card-retention.json").read_text())["files"],
                          {"out/gate/card.img": 4})
 
+    def test_writeback_during_cleanup_is_not_a_change(self):
+        """ext4 changes a closed card's block count when it writes the page cache back; its times stay."""
+        before = card_retention.snapshot(self.root)
+        card = self.card("gate/card.img")
+        lstat, blocks = pathlib.Path.lstat, iter(range(8, 10000, 8))
+
+        def moving(path):
+            s = lstat(path)
+            if path.name != "card.img":
+                return s
+            return SimpleNamespace(st_blocks=next(blocks), **{k: getattr(s, k) for k in (
+                "st_mode", "st_nlink", "st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")})
+        with mock.patch.object(pathlib.Path, "lstat", moving):
+            self.assertEqual(card_retention.clean_new(self.root, before, "gate"), (1, 4))
+        self.assertFalse(card.exists())
+
     def test_complete_suite_can_remove_changed_cards(self):
         card = self.card("reused.img", b"old")
         before = card_retention.snapshot(self.root)
@@ -72,6 +88,23 @@ class CardRetention(unittest.TestCase):
         self.assertTrue(card.exists())
         log = self.root / "out/gate.log"
         with log.open("w"):
+            self.assertEqual(card_retention.clean_new(self.root, before), (1, 4))
+        self.assertFalse(card.exists())
+
+    def test_warnings_about_other_mounts_do_not_block_cleanup(self):
+        """With Docker running, lsof warns about mounts it cannot stat, on stderr, unless -w."""
+        tools = self.root / "tools"
+        tools.mkdir()
+        fake = tools / "lsof"
+        fake.write_text("#!/bin/sh\n"
+                        "case \" $* \" in *' -w '*) ;; *) echo \"lsof: WARNING: can't stat() overlay file system\" >&2;; esac\n"
+                        f"exec {shlex.quote(shutil.which('lsof'))} \"$@\"\n")
+        fake.chmod(0o755)
+        before = card_retention.snapshot(self.root)
+        card = self.card("gate/card.img")
+        with mock.patch.dict(os.environ, PATH=f"{tools}{os.pathsep}{os.environ['PATH']}"):
+            with card.open("rb"), self.assertRaises(card_retention.RetentionError):
+                card_retention.clean_new(self.root, before)
             self.assertEqual(card_retention.clean_new(self.root, before), (1, 4))
         self.assertFalse(card.exists())
 

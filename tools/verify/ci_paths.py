@@ -9,9 +9,10 @@ touches its inputs (.github/workflows/ci.yml gates every job on this;
 A job is affected when any changed path is under one of its prefixes
 (JOB_PREFIXES). The direction is over-run, never under-run: a family
 missed here means a job skipped for a change that needed it, so
-families err broad. A Makefile, scripts/ or .github/workflows/ change
-runs everything; no usable diff (workflow_dispatch, a shallow clone)
-runs everything; `docs and links` has no entry because it always runs.
+families err broad. A Makefile, scripts/, .github/workflows/ or
+.github/actions/ change runs everything; no usable diff
+(workflow_dispatch, a shallow clone) runs everything; `docs and links`
+has no entry because it always runs.
 """
 import argparse
 import json
@@ -33,7 +34,7 @@ JOB_PREFIXES = {
 def affected(paths):
     """git-style changed paths -> {job: bool}. None/[] -> everything."""
     out = {job: False for job in JOB_PREFIXES}
-    if not paths or any(p.startswith(".github/workflows/") for p in paths):
+    if not paths or any(p.startswith((".github/workflows/", ".github/actions/")) for p in paths):
         return {job: True for job in out}
     for p in paths:
         for job, prefixes in JOB_PREFIXES.items():

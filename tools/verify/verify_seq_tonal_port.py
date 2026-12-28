@@ -21,7 +21,7 @@ def main() -> int:
         card = pathlib.Path(tmp) / "card.img"
         tree = pathlib.Path(tmp) / "tree"
         # CI has no template_project (this gate SKIPped there): the image makes its own project.
-        stage_project(seq.IMAGE, card, tree)
+        remix = stage_project(seq.IMAGE, card, tree)
         fails = 0
 
         def check(label: str, passed: bool, detail: str = "") -> None:
@@ -167,8 +167,14 @@ def main() -> int:
             s.open_seq("t1")
             check("MIDI SEQ opens on NOTE by default",
                   p.long(dest) == 0, f"dest={p.long(dest)}")
+            # A new track's SCAL is KEY (8, the track's own scale) where the remix has
+            # SCALES, else MAJ (0). The knob takes it to 1 either way.
+            default_scale = p.long(seq.local_sym("ef_tone_scale"))
+            want = 8 if "SCALES" in remix.modules else 0
+            check("a new MIDI track's SCAL is KEY with SCALES, else MAJ",
+                  default_scale == want, f"scale={default_scale} want={want}")
             p.press("right", settle=150)
-            for enc, delta in ((0, 1), (1, 2), (2, 2), (3, -12), (4, 127)):
+            for enc, delta in ((0, 1 - default_scale), (1, 2), (2, 2), (3, -12), (4, 127)):
                 p.proc.command(f"knob {0x30 + enc:#x} {delta}", "ok")
                 p.run(250)
             tone_mem = seq.local_sym("ef_tone_mem")
@@ -198,7 +204,7 @@ def main() -> int:
             s.close_seq()
             s.open_seq("t2")
             check("MIDI tonal settings are isolated per track",
-                  p.long(seq.local_sym("ef_tone_scale")) == 0
+                  p.long(seq.local_sym("ef_tone_scale")) == default_scale
                   and p.long(seq.local_sym("ef_tone_root")) == 0
                   and p.long(seq.local_sym("ef_tone_mode")) == 0
                   and p.long(jump_value) == 0
@@ -219,7 +225,7 @@ def main() -> int:
             p.press("midi", settle=300)
             s.open_seq("t1")
             p.press("right", settle=150)
-            for enc, delta in ((1, 2), (2, 127), (4, 127), (5, 127)):
+            for enc, delta in ((0, -default_scale), (1, 2), (2, 127), (4, 127), (5, 127)):
                 p.proc.command(f"knob {0x30 + enc:#x} {delta}", "ok")
                 p.run(250)
             check("audio tonal controls use a separate T1 record",

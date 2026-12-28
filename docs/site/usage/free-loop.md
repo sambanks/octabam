@@ -1,5 +1,3 @@
-## What it does
-
 FREE LOOP turns the Octatrack into a **foot-controlled looper** so you can keep
 your hands on a guitar, synth, or microphone. Each looping track receives its
 own pedal commands on its MIDI channel:

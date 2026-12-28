@@ -31,14 +31,14 @@ def adapter(mems, mode, name="aux-returns"):
     return {0: path, 1: mems[1]}
 
 
-def assemble_adapter(text):
+def assemble_adapter(text, org=0x7000):
     source, binary = bus.SCRATCH / "adapter.asm", bus.SCRATCH / "adapter.bin"
     source.write_text(text)
     subprocess.run([bus.send_probe.HOST.with_name("dsp_asm"), "-in", source, "-org",
-                    "7000", "-out", binary], check=True)
+                    f"{org:x}", "-out", binary], check=True)
     raw = binary.read_bytes()
     words = [int.from_bytes(raw[i:i+3], "little") for i in range(0, len(raw), 3)]
-    return struct.pack(f"<BII{len(words)}I", 0, 0x7000, len(words), *words)
+    return struct.pack(f"<BII{len(words)}I", 0, org, len(words), *words)
 
 
 def probe():

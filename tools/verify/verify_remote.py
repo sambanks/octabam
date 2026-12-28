@@ -19,10 +19,11 @@ firmware makes, tools/hw/ot_fresh.py), enumerates over the scripted host and che
              view STALL; a read stops at a window's end
   trace      the last 64 frame interrupts read back; every interrupted PC is in SDRAM; the count rises
   boot       with REMIX SWITCH: COMMAND 4 rescans and the list read with PEEK is the card's two .RMX files; 3
-             with another name's hash, an index past the list or an absent name is refused; 3 for a listed file
-             stages it (the mailbox's name and length) and reaches the reset sequence. Without REMIX SWITCH 3
-             and 4 are refused. Last: the port does not reset and its frames stop there
-  command    rmt_cmds is enter, leave, boot, scan and holds none of OS UPGRADE's routines; ids 0 and 5 are refused; 2 outside
+             with another name's hash, an index past the list or an absent name is refused; 5 (boot once) for a
+             listed file stages it (the mailbox's name and length), reaches the reset sequence and leaves the
+             choice saved in BRAIN/card.work as it was (the panel's save is verify_remix_switch's). Without
+             REMIX SWITCH 3, 4 and 5 are refused. Last: the port does not reset and its frames stop there
+  command    rmt_cmds is enter, leave, boot, scan, boot once and holds none of OS UPGRADE's routines; ids 0 and 6 are refused; 2 outside
              the mode changes nothing; 1 enters USB DISK MODE and the ring still answers; 1 again does not enter
              twice; 2 leaves, the project reloads and no dialog stays open
   save       SAVE PROJECT from the panel: PSTORE or BANKW read back; the card log then holds every record up to the
@@ -50,7 +51,7 @@ sys.path.insert(0, str(ROOT / "tools/verify"))
 import ot_events  # noqa: E402
 import usb_host  # noqa: E402  (tools/harness)
 import emu_card  # noqa: E402  (tools/emu)
-from remix import registry  # noqa: E402
+from remix import brainfile, registry  # noqa: E402
 
 EMU = ROOT / "out/emu/ot_emu"
 IMAGE = ROOT / "out/mainos_bus.bin"
@@ -120,6 +121,12 @@ def main():
         (tree / "BRAIN" / "REMIXES").mkdir(parents=True, exist_ok=True)
         for n in names:
             shutil.copy(STOCK, tree / "BRAIN" / "REMIXES" / n.decode())
+        work = tree / "BRAIN" / "card.work"            # a saved choice that COMMAND 5 must leave as it is
+        cw = brainfile.parse(work.read_bytes()) if work.exists() else brainfile.File(brainfile.CARD_WORK, [])
+        cw.records = [r for r in cw.records if r.store_id != "octabam.remix-switch"] + [brainfile.Record(
+            brainfile.SETTINGS, "octabam.remix-switch",
+            payload=brainfile.Value(1, brainfile.BLOB, names[0].ljust(24, b"\0")).encode())]
+        work.write_bytes(cw.encode())
         card.write_bytes(emu_card.build_image(str(tree), size_mb=64))
     sock = f"/tmp/ot-remote-{os.getpid()}.sock"
     fails = []
@@ -292,12 +299,13 @@ def main():
             return bytes(serve(lambda: b.ctrl_in(0xc0, 0x59, cid, arg, 1)))
 
         flag = lambda: p.long(DISK_FLAG)                              # noqa: E731
-        table = [p.long(symbol("rmt_cmds") + 4 * i) for i in range(5)]
-        check("rmt_cmds is enter, leave, boot, scan and holds none of OS UPGRADE's routines",
-              table == [0, symbol("rmt_enter"), 0x4007eb18, symbol("rmt_boot"), symbol("rmt_scan")]
+        table = [p.long(symbol("rmt_cmds") + 4 * i) for i in range(6)]
+        check("rmt_cmds is enter, leave, boot, scan, boot once and holds none of OS UPGRADE's routines",
+              table == [0, symbol("rmt_enter"), 0x4007eb18, symbol("rmt_boot"), symbol("rmt_scan"),
+                        symbol("rmt_boot_once")]
               and not set(table) & FORBIDDEN,
               str([hex(x) for x in table]))
-        check("COMMAND ids 0 and 5 are refused", not ot_events.command(cmd1, 0) and not ot_events.command(cmd1, 5))
+        check("COMMAND ids 0 and 6 are refused", not ot_events.command(cmd1, 0) and not ot_events.command(cmd1, 6))
         check("COMMAND 2 outside the mode is taken and changes nothing",
               ot_events.command(cmd1, 2) and ev.wait_for("COMMAND", 2, 30.0, tick)["arg"] == 2 and flag() == 0)
         ok = ot_events.command(cmd1, ot_events.CMD_DISK_ENTER)
@@ -319,8 +327,8 @@ def main():
             check("COMMAND 1 and 2", False, str(e))
 
         if not names:
-            check("COMMAND 3 and 4 are refused without REMIX SWITCH",
-                  not ot_events.command(cmd1, 3) and not ot_events.command(cmd1, 4)
+            check("COMMAND 3, 4 and 5 are refused without REMIX SWITCH",
+                  not ot_events.command(cmd1, 3) and not ot_events.command(cmd1, 4) and not ot_events.command(cmd1, 5)
                   and ot_events.remixes(ctrl, peek1) == [])
         else:
             ok = ot_events.command(cmd1, ot_events.CMD_SCAN)
@@ -333,16 +341,23 @@ def main():
                   not ot_events.command(cmd1, 3 | 1 << 8, ot_events.name_hash(names[0]))
                   and not ot_events.command(cmd1, 3 | 2 << 8, ot_events.name_hash(pick))
                   and not ot_events.boot(cmd1, ctrl, peek1, b"ABSENT.RMX") and p.long(mbox) != OSW["OSW_MAGIC"])
-            ok = ot_events.boot(cmd1, ctrl, peek1, pick)
+            ok = ot_events.boot(cmd1, ctrl, peek1, pick, once=True)
             for _ in range(600):                          # the port does not reset: the switcher's RCR fallback ends it
                 if p.long(mbox + OSW["MB_RESET"]) == 0x52435220:
                     break
                 p.run(100)
             name = p.peek(mbox + OSW["MB_NAME"], 32).split(b"\0")[0]
-            check(f"COMMAND 3: REMIX SWITCH staged {pick.decode()} (the mailbox's name and length) and reached its reset",
+            check(f"COMMAND 5: REMIX SWITCH staged {pick.decode()} (the mailbox's name and length) and reached its reset",
                   ok and name == pick and p.long(mbox + OSW["MB_LEN"]) == STOCK.stat().st_size
                   and p.long(mbox + OSW["MB_RESET"]) == 0x52435220,
                   f"taken {ok}, name {name}, len {p.long(mbox + OSW['MB_LEN'])}, reset {p.long(mbox + OSW['MB_RESET']):#x}")
+            p.card_flush()
+            saved = next((v for k, v in emu_card.extract_image(card.read_bytes()).items()
+                          if k.lower().lstrip("/") == "brain/card.work"), b"")
+            sel = brainfile.parse(saved).find(brainfile.SETTINGS, "octabam.remix-switch") if saved else None
+            kept = sel.values()[0].data.rstrip(b"\0") if sel is not None else None
+            check(f"COMMAND 5: the saved choice is still {names[0].decode()} (BRAIN/card.work)", kept == names[0],
+                  str(kept))
     except Exception as e:  # noqa: BLE001 -- a hang or a stall is the finding
         check(f"the run completed ({type(e).__name__}: {e})", False)
     finally:

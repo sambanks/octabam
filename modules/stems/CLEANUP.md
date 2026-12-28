@@ -110,5 +110,5 @@ cost microseconds against card commands that take milliseconds.
    if it doesn't, 1.2's probe is the larger prize. 1.2 also matters to
    Bryan's USB OUT.
 3. 2.1, measured under the port first.
-4. 2.2, with Sam.
+4. 2.2, agreed with ATA WRITE GUARD's author.
 5. 1.10 and 1.12: small, and they remove 0.2.

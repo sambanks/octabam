@@ -1,4 +1,5 @@
-"""Per-placement lines in a DSP source: `; @B` and `; @DEV`.
+"""Per-placement lines in a DSP source: `; @B` and `; @DEV`, and the bus
+servers' `; AUX` and `; HOSTED` variants.
 
 BusDelay's line geometry differs by where the build places it. Shipping
 (payload B, core 1) has two 32K lines -- LineL the shared half
@@ -51,3 +52,20 @@ def aux_returns(src: str) -> str:
     if count != 3:
         raise ValueError(f"expected three independent return sites, found {count}")
     return src
+
+
+def frame_engine(src: str) -> str:
+    """A server as AUX FRAME runs it: once a frame, with no host track.
+
+    Its input block is silence and its DEL and REV are 0, so everything
+    between '; HOSTED_BEGIN' and '; HOSTED_END' (the host's own dry and sends,
+    and the delay's wait for the read-back pull) goes, and each line behind
+    '; FRAME ' takes its place. Runs after aux_returns, whose text carries
+    markers of its own. A source with no such markers is returned as it is.
+    """
+    if "; HOSTED_" not in src:
+        return src
+    src, count = re.subn(r"^; HOSTED_BEGIN\n.*?^; HOSTED_END\n", "", src, flags=re.S | re.M)
+    if not count or "HOSTED_BEGIN\n" in src or "HOSTED_END\n" in src:
+        raise ValueError("no hosted site, or an unpaired marker")
+    return re.sub(r"^; FRAME ", "", src, flags=re.M)

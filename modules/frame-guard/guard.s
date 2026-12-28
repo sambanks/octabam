@@ -18,7 +18,7 @@
 |
 | fg_late is this entry's lateness against the DSP's frame grid: the
 | previous lateness plus the interval between entries less a frame (TGRID,
-| 0.5 us over the nominal so an error decays), floored at 0 and taken modulo
+| 0.1 us over the nominal so an error decays), floored at 0 and taken modulo
 | a frame. An entry between LLO and LHI late waits until it is LHI late;
 | one between LHI and LHI2 waits until it is LHI2 late. LHI2 is 330 us: a START frame of
 | 570-615 us (octabam-verbs with OCTA303 or CX OSC) puts the next entry 210-250 us late,
@@ -27,9 +27,13 @@
 | waits on entries that would have run on, and each wait is a click; a higher one lets through an
 | entry that stalls (an MKII's was 135.6 us late). See the README, "The lower edge".
 | After a skipped frame the interval is two frames less the lateness, so the
-| sum comes to one frame less TGRID's 0.5 us: lateness within 20 us of a
-| whole frame is taken as that frame (TNEAR). Until 13 Nov 2026 the modulo
-| was at TGRID exactly, the sum stayed 362.7 us and decayed 0.5 us a frame
+| sum comes to one frame less TGRID's excess: lateness within 20 us of a
+| whole frame is taken as that frame (TNEAR).
+| TGRID's excess is also the error on a run of late entries, since only an on-time entry clears it.
+| At 0.5 us a frame, 40 late entries in a row read about 20 us low: an entry 124 us late went
+| through, the next was held at 212 us, and the exchange stopped. A unit's frame measures
+| 47,892.4 counts; TGRID must stay above every unit's, or on-time entries add up to a wait. Until 13 Nov 2026 the modulo
+| was at TGRID exactly (0.5 us over then), the sum stayed 362.7 us and decayed 0.5 us a frame
 | into the window 0.12 s later, and about 150 on-time entries in a row
 | waited up to 80 us each; a stall was logged inside that run of waits
 | (program-change bursts, Sam's MKII, 13 Nov 2026).
@@ -38,7 +42,7 @@
 
         .equ    DTCN3,  0xfc07c00c              | DMA timer 3's count, 132 MHz
         .equ    BODY,   0x4000aad8              | the handler after its displaced prologue
-        .equ    TGRID,  47960                   | a frame + 0.5 us
+        .equ    TGRID,  47904                   | a nominal frame (47,891.2) + 0.1 us, 268 ppm
         .equ    TNEAR,  TGRID-2640              | a frame less 20 us
         .include "remix.inc"                    | HK_FRAME_ENTRY (modules/hooks)
         .ifndef FG_LLO

@@ -37,19 +37,9 @@ unit until this).
 | matrix, `V06-RIG R1` | 6 layouts (`V06_RIG`) | no crash or freeze; STATIC LEVEL CLIP on both VCA160 `dear` slots (+10 dB), LEVEL on CX OSC |
 | matrix, `octabam-verbs` | 9 layouts (`V06_VRB`) | no crash or freeze; DSP 61.5 / 53.3 %, ColdFire about 73 % with VERBERATION on 8 tracks; flags: STATIC LEVEL CLIP on the `dear` slots, CLICKS LEVEL on MODE 0, RINGS on MODE 2 (the matrix's one STOP; not repeated with a double STOP), LEVEL on MODE 3 `dear` |
 
-DISK MODE from the cable (`COMMAND 1`) refuses after the unit has been idle: the unit logs `COMMAND 1` and `BANKW`, then about
-3 s later `NEWPROJ` and `BANK 0` with no `COMMAND 2`, and the card never mounts. 27 Nov 2026, measured:
-
-- A 3 s wait after a switch missed 3 of 4 times; 15 s and 30 s hit 6 of 6.
-- Once it misses, it keeps missing (14 attempts over 8 minutes, then 20 more minutes of polling), and it cleared
-  at once when a key was pressed on the panel, 3 of 3 times. A REMIX SWITCH does not clear it.
-- After a key press it worked for about 216 s of no panel input, then missed. A REMIX SWITCH at 156 s moved that
-  first miss to 358 s.
-- Not the screen saver: its idle counter and state (`0x460d1a50`, `0x460d1a54`) read awake while it missed, and a
-  REMOTE build that zeroes the counter in every command did not clear it. Not the attach watchdog (`wd_fired` 0), the
-  sequencer, or the audio capture.
-- The same miss on the `W4` images, before #1295, #1296 and #1270; `ot_card.py`'s `enter_disk` records an 18 Nov
-  sighting. Not known: the cause, or whether the panel's own USB DISK MODE is affected.
+DISK MODE from the cable (`COMMAND 1`) refuses while the Mac's screen is locked: macOS ejects the card as it appears and
+the unit leaves the mode (`FAILURE_MODES.md`). Unlock the Mac before a card step; the unit needs no key press. A DISK MODE
+entered 3 s after a switch returned also misses; after 15 s it hits.
 
 Every audio check plays once first and discards it: the first START after a project load is silent on every image.
 

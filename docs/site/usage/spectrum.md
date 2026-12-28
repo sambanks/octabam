@@ -24,7 +24,7 @@ Press FX1 or FX2 on a track and select **SPECTRUM** from the effect chooser.
 - **ENV** routes a peak envelope follower to the cutoff, with instant attack
   and release time controlled by **LSP**. **LDP** routes an LFO to the cutoff,
   with speed set by **LSP** (~0.08–9 Hz).
-- **WDTH** adjusts stereo mid/side width at the output; centre (64) leaves the
+- **WDTH** adjusts stereo mid/side width at the output; centre (0) leaves the
   stereo image unchanged.
 - **DSP load**: With SPECTRUM loaded on all eight tracks, the effects
   processor runs at roughly 28% at default settings and up to 78% at its most

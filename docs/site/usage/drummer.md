@@ -1,5 +1,3 @@
-## What it does
-
 DRUMMER turns a FLEX track holding a **sliced drum sample** into a generative
 drummer. You load a loop or a kit of one-shots cut into slices; DRUMMER sorts
 the slices into drum roles and plays them live in the style you choose. Nothing

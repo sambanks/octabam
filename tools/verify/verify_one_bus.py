@@ -38,7 +38,6 @@ and anything the ColdFire does (knobs are poked into r6).
 
     make verify-onebus            # ~2 min
 """
-import filecmp
 import math
 import os
 import pathlib

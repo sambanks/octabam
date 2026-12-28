@@ -1,5 +1,3 @@
-## What it does
-
 PICKUP XFADE removes the loop-point click on **Pickup Machine** tracks without
 forcing you to add fade-in or fade-out dips that swallow the downbeat. When you
 close an initial Pickup loop or punch an overdub in and out with the default

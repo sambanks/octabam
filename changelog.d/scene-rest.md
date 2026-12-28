@@ -1,0 +1,1 @@
+- **SCENE REST** (new, in `octabam`, `octabam-verbs` and `octabam-bus`): the crossfader's maths runs only on the parameters your scenes lock, so every frame spends less ColdFire time. The first trigs after a Part change also take less. Scenes, the crossfader and scene mutes work and sound as before. Gate: `verify_scene_rest`.

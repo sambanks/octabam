@@ -155,7 +155,7 @@ count as a guard. Document your module's guards in its README.
 **Do not duplicate an existing module.** Once a module is accepted, improvements
 and bugfixes belong in that module rather than a competing duplicate. The two
 exceptions are replacing an abandoned or broken module (explain which module it
-replaces and why in the PR) or offering a genuinely different approach (explain
+replaces and why in the PR) or offering a different approach (explain
 what differs—method, sound, resource cost, or capabilities—in both the PR and
 the module README). If two modules overlap and cannot coexist in one image,
 declare them as a `conflicts` pair (see [Etiquette](#etiquette)).
@@ -216,7 +216,7 @@ change works just because it assembles cleanly.
 **`make reach`** inspects your branch's diff against `origin/main` and lists the
 affected gates in execution order; pass `RUN=1` to run them. By default it uses
 the QUICK tier (published remixes only, skipping identity checks and
-`make accept`, running across two shards at `nice 10`). Pass `FULL=1` to run
+`make accept`, running over at least two shards at `nice 10`). Pass `FULL=1` to run
 everything at full speed (see `docs/contributing/TESTING.md` section 6 for the
 differences). Remixes under `remixes/test/` and `remixes/community/` are skipped
 unless `TESTS=1` is set. `make reach` requires your branch to be rebased onto
@@ -269,7 +269,9 @@ make verify-docs                                # if you changed manifests, remi
 git push fork <branch>
 ```
 
-Then open the PR and monitor CI. Only run `make check REMIX=<name>` or
+Then open the PR and monitor CI. A draft PR runs no gates: CI runs them
+when it is marked ready for review, so a PR you are still pushing to can wait
+as a draft without holding runners. Only run `make check REMIX=<name>` or
 `make reach RUN=1` locally if you need to reproduce a CI failure that the single
 gate script does not catch. (`make reach` without `RUN=1` only prints the plan
 and runs quickly.) First-time contributors' CI runs wait for maintainer
@@ -278,9 +280,9 @@ gate from its log. If a remix includes a DSP module without `dear` metadata,
 `make accept` will report `blocked` and name the module—note that in the PR.
 
 Pull requests merge one at a time, oldest ready first. Before merging,
-maintainers only rebase a PR if `main` has changed a file the PR touches or a
-module, hook, cave, or remix that its gates depend on; otherwise it merges as
-is.
+maintainers only rebase a PR if `main` has changed a file the PR touches;
+otherwise it merges as is. CI's run on `main` after the merge checks the
+combined tree, and a red `main` is fixed or reverted before the next merge.
 
 Write the change's changelog entry in a new file, `changelog.d/<topic>.md`,
 not in `CHANGELOG.md`. Each pull request adding its own file means two PRs in
@@ -345,12 +347,14 @@ for the full job list. Note that a green CI run does not test remix behavior
 unless `Gates — make reach` ran. GitHub Actions are pinned to commit SHAs; update
 both the SHA and its version comment together when bumping an action.
 
-Two additional workflows exist: `.github/workflows/pages.yml` builds and deploys
+Four more workflows exist: `.github/workflows/pages.yml` builds and deploys
 the manual site to
 [sambanks.github.io/octabam](https://sambanks.github.io/octabam/) on pushes to
-`main`, and `.github/workflows/fuzz.yml` (`🎲 Port stress`, manual trigger only)
+`main`; `.github/workflows/fuzz.yml` (`🎲 Port stress`, manual trigger only)
 replays stress sequences of program changes and CCs under the ColdFire emulator
-across parallel runners.
+across parallel runners; `.github/workflows/release.yml` publishes the GitHub
+release for a pushed `v*` tag; and `.github/workflows/build-stats.yml` rolls up
+the web builder's build counts daily.
 
 ## Etiquette
 

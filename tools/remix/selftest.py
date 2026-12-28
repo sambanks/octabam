@@ -19,7 +19,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401  (every tools/ dir on sys.path)
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
-from remix import ledger, registry, schema, state, stock  # noqa: E402
+from remix import ledger, registry, schema, state  # noqa: E402
 from remix.schema import (BusRole, CavePatch, Claims, Detour, DramRegion, DspHook,  # noqa: E402
                           DspRange, DspSection, Formatter, Keep, Kind, Linked, MenuEntry,
                           Module, Override, Param, Poke, Evidence, Level, Remix, SymbolRef, TableGrow, YBase)
@@ -225,10 +225,10 @@ CASES = [
      [_cf("alpha", pokes=(_poke(0x40100000),), conflicts=(("BETA", "both retime a cued pattern"),)),
       _cf("beta", pokes=(_poke(0x40100010),))], "declared conflict"),
     # ---- joined pairs (Module.joins) -------------------------------------
-    # No byte overlaps: MIDI SCENES' own CC sender bypasses MIDI LOOPBACK's
-    # routing, so the pair shares an image only with MIDI LOOPBACK SCENES.
-    ("MIDI LOOPBACK and MIDI SCENES without their bridge",
-     [registry.by_key(k) for k in ("MIDI LOOPBACK", "MIDI SCENES", "STORE", "USB")], "joined pair"),
+    # No byte overlaps: MIDI SCENES' own CC sender bypasses MIDI ROUTING's
+    # routing, so the pair shares an image only with MIDI ROUTING SCENES.
+    ("MIDI ROUTING and MIDI SCENES without their bridge",
+     [registry.by_key(k) for k in ("MIDI ROUTING", "MIDI SCENES", "STORE", "USB")], "joined pair"),
     # ---- DSP data ranges -------------------------------------------------
     ("two modules on one shared-window range from different payloads",
      [_ranged("alpha", DspRange("y", 0x3a000, 0x100, "buf")),
@@ -387,8 +387,8 @@ def main():
                          CLEAN_CLAIMS),
                         ("a bridge's symbol ref, poke and table ref overriding another's",
                          CLEAN_OVERRIDES),
-                        ("MIDI LOOPBACK and MIDI SCENES with their bridge",
-                         [registry.by_key(k) for k in ("MIDI LOOPBACK", "MIDI SCENES", "MIDI LOOPBACK SCENES",
+                        ("MIDI ROUTING and MIDI SCENES with their bridge",
+                         [registry.by_key(k) for k in ("MIDI ROUTING", "MIDI SCENES", "MIDI ROUTING SCENES",
                                                        "STORE", "USB", "MEMORY")])):
         found = ledger.check(mods)
         if found:
@@ -651,6 +651,39 @@ def main():
         bad += 1
         print(f"  [FAIL] prints_labels: raw-word slot {_raw.prints_labels}, "
               f"plain select {_plain.prints_labels}")
+
+    # ---- firmware-measured display-formatter stack-buffer bounds ---------
+    import label_fmt as _lfmt
+    for _lbl_case, _mk in (
+        ("a 9-character Formatter.STEPPED label (9 B stack buf = 8 chars + NUL)",
+         lambda: Param(b"MODE", 0, count=2, active=True, formatter=Formatter.STEPPED,
+                       labels=("RING", "999999999"))),
+        ("a 16-character Formatter.WIDE_STEPPED label (16 B stack buf = 15 chars + NUL)",
+         lambda: Param(b"MODE", 0, count=6, active=True, formatter=Formatter.WIDE_STEPPED,
+                       labels=("A", "B", "C", "D", "E", "0123456789ABCDEF"))),
+        ("an 8-character label on a PLAYBACK select widget (8 B stack buf = 7 chars + NUL)",
+         lambda: Param(b"TSTR", 0, count=2, active=True, widget_word=0x40046f10,
+                       labels=("OFF", "12345678"))),
+        ("a 16-character label in label_fmt.emit",
+         lambda: _lfmt.emit(("OK", "0123456789ABCDEF"))),
+    ):
+        try:
+            _mk()
+            bad += 1
+            print(f"  [FAIL] {_lbl_case} was accepted")
+        except ValueError:
+            print(f"  [PASS] {_lbl_case} is refused")
+    _ok_step8 = Param(b"MODE", 0, count=2, active=True, formatter=Formatter.STEPPED,
+                      labels=("RING", "SHIFT UP"))
+    _ok_wide15 = Param(b"MODE", 0, count=6, active=True, formatter=Formatter.WIDE_STEPPED,
+                       labels=("A", "B", "C", "D", "E", "0123456789ABCDE"))
+    _ok_pb7 = Param(b"TSTR", 0, count=2, active=True, widget_word=0x40046f10,
+                    labels=("OFF", "1234567"))
+    if _ok_step8.prints_labels and _ok_wide15.prints_labels and not _ok_pb7.prints_labels:
+        print("  [PASS] exact-limit labels (8-char STEPPED, 15-char WIDE_STEPPED, 7-char PLAYBACK select) are accepted")
+    else:
+        bad += 1
+        print("  [FAIL] exact-limit label params had unexpected prints_labels state")
 
     # ---- the rig's derivations (tools/remix/rig.py) ---------------------
     # The track model is DERIVED, so hold the derivation to the measured
@@ -1034,7 +1067,7 @@ def main():
     _rig = ("FILTER", "SPATIALIZER", "EQUALIZER", "PHASER", "FLANGER", "CHORUS",
                  "PLATE REV", "SPRING REV", "DARK REV", "COMPRESSOR", "LO-FI",
                  "DJ EQ", "COMB FILTER")
-    _want = {"chords": (), "chords-alone": (), "midi-follow": (), "midi-loopback": (), "midi-loopback-scenes": (), "midi-scales": (), "scales": (), "scales-quantizer": (), "mods": (), "ata-write-guard": (), "frame-guard": (), "remote": (), "usb-out-tracks-main-cue": ("PLATE REV",), "usb-out-tracks": (), "usb-out-master": (),
+    _want = {"chords": (), "chords-alone": (), "midi-follow": (), "midi-routing": (), "midi-routing-scenes": (), "midi-scales": (), "scales": (), "scales-quantizer": (), "mods": (), "ata-write-guard": (), "frame-guard": (), "remote": (), "usb-out-tracks-main-cue": ("PLATE REV",), "usb-out-tracks": (), "usb-out-master": (),
              "usb-out-tracks-post": (),
              "remix-switch": (), "remix-switch-trace": (),   # REMIX SWITCH's park in dead vectors, no region words
              "rs64": (),   # remix-switch with BBD placed in the shared window: no region words
@@ -1055,7 +1088,7 @@ def main():
              "machines": ("SPRING REV",),   # DRUMMER + ANALOG BD on MACHINES: ANALOG BD's voices in SPRING's words
              "hooks-machines-all": (),   # OCTA303 + CX OSC + WAVE CF: ColdFire, no DSP words
              "hooks-machines-cx": (),   # OCTA303 + CX OSC: ColdFire, no DSP words
-             "wavecf": (), "wavecf-octa303": (),   # WAVE CF (+ OCTA303): ColdFire, no DSP words
+             "wavecf": (), "wavecf-octa303": (), "wavecf-machines": (),   # WAVE CF (+ OCTA303, or DRUMMER on MACHINES): ColdFire, no DSP words
              "analog-bassdrum": ("SPRING REV",),
               "blackpyramids-303": ("PLATE REV", "SPRING REV"),   # its DSP section in one run of their words (SPRING alone: 820 + 208)
              # bp-section-fx: BP beside MODULATION, DISTORX, DELAY and VERBERATION; FX1 lists FILTER, EQUALIZER,
@@ -1065,6 +1098,7 @@ def main():
              "bp-varispeed": ("PLATE REV", "SPRING REV"),   # blackpyramids-303 + VARISPEED (ColdFire only) + STORE
              "clyps-bp": ("PLATE REV", "SPRING REV"),   # CLYPS beside BLACKPYRAMIDS_303: the voice in their words
              "clyps-machines": (),   # CLYPS + OCTA303 + WAVE CF + CX OSC: ColdFire, no DSP words
+             "clyps-sawww": ("LO-FI", "DJ EQ"),   # CLYPS + SAWWW: SAWWW's words in LO-FI's run, its tables in the curve bank
              "sidechain-compressor": ("SPRING REV",), "kyoti-mute-sidechain": ("SPRING REV",),   # its DSP section in SPRING's words
              # Zac Kyoti's ColdFire modules on the stock effects, no DSP words
              **{_k: () for _k in ("direct-jump-kyoti", "batch-bugfixes", "reload-from-project", "clyps",
@@ -1089,11 +1123,14 @@ def main():
              "track-trig-mode": (), "page-loop": (), "trig-mute": (),   # TRACK TRIG MODE, PAGE LOOP and TRIG MUTE (Hteah): ColdFire, no DSP words, on the 14 stock effects
              # octabam-lazy-chop: octabam-verbs + LAZY CHOP, so the three stock reverbs (CONSUMED), as octabam-verbs
              "rec-cs1-skip": (),   # REC CS1 SKIP: ColdFire, no DSP words, on the 14 stock effects
+             "rec-crosstrack-fix": (),   # REC CROSS-TRACK FIX: ColdFire, one 6-byte poke, on the 14 stock effects
              "part-sram": (), "delay-rest": (), "pickup-xfade": (),   # PART SRAM, DELAY REST, PICKUP XFADE: ColdFire, no DSP words, on the 14 stock effects
              "arr-row-cap": (),   # ARR ROW CAP: ColdFire, no DSP words, on the 14 stock effects
              "browse-path-guard": (),   # BROWSE PATH GUARD: ColdFire, no DSP words, on the 14 stock effects
              "usb-reset-fix": (),   # USB RESET FIX: ColdFire, two pokes, on the 14 stock effects
              "slow-lfo": (),   # SLOW LFO: ColdFire, no DSP words, on the 14 stock effects
+             "lfo-waves": (),   # LFO WAVES: ColdFire, no DSP words, on the 14 stock effects
+             "lfo-phase-smooth": (),   # LFO PHASE SMOOTH: ColdFire, no DSP words, on the 14 stock effects
              "bar-led": (),   # BAR LED: ColdFire, no DSP words, on the 14 stock effects
              "xfcurve": (), "xfcurve-scurve": (),   # XF CURVE: ColdFire, no DSP words, on the 14 stock effects
              "microtuning": (),   # MICROTUNING: ColdFire, no DSP words, on the 14 stock effects
@@ -1112,6 +1149,7 @@ def main():
              "ext-probe": ("EQUALIZER",),   # EXTPROBE takes EQUALIZER's id
              "stock-meter-a": ("PHASER",), "stock-meter-b": ("SPATIALIZER",),   # LOAD METER's DSP half in the given-up effect's words
              "octa303-seam": ("PHASER", "COMPRESSOR", "LO-FI", "DJ EQ"),   # dEVILish takes PHASER's id; the seam's code in COMPRESSOR's and LO-FI's words, its tables in DJ EQ's curve bank
+             "octa303-sawww": ("PHASER", "PLATE REV", "COMPRESSOR", "LO-FI", "DJ EQ"),   # OCTA303 SEAM + SAWWW chained at the source seam; PLATE REV gives up its words to SAWWW
              "sos-capture": ("SPATIALIZER",),   # usb-io-tracks-ab + the recorder fixes
              "cfmeter": ("DARK REV",), "cfmeter-port": ("DARK REV",), "cfmeter-post": ("DARK REV",), "cfmeter-tracks": ("DARK REV",),   # the readout insert's words
              "waveload": ("DARK REV",), "waveload-port": ("DARK REV",),   # CF METER's readout insert, as cfmeter
@@ -1134,6 +1172,7 @@ def main():
              "testgen": ("PLATE REV",),     # TESTGEN runs in its words; the other 13 stay
              "resonator": ("PLATE REV",),   # RESONATOR runs in its words; the other 13 stay
              "vibrato": ("PLATE REV",),
+             "tremolo": ("PLATE REV",),   # TREMOLO's 531 words run in PLATE REV's 594; its table in the curve bank
              "vibrato-fx2": ("PLATE REV",),   # the same, with SLOTS = FX1+FX2   # VIBRATO's 593 words run in PLATE REV's 594; its table in PLATE's X data
              "tuned-comb": ("PLATE REV", "SPRING REV"),   # TUNED COMB's 1,166 words and its table in one run of their words; DARK REV stays
              "tuned-comb-fx2": ("PLATE REV", "SPRING REV"),   # the same, with SLOTS = FX1+FX2

@@ -43,7 +43,7 @@ remix does not carry TEMPO BUS. What it cannot see: the LCD composition
 (the window planes are rendered from RAM), the MKII keymap (the port
 boots the MKI one; TEMPO, LEFT and RIGHT are the same codes in both).
 """
-import os, pathlib, re, struct, subprocess, sys, tempfile, time, zlib
+import os, pathlib, re, struct, subprocess, sys, tempfile, zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401
 from remix import registry  # noqa: E402

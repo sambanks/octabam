@@ -12,6 +12,9 @@ sent three times. It never writes to core A. An effect is loaded into the first 
 demand effect holds and whose FX2 slot is not a stock reverb that reaches the code; when such a reverb arrives on a loaded
 effect's block and another home is free, the effect is moved there.
 
+In USB DISK MODE (stock's flag `0x460bb422`) the pump waits: it sends nothing and counts nothing toward a load or a
+withdrawal, and goes on four ping-0 frames after the mode is left. A message cut short resumes where it was.
+
 Detours at the FX1 and FX2 choosers' "same effect" test (`0x4005272a`, `0x400524ba`) refuse the
 choice that would collide (an effect with no free home, or a reverb on a loaded effect's block when
 the effect has nowhere to move) and show a toast saying why. Collisions made by other routes (song load, pattern,

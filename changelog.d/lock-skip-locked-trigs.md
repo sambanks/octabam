@@ -1,0 +1,1 @@
+- **LOCK SKIP helps trigs with parameter locks too** (`modules/lock-skip`): a trig handles only the parameters it locks, where stock walks all 32 twice. A step with three locks on a track spends about a third of the ColdFire instructions on them, and a step with none about 30. Locks play and restore as before. Gate: `verify_frame_shortcuts`.

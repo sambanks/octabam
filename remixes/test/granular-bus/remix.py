@@ -1,11 +1,11 @@
-"""Standard octabam-bus with GRANULAR in place of the mutually exclusive OCTA303 and CX OSC."""
+"""Standard octabam-bus with GRANULAR in place of the mutually exclusive OCTA303, WAVE CF and CX OSC."""
 from dataclasses import replace
 
 from remix import registry
 from remix.schema import Evidence, Level
 
 BASE = registry.remix("octabam-bus")
-_DROP = ("OCTA303", "CX OSC", "HOOKS", "MEMORY")
+_DROP = ("OCTA303", "WAVE CF", "CX OSC", "HOOKS", "MEMORY")
 REMIX = replace(
     BASE,
     name="granular-bus",
@@ -23,5 +23,5 @@ REMIX = replace(
             ),
         ),
     ),
-    doc="Standard octabam-bus's utilities, delay/reverb hosts, SEND and FX1 effects, with GRANULAR replacing OCTA303 and CX OSC.",
+    doc="Standard octabam-bus's utilities, delay/reverb hosts, SEND and FX1 effects, with GRANULAR replacing OCTA303, WAVE CF and CX OSC.",
 )

@@ -5,7 +5,8 @@ A remix of Octatrack OS 1.40C, built from your own copy of it, that adds a
 (SPECTRUM, CHARACTER, MODULATION), and the
 [core modules](../octabam/README.md#the-core-modules) and the extra ColdFire
 modules of `octabam` (see `remix.py`). The USB settings are at their defaults
-here (TRACKS PRE, MAIN, CUE, MIDI on). The 13 stock effects other than DELAY
+here (TRACKS PRE, MAIN, CUE, MIDI on). The WAVE, OCTA-303 and CX OSC machines are the same three as `octabam`'s.
+The 13 stock effects other than DELAY
 give up their DSP code to the bus; the FX1 chooser lists NONE and the three
 new effects.
 
@@ -19,17 +20,19 @@ new effects.
 
 Open TEMPO, then press TEMPO again for the mixer page. Each press of
 TEMPO switches between the engine controls and the mixer. NO closes the
-window. The top line is the legend: C selects the track, D and E set its
-DEL and REV sends, F sets the taps. Under it, A and B show the delay and
-reverb return levels (WET) and their taps. The two columns show T1–4 and
-T5–8, and C moves the highlight. The arrows do nothing on the mixer page.
+window. The page is laid out like a parameter page: each knob sits where
+its encoder is, DRTN, RRTN and TRK on the top row and DEL, REV and TAP
+under them. DRTN and RRTN are the delay and reverb return levels (the
+engines' WET). TRK is the selected track; DEL and REV are its sends. The
+bars on the left show every track's DEL and REV sends, with the selected
+track's number inverted. The arrows do nothing on the mixer page.
 
 | Encoder | Control |
 |---|---|
-| A / B | Delay / reverb WET |
-| C | Track |
-| D / E | Highlighted track's delay / reverb sends |
-| F | Delay and reverb tap positions, in that order. Turn from POST/POST through PRE/POST and POST/PRE to PRE/PRE. |
+| A / B | DRTN / RRTN: the delay / reverb return (WET) |
+| C | TRK: the track |
+| D / E | DEL / REV: the selected track's delay / reverb sends |
+| F | TAP: the delay and reverb tap positions. Turn from POST (both) through D.PRE (delay PRE) and R.PRE (reverb PRE) to PRE (both). |
 
 POST follows the MAIN gain. PRE keeps sending with the fader down.
 Both start on POST. Turning down a send lets the tail decay.
@@ -39,7 +42,8 @@ its Kit. Edit scene locks on the engine screen.
 ## Limits
 
 - The original SEND effect in FX2 still feeds the buses pre-fader. Its levels add to the mixer sends. Start with one source per track to avoid doubling a send. The automatic gain stops compensating after eight active sends per bus. Older projects start with all mixer sends at zero.
-- A Kit includes the Part's bus settings and scene locks. `kits.work` is version 3; an `octabam-bus` image refuses it and leaves it untouched.
+- A Kit includes the Part's bus settings and scene locks. `octabam` and `octabam-verbs` keep them with the Kit. An image from release 0.7.2 or earlier refuses a `kits.work` that holds bus settings and leaves it untouched, except `octabam-bus` 0.7.1 and 0.7.2.
+- An effect this remix lacks is dry: its page is NONE, and the Part keeps the effect and its knobs for the remix that has it.
 - Bus settings from an `octabam-bus` project are not imported; the buses start at their defaults.
 - A send, tap or engine CC edits the Part that is current when it arrives. One sent as the Part changes goes to the Part that was playing; send it again after the change.
 

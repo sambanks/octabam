@@ -16,9 +16,9 @@ those once for the union of the modules across the named remixes
 the rest for one remix (`make verify-remix`). Without either, a stage runs
 both kinds for one remix (`make check` on its own).
 A gate with `once=True` takes a remix name but checks the module's own
-code, the same in every carrier: `--shared` runs it once, on the named
-remix with the fewest modules that carries the module (the smallest image
-that proves it); `--remix-only` leaves it out. A single remix without
+code, the same in every carrier: `--shared` runs it once, on octabam when
+it is named and carries the module, else on the named remix with the fewest
+modules that does; `--remix-only` leaves it out. A single remix without
 either flag runs it on that remix.
 The runner exports REMIX and BUILD; a gate with `remix_arg` gets the remix
 name as argv[1]; one with `venv` runs under .venv/bin/python3 when that
@@ -43,6 +43,8 @@ import card_retention  # noqa: E402
 from remix import registry  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+# the remix the tests centre on (reach.DEFAULT_REMIX): once-per-run gates run on it
+DEFAULT_REMIX = "octabam"
 
 
 def _globals(m):
@@ -91,20 +93,27 @@ def coupled(a, b):
     return None
 
 
-def reached(keys, modules):
+def reached(keys, modules, checked=()):
     """The selected modules a change to `keys` reaches: those keys and every
     module coupled() to one of them, transitively. A per-remix gate of any
-    other module tests code the change did not touch."""
+    other module tests code the change did not touch. A key written `=KEY`
+    is that module alone: reach.py has already followed its couplings.
+    `checked` is the selection of a remix whose own check stands for the
+    pairs it carries: a coupling between two modules it has too, in the same
+    variants, is not followed again."""
     by_key = {m.key: m for m in modules}
+    alone = {k[1:] for k in keys if k.startswith("=") and k[1:] in by_key}
+    there = {m.key: m for m in checked}
+    same = {k for k, m in by_key.items() if k in there and there[k] == m}
     out = {k for k in keys if k in by_key}
     todo = list(out)
     while todo:
         a = by_key[todo.pop()]
         for m in modules:
-            if m.key not in out and coupled(a, m):
+            if m.key not in out and not (a.key in same and m.key in same) and coupled(a, m):
                 out.add(m.key)
                 todo.append(m.key)
-    return out
+    return out | alone
 
 
 def job_name(gate):
@@ -144,8 +153,11 @@ def union(remixes):
 
 
 def carrier(module_key, remixes, selected=None):
-    """The remix among `remixes` carrying `module_key` with the fewest
-    modules (the first on a tie): where a once-per-run gate runs. A probe
+    """The remix among `remixes` where a once-per-run gate of `module_key`
+    runs: octabam when it carries the module, the remix the tests centre on,
+    else the carrier with the fewest modules (the first on a tie). By size
+    alone a check that fails on octabam ran on octabam-bus and passed (#1528,
+    fixed by #1538). A probe
     remix (`family="probes"`) carries a module only when no other remix in
     `remixes` does: a probe is built for one measurement and its setup is
     not a carrier's. On `cfmeter` (CF METER IDLE, the USB readout) the port
@@ -157,8 +169,8 @@ def carrier(module_key, remixes, selected=None):
     for i, r in enumerate(remixes):
         sel = selected(r)
         if any(m.key == module_key for m in sel):
-            carrying.append((getattr(r, "family", None) == "probes", len(sel), i, r))
-    return min(carrying)[3]
+            carrying.append((getattr(r, "family", None) == "probes", r.name != DEFAULT_REMIX, len(sel), i, r))
+    return min(carrying)[4]
 
 
 def python_for(gate, root=ROOT):
@@ -180,7 +192,9 @@ _DEPS = None
 
 def shared_cache_key(modules, key, g, cmd, env):
     """The gate_cache key of a remix-independent gate (gate_cache.shared_key):
-    its module's directory and those of every module it reaches. None when
+    its module's directory and those of every module it reaches. A script
+    several modules declare (verify_c_units.py) runs once, listed under the
+    first, and reads them all, so every declaring module counts. None when
     the cache is off."""
     global _DEPS
     if not gate_cache.enabled():
@@ -189,7 +203,8 @@ def shared_cache_key(modules, key, g, cmd, env):
         import reach  # noqa: E402
         _DEPS = reach.scan_deps(ROOT)
     by_key = {m.key: m for m in modules}
-    dirs = [f"modules/{by_key[k].name}" for k in sorted(reached({key}, modules)) if k in by_key]
+    owners = {key} | {m.key for m in modules if any(x.script == g.script for x in getattr(m, "gates", ()))}
+    dirs = [f"modules/{by_key[k].name}" for k in sorted(reached(owners, modules)) if k in by_key]
     return gate_cache.shared_key(ROOT, g.script, [pathlib.Path(cmd[0]).name, g.script, *cmd[2:]],
                                  {g.script}, dirs, deps=_DEPS, env=env)
 
@@ -211,7 +226,7 @@ def main(argv=None):
     ap.add_argument("--modules", default="",
                     help="only the gates of these comma-separated module keys: with --shared those "
                          "modules' own (make check-shared MODULES=...); per remix, those of every module "
-                         "they reach (reached(): make check-remix MODULES=...)")
+                         "they reach (reached(): make check-remix MODULES=...; =KEY is that module alone)")
     ap.add_argument("--only-script", default="",
                     help="only the gates whose script is one of these comma-separated paths (check_shards runs the "
                          "image-stage gates one per job; CI gives a slow shared gate a runner of its own)")

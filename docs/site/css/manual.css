@@ -114,3 +114,40 @@ article .typography > p.byline {
   margin-top: -.5rem;
   color: var(--muted-foreground);
 }
+
+/* A page title wraps between words. */
+#page-header h1 {
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+  min-width: 0;
+}
+/* The phone menu's sections (tools/site/theme/templates/bottom_sidebar.html). */
+#bottom-sidebar {
+  min-width: 0 !important;   /* the theme sets max-content inline: a long title ran off the screen */
+  width: 100vw;
+  max-width: 100vw;
+}
+#bottom-sidebar > div {
+  width: 100% !important;
+}
+.phone-section summary {
+  cursor: pointer;
+}
+.phone-section a {
+  display: block;
+  padding: .4rem 0 .4rem 1.25rem;
+}
+/* The theme hides the search below 768px. */
+@media (max-width: 767px) {
+  header div:has(> #search-dialog),
+  header div:has(> button[onclick^="onSearchBarClick"]) {
+    display: flex;
+  }
+  #search-dialog {
+    width: calc(100vw - 2rem);
+    max-width: calc(100vw - 2rem);
+  }
+  #search-dialog > div {
+    width: 100%;
+  }
+}

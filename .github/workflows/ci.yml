@@ -6,7 +6,7 @@
 # module gate) and leaves out the ones whose pass is recorded for the same image
 # and inputs; `gates` is the matrix over the rest, a runner each, and `gates-result`
 # is the one check that stands for all of them and writes the pass store. It runs
-# for pushes to main and for every pull request, fork PRs included: a fork PR's code
+# for pushes to main and for every pull request that is not a draft, fork PRs included: a fork PR's code
 # runs with the firmware on the runner's disk, and the repository's approval policy
 # for fork PR workflows (first_time_contributors) decides who is held first.
 # Each job is one make target, so a red job reproduces with the same command.
@@ -17,14 +17,18 @@
 name: ✅ CI
 on:
   pull_request:
+    # a draft runs classify, docs and the unit tests; its gates run when it is marked ready (`plan` below)
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
+# A pull request's new push cancels its running CI. A push to main never cancels: each merge's run is the check of
+# the tree it merged into (a pull request merges without updating its branch when main changed none of its files).
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Each PR job compares the checked-out merge commit to its event base.
 # origin/main can move between planning and a queued worker starting.
 jobs:
@@ -33,7 +37,7 @@ jobs:
     # check, not a pass. No usable diff (workflow_dispatch) -> everything.
     name: 🔍 Classify Changes
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       coldfire: ${{ steps.map.outputs.coldfire }}
       dsp: ${{ steps.map.outputs.dsp }}
@@ -62,6 +66,15 @@ jobs:
           fi
           python3 tools/verify/ci_paths.py --base "$base" --github-output >> "$GITHUB_OUTPUT"
 
+      # Fills and saves the run's git mirror of the submodules and vendored pins once, so every later job restores it
+      # and fetches nothing (.github/actions/submodules). A failure here only costs the later jobs their own fetch.
+      - name: 📥 Fill the Pins Mirror
+        continue-on-error: true
+        uses: ./.github/actions/submodules
+        with:
+          save: 'true'
+          checkout: 'false'
+
   plan:
     # The units this diff reaches (tools/verify/reach.py --json: `matrix`), one per gate job, without the ones whose
     # pass is recorded for the same image and inputs (`--lookup`: each reached remix's image is built here and every
@@ -70,13 +83,19 @@ jobs:
     # hands it to those units as an artifact; the bytes are not cached outside the runner's own .git, not printed.
     name: 🗺️ Plan Gates
     needs: classify
+    # Not on a draft pull request: pushes to a draft superseded its running gates (cancelled runs were a fifth of the
+    # runner hours), and marking it ready runs them.
     if: >-
       (github.event_name == 'push' || github.event_name == 'pull_request')
       && needs.classify.outputs.reach == 'true'
+      && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
       contents: read
+      # pr_passes.py: the merged pull request's CI runs and their pass artifacts
+      actions: read
+      pull-requests: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       count: ${{ steps.plan.outputs.count }}
@@ -98,9 +117,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # actions/checkout updates submodules one at a time; these are 16 clones
+      # from the run's git mirror, which classify saved (.github/actions/submodules)
       - name: 📥 Submodules
-        run: git submodule update --init --force --depth 1 --jobs 16
+        uses: ./.github/actions/submodules
 
       - name: 🧰 Setup
         uses: ./.github/actions/gates-setup
@@ -136,6 +155,18 @@ jobs:
           key: build-memo-@${{ github.run_id }}
           restore-keys: build-memo-@
 
+      # A push to main restores main's own store, and an actions cache is scoped to the ref that saved it: the passes a
+      # pull request's run recorded are never in it. The merged pull request's pass artifacts are (tools/verify/pr_passes.py:
+      # same-repository pull requests only, never fails the run); `passes-out` takes them to the gate units and the store.
+      - name: 📥 Merged Pull Request Passes
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/verify/pr_passes.py --repo "${{ github.repository }}" \
+            --before "${{ github.event.before }}" --after "${{ github.sha }}" \
+            --into .git/octabam-gate-cache --also "$RUNNER_TEMP/passes-out"
+
       # --jobs is the shards per unit on a runner; the `gates` job passes the same value, because --only plans again
       # and the two plans must agree
       - name: 🗺️ Plan
@@ -151,9 +182,10 @@ jobs:
           ls .git/octabam-fresh-cache > "$RUNNER_TEMP/fresh-before"
           python3 tools/verify/reach.py --json --jobs 3 --base "$base" > "$RUNNER_TEMP/plan0.json"
           projects="$(python3 -c "import json,sys; print(' '.join(json.load(open(sys.argv[1]))['projects']))" "$RUNNER_TEMP/plan0.json")"
-          for r in $projects; do
-            .venv/bin/python3 tools/hw/ot_fresh.py --remix "$r" --out out/fresh
-          done
+          # Each remix's image is built at once, the first in this tree and the others in worktrees of their own, and
+          # its project made from a copy as soon as it is built (tools/verify/plan_images.py). In turn, three remixes that
+          # missed the build memo took about 9 minutes of builds and boots (run 51199389382).
+          python3 tools/verify/plan_images.py --logs "$RUNNER_TEMP/plan-images" $projects
           python3 tools/verify/reach.py --json --lookup --jobs 3 --base "$base" > "$RUNNER_TEMP/plan.json"
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
@@ -224,7 +256,8 @@ jobs:
         with:
           name: passes-plan
           path: ${{ runner.temp }}/passes-out
-          retention-days: 1
+          # main's run after the merge reads them (tools/verify/pr_passes.py)
+          retention-days: 7
           if-no-files-found: ignore
           overwrite: true
 
@@ -270,9 +303,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # actions/checkout updates submodules one at a time; these are 16 clones
+      # from the run's git mirror, which classify saved (.github/actions/submodules)
       - name: 📥 Submodules
-        run: git submodule update --init --force --depth 1 --jobs 16
+        uses: ./.github/actions/submodules
 
       - name: 🧰 Setup
         uses: ./.github/actions/gates-setup
@@ -308,6 +341,15 @@ jobs:
           path: .git/octabam-gate-cache
           key: gate-store-@${{ github.run_id }}
           restore-keys: gate-store-@
+
+      # on main, the merged pull request's passes the plan copied in (tools/verify/pr_passes.py), for this unit's jobs
+      - name: 📥 Plan Passes
+        if: github.event_name == 'push'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: passes-plan
+          path: .git/octabam-gate-cache
 
       # the memo this run's plan saved (tools/remix/pack.py); a unit builds its remix in check_shards, which hands its
       # shards this out/cache
@@ -391,7 +433,7 @@ jobs:
         with:
           name: passes-${{ strategy.job-index }}
           path: ${{ runner.temp }}/passes-out
-          retention-days: 1
+          retention-days: 7    # main's run after the merge reads them (tools/verify/pr_passes.py)
           overwrite: true      # a re-run of the unit uploads again
 
       - name: 🧮 Check Refhash Baseline Saved
@@ -420,6 +462,7 @@ jobs:
       always()
       && (github.event_name == 'push' || github.event_name == 'pull_request')
       && needs.classify.outputs.reach == 'true'
+      && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -507,9 +550,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # actions/checkout updates submodules one at a time; these are 16 clones
+      # from the run's git mirror, which classify saved (.github/actions/submodules)
       - name: 📥 Submodules
-        run: git submodule update --init --force --depth 1 --jobs 16
+        uses: ./.github/actions/submodules
 
       - name: 🐍 Setup Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -550,7 +593,11 @@ jobs:
       # (make test-acceptance); lsof is the card inspection tool's
       - name: ✅ Acceptance Runner Tests
         if: ${{ !cancelled() && needs.classify.outputs.acceptance == 'true' }}
-        run: sudo apt-get update && sudo apt-get install -y lsof && make test-acceptance
+        # a failed third-party source fails apt-get update as a whole (scripts/setup-linux.sh apt_update)
+        run: |
+          sudo apt-get update || true
+          sudo apt-get install -y lsof
+          make test-acceptance
 
       - name: 📦 Install Site Dependencies
         if: github.event_name == 'pull_request' && needs.classify.outputs.site == 'true'

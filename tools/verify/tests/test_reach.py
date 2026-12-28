@@ -109,6 +109,42 @@ class DefaultRemixTests(unittest.TestCase):
         without = self.quick({"CHARACTER": ["bamsep26"], "SEND": ["bamsep26"], "MINIVERB": ["miniverb"]}, ["bamsep26", "miniverb"])
         self.assertEqual(without.floor, ["bamsep26"])
 
+    REMIX_SRC = """from remix.schema import Remix
+REMIX = Remix(name="usb", family="rig", modules=({mods}), fallback="CHARACTER", doc={doc!r}, name_tag={tag})
+"""
+
+    def selection(self, base_mods, head_mods, doc="a", tag=False, name="usb"):
+        src = lambda mods, d, t: self.REMIX_SRC.format(mods="".join(f"{m!r}, " for m in mods), doc=d, tag=t)
+        files = {f"remixes/{name}/remix.py": (src(base_mods, "a", False), src(head_mods, doc, tag))}
+        return reach.Context(
+            module_key={"character": "CHARACTER", "scope": "SCOPE", "miniverb": "MINIVERB"},
+            remixes_of={"CHARACTER": ["octabam", "usb"], "SCOPE": ["octabam"], "MINIVERB": ["usb"]},
+            gate_owners={}, remixes=["octabam", "usb"], deps={}, shared_scripts=(), remix_scripts=(), quick=True,
+            test_remixes=(), make_base=MAKE_BASE, make_head=MAKE_BASE, exists=lambda path: True,
+            read=lambda path: files[path][1] if path in files else None,
+            read_base=lambda path: files[path][0] if path in files else None)
+
+    def test_a_user_remix_whose_selection_changed_checks_its_floor_and_those_modules(self):
+        # octabam carries the test load; usb runs where it differs
+        for added in (("SCOPE",), ("MINIVERB",), ("SCOPE", "MINIVERB")):
+            c = self.selection(("CHARACTER",), ("CHARACTER",) + added, doc="a, and more")
+            keys = ",".join(sorted(added))
+            self.assertEqual(commands(["remixes/usb/remix.py"], c=c),
+                             [f'make check-shared REMIXES="usb" MODULES="{keys}"',
+                              f'make check-remix REMIX=usb MODULES="{keys}"',
+                              'make accept REMIX=usb STRESS_SOURCE=${STRESS_SOURCE}'])
+        c = self.selection(("CHARACTER", "SCOPE"), ("CHARACTER",))
+        self.assertIn("modules SCOPE added or removed", note("remixes/usb/remix.py", c))
+
+    def test_any_other_remix_change_checks_the_whole_remix(self):
+        whole = ["make check REMIX=usb", "make accept REMIX=usb STRESS_SOURCE=${STRESS_SOURCE}"]
+        # a setting beside the module
+        c = self.selection(("CHARACTER",), ("CHARACTER", "SCOPE"), tag=True)
+        self.assertEqual(commands(["remixes/usb/remix.py"], c=c), whole)
+        # the default remix itself
+        c = self.selection(("CHARACTER",), ("CHARACTER", "SCOPE"), name="octabam")
+        self.assertEqual(commands(["remixes/octabam/remix.py"], c=c)[0], "make check REMIX=octabam")
+
     def test_full_checks_every_carrier_and_the_cover(self):
         c = reach.Context(module_key={"character": "CHARACTER"}, remixes_of={"CHARACTER": ["bamsep26", "octabam"]},
                           gate_owners={}, remixes=["bamsep26", "octabam"], deps={}, shared_scripts=(),
@@ -129,7 +165,9 @@ class ModuleAndRemixTests(unittest.TestCase):
         self.assertEqual(commands(["modules/character/engine.asm"], accept_runs_check=True),
                          ['make accept REMIXES="bamsep26 usb" STRESS_SOURCE=${STRESS_SOURCE}'])
         cmds = commands(["modules/miniverb/a.asm", "tools/verify/verify_character.py"], accept_runs_check=True)
-        self.assertEqual(cmds, ['make check-shared REMIXES="bamsep26 usb" MODULES="CHARACTER"',
+        # a verifier's own gate alone, not the rest of the shared half
+        self.assertEqual(cmds, ['make check-shared REMIXES="bamsep26 usb" MODULES="CHARACTER" SHARED_PART=modules '
+                                'MODULE_GATES_ONLY=tools/verify/verify_character.py',
                                 "make accept REMIX=miniverb STRESS_SOURCE=${STRESS_SOURCE}"])
 
     def test_submodule_pin_is_the_module(self):
@@ -155,6 +193,9 @@ class ModuleAndRemixTests(unittest.TestCase):
                          ["make check REMIX=miniverb", "make accept REMIX=miniverb STRESS_SOURCE=${STRESS_SOURCE}"])
         self.assertEqual(commands(["remixes/miniverb/README.md"]), ["python3 tools/verify/verify_docs.py"])
         self.assertEqual(commands(["modules/miniverb/README.md"]), ["python3 tools/verify/verify_docs.py"])
+
+    def test_shared_coldfire_selection_reaches_all_official_remixes(self):
+        self.assertEqual(commands(["tools/remix/official.py"]), EVERY + [ACCEPT_ALL])
 
     def test_one_remix_stays_make_check(self):
         self.assertEqual(commands(["remixes/miniverb/remix.py"])[0], "make check REMIX=miniverb")
@@ -212,23 +253,25 @@ class DependencyTests(unittest.TestCase):
         self.assertIn("the cover (2 of 3 remixes)", note("tools/verify/verify_menu.py"))
 
     def test_a_manifest_gate_reaches_its_owners(self):
-        # remix_arg=False: the owners' shared gates, for the owners' remixes
+        # remix_arg=False: the owners' shared gate alone, for the owners' remixes
+        G = " SHARED_PART=modules MODULE_GATES_ONLY="
         self.assertEqual(commands(["tools/verify/verify_character.py"]),
-                         ['make check-shared REMIXES="bamsep26 usb" MODULES="CHARACTER"'])
-        # remix_arg=True: the owners' per-remix halves
+                         ['make check-shared REMIXES="bamsep26 usb" MODULES="CHARACTER"' + G + "tools/verify/verify_character.py"])
+        # remix_arg=True: the gate's own jobs on the owners' remixes, not their whole halves
         self.assertEqual(commands(["tools/verify/verify_burn.py"]),
-                         ['make check-remix REMIX=bamsep26 MODULES="SEND"', 'make check-remix REMIX=usb MODULES="SEND"'])
+                         ['make check-remix REMIX=bamsep26 GATES="tools/verify/verify_burn.py"',
+                          'make check-remix REMIX=usb GATES="tools/verify/verify_burn.py"'])
         # once=True: run by the shared half, scoped to its owners
         c = ctx()
         c.gate_once = {"tools/verify/verify_burn.py": True}
         self.assertEqual(commands(["tools/verify/verify_burn.py"], c=c),
-                         ['make check-shared REMIXES="bamsep26 usb" MODULES="SEND"'])
+                         ['make check-shared REMIXES="bamsep26 usb" MODULES="SEND"' + G + "tools/verify/verify_burn.py"])
         self.assertIn("a gate of SEND", note("tools/verify/verify_burn.py"))
         # once=True and the command of a split unit (it needs a project): that remix's line as well
         with mock.patch.dict(reach.SPLIT_EXTRA_UNITS, {"usb": {"burn": ("SEND", "python3 tools/verify/verify_burn.py usb")}}):
             self.assertEqual(commands(["tools/verify/verify_burn.py"], c=c),
-                             ['make check-shared REMIXES="bamsep26 usb" MODULES="SEND"',
-                              'make check-remix REMIX=usb MODULES="SEND"'])
+                             ['make check-shared REMIXES="bamsep26 usb" MODULES="SEND"' + G + "tools/verify/verify_burn.py",
+                              'make check-remix REMIX=usb GATES="tools/verify/verify_burn.py"'])
 
     def test_a_harness_file_reaches_what_runs_it(self):
         # send_probe: the knob census (shared), Character's gate (shared), the burn (SEND's remixes), the acceptance machinery via pressure
@@ -433,6 +476,19 @@ class PlanTests(unittest.TestCase):
         cmds = [c for _, c, _ in reach.plan(rows)]
         self.assertEqual(cmds, ['make check-shared REMIXES="bamsep26 miniverb"'])
 
+    def test_quick_cuts_another_user_remix_to_where_it_differs_from_octabam(self):
+        gates = [reach.cmd_check_remix("octabam", ["SEQ"]), reach.cmd_check_remix("octabam-verbs", ["SEQ"]),
+                 reach.cmd_check_remix("octabam-verbs"), reach.cmd_check_shared(["octabam-verbs"], ["SEQ"]),
+                 reach.cmd_check_remix("octabam-verbs", gates=["tools/verify/verify_verb_parts.py"])]
+        c = reach.Context.from_registry(quick=True, include_tests=False)
+        self.assertEqual(c.differing(gates), [gates[0], reach.cmd_check_remix("octabam-verbs", ["=SEQ"]), *gates[2:]])
+        import check_shards
+        cut, was = (check_shards.job_names("octabam-verbs", [k]) for k in ("=SEQ", "SEQ"))
+        self.assertTrue(set(cut) < set(was))
+        self.assertTrue({"cycles", "dirty-state", "menu", "set", "usb", "image:seq"} <= set(cut))
+        full = reach.Context.from_registry(quick=False, include_tests=False)
+        self.assertEqual(full.differing(gates), gates)
+
     def test_per_remix_lines_carry_their_modules_into_the_shards(self):
         rows = [("modules/send/a.asm", [reach.cmd_check_remix("bamsep26", ["SEND"])], ""),
                 ("modules/character/b.asm", [reach.cmd_check_remix("bamsep26", ["CHARACTER"])], "")]
@@ -442,11 +498,25 @@ class PlanTests(unittest.TestCase):
         self.assertEqual([c for _, c, _ in reach.plan(rows)], ["make check-remix REMIX=bamsep26"])
         items = reach.sharded([("check-remix", 'make check-remix REMIX=bamsep26 MODULES="CHARACTER,SEND"', ["p"]),
                                ("check-remix", 'make check-remix REMIX=usb MODULES="SEND"', ["p"])], 3)
-        self.assertEqual(items[0][1], 'python3 tools/verify/check_shards.py --jobs 3 --modules "CHARACTER,SEND" bamsep26 usb')
-        self.assertEqual(reach.shards_line(items[0][1]), (["bamsep26", "usb"], ["CHARACTER", "SEND"]))
+        # each remix keeps its scope: a line per scope
+        self.assertEqual([c for _, c, _ in items],
+                         ['python3 tools/verify/check_shards.py --jobs 3 --modules "CHARACTER,SEND" bamsep26',
+                          'python3 tools/verify/check_shards.py --jobs 3 --modules "SEND" usb'])
+        self.assertEqual(reach.shards_line(items[0][1]), (["bamsep26"], ["CHARACTER", "SEND"]))
         self.assertEqual([c for _, c, _ in reach.unsharded(items)],
                          ['make check-remix REMIX=bamsep26 MODULES="CHARACTER,SEND"',
-                          'make check-remix REMIX=usb MODULES="CHARACTER,SEND"'])
+                          'make check-remix REMIX=usb MODULES="SEND"'])
+
+    def test_a_whole_remix_does_not_widen_a_scoped_one(self):
+        items = [("check-shared", 'make check-shared REMIXES="octabam octabam-bus"', ["a"]),
+                 ("check-remix", "make check-remix REMIX=octabam", ["a"]),
+                 ("check-remix", 'make check-remix REMIX=octabam-bus MODULES="SEND"', ["b"]),
+                 ("check-remix", "make check-remix REMIX=usb", ["c"])]
+        out = reach.sharded(items, 3)
+        self.assertEqual(out[1:], [
+            ("check-remix", "python3 tools/verify/check_shards.py --jobs 3 octabam usb", ["a", "c"]),
+            ("check-remix", 'python3 tools/verify/check_shards.py --jobs 3 --modules "SEND" octabam-bus', ["b"])])
+        self.assertEqual(sorted(c for _, c, _ in reach.unsharded(out)), sorted(c for _, c, _ in items))
 
     def test_a_variant_only_gate_is_a_gate_of_its_module(self):
         from remix import registry
@@ -460,12 +530,12 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(context.gate_owners[script], ["STORE"])
         self.assertEqual(context.gate_remixes[script],
                          {"chords", "chords-alone", "cxosc-core", "granular-bus", "granular-octabam", "hooks-boot",
-                          "midi-follow", "midi-follow-events", "midi-loopback", "midi-loopback-scenes", "octabam",
+                          "lfo-phase-smooth", "midi-follow", "midi-follow-events", "midi-routing", "midi-routing-scenes", "octabam",
                           "octabam-bus", "octabam-verbs", "scales", "scales-quantizer", "seq"})
         rows = reach.classify([script], context)
         self.assertEqual(reach.remixes_reached(rows),
                          ["chords", "chords-alone", "cxosc-core", "granular-bus", "granular-octabam", "hooks-boot",
-                          "midi-follow", "midi-follow-events", "midi-loopback", "midi-loopback-scenes", "octabam",
+                          "lfo-phase-smooth", "midi-follow", "midi-follow-events", "midi-routing", "midi-routing-scenes", "octabam",
                           "octabam-bus", "octabam-verbs", "scales", "scales-quantizer", "seq"])
 
     def test_remixes_reached(self):
@@ -767,7 +837,9 @@ class PlanJsonTests(unittest.TestCase):
         self.assertEqual(copy["items"][0][1], base + " SHARED_PART=modules MODULE_GATES_ONLY=tools/verify/verify_copy_project.py")
         self.assertEqual((copy["remix"], copy["project"]), ("octabam", True))       # a once gate: the carrier
         rnd = got["check-shared (rnd-name)"]
-        self.assertEqual((rnd["remix"], rnd["project"]), ("rnd-name", True))
+        self.assertEqual((rnd["remix"], rnd["project"]), ("octabam", True))         # octabam over a smaller remix
+        rnd = self.shared("bbd rnd-name")["check-shared (rnd-name)"]
+        self.assertEqual((rnd["remix"], rnd["project"]), ("rnd-name", True))        # not named: the smallest carrier
         self.assertFalse(got["check-shared (test-morph)"]["project"])
         self.assertIn("check-shared (scenes)", got)       # runs here without a project, as before; its project run is a check-remix unit
         self.assertIn("check-shared (trackpatterns/verify)", got)        # two modules' `verify.py`
@@ -837,6 +909,35 @@ class PlanJsonTests(unittest.TestCase):
         self.assertEqual(out[0]["items"][0][2], ["p/a", "p/b", "p/c"])
         self.assertTrue(out[3]["project"])
         self.assertEqual(reach.unit_seconds(out[0], times), 190.0)
+
+    def test_units_are_packed_by_time_up_to_the_longest_and_past_it_only_for_the_limit(self):
+        """reach.fit_runners: the two shortest units that can share a runner are merged while the pair stays within
+        the plan's longest unit, so the long jobs keep a runner each (entries() paired a remix's jobs in list order:
+        15 + 14 minutes on one runner); past that, only to get under the limit. A pack from pack_small is merged by
+        its members; an unrecorded unit, and a unit with a project beside one without, never share; None when the
+        limit cannot be met."""
+        jobs = {"long1": 900.0, "long2": 840.0, "s1": 500.0, "s2": 480.0, "s3": 460.0, "s4": 450.0, "t1": 100.0, "t2": 90.0}
+        units = [self._remix_unit(j) for j in jobs] + [self._remix_unit("new"), self._remix_unit("p", project=True)]
+        times = {("x", j): s for j, s in jobs.items()} | {("x", "p"): 10.0}
+        packed = reach.pack_small(units, times)                      # t1 + t2
+        self.assertEqual(len(packed), 9)
+        out = reach.fit_runners(packed, times)
+        self.assertEqual([(u["name"], u["jobs"]) for u in out],
+                         [("check-remix x (long1)", ["long1"]), ("check-remix x (long2)", ["long2"]),
+                          ("check-remix x (s1)", ["s1"]), ("check-remix x (s2)", ["s2"]), ("check-remix x (s3)", ["s3"]),
+                          ("check-remix x (pack: s4 +2)", ["s4", "t1", "t2"]), ("check-remix x (new)", ["new"]),
+                          ("check-remix x (p)", ["p"])])
+        self.assertEqual(max(reach.unit_seconds(u, times) or 0 for u in out), 900.0)    # s3 + s2 would be 940
+        # a pack of packs is one pack of the one-job units, which a unit's own job rebuilds from `pack`
+        merged = out[5]
+        self.assertEqual(merged["pack"], ["check-remix x (s4)", "check-remix x (t1)", "check-remix x (t2)"])
+        self.assertEqual(reach.merge_units([self._remix_unit(j) for j in merged["jobs"]])["name"], merged["name"])
+        # past the longest only for the limit, shortest pairs first
+        out = reach.fit_runners(packed, times, limit=5)
+        self.assertEqual(len(out), 5)
+        self.assertEqual(max(reach.unit_seconds(u, times) or 0 for u in out), 1740.0)
+        self.assertEqual(len(reach.fit_runners(packed, times, limit=3)), 3)    # every recorded job on one runner
+        self.assertIsNone(reach.fit_runners(packed, times, limit=2))           # `new` and `p` cannot join it
 
     def test_a_pack_is_made_again_from_its_member_names(self):
         """A unit's own job plans without the store: `--only NAME --pack MEMBERS` rebuilds the same unit."""
@@ -939,3 +1040,191 @@ class VendorWriterTests(unittest.TestCase):
             (d / "own").mkdir()
             (d / "own" / "vendor").mkdir()
             self.assertFalse(reach.shared_vendor(d / "own"))
+
+
+class VerifierAloneTests(unittest.TestCase):
+    """An edit to a verifier (or a helper only verifiers use) runs that verifier's own gate jobs on the remixes that
+    install it, not their whole per-remix halves or the rest of the shared half (19 Dec 2026)."""
+
+    G = " SHARED_PART=modules MODULE_GATES_ONLY="
+
+    def ctx(self):
+        c = ctx()
+        c.deps = dict(c.deps)
+        c.deps["tools/verify/verify_burn.py"] = {"tools/harness/rig_render.py", "tools/verify/burn_fixture.py"}
+        c.deps["tools/verify/burn_fixture.py"] = set()
+        c.deps["tools/verify/verify_menu.py"] = {"tools/remix/schema.py", "tools/verify/menu_fixture.py"}
+        c.deps["tools/verify/verify_character.py"] = {"tools/harness/send_probe.py", "tools/verify/menu_fixture.py"}
+        c.deps["tools/verify/menu_fixture.py"] = set()
+        c._dependents = None
+        return c
+
+    def test_a_helper_only_verifiers_use_runs_their_jobs_alone(self):
+        self.assertEqual(commands(["tools/verify/burn_fixture.py"], c=self.ctx()),
+                         ['make check-remix REMIX=bamsep26 GATES="tools/verify/verify_burn.py"',
+                          'make check-remix REMIX=usb GATES="tools/verify/verify_burn.py"'])
+
+    def test_shared_infrastructure_keeps_the_whole_scope(self):
+        c = self.ctx()
+        # a helper a recipe script uses: the floor's halves, and the verifier's owners' halves with them
+        cmds = commands(["tools/verify/menu_fixture.py"], c=c)
+        self.assertIn("make check-remix REMIX=bamsep26", cmds)
+        self.assertFalse([x for x in cmds if "GATES" in x], cmds)
+        # outside tools/verify/ (a harness, the port's python, a project generator): the owners' halves, as before
+        cmds = commands(["tools/harness/rig_render.py"], c=c)
+        self.assertIn('make check-remix REMIX=usb MODULES="SEND"', cmds)
+        self.assertFalse([x for x in cmds if "GATES" in x], cmds)
+        # what plans and runs the jobs is never a verifier
+        for runner in reach.RUNNER + reach.CLASSIFIER + reach.ACCEPTANCE:
+            c.deps[runner] = {"tools/verify/burn_fixture.py"}
+            c._dependents = None
+            self.assertFalse([x for x in commands(["tools/verify/burn_fixture.py"], c=c) if "GATES" in x], runner)
+            del c.deps[runner]
+
+    def test_a_dependent_the_tools_graph_cannot_see_keeps_the_scope_unless_it_is_a_gate(self):
+        c = self.ctx()
+        alone = ['make check-remix REMIX=bamsep26 GATES="tools/verify/verify_burn.py"',
+                 'make check-remix REMIX=usb GATES="tools/verify/verify_burn.py"']
+        # a module's own gate that imports the helper: its gate alone joins the verifier's
+        c.outside = {"modules/send/verify.py": "import burn_fixture\n",
+                     "modules/send/manifest.py": "Gate('modules/send/verify.py')\n"}
+        c.gate_owners = dict(c.gate_owners, **{"modules/send/verify.py": ["SEND"]})
+        c._outside_deps = None
+        self.assertEqual(commands(["tools/verify/burn_fixture.py"], c=c),
+                         ['make check-remix REMIX=bamsep26 GATES="modules/send/verify.py,tools/verify/verify_burn.py"',
+                          'make check-remix REMIX=usb GATES="modules/send/verify.py,tools/verify/verify_burn.py"'])
+        # a helper of the module's (named by its gate) that imports it: the owners' halves, as before
+        c.outside = {"modules/send/common.py": "from burn_fixture import x\n",
+                     "modules/send/verify.py": "import common\n"}
+        c._outside_deps = None
+        cmds = commands(["tools/verify/burn_fixture.py"], c=c)
+        self.assertEqual(cmds, ['make check-remix REMIX=bamsep26 MODULES="SEND"', 'make check-remix REMIX=usb MODULES="SEND"'])
+        # a probe nothing runs (a module's probes/ that only other probes name): run by hand, not a dependent
+        c.outside = {"modules/send/probes/probe_a.py": "import burn_fixture\n",
+                     "modules/send/probes/probe_b.py": "# see probe_a.py\n"}
+        c._outside_deps = None
+        self.assertEqual(commands(["tools/verify/burn_fixture.py"], c=c), alone)
+        # a dependent in the tools/ graph that is no gate and not under tools/verify/ (a project generator)
+        c.outside = {}
+        c._outside_deps = None
+        c.deps["tools/hw/ot_fresh.py"] = {"tools/verify/burn_fixture.py"}
+        c._dependents = None
+        self.assertFalse([x for x in commands(["tools/verify/burn_fixture.py"], c=c) if "GATES" in x])
+
+    def test_a_module_change_and_a_verifier_on_one_remix_merge_and_a_whole_line_wins(self):
+        rows = [("modules/send/a.asm", [reach.cmd_check_remix("bamsep26", ["SEND"])], ""),
+                ("tools/verify/verify_burn.py", [reach.cmd_check_remix("bamsep26", gates=["tools/verify/verify_burn.py"])], "")]
+        self.assertEqual([c for _, c, _ in reach.plan(rows)],
+                         ['make check-remix REMIX=bamsep26 MODULES="SEND" GATES="tools/verify/verify_burn.py"'])
+        rows.append(("tools/x.py", [reach.cmd_check_remix("bamsep26")], ""))
+        self.assertEqual([c for _, c, _ in reach.plan(rows)], ["make check-remix REMIX=bamsep26"])
+
+    def test_gates_go_through_the_shards_and_back(self):
+        gated = ("check-remix", 'make check-remix REMIX=usb GATES="tools/verify/verify_burn.py"', ["p"])
+        items = reach.sharded([gated], 3)
+        self.assertEqual(items[0][1], 'python3 tools/verify/check_shards.py --jobs 3 --gates "tools/verify/verify_burn.py" usb')
+        self.assertEqual(reach.shards_line(items[0][1]), (["usb"], None))
+        self.assertEqual(reach.shards_gates(items[0][1]), ["tools/verify/verify_burn.py"])
+        self.assertEqual([c for _, c, _ in reach.unsharded(items)], [gated[1]])
+        # beside a module change on another remix: a line each, with its own switch
+        items = reach.sharded([gated, ("check-remix", 'make check-remix REMIX=bamsep26 MODULES="SEND"', ["q"])], 3)
+        self.assertEqual([c for _, c, _ in items],
+                         ['python3 tools/verify/check_shards.py --jobs 3 --gates "tools/verify/verify_burn.py" usb',
+                          'python3 tools/verify/check_shards.py --jobs 3 --modules "SEND" bamsep26'])
+        # one shard (FULL): `make check-remix` cannot run a gate alone, so the gated lines still go through check_shards
+        one = reach.gated_sharded([("check-shared", 'make check-shared REMIXES="usb"', ["s"]), gated,
+                                   ("check-remix", 'make check-remix REMIX=bamsep26 GATES="tools/verify/verify_x.py"', ["q"])])
+        self.assertEqual([c for _, c, _ in one], [
+            'make check-shared REMIXES="usb"',
+            'python3 tools/verify/check_shards.py --jobs 1 --gates "tools/verify/verify_burn.py,tools/verify/verify_x.py" usb bamsep26'])
+
+    def test_a_gated_shared_line_is_its_gate_alone_and_a_whole_one_takes_it_in(self):
+        c = self.ctx()
+        cmds = commands(["tools/verify/verify_character.py"], c=c)
+        self.assertEqual(cmds, ['make check-shared REMIXES="bamsep26 usb" MODULES="CHARACTER"' + self.G
+                                + "tools/verify/verify_character.py"])
+        self.assertEqual(reach.shared_gates(cmds[0]), ["tools/verify/verify_character.py"])
+        self.assertEqual(reach.shared_modules(cmds[0]), ["CHARACTER"])
+        # a module change of the same remixes runs every CHARACTER shared gate: the gated line goes
+        cmds = commands(["tools/verify/verify_character.py", "modules/character/a.asm"], c=c)
+        self.assertEqual([x for x in cmds if x.startswith("make check-shared")],
+                         ['make check-shared REMIXES="bamsep26 usb" MODULES="CHARACTER"'])
+        # two gated lines are one; the selftest is not folded into a line that does not run it
+        rows = [("a", [reach.cmd_check_shared(["usb"], ["SEND"], ["tools/verify/a.py"])], ""),
+                ("b", [reach.cmd_check_shared(["bamsep26"], ["CHARACTER"], ["tools/verify/b.py"])], ""),
+                ("tools/remix/selftest.py", [reach.CMD["selftest"]], "")]
+        self.assertEqual([x for _, x, _ in reach.plan(rows)],
+                         ["python3 tools/remix/selftest.py",
+                          'make check-shared REMIXES="bamsep26 usb" MODULES="CHARACTER,SEND"' + self.G
+                          + "tools/verify/a.py,tools/verify/b.py"])
+
+    def test_ci_units_of_a_verifier_edit_are_its_own_jobs(self):
+        """verify_chords.py alone planned 73 units on octabam (its floor and every gate PAGES reaches); image:chords
+        is the one job that runs it. verify_scenes.py is a once gate with a project unit of its own."""
+        plan = lambda paths: reach.entries(reach.sharded(reach.plan(reach.classify(paths, reach.Context.from_registry(
+            quick=True)), keys_of=None), 3), 3)
+        got = plan(["tools/verify/verify_chords.py"])
+        if not got or got[0]["name"] == "check-remix octabam":
+            self.skipTest("no module manifests in this tree (submodules not fetched)")
+        self.assertEqual([u["name"] for u in got], ["check-remix octabam (image:chords)"])
+        got = {u["name"]: u for u in plan(["tools/verify/verify_scenes.py"])}
+        self.assertIn("check-remix octabam (scenes)", got)
+        self.assertTrue(got["check-remix octabam (scenes)"]["project"])
+        self.assertNotIn("check-shared", got)            # not the rest of the shared half
+        self.assertNotIn("check-remix octabam (cycles)", got)
+
+    def test_every_gated_remix_runs_every_job_that_runs_the_verifier_and_no_other(self):
+        """Coverage: for each verifier under tools/verify/ the quick plan routes alone, and each remix it plans, the
+        gated jobs are exactly the remix's jobs whose commands run that script; none is empty. Test-only verifiers
+        (#1482) are among them."""
+        import check_shards
+        c = reach.Context.from_registry(quick=True)
+        pairs = set()
+        for path in sorted(c.gate_owners):
+            if path.startswith("tools/verify/"):
+                for kind, command in reach.classify([path], c)[0][1]:
+                    if kind == "check-remix" and reach.remix_gates(command):
+                        pairs.add((reach.accept_remix(command), tuple(reach.remix_gates(command))))
+        if not pairs:
+            self.skipTest("no module manifests in this tree (submodules not fetched)")
+        from remix import registry
+        self.assertTrue([r for r, _ in pairs if registry.is_test(r)], "a verifier only test remixes install")
+        full = {}
+        for r, gates in sorted(pairs):
+            if r not in full:
+                with check_shards.scoped(None):
+                    full[r] = {n: set(s) | check_shards.job_scripts(cmds)
+                               for n, cmds, _e, s in check_shards.remix_jobs(r, reach.ROOT)}
+            got = set(check_shards.job_names(r, None, list(gates)))
+            want = {n for n, s in full[r].items() if set(gates) & s}
+            self.assertTrue(got, (r, gates))
+            self.assertEqual(got, want, (r, gates))
+
+    def test_a_gated_jobs_cache_key_moves_with_the_verifier(self):
+        """The job a gated unit runs is the job a whole plan runs (same argv, same scripts), so a pass recorded
+        before the edit is not a hit after it."""
+        import check_shards
+        import gate_cache
+        import subprocess
+        import tempfile
+        with check_shards.scoped(None, ["tools/verify/verify_chords.py"]):
+            jobs = check_shards.remix_jobs("octabam", reach.ROOT)
+        if not jobs:
+            self.skipTest("no module manifests in this tree (submodules not fetched)")
+        (name, cmds, env, scripts), = jobs
+        scripts = set(scripts) | check_shards.job_scripts(cmds)
+        self.assertIn("tools/verify/verify_chords.py", scripts)
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            (d / "out").mkdir(); (d / "out/mainos_bus.bin").write_text("image")
+            (d / "tools/verify").mkdir(parents=True)
+            gate = d / "tools/verify/verify_chords.py"
+            gate.write_text("one")
+            subprocess.run(["git", "init", "-q"], cwd=d, check=True)
+            subprocess.run(["git", "add", "-A", "-f"], cwd=d, check=True)
+            argv = [a for c in cmds for a in c]
+            with mock.patch.object(reach, "port_digest", return_value="p"):
+                one = gate_cache.key(d, "octabam", name, argv, scripts, deps={}, env={})
+                self.assertEqual(one, gate_cache.key(d, "octabam", name, argv, scripts, deps={}, env={}))
+                gate.write_text("two")
+                self.assertNotEqual(one, gate_cache.key(d, "octabam", name, argv, scripts, deps={}, env={}))

@@ -806,10 +806,8 @@ silence (by default -84 dB for 50 ms: a chain's gaps of near zeros, so a
 decay's dip is no cut; -50 dB when the file has no such gap); the file's order kept, zones from
 `--names` in order, else AUTO. A loop with no silence and no `.ot` needs
 `--grid` (or slicing on the unit first). `--preview DIR` writes each slice as `NN_ZONE.wav` to listen to before
-naming them (AUTO gets 30 of the 35 sounds of the user's acoustic kit since
-image 69: a cut crash, a long open hat, a soft ride and a rim shot want names). The
-`.drk` matches because the firmware's `.ot` reader (`0x4008b8d0`, read
-8 Nov 2026) copies the file's 64 slices x 12 bytes to the slot's record +312
+naming them (AUTO can miss a cut crash, a long open hat, a soft ride or a rim shot). The
+`.drk` matches because the firmware's `.ot` reader (`0x4008b8d0`) copies the file's 64 slices x 12 bytes to the slot's record +312
 unchanged, the bounds `drk_sig` hashes; it refuses a wrong checksum (the
 16-bit sum of bytes 20..829).
 

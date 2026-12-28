@@ -23,8 +23,8 @@ import os
 
 import sys
 
-from remix.schema import (Category, Claims, Detour, DspHook, DspRange, DspSection, Evidence, Gate, Kind, Level,
-                          Linked, Module, Poke, SymbolRef)
+from remix.schema import (Category, Claims, Detour, DspHook, DspOverride, DspRange, DspSection, Evidence, Gate, Kind,
+                          Level, Linked, Module, Poke, SymbolRef)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "tools", "supersaw"))
 import gen_ssaw as _G  # noqa: E402  (generates nothing on import but its tables in memory)
@@ -53,6 +53,29 @@ def _render_ref():
     return SymbolRef(KIND_TABLE_FLEX, STOCK_RENDERER, "sawww", "sw_render",
                      "kind table FLEX renderer -> SAWWW's sw_render (a SAWWW track's record for the DSP; every other "
                      "track the stock renderer)")
+
+
+def select(modules):
+    """Beside OCTA303 SEAM, keep SAWWW's four voice blocks in X:$7b00..$7bff (below OCTA303 SEAM's X:$7c00..$7cff)
+    and chain non-SAWWW source records from sw02n past OCTA303 SEAM's displaced instruction replay."""
+    if "OCTA303 SEAM" not in modules:
+        return {}
+    return {
+        "claims": Claims(dsp_ranges=(
+            DspRange("x", 0x7B00, 0x100, "the four voices' blocks beside OCTA303 SEAM (64 words a voice at 2 * x:$418), "
+                                         "in stock's unreferenced X:$7a92-$7fff below OCTA303 SEAM's X:$7c00"),
+        )),
+        "dsp_overrides": (DspOverride({"A": 0x39C, "B": 0x1A2}, "OCTA303 SEAM"),),
+        "dsp": DspSection(
+            asm=os.path.join(_HERE, "ssaw_chain.asm"),
+            priority=33,
+            payloads=frozenset({"A", "B"}),
+            ptable=PTABLE,
+            hooks=(DspHook({"A": 0x39C, "B": 0x1A2}, (0x567000, 0x00020E), "sw01s",
+                           "the per-track source seam, chained into OCTA303 SEAM: a signed SAWWW record renders the "
+                           "voice into X:0; any other record continues into OCTA303 SEAM"),),
+        ),
+    }
 
 
 MODULE = Module(
@@ -122,7 +145,7 @@ MODULE = Module(
     ),
     claims=Claims(dsp_ranges=(
         DspRange("x", 0x7C00, 0x100, "the four voices' blocks (64 words a voice at 2 * x:$418), in stock's "
-                                     "unreferenced X:$7a92-$7fff: OCTA303 SEAM's range, which SAWWW cannot be beside"),
+                                     "unreferenced X:$7a92-$7fff (X:$7b00..$7bff beside OCTA303 SEAM)"),
     )),
     dsp=DspSection(
         asm=os.path.join(_HERE, "ssaw.asm"),
@@ -133,9 +156,8 @@ MODULE = Module(
                        "the per-track source seam: a signed SAWWW record renders the voice into X:0 and continues "
                        "after the source"),),
     ),
+    select=select,
     conflicts=(
-        ("OCTA303 SEAM", "both hook the per-track source seam (payload A P:0x39c, B P:0x1a2) and keep their "
-                         "voices in X:$7c00; the author's branch chains the two voices, upstream does not yet"),
         ("MACHINES", "both own the machine list's sites until SAWWW is a MACHINES client, and ANALOG BD's glue hooks the same source seam"),
         ("SYNTH MACHINE", "both own the FLEX renderer entry 0x400d6438, the PLAYBACK resolver load "
                           "0x40031ece and the command-byte copy 0x4000c634"),

@@ -22,7 +22,6 @@ from remix.schema import Category, Claims, DspHook, DspRange, DspSection, Eviden
 
 _HERE = os.path.relpath(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "tools", "octa303"))
-import o3tables as _T  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "tools", "octa303", "seam"))
 import gen_o3h as _G  # noqa: E402  (generates nothing on import but its lines in memory)
@@ -43,6 +42,9 @@ MODULE = Module(
                        note="v10.0 in the author's remix aCiDhYb (OCTA303 on T5 and T6, dEVILish FM, MUFF, DIST, "
                             "DRIV 127, a full project): 'it works'; v9.1 (ACIDV99, the same day): no static with "
                             "high FM, CFIRE 72 %, a long run without a fault; v9.0 (ACIDV97, 19 Nov): no clicks."),
+              Evidence(Level.UNIT, unit="MKI", who="MaMarko", image="a private remix, BUILD 13", date="2026-12-26",
+                       note="this o3h.asm on payload A: OCTA303 on T5 and T6. By ear, no fault heard. Payload B "
+                            "(T1-T4) not played."),
               Evidence(Level.EMULATOR, date="2026-11-25", ref="tools/octa303/seam/o3hhost.cpp",
                        note="the DSP half on the dsp56300 emulator from the seam's jsr: 122,624 frames a payload "
                             "(the judge's 208 notes, 160 random runs, 100 with dEVILish), 0 samples differing from "

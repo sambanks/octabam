@@ -59,6 +59,14 @@ SERVER_ID = {m.harness.layout_char: m.menu.fx2_id
              for m in registry.modules().values()
              if m.harness is not None and m.harness.layout_char
              and m.menu is not None}
+# The module each letter names. An FX2 id is shared (VIBRATO with MU-SHRM,
+# TUNED COMB with ATOMIZER, TREMOLO with CHARACTER: the registry settles
+# the clash per remix), so registry.by_id() would find the first claimant;
+# the letter is unique (selftest), so it is the key.
+SERVER_MOD = {m.harness.layout_char: m
+              for m in registry.modules().values()
+              if m.harness is not None and m.harness.layout_char
+              and m.menu is not None}
 LAYOUT_CHARS = set(SERVER_ID) | {"."}
 # Which of them own a bus accumulator and can therefore be MEASURED as the
 # target of a send. An insert has no bus role, so a layout of nothing but
@@ -207,7 +215,7 @@ def run(mem, dur, tail, rev_params, send_params, verbose=False, amp=0.5,
             # --pick of a module against an image that does not carry it. Check
             # which code the entry actually points at before running it.
             if c != "S" and ep[c] == entry_points(mem, SERVER_ID["S"]):
-                _m = registry.by_id(SERVER_ID[c])
+                _m = SERVER_MOD[c]
                 die(f"this dump's {_m.name} entry is the SEND alias -- the "
                     f"module is not in this image, so the render would be a "
                     f"dry passthrough. Build a remix that includes it.")
@@ -235,7 +243,7 @@ def run(mem, dur, tail, rev_params, send_params, verbose=False, amp=0.5,
         _par = (rev_params if tgt == "R" else dpar if tgt == "D"
                 else insert_params if insert_params is not None
                 else MODULE_DEFAULTS.get(tgt, [0] * 12))
-        _tm = registry.by_id(SERVER_ID[tgt])
+        _tm = SERVER_MOD[tgt]
         # An FX1-ONLY module (Claims.fx1_only) passes dry on an FX2 slot,
         # so its render is an FX1 instance: state block 0x6100 and the
         # allocator's first FX1 entry (Y:0x1000). Everything else renders
@@ -541,7 +549,7 @@ def main():
                     help="source .wav instead of the tone (THD is then not meaningful)")
     ap.add_argument("--split", default="0",
                     help="frames in the a=0 sub-block call. NONZERO IS THE POST-TRIG\nSTATE: proc() runs TWICE a block and the bus split bookkeeping\n(r7+$65/$66/$67) actually executes. Split 0 never touches it.")
-    _alpha = ", ".join(f"{c}={registry.by_id(SERVER_ID[c]).name}"
+    _alpha = ", ".join(f"{c}={SERVER_MOD[c].name}"
                        for c in sorted(SERVER_ID))
     ap.add_argument("--layout", default="RS",
                     help=f"dispatch slots in hardware order: {_alpha}, "
@@ -653,7 +661,7 @@ def main():
         if _st not in SERVER_ID:
             die(f"--set needs a render target -- pass --pick <letter> "
                 f"(one of {''.join(sorted(SERVER_ID))})")
-        _mod = registry.by_id(SERVER_ID[_st])
+        _mod = SERVER_MOD[_st]
         kmap = _mod.knob_map_all()
         if _st == "R":
             base = rev
@@ -673,7 +681,7 @@ def main():
                 letter = letter.strip().upper()
                 if letter not in SERVER_ID:
                     die(f"--set {letter}: is not a layout letter")
-                tgt_mod = registry.by_id(SERVER_ID[letter])
+                tgt_mod = SERVER_MOD[letter]
                 tgt_base = others.setdefault(
                     letter, list(MODULE_DEFAULTS.get(letter, [0] * 12)))
             kmap2 = tgt_mod.knob_map_all()
@@ -716,7 +724,7 @@ def main():
         pk = max((abs(v) for v in L + R), default=0) / 8388607
         _t = a.pick or ("R" if "R" in a.layout.upper() else
                         "D" if "D" in a.layout.upper() else None)
-        _mm = registry.by_id(SERVER_ID[_t]) if _t in SERVER_ID else None
+        _mm = SERVER_MOD[_t] if _t in SERVER_ID else None
         _srv = _mm.menu.fullname.decode("latin1").strip() if _mm else "?"
         print(f'{a.label}: {a.infile} through '
               f"{_srv + ' (--direct)' if a.direct else 'SEND -> bus -> ' + _srv}"
@@ -728,7 +736,7 @@ def main():
 
     _tgt = a.pick or ("R" if "R" in a.layout.upper() else
                       "D" if "D" in a.layout.upper() else None)
-    _m = registry.by_id(SERVER_ID[_tgt]) if _tgt in SERVER_ID else None
+    _m = SERVER_MOD[_tgt] if _tgt in SERVER_ID else None
     _srv = _m.menu.fullname.decode("latin1").strip() if _m else "?"
     path = (f"{_srv} on its own track (--direct)" if a.direct
             else f"SEND -> bus -> {_srv}")

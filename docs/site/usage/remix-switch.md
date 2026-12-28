@@ -8,9 +8,10 @@ holds up to 96 files; move images you no longer use out of `/BRAIN/REMIXES/`
 so that a new one is not left off. The entry
 whose name matches the currently running image (ignoring case and spaces) is
 marked `RUNNING` on the right. Press **[YES]** to bring up the `BOOT <NAME>?`
-prompt, then press **[YES]** again to boot it without writing to flash. After
-switching images, a `FLASHED` separator indicates the image that the unit will
-return to after a power cycle.
+prompt, then press **[YES]** again to boot it without writing to flash. Your
+choice is remembered and boots again after a power cycle. The image under the
+`FLASHED` separator is the one in flash memory; select it to go back to it and
+clear the choice.
 
 If the DSP has stopped (no audio output and the sequencer is stuck on a step),
 the switch is blocked with `DSP STOPPED: REBOOT` and the unit does not reset.

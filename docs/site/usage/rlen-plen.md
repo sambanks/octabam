@@ -18,5 +18,4 @@ be restamped.
 
 ## Notes
 
-- In PER TRACK mode, `PLEN` uses the track's own length and scale. Whether one
-  loop should follow the track length or the master length is still undecided.
+- In PER TRACK mode, `PLEN` uses the track's own length and scale.

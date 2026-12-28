@@ -561,10 +561,24 @@ sy_render:
         bne     .Llat                   | latched: the full path (or v10.1's silent one)
         cmp.l   16(%sp),%d1             | the frame's last call?
         bne     .Lfast
-        lea     NIBBLE,%a0
-        add.l   %d0,%a0
-        btst    #4,(%a0)                | a voice starts this frame: the full path decides whose sample
+        lea     NIBBLE,%a1
+        add.l   %d0,%a1
+        btst    #4,(%a1)
+        beq     .Lfast
+| Unlatched START: resolve ownership before saving the render registers.
+| A miss still clears the previous machine state, then passes the
+| original arguments to the next renderer in the chain.
+        move.l  %a0,-(%sp)
+        bsr     o3_sigcur_lim
+        movea.l (%sp)+,%a0
+        move.l  %d0,S_MACH(%a0)
         bne     .Lfull
+.Ldecline:
+        clr.l   S_DORM(%a0)
+        .if     O3_SEAM
+        clr.l   S_HOLD(%a0)
+        clr.l   S_SCLOSE(%a0)
+        .endif
 .Lfast:
         jmp     STOCK_RENDER
 .Llat:
@@ -652,10 +666,13 @@ sy_render:
         add.l   %d2,%a0
         btst    #4,(%a0)                | a voice starts this frame: whose sample?
         beq     .Lison
+        tst.l   S_LATCHED(%a3)          | unlatched START already passed the signature and limit check
+        beq     .Laccepted
         move.l  %d2,%d0                 | v7.0: the TB-303 machine (a signed FLEX track, one of the first O3_MAX)?
         bsr     o3_sigcur_lim
         move.l  %d0,S_MACH(%a3)
         beq     .Lnot                   | v7.9: not the machine: not ours (TB303* samples are FLEX)
+.Laccepted:
         bsr     o3_setupptr             | yes: SETUP's WAVE is the carrier, whatever the slot holds
         KB      0,%a0
         moveq   #7,%d1                  | v7.9: 8 values (bit 2 = R)
@@ -683,12 +700,11 @@ sy_render:
         clr.l   4(%a0)                  | the retrig count the packer latched: no stock retrigs
         bra     .Lison
 .Lnot:
-        clr.l   S_LATCHED(%a3)          | not ours: stock from here on
-        clr.l   S_DORM(%a3)
-        .if     O3_SEAM
-        clr.l   S_HOLD(%a3)
-        clr.l   S_SCLOSE(%a3)
-        .endif
+        clr.l   S_LATCHED(%a3)
+        move.l  %a3,%a0
+        movem.l (%sp),%d2-%d7/%a2-%a6
+        lea     48(%sp),%sp
+        bra     .Ldecline
 .Lison:
         tst.l   S_LATCHED(%a3)
         beq     .Lstock

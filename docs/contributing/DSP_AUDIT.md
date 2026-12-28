@@ -5,6 +5,8 @@ shorter or cheaper and leave its output **bit-identical**. It records three
 things: the techniques to look for, how each module is built, and what each
 module's audit found. It grows as the audit goes: a technique found in one
 module becomes a check for all of them.
+[DSP_OPTIMIZATION.md](DSP_OPTIMIZATION.md) is the guide to read first: the
+changes that pay most, in order, and how to prove them.
 
 - **Started:** on main at `cc7cffc1`.
 - **Instruments:** the cycle model `tools/build/interlock_scan.py`
@@ -97,11 +99,6 @@ remedies" gives them.
 | T12 | `move r7,rN` / `move #n,nN` / `move (rN)+nN` made `lua (r7+n),rN`, for n up to 63. | G | 2 words, 0 to 3 cycles | RESONATOR (five a sample), SPECTRUM, CHARACTER, BBD |
 | T13 | A table listed by hand in the manifest, generated from the module's reference instead. | G | none at run time; one source of truth | SPECTRUM (3 tables), CHARACTER's TAPE_D8, DELAY SERVER's RECIP |
 
-Not taken in the MODULATION rework, kept as known trades: PHSR's four `bsr mo_apst` inlined
-(8 instructions a sample fewer, 20 words more); `and #>$3ff,a` dropped in
-`mo_tap` and `mo_herm` (class U: it relies on the modulo AGU wrapping an
-offset); MODULATION's MIX and COMB loops reworked.
-
 ### From MODULATION's earlier passes, other modules and the scan
 
 | id | technique | how found | saving a site | source, first candidates |
@@ -109,7 +106,7 @@ offset); MODULATION's MIX and COMB loops reworked.
 | T14 | State walked by a pointer (`x:(r3)+`) instead of displaced from r7 (`x:(r7+d)`). | S (displaced moves), G | 1 cycle an access (2 for a two-word displacement); a pointer setup a block | MODULATION 22 Sep (`42524baf`); VIBRATO has 11 displaced and 0 walked in its loop, VOID 107, LOFI2 93, STUTTR 92 |
 | T15 | Read and step in one move (`move y:(r5)-n5,b`). | R | 1 word, 1 cycle | `3ee27fba` |
 | T16 | Independent moves folded into parallel slots. | R | 1 word, 1 cycle each | `86f76efd` |
-| T17 | A modulo ring with post-step reads, in place of add, and, `move a1,nN`, `(rN)+nN`. | R | 4 or more words, 5 or more cycles a tap | `7e6afd08`; DELAY SERVER `modtap :2045`; STUTTR's wrap by compare and branch (`:162-168`) |
+| T17 | A modulo ring with post-step reads, in place of add, and, `move a1,nN`, `(rN)+nN`. | R | 4 or more words, 5 or more cycles a tap | `7e6afd08`; STUTTR's wrap by compare and branch (`:162-168`) |
 | T18 | R reuses L's address; a fraction kept in `nN`. | R | a recomputation a sample | `55daca93` |
 | T19 | The frame advance folded into the last stores (`(r0)+n0` on the store). | G | the `lua`'s 3 cycles and word | CHARACTER `:952`, SPECTRUM `:710` |
 | T20 | The coefficient and x loaded by one X:R move, the multiply's operands swapped. | R | 1 word, 1 cycle | SPECTRUM `fs_ccore` (its README, lines 81-86) |
@@ -232,10 +229,10 @@ audit checks its row and corrects it. The state counts are the static check's
 
 | module | author | source of record | state in the loop: displaced from r7 / walked | calls a sample | `do` in the loop | tables | reference model | identity gate | frame advance |
 |---|---|---|---|---|---|---|---|---|---|
-| MODULATION (audited) | sambanks | hand-written | 7 / 102, loops and the routines they call | `mo_tap` 2 to 3, `mo_itrd`, `mo_apst` 4 (PHSR), `mo_herm` 2 (COMB) | PHSR `do #4` twice | generated from the reference | `modulation_ref.py` | `verify_ident` | `lua (r0+$2),r0` |
+| MODULATION | sambanks | hand-written | 0 / all, bar PHSR's two mix-tail words | none | none | generated from the reference | `modulation_ref.py` | `verify_ident` | post-step stores |
 | VIBRATO (audited) | Bryan T | hand-written | 11 / 4, loops and the routines they call | `vb_tap` 2 | none | generated from the reference | `vibrato_ref.py` | `verify_ident` | two `(r0)+n0` |
 | SPECTRUM | sambanks | hand-written | 7 / 90 | `fs_r3`, `fs_lcore`, `fs_ccore` | `do #2` | 3 listed by hand | `capacitor2_ref.py` (helper only) | `verify_spectrum_ident` | post-step stores |
-| CHARACTER | sambanks | hand-written | 0 / 66 | `chtube` or `chtape` 2 | none | TUBE_UP computed, TAPE_D8 by hand | none | `verify_ident` | post-step stores |
+| CHARACTER | sambanks | hand-written | 0 / all | none | none | TUBE computed, TAPE_D8 by hand | none | `verify_ident` | post-step stores |
 | CHARACTER TXTR | sambanks | hand-written: CHARACTER plus 191 lines | 5 / 68 | as CHARACTER, plus `chtx2` 2 | none | as CHARACTER, plus POCKEY computed | `pockey2_ref.py` | `verify_ident` | post-step stores |
 | DISTORX | MaMarko | **generated** by `generate_asm.py` from `distorx.tmpl.asm` | 2 / 8 | `sod_stage` or `dtx_rstage`, `dtx_out` | none | computed | `distorx_ref.py` | `verify_ident` | post-step stores |
 | LOFI2 | Bryan T | hand-written | 93 / 88 | none (inline) | none | computed in the manifest | none | `verify_ident` | `#>$2,n0` / step / `#>$1,n0` |
@@ -251,8 +248,8 @@ audit checks its row and corrects it. The state counts are the static check's
 | VERBERATION | Emilie Gillet, ported | hand-written; three rows from `rows.py` | 44 / 5 | none | none | none | none | `verify_ident` | post-step stores |
 | TESTGEN | Ignorato | hand-written | 34 / few |  |  | computed in the manifest | `testgen_ref.py` (not imported) | `verify_ident` |  |
 | SEND | sambanks | hand-written | 6 / 4 |  | none | none | `verify-bus` | n/a (the bus) |
-| REVERB SERVER | sambanks | hand-written | 108 / 83 | `apbody` 4 | `do #8`, `do #4` twice | typed-in mode rows, the rolled LFO table | none | `verify-roll` | n/a (the bus) |
-| DELAY SERVER | sambanks | hand-written | 54 / 13 | `modtap`, `smoothw` | `do #4` twice | typed in | none | `verify-delay` | two `(r0)+n0` |
+| REVERB SERVER | sambanks | hand-written | 108 / 83 | none in the sample loop | `do #8` | typed-in mode rows, the rolled LFO table | none | `verify-roll` | n/a (the bus) |
+| DELAY SERVER | sambanks | hand-written | 54 / 13 | `smoothw` | `do #4` twice | typed in | none | `verify-delay` | two `(r0)+n0` |
 | SIDECHAIN_COMPRESSOR | Zac Kyoti | in its `upstream/` submodule |  |  |  |  |  |  |  |
 | ANALOG BASSDRUM | repeat98 | written over SPRING REV's words by `ab_image.py` |  |  |  | `tables.inc` | `dsp808.py`, `dsp909.py` |  |  |
 
@@ -267,7 +264,11 @@ audited against, or "not audited".
 
 ### MODULATION
 
-**Stamp: checklist version 1, pass 1,; version 2 rows by pass 2**
+The loops this section audits have since been rewritten
+(`modules/modulation/README.md`, "Structure"), so its sites are gone; the rows
+stay as examples of each technique.
+
+**Stamp: checklist version 1, pass 1; version 2 rows by pass 2**
 (T31: 22 long immediates in the loops, 3 short-form), source at `cc7cffc1`
 (the same as the MODULATION rework's merge). Dearest: FLNG, 398.8 cycles a sample, 8.8 % of a
 frame (modelled). Scan: `out/dsp-audit/pilot/modulation_now.json`; the
@@ -319,7 +320,7 @@ figure matched the finding's estimate.
 
 ### VIBRATO
 
-**Stamp: checklist version 1, pass 1,; version 2 rows by pass 2**
+**Stamp: checklist version 1, pass 1; version 2 rows by pass 2**
 (T31: 4 long immediates, 3 short-form), source at `cc7cffc1`.
 Dearest: SHP=TRI at its maximum, 207.0 cycles a sample, 4.6 % of a frame
 (modelled). Scan: `out/dsp-audit/pilot/vibrato_now.json`.
@@ -425,7 +426,9 @@ RS1 and RS3: about -19 and -14 words; with RS2, up to -59 (14.5 % → 13.2 %).
 estimated, -10 words), RS3 (`9d8afa3b`, the five zero loads, -4, -5 words) and
 three short-form constants (`7ddcd5f3`), each IDENTICAL under the wider gate
 (27 renders). The scan: 655.9 → 636.6 cycles a sample (14.5 % → 14.0 %); words
-451 → 433. Left: RS2 (the `rs_one` stalls), RS4.
+451 → 433. Then RS2 and RS4: `rs_one` inline in two four-pass loops with the
+coefficients and the sum in registers, and LIM's peak measured in the same loop.
+The scan: 627.5 → 290.2 cycles a sample (13.8 % → 6.4 %).
 
 #### LOFI2 (Bryan T): 654.2, 14.4 %
 
@@ -521,8 +524,11 @@ state (`1402651f`, -21: a load moves only past instructions that cannot store
 to its word), VB2 (`672b6c59`, -4, -2 words) and three short-form constants
 (`397ac067`), each IDENTICAL under the wider gate (58 renders). The scan: 455.7
 → 394.5 cycles a sample (10.1 % → 8.7 %, under the 9.07 % cap on the model);
-words 644 → 639. Left: the `$2e`, `$48` and `$42` offsets (3 each), VB3 (needs
-a parallel-immediate form), VB4.
+words 644 → 639. Then VB1 to VB4 together: four pointers walk the ring by steps
+worked out once a block, the loop's constants come from one table in the order
+it reads them, and the four input allpasses and `dap1a` overlap by a cell, so a
+read and the next write share a pointer. The scan: 429.9 → 227.8 cycles a
+sample (9.5 % → 5.0 %).
 
 #### DISTORX (MaMarko): 375.9, 8.3 %
 
@@ -661,25 +667,23 @@ one); words 260 → 259. T34's three sites stay: they are in the housekeeping
 block and the frame offset's mask, which both servers repeat, and the three
 copies change together (with the servers).
 
-#### REVERB SERVER (sambanks): 1,593.1, 35.2 % of a core, one instance
+#### REVERB SERVER (sambanks): 796.6, 17.6 % of a core, one instance
 
-| # | row | site | the change | saving | class |
-|---|---|---|---|---|---|
-| RV1 | T25 | `lfrol`: 8 a sample at each of its sites (an ALU result moved at once), 185 cycles a sample of arithmetic stalls in all | If the eight passes are independent (to read), interleave them in pairs. | up to -100 | I, design: the largest single target in the audit |
-| RV2 | T26 | `move y:(r6)+,n5` then `y:(r5+n5)` (`lfrol+372`, 8 a sample) | Load the offset 3 cycles earlier. | -8 to -24 | I |
-| RV3 | T17 | five `and #>$7ff` masks | Modulo addressing. |  | I or U |
-| RV4 | T31, T29, T14 | 44 long immediates; `do #8`, `do #4` twice; 108 displaced |  |  | design |
+**Taken** (from 1,593.1): the sample loop re-laid around tables rebuilt each
+block (absolute read pointers instead of offset, mask and add; the line state
+in one walked table; gains in the order the feedback matrix produces them),
+the 8 × 8 matrix in registers (RV1), the diffusers and blooms inline (RV2,
+RV3), and the shimmer heads skipped while the shimmer is off and its line is
+silent. Bit-identical. Left: the mode table is copied from program memory
+every block, about 18 cycles a sample.
 
-#### DELAY SERVER (sambanks): 1,966.2 in GRAIN, 43.4 % of a core
+#### DELAY SERVER (sambanks): 828.9 in CLEAN, 1,198.3 in GRAIN, 26.4 % of a core
 
-| # | row | site | the change | saving | class |
-|---|---|---|---|---|---|
-| DL1 | T26 | `move a1,r5` then `y:(r5+n5)` (`proc+1108` to `+1414`: 6 each in CLEAN and GRAIN, 12 each at `+1116` and `+1213` in GRAIN) | Compute the address earlier. | -15 (CLEAN) to -50 (GRAIN) | I, design |
-| DL2 | T17 | 7 `and #>$3fff` masks, among them `modtap`'s | Modulo addressing (T17). |  | I or U |
-| DL3 | T09 | 4 store-and-copy pairs (`:1643`, `:1648`, `:1747`, `:1752`) | X:R moves. | -1, -1 word each | F |
-| DL4 | T01 | two `(r0)+n0` (`:1987-1988`) | Not a `lua` (+1 cycle): T19 if the stores allow. | -2 to -4 | I |
-| DL5 | T11 | `$31`, `$32` stored, then read back (`:1474`, `:1923`) | A register. | -1 each | I |
-| DL6 | T03 | two entry reloads (`:1506`, `:1520`) | First read: they look like deliberate limiting copies. |  | check |
+**Taken** (from 976.2 and 1,966.2): one grain reader for both lines with the
+grain's constants held in registers, tap addresses computed before they are
+needed (DL1), and the masks and reloads of DL2 to DL5. Bit-identical. 512 of
+the cycles are the exit pad, which AUX FRAME's engine does not carry
+(`tools/remix/geom.py`, `frame_engine`).
 
 #### Not audited in pass 1
 

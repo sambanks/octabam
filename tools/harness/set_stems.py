@@ -14,7 +14,7 @@ slot GAIN (48 = 0 dB, half-dB steps) is applied, as the unit applies it
 before the AMP page. A sample shorter than --seconds is looped whole (the
 unit's LOOP mode is not read; a loop is what the stems stand in for).
 """
-import argparse, pathlib, re, sys, wave
+import argparse, pathlib, sys, wave
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1])); import toolpath  # noqa: E402,F401
 from hw import ot_project as otp  # noqa: E402
 

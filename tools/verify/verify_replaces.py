@@ -205,6 +205,10 @@ def check_image(name, img, pristine, fails):
         # whose chooser slot is NONE) has a descriptor in stock.py but
         # FX2_IDS[id] == NONE on a stock image.
         want_fx2 = rd32(pristine, FX2_IDS + eid * 4)
+        # With AUX FRAME an effect the remix gives up is dry on FX2 and its page is
+        # NONE, as FX1's is (build_bus.py): its own knobs would do nothing.
+        if "AUX FRAME" in remix.modules and eff.key in _given_up:
+            want_fx2 = FX1_NONE
         got_desc = rd32(img, fx2_ids + eid * 4)
         if got_desc != want_fx2:
             fails.append(
@@ -215,6 +219,11 @@ def check_image(name, img, pristine, fails):
             for kind, nul in ((0, nul_i), (1, nul_p)):
                 got = idspace.dispatch_word(img, tag, kind, eid)
                 want = idspace.dispatch_word(pristine, tag, kind, eid)
+                if "AUX FRAME" in remix.modules and eff.key in _given_up and got != nul:
+                    fails.append(
+                        f"{name}: payload {tag} dispatch[0x{eid:02x}] ({eff.key}) is 0x{got:05x}, not the null "
+                        f"stub 0x{nul:05x} -- with AUX FRAME an effect the remix lacks is dry on every track")
+                    continue
                 if got == want:
                     continue
                 if got == nul and eff.key in _given_up:
@@ -226,6 +235,17 @@ def check_image(name, img, pristine, fails):
                     f"({eff.key}) is 0x{got:05x}, not stock's 0x{want:05x}"
                     + (f" (nor the null stub 0x{nul:05x})"
                        if eff.key in _given_up else ""))
+        # A given-up FX1 effect whose dispatch is the null stub draws
+        # NONE's page, not knobs that do nothing (#1478): a part can still
+        # hold its id (FILTER is stock FX1's default) with the cursor on NONE.
+        if (on_fx1 and eff.key in _given_up and all(
+                idspace.dispatch_word(img, tag, 1, eid) == nul_p
+                for tag, _x, _ni, nul_p in PAYLOADS)
+                and rd32(img, fx1_slot) != FX1_NONE):
+            fails.append(
+                f"{name}: {eff.key} is given up and nulled, but FX1_IDS"
+                f"[0x{eid:02x}] is 0x{rd32(img, fx1_slot):08x}, not NONE -- "
+                f"FX1 SETUP would draw its knobs over the null stub")
 
 
 def main():

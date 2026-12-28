@@ -1,0 +1,1 @@
+- **The demand loader** waits while USB DISK MODE is on. It used to unload an effect no track had used for 10 seconds even then, and the audio engine could stop for good: no sound after leaving DISK MODE, also after loading a project, until a restart. `modules/dlpump`. In octabam and octabam-verbs.

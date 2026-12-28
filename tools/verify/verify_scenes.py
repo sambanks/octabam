@@ -717,7 +717,7 @@ def persist(card, out, bank, lib, check, kimg=None, syms=None):
     # A Kit carries its Part's locks (KITS, kits.work version 2): SAVE KIT stores the
     # slot's table in the Kit; LOAD KIT of it, after the locks were cleared, puts it back.
     O_RESID, O_LIB, REC1 = 352, 416, 6338
-    REC = REC1 + 4096
+    REC = REC1 + 4096 + 416                                 # in memory the bus record always follows the table
     FK = dict(func=0x2d, part=0x1d, up=0x33)
 
     def savekit(s):
@@ -745,7 +745,7 @@ def persist(card, out, bank, lib, check, kimg=None, syms=None):
     check(f"persist: the Kit runs exited {rc}", rc == [0, 0])
     ks = (d / "kitsave_kimg.bin").read_bytes()
     slot_kit = ks[O_RESID + bank * 4]
-    tab = lambda im, k: held(im[O_LIB + k * REC + REC1:O_LIB + (k + 1) * REC])
+    tab = lambda im, k: held(im[O_LIB + k * REC + REC1:O_LIB + k * REC + REC1 + 4096])
     check(f"persist: SAVE KIT: the slot holds Kit {slot_kit}, whose table is {tab(ks, slot_kit) if slot_kit != 255 else None} (predicted {want})",
           slot_kit != 255 and tab(ks, slot_kit) == want)
     kl = (d / "kitload_kimg.bin").read_bytes()

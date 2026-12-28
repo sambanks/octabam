@@ -1,0 +1,49 @@
+# The author submodules and the vendored pins, from one git mirror kept in the Actions cache (scripts/git_pins.py).
+# The key is the pin set (each upstream URL and commit), so a changed pin or URL is a new key; a miss restores the
+# newest older mirror and fetches only the pins it lacks, one fetch per upstream with a timeout and retries. The
+# checkouts come from the mirror over file://, each its own clone checked against its gitlink. `classify` saves the
+# mirror (`save: 'true'`), so the run's later jobs restore it and fetch nothing. A PR's cache is scoped to the PR: no
+# PR, fork or not, writes a mirror main restores. The mirror holds the upstreams' sources only; git_pins.py refuses a
+# pinned tree holding what could be Elektron firmware. OCTABAM_GIT_MIRROR points scripts/vendor.sh at it.
+name: Submodules
+description: Author submodules and vendored pins from a cached git mirror
+inputs:
+  save:
+    description: Save the mirror when the cache missed
+    default: 'false'
+  checkout:
+    description: Check the submodules out (false only fills the mirror)
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: 🔑 Key the Pins
+      id: key
+      shell: bash
+      run: |
+        echo "key=git-pins-$(python3 scripts/git_pins.py key)" >> "$GITHUB_OUTPUT"
+        echo "OCTABAM_GIT_MIRROR=$PWD/.git/octabam-pins" >> "$GITHUB_ENV"
+
+    - name: 💾 Restore Pins Mirror
+      id: cache
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: .git/octabam-pins
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: git-pins-
+
+    - name: 📥 Fetch Missing Pins
+      shell: bash
+      run: python3 scripts/git_pins.py fetch --prune --mirror .git/octabam-pins
+
+    - name: 📥 Check Out Submodules
+      if: inputs.checkout == 'true'
+      shell: bash
+      run: python3 scripts/git_pins.py sync --mirror .git/octabam-pins
+
+    - name: 💾 Save Pins Mirror
+      if: inputs.save == 'true' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: .git/octabam-pins
+        key: ${{ steps.key.outputs.key }}

@@ -124,8 +124,8 @@ stops or resets each boot, takes share minutes, and each start checks one
 more name per earlier take of that minute. The size of `!STEMS` is out of
 scope (Yves, 27 Oct 2026).
 - **Note 3, the figures:** no duplicate, so the log keeps every line
-  (README, "The log against BRAIN's PERFORMANCE page"). A proposal for Sam
-  is drafted, not sent.
+  (README, "The log against BRAIN's PERFORMANCE page"). A change to
+  that page has not been proposed.
 
 **The window as PERSONALIZE (27 Oct 2026, after flash H).** Yves found
 STEMS's window bigger and plainer than the stock dialogs, and chose SYSTEM
@@ -366,14 +366,14 @@ Items 1 to 3 build on PR #644 (zero copy): the writer that would write the
 
 ## For later — ideas from the perf round
 
-Ideas from the perf round and from Sam's review of it that weren't
+Ideas from the performance work and its review that weren't
 needed for its goal (eight tracks at 24 bits on a busy project), with what
 each would buy and its size. None is measured.
 
 | Idea | What it would buy | Size |
 |---|---|---|
 | The writer at priority 2 (`stems-prio2`, STEM_REC 20.6) | Twelve files at 24 bits on a busy project: flash G's writer still waited 4.8 times its fastest write there | One constant; built, not flashed. A flash must listen to the Static voices and try the keys during a take |
-| Bigger writes per file when the writer is behind | Fewer switches between the files' streams on the card: its fastest write fell from 28 to 10 MB/s with twelve files , cause unknown | Small: the per-pass cap in `stems_zwrite` |
+| Bigger writes per file when the writer is behind | Fewer switches between the files' streams on the card: its fastest write fell from 28 to 10 MB/s with twelve files, cause unknown | Small: the per-pass cap in `stems_zwrite` |
 | One card command for a run of contiguous clusters | The file layer sends one command a cluster (STEM_REC 20.2); a run of clusters in one WRITE DMA cuts the per-command cost | Large: a write path beside the file layer's, keeping its FAT right |
 |  |  | Withdrawn |
 | A bounded wait on the card | A card that stops answering would end the take with an error instead of hanging the writer on the PIO path (STEM_REC 11.4) | Medium |

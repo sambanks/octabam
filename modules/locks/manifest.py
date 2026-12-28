@@ -4,8 +4,6 @@ from remix.schema import (
     Module,
     Kind,
     Category,
-    Claims,
-    DramRegion,
     Linked,
     Detour,
     TableGrow,

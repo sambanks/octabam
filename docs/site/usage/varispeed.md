@@ -38,6 +38,9 @@ project keeps it. Switching away from VARI restores PTCH to its previous value.
 
 ## Notes
 
+- At pattern boundaries, VARISPEED reuses the current pitch settings when
+  neither STATIC nor FLEX needs a change. This reduces ColdFire load when
+  several tracks start together.
 - Applies to STATIC and FLEX tracks only; PICKUP keeps its own TSTR behavior.
 - TSNS remains TSNS on a VARI track.
 - A track set to a machine (WAVE, OCTA-303, CX OSC, DRUMMER, ANALOG BD) is

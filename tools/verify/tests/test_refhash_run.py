@@ -1,5 +1,4 @@
 """refhash_run: the manifest is the one the sequential bash matrix wrote."""
-import os
 import pathlib
 import sys
 import tempfile

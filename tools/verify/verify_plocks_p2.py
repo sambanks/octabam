@@ -70,6 +70,8 @@ REC, TRACK_B = 12, 64 * 12
 K = dict(no=0x32, fx2=0x26, rec=0x29, play=0x28, stop=0x27, func=0x2d, pattern=0x2e,
          mixer=0x30, right=0x21, down=0x20, yes=0x31, t1=0x00, t2=0x01, t5=0x04)
 REVERBS = (0x14, 0x15, 0x16)            # PLATE, SPRING, DARK
+DELAY = 0x08                            # the one stock effect octabam-bus keeps on FX2
+FX1_IDS, FX1_NONE, COMPRESSOR = 0x400d5f58, 0x400d4618, 0x18   # FX1 id -> descriptor; NONE; COMPRESSOR's id
 
 
 def run(cmd, log):
@@ -334,12 +336,15 @@ def stock_lock_references(card, set_name, project, out, check):
     return refs, timing, pattern_kind
 
 
-def display_walk(image, card, set_name, project, store, out, check):
+def display_walk(image, card, set_name, project, store, out, check,
+                 slots=(("fx2", 6), ("fx1", 0))):
     """Compare native panel pixels with stock held-lock and unheld references.
 
     The disposable card has COMPRESSOR in FX1 and a stock reverb (or
     COMPRESSOR when the reverb id is replaced by an insert) in FX2,
     with slot A's normal value zero. No live RAM writes or draw calls.
+    A remix that gives COMPRESSOR up on FX1 (its id draws NONE, #1478)
+    walks FX2 alone.
     """
     from stems_panel import MenuPort
     from panel_server import setup_window_open
@@ -388,7 +393,7 @@ def display_walk(image, card, set_name, project, store, out, check):
         dial = (61, 17, 79, 35)
         label = (62, 11, 77, 17)
         # Both popup descriptors place slot A at the same LCD coordinates.
-        for slot, offset in (("fx2", 6), ("fx1", 0)):
+        for slot, offset in slots:
             p.press("pg_" + slot, hold=180, settle=180)
             # A double press opens the native SETUP window.
             descriptor = 0x400bc48c if slot == "fx2" else 0x400bc262
@@ -539,7 +544,40 @@ def display_walk(image, card, set_name, project, store, out, check):
             held("trig1", False)
             check(f"display {slot}: page-one lock bytes remain untouched",
                   p.peek(db + 0x59, 32) == b"\xff" * 32)
+            # A turn while the knob is pushed on a lock changes it and keeps
+            # it at the release, as stock's page one does (0x40050ef2).
+            held("trig1", True)
+            turn(5)
+            push_a(True)
+            turn(2)
+            push_a(False)
+            kept = p.peek(block + offset, 1)[0]
+            check(f"display {slot}: push and turn on a lock keeps the turned lock ({kept})",
+                  kept not in (0xff, 21))
+            held("trig1", False)
+            # A sample lock on the step: stock's hold opens the sample-lock
+            # popup in the SETUP window's record. SETUP stays open instead,
+            # and the push takes off the page-2 lock.
+            sample_lock = db + 0x59 + 31
+            p.poke(sample_lock, b"\x01")
+            held("trig1", True)
+            p.run(1500)
+            screen(f"{slot}-samplelock-held")
+            check(f"display {slot}: SETUP stays open while a sample-locked step is held",
+                  setup_window_open(p.rt.uc) and p.long(0x460bec60) == 0)
+            push_a(True)
+            push_a(False)
+            check(f"display {slot}: knob push on a sample-locked step removes its page-2 lock",
+                  p.peek(block + offset, 1) == b"\xff"
+                  and p.peek(db + 0x59, 32) == b"\xff" * 31 + b"\x01")
+            held("trig1", False)
             p.press("no")
+            held("trig1", True)
+            p.run(1500)
+            check(f"display {slot}: with SETUP closed the hold still opens the sample-lock popup",
+                  p.long(0x460bec60) != 0)
+            held("trig1", False)
+            p.poke(sample_lock, b"\xff")
 
         # The FX popup object is reused by other native windows. Trig redraws
         # must not paint FX controls over MIXER, TEMPO or MIDI setup pages.
@@ -625,6 +663,8 @@ def main():
     def p2count(fx_id):
         """FX2 id fx_id's page-2 slot 0 value count: the image's descriptor, else the manifest's."""
         p = rd32(DESC2 + 4 * fx_id)
+        if p == FX1_NONE:
+            return 0                     # an effect the remix gives up: its page is NONE
         return (rd32(p + 0x9a + 4 * 6) if p else 0) or reg_count.get(fx_id, 0)
 
     def page2_ok(fx_id):
@@ -652,7 +692,7 @@ def main():
     # it then records no lock even though the descriptor probe looks valid.
     sys.path.insert(0, str(ROOT / "tools/hw"))
     import ot_project
-    fallback = next((i for i in REVERBS if page2_ok(i)), None)
+    fallback = next((i for i in (*REVERBS, DELAY) if page2_ok(i)), None)
     if fallback is None:
         sys.exit("verify_plocks_p2: no FX2 page-2 slot 0 available for the fixture")
     for bankfile in sorted(copy.glob("bank*.work")):
@@ -713,7 +753,7 @@ def main():
     fx_id, knob = (pr / "id.bin").read_bytes()[0], (pr / "p2.bin").read_bytes()[0]
     pokes = []
     if not page2_ok(fx_id):
-        fx_id = next((i for i in REVERBS if page2_ok(i)), None)
+        fx_id = next((i for i in (*REVERBS, DELAY) if page2_ok(i)), None)
         if fx_id is None:
             sys.exit("verify_plocks_p2: no FX2 in the image with a page-2 slot 0 to lock")
         pokes = [f"{pwin + ID2_OFF + trk:#x}={fx_id:#x}", f"{LIVE_IDS + 8 + trk:#x}={fx_id:#x}"]
@@ -728,10 +768,23 @@ def main():
     if display_project.exists():
         shutil.rmtree(display_project)
     shutil.copytree(copy, display_project)
+    # COMPRESSOR in FX1 is also the stock reference's page-one ATK, so it stays
+    # on the card. A remix that gives COMPRESSOR up on FX1 points its id at
+    # NONE (#1478): there is no FX1 page 2 to walk, and the walk is FX2's.
     ot_project.set_fx(display_project, "fx1", 1, "COMPRESSOR", page2=[0] * 6, guard=False)
+    walk_slots = (("fx2", 6), ("fx1", 0))
+    if rd32(FX1_IDS + 4 * COMPRESSOR) == FX1_NONE:
+        walk_slots = walk_slots[:1]
+        print(f"  [SKIP] display fx1: {a.remix} gives COMPRESSOR up on FX1 (it draws NONE)")
     # Inserts may reuse a reverb id for a small-range selector. The pixel
     # oracle needs a numeric slot covering 20..53, not that selector.
     display_fx2 = fallback if p2count(fallback) >= 54 else "COMPRESSOR"
+    # A remix with neither (octabam-bus: stock DELAY's first page-2 knob is a switch)
+    # has no such page to walk.
+    if display_fx2 == "COMPRESSOR" and rd32(DESC2 + 4 * COMPRESSOR) == FX1_NONE:
+        walk_slots = walk_slots[1:]
+        display_fx2 = fallback
+        print(f"  [SKIP] display fx2: no FX2 effect of {a.remix} has a numeric first knob on page 2")
     ot_project.set_fx(display_project, "fx2", 1, display_fx2, page2=[0] * 6, guard=False)
     display_card = OUT / "display-card.img"
     run([PY, ROOT / "tools/emu/ot_emu/stage_card.py", display_project, a.set_name, a.name,
@@ -739,7 +792,8 @@ def main():
     # The walk is its own port sessions on its own card; the scenario run
     # below is another: they run side by side (27 Oct 2026: 374 s locally,
     # the walk 135 s of it before the scenarios started).
-    walk = ThreadPoolExecutor(1).submit(display_walk, image, display_card, a.set_name, a.name, STORE, OUT / "display", check)
+    walk = ThreadPoolExecutor(1).submit(display_walk, image, display_card, a.set_name, a.name, STORE, OUT / "display", check,
+                                        walk_slots)
     if a.display_only:
         walk.result()
         print(f"verify_plocks_p2 display: {fails} failure(s)")

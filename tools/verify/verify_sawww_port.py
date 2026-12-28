@@ -11,7 +11,6 @@ the note; then STOP and STOP STOP.
 Skips without OT_PROJECT or the port (make emu-cf). The image must carry SAWWW and OCTA303 SEAM (remix acidsaw)."""
 import os
 import pathlib
-import re
 import shutil
 import subprocess
 import sys

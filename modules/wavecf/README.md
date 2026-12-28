@@ -22,10 +22,26 @@ two signed tracks kept and the rest unsigned by the Part validator. The count is
 `mc_sig_table`: every present machine's three signature bytes). ANALOG BD and CX OSC are counted by it, but their
 own choose-a-machine code is a submodule's and does not enforce it.
 
+### Beside MACHINES
+
+With MACHINES in the remix (`WC_CLIENT`), WAVE is one of its clients (`modules/machines` `CLIENTS`:
+`("WAVE CF", "wc", b"WV\x01", "WAVE", FLEX, False, ("page", "sign"), 2)`), so it shares an image with DRUMMER and
+ANALOG BD. MACHINES then holds the machine list, SRC SETUP, the Part validator and the pages; WAVE's manifest
+`_select` keeps only its engine's two detours (the CHROMATIC keys, the START's command byte) and its renderer, and
+drops its own list detours and pokes. WAVE answers MACHINES with `wc_mc_page` (its PLAYBACK record),
+`wc_mc_defaults` (`wc_mdefs`) and `wc_mc_sign`: on a first signing, the finite AMP (ATK 0, HOLD 40, REL 56) in the
+copy signed and, for the playing Part, the live lane. `wc_type` reads its row from `wc_mc_row`. The limit there
+counts WAVE tracks only, two a Part (MACHINES's `limit`); HOOKS' paste guard keeps it on paste and undo through
+`wc_admit`. MACHINES conflicts with OCTA303 and CX OSC, so WAVE beside MACHINES has neither. Without MACHINES, WAVE's
+build is byte-identical to a build without this mode. Test remix: `test/wavecf-machines`.
+
 ## Using it
 
 1. Double-tap the track key (the machine list), choose **WAVE**, **YES**. FUNC + SRC opens the same list.
-2. Sequence it like any track. The CHROMATIC keys play semitones. The track's AMP page (ATK, HOLD, REL) shapes the
+2. Sequence it like any track. The CHROMATIC keys play semitones from TUNE: TRIG 13 is the track's TUNE (the
+   Part's value), each key a semitone from it, FUNC + LEFT / RIGHT an octave (SCALE QUANTIZER's -4..+4 beside it),
+   folded by octaves into C1..C5. `wc_chrom` at the key handler `0x4004fc58` makes `raw = TUNE + key index - 12`
+   (+ 12 x `qz_oct` while stock's octave word is 0); live recording writes that raw as the step's TUNE lock. The track's AMP page (ATK, HOLD, REL) shapes the
    notes, and WAVE applies it itself: the DSP's own AMP envelope restarts from zero at every START, which with any
    attack but 0 drops the level to silence and fades back in on a tone that is still sounding (measured under the port:
    the output fell to 0 within one sample at each START; heard on the unit as a click on every note). So, as
@@ -35,7 +51,7 @@ own choose-a-machine code is a submodule's and does not enforce it.
    (frames a step timed from the sequencer); REL exponential, tau 0.295 ms x 2^(REL / 8.53) floored at 1 ms, 127 =
    INF. A START on a sounding track continues from its level. A finished note stops the engine's voices, and so does STOP (the transport word `0x800065b8` going from 1 to anything else: `wcf_kill`). STOP STOP ends a note played with the transport stopped: `wc_amp` calls `wcf_kill` while the track's bit is set in stock's kill mask `0x8000184b`, which stop-and-rewind (`0x400a10fc`) sets for all eight tracks and a trig of the track clears. A track newly
    chosen as WAVE gets AMP ATK 0, HOLD 40, REL 56: the stock page (HOLD INF, REL INF) holds a note forever
-   (measured on the unit, 7 Nov 2026: with REL left at full the tones never stopped).
+   (measured on the unit: with REL left at full the tones never stopped).
 3. Notes follow SCALE QUANTIZER's scale when one is set: each chord note moves to the nearest degree, ties down
    (a MAJ shape in a minor scale comes out MIN), as SYNTH MACHINE and CX OSC do through the quantizer's pinned
    accessor. Without the quantizer in the image, or with SCALE OFF, notes play as they are.
@@ -46,7 +62,7 @@ own choose-a-machine code is a submodule's and does not enforce it.
 |---|---|---|---|
 | 0 | TUNE | C1..C5 (raw 40..88) | semitones, shown as note names; raw 64 = C3 |
 | 1 | FRAM | 0..127 | position in the table: sine, triangle, saw, square, pulses 1/4, 1/8, 1/16, 1/32; morphs between neighbours |
-| 2 | CHRD | 0..31 | one of 32 chord shapes (UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK) |
+| 2 | CHRD | 0..31 (0..47 beside CHORDS FACTORY) | one of 32 chord shapes (UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK); beside CHORDS FACTORY, then SL1..SL16, the bank's chord slots (below) |
 | 3 | VOIC | 1..4 | how many notes of the chord sound; in POLY, the size of the voice pool |
 | 4 | SPRD | 0..127 | voicing spread: 0 close; each 32 steps lifts the next upper note of the chord an octave (the 2nd, then the 3rd, then the 4th); chord mode only |
 | 5 | GLID | 0..127 | pitch glide: 0 is about 3 ms (it removes the click of a pitch step), up to a time constant of about 0.23 s |
@@ -54,6 +70,17 @@ own choose-a-machine code is a submodule's and does not enforce it.
 A new WAVE track starts at TUNE C3, FRAM 0, CHRD MAJ, VOIC 3, SPRD 0, GLID 0 (a chord). The engine's own attack
 (1.5 ms) and release (13 ms) are fixed: its voices run from the first START and the AMP page does the shaping. CHRD and VOIC are lockable per step
 like any PLAYBACK parameter.
+
+### CHORDS FACTORY's chords
+
+With CHORDS FACTORY in the image (`HAVE_CHORDS`, set by the manifest's `remix_inc`), WAVE plays its chords.
+`wavecf.s` defines `wcf_chords_api`, which CHORDS checks before it serves a WAVE track (`ch_wave_ok`). At each
+START, `wc_start` asks CHORDS' `ch_wave_chord(track, CHRD, iv, &p)` for the chord: a nonzero count n sends the
+intervals to `wcf_note_iv`, which plays them above p on n voices (VOIC and SPRD play no part); 0 leaves WAVE's own
+chord. CHRD 32..47 (SL1..SL16) is that slot of CHORDS' current bank, its notes as intervals above TUNE, the bass.
+While one of CHORDS' trig keys is held (trig mode 2 on a WAVE track, see CHORDS FACTORY's README), the slot plays as
+built at the keys' octave and TUNE plays no part. CHORDS' chords play as written: SCALE QUANTIZER does not move their
+notes. An empty slot plays the bass alone. The idea is Djibdjib's.
 
 ### SETUP page (WAVE's own, from CHOMPI WAVE's controls)
 
@@ -101,7 +128,6 @@ BAL), the delay / reverb macro (DELAY and the reverbs), table select (one genera
 ## Open
 
 - Not flashed. The load with two machines playing, and with a stream open, is not measured.
-- CHROMATIC keys on a WAVE track follow OCTA303's law (`raw = 52 + key index`); not exercised under the port.
 - No LFO-destination names and no UP / DOWN octave. A note's own hold is the AMP page's: the engine's voices are not gated
   by it.
 - **A silent track costs almost nothing.** Once the track's AMP level has closed and nothing will open it before a

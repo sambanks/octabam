@@ -20,11 +20,6 @@ masked, so no flush swaps or clears the buffer mid-copy. The frame is already in
 order: 128 columns of two big-endian 32-bit words, row y at bit y, a set bit lit (`docs/firmware/PANEL.md`
 section 9).
 
-Until 4 Nov 2026 the reply copied the page plane `0x46c7e0ea`. On a unit it showed the SRC, AMP, LFO, FX1
-and FX2 pages and none of MIXER, the PROJECT menu, a SETUP window, a YES/NO popup, the BRAIN screens or the
-REC MATRIX editor: the plane is only the page layer. The gate then compared the reply with that same plane,
-so it could not see the gap.
-
 ## What stock does
 
 Stock's SysEx entry (`0x40001918`) takes `F0 00 20 3C 05 00 <b6>` only for b6 in `0x50..0x73`; every other message

@@ -21,7 +21,14 @@ scripts/m68k-toolchain.sh --check "$PREFIX" \
   || pkgs+=(pkgconf texinfo libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev zlib1g-dev)
 # shellcheck disable=SC2206
 pkgs+=(${EXTRA_PACKAGES:-})
-$SUDO apt-get update
+# apt-get update fails as a whole when any one source does: a runner image's packages.microsoft.com answered 403
+# (no longer signed) while every Ubuntu index came down, and the gate unit stopped here with exit 100. An index
+# that did not come down shows as a missing package at the install below, which still stops the setup.
+apt_update() {
+  $SUDO apt-get update && return 0
+  echo "setup-linux: apt-get update reported a failed source; going on with the indexes it fetched" >&2
+}
+apt_update
 
 # An image can ship with no Ubuntu archive in apt's sources (GitHub's ubuntu-26.04 runner image 20261207.23.1 has
 # only packages.microsoft.com): every Ubuntu package then has no candidate. On Ubuntu, add the release's archive and
@@ -47,7 +54,7 @@ if ! grep -q 'o=Ubuntu,' <<<"$policy"; then
     echo "setup-linux: apt has no Ubuntu archive for $VERSION_CODENAME; adding $archive" >&2
     ubuntu_archive_sources "$VERSION_CODENAME" "$archive" "$security" \
       | $SUDO tee /etc/apt/sources.list.d/octabam-ubuntu-archive.sources >/dev/null
-    $SUDO apt-get update
+    apt_update
   fi
 fi
 $SUDO apt-get install -y "${pkgs[@]}"

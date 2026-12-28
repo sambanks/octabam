@@ -57,8 +57,8 @@ bytes mean the same sample only within one project's slot lists.
 | `0x40009e00(bank, p)` | the pattern-change apply: `0x80001828/9`, the scene bytes, the rest as `0x40009094` |  |
 
 Part names: `0x40029a4c` copies the 0x18b2-byte payload only; the name at
-`B + 0x9b316` is written by Part Clear and by nothing in this table
-. `0x4000faf0` copies the four names (28 bytes) into CS1 with the
+`B + 0x9b316` is written by Part Clear and by nothing in this table.
+`0x4000faf0` copies the four names (28 bytes) into CS1 with the
 bank.
 
 ## 3. Pattern changes
@@ -83,6 +83,9 @@ eight track bytes (`0x8000182a + t` bank, `0x80001832 + t` Part) to
 `0xff`, which it rewrites per track at `0x4000bf62`/`0x4000bf6a` as each
 track plays. A Part byte rewritten between the request and the switch is
 the one that plays.
+
+[PART SWITCH FIX](../../modules/part-switch-fix/README.md) defers publication
+of the audio change flags until the bank and Part bytes are both set.
 
 Chains: the chain append `0x4009c634(pattern)` (from the pattern trig
 press `0x40056b9a` and the bank key release `0x4007b3ae`) adds to a list
@@ -122,8 +125,8 @@ named at once. PER TRACK scale (tracks of different lengths) and
 apply): 4,826 instructions. A KITS stage that copies one Kit into a slot
 (saved and working copies, their CS1 copies, the slot tests): 133,563
 instructions in its first build, most of them four whole-Part
-compares; at the CPI 4.4 measured for voice code on the unit (Bryan T,
-) about 2.2 ms of task time. The compare now runs only on
+compares; at the CPI 4.4 measured for voice code on the unit (Bryan T)
+about 2.2 ms of task time. The compare now runs only on
 slots no track names, by long words.
 
 ## 6. The CC handler Octakit wraps

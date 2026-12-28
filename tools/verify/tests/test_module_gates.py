@@ -6,6 +6,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import module_gates  # noqa: E402
@@ -14,7 +15,7 @@ from remix.schema import Gate  # noqa: E402
 
 
 def module(key, *gates):
-    return types.SimpleNamespace(key=key, gates=gates)
+    return types.SimpleNamespace(key=key, name=key, gates=gates)
 
 
 class PortRequired(unittest.TestCase):
@@ -25,6 +26,19 @@ class PortRequired(unittest.TestCase):
             (d / "out/emu").mkdir(parents=True)
             (d / "out/emu/ot_emu").write_text("bin")
             self.assertTrue(module_gates.port_built(d))
+
+
+class SharedCacheKey(unittest.TestCase):
+    def test_a_gate_two_modules_declare_keys_on_both(self):
+        """It runs once, under the first: an edit to the second's sources must still move the key."""
+        gate = Gate("tools/verify/both.py", remix_arg=False)
+        mods = [module("A", gate), module("B", gate), module("C")]
+        with mock.patch.object(module_gates.gate_cache, "enabled", return_value=True), \
+                mock.patch.object(module_gates, "_DEPS", {}), \
+                mock.patch.object(module_gates, "coupled", return_value=None), \
+                mock.patch.object(module_gates.gate_cache, "shared_key") as key:
+            module_gates.shared_cache_key(mods, "A", gate, ["python3", gate.script], {})
+        self.assertEqual(key.call_args.args[4], [f"modules/{m.name}" for m in mods[:2]])
 
 
 class OnceGates(unittest.TestCase):
@@ -53,6 +67,15 @@ class OnceGates(unittest.TestCase):
                "other": [module("X")]}
         pick = module_gates.carrier("K", [big, other, small], selected=lambda r: sel[r.name])
         self.assertIs(pick, small)
+
+    def test_octabam_carries_a_once_gate_over_a_smaller_remix(self):
+        """#1528: a KITS check that fails on octabam ran on octabam-bus, the smaller image, and passed."""
+        octabam = types.SimpleNamespace(name="octabam", family="octabam")
+        bus = types.SimpleNamespace(name="octabam-bus", family="octabam")
+        sel = {"octabam": [module("K"), module("X"), module("Y")], "octabam-bus": [module("K"), module("B")]}
+        for named in ([bus, octabam], [octabam, bus]):
+            self.assertIs(module_gates.carrier("K", named, selected=lambda r: sel[r.name]), octabam)
+        self.assertIs(module_gates.carrier("B", [octabam, bus], selected=lambda r: sel[r.name]), bus)
 
     def test_a_probe_remix_carries_only_when_nothing_else_does(self):
         """#1124: `cfmeter` (family probes) was the smallest carrier of SCALE QUANTIZER, and its gate failed there."""
@@ -93,6 +116,26 @@ class Reached(unittest.TestCase):
         self.assertIn("MODE DEFAULTS", module_gates.reached({"CC MAP"}, sel))      # links its CC_MODEDEF1/2
         self.assertTrue({"STORE", "SCENES P2", "PLOCKS P2"} <= module_gates.reached({"KITS"}, sel))
         self.assertTrue({"REVERB SERVER", "SEND"} <= module_gates.reached({"DELAY SERVER"}, sel))   # the bus
+
+    def test_a_pair_the_checked_remix_carries_is_not_followed(self):
+        from remix import registry
+        octabam, verbs, bus = (registry.selected(registry.remix(r)) for r in ("octabam", "octabam-verbs", "octabam-bus"))
+        # SEQ is octabam's too, in the same variant: its couplings are checked there
+        self.assertGreater(len(module_gates.reached({"SEQ"}, verbs)), 10)
+        self.assertEqual(module_gates.reached({"SEQ"}, verbs, octabam), {"SEQ"})
+        # what octabam lacks keeps its couplings
+        self.assertEqual(module_gates.reached({"VERB PARTS"}, verbs, octabam), module_gates.reached({"VERB PARTS"}, verbs))
+        self.assertTrue({"REVERB SERVER", "SEND", "STORE"} <= module_gates.reached({"DELAY SERVER"}, bus, octabam))
+        # a module in another variant (bus's LOAD METER) counts as one octabam lacks
+        o, b = ({m.key: m for m in sel} for sel in (octabam, bus))
+        self.assertNotEqual(o["LOAD METER"], b["LOAD METER"])
+        self.assertIn("FRAME GUARD", module_gates.reached({"LOAD METER"}, bus, octabam))
+
+    def test_a_key_alone_follows_nothing(self):
+        from remix import registry
+        sel = registry.selected(registry.remix("octabam-bus"))
+        self.assertEqual(module_gates.reached({"=KITS"}, sel), {"KITS"})
+        self.assertEqual(module_gates.reached({"=KITS", "RIG HOSTS", "=NOT HERE"}, sel), {"KITS", "RIG HOSTS"})
 
 
 class Ledger(unittest.TestCase):

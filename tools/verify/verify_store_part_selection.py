@@ -9,7 +9,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'tools'))
-import toolpath
+import toolpath  # noqa: F401
 from remix import registry
 from midi_machine import Machine
 from verify_store_part_copy import symbols
@@ -19,7 +19,7 @@ from unicorn.m68k_const import UC_M68K_REG_PC, UC_M68K_REG_A7, UC_M68K_REG_A1, U
 
 def registrations():
     ns=runpy.run_path(str(ROOT/'modules/store/parts.py'))
-    active,windows,writes=ns['layout']({'MIDI FOLLOW','MIDI LOOPBACK'})
+    active,windows,writes=ns['layout']({'MIDI FOLLOW','MIDI ROUTING'})
     assert windows==((0x4e2,288),)
     assert set(writes)=={0x4e2+36*t+f for t in range(8) for f in (3,12,13,15)}
     active,windows,writes=ns['layout']({'SEQ'})
@@ -30,22 +30,25 @@ def registrations():
         chosen=registry.bound(registry.remix(remix))['STORE']
         assert chosen.linked==base.linked and chosen.detours==base.detours
         assert chosen.pokes==base.pokes and chosen.claims==base.claims
-    # octabam and octabam-verbs carry MIDI LOOPBACK (with SCALES): Loopback's DEST writes the flags byte.
-    for remix,setup in (('midi-loopback',False),('midi-loopback-scenes',False),('octabam',False),
-                        ('octabam-verbs',False),('midi-follow',True),('midi-follow-events',True)):
+    # octabam and octabam-verbs carry MIDI ROUTING (with SCALES): Loopback's DEST writes the flags byte,
+    # and its CHAN T1..T8 needs NOTE SETUP's YES (the setup walk's note_confirm callback). octabam-bus
+    # carries MIDI FOLLOW, whose RFOL setting is in the same flags byte and walked the same way.
+    for remix,setup in (('midi-routing',True),('midi-routing-scenes',True),('octabam',True),
+                        ('octabam-verbs',True),('octabam-bus',True),('midi-follow',True),('midi-follow-events',True)):
         r=registry.remix(remix);m=registry.bound(r)['STORE']
         assert len(m.detours)==len(base.detours)+3+int(setup)
         assert len({d.site for d in m.detours})==len(m.detours)
         assert ('storepartsetup' in {u.label for u in m.linked})==setup
         assert len(m.pokes)==1 and len(m.claims.part_window)==8
         assert all('MIDI PART STATE' not in x.requires for x in registry.selected(r))
-    # SCALES only reads the Part window: the copy/init wrappers, no setup walk, no poke, no window claim.
-    for remix in ('octabam-bus','scales'):
+    # SCALES only reads the Part window: the copy/init wrappers, no setup walk, no window claim. The flags
+    # byte's range is widened all the same: a route MIDI ROUTING stored in another remix stays in the Part.
+    for remix in ('scales',):
         r=registry.remix(remix);m=registry.bound(r)['STORE']
         assert len(m.detours)==len(base.detours)+3
         assert len({d.site for d in m.detours})==len(m.detours)
         assert 'storepartsetup' not in {u.label for u in m.linked}
-        assert m.pokes==base.pokes and len(m.claims.part_window)==0
+        assert [p.addr for p in m.pokes if p not in base.pokes]==[0x400d4082] and len(m.claims.part_window)==0
     malformed=[{'X': (((0,0),),())}, {'X': (((-1,2),),())},
                {'X': (((0x18b1,2),),())}, {'X': (((0,1),),(1,))},
                {'X': (((0,1),),(0,0))}]

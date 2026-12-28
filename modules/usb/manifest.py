@@ -40,7 +40,8 @@ import pathlib
 
 from remix import schema, stock
 from remix.schema import (Apply, Binary, Category, Claims, Detour, DspHook, DspSection, Gate,
-                          Kind, Linked, Module, Option, Poke, Evidence, Level, Setting, Store)
+                          Kind, Linked, Module, Option, Poke, Evidence, Level, Setting, Store,
+                          SymbolRef)
 
 H = bytes.fromhex
 
@@ -276,6 +277,8 @@ MODULE = Module(
     linked=LINKED,
     detours=tuple(_AUDIO_AT_SITE.get(d.site, d) for d in MIDI_DETOURS) + _AUDIO_EXTRA
     + SELECTOR_DETOURS + CROSSBAR_DETOUR + IN_DETOURS,
+    symbol_refs=(SymbolRef(0x400d2db8, 0x40005a48, "usbmidi", "usbmidi_clk_tick",
+                           "realtime table, 0xF8: the tick's own interval, then stock's clock handler"),),
     pokes=(POKE_COMPOSITE,),
     dsp=_dsp(),
     claims=CLAIMS,

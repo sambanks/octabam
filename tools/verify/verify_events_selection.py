@@ -10,7 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
-import toolpath
+import toolpath  # noqa: F401
 from remix import registry
 from verify_system_events import Fixture
 import tempfile
@@ -76,7 +76,7 @@ def main():
             raise AssertionError(clients)
     select.__globals__['CLIENTS'] = original
     # Exercise the registry's actual bound selection, not only the helper.
-    for remix, count in (('events-empty', 0), ('euclid', 2), ('plocks-p2', 24), ('octabam', 24), ('events-clients', 26), ('midi-follow', 4), ('midi-follow-events', 28)):
+    for remix, count in (('events-empty', 0), ('euclid', 2), ('plocks-p2', 24), ('octabam', 28), ('events-clients', 26), ('midi-follow', 4), ('midi-follow-events', 28)):
         selected = {m.key: m for m in registry.selected(registry.remix(remix))}
         assert len(selected['EVENTS'].detours) == count, remix
         assert selected['EVENTS'].select is not None

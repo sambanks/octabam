@@ -92,11 +92,45 @@ class Mirror(fixture.Fixture):
                    for (address, length), data in zip(regions, expected)), 'side-data snapshot differs'
 
 
+def check_apply(f):
+    """An empty record still restores previous locks. Zero is a real lock."""
+    u, s = f.uc, f.sym
+    u.mem_write(s['INITED'], b'PLK2')
+    empty = bytes([255]) * 12
+    for track in (0, 7):
+        lane = s['LANES'] + s['LANE_P2'] + 72 * track
+        rec = s['P2REC'] + 12 * track
+        mask = s['P2MASK'] + 2 * track
+        u.mem_write(fixture.STACK + 114, struct.pack('>I', track))
+        u.mem_write(s['BLOB'] + s['P2_OFF'] + 30 * track, bytes(range(12)))
+        for slot in [None, *range(12)]:
+            for flags in (0, 4, 64, 68):  # a4 bits 2 (keep record) and 6 (skip restore)
+                data = bytearray(empty)
+                expected = bytearray(b'Z' * 12)
+                bits = 0x801
+                if not flags & 64:
+                    expected[0], expected[11] = 0, 11
+                    bits = 0
+                if slot is not None:
+                    data[slot] = expected[slot] = 0
+                    bits |= 1 << slot
+                u.mem_write(lane, b'Z' * 12)
+                u.mem_write(rec, bytes(data))
+                u.mem_write(mask, b'\x08\x01')
+                f.call('plk_apply', stop=0x4000c5a4, values={12: flags})
+                f.preserved({0: flags})
+                assert u.mem_read(lane, 12) == expected, (track, slot, flags)
+                assert u.mem_read(mask, 2) == struct.pack('>H', bits)
+                assert u.mem_read(rec, 12) == (data if flags & 4 else empty)
+    print('[ok] PLOCKS empty records and each slot with keep and restore flags')
+
+
 def main():
     cases = 0
     with tempfile.TemporaryDirectory(prefix='octabam-plocks-copy-') as td:
         work = Path(td)
         f = Mirror(work)
+        check_apply(f)
         s = f.sym
         for bank in (0, 7, 15):
             for pattern in (0, 15):

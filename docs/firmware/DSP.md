@@ -199,7 +199,7 @@ Runs on the ColdFire: per-frame DMA descriptor arithmetic over per-track
 rings in SDRAM at `0x4F502C10` (10.8 MB, `0x477...` cached alias), EMAC loop
 for gain and mix, frame routine `0x400031a0` consuming the post-FX2 read-back
 block (section 6c) and returning 512 words to core 0 at `X:0x4400` (adopted from
-Bryan T,; `git show 3ceba41:docs/history/RTOS_FORK.md` section 10.16.2). The routine
+Bryan T; `git show 3ceba41:docs/history/RTOS_FORK.md` section 10.16.2). The routine
 itself — its frame, the control-snapshot selector `0x80004804`, the track
 loop, the seam a replacement can take and its per-frame protocol — is
 `COLDFIRE_DELAY.md`. The DSP is
@@ -368,8 +368,9 @@ FX2 copy overwrites it. Measured on the unit (images
 32-38, `docs/contributing/FAILURE_MODES.md`): core 1's pull reaches T1's 64
 words about 4.5 samples after T1's proc entry, jittering by half a
 sample or more with the pattern position (the port models +0.26). A
-module whose proc ends inside it tears its block; BusDelay pads its exit
-by 8,192 cycles (image 43). Core 1's frame-loop head (`P:0x51`, 16 words)
+module whose proc ends inside it tears its block; BusDelay on a track's FX2
+pads its exit by 8,192 cycles. Under AUX FRAME it runs after track 4 and
+returns to no copy, so it carries no pad. Core 1's frame-loop head (`P:0x51`, 16 words)
 and `P:0x80` (64 words) are word-by-word handshakes with core 0 through
 the inter-core port, the wait `brclr #$1,y:<<$ffffd3` being each loop's
 last instruction: core 1 has no idle of its own between frames; after each FX2 call (`P:0x50d`)
@@ -437,8 +438,8 @@ the division (`PARAM_PAGES.md` section 7); the DSP-side snap rule is in
 
 ### Core 0's frame: the join, the gains, the mixdown (Tim Hastie, O23)
 
-Read from `out/dsp/payload_A.asm` and confirmed under the port (lockstep,
-; `git show 666b6154:docs/firmware/COLDFIRE_PORT.md` O23).
+Read from `out/dsp/payload_A.asm` and confirmed under the port (lockstep;
+`git show 666b6154:docs/firmware/COLDFIRE_PORT.md` O23).
 Payload A, core 0; per-track blocks exist as data after the join and are
 not accumulated in place.
 

@@ -9,6 +9,7 @@ The code that turns `modules/<name>/manifest.py` files and a
 |---|---|
 | `schema.py` | what a module and a remix may declare (`Module`, `Remix`, `Gate`, `Linked`, `Detour`, `CavePatch`, `Runtime`, `Store`, `Setting`, `Pin`, ...) |
 | `registry.py` | finds every `modules/*/manifest.py` and `remixes/**/remix.py`; no central list |
+| `official.py` | ColdFire modules shared by Octabam, Octabam Verbs and Octabam Bus |
 | `ledger.py` | cross-module resource collisions (FX2 id, declared conflict, every fixed-address write span, kept bytes, grown table, core-private Y, FX2 buffer region, DSP data range), refused by name before a byte is written |
 | `dsp_ranges.py` | who owns each DSP data word in a selection (the ledger's DSP data check), and the port census check `verify_set` runs on the shared window |
 | `keep.py` | the build's assert that kept stock bytes (`schema.Keep`) still hold stock, before the first write and on the finished image |

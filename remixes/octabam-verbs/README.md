@@ -22,9 +22,10 @@ this remix does not.
   build reports `VERB PLATE id 0x14 -> VERBERATION's code` on both payloads), so an id that reached the engine some
   way other than a Part apply still runs VERBERATION, not harvested words.
 - **Old Parts.** A Part saved with a stock reverb opens on VERBERATION: [VERB PARTS](../../modules/verb-parts/README.md)
-  rewrites the track's FX2 id to VERBERATION's and its FX2 pages to the matching mode's defaults (PLATE REV in
-  PLATE, SPRING REV in ROOM, DARK REV in HALL) as the firmware applies the Part (`verify_verb_parts` under the
-  port). The card holds the new id once the project is saved.
+  rewrites the track's FX2 id to VERBERATION's (PLATE REV in PLATE, SPRING REV in ROOM, DARK REV in HALL), with
+  the decay time, MIX, filters, gate and predelay carried over, as the bank and the Kits are loaded. The card holds
+  the new id once the project is saved. `octabam` converts them back
+  ([STOCK VERB PARTS](../../modules/verb-parts-back/README.md)).
 - **No reverb guard.** In octabam the stock reverbs run behind a guard (`window_guard`, `modules/dlcopy/dlwrap.asm`)
   and the choosers refuse a reverb over loaded code, with a toast. Here nothing reaches the homes: VERBERATION's ring
   ends at slot offset `0x381d` (14,366 words), the other stock
@@ -51,5 +52,5 @@ FX1 lists SPECTRUM, CHARACTER, MODULATION, VIBRATO, TRANSIENT, RESONATOR, then t
 
 The demand loader, the core modules and the ColdFire modules are octabam's; its README describes them. SCALES,
 CHORDS FACTORY with PAGES, SCREEN, SLOW LFO, BAR LED, REC CS1 SKIP, TRACK TRIG MODE, XF CURVE,
-LAZY CHOP with LAZY CHOP TEMPO, LOCK EDIT, ZOOM KEEP, SRC3 KEY and APPLY SCENE are here as in octabam.
+LAZY CHOP with LAZY CHOP TEMPO, LOCK EDIT, ZOOM KEEP, SRC3 KEY, APPLY SCENE, LFO WAVES and MIDI FOLLOW are here as in octabam.
 

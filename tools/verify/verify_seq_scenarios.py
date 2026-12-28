@@ -1201,6 +1201,59 @@ def run_scenarios() -> int:
               down_notes == [60, 59, 57, 55, 53, 52, 50, 48, 47, 45, 43, 41, 40, 38, 36, 35]
               and len({a-b for a, b in zip(down_notes, down_notes[1:])}) > 1,
               f"notes={down_notes}")
+        if "SCALES" in remix.modules:
+            # SCAL KEY (8) plays the track's own scale: D minor on MIDI T1's KEY in
+            # the Part the MIDI engine plays (bank 2 / Part 3), the live setup and the UI bank.
+            engine_setup = PARTS_BASE + BANK_STR + 2 * PART_STR + 0x4e2
+            # HARM reads the Part the pages edit, whichever of the bank's four that is.
+            ui_setups = [port.long(DBPTR_ADDR) + FX1_OFF + 0x4e2 + p * PART_STR for p in range(4)]
+            live_setup = 0x46c76de0
+            cells = [engine_setup, live_setup, *ui_setups]
+            saved = [(a + o, port.peek(a + o, 1)) for a in cells for o in (5, 0x11)]
+            for a in cells:
+                poke8(port, a + 0x11, 6)                # stock KEY: D minor
+            poke32(port, local_sym("ef_tone_scale"), 8)
+            poke32(port, local_sym("ef_tone_phrase"), 1)  # UP
+            poke32(port, s.unlocked, 1)
+            poke32(port, s.ask, 0)
+            s.yes()
+            key_notes = [n for n in (u8(port, midi_lock_base + step * 32) for step in range(16)) if n != 0xFF]
+            check("SCAL KEY fills from the track's KEY: D minor up from the Part NOTE",
+                  key_notes == [60, 62, 64, 65, 67, 69, 70, 72, 74, 76, 77, 79, 81, 82, 84, 86],
+                  f"notes={key_notes}")
+            if "SCALES" in remix.modules:
+                # HARM ON: the Part NOTE (60, key C4) plays D4, and the locks are the keys that
+                # play the D minor run: C major up from C4. VOIC 3 MIN on the D it plays: D F A,
+                # written as the keys C E G (HARM OFF would write C minor: C Eb G).
+                for a in cells:
+                    poke8(port, a + 5, 1)
+                poke32(port, s.unlocked, 1)
+                poke32(port, s.ask, 0)
+                s.yes()
+                harm_notes = [n for n in (u8(port, midi_lock_base + step * 32) for step in range(16)) if n != 0xFF]
+                check("on a HARM track SEQ writes the keys that play its notes",
+                      harm_notes == [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84, 86],
+                      f"keys={harm_notes}")
+                poke32(port, local_sym("ef_tone_harm"), 3)   # VOIC 3
+                poke32(port, local_sym("ef_tone_style"), 0)  # FM SYNTH MIN, root position
+                poke32(port, s.pulses, 1)
+                poke32(port, midi_bank, 1)
+                poke32(port, local_sym("ef_tone_phrase"), 1)
+                poke32(port, sym("ef_depth"), 0x7f)
+                poke32(port, s.unlocked, 1)
+                poke32(port, s.ask, 0)
+                s.yes()
+                chord = list(port.peek(midi_lock_base, 6))
+                check("a HARM track's SEQ chord is written as keys: D minor's D F A as C E G",
+                      chord[0] == 60 and chord[3:6] == [68, 71, 0xFF], f"NOTE VEL LEN NOT2-4={chord}")
+                poke32(port, local_sym("ef_tone_harm"), 4)
+                poke32(port, local_sym("ef_tone_style"), 4)
+                poke32(port, s.pulses, 16)
+                poke32(port, midi_bank, 16)
+            for a, v in saved:
+                port.poke(a, v)
+            poke32(port, local_sym("ef_tone_scale"), 0)
+            poke32(port, local_sym("ef_tone_root"), 0)
         # ALT reflects without repeating the top candidate; TRI repeats it
         # once. Their distinct cycle lengths also produce different JUMP strides.
         poke32(port, sym("ef_depth"), 32)
@@ -1458,7 +1511,7 @@ def run_scenarios() -> int:
                   port.peek(mirror, 8) == port.peek(midi_record, 8))
 
     run_mki_midikey()
-    run_fx_destinations()
+    run_fx_destinations(remix)
     run_fx_store_bounds()
     run_fx_descriptor_matrix(remix.name)
     print(f"SEQ scenarios: {FAILS} failed checks")
@@ -1501,19 +1554,65 @@ def run_mki_midikey() -> None:
               f"dest={port.long(s.dest)} depth={port.long(s.depth)}")
 
 
-def run_fx_destinations() -> None:
-    # Stock FILTER has controls on both pages. An empty T2 sits between
-    # two tracks with effects, so a lookup stuck on T1 cannot pass.
+FX1_TBL, FX1_NONE, FILTER = 0x400d5f58, 0x400d4618, 4
+
+
+def fx_controls(port, desc: int) -> list[int]:
+    """The slots (0-11) an FX descriptor draws: its enable nibble set and a name."""
+    masks = (port.long(desc + 0x18e), port.long(desc + 0x18a))
+    return [param for param in range(12)
+            if masks[param >= 8] & (1 << (4 * (param % 8 if param < 8 else param - 8)))
+            and u8(port, desc + 0x16 + param * 6)]
+
+
+def fx1_fixture(port) -> tuple[int, list[int], int]:
+    """The FX1 effect the destination walk uses: (id, its page-2 slots 0-5, the
+    page-2 slot to lock). Stock FILTER where the image keeps it on FX1; a remix
+    that gives FILTER up points its id at NONE (#1478), so the first FX1 effect
+    it offers with a page-2 knob takes its place."""
+    def page2(eid):
+        desc = port.long(FX1_TBL + 4 * eid)
+        if not desc or desc == FX1_NONE:
+            return None, []
+        return desc, [c - 6 for c in fx_controls(port, desc) if c >= 6]
+    desc, p2 = page2(FILTER)
+    if p2:
+        return FILTER, p2, 3
+    for eid in range(1, 32):
+        desc, p2 = page2(eid)
+        knobs = [c for c in p2 if port.long(desc + 0x9a + 4 * (6 + c)) >= 128]
+        if knobs:
+            return eid, p2, knobs[0]
+    raise SystemExit("verify_seq_scenarios: no FX1 effect in the image has a page-2 knob")
+
+
+def fx2_fixture(port, remix) -> tuple[int, list[int], int]:
+    """The same for FX2: stock FILTER, or stock DELAY (its DIR is a knob) in a
+    remix that gives FILTER up."""
+    import idspace
+    tbl = idspace.fx2_ids(remix)
+    eid, lock = (FILTER, 3) if port.long(tbl + 4 * FILTER) != FX1_NONE else (8, 2)
+    return eid, [c - 6 for c in fx_controls(port, port.long(tbl + 4 * eid)) if c >= 6], lock
+
+
+def run_fx_destinations(remix) -> None:
+    # Stock FILTER has controls on both pages (fx1_fixture: else the remix's
+    # own FX1 effect). An empty T2 sits between two tracks with effects, so a
+    # lookup stuck on T1 cannot pass.
     with MenuPort(IMAGE, CARD, "OCTABAM", "A", mkii=True) as port:
         port.settle()
         for _ in range(3):
             port.press("no", settle=80)
         s = SeqPort(port)
         part = port.long(DBPTR_ADDR) + u8(port, UI_PART) * PART_STR
-        port.poke(part + FX1_OFF, bytes((4, 0, 4)))
-        port.poke(part + FX2_OFF, bytes((4, 0, 4)))
-        port.poke(0x80000ec4, bytes((4, 0, 4)))
-        port.poke(0x80000ecc, bytes((4, 0, 4)))
+        fx1, fx1_p2, fx1_lock = fx1_fixture(port)
+        fx2, fx2_p2, fx2_lock = fx2_fixture(port, remix)
+        print(f"  FX1 fixture: id {fx1:#x}, page-2 slots {fx1_p2}, lock slot {fx1_lock}")
+        print(f"  FX2 fixture: id {fx2:#x}, page-2 slots {fx2_p2}, lock slot {fx2_lock}")
+        port.poke(part + FX1_OFF, bytes((fx1, 0, fx1)))
+        port.poke(part + FX2_OFF, bytes((fx2, 0, fx2)))
+        port.poke(0x80000ec4, bytes((fx1, 0, fx1)))
+        port.poke(0x80000ecc, bytes((fx2, 0, fx2)))
         port.poke(part + SIG_OFF, bytes(3 * 30))
         poke32(port, s.bank + 28 + 8, 44)  # saved FX destination, now absent
         s.open_seq("t2")
@@ -1536,18 +1635,18 @@ def run_fx_destinations() -> None:
 
         port.press("t3", settle=300)
         poke32(port, s.dest, 23)
-        actual = [forward() for _ in range(14)]
-        expected = list(range(35, 41)) + list(range(24, 30)) + [41, 42]
+        expected = [35 + c for c in fx1_p2] + list(range(24, 30)) + [41 + c for c in fx2_p2[:2]]
+        actual = [forward() for _ in expected]
         check("T3 groups both pages of FX1 before both pages of FX2",
               port.long(sym("ef_focus")) == 2 and actual == expected, str(actual))
         if actual != expected or port.long(sym("ef_focus")) != 2:
             return
         actual = [forward() for _ in range(2)]
-        check("T3 moves forward through FX2 in order", actual == [43, 44], str(actual))
-        if actual != [43, 44]:
+        check("T3 moves forward through FX2 in order", actual == [41 + c for c in fx2_p2[2:4]], str(actual))
+        if actual != [41 + c for c in fx2_p2[2:4]]:
             return
         end = [forward() for _ in range(4)]
-        check("T3 stops at the last FX2 control", end == [45, 46, 46, 46], str(end))
+        check("T3 stops at the last FX2 control", end == [41 + c for c in (fx2_p2[4:] + fx2_p2[-1:] * 4)[:4]], str(end))
         # Generate locks through YES and read the live parameter as the
         # pattern plays. Keep the other FX slot's generated lock as a canary.
         trk = 2
@@ -1555,7 +1654,7 @@ def run_fx_destinations() -> None:
         bank, pattern = u8(port, CUR_BANK), u8(port, UI_PTN)
         store = sym("STORE") + ((bank * 16 + pattern) * 8 + trk) * 64 * 12
         expected_locks = {}
-        for fx, dest in ((2, 44), (1, 38)):
+        for fx, dest in ((2, 41 + fx2_lock), (1, 35 + fx1_lock)):
             fx_slot = dest - 35
             port.poke(part + 0x8f07e + trk * 30 + fx_slot, bytes((64,)))
             for lane, lane_name in enumerate(("TRIG", "PLCK")):
@@ -1707,7 +1806,7 @@ def main() -> int:
         run_fx_store_bounds()
         return int(FAILS != 0)
     if "--fx-only" in sys.argv:
-        run_fx_destinations()
+        run_fx_destinations(ensure_card())
         return int(FAILS != 0)
     # The fixture uses stock effects on any supported remix.
     return 0 if run_scenarios() == 0 else 1

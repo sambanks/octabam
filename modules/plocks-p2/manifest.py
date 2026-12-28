@@ -39,6 +39,8 @@ MODULE = Module(
                "trig release: refresh the native page and active FX SETUP popup", kind="jsr"),
         Detour(0x40058958, H("4eb94004d948"), "p2locks", "plk_page_draw",
                "trig hold: refresh FX SETUP with the native held-step page redraw", kind="jsr"),
+        Detour(0x400588BC, H("4eb94002ce54"), "p2locks", "plk_hold_popup",
+               "trig hold: no sample-lock popup over an open FX SETUP window", kind="jsr"),
         Detour(0x40037878, H("2f032f132f09"), "p2locks", "plk_widget2",
                "FX2 SETUP widget: native held-lock highlight and persistent value", kind="jmp"),
         Detour(0x40037C14, H("2f032f132f09"), "p2locks", "plk_widget1",

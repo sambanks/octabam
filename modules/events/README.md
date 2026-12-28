@@ -2,7 +2,7 @@
 
 System owner of shared native event boundaries. Select **EVENTS** once; clients
 declare `requires=('EVENTS',)` and register only the events they consume.
-EUCLID uses transport notifications. MIDI Follow uses transport and accepted-note
+EUCLID uses transport notifications, and TREMOLO a fresh start's. MIDI Follow uses transport and accepted-note
 notifications. PLOCKS P2 uses held-edit ownership and
 copy notifications. PAGES' locks use held-edit and held-scene ownership, and
 copy and step notifications. The module adds no controls, persistent data or FX slots.

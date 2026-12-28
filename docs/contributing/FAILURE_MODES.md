@@ -5,6 +5,13 @@ unconfirmed when it is not established), the fix, and the gate that now
 catches it. Add an entry the moment a fault is seen on hardware; an entry
 whose code has been removed is deleted.
 
+## Audio trigs disappear for a pattern after a Part change
+
+The pattern advances and the previous samples play out. The selected Part
+has changed, but the audio engine still holds the previous Part.
+[The Part switch race](TRAPS.md#trap-part-switch) explains how this can
+happen and describes the fix and regression gate.
+
 ## FREE LOOP: the first PLAY after a reboot, in MIDI mode, records T1 with T1 idle
 
 - **Symptom:** The first
@@ -205,8 +212,8 @@ sequencer and not the tempo", "A ten-character page-2 label faults the unit", "E
 ## A ten-character page-2 label faults the unit when its knob turns: EXCEPTION VEC:04 ADDR 4E007890
 
 - **Symptom:** LOFI2 with its MODE select labelled `RING` / `SHIFT UP` / `SHIFT DOWN` (`Formatter.STEPPED`): turning MODE threw `EXCEPTION VEC:04 ADDR:4E007890`, an illegal instruction at an address outside the OS's `0x400xxxxx` range.
-- **Cause (unconfirmed):** the label overran the buffer the firmware passes to the display formatter (`void fmt(char *buf, int value)`, `docs/firmware/PARAM_PAGES.md` section 7), whose length is not measured; the copy is not located. Same family as the `abbr` overrun (`TRAPS.md`).
-- **Fix:** labels `RING` / `DOWN` / `UP`; ran on the unit through images 96-99 (October 2026). Five-character labels run on hardware (BusDelay `CLEAN` / `GRAIN` / `REVRS`, BusVerb `PLATE`, TEMPO SYNC `1/16T`); six to nine are unmeasured. The schema does not bound label length.
+- **Cause:** the 5-tick widget `0x40047254` (`Formatter.STEPPED`; same frame as `0x40047084`, `0x40047424` and `0x400475f8`) opens a 44-byte stack frame (`lea -44(%sp),%sp`, `%d2-%d6/%a2-%a4` at `%sp+0..31`) and passes `buf = %sp + 35` — 9 bytes (`<= 8` ASCII characters + NUL) immediately below the caller's saved return address at `%sp + 44` (`0x40037890` in `FUN_40037590`, `docs/firmware/PARAM_PAGES.md` section 7). `SHIFT UP` (8 characters + NUL = 9 bytes) filled `%sp+35..43` exactly; `SHIFT DOWN` (10 characters + NUL = 11 bytes) wrote bytes 9 and 10 (`'N' = 0x4E`, `'\0' = 0x00`) over `%sp+44..45`, turning `0x40037890` into `0x4E007890`. Other stock widget frames leave 8 bytes (`<= 7` characters + NUL on PLAYBACK selects `0x40046ab4..0x40046f10`, `0x400468e4` and boolean `0x400477d4`) or 16 bytes (`<= 15` characters + NUL on the plain dial `0x400479b4` / `B = 0`, `Formatter.WIDE_STEPPED`).
+- **Fix:** LOFI2 uses `RING` / `DOWN` / `UP`. `schema.Param` enforces the widget-specific character limits (`<= 8` on `Formatter.STEPPED`, `<= 15` on `Formatter.WIDE_STEPPED`, `<= 7` on PLAYBACK select and boolean widgets) and `label_fmt.emit` refuses any label exceeding 15 characters; `tools/remix/selftest.py` covers the limits.
 
 ## USB MIDI clock moves the sequencer and not the tempo: time stretch, LFOs and FX ignore it
 
@@ -216,24 +223,22 @@ sequencer and not the tempo", "A ten-character page-2 label faults the unit", "E
 
 ## A halt on every power-on: EXCEPTION VEC:04 ADDR:400D7790
 
-- **Symptom:** `EXCEPTION SSP:4 VEC:04 FS:0 SR:2504 ADDR:400D7790` on every power-on, with nothing pressed, over project Bottleservice26 (its track page drawn behind the dialog). No LOG line was written; no project file on the card changed.
+- **Symptom:** `EXCEPTION SSP:4 VEC:04 FS:0 SR:2504 ADDR:400D7790` on every power-on, with nothing pressed, with the loaded project's track page drawn behind the dialog.
 - **Not reproduced under the port**: LOAD PROJECT, DSPs, 600 frames; and a power-up from captured CS1 with no LOAD PROJECT post, 600 frames. BRAIN's writes do not reach the cave: MODE DEFAULTS' view table (`0x400d765e`) ends at `0x400d76f7`; descriptor writes land on the clone descriptors.
 - **Cause:** BRAIN's `snapped` flag, which gates its first snapshot, was in `.bss`. The platform leaves a unit's `.bss` as the boot left it (`tools/remix/platform_build.py`: "the unit initialises it"; the depack stage sits inside it), so on the unit it starts nonzero: the snapshot is skipped, and the restore writes through uninitialised `desc[][]` pointers and an uninitialised `table_len` starting at MODE DEFAULTS' table (`0x400d765e`), which reaches RIG HOSTS' cave and the tempo cave (`0x400d7790` is `0x132` bytes on). The port and `dsp_host` boot zeroed RAM, which is why neither showed it.
-- **Fix:** image B0 (`modules/brain`: `snapped`, `table_len` and the counters in `.data`; `verify_brain` checks the four symbols are `.data`), sha256 `ca9c50c373c3c6f7…`: boots and loads Bottleservice26 on the same unit and card, (with A8 booting and A7 halting, the change between A7 and B0 is the measured cause).
-- **A8 boots (measured):** image A8, bottleservice from the same tree with no BRAIN, flashed over MIDI, boots and loads on the same unit and card. So the halt comes from BRAIN.
-- **To find out:** image A8 (bottleservice from the same tree, no BRAIN, sha256 `40aa4ca3fb40c9fd…`) and A9 (`brain` built with `BRAIN_DIAG=noload`: BRAIN's two load-path hooks out, sha256 `8fd683abd9a36dde…`), both on the card: A8 halting rules BRAIN out; A8 clean and A9 halting points at BRAIN's presence (its runtime or the engine job switch at `0x4008485e`); both clean points at its work at load.
+- **Fix:** `snapped`, `table_len` and the counters are in `.data`; `verify_brain` checks the four symbols are there.
 
 ## A BCR2000 goes dark or deaf on some patterns (A02, B1), fine on A01, C1, D1
 
 - **Symptom:** On A02 no CC reached any track; on B1 every BCR LED went dark and C1/D1 stayed dead until A1; fine with the OT's MIDI OUT unplugged. Reported first as "MIDI stops reaching CHARACTER after a pattern copy and SAVE KIT".
 - **Cause:** the OT's Program Change on a pattern change (PROJECT > MIDI > SYNC > PROG CH SEND; seen on the AMT8 capture as `C0 xx` beside a song-position pointer). The BCR2000 selects its preset from PC 0–31: A01 → PC 0 → preset 1 (the layout), A02 → PC 1 → preset 2 (empty), B1 → PC 16 → preset 17 (empty, dark); C1 (PC 32) and D1 (PC 48) are out of range and ignored, so the BCR keeps whatever preset it had. Not reproduced under the port, whose captures of the OT's output carry the PC but have no BCR on the other end.
-- **Fix:** PROG CH SEND off on the OT (Sam). Alternatives: the layout written to all 32 BCR presets (`tools/hw/bcr2000.py`), or a PC filter on the path to the BCR. Found on the way: CC FEEDBACK reported the live lane's lock rewrites at step rate and had AMP/LFO swapped, and dumped a Kit change in one burst — both fixed, neither was this.
+- **Fix:** PROG CH SEND off on the OT. Alternatives: the layout written to all 32 BCR presets (`tools/hw/bcr2000.py`), or a PC filter on the path to the BCR. Found on the way: CC FEEDBACK reported the live lane's lock rewrites at step rate and had AMP/LFO swapped, and dumped a Kit change in one burst — both fixed, neither was this.
 
 ## A bank file written by the unit that the firmware then rejects: one 64-byte burst dropped from a 16 KiB card write, the card's MBR in its place
 
 - **Symptom:** `PROJECT 261004p/bank01.work` written with `project.work`, `markers.work` and `p2lk01.work` in the same second (a project change or SYNC, not SAVE: no `.strd`). Checksum 0x7188 stored, 0x4e8c computed; with the checksum repaired the firmware still rejects it (−51). Content: from 0x2c000 to 0x30000 every byte is 64 earlier than in a good bank, and the last 64 bytes of that span are the card's MBR code (`33 c0 8e d0 bc 00 7c fb 50 07 50 1f …`). Three other saves that day (09:40, 12:45, 14:13) are intact.
 - **Cause:** inferred: a 16 KiB ATA write lost one 64-byte burst at its head and took a 64-byte block from another buffer (sector 0, read at mount) at its tail — a DMA/bus-arbitration fault, not a serialiser error. USB CROSSBAR raises the USB host's crossbar priority on SDRAM; it is the one module in the image that changes bus arbitration under card DMA. Not reproduced under the port (a project SAVE with PLOCKS P2 writes every bank intact; the port has no bus timing).
-- **Fix:** USB CROSSBAR and USB AUDIO IN CD removed from bottleservice (image 100). To find out: whether a bank written on image 100 ever fails again; the bad file is at `~/octa/backups/card_20261004_strand/`.
+- **Fix:** none at the source. No project remix carries USB CROSSBAR or USB AUDIO IN CD.
 
 ## REMIX SWITCH (OS SWITCH at the time): VEC:04 at PC 0x2007E788 on a file load after a switch
 
@@ -276,7 +281,7 @@ sequencer and not the tempo", "A ten-character page-2 label faults the unit", "E
 
 - **Symptom:** 16-24 samples of random full-scale words on main R about 0.5/min, at one phase of the 4-second pattern cycle.
 - **Cause:** core 1's frame start reads core 0's bank word (`P:0x57-0x7a`, payload B), picks the read-back buffer (`X:$2600` or `X:$4600`, `X:$206`) and patches the host handlers' masks (`P:$371`/`P:$380`): one read-back buffer per frame, and the ColdFire's pull (DMA channel 1, armed at `P:0x37c`) must finish before the first FX2 copy overwrites it. The ISR pulls core 0, the ESAI, then core 1; on the unit core 1's pull reaches T1's 64 words ~4.5 samples after T1's proc entry (the port models +0.26), jittering with pattern position. BusDelay on core 1 copied inside the pull. A NOP burn after the loop: +0 cycles 1266 runs/min, +256 16/min, +512 1.4/min over 10 min.
-- **Fix:** image 43 (branch `padfix`): 8,192 NOPs (two samples, 11 % of the frame) after the loop, before the rts. 10-minute take: 0 junk (baseline 5). Costs two samples of core 1's budget every frame. Polling DSR1 / DCR1.DE (images 37, 38) and a frame-end detour (images 39-42: core 1 wedged at project load; the idle at `P:0x57` is the last instruction of `do #16`, a word-by-word handshake with core 0) did not work.
+- **Fix:** image 43 (branch `padfix`): 8,192 NOPs (two samples, 11 % of the frame) after the loop, before the rts. 10-minute take: 0 junk (baseline 5). Costs two samples of core 1's budget every frame. The engine under AUX FRAME (`octabam-bus`) is built without the pad: it runs after track 4 and no copy follows it. Polling DSR1 / DCR1.DE (images 37, 38) and a frame-end detour (images 39-42: core 1 wedged at project load; the idle at `P:0x57` is the last instruction of `do #16`, a word-by-word handshake with core 0) did not work.
 
 ## A white-noise wash from a sample host with trigs on it
 
@@ -342,7 +347,7 @@ sequencer and not the tempo", "A ten-character page-2 label faults the unit", "E
 
 ## The set went silent after a test flash: the firmware reset the project
 
-- **Symptom:** After flashing a test image whose remix omitted Character; silent back on the bottleservice image.
+- **Symptom:** After flashing a test image whose remix omitted Character; silent back on an image that has it.
 - **Cause:** the card's bank records had every part reset (FX1 id 4 with FILTER's page-2 bytes, FX2 = stock delay, T1/T2 no longer THRU, T8 = FX1 NONE / FX2 COMPRESSOR 0x18). Unconfirmed: the firmware sanitises part records whose FX ids are not in the running image and writes the .work files back. Not reproduced by LOAD PROJECT under the port (OCTABAM88 bank B under `bus`), so the rewrite happens on another action.
 - **Fix:** never load the set under a test image. Recovery: save a copy of the card's project; regenerate (`ot_project.py rigproj … + lfo-clear … all`), copy the banks over in place, keep the project's own `project.work` (a foreign `OS_VERSION` tag gave PARSE ERROR, inferred from the diff).
 
@@ -474,7 +479,7 @@ sequencer and not the tempo", "A ten-character page-2 label faults the unit", "E
 
 ## Bursts of garbage on the reverb host's frame while the delay runs on core 1 (open)
 
-- **Symptom:** 23-53 samples of near-full-scale garbage on T5's side about 3.5 times per six minutes. Stock 1.40C does not burst (Sam).
+- **Symptom:** 23-53 samples of near-full-scale garbage on T5's side about 3.5 times per six minutes. Stock 1.40C does not burst.
 - **Cause:** open. Measured:
   - The bursts need the delay's DSP code running on T1 past its preamble: image 95 (proc returns at its first instruction) and 96 (stops after the preamble) read 0 in 12 minutes; every other delay image burst. T1 AMP VOL 0 read 0.
   - Ruled out on the unit: the ColdFire side of id 6, CPU load on core 1, the reverb, the frame write-back, the role lock alone, absolute-address stores into the shared window, words written by both cores, which half of the shared window holds the bus scratch (images 91-99), and the delay's per-sample shared accesses (image 91 take 5: none, same rate).
@@ -591,7 +596,7 @@ Entries from here to the end of the file were recorded in other documents first;
 ## A cave at 0x400d24d0 changes the stock DELAY
 
 - **Symptom:** `make check REMIX=octabam-experimental` with TAPE ECHO added: `verify_tapeecho_cpu` failed its stock-DELAY comparison with `stock delay changed track 1 frame 172 sample 10: 1079fe41/10b85bf1`. The failure reproduces with TAPE ECHO + SYNTH MACHINE alone and not with TAPE ECHO alone or with SIDECHAIN_COMPRESSOR.
-- **Cause:** the stock DELAY routine reads `0x400d1ce0 + 4 * (x >> 6)` (`0x40003526`, `0x40003540`; stored into the track's delay state at `+20` and `+24`). The table has 508 entries and ends at `0x400d24d0`; at a slow tempo with a long TIME the index reaches 508 (51 BPM in the gate). In the stock image the words after the table are zero. SYNTH MACHINE's page cave is pinned at `0x400d24d0`, so the DELAY read `0x20300c00` there. Single-stepped: the write at `0x4000354e`, `a3 = 0x400d24d0`, `d0 = 0x1fc`. The LP pole's index is `(BASE + WDTH) >> 6` (`mvs.w 8(a0),d0 / add.l d1,d0 / asr.l #6` at `0x4000353c`), up to 1016 with both knobs at 127, and the boot init at `0x40002f44` reads entry 1023; the whole run `0x400d24d0..0x400d2ce0` is table data (entries 508..1023, zero in stock). Measured by Zac under route-A on OT DEMO: entries 508 and 764 read; read here from the stock bytes. `octabam-core`, `-bus` and `-inserts` leave them zero.
+- **Cause:** the stock DELAY routine reads `0x400d1ce0 + 4 * (x >> 6)` (`0x40003526`, `0x40003540`; stored into the track's delay state at `+20` and `+24`). The table has 508 entries and ends at `0x400d24d0`; at a slow tempo with a long TIME the index reaches 508 (51 BPM in the gate). In the stock image the words after the table are zero. SYNTH MACHINE's page cave is pinned at `0x400d24d0`, so the DELAY read `0x20300c00` there. Single-stepped: the write at `0x4000354e`, `a3 = 0x400d24d0`, `d0 = 0x1fc`. The LP pole's index is `(BASE + WDTH) >> 6` (`mvs.w 8(a0),d0 / add.l d1,d0 / asr.l #6` at `0x4000353c`), up to 1016 with both knobs at 127, and the boot init at `0x40002f44` reads entry 1023; the whole run `0x400d24d0..0x400d2ce0` is table data (entries 508..1023, zero in stock). Measured by Zac under route-A on OT DEMO: entries 508 and 764 read; read here from the stock bytes.
 - **Fix:** `SYNTH MACHINE`'s `PLACE` setting (`timhastie.synth`, `DRAM` by default; `CAVE` is the author's bytes): `DRAM` links `page.s` into the platform runtime and the resolver at `0x40031ece` is a detour; the zero run is left alone. With `PLACE = DRAM` the TAPE ECHO + SYNTH MACHINE remix passes `verify_tapeecho_cpu`, and the synth PLAYBACK and LFO pages render pixel for pixel as the cave form's (port, `remixes/test/octatrick`). The DRAM form has no author reference bytes and is not on a unit.
 - **Gate:** the stock DELAY carries a `Keep` on `0x400d24d0..0x400d2ca8` (`tools/remix/stock.py`; the first 16 bytes only). The run's tail `0x400d2ca8..0x400d2cdd` is SCALE QUANTIZER's pinned `qzs` and `qzk` (Tim Hastie's fixed addresses) and stays exposed until they move: inferred, DELAY reads `qz_pkey` at BASE + WDTH = 253 and `qz_pmask[1]` at 127/127 while CHROMATIC keys are held on a synth track (`stock.DELAY_KEEP_END`): the ledger refuses any module's write there, and the build asserts the finished image, in a remix that lists DELAY. `selftest` has the case; `tools/verify/tests/test_synth_place.py` has SYNTH MACHINE's. CX OSC pins a cave at `0x400d24d0` and will be refused beside DELAY until it moves.
 
@@ -607,24 +612,19 @@ Entries from here to the end of the file were recorded in other documents first;
 
 ## A layout past the DSP's frame budget leaves the audio engine degraded, the panel responsive (open)
 
-- **Symptom:** `octabam-inserts` image I1, project MXPRED_01 under `tools/hw/ot_matrix.py run`. Layouts 1-3 (pairs at 85.7, 85.4 and 81.8 % busy on core 0) ran and matched their predictions (sum of the single-effect slot costs) to 0.1 point. Layout 4, SPECTRUM FX1 + LOFI2 FX2 at `dear` on all eight tracks (predicted 105.3 % core 0, 97.7 % core 1), was followed by 18 layouts in which the USB audio capture delivered nothing and LOAD METER read the same 81.9 / 74.3 % busy under every program change and STOP.
-- **Measured afterwards (LOAD METER over USB, 09:58):** the frame interrupt ran 690 times per 0.5 s window (nominal 1,379); the DSP's frame count advanced 696 per 0.5 s (nominal about 1,400); ColdFire share 14.2 %; USB audio-out counters `underruns` 379,795, `reprimes` 44,518, `overruns` 3. The USB device, MIDI and EP0 still answered. Sam: the unit was not frozen (panel responsive) and its frame-overload log showed overloads. START then produced no sound on the USB audio capture: channels 1-2 stayed at about -85 dBFS in idle, play and tail (10:03).
-- **Boundary (same day):** TRANSIENT FX1 + LOFI2 FX2 at `dear` ran clean at 98.2 / 90.6 % busy (frame interrupt 2,756 a second, no gap). EUCLID FX1 + LOFI2 FX2 at `dear`, 95.8 / 88.2 % busy, did not: the frame interrupt median was 2,560, 2,596 and 2,560 a second in three runs (6 to 7 % under nominal) and the capture had a silence of over a second at 9.75 to 10.5 s in each, recovering by itself. EUCLID adds about 7 points of ColdFire share. So the limit is not DSP busy alone; whether the ColdFire side of EUCLID, or the sum, is what costs the frames is not known.
-- **Indicator:** LOAD METER's `bad` count (DSP records that failed their checks) is 0 in every layout but this one: 2,952, 2,939, 2,936 and 2,959 in the four runs of EUCLID FX1 + LOFI2 FX2 `dear` (25 runs of other layouts: 0; the frame-interrupt median shows only 7 % low in the same window). Seven EUCLID FX1 pairs at 42 to 81 % busy ( `euc01`) ran with 2,756 interrupts a second and no gap, predicted to within 0.7 point.
+- **Symptom:** after a layout predicted past 100 % of a DSP core (SPECTRUM FX1 + LOFI2 FX2 at `dear` on all eight tracks, 105 %), every later layout is silent on the USB capture and LOAD METER reads the same busy figure whatever is loaded. The panel, MIDI and USB still answer. The frame interrupt runs at half rate (about 1,380 a second against 2,756).
+- **Boundary:** 98.2 % busy runs clean. EUCLID FX1 + LOFI2 FX2 at `dear` (95.8 %) drops 6 to 7 % of its frames and goes silent for about a second, then recovers. EUCLID adds about 7 points of ColdFire share, so DSP busy is not the only limit.
+- **Indicator:** LOAD METER's `bad` count (DSP records that failed their checks) stays at 0 in a clean layout and passes 2,900 in one that drops frames.
 - **Cause:** inferred. The load was past what the DSP does in a frame, it missed the frame and waited for the next (CF METER's late-frame signature, `modules/cfmeter/README.md`), and the loop then stayed at the doubled period. Nothing tried since (program change, STOP) changed it. No single-slot layout had gone past 98.8 % busy; none of those overloaded.
 - **Fix:** none. `ot_matrix.py` flags OVERLOAD (the frame interrupt under 80 % of 2,756 a second) and stops the run; `predict` leaves layouts predicted at 100 % or more out unless `--include-overload` is given.
 - **To find out:** whether a power-cycle clears it (expected); what BRAIN > LOG > EVENTS recorded; whether the unit recovers when the load drops below the budget without a power-cycle; where between 98.8 and 105 % it starts.
 
 ## The DSP's frame count stops while the ColdFire and USB keep running
 
-- **Symptom:** `octabam-inserts` image I1, three times through LOAD METER over USB: 10:40 after the fourth run of EUCLID FX1 + LOFI2 FX2 `dear` (the frame count `lm_dsp[0]` constant at 4,189,348; the frame interrupt still ran 2,756 a second but with a mean of 0.6 µs; `bad` 14,701); 11:03 after `ot_matrix.py switch` had sent program changes during play between layouts of MXEUC_01 (frame count constant at 7,090,409; the ColdFire share 69 %); and after the 10:0x overloads. Each time the panel and USB answered.
-- **In the 11:03 run:** BASE to TRANSIENT FX1 + LOFI2 FX2 (98.2 %) and back took effect at the pattern boundary (load 22.5 to 98.2 % to 22.5 %). The next two program changes (to EUCLID FX1 + CHARACTER FX2 and back) did not: the load stayed at the starting layout's. The two after that started on the wrong layout (69.7 % constant), the DSP already stopped. Whether the mid-play changes caused the stop, or the unit stopped between them, is not known; the raw series was not kept until after this run.
-- **Idle recurrence, 17:23:** after a power-cycle at about 16:32:25 and a 25-minute `mix` stress run that ended 17:19 (0 bad records), the unit was left idle under `ot_watch.py`. `lm_dsp[0]` stopped at 8,388,607 (2^23 - 1) and `lm_stats` at 6,083, 3,044 s after boot (8,388,607 / 2,756.25 per second = 3,043.6 s; the log shows the last advance at 17:23:15). Both counters stayed frozen through 17:27:45 (the last log line). The three 10:40 to 11:03 stops were at 4,189,348 and 7,090,409 frames, not at 2^23 - 1. Whether the earlier stops and the idle one share a cause is not established.
-- **Cause of the idle stops:** LOAD METER's own DSP frame count (`x:(r1+6)`, core 0). At 8,388,608 frames the load sign-extends A2, `and #>$f` leaves it and `move a,n1` limits the OTOP slot index; the cost read goes to a wild address (docs/contributing/TRAPS.md#trap-frame-count). The 07:41 stop on 25 Oct was at `lm_dsp` seq 8,388,607 again (`lm_stats` 6,082). Image P1 (ColdFire seq preset to 8,388,000) stopped at seq 16,776,607 = 8,388,000 + 8,388,607, so the stop follows the DSP count and not the ColdFire seq. Image Q1 (DSP count preset to 8,388,600) stopped at `lm_dsp` seq 7 within seconds of boot, with `bad` 2 and `lm_stats` seq 0. Image Q2 (same preset, count wrapped at 2^23) ran on: seq 75,868 to 131,060 over 25 s. Unconfirmed: that the wild read stalls the DSP core; the port reads zero there and keeps running.
+- **Symptom:** LOAD METER's DSP frame count (`lm_dsp[0]`) stops while the frame interrupt, the panel, MIDI and USB keep running. Seen idle at exactly 8,388,607 frames (50.7 minutes after power-on), and at other counts after an overload or a run of program changes during play.
+- **Cause of the 50.7-minute stop:** LOAD METER's own DSP frame count (`x:(r1+6)`, core 0). At 8,388,608 frames the load sign-extends A2, `and #>$f` leaves it and `move a,n1` limits the OTOP slot index, so the cost read goes to a wild address ([trap](TRAPS.md#trap-frame-count)). That the wild read stalls the core is unconfirmed: the port reads zero there and keeps running.
 - **Fix:** dsp_meter.asm wraps the count at 2^23. **Gate:** `verify_load_meter` `wrap` builds with `LM_FRAME0` = 2^23 - 1000 and checks every OTOP slot is sampled and the costs read (0 without the fix).
-- **Fix verified on the unit:** image I4 (the wrap) ran a 56-minute `ot_fuzz.py` `mix` sequence (seed 21, 4,546 operations) with no failure and was healthy at 67.5 minutes after boot (`lm_dsp` seq 11,162,914; the unfixed image stopped at 8,388,607).
-- **Not explained by this:** the 10:40 and 11:03 stops, at 4,189,348 and 7,090,409 frames, after overload and mid-play program changes.
-- **Stop on image J1 after the wrap, no overload:** Sam's MKII, `octabam-inserts` J1 (the wrap included), project SCJ4 loaded, the DSP's frame count constant at 25,011,824 (2 h 31 min of frames at 2,756.25 a second after boot; `bad` 2 since reset; `lm_stats` seq advancing, the frame interrupt at 2,756 a second with a share of 0.2 % where it had been 28.9 %); MIDI in and out kept working. Last healthy reading: the end of a 604 s `pc` run at 17:55:55 (`load_meter.healthy()`, 0 bad records, DSP busy 48.6 / 41.0 %). First failed reading: 18:55:37, at the start of an `ot_fuzz.py run`. The stop therefore fell between 18:37 (J1 was flashed about 16:06, 9,074 s of frames earlier) and 18:55:37. Between 17:55 and 18:55 the unit received only MIDI (crossfader sweeps at 200, 50 and 20 ms per step with the transport stopped and playing, a replay of the first 25 s of a `xf` sequence, a stop and a program change) and LOAD METER polls (0.5 s, in some sweeps); no layout change, no audio-track effect change. LOAD METER was last read healthy before the stop, so the stop was not observed. Cleared by a power-cycle (about 18:58). Not reproduced afterwards on the same image and project: the unit ran about 12 hours (DSP count 118.8 million at 06:56 on 26 Oct, past 25,011,824 at about 21:30 and past 2^23) with `ot_watch.py` sampling, 480 samples idle (19:21 to 23:21), then four repeats of the 18:46 to 18:55 MIDI activity (sweeps stopped and playing, with LOAD METER polling, audio capture and both, a stop, a program change, scene and crossfader CCs, a replay of the first 25 s of an `xf` sequence; 23:21 to 23:50, `healthy()` true after every step, 600 samples at 10 s to 01:01), then 710 samples idle (01:02 to 06:56): no `STOPPED` and no "no answer" line. The cause is not established.
+- **Not explained by this:** the stops at other counts. One came with no overload, after about two and a half hours; it did not recur.
 - **Cause:** open. **Check:** `load_meter.healthy()` (the frame count advancing at about 2,800 a second) before every layout and transition; `ot_matrix.py` stops when it fails.
 
 ## A generated test project plays a sample wrongly: collapsed trim view, jumpy playhead, a probe's output corrupted by one effect
@@ -636,7 +636,7 @@ Entries from here to the end of the file were recorded in other documents first;
 
 ## A flashed image boots into an old image: the card remembers the last REMIX SWITCH choice
 
-- **Symptom:** Sam's MKII. A card used for several test images booted through MAIN MENU > BRAIN > REMIXES; then `OCTABAM H1` was flashed and loaded. The unit did a double boot and ran `COST-H CH`: LOAD METER answered, the DLPUMP block (the pump diagnostics) was refused, and a MODULATION track read a dry slot. The pane showed `FLASHED` as `OCTABAM H1` and the running image as `COST-H CH`. Two rounds of unit tests were run on the wrong image before this was noticed.
+- **Symptom:** on an MKII, a card used for several test images booted through MAIN MENU > BRAIN > REMIXES; then `OCTABAM H1` was flashed and loaded. The unit did a double boot and ran `COST-H CH`: LOAD METER answered, the DLPUMP block (the pump diagnostics) was refused, and a MODULATION track read a dry slot. The pane showed `FLASHED` as `OCTABAM H1` and the running image as `COST-H CH`. Two rounds of unit tests were run on the wrong image before this was noticed.
 - **Cause (the module's README, read, and the symptom):** REMIX SWITCH saves the last image picked in a card blob (`octabam.remix-switch` in `BRAIN/card.work`); the flashed image reads it at power-on and switches before the project loads. It follows the card, not the project, and not the name length (`COST-H CH` is 9 of 15 characters).
 - **Fix:** select the name under `FLASHED` in BRAIN > REMIXES (clears the choice), or hold FUNC at power-on and choose EXIT in the STARTUP MENU for one boot. After flashing, check the running name against the flashed one before trusting a measurement; `tools/hw/dl_state.py` and the logo's name both show it.
 
@@ -692,7 +692,7 @@ Entries from here to the end of the file were recorded in other documents first;
   `0,1` (BASE, then FILTER FX2 def) stopped it; the level fell to about -45 dB first.
 - **After a stop:** `load_meter.healthy()` gives "the DSP's frame count advances 0 a second" while the frame interrupt
   runs at 2,756 a second; every LOAD METER figure is then stale. The input LEDs A, B and D were solid yellow or
-  orange (Sam), the display worked, the sequencer froze on step 1 at PLAY. The LED reading is inferred to be the
+  orange, the display worked, the sequencer froze on step 1 at PLAY. The LED reading is inferred to be the
   input levels frozen with the DSP; not checked.
 
 | clock | host USB audio capture | program change | cycles | stalls |
@@ -731,8 +731,8 @@ Entries from here to the end of the file were recorded in other documents first;
 ## FX2 chooser: picking an effect does nothing in `octabam`
 
 - **Symptom:** Selecting an effect on FX2 changes nothing.
-- **Cause (from the code):** FX2 LOCK was in `octabam`'s `COLDFIRE` set. It points YES's key-table entry at NO's handler, so YES closes the chooser and the select handler never runs. `modules/fx2-lock/README.md`: made for bottleservice; "On the unit: Not yet"; `verify_fx2_lock` ran on bottleservice only.
-- **Fix:** FX2 LOCK is out of `octabam`; `octabam-bus` keeps it. Sam's MKII, image `OCTABAMV5` (`octabam` with VARISPEED, no FX2 LOCK), FX2 picks take effect. The failing image was not re-flashed to reproduce the symptom, so the cause is the code reading plus this result.
+- **Cause (from the code):** FX2 LOCK points YES's key-table entry at NO's handler, so YES closes the chooser and the select handler never runs.
+- **Fix:** no project remix carries FX2 LOCK. Without it, FX2 picks take effect on a unit. The symptom was not reproduced on the failing image, so the cause rests on the code reading and that result.
 
 ## Program changes left unapplied in a loader soak (open)
 
@@ -770,7 +770,11 @@ Entries from here to the end of the file were recorded in other documents first;
 - **Fix:** FRAME GUARD (`modules/frame-guard/README.md`), in `octabam`, `octabam-bus` and `octabam-verbs`: 32 first
   STARTs and 192 program changes at 20 channels without a stall. Its second band (190 to 330 µs late) holds the
   entry after an `octabam-verbs` START frame of 570 to 615 µs with OCTA-303 or CX OSC playing, which stalled 210 to
-  250 µs late. **Gate:** `verify_frame_guard`.
+  250 µs late.
+- **The same stall in the middle of play:** a heavy project recording over USB, the ColdFire at 98 %, about 40 late
+  entries in a row. The guard's frame was 0.5 µs too long, so it read the lateness about 20 µs low: an entry 124 µs late
+  went through, the next was held at 212 µs, two more entries, then none. `TGRID` is now 0.1 µs over a frame.
+  **Gate:** `verify_frame_guard`.
 - **Open:** on the test image with 60 µs added and 20 channels (frame interrupt 91 % of the ColdFire), 1 of 16 first
   STARTs stalled with the next entry 209 µs late, and 7 of 16 froze the whole unit 8.2 s after START at the pattern's
   wrap; not seen without the added delay. `octabam-bus` and `octabam-verbs` not run with the guard. The whole-unit
@@ -827,14 +831,10 @@ taken; the unit reset, showed the boot screen and did not return to USB in 150 s
 - Third sighting, MKII: COMMAND 3 for `OCTABAM 05.RMX` sent from `octabam` BUILD 05 while its DSP frame count was
   stopped (the entry "DSP frame count stops 27 minutes into a mixed program-change sequence" below). No return in 150 s;
   power-cycled. The first sighting from a BUILD 05 image.
-- **Pattern, 18 to (from the session's notes and the saved run logs; no complete count exists, because the retry of a failed boot skipped the
-  per-run logs; `ot_card.py boot` now writes every attempt to `out/hw/boot_ledger.tsv`: time, image asked for, the unit's state before it, outcome, seconds):**
-  - the 39 COMMAND 3 boots in the saved run logs all returned, on units whose DSP was counting;
-  - a COMMAND 3 sent while the DSP was stalled did not return or fell back to the flashed image N1 in most of the attempts I noted (not counted:
-    boot-screen freezes needing a power-cycle, and fall-backs that the image-name check caught: `OCTABAM N1` running when another image was asked for);
-  - from N1 it froze at least 3 times (15 Nov, 18 Nov, 20 Nov) and returned several times;
-  - from a counting `octabam` unit it froze once (20 Nov, switching to `OCTABAM D3`), after a power-cycle and a healthy reading;
-  The ring fingerprint and the boot screen's version string do not show a fall-back; `ot_card.py image` does.
+- **Pattern:** boots sent while the DSP is counting frames nearly always return. One sent while the DSP is stalled
+  usually hangs on the boot screen or falls back to the flashed image. Read the running image's name
+  (`tools/hw/ot_card.py image`) to see a fall-back; the boot screen does not show it. `ot_card.py boot` writes every
+  attempt to `out/hw/boot_ledger.tsv`.
 - **Cause (inferred from the source):** the switcher masked the ColdFire's interrupts at any point in the frame and
   reset whether or not each core took the park (`MB_PARK` was recorded, never tested). A stalled DSP takes no park, and
   a mask in the middle of the frame's transfer chain can leave a core waiting for a block; an unparked core abandons
@@ -878,13 +878,17 @@ taken; the unit reset, showed the boot screen and did not return to USB in 150 s
   and the other leaves the unit running without USB. Not known: which image runs in the second kind, whether re-plugging the cable
   brings USB back, what the sync call is waiting for, MB_PARK at a stop (it reads 3 after every boot that returned, 27 of 27).
 
-- **USB DISK MODE from the cable (`COMMAND 1`) does not mount the card after the unit has been idle (27 Nov 2026, MKII, `OCTABAM R1` and the `W4` images).**
-  The unit logs `COMMAND 1`, `BANKW`, then about 3 s later `NEWPROJ` and `BANK 0` with no `COMMAND 2`; the host sees only the `DPS-1` audio and
-  MIDI device, and the unit's remix list reads empty until a clean enter and leave. It keeps refusing (14 attempts over 8 minutes, then 20 more
-  minutes) and clears at once on a panel key press (3 of 3). After a key press it worked for about 216 s, then refused; a REMIX SWITCH at 156 s moved
-  the first refusal to 358 s. A switch entered 3 s after it returned missed 3 of 4; 15 s and 30 s hit 6 of 6. Not the screen saver (its counter and state read
-  awake), the attach watchdog (`wd_fired` 0), the sequencer or the audio capture. Not known: the cause, or whether the panel's USB DISK MODE is affected.
-  `ot_card.py` waits 15 s after a switch and retries for 8 minutes; `docs/contributing/HARDWARE_V06.md` has the measurements.
+- **USB DISK MODE from the cable (`COMMAND 1`) does not mount the card: the Mac's screen is locked.**
+  - **Symptom:** the unit logs `COMMAND 1`, `BANKW`, then about 3 s later `NEWPROJ` and `BANK 0` with no `COMMAND 2`; the
+    card never mounts and the unit's remix list reads empty until a clean enter and leave. It keeps refusing for as long
+    as the Mac stays locked, which after a few idle minutes looks like an idle fault of the unit.
+  - **Cause:** macOS refuses to mount a new volume while the screen is locked: its login window ejects the card within about
+    0.1 s of it appearing (the Mac's unified log shows the refusal). Stock leaves USB DISK MODE when the host ejects the
+    card, and reloads the project. A panel key press on the Octatrack seemed to clear it only because the Mac was
+    unlocked at the same time.
+  - **Fix:** unlock the Mac (or stop it locking during unit runs). The unit needs nothing. A switch entered 3 s after it
+    returned also misses; `ot_card.py` waits 15 s after a switch.
+  - **Gate:** `ot_card.py`'s `enter_disk` refuses to start while the Mac reports a locked screen.
 
 |  |
 
@@ -903,22 +907,36 @@ images, so that reading is withdrawn.
   reload record. A first COMMAND 1 right after an image switch has failed once and mounted on the retry.
 - **Not known:** whether `diskutil mount` hanging is the Mac's or the unit's USB stack's.
 
-## DSP frame count stays at 0 after a project reload that follows a demand-loader phase
+## DSP stall after a demand load in a full project: the whole block was copied in one frame
 
-MKII, `octabam` BUILD 05 (`5b991c85`), 18 and. A project reload (`ot_card.py load`: DISK MODE, copy, COMMAND 2; the
-NEWPROJ record arrives) after `ot_matrix.py switch` had run `loader01` (30 transitions, SFX_01) left the DSP's record count
-(`dsp.seq`) fixed at 1,510,920 for the 90 s the tool waited and still fixed 20 minutes later, while the ColdFire frame interrupt
-ran at 2,756 a second and the USB device answered. A second reload with the DSP in that state gave the same reading.
+- **Symptom:** a pattern change during play brings in MODULATION (or another demand-loaded effect) after 10 s
+  without it. About 0.3 s later the audio stops. The sequencer still steps, USB and the panel answer, STOP and PLAY
+  do not help, and a power-cycle clears it. With FORSAM, CHARACTER on most tracks, one such change in three.
+- **What the stalled unit showed:** DLPUMP had just rung the doorbell for the load's first send; two or three frame
+  interrupts followed, then none. Core B's last record had a period of 1.3 frames. No frame near it was late or held by
+  FRAME GUARD.
+- **Cause (inferred from those readings):** DLCOPY copied the whole block in one frame, about 40 % of core B's frame
+  for MODULATION. With the tracks already using about 60 to 75 %, the frame ran over and core B missed its exchange
+  with core A.
+- **Fix:** DLCOPY copies 64 code words a frame and publishes the effect after the last slice. The reverb guard reads the
+  code's span instead of BOUND, so a reverb cannot run over a block while it is copied.
+  **Gates:** `verify_dlstub`, `verify_dlwrap`, `verify_dlload`; none runs two cores, so none can see the stall itself.
 
-- **Seen 3 times:** 18 Nov, `octabam` after `loader02` (the next phase's start read 0 a second, three phases in a row); 18 Nov,
-  `octabam-verbs` after `loader02` (90 s wait); 19 Nov, `octabam` after `loader01`, in a run built to reproduce it.
-- **Not seen:** a reload directly after a boot (every one, on all three images); a reload after `fx01` to `fx04` runs (the loader01 load after `fx03`
-  was fine); `pc-soak`, `kits-identity` and the scene phases after a boot and a load.
-- **Recovery:** COMMAND 3 for the same image (`ot_card.py boot`): the count advanced 0.4 s after the unit returned. No power-cycle.
-- **Not tested:** the same reload from the panel; a reload after `loader01` on `octabam-bus` (it has no loader phases); what state the demand
-  effect's block is in when the reload comes (the phase ends on a SHATTER, CHARACTER or MODULATION layout); DLCOPY's counters
-  (`dl_state.py`) before the reload.
-- **Workaround:** `ot_suite.py run --auto --image "<NAME>.RMX"` boots the image again after each loader phase.
+## The DSP stops in USB DISK MODE while the demand loader unloads an effect
+
+- **Symptom:** the DSP's frame count (`dsp.seq`) stops during a DISK MODE session and stays fixed after it, also through further
+  project reloads. No sound; the panel and USB still answer. Power-cycle it: REMIX SWITCH can refuse to
+  restart from this state (`DSP STOPPED: REBOOT`).
+- **What it needs:** an effect loaded by the demand loader and then unused, so that its 10 s run out in DISK MODE. A reload
+  straight after a boot does not show it.
+- **What the stopped unit showed:** the last frame interrupt was on time and carried the withdrawal's five-word message; the
+  doorbell, due on the next ping-0 frame, was never sent. LOAD METER's interrupts-a-second reading after such a stop is its last full
+  window, not a live rate.
+- **Cause (inferred from those readings):** in DISK MODE (`0x460bb422` set) the stock frame interrupt sends core A `0x8b` instead
+  of `0x8c` and starts none of the frame's transfers (`0x4000ab08`, `0x4000a8fc`). DLPUMP runs before that test and still sent to
+  core B. Why that stops the frame interrupt is open: the port runs on through it.
+- **Fix:** DLPUMP sends and counts nothing while `0x460bb422` is set and for four ping-0 frames after. A message cut short resumes.
+  **Gate:** `verify_dlload` `disk` and `disk-left` (that nothing is sent; the port cannot show the stop).
 
 ## The DSP stops when DARK REV is picked on the tracks while MODULATION is loaded (open)
 

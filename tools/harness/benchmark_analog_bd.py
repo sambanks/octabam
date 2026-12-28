@@ -11,7 +11,7 @@ from pathlib import Path
 import bd808,bd909
 ROOT=bd909.ROOT
 sys.path[:0]=[str(ROOT/'tools'),str(ROOT/'tools/hw'),str(ROOT/'tools/verify'),str(ROOT/'tools/emu')]
-import toolpath,ot_project as otp,verify_repitch as fixture,blockdump,recloop,port_store
+import toolpath,ot_project as otp,verify_repitch as fixture,blockdump,recloop,port_store  # noqa: F401
 from remix import registry
 OUT=ROOT/'out/analog-bassdrum/load-benchmark'
 IMAGE=ROOT/'out/mainos_bus.bin'

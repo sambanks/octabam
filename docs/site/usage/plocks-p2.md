@@ -9,7 +9,8 @@ Open the FX1 or FX2 SETUP page, hold one or more trigs, and turn a knob to set
 that parameter's page-2 lock on each held step. To remove a lock, hold the
 trig and press the knob, or hold FUNC while turning it. Pressing the knob for
 an unlocked parameter locks it to the Part's current value. Page-1 locks
-behind the window are left untouched. When the step plays, it applies the
+behind the window are left untouched. The SETUP page stays open while you hold
+a step that also has a sample lock; close it to reach the sample list. When the step plays, it applies the
 lock, and the next trig restores the Part's value just like page 1.
 
 After the same short hold delay as page 1, the locked value stays on screen

@@ -3,7 +3,7 @@ diatonic modes in all twelve keys. OFF bypasses scale correction. Major
 and natural Minor keep their original saved values and playback behavior;
 Dorian, Phrygian, Lydian, Mixolydian and Locrian add five more choices per key.
 
-## How to use it
+## Operation
 
 Select a MIDI track, set its output channel and program some notes. Open
 ARP SETUP with **FUNC + AMP**, then press encoder **F** to enable KEY if it is OFF and turn F to select

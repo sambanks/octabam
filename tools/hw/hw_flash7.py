@@ -39,7 +39,6 @@ A/B, main outs into the interface, then `check` and `run`.
 import argparse
 import array
 import math
-import os
 import pathlib
 import re
 import shutil

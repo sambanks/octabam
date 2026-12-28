@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Physical RFOL response encoder and sequencer MIDI capture on a frozen image."""
-import argparse,hashlib,json,re,subprocess,sys
+import argparse,hashlib,json,subprocess,sys
 from pathlib import Path
 import verify_midi_follow as f
 from midi_fixture import fixture,notes

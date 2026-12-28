@@ -20,6 +20,10 @@ the effect is loaded. A song that sets both by another route leaves the reverb o
 effect dry, and says which at the next page key. The design:
 [DEMAND_LOADER.md](../../docs/contributing/DEMAND_LOADER.md).
 
+A project from `octabam-verbs` opens with its VERBERATION tracks on the nearest stock
+reverb ([STOCK VERB PARTS](../../modules/verb-parts-back/README.md)). A Kit from
+`octabam-bus` keeps its bus settings here for the way back.
+
 | effect | FX1 | FX2 | id | what it is | module |
 |---|---|---|---|---|---|
 | SPECTRUM | ✓ | ✓ | 0x0f | filter: Moog ladder, SEM, Capacitor2, formants | [`spectrum`](../../modules/spectrum/README.md) |
@@ -53,16 +57,18 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 | demand loader | [DLPUMP](../../modules/dlpump/README.md), [DLCOPY](../../modules/dlcopy/README.md) | the ColdFire half that watches the tracks and sends the code; the DSP half that copies it into the window |
 | sequencing | [KITS](../../modules/kits/README.md) | 255 Kits per project; each pattern plays its Kit |
 | | [MIDI SCENES](../../modules/midi-scenes/README.md) | scene locks for MIDI tracks |
-| | [MIDI LOOPBACK](../../modules/midi-loopback/README.md), [MIDI LOOPBACK SCENES](../../modules/midi-loopback-scenes/README.md) | a MIDI track's output to the internal receiver, DIN/USB or both, set per Part on CHAN; scene CCs follow it |
+| | [MIDI ROUTING](../../modules/midi-routing/README.md), [MIDI ROUTING SCENES](../../modules/midi-routing-scenes/README.md) | a MIDI track's output to the internal receiver, DIN/USB or both, set per Part on CHAN; scene CCs follow it |
 | | [SCENES P2](../../modules/scenes-p2/README.md), [PLOCKS P2](../../modules/plocks-p2/README.md) | scene locks and parameter locks on FX page 2 |
 | | [APPLY SCENE](../../modules/apply-scene/README.md) | SCENE + YES: a scene, or the crossfader's blend, into the Part; step locks with trigs held or in live recording; A + B + trig saves the blend as a scene |
 | | [CC MAP](../../modules/cc-map/README.md), [CC FEEDBACK](../../modules/cc-feedback/README.md) | CC onto page 2; knob changes out as CC |
 | | [DIRECT_JUMP_KYOTI](../../modules/direct-jump-kyoti/README.md), [RELOAD_FROM_PROJECT](../../modules/reload-from-project/README.md) | clock-locked direct jump; reload one track from the card |
 | | [SCALE QUANTIZER](../../modules/quantizer/README.md), [TUNER](../../modules/tuner/README.md), [SCOPE](../../modules/scope/README.md) | scale quantizing on PTCH; a tuner window (**[UP]** + **[TEMPO]**); full-screen track audio (**[DOWN]** + **[TEMPO]**) |
 | | [RND NAME](../../modules/rnd-name/README.md), [COPY PROJECT](../../modules/copy-project/README.md) | FUNC+CUE random project names; duplicate a project folder from the CHANGE list |
-| | [SCALES](../../modules/scales/README.md) | 52 scales for a MIDI track's ARP SETUP KEY, a scale chooser, the CHROMATIC trig keys lit with the scale (SCALE QUANTIZER's on audio tracks) |
+| | [SCALES](../../modules/scales/README.md) | 52 scales for a MIDI track's ARP SETUP KEY, a scale chooser, the CHROMATIC trig keys lit with the scale (SCALE QUANTIZER's on audio tracks), HARM on NOTE SETUP: a MIDI track's notes as degrees of its scale |
+| | [MIDI FOLLOW](../../modules/midi-follow/README.md) | RFOL on NOTE SETUP: a MIDI track plays another track's notes at its own rhythm, snapped to that track's scale |
 | | [CHORDS FACTORY](../../modules/chords/README.md), [PAGES](../../modules/pages/README.md) | chord progressions for a MIDI track, sixteen slots a bank, voice-led; PAGES is the page-key cycle its page joins |
 | | [SLOW LFO](../../modules/slow-lfo/README.md), [BAR LED](../../modules/bar-led/README.md) | LFO MULT 1/2X, 1/4X, 1/8X; the tempo LED green on the pattern's 1 |
+| | [LFO WAVES](../../modules/lfo-waves/README.md) | LFO WAVE gains SIN, SRND (a random that glides) and one-sided up and down TRI, SIN, SAW, SQR, RND |
 | | [SCREEN](../../modules/screen/README.md) | answers Elektron's screenshot SysEx request with the screen |
 | | [TRACK TRIG MODE](../../modules/track-trig-mode/README.md) | CHROMATIC / SLOTS / SLICES kept per track |
 | | [XF CURVE](../../modules/xfcurve/README.md) | the crossfader's curve, chosen in BRAIN |
@@ -77,24 +83,22 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 | | [USB RESET FIX](../../modules/usb-reset-fix/README.md) | a computer resetting the USB with a mass-storage reply unread (a Mac waking from sleep) no longer hangs the unit |
 | | [FRAME GUARD](../../modules/frame-guard/README.md) | a frame interrupt that enters late at START or a program change waits out the window in which the DSP's frame exchange stalls |
 | | [FRAME RECOVERY](../../modules/frame-recovery/README.md) | a frame FRAME GUARD holds plays as one repeated frame instead of a full-scale click; its DSP half runs from the window |
+| | [REC CROSS-TRACK FIX](../../modules/rec-crosstrack-fix/README.md) | a recording into R1-R8 that is still running reads back in full from another track, the Audio Editor and SAVE THIS RECORDING, instead of as empty |
 | | [REC CS1 SKIP](../../modules/rec-cs1-skip/README.md) | the recorder's per-frame update without its redundant CS1 writes |
 | | [PART SRAM](../../modules/part-sram/README.md) | the frame interrupt's per-track recorder calls read the current Part from SRAM instead of CS1 |
+| | [PART SWITCH FIX](../../modules/part-switch-fix/README.md) | keep audio trigs playing when a pattern change selects another Part |
+| | [TIMER FIX](../../modules/timer-fix/README.md) | pop-ups and setup pages keep redrawing after a tap tempo with FUNC held |
+| | [CLOCK FIX](../../modules/clock-fix/README.md) | a very busy unit no longer pauses while an external MIDI clock is still arriving |
 | | [DELAY REST](../../modules/delay-rest/README.md) | tracks whose stock DELAY is silent skip the delay routine's ring transfers |
 
 ## Known faults
-
-The DSP can stop when a program change puts DARK REV on several tracks while
-MODULATION is loaded (in use on a track, or in the 10 s after the last track
-stops using it), followed by PLAY. The sound stops; the panel and USB still
-answer; a power-cycle clears it. The cause is not known. Avoid DARK REV on
-many tracks in a song that uses MODULATION.
 
 CX OSC is in this remix (PLACE=DRAM, beside OCTA303 via HOOKS). On 1 Nov 2026,
 images that carried an earlier CX OSC stalled the DSP when a host read USB
 audio with a continuous MIDI clock and a program change before START. The
 mono renderer cost was cut in #1276; that stall recipe has not been re-run on
 this tip. [FAILURE_MODES.md](../../docs/contributing/FAILURE_MODES.md) has
-both entries.
+the entry.
 
 ## How to flash
 

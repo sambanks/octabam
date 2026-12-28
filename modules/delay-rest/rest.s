@@ -139,10 +139,11 @@ drest_seam:
         tst.b   SKIP(%a1,%d1.l)
         beq.s   .Lstock
         movea.l %d0,%a2                 /* the taps were not read: the ring is silent, read silence */
-        bsr.w   .Lzero
-        movea.l %d0,%a2
-        lea     160(%a2),%a2
-        bsr.w   .Lzero
+        moveq   #32,%d2
+1:      clr.l   160(%a2)
+        clr.l   (%a2)+
+        subq.l  #1,%d2
+        bne.s   1b
 .Lstock:
         movea.l FILTER,%a4
         jmp     0x40003630
@@ -158,8 +159,9 @@ drest_seam:
  * Stock's loop sums, per sample and channel, the dry word times the dry gain and the wet word times
  * the level gain into the output accumulator (acc2 left, acc3 right), and the ring's input into acc0
  * and acc1. Resting, the wet words are zero and nothing is written to the ring, so the output is the
- * first product alone: the same `mac.l d3,d0` into the same accumulator, cleared by the same
- * `movclr.l`, at the same MACSR, with the dry gain d3 stepped by the same (target - start) >> 4. The
+ * first product alone: the same `mac.l` of the dry word by d3 into the same accumulator, cleared by
+ * the same `movclr.l`, at the same MACSR, with the dry gain d3 stepped by the same (target - start)
+ * >> 4 after each sample. Each pass takes two samples, four words, with one movem in and one out. The
  * other three gains, the wet buffer and acc0/acc1 are not read or written; every accumulator is zero
  * on the way in and out, as each of stock's loops leaves it. The ring write is skipped as before
  * (drest_write's TOOK branch), so the loop rejoins at the track loop's tail.
@@ -168,41 +170,47 @@ drest_seam:
         move.l  56(%sp),%d3             /* the dry gain the last frame left: the ramp's start */
         sub.l   %d3,%d7
         asr.l   #4,%d7                  /* its step a sample, as stock's 0x40003724/0x4000372c */
-        moveq   #16,%d2
-1:      move.l  (%a1)+,%d0
+        moveq   #8,%d2                  /* two samples a pass: one movem in, one out */
+1:      movem.l (%a1),%d0/%d1/%d4/%d5   /* left and right of sample n, then of n + 1 */
         .word   0xa003, 0x0810          /* mac.l %d3,%d0,%acc2 -- stock's 0x40003738 */
-        move.l  (%a1)+,%d0
-        .word   0xa083, 0x0810          /* mac.l %d3,%d0,%acc3 -- stock's 0x4000374a */
-        .word   0xa5c1                  /* movclr.l %acc2,%d1 */
-        move.l  %d1,-8(%a1)
+        .word   0xa283, 0x0810          /* mac.l %d3,%d1,%acc3 -- stock's 0x4000374a */
+        .word   0xa5c0                  /* movclr.l %acc2,%d0 */
         .word   0xa7c1                  /* movclr.l %acc3,%d1 */
-        move.l  %d1,-4(%a1)
         add.l   %d7,%d3
+        .word   0xa803, 0x0810          /* mac.l %d3,%d4,%acc2 */
+        .word   0xaa83, 0x0810          /* mac.l %d3,%d5,%acc3 */
+        .word   0xa5c4                  /* movclr.l %acc2,%d4 */
+        .word   0xa7c5                  /* movclr.l %acc3,%d5 */
+        add.l   %d7,%d3
+        movem.l %d0/%d1/%d4/%d5,(%a1)
+        lea     16(%a1),%a1
         subq.l  #1,%d2
         bne.s   1b
         jmp     0x400037e0              /* the loop's tail: the ring write is left out */
 
 /* a2 = words, d2 = how many. Returns Z set when every word lies within FLOOR of zero. Uses d2, d3, a2. */
+/* The filter has four words and each tap has 32. Skip groups of
+ * four exact zeros. On any nonzero word use the original inclusive
+ * threshold for the whole remaining span, including the group. */
 .Lsilent:
+        move.l  (%a2)+,%d3
+        or.l    (%a2)+,%d3
+        or.l    (%a2)+,%d3
+        or.l    (%a2)+,%d3
+        bne.s   .Lcheck_group
+        subq.l  #4,%d2
+        bne.s   .Lsilent
+        rts
+.Lcheck_group:
+        lea     -16(%a2),%a2
+.Lcheck_word:
         move.l  (%a2)+,%d3
         addi.l  #FLOOR,%d3
         cmpi.l  #2*FLOOR,%d3
-        bhi.s   9f                      /* past the floor: Z clear */
+        bhi.s   9f
         subq.l  #1,%d2
-        bne.s   .Lsilent
+        bne.s   .Lcheck_word
 9:      rts
-
-/* a2 = 16 stereo words (128 bytes) to clear. Uses d2, d3, a2. */
-.Lzero:
-        moveq   #0,%d3
-        moveq   #8,%d2
-1:      move.l  %d3,(%a2)+
-        move.l  %d3,(%a2)+
-        move.l  %d3,(%a2)+
-        move.l  %d3,(%a2)+
-        subq.l  #1,%d2
-        bne.s   1b
-        rts
 
 /*
  * 0x4000377a: `tst.l 112(%sp) / beq.s 0x4000378a`, after the mix: stock waits for the last track's

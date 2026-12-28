@@ -1,0 +1,1 @@
+- **CHARACTER: TXTR is back.** `modules/character`: the Airwindows Pockey2 texture stage (bit reduction and sample hold on one knob) on page 2, slot 9, after FOLD; 0 is off and bit-exact. The codec is skipped while a sample is held, so the stage costs most at 1 to 50 and less above. MODULATION, CHARACTER and SHATTER can each load into any of the four FX2 blocks.

@@ -5,7 +5,7 @@ peak / RMS / crest / clipped-sample runs per channel.  Pure python: no numpy.
     python3 tools/hw/level_cap.py NAME [-t SEC]      -> out/hw/level/NAME.wav
     python3 tools/hw/level_cap.py --analyse FILE.wav
 """
-import argparse, array, math, subprocess, sys, wave, pathlib
+import argparse, array, math, subprocess, wave, pathlib
 OUT = pathlib.Path("out/hw/level"); OUT.mkdir(parents=True, exist_ok=True)
 CLIP = 0.985   # a sample at/above this is treated as pinned
 

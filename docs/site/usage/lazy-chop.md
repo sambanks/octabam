@@ -1,8 +1,6 @@
-## What it does
-
 Chop a sample by ear: play it and tap the trig keys where you want the cuts. Each tap ends one slice and starts the next, up to 64 slices over four pages. The slices are ordinary Octatrack slices, edited, saved and played like any others.
 
-## How to use it
+## Operation
 
 1. Open the audio editor on the sample: [TRACK] + [BANK] for the track's sample, or [REC AB/CD] + [BANK] for a recorder buffer ([AED] on an MKII).
 2. Go to the SLICE page ([AMP]), open the slice menu ([FUNC] + [BANK]) and pick **LAZY CHOP**, the first row.
@@ -45,4 +43,4 @@ In LIVE CHOP, while the recording runs, red trigs don't play their slices, and h
 
 - With timestretch on (TSTR AUTO, NORM or BEAT), the first slice starts a few milliseconds in, because the Octatrack's timestretch needs that run-up to start cleanly.
 - To chop a recording as it comes in, use LIVE CHOP: TRIG 1 starts the recording and every cut lands at the record head.
-- The slices are kept with the project and with samples saved from the editor, like any slices. See also lock-edit.md, zoom-keep.md and src3-key.md.
+- The slices are kept with the project and with samples saved from the editor, like any slices. See also [LOCK EDIT](lock-edit.md), [ZOOM KEEP](zoom-keep.md) and [SRC3 KEY](src3-key.md).

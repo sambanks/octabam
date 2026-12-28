@@ -18,8 +18,6 @@ The records of how they were built:
   Hastie's; what is still in the port is [Port features](#port-features));
 - Tier-0: `git show 3ceba41:docs/history/EMU_BRINGUP.md` and `git show 3ceba41:docs/history/RTOS_FORK.md`.
 
-Route A (`emu_rtos.py`) was retired (60509404).
-
 ## Which one
 
 | to | run | section |
@@ -115,8 +113,7 @@ out/emu/ot_emu --image out/mainos_bus.bin --card out/card.img --set OCTABAM --pr
   - The report prints `load run ended: LOAD PROJECT handled, N ms after
     the post`, or `STILL RUNNING at the budget (raise --load-ms)`.
   - `--load-ms` is a ceiling, 90 s in every harness.
-  - Measured: 14.9 s on stock, 31.7 s under Octakit (bottleservice on
-    OCTABAM89_setgate).
+  - A load takes about 15 s on stock.
   - Under Octakit the post-load work queues a second engine command. A
     transport started inside it finds Octakit's page-1 wrapper busy for
     every CC.
@@ -337,8 +334,8 @@ tools/harness/usb_host.py /tmp/ot-usb.sock audio 3 2.0 capture.pcm 2
   machine until the client has connected and hung up (`--usb-hold-ms` caps
   it). A `reset` answers once the firmware has attached and acknowledged
   it (URI), so the bench's first SETUP finds the reset handling done, as a
-  real host's does after its >= 10 ms of reset signalling (
-  answered at landing, a SETUP sent while the reset was unhandled was
+  real host's does after its >= 10 ms of reset signalling
+  (answered at landing, a SETUP sent while the reset was unhandled was
   served and then flushed with everything else, status-stage prime
   included -- `verify_usb`'s full-speed phase timed out on `out 0`).
 - **Other flags.**
@@ -380,7 +377,7 @@ tools/harness/usb_host.py /tmp/ot-usb.sock audio 3 2.0 capture.pcm 2
 Every option is in the usage block `./out/emu/ot_emu` prints for an argument it does not know (`--help` is not an option; exit status 2). The `--interactive`
 commands' reply formats are the header comment of `main.cpp`
 (`serveInteractive`). All but `--mkii` came from Tim Hastie's fork
-(O14i–O23,; `THIRD_PARTY.md`).
+(O14i–O23; `THIRD_PARTY.md`).
 
 - **`--interactive`** (what `make panel` runs). After the batch's boot and
   load the port prints `ready sample=<n> frames=<n>` and answers one line
@@ -415,8 +412,8 @@ commands' reply formats are the header comment of `main.cpp`
 - **`--dsp-rt`** (needs `--interactive`): the two DSP cores run under the
   vendored JIT on worker threads, on the lockstep schedule (`dsp.cpp`,
   "THE REAL-TIME MODE"); the ColdFire stays the master of emulated time.
-  On the clean OTLIVE fixture its capture was bit-identical to lockstep's
- . The
+  On the clean OTLIVE fixture its capture was bit-identical to lockstep's.
+ The
   per-instruction DSP instruments do not observe it; every batch mode
   keeps the lockstep interpreter.
 - **`--dsp-lazy N`**: the pair's ticks are booked and replayed in chunks
@@ -519,43 +516,20 @@ The gates spend about two thirds of the host's time in the DSP interpreter and
 a third in the ColdFire. A change to the ColdFire core alone is bounded by
 that third.
 
-1. **`--dsp-rt` for the gates that read no lockstep instrument.** Measured
-   12 Oct on one gate with the batch refusal lifted by hand (`OT_DSP_RT_BATCH=1`
-   in a scratch build; the refusal is a check in `main.cpp`, nothing else
-   changes): the KITS strand boot (`--dsp --live-script --mem-dump`, one
+1. **`--dsp-rt` for the gates that read no lockstep instrument.** Batch mode
+   refuses it today, a check in `main.cpp`. With the refusal lifted, the KITS strand boot (`--dsp --live-script --mem-dump`, one
    process) took 108.9 s in lockstep and 26.7, 26.6 and 27.0 s under the JIT.
-   All five memory dumps the gate reads (`strand_st`, `_img`, `_b3`, `_trk`,
-   `_eng`) are byte-identical to lockstep in all three JIT runs, and the log
-   has no halt word; `clean("strand")` reads only those, so its verdict is the
-   same.
+   Every memory dump the gate reads is byte-identical to lockstep's.
 
-   **Forked gates (measured later the same day, scratch build).** A fork
-   keeps only the forking thread, so a `--scenario` child of a `--dsp-rt`
-   parent has no worker threads: its cores do not run (host words in 26,570
-   against 192,890, 1 host command against 720) and the scenario still exits
-   0. With each core's mutex and condition variable re-initialised in the
-   child and two fresh worker threads started there (about 25 lines:
-   `DspPair::rtAfterFork`, called in the child after `fork()`), the children's
-   host-port traffic equals lockstep's (192,890 words in, 61,660 out, 720
-   commands) and the JIT's code ran in the child without trouble on the M3.
-   `verify_scenes_p2`, whose one load and forked scenarios use `--dsp`, gave
-   the same verdict twice (28 ok, 0 fail) in 15-16 s against 29-30 s in
-   lockstep. `verify_plocks_p2` gave no change (98 s either way): it runs
-   `--dsp` in one `play` scenario only, and its time is ColdFire-bound loads
-   and power cycles. `verify_kits`' main fork runs without the cores at all
-   (`--dsp` is only on its strand boot), so the JIT does nothing there.
-   Not done: the parent is not quiesced before the fork; the interrupt trace
-   timestamps differ from lockstep's by fractions of a sample (the JIT is
-   functional, not byte-identical, outside the one fixture of O17c); no run
-   repeated enough to call it deterministic; nothing but arm64 macOS. The
-   gates that run the cores in one process without an instrument are
-   `verify_kits`' strand boot (106 s, already beside the fork since #670, so
-   it saves CPU and not wall time), `verify_boot_trace`,
-   `verify_analog_bassdrum_ui`, `stems_panel` and `verify_usb_post` (not
-   measured). The whole-gate wall gain is about 15 s on `verify_scenes_p2`
-   (a 39-48 s job beside `verify_plocks_p2`'s 98-147 s). Lockstep stays the
-   default and the reference.
-2. **A PGO build in the port store** (`tools/emu/port_store.py`). Done 12 Oct:
+   **Forked gates.** A fork keeps only the forking thread, so a `--scenario`
+   child of a `--dsp-rt` parent has no worker threads and its cores do not run,
+   although the scenario still exits 0. A `DspPair::rtAfterFork` that
+   re-initialises each core's mutex and condition variable and starts two fresh
+   threads in the child fixes that (about 25 lines, not in the tree). It halves
+   `verify_scenes_p2` (about 15 s saved) and does nothing for
+   `verify_plocks_p2` or `verify_kits`' main fork, which hardly use the cores.
+   Lockstep stays the default and the reference.
+2. **A PGO build in the port store** (`tools/emu/port_store.py`), in the tree:
    `make emu-pgo` (or `python3 tools/emu/port_store.py pgo`) builds it once
    per source state (306 s: the instrumented build, three training runs on a
    card staged from the local project, the optimised build) and `install`
@@ -563,48 +537,19 @@ that third.
    plain build at once and starts the PGO build detached, at nice 10, one at
    a time on the machine (`OCTABAM_PGO=0` asks for the plain build and starts
    nothing).
-   Against the plain build of the same source, M3 under load average 5-10,
-   user CPU time (wall time moves with the load): the gate command 34.4 s to
-   27.5 s over four paired runs (1.25x); `verify_kits` bottleservice 1,702 s to
-   1,308 s over two (1.30x; wall 592 s to 509 s), the same 126 checks, 0
-   failures in each. Bit-exact: the gate command's block dump, card after,
-   DSP-write census, memory dumps and command log are byte-identical, and the
-   oracle's 25 checks agree (the render's `cpu` line differs only in its
-   wall-clock figures).
-3. **Re-pin `vendor/dsp56300`.** Done in PR #943: 8ccdd843 to 8b731966
-   (66 commits), the patch 1417 to 1146 lines. CI on the PR head, all green:
-   DSP Toolchain and ColdFire Port Unit Tests (ubuntu, macos), `ci-dsp`,
-   `ci-emu`, `emu-cf`, `verify-bus`, `check-shared` (both), `check-remix
-   octabam` (plain, long, project) and `make reach`.
-   - Dropped from the patch: the AGU modulo hunk (upstream `fdd98fc`), the
-     masked-interrupt peripheral service, the unmapped-register hooks
-     (upstream `setIoExtension`), the request-source guard, the dual-counter
-     reload, the same-value DCR renewal (no observed effect) and the ESAI
-     LOG lines.
-   - The 12 Oct halt did not recur as a halt. What was measured: with
-     upstream's `3cee91c9` rule unchanged, `verify_remix_switch` failed in
-     CI (`ok d0=0`: neither core took the park command; then `callAsMain`
-     did not return in 400000000 steps). With the pre-`3cee91c9` arming rule
-     behind `DSP::setDmaTriggerOnArm` (set by `ot_emu` in both modes) the
-     gate passes. Not measured: why the rule matters to that gate, and
-     whether the 12 Oct halt at frame 8 is the same failure; neither was
-     run under the firmware here.
-   - Also changed: upstream names `M_PCRE` and `M_PRRE` in the disassembler
-     (`2dee93df`), so `verify_dsp_vectors` lists them. Inferred, not
-     measured: the payloads wrote those addresses before and only the name
-     is new.
-   - Not run: `scripts/refhash.sh check`.
-4. **Snapshot the machine after LOAD PROJECT** and restore it per gate.
-   Removes about 23 s per boot of the same image and project; a bottleservice
-   half boots at least seven times (`set`, `verify_scenes_p2`,
+   It takes about a quarter off the user CPU time of a gate, and its output is
+   byte-identical to the plain build's.
+3. **Snapshot the machine after LOAD PROJECT** and restore it per gate.
+   Removes about 23 s per boot of the same image and project; one
+   remix's check boots at least seven times (`set`, `verify_scenes_p2`,
    `verify_plocks_p2`, TEMPO BUS, USB MIDI twice, FX2 LOCK). `--scenario`
    already forks after one load inside one gate. Needs the ColdFire RAM, both
    DSP cores' state, the peripherals and the card serialised: a large change;
    proof is a restored run's outputs byte-identical to a fresh boot's.
-5. **Inline the V4e instructions into Musashi.** The V4e layer is 17.4% of the
+4. **Inline the V4e instructions into Musashi.** The V4e layer is 17.4% of the
    ColdFire-only load and 1.3-1.8% of the gate command, so it is under 2% of a
    gate. Proof: the oracle.
-6. **A TCG ColdFire core** (octemu's patched QEMU 11.1, or Unicorn). The port's
+5. **A TCG ColdFire core** (octemu's patched QEMU 11.1, or Unicorn). The port's
    ColdFire runs at 66-75 M instructions per second today, above Unicorn's
    52 M micro-benchmark; the ColdFire is a third of a gate's host time, so a
    factor of 3 on it is a factor of 1.3 on the gate. Needs the EMAC
@@ -653,8 +598,7 @@ that third.
 - **EMAC −1.0 × −1.0** in fractional mode overflowed to −2³⁹; the product
   is `>> 23` in one shift now (`v4e.cpp`, Tim Hastie).
 - **The eDMA TCD's ATTR and SOFF** were read swapped (ATTR is TCD+4, SOFF
-  TCD+6), so every memory-to-memory copy moved single bytes (Tim Hastie,
-  ).
+  TCD+6), so every memory-to-memory copy moved single bytes (Tim Hastie).
 
 ## Firmware behaviour an emulator has to reproduce
 

@@ -197,6 +197,23 @@
 .set PF_CUE,       3
 .set PF_MASTER,    4
 .set PF_PREHS,     5            | PRE at high speed: the words alone, no stereo sum
+.set PF_DFLT,      (1<<PF_PRE)+(1<<PF_PREHS)+(1<<PF_MAIN)+(1<<PF_CUE)   | the default stream
+| Four samples as the ring holds them: the low byte cleared, then
+| little-endian. The caller stores them with one movem, a 16-byte write.
+.macro WORDS4 b, o0, o1, o2, o3
+    movel   \b@(\o0),%d0
+    movel   \b@(\o1),%d2
+    movel   \b@(\o2),%d3
+    movel   \b@(\o3),%d5
+    clrb    %d0
+    clrb    %d2
+    clrb    %d3
+    clrb    %d5
+    byterev %d0
+    byterev %d2
+    byterev %d3
+    byterev %d5
+.endm
 .set NSLOT,       4            | power of two: slot arithmetic is a mask
 .set UNCACHED,     0x08000000   | + an SDRAM address = the same memory,
                                 | cache-inhibited (PLACEMENT.md)
@@ -1282,6 +1299,14 @@ producer_usb:
     movel   %a1,%d0
     beqs    1f
     bset    #PF_PREHS,%d6
+    | The default stream (TRACKS PRE, MAIN and CUE, no MASTER) at high speed,
+    | with CUE beside MAIN in one frame (MASTER TRACK off), has its own loop.
+    cmpib   #PF_DFLT,%d6
+    bnes    1f
+    movel   prod_pm,%d0
+    addql   #8,%d0
+    cmpl    prod_pc,%d0
+    beq.w   .Lf_dflt
 1:
     | ---- the 16 track channels --------------------------------------------
     | PRE: track t's L,R (32-bit, post-FX, pre-fader) with the low byte
@@ -1346,15 +1371,10 @@ producer_usb:
 .if RB_TRACKS != 8                  | the eight tracks unrolled (track t at
     .error "the unrolled PRE loop is written for eight tracks"
 .endif                              | a2 + t*128, as the loop above walks them)
-    .irp t,0,1,2,3,4,5,6,7
-    movel   %a2@(\t*128),%d2        | track t L
-    clrb    %d2
-    byterev %d2
-    movel   %d2,%a3@+
-    movel   %a2@(\t*128+4),%d2      | track t R
-    clrb    %d2
-    byterev %d2
-    movel   %d2,%a3@+
+    .irp t,0,2,4,6                  | tracks t and t+1, 16 bytes
+    WORDS4  %a2, \t*128, \t*128+4, \t*128+128, \t*128+132
+    moveml  %d0/%d2-%d3/%d5,%a3@
+    lea     %a3@(16),%a3
     .endr
     bra     .Lf_fields
     | ---- POST: the stems, each track's block times its own MAIN gain --------
@@ -1499,10 +1519,34 @@ producer_usb:
     cmpib   #TRK_POST,%d0
     bnes    2f
     bsr     post_emac_leave
-2:  movel   aud_produced,%d4
+2:
+.Lf_produced:
+    movel   aud_produced,%d4
     addil   #16,%d4                 | 16 frames produced
     movel   %d4,aud_produced
     rts
+
+| The default stream's 16 frames: the bytes the general loop writes, in five
+| 16-byte stores a frame. a2 = the bank's track 0, a0 = the MAIN/CUE pairs,
+| a3 = the frame's slot, a4 = MAIN's field MAIN_CUE_LAG_BLOCKS behind it,
+| a5 = the end, d4 = the frame's bytes.
+.Lf_dflt:
+    moveal  prod_src,%a0
+    moveal  prod_pm,%a4
+    moveal  prod_end,%a5
+1:  .irp t,0,2,4,6
+    WORDS4  %a2, \t*128, \t*128+4, \t*128+128, \t*128+132
+    moveml  %d0/%d2-%d3/%d5,%a3@(\t*8)
+    .endr
+    WORDS4  %a0, MAIN_CUE_MAIN_OFF, MAIN_CUE_MAIN_OFF+4, MAIN_CUE_CUE_OFF, MAIN_CUE_CUE_OFF+4
+    moveml  %d0/%d2-%d3/%d5,%a4@    | MAIN L R, CUE L R
+    addal   %d4,%a3
+    addal   %d4,%a4
+    addql   #8,%a2
+    addql   #8,%a0
+    cmpal   %a5,%a3
+    bcs     1b
+    bra     .Lf_produced
 
 | ---- the runtime settings: cfgsel and the four config responders ----------
 | The four GET_DESCRIPTOR(CONFIG / OTHER_SPEED) responders (installed at

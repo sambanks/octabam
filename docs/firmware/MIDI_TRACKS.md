@@ -144,8 +144,8 @@ Incoming CC routing reads CHAN from the Part on every CC (`0x40001882`).
 
 For a module that writes a template without UI globals, built from the
 writers' stores above. BRAIN's LOAD TEMPLATE on a MIDI track runs it
-(`modules/brain/brain.c` `apply_view`); under the port (
-`tools/verify/verify_brain.py`) every setup and page-1 byte of the seeded
+(`modules/brain/brain.c` `apply_view`); under the port
+(`tools/verify/verify_brain.py`) every setup and page-1 byte of the seeded
 template landed in the current Part and the MIDI OUT carried the new
 program change. The CS1 and live writes are not checked by that gate.
 

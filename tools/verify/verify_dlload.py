@@ -14,6 +14,8 @@ Remix.window_demand (k):
   grace      effect 0 unused at 2 s and used again at 3 s -> still bound, loaded once
   reverb-takes  effect 0 unused at 2 s, a reverb on its block at 2.5 s -> unbound by 3.4 s, well inside the grace
   pick-reverb-unused  effect 0 loaded and unused: the FX2 chooser accepts a reverb on its block, no toast, effect withdrawn
+  disk       effect 0 unused at 2 s, USB DISK MODE's flag set at 2.1 s -> still bound past DLPUMP's GRACE, nothing sent
+  disk-left  effect 0 used in DISK MODE from before its load; the flag clears at 2 s -> loaded after, by one load
   unused     no track uses any                          -> none bound
   plate-ok / spring-ok  effect 0 in use with PLATE or SPRING REV on its block's track -> loaded, no toast (neither reaches the code)
   race       effect 0 in use, a DARK REV on its block 60 ms later (inside the load debounce) -> never loaded, no block received
@@ -22,8 +24,8 @@ Remix.window_demand (k):
   runs-b<k> / runs-a<k>  T1 (core B) / T5 (core A) uses effect k -> its loaded proc is reached on that core (--dsp-pcwatch)
   reverb-late effect 0 in use and loaded, then at 2 s the FX2 of its block's track becomes DARK REV (a route the choosers do not guard) -> effect 0 moves to its second home
   blocked    effect 0 in use, and the FX2 of its first home's track is DARK REV -> effect 0 is loaded into its second home, no toast
-  both-blocked  DARK REV on the FX2 of both homes' tracks -> not loaded, a toast at the next page key
-  stuck      effect 0 loaded in its first home, DARK REV already on the second's track, then on the first's -> it stays, a toast
+  both-blocked  DARK REV on the FX2 of every home's track -> not loaded, a toast at the next page key
+  stuck      effect 0 loaded in its first home, DARK REV already on its other homes' tracks, then on the first's -> it stays, a toast
   moveback   effect 0 loaded in its second home (DARK REV on its first's track), that track back to DELAY at 3 s, DARK REV
              on the second's at 5 s -> effect 0 moves back to its first home (the move that froze a unit, 28 Oct 2026)
   pick-reverb-t4  the same move with the panel's keys: effect 0 in its second home, its first's track back to DELAY at 3 s,
@@ -32,7 +34,7 @@ Remix.window_demand (k):
              the chooser leaves T2's FX1 as it was
 
 `--section core|guard|pick|pick-move|pick-stuck|runs[,..]` runs those scenarios only (the CI units,
-reach.SPLIT_GATE_SECTIONS), each part from its own load: `core` is used, withdrawn, grace, unused and the toast text;
+reach.SPLIT_GATE_SECTIONS), each part from its own load: `core` is used, withdrawn, grace, the two DISK MODE scenarios, unused and the toast text;
 `guard` the reverb guard's load and move scenarios (or, with no guard, the stock reverb ids) with `used` for its
 no-toast check; `pick` the effect's chooser scenarios (pick, pick-blocked, pick-both-blocked); `pick-move` the reverb
 picks that move the effect (pick-reverb, pick-reverb-t4); `pick-stuck` the reverb picks where it cannot move
@@ -62,6 +64,7 @@ BANK0, BANK_STRIDE, PART_STRIDE = 0x400E21E0, 0x9B340, 0x18B2
 PARTS = [BANK0 + b * BANK_STRIDE + p * PART_STRIDE for b in range(16) for p in range(4)]
 FILTER, PLATE, SPRING, DARK = 0x04, 0x14, 0x15, 0x16      # DARK REV is the reverb whose buffer reaches the demand effect's code
 KEYS = dict(no=0x32, fx1=0x25, fx2=0x26, down=0x20, yes=0x31, **{f"t{i + 1}": 0x10 + i for i in range(8)})
+MEDIUM = 0x460BB422         # nonzero in USB DISK MODE: DLPUMP waits
 TOAST = 0x4005A2B8          # the firmware's message popup: every decision the loader makes on a chooser ends here
 FAILS = []
 
@@ -144,13 +147,19 @@ def main():
     live, part, slot = (FX1_LIVE, FX1_PART, 0) if chooser == "fx1" else (FX2_LIVE, FX2_PART, 8)
     ALT = rec["homes"][1]["addr"]                                                   # its second home
     alt_track = {0: 6, 1: 7, 2: 2, 3: 3}[(ALT - 0x30000) >> 14 & 3]                 # the FX2 track whose slot shares that block
-    both = poke(FX2_LIVE, FX2_PART, block_track, DARK) + ";" + poke(FX2_LIVE, FX2_PART, alt_track, DARK)
+    # DARK REV on the FX2 of every home's track but the first (octabam's MODULATION has four homes), and on all of them
+    others = ";".join(poke(FX2_LIVE, FX2_PART, {0: 6, 1: 7, 2: 2, 3: 3}[(h["addr"] - 0x30000) >> 14 & 3], DARK)
+                      for h in rec["homes"][1:])
+    both = poke(FX2_LIVE, FX2_PART, block_track, DARK) + ";" + others
     every_first = poke(FX1_LIVE, FX1_PART, 0, mod_id)
     reverb_row = int.from_bytes(img[0x400D6150 + 4 * DARK - 0x40000400:][:4], "big")     # DARK REV's row on the FX2 chooser
     scenarios = {
         "used": (every, []),
         "withdrawn": (every, [(2000, poke(FX1_LIVE, FX1_PART, 0, FILTER))]),          # quits past the grace (below)
         "unused": ("", []),
+        "disk": (poke(FX1_LIVE, FX1_PART, 0, mod_id),
+                 [(2000, poke(FX1_LIVE, FX1_PART, 0, FILTER)), (2100, f"{MEDIUM + 3:#x}=1")]),
+        "disk-left": (poke(FX1_LIVE, FX1_PART, 0, mod_id) + f";{MEDIUM + 3:#x}=1", [(2000, f"{MEDIUM + 3:#x}=0")]),
         "plate-ok": (poke(FX1_LIVE, FX1_PART, 0, mod_id) + ";" + poke(FX2_LIVE, FX2_PART, block_track, PLATE), []),      # reverbs the code is clear of
         "spring-ok": (poke(FX1_LIVE, FX1_PART, 0, mod_id) + ";" + poke(FX2_LIVE, FX2_PART, block_track, SPRING), []),
         "race": (poke(FX1_LIVE, FX1_PART, 0, mod_id), [(60, both)]),     # a reverb on every home 60 ms behind the effect
@@ -159,7 +168,7 @@ def main():
         "reverb-late": (poke(FX1_LIVE, FX1_PART, 0, mod_id), [(2000, poke(FX2_LIVE, FX2_PART, block_track, DARK))]),
         "blocked": (poke(FX1_LIVE, FX1_PART, 0, mod_id) + ";" + poke(FX2_LIVE, FX2_PART, block_track, DARK), []),      # its first home is under DARK REV
         "both-blocked": (poke(FX1_LIVE, FX1_PART, 0, mod_id) + ";" + both, []),                                         # every home is
-        "stuck": (poke(FX1_LIVE, FX1_PART, 0, mod_id) + ";" + poke(FX2_LIVE, FX2_PART, alt_track, DARK),
+        "stuck": (poke(FX1_LIVE, FX1_PART, 0, mod_id) + ";" + others,
                   [(2000, poke(FX2_LIVE, FX2_PART, block_track, DARK))]),                                              # loaded, then nowhere to move to
         "pick": (poke(live, part, 1, 0), []),
         "pick-blocked": (poke(live, part, 1, 0) + ";" + poke(FX2_LIVE, FX2_PART, block_track, DARK), []),
@@ -173,7 +182,7 @@ def main():
                            + poke(FX2_LIVE, FX2_PART, alt_track, 0),
                            [(3000, poke(FX2_LIVE, FX2_PART, block_track, 0x08))]),
         "pick-reverb": (every_first + ";" + poke(FX2_LIVE, FX2_PART, block_track, 0), []),
-        "pick-reverb-stuck": (every_first + ";" + poke(FX2_LIVE, FX2_PART, block_track, 0) + ";" + poke(FX2_LIVE, FX2_PART, alt_track, DARK), []),
+        "pick-reverb-stuck": (every_first + ";" + poke(FX2_LIVE, FX2_PART, block_track, 0) + ";" + others, []),
         "pick-reverb-unused": (every_first + ";" + poke(FX2_LIVE, FX2_PART, block_track, 0),
                                [(2000, poke(FX1_LIVE, FX1_PART, 0, FILTER))]),         # loaded, but no track uses it
         "reverb-takes": (poke(FX1_LIVE, FX1_PART, 0, mod_id),                           # unused at 2 s, a reverb arrives at 2.5 s
@@ -213,7 +222,7 @@ def main():
             return {"pick"}
         if tag == "used":
             return {"core", "guard"}
-        if tag in ("withdrawn", "grace", "unused"):
+        if tag in ("withdrawn", "grace", "unused", "disk", "disk-left"):
             return {"core"}
         return {"guard"}
     scenarios = {t: v for t, v in scenarios.items() if part(t) & want}
@@ -245,7 +254,7 @@ def main():
         # the script is read in order, so a quit that is earlier than the last key waits for it; after a pick that moves
         # an effect, the reload (the debounce, then three sends) needs a few seconds past the last key
         end = (t + 3000) if tag in ('pick-reverb', 'pick-reverb-t4') else 3400 if tag == 'reverb-takes' else a.ms
-        if tag == "withdrawn":
+        if tag in ("withdrawn", "disk"):
             end = max(end, 2000 + GRACE_MS + 1500)          # unused from 2 s; the withdraw lands in the frames after
         lines.append(f"{end} quit")
         (OUT / f"{tag}.script").write_text("\n".join(lines) + "\n")
@@ -360,6 +369,12 @@ def core_checks(texts, peek, recs, used):
     entry = peek("grace", 1, "X", 0x33DA3)
     check(f"{recs[0]['key']} stays loaded through a short gap in use, and is not loaded a second time",
           entry[:1] == [0xB0A5ED] and entry[5:8] == [3, 0, 3], f"{[hex(w) for w in entry]}")
+    print("disk mode:")
+    entry = peek("disk", 1, "X", 0x33DA3)
+    check(f"{recs[0]['key']} is not withdrawn in USB DISK MODE, however long it is unused", entry[:1] == [0xB0A5ED], f"{[hex(w) for w in entry]}")
+    entry = peek("disk-left", 1, "X", 0x33DA3)
+    check(f"{recs[0]['key']} is loaded once DISK MODE is left, by one load's three sends",
+          entry[:1] == [0xB0A5ED] and entry[5:8] == [3, 0, 3], f"{[hex(w) for w in entry]}")
     print("unused:")
     for k, r in enumerate(recs):
         check(f"{r['key']} was never bound", peek("unused", 1, "X", 0x33DA3 + 8 * k)[:1] == [0])
@@ -419,7 +434,7 @@ def guard_checks(texts, peek, toasts, recs, rec, ALT, block_track, alt_track):
     check(f"{recs[0]['key']} is not loaded when every home is under such a reverb", peek("both-blocked", 1, "X", 0x33DA3)[:1] == [0])
     print("stuck:")
     entry = peek("stuck", 1, "X", 0x33DA3)
-    check(f"{recs[0]['key']} stays in its first home when a reverb reaches it and the other home is taken",
+    check(f"{recs[0]['key']} stays in its first home when a reverb reaches it and its other homes are taken",
           entry[0] == 0xB0A5ED and entry[3] == rec["addr"] and entry[5:8] == [3, 0, 3], f"{[hex(w) for w in entry]}")
     print("moveback:")
     entry = peek("moveback", 1, "X", 0x33DA3)

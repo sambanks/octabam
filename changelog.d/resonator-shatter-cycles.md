@@ -1,0 +1,1 @@
+- **RESONATOR and SHATTER: less DSP load, same sound.** `modules/resonator`, `modules/shatter`: by the cycle model, of a DSP core per instance, RESONATOR falls from 14 % to 6.7 % and SHATTER from 8.7 % to 6 %. RESONATOR's band filter runs inline; SHATTER's constants sit in registers and one table.

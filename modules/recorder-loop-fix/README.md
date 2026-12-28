@@ -82,11 +82,11 @@ into the loop and replays until the next skip removes it.
 
 The spacing cave runs on every recording track about 1.4 times a frame, and
 the ratified version does six 32-bit divides each time. A PC sampler on a
-MKII (Bryan T, 1 Nov 2026) put RECORDER LOOP FIX at about 2 µs a frame per
+MKII (Bryan T) put RECORDER LOOP FIX at about 2 µs a frame per
 recording track, most of it in that cave.
 
 The cave's answer depends only on L, tempo24 and the track's arm sample,
-which change once a bar. Since 2 Nov 2026 it keeps a memo per track (0–7) of
+which change once a bar. It keeps a memo per track (0–7) of
 those three and its answer, and answers from the memo when all three match.
 Otherwise it computes exactly as before and stores the result.
 

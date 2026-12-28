@@ -98,21 +98,19 @@ lm_scrub:
         addq.l  #1,lm_scrubs                    | every pass, for verify_load_meter
         lea     MAIN_LO,%a0
         lea     lm_raw,%a1
-        moveq   #15,%d1                         | bytes 0..15: the meter record, summed
-        moveq   #0,%d2                          | the sum of bytes 0..15
-1:      mvz.b   %a0@,%d0
-        clr.b   %a0@
-        addq.l  #4,%a0
+        | Only the low byte of each MAIN word belongs to the meter.
+        | Sum the first 16, then collect the checksum and six OTOP bytes.
+        moveq   #0,%d2
+        .irp    off,0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60
+        mvz.b   %a0@(\off),%d0
+        clr.b   %a0@(\off)
         move.b  %d0,%a1@+
         add.l   %d0,%d2
-        subq.l  #1,%d1
-        bpl.s   1b
-        moveq   #6,%d1                          | bytes 16..22: its sum byte, then OTOP's record
-2:      move.b  %a0@,%a1@+
-        clr.b   %a0@
-        addq.l  #4,%a0
-        subq.l  #1,%d1
-        bpl.s   2b
+        .endr
+        .irp    off,64,68,72,76,80,84,88
+        move.b  %a0@(\off),%a1@+
+        clr.b   %a0@(\off)
+        .endr
         lea     lm_raw,%a1
         and.l   #0xff,%d2                       | here, between the lea and the load: no address-use stall
         mvz.b   %a1@,%d0

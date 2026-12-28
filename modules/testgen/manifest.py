@@ -10,7 +10,6 @@ over LEN, then 1 s of silence, repeating), PINK and WHITE noise, and an
 IMPULSE train, a NEEDLE pulse train at FREQ and a DC offset; LEVL in 0.5 dB steps,
 CHAN routing. An FX1 effect (buffer-free); on FX2 it passes its input untouched.
 """
-import math as _m
 
 from remix.schema import (BusRole, Category, Claims, DspSection, Formatter, Gate, Harness,
                           Kind, MenuEntry, Module, Param, Evidence, Level, YBase)

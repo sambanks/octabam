@@ -8,7 +8,7 @@ through the stock null stub (the dry reference: dsp_host shapes its input, so a 
 for bit), through its stub unbound (must equal the null stub) and bound (must equal the reference, from the first
 block); with the entry's words written into a copy of the dump. Each effect's dump carries its own block: two demand
 effects may share one (DLPUMP loads one at a time), and dsp_modmap's dump carries only the first. Then the copier (modules/dlcopy/dlcopy.asm) is run as
-an init over a staged block: with the doorbell it publishes the code and the stub runs it, without the doorbell it
+an init over a staged block, once a frame for as many frames as its slices need (SLICE words each): with the doorbell it publishes the code and the stub runs it, without the doorbell it
 leaves the stub dry, and a block with a wrong sum is not published, and a withdraw message (N = 0) makes the stub dry again. A repeat of
 the block an entry already holds (bound at the same destination) is consumed without a copy, so a damaged repeat leaves the resident code
 bound; a block for an entry bound at another destination is copied. dsp_host maps P and X separately outside
@@ -51,7 +51,9 @@ def check(label, ok, detail=""):
 
 REMIX = sys.argv[1] if len(sys.argv) > 1 else "test/dlspike"
 R = registry.remix(REMIX)
-DLC = dict(R.window)["DLCOPY"]           # DLCOPY's hook entry, called as an init
+DLCOPY = dict(R.window)["DLCOPY"]        # DLCOPY's hook entry, a call a frame
+SLICE = 0x40                             # code words it copies a call (dlcopy.asm)
+DLC, FRAMES_PAST = 0x37EC0, 2            # where the init that stands for those frames goes: free window words
 IMAGE = dlbuild.build(REMIX, "dlstub")
 BOUND = registry.bound(R)
 mem = send_probe.dump_mem(str(IMAGE), TMP / "A.mem", "A")
@@ -79,12 +81,19 @@ def records(path):
     return out
 
 
-def write_records(path, recs):
+def frames_of_copier(n):
+    """DLC's code: DLCOPY called n times, as n frames would (do #n / jsr DLCOPY / nop / rts)."""
+    return (0, DLC, [0x060080 | n << 8, DLC + 4, 0x0BF080, DLCOPY, 0x000000, 0x00000C])
+
+
+def write_records(path, recs, calls=None):
+    recs = list(recs) + [frames_of_copier(calls or CALLS)]
     path.write_bytes(b"".join(struct.pack("<BII", sp, a, len(w)) + struct.pack(f"<{len(w)}I", *w) for sp, a, w in recs)
                      + struct.pack("<BII", 0xFF, 0, 0))
 
 
 base_recs = records(mem)
+CALLS = max((len(r["words"]) + SLICE - 1) // SLICE for r in RECS.values()) + FRAMES_PAST
 
 
 def own_dump(key, tag):
@@ -182,6 +191,11 @@ for k, key in enumerate(R.window_demand):
     loaded = run(variant(f"loaded{k}"), DLC, proc_s, f"loaded{k}", vals)
     check("staged with the doorbell: the copier binds it and the stub runs the real code from block 0",
           loaded == direct, f"{sum(x != y for x, y in zip(loaded, direct))} of {len(direct)} samples differ")
+    slices = (n + SLICE - 1) // SLICE
+    for calls, want, what in ((slices, direct, "publishes it"), (slices - 1, dry, "has not published it")):
+        write_records(TMP / f"slices{k}.mem", gone + [(1, STAGE, staged)], calls)
+        check(f"after {calls} of its {slices} slices of {SLICE} words the copier {what}",
+              run(TMP / f"slices{k}.mem", DLC, proc_s, f"slices{k}", vals) == want)
     bad = list(staged)
     bad[6 + n] ^= 1                                                    # one bit of one code word
     write_records(TMP / f"badsum{k}.mem", gone + [(1, STAGE, bad)])

@@ -158,7 +158,7 @@ from `-fstack-usage` (`tp_leds` 48 B, `tp_key` 24 B, `tp_seq_pattern` 20 B;
 the tick's chain about 72 B below its caller).
 
 **Beside KITS and DIRECT_JUMP_KYOTI.** `remixes/test/trackpatterns-core`
-(`octabam-core` + TRACK PATTERNS) builds; the ledger reports no conflict.
+(the core modules + TRACK PATTERNS) builds; the ledger reports no conflict.
 The gesture, MIDI and global-change run: the same 72 events and values in
 the same order as build 3. The LED run, anchored to its own events (the
 image's load ends about 1.7 s later): A03's trigs blinking outside GRID

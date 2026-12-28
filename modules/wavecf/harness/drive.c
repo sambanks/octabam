@@ -33,6 +33,10 @@ int main(int argc, char **argv)
             else if (op == 9) wcf_clock(&e, (int)a);
             else if (op == 4) wcf_note(&e, (int32_t)a, (int)b, (int)c);
             else if (op == 5) wcf_knobs(&e, (int)a, (int)b, (int)c);
+            else if (op == 10) {
+                int8_t iv[4] = {(int8_t)(b >> 24), (int8_t)(b >> 16), (int8_t)(b >> 8), (int8_t)b};
+                wcf_note_iv(&e, (int32_t)a, iv, (int)c);
+            }
         }
         eng_render(&e, blk, 16);
         for (int i = 0; i < 16; ++i) { unsigned char o[4] = {(uint32_t)blk[i] >> 24, (uint32_t)blk[i] >> 16, (uint32_t)blk[i] >> 8, (uint32_t)blk[i]}; fwrite(o, 1, 4, fo); }

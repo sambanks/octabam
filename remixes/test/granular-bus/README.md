@@ -1,7 +1,7 @@
 # GRANULAR with octabam-bus
 
 This optional qualification preset derives from `octabam-bus`, replacing the
-mutually exclusive OCTA303 and CX OSC source modules with GRANULAR (and
+mutually exclusive OCTA303, WAVE CF and CX OSC source modules with GRANULAR (and
 dropping CX OSC's `ilia.cxosc` setting). The upstream standard preset is
 unchanged. All other settings, fixed window homes, hidden/locked FX2 hosts and
 FX1 rows are preserved.

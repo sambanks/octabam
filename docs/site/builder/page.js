@@ -22,7 +22,10 @@ async function main() {
 
   const remixes = manifest.remixes;
   let meta = remixes[0];
-  const option = (r) => el("option", { value: String(remixes.indexOf(r)), textContent: r.title });
+  // An official remix by its name on the site ("Octabam Verbs"); a community remix by its own spelling.
+  const label = (r) => r.community ? r.title
+    : r.title.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+  const option = (r) => el("option", { value: String(remixes.indexOf(r)), textContent: label(r) });
   const release = remixes.filter((r) => !r.community);
   const contrib = remixes.filter((r) => r.community);
   const pick = el("select", { id: "ob-remix" },

@@ -7,7 +7,7 @@ stage; the dry signal is unaffected by the gate.
 ## Access
 
 Select a track, press FX2, and choose VERBERATION from the chooser. It is
-included in [Octabam Verbs](../../remix-octabam-verbs.md), replacing the three
+included in [Octabam Verbs](../../choose-remix.md#octabam-verbs), replacing the three
 stock reverbs.
 
 VERBERATION has four modes (ROOM, PLATE, HALL, and 80S), selected with TYPE on
@@ -28,8 +28,15 @@ is loud.
 
 Projects saved with stock reverbs open automatically on VERBERATION: PLATE REV
 maps to PLATE mode, SPRING REV maps to ROOM mode, and DARK REV maps to HALL
-mode, each loaded with that mode's default knob settings. A Part converts when
-it is loaded or played, and saving the project keeps the converted settings.
+mode, at the nearest settings: the same decay time, MIX and predelay, and the
+closest HP, LP and GATE. A Part converts when it is loaded, and saving the
+project keeps the converted settings.
+
+Opening that project in [Octabam](../../choose-remix.md#octabam) converts VERBERATION
+back: PLATE to PLATE REV, ROOM to SPRING REV, HALL to DARK REV, and 80S to
+PLATE REV with its gate on. Knobs the other reverb does not have, such as MOD
+and GAIN, return to their defaults. Trig locks and scene locks keep their
+values; TIME has a different range on each reverb, so check locks on it.
 
 ![FX2 SETUP with VERBERATION selected: TYPE (here PLAT), SIZE, PRE, MOD, RATE and GAIN on its page 2.](../../img/verberation/setup.png)
 

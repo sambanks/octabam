@@ -146,24 +146,27 @@ static bool compare(const char* name, const std::vector<uint8_t>& pimg, const st
 static int cost(const std::vector<uint8_t>& pimg, const std::vector<uint8_t>& raw, uint32_t base, const std::vector<uint8_t>& simg) {
     unsigned shut[8] = {}, open[8] = {100, 100, 100, 100, 100, 100, 100, 100};
     auto measure = [&](const std::vector<uint8_t>& img, const std::vector<uint8_t>* rw, unsigned id, const unsigned* send,
-                       double& ins, double& moves) {
+                       double& ins, double& moves, double& initial) {
         Rig r(img, rw, base);
-        uint64_t sum = 0, m0 = 0;
-        const unsigned from = LAP + 64, to = LAP + 1064;
+        uint64_t sum = 0, m0 = 0, first = 0;
+        const unsigned start = 64, samples = 1000, from = LAP + start, to = from + samples;
         for (unsigned f = 0; f < to; ++f) {
             if (f == from) m0 = r.moves;
             frame(r.m, f, id, send, 60);
+            if (f >= start && f < start + samples) first += g_steps;
             if (f >= from) sum += g_steps;
         }
+        initial = double(first) / samples;
         ins = double(sum) / (to - from); moves = double(r.moves - m0) / (to - from);
     };
     struct C { const char* key; unsigned id; const unsigned* send; } cs[] = {
         {"none", 0, shut}, {"unfed", 8, shut}, {"open", 8, open}};
-    std::printf("instructions and transfers a frame, whole routine, 8 tracks, after one lap (mean over 1000 frames)\n");
+    std::printf("8 tracks, 1000-frame means: FIRST instructions during lap one, COST instructions and transfers after it\n");
     for (const C& c : cs) {
-        double si, sm, pi, pm;
-        measure(simg, nullptr, c.id, c.send, si, sm);
-        measure(pimg, &raw, c.id, c.send, pi, pm);
+        double si, sm, pi, pm, sfirst, pfirst;
+        measure(simg, nullptr, c.id, c.send, si, sm, sfirst);
+        measure(pimg, &raw, c.id, c.send, pi, pm, pfirst);
+        std::printf("FIRST %s %.0f %.0f\n", c.key, sfirst, pfirst);
         std::printf("COST %s %.0f %.0f %.1f %.1f\n", c.key, si, pi, sm, pm);
     }
     return 0;

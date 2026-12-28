@@ -367,7 +367,8 @@ def main():
     # no brain the settings are fixed at build time and the resolved value
     # (the four runs above) is the only one the image serves.
     if base:
-        row = {"TRACKS": trk_v if trk else "PRE", "MAIN": main_v or 0, "CUE": cue_v or 0,
+        # TRACKS with MASTER is refused (geom), so a MASTER row keeps TRACKS off
+        row = {"TRACKS": trk_v if trk else "OFF" if master_v else "PRE", "MAIN": main_v or 0, "CUE": cue_v or 0,
                "MASTER": master_v or 0, "IN": "OFF"}
         if nch == 0:
             row.update(TRACKS="PRE", MAIN=1, CUE=1)      # the pair rule refuses IN beside all-off

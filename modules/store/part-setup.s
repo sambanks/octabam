@@ -8,6 +8,7 @@ store_part_note_confirm:
     jsr store_part_ui_context
     move.l %d0,%d1
     STORE_PART_NOTE_REFRESH
+    STORE_PART_NOTE_CONFIRM
     movem.l (%sp),%d0-%d2/%a0
     lea 16(%sp),%sp
     lea -44(%sp),%sp

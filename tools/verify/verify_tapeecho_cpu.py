@@ -8,7 +8,6 @@ import argparse
 import ctypes as C
 import json
 import math
-import os
 import pathlib
 import struct
 import subprocess

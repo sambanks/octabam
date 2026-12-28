@@ -1,12 +1,13 @@
-BUSVERB is the bus reverb engine, permanently assigned to track 5's FX2 slot (locked so the FX2 chooser cannot replace it). It is an eight-line reverb featuring ROOM, PLATE, and BIG modes, modulated taps, shimmer, a gate, and mid/side width. It receives audio from every track's REV send as well as the bus delay's repeats via the DLY knob, and mixes its reverb tail onto track 5 alongside track 5's dry signal.
+The bus reverb is shared by every track and plays on its own stereo return. It has ROOM, PLATE and BIG modes, shimmer and a gate. It hears every track's REV send, and the bus delay's repeats through its DLY knob.
+
+The return plays into MAIN, or into track 8's input with MASTER TRACK on.
 
 ## Access
 
-Track 5's FX2 page displays only DEL and REV. All other parameters are in the TEMPO window: press [TEMPO], then use LEFT and RIGHT to select the REVERB box.
+Press [TEMPO] and use RIGHT to select the REVERB box. Press [TEMPO] again for the [sends page](aux-control.md), where each track's REV send and the reverb's return level are. The settings belong to the Part and travel with its Kit.
 
 ## Adjust the sound
 
-- On track 5, DEL sends track 5's dry signal into the delay, and REV sends it into the reverb.
 - Across TIME 0–127, decay times span 0.87–3.9 s in ROOM mode, 0.9–4.4 s in PLATE mode, and 1.6–11.7 s in BIG mode.
 - TONE combines low-pass and high-pass filtering on one knob: 0–64 acts as a low-pass filter, 64 is flat, and 64–127 acts as a high-pass filter.
 - SHMR sets the shimmer amount, and SHFT chooses its pitch interval (-12, +5, +7, +12, +19, or +24 semitones).
@@ -17,12 +18,10 @@ Track 5's FX2 page displays only DEL and REV. All other parameters are in the TE
 
 | Page | Knob | Default | Function |
 |---|---|---|---|
-| 1 | DEL | 0 | This track's dry send into the delay |
-| 1 | REV | 0 | This track's dry send into the reverb |
 | 1 | SIZE | 100 | Scales the taps within the selected mode |
 | 1 | SHMR | 0 | Shimmer amount; 0 is off |
 | 1 | SHFT | +12 | Shimmer interval: -12 / +5 / +7 / +12 / +19 / +24 |
-| 1 | WET | 127 | Wet level over the chain input |
+| 1 | WET | 127 | Return level |
 | 2 | MODE | PLATE | ROOM / PLATE / BIG |
 | 2 | TONE | 64 | 0–64 = low-pass, 64–127 = high-pass; 64 is flat |
 | 2 | DIFF | 80 | Diffusion (allpass smear) |

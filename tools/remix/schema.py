@@ -244,6 +244,36 @@ class Formatter(Enum):
     BIPOLAR = "bipolar"   # a 0..127 knob DRAWN -64..+63 (SPRING BAL's dial: A = 0x4003c7a0, 0x12a = the signed number; 14 Sep 2026)
 
 
+# Firmware-measured stack buffer ceilings (ASCII characters before the NUL
+# terminator) passed as `buf` to `void fmt(char *buf, int value)` by each stock
+# widget B routine (docs/firmware/PARAM_PAGES.md section 7):
+#   * 7 chars (8 B buf):  0x400468e4 (20-pos icon), 0x40046ab4..0x40046f10
+#                         (PLAYBACK 5..2-pos selects), 0x400477d4 (boolean)
+#   * 8 chars (9 B buf):  0x40047084 / 0x40047254 (Formatter.STEPPED) /
+#                         0x40047424 / 0x400475f8 (tick selects)
+#   * 9 chars (10 B buf): 0x4004661c (two-line numeric bar)
+#   * 15 chars (16 B buf): 0x400467a4 (numeric bar), 0x400479b4 / B=0
+#                          (Formatter.WIDE_STEPPED, plain dial)
+STEPPED_LABEL_MAX = 8
+WIDE_STEPPED_LABEL_MAX = 15
+WIDGET_LABEL_MAX = {
+    0x4004661C: 9,
+    0x400467A4: 15,
+    0x400468E4: 7,
+    0x40046AB4: 7,
+    0x40046C28: 7,
+    0x40046D9C: 7,
+    0x40046F10: 7,
+    0x40047084: 8,
+    0x40047254: 8,
+    0x40047424: 8,
+    0x400475F8: 8,
+    0x400477D4: 7,
+    0x400479B4: 15,
+    0: 15,
+}
+
+
 @dataclass(frozen=True)
 class Param:
     """One of the twelve parameter slots on an effect's two pages.
@@ -351,6 +381,25 @@ class Param:
                 raise ValueError(
                     f"param {self.name!r}: WIDE_STEPPED needs labels and at "
                     f"least six values")
+        if self.prints_labels:
+            lim = (STEPPED_LABEL_MAX if self.formatter is Formatter.STEPPED
+                   else WIDE_STEPPED_LABEL_MAX)
+            for s in self.labels:
+                if len(s) > lim:
+                    raise ValueError(
+                        f"param {self.name!r}: label {s!r} is {len(s)} "
+                        f"characters; {self.formatter.value} widget buffer "
+                        f"holds at most {lim} characters plus NUL "
+                        f"(PARAM_PAGES.md section 7)")
+        elif (self.active and self.labels and isinstance(self.widget_word, int)
+              and self.widget_word in WIDGET_LABEL_MAX):
+            lim = WIDGET_LABEL_MAX[self.widget_word]
+            for s in self.labels:
+                if len(s) > lim:
+                    raise ValueError(
+                        f"param {self.name!r}: label {s!r} is {len(s)} "
+                        f"characters; stock widget 0x{self.widget_word:08x} "
+                        f"stack buffer holds at most {lim} characters plus NUL")
         # A default outside its own count is used as an INDEX. That shipped
         # once -- slot 7 defaulted to 64 with a count of 5 -- and stalled the
         # sequencer on hardware after two steps.
@@ -764,6 +813,9 @@ class DspSection:
     r7_latch_slot: int | None = None           # rotation-latch state word
     gate_label: str | None = None              # where the housekeeping gate jumps
     override_markers: tuple[str, ...] = ()     # ";_OVERRIDE" hooks it honours
+    # The `mpy` sites dsp_asm encodes as `mpysu`, as (operands, count) pairs, once each second operand is
+    # shown non-negative. The build refuses a count that differs (build_bus.MPYSU_AUDITED holds the other modules').
+    mpysu_audited: tuple[tuple[str, int], ...] = ()
     # A TABLE the module reads with p:(rN) -- the source's one `$fab1e0`
     # literal is rewritten by the build to wherever it put the words, the
     # reverb's LFOTAB mechanism made declarative (12 Sep 2026: Spectrum's
@@ -785,6 +837,11 @@ class DspSection:
     # X data each block goes into the first run it fits, so a table larger
     # than any one run is declared as two blocks. Requires `ptable`.
     ptable2: tuple[int, ...] = ()
+    # In the shared window, read the tables from X instead of P: the window is
+    # one memory, and an X read is 2 cycles where a P read is 6. The build
+    # rewrites the `p:(` reads as it does for the curve bank. Off, a window
+    # copy reads P as its source says.
+    window_x_tables: bool = False
     # Entries into this section from STOCK code (schema.DspHook). A section
     # with hooks and no MenuEntry is placed on `payloads` only and takes no
     # dispatch entry; one with a menu may carry hooks as well.
@@ -850,6 +907,9 @@ class DspSection:
         if self.tail and (self.pins or self.ptable or self.ptable2):
             raise ValueError(f"{self.asm}: tail places the section whole in a "
                              f"record of its own; it takes no pins and no ptable")
+        if self.window_x_tables and not self.ptable:
+            raise ValueError(f"{self.asm}: window_x_tables without ptable -- "
+                             f"there is no table to read")
         if self.ptable2 and not self.ptable:
             raise ValueError(f"{self.asm}: ptable2 without ptable -- the "
                              f"second block follows the first")
@@ -896,7 +956,7 @@ class DspSection:
 # Text the build substitutes in DSP sources itself (build_bus.py), which a
 # DspSection.subst key or value may not overlap. AGENTS.md "build-time
 # markers and base literals count when they appear in COMMENTS".
-SUBST_RESERVED = ("$30000", "$facade", "$fab1e0", "$fab2e0", "; ROTLATCH", "; ROTINIT",
+SUBST_RESERVED = ("$30000", "$facade", "$fab1e0", "$fab2e0", "$fab3e0", "; ROTLATCH", "; ROTINIT",
                   "_OVERRIDE", "XBUS_GATE", "; HOSTGUARD",
                   "LFO lines 0-1: ROLLED TOO")
 
@@ -1214,8 +1274,8 @@ class Gate:
     `once` is for a gate whose subject is the module's own code, the same
     in every carrier (a ColdFire module's panel scenarios under the port):
     it takes a remix name but runs once per run, in the shared half, on
-    the named remix with the fewest modules that carries the module,
-    instead of once per carrying remix (KITS: 29 port scenarios, 371 s
+    octabam when it carries the module, else on the named remix with the
+    fewest modules that does, instead of once per carrying remix (KITS: 29 port scenarios, 371 s
     emulated, on bottleservice AND ok-ms, 6 Oct 2026).
     """
 
@@ -1605,7 +1665,7 @@ class Override:
     module: str
 
 
-SELECTABLE = frozenset({"dsp", "linked", "detours", "symbol_refs", "overrides", "pokes", "tables", "claims", "gates"})
+SELECTABLE = frozenset({"dsp", "dsp_overrides", "linked", "detours", "symbol_refs", "overrides", "pokes", "tables", "claims", "gates"})
 
 
 def apply_select(m, keys):
@@ -1622,12 +1682,12 @@ def apply_select(m, keys):
 @dataclass(frozen=True)
 class DspOverride:
     """This bridge stands in for another module's DspHook at `site`: the DSP form of Override.
-    The build does not plant the overridden module's jsr there; the one other hook at the site,
-    which must be a Remix.window_demand module's, gets a resident stub that runs its own body
-    when the module is loaded and then jumps to the overridden hook's entry, which replays the
-    displaced instruction (docs/contributing/DEMAND_LOADER.md: SIDECHAIN_COMPRESSOR's moncommit
-    and LOAD METER's otop_e2 at P:0x50e / 0x303). `site` is one int for every payload or
-    {"A": addr, "B": addr}, as DspHook.site."""
+    The build does not plant the overridden module's jsr there. A Remix.window_demand hook at the
+    site gets a resident stub that runs its own body when loaded and then jumps to the overridden
+    hook's entry (docs/contributing/DEMAND_LOADER.md); a resident harvested section carrying the
+    `$fab3e0` chain literal jumps past the overridden hook's two-word displaced instruction replay
+    on its own non-matching path (SAWWW chaining into OCTA303 SEAM at P:0x39c / 0x1a2). `site` is
+    one int for every payload or {"A": addr, "B": addr}, as DspHook.site."""
 
     site: int | Mapping[str, int]
     module: str
@@ -1694,7 +1754,7 @@ class Module:
     conflicts: tuple[tuple[str, str], ...] = ()
     # Module KEYS that must not share an image WITHOUT this one: a bridge for
     # two modules whose claims never overlap but whose behaviours do (MIDI
-    # SCENES' replacement CC loop bypasses MIDI LOOPBACK's routing). The
+    # SCENES' replacement CC loop bypasses MIDI ROUTING's routing). The
     # ledger refuses a selection holding every key here and not this module;
     # registry.remix appends it to such a selection. Each key is also in
     # `requires`.

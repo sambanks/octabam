@@ -13,7 +13,7 @@ Track is 0..7 (T1..T8).
   `P:0x29c`), the site SIDECHAIN_COMPRESSOR's `sctap` also hooks. Every track on a core passes it once a block,
   with its input at X:$00..$1f and its index in x:$420. The hook takes the peak in one pass over the block and the
   mean square in a second, stores both and replays the instruction.
-- **Size:** 27 words, the same on both payloads, so in a remix with a window (`octabam`) one copy at `0x33e55`
+- **Size:** 27 words, the same on both payloads, so in a remix with a window (`octabam`) one copy at `0x37ea0`
   serves both cores. Elsewhere it goes in each payload's donor region.
 - **Cost:** about 25 cycles a sample on each core for the peak and about 11 for the mean square, paid whether or
   not anything reads them.

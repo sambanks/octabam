@@ -34,7 +34,7 @@ When you sample into a record buffer it is not automatically saved to the CF and
 - A take saved once is not offered again until the buffer records again.
   Loading a project clears the list.
 - **RELOAD** discards everything since the saved state, the takes in the
-  buffers included (port, 19 Oct 2026: the buffer's length went to 0), and
+  buffers included (port: the buffer's length went to 0), and
   goes through the same LOAD PROJECT case, so the list is cleared and the
   next save does not ask. Save with YES before a RELOAD to keep a take.
 - **SYNC TO CARD** writes the working state, not the saved one, and does
@@ -64,7 +64,7 @@ One DRAM unit (`bufsave.s`), three detours; the manifest's docstring lists
 them with their addresses.
 
 - **The list.** Stock keeps no "unsaved take" flag: under the port a take
-  writes only the slot's length and trim (15 Oct 2026). So the recorder's
+  writes only the slot's length and trim. So the recorder's
   per-track take start (`0x400069e4`, where its state becomes recording,
   just after the LIMIT write at `0x400069d6`, which stays stock so REC
   THRESHOLD's gate still sees it) sets bit n of a byte for buffer n, and the engine's LOAD PROJECT case (`0x4008534c`)

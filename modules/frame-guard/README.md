@@ -3,7 +3,7 @@
 A frame interrupt that enters 110 to 190 µs late waits until it is 190 µs
 late; one that enters 190 to 330 µs late waits until it is 330 µs late.
 ColdFire only; no DSP code or state, nothing on the panel.
-Author: Sam Banks. On hardware (Sam's MKII, 12 Nov 2026).
+Author: Sam Banks.
 
 ## The observed failure
 
@@ -12,7 +12,7 @@ ColdFire answers by sending it the next frame. At START and at a program
 change one frame interrupt runs 475 to 585 µs (every image measured, with
 and without USB), so the next one enters late.
 
-Measured on Sam's MKII, 12 Nov 2026, `octabam`, first START after boot,
+Measured on an MKII, first START after boot,
 with a log of the last frame interrupts read over USB (33 logged STARTs
 without the guard, on images without added delay or within 10 s of START):
 
@@ -57,15 +57,6 @@ skips one frame, as it does without the guard for an entry that late.
 `fg_waits` counts the waits. After the skipped frame the next entry is on
 time: a lateness within 20 µs of a whole frame counts as that frame.
 
-Until 13 Nov 2026 (PR #1093 as merged) that reduction was at exactly one
-grid frame, the lateness after a skip stayed at 362.7 µs, decayed 0.5 µs a
-frame into the window about 0.12 s later, and about 150 on-time entries in
-a row waited up to 80 µs each. A never-freezing frame log caught a stall
-inside such a run of waits (`octabam`, program-change bursts, 20-channel
-capture, 353 s into `kits-identity`); `kits-identity` stalled in 3 of 4
-runs on images with that arithmetic. The unit results in this file were
-taken with it.
-
 Beside LOAD METER or BOOT TRACE, HOOKS owns the site and calls `fg_in`
 before LOAD METER's entry, so LOAD METER's frame time leaves the wait out
 and the demand loader's pump runs after it.
@@ -77,6 +68,20 @@ followed by one skipped frame.
 
 Not measured: what the skipped frame does to audio that is sounding at
 that moment; an MKI; a remix other than `octabam`.
+
+## The grid's length
+
+The module's frame (`TGRID`) is 47,904 timer counts, 0.1 µs over the nominal
+47,891.2, so that an error in the lateness fades. A measured unit's frame is
+47,892.4 counts. Only an entry that is on time clears the lateness, so in a
+run of late entries the excess adds up. At 0.5 µs over, 40 late entries in a
+row read about 20 µs low. An entry 124 µs late then went through, the next
+one was held at 212 µs instead of 190, and the exchange stopped. It took a
+ColdFire at 98 %, with a heavy project and a USB recording. At 0.1 µs the
+same run reads about 4 µs low.
+
+`TGRID` has to stay above the real frame of every unit. Below it, on-time
+entries would add up to a lateness and be held.
 
 ## The second band: 190 to 330 µs
 
@@ -97,13 +102,13 @@ edge the same way.
 Not measured: how many STARTs the second band survives in a row (five were run); the audio
 through the skipped frame; `octabam-bus`.
 
-## The lower edge: 110 µs, not 140 (26 to 27 Nov 2026)
+## The lower edge: 110 µs, not 140
 
 #1255 moved the edge to 140 µs (`FG_LLO`) because on an MKI with 8 recorders and 8 voices each bar
 start's next entry is 127 to 134 µs late and, at 110 µs, the guard waited on it: an audible click
 (#1173). It was reverted the next day.
 
-Read over USB from a stalled MKII (27 Nov 2026, `octabam` at main `01dfe53c` with
+Read over USB from a stalled MKII (`octabam` at main `01dfe53c` with
 `tools/hw/framelog.patch`, USB capture open, a program change or START from the host): the frame
 interrupt count stopped, and the last entries were a 494 µs frame interrupt (the START frame), the
 next entry 498.4 µs after it (135.6 µs late), then entries 293.4 and 269.8 µs after the previous

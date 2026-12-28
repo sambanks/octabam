@@ -14,7 +14,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
-import toolpath  # noqa: E402
+import toolpath  # noqa: F401,E402
 import ab_fixture  # noqa: E402
 import emu_card  # noqa: E402
 from hw import ot_project as otp  # noqa: E402
@@ -22,7 +22,7 @@ from hw import ot_project as otp  # noqa: E402
 FIELD = 12
 LIMIT = 15
 STOCK_LIMIT = 0
-NAME = 'midi-loopback'
+NAME = 'midi-routing'
 BANK = 0x400e21e0
 STRIDE = 0x9b340
 PART = 0x18b2

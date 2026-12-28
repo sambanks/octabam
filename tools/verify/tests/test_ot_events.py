@@ -72,7 +72,7 @@ class Unit:
 
     def cmd1(self, cid, arg):
         self.sent.append((cid, arg))
-        return b"\x00" if cid & 0xff in (1, 2, 3, 4) else b"\x01"
+        return b"\x00" if cid & 0xff in (1, 2, 3, 4, 5) else b"\x01"
 
 
 class Poll(unittest.TestCase):
@@ -285,6 +285,12 @@ class Remixes(unittest.TestCase):
         u.names = [b"A.RMX", b"B.RMX"]
         self.assertTrue(ev.boot(u.cmd1, u.ctrl, u.peek1, "B.RMX"))
         self.assertEqual(u.sent, [(ev.CMD_BOOT | 1 << 8, ev.name_hash(b"B.RMX"))])
+
+    def test_boot_once_sends_command_5(self):
+        u = Unit()
+        u.names = [b"A.RMX", b"B.RMX"]
+        self.assertTrue(ev.boot(u.cmd1, u.ctrl, u.peek1, "B.RMX", once=True))
+        self.assertEqual(u.sent, [(ev.CMD_BOOT_ONCE | 1 << 8, ev.name_hash(b"B.RMX"))])
 
     def test_boot_absent_name_sends_nothing(self):
         u = Unit()

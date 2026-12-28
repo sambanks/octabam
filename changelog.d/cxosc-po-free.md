@@ -1,0 +1,1 @@
+- **CX OSC: less ColdFire work when a note starts on another track** (`modules/cxosc`, in `octabam` and every remix with CX OSC). Starting a note on a track that does not play CX OSC cleared that track's four CX OSC voice records each time, though nothing had used them. The records are now cleared only when a voice was taken since the last clear. The controls are unchanged.

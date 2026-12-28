@@ -10,16 +10,13 @@ Author: MaMarko (Marko Brajković, [braikomarko-hub](https://github.com/braikoma
 **The code was written by Claude (Anthropic)**: engine, calibration, integration and gates.
 
 > **T1:** v7 tore track 1's read-back block under load (16-sample bursts of junk, "On the unit").
-> v9, a quarter lighter and without PAD, played clean on T1 on the owner's MK1 (20 Oct 2026,
-> "On the unit (v9)"): one session so far. If junk returns on T1, report it with the load.
+> v9, a quarter lighter and without PAD, played clean on T1 on the owner's MK1 ("On the unit (v9)"): one session so far. If junk returns on T1, report it with the load.
 
 **MODE starts at OFF** (v8): nothing runs and the frames pass untouched, so
 DISTORX can be put on a track in the middle of a set and a pedal faded in
 when wanted.
 
-**FX id `0x1b`** (28 Oct 2026): a free id; stock SPATIALIZER keeps `0x05`. From
-22 Oct to 28 Oct 2026 DISTORX held `0x05` with `replaces="SPATIALIZER"` (image
-DTXPR3), and before that `0x1b` (until 20 Oct) and `0x0a` (DTXPR1, 21 Oct). A
+**FX id `0x1b`**: a free id; stock SPATIALIZER keeps `0x05`. Early images used `0x05` and `0x0a`. A
 part saved on one of those ids needs DISTORX chosen again. A part saved before v8
 reads its MODE one step lower: SD-1 → OFF, RAT → SD-1, TURB → RAT.
 
@@ -112,7 +109,7 @@ What the analysis does not give, and what was chosen:
 d ∈ [−1, 0] steps 1/128 a sample: towards −1 while the knob asks for
 another pedal, towards 0 otherwise; MIX is multiplied by (1 + d), exactly
 MIX when d = 0. At d = −1 with the knob on another pedal the block zeroes
-every state slot ($12..$3c) and the new pedal starts from rest. So a MODE
+every state slot ($12..$3c, $40..$50) and the new pedal starts from rest. So a MODE
 change is 2.9 ms out to the dry signal, the switch, 2.9 ms back in; with
 MIX at 127 the dry signal is heard for those few milliseconds. The effect
 starts the same way: d = −1 at init, so it fades in.
@@ -127,19 +124,18 @@ the pedal): its slow, subsonic relaxation reaches the output through the
 
 ## Where it goes
 
-Since v10 (below) DISTORX is 1,629 words: 1,114 of code and the 515-word P
+DISTORX is 1,595 words: 1,080 of code and the 515-word P
 table, still one code stream, so it needs ONE harvested run that long.
-(The 1,586 of v7 and the 1,548 of v9 are in "Measured" and "v9".)
 CHORUS + PLATE REV + SPRING REV is 1,743 words up to the 35 SPRING REV words
 DARK REV still calls (P:0x01586), which cut the run there: DISTORX fits with
-114 to spare (v9: 195). A remix that keeps DARK REV and also places another
-module of more than 114 words gives up a second, separate run for it.
+148 to spare. A remix that keeps DARK REV and also places another
+module of more than 148 words gives up a second, separate run for it.
 `make check REMIX=distorx` is what places it; v10's size was counted from
 the assembled file, not placed (no stock image where it was written).
 aCiDtRacK gives up PHASER: its 207 words join EQUALIZER's 282 (dB666 is on
 EQUALIZER's id) into 489, where dB666 (297 + 66 words) goes.
 
-## v8 (18 Oct 2026): lighter, for T1
+## v8: lighter, for T1
 
 T1's junk blocks ("On the unit") come when DISTORX ends late in core 1's
 frame. v8 makes every MODE end earlier
@@ -167,8 +163,8 @@ What changed:
 - **A settled block** (d = 0, the knob's pedal on, MIX 127) writes the wet
   alone; MIX × (1 + d) would be 1 − 2⁻²³ (≤ 1 LSB of difference).
 - **The knob decode is skipped** when LEVL, TONE and DRIV are the words the
-  last decode read ($20..$22, $23 = valid; the init and every switch clear
-  it). Words are compared whole, LFO fractions included.
+  last decode read (SD-1 $20..$22, $23 = valid; RAT $24..$26, $27; the init and every
+  switch clear them). Words are compared whole, LFO fractions included.
 - The halfbands (`dtx_up`, `dtx_down`) are gone: 1,064 words of code (v7:
   1,071), the same P table.
 - Every instruction form v8 uses is one v7 already ran on the MK1.
@@ -177,13 +173,13 @@ What changed:
 **On the unit (v7 — v8 was never flashed — the owner's MK1, images ACIDV68 to ACIDV70, 15–19 Oct 2026):**
 
 - On tracks other than T1: hours of playing, on claps and on two OCTA303 tracks with dEVILish,
-  beside dB666 and the reverbs; no junk blocks. A 7.5-minute recording (19 Oct): peak −2.2 dBFS,
+  beside dB666 and the reverbs; no junk blocks. A 7.5-minute recording: peak −2.2 dBFS,
   no dropouts.
 - On T1 (a kick): the junk blocks stay. The PAD that silences them moves with the load: the owner
   turned it up to 14 as effects were added (v8 reads at most 8), and at other times had to go back down to stop the clicks.
   No fixed wait works; T1 is out.
 
-## v9 (19 Oct 2026): PAD removed, lighter
+## v9: PAD removed, lighter
 
 - v9 is v8 without PAD: PAD (page 2, slot 6) and its wait are gone, page 2 is empty; with PAD 0
   the output is v8's, sample for sample; `verify_distorx` passes.
@@ -199,28 +195,28 @@ What changed:
   381), which is consistent with the clean T1 below; it does not prove the window can never be
   reached under a heavier load.
 
-**On the unit (v9, the owner's MK1, image ACIDV71 = BUILD 88, remix `acidtrack`, 20 Oct 2026):**
+**On the unit (v9, the owner's MK1, image ACIDV71 = BUILD 88, remix `acidtrack`):**
 
 - Five DISTORX at once, all playing: T1 kick in SD-1, T3 hats in RAT, T5 an OCTA303 in SD-1,
   T6 in TURB, and dEVILish with OCTA303 on another track. No clicks, no junk blocks, no
-  slow-downs (by ear; no recording of this session).
+  slow-downs (by ear).
 - A part saved with PAD keeps a byte in slot 6 that nothing reads.
 
 **On the unit (DTXPR1, the final tree of this module's PR, remix `distorx`, BUILD 91, the owner's
-MKI, 21 Oct 2026):** the project opens; T1 (kick) FX2 = DISTORX at MODE OFF leaves the sound as it
+MKI):** the project opens; T1 (kick) FX2 = DISTORX at MODE OFF leaves the sound as it
 was; SD-1 → RAT → TURB while playing, no click; LEVL, TONE, DRIV and IN each act in each pedal;
 MIX 0 is the dry sound; on FX1 of another track (T3, hats) as well; four at once (T1, T3, T5, T6,
 both cores) for five minutes: no clicks, no noise, no slow-down; an LFO on DRIV or TONE moves the
 sound, no hang; a scene with another MODE through the crossfader, no click; save, power-cycle,
 reload: DISTORX and its knobs are kept. By ear, no recording.
 
-**On the unit (DTXPR3, on `0x05`, the final tree, BUILD 96, the owner's MKI, 22 Oct 2026):** the
+**On the unit (DTXPR3, on `0x05`, the final tree, BUILD 96, the owner's MKI):** the
 T1 run asked for in review: DISTORX on T1 (a kick) for more than four minutes, with the load
 T1 and T2 kicks with DISTORX, T3 hats and T4 claps dry, T5 COMB FILTER + DISTORX, T6 COMB FILTER + DARK REV, T7 COMB FILTER + DISTORX, T8 MASTER: four DISTORX at once over both cores. No clicks, no junk blocks, by ear (no USB module in this
 remix, so no recording). MODE changed through SD-1, RAT and TURB all along; taken off and chosen
 again, it starts at OFF.
 
-## v10 (28 Oct 2026): settled and calm loops, a leaner stage
+## v10: settled and calm loops, a leaner stage
 
 **Not yet on a unit.** Everything below is a static word count and a bit-exact
 render in the emulator; the one hardware figure is v9's (`docs/contributing/COSTS.md`:
@@ -250,7 +246,7 @@ use:
   signed); the C7 update after the vX sum and the vX terms ordered so x0 already
   holds vh8.
 
-`make cycles REMIX=distorx` reads 267 for the module now (the RAT's fading loop, the worst of the six; v9: 289).
+`make cycles REMIX=distorx` read 267 for v10 (the RAT's fading loop, the worst of the six; v9: 289; v11: 201).
 Static cycles a sample (this note's counter, the same method: the loop body plus each callee
 plus 4 a call; v9 read 289 and 225 there, this counter 291 and 227, and the
 deltas are what is quoted):
@@ -277,16 +273,39 @@ v9: `lsl #n,a` (the load meter runs `lsr #n,a`), `tpl`, `mac -y0,x0,a`,
 the ones with no stock site. n1, n2 and n4 are clobbered across `proc`, as BBD's
 n4 and the reverb server's n1 and n4 already are.
 
+## v11: the walked loops
+
+Same samples as v10, bit for bit; the circuits, the knobs and the model are untouched.
+
+v10's sample loops read every coefficient and state word through `x:(r7+d)` (2 cycles each, never parallel)
+and moved most ALU results in the very next instruction (one idle cycle each). v11 lays the r7 block out in
+the order the loop uses it:
+
+- the coefficients, the fixed constants included, sit at `$00..` and r1 walks them;
+- the state sits at `$40..`: r2 reads it in order and r3 writes it in the same order behind;
+- so nearly every move is one cycle and rides beside a multiply;
+- the table lookups read 2m as a signed word, so one shift gives both the segment and the fraction;
+- calm's blend works left and right side by side.
+
+By `interlock_scan` (a model, not a measurement), cycles a sample with stalls, 16-sample blocks:
+
+| | v10 | v11 |
+|---|---|---|
+| SD-1, MIX 126 | 285.4 | 161.4 |
+| RAT / TURB, MIX 127 (settled) | 353.0 | 200.1 |
+| RAT / TURB, MIX 126 (calm, `dear`) | 375.4 (8.3 % of a core) | 215.5 (4.8 %) |
+
+1,099 words of code become 1,080. With DRIV and TONE moving every block, instructions a block fall from
+4,070 to 3,144 (RAT, MIX 126). A pedal that has just switched on stores the walk's constants once.
+
+`m1` and `m2` are set linear for the walk. 109 instruction forms have neither a stock site nor
+a CHIP.md row: ordinary multiplies and adds with a parallel move.
+
 ## Open
 
-- v10 has not been flashed. To count: the image, then `COST-B`'s read with `dear` (MIX 126), the settled
-  state (MIX 127) and a MODE change under load; T1 for a few minutes, since the fix for v7's T1 junk
-  was ending earlier in the block and v10 ends earlier still.
-
 - The `-pword` (dirty LFO word) renders of `verify_distorx`: skipped on the owner's tree, whose
-  `dsp_host` lacks the option. `make check REMIX=acidtrack` otherwise passes there (20 Oct 2026).
-- Instruction forms: every form DISTORX uses has run on the owner's MK1 since v7 (ACIDV68 to
-  ACIDV71, DTXPR1); `verify_distorx` lists the ones with no site in the stock payloads.
+  `dsp_host` lacks the option. `make check REMIX=acidtrack` otherwise passes there.
+- Instruction forms: `verify_distorx` lists the ones with no site in the stock payloads.
 - The knobs DRIV/TONE/LEVL are applied once per block.
 
 ## Files

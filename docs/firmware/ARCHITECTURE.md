@@ -125,7 +125,7 @@ RAM `0x40200000` instead, behind a `halt` (a debugger path; `0x10adc0de`).
 
 - The OS executes from SDRAM (load base `0x40000400`, section 7), not in place
   from flash. Code stored in flash runs only after something copies it to
-  RAM: the bootstrap does this for the OS region ( `0x22a2` → `0x207e`, above); anything above
+  RAM: the bootstrap does this for the OS region (`0x22a2` → `0x207e`, above); anything above
   `0x200000` needs its own loader (the DRAM platform's boot detour is
   where one would sit, `docs/contributing/PLACEMENT.md`).
 - An image up to 2,080,768 B fits the region the OS already erases and
@@ -161,7 +161,7 @@ RAM `0x40200000` instead, behind a `halt` (a debugger path; `0x10adc0de`).
 - A soft reset (RCR SOFTRST) restarts the ColdFire and the bootstrap,
   and keeps SDRAM, but does not reset the DSP: the next OS's DSP upload
   (`0x40001e50`) starts and never returns (BOOT TRACE on the unit, OS
-  SWITCH build 4,; `docs/contributing/FAILURE_MODES.md`). What the DSP needs
+  SWITCH build 4; `docs/contributing/FAILURE_MODES.md`). What the DSP needs
   after it, measured on the unit (OS SWITCH builds 12-14): the host-side
   receive register drained, HPCR bit 7 cleared, and each core parked in a
   loader that hands the upload to the stock bootstrap
@@ -271,8 +271,8 @@ branch at `0x40083544` posts the same bits).
 
 ### ColdFire time per frame
 
-Jannik Aßfalg's exclusive profile.: his port build carries a
-`--work-profile` PC counter that is not in this tree.
+Jannik Aßfalg's profile, from a port build with a `--work-profile` PC counter
+that is not in this tree. Each routine's figure excludes the ones it calls.
 - Fixture: eight FLEX tracks looping a 440 Hz sample at 120 BPM, trigs on
   steps 1–4, DELAY on T1–T7, PLATE on T8.
 - 5,600 frames after a 20 s load.
@@ -385,7 +385,7 @@ of the unit's cycle-to-cycle noise.
 - **The stock DELAY adds nothing measurable** on one track or four, settled
   or with TIME moving. The routine `0x400031a0` is called from transfer
   state 5 of the level-6 eDMA chain (state entry `0x40004aaa`, the `jsr` at
-  `0x40004b12` ), which can nest inside the measured span; its cost is a
+  `0x40004b12`), which can nest inside the measured span; its cost is a
   fixed per-frame amount in every baseline either way. The profile's
   7,665-instruction row above is not visible as ISR time on the unit;
   neither is the sample analysis / correlation search under stretch.
@@ -398,7 +398,7 @@ of the unit's cycle-to-cycle noise.
   screen-lag predictor; the ISR share is the limit, since no task runs
   while it does.
 - **Spin-waits inside the ISR: two**, both polling the host port's HC bit
-  (`movew 0x20000004,%d0` at `0x4000ab26` and `0x4000a90c` ), per frame.
+  (`movew 0x20000004,%d0` at `0x4000ab26` and `0x4000a90c`), per frame.
   The ISR arms eDMA channels 1, 6 and 7 and leaves; the chain's two
   eDMA-status spins are in the delay routine (`0x400035a8`, `0x40003780`)
 - **DSP core 0, every take:** TUE 0, ROE 0, spin min 2,017–2,262 polls.
@@ -495,7 +495,7 @@ out); seven voices ~282–314 against ~231–272.
 - Not measured: 4 out unplugged; recording; the ColdFire DELAY; one MKII.
 
 Method, port side: `verify_set` pokes a trig on T1 step 2 by default, so
-every port run has T1 playing; `--poke-trig 0` (since) is the
+every port run has T1 playing; `--poke-trig 0` is the
 zero-voice run. The gate stages samples from the SAVED part of pattern 1 and
 plays pattern 1; working-part edits or a setup on another pattern give
 silent tracks with `0 failure(s)`. The OT's SAVE AS NEW leaves later edits

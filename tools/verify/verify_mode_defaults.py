@@ -119,8 +119,10 @@ def main():
     # The fixture: T1 FX2 = the first FX2 module with views, T2 FX1 = the
     # first FX1 module with views, both at their manifest defaults (MODE 0),
     # in every part of every bank.
+    # With AUX FRAME the engines run off the tracks: no track's FX2 is one.
+    off_tracks = remix.hidden if "AUX FRAME" in remix.modules else ()
     cases = []
-    for kind, keys in (("fx2", [k for k in remix.modules if k not in remix.fx1]),
+    for kind, keys in (("fx2", [k for k in remix.modules if k not in remix.fx1 and k not in off_tracks]),
                        ("fx1", list(remix.fx1))):
         best = None
         for k in keys:

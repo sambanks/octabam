@@ -1,0 +1,1 @@
+- **TIMER FIX** (`modules/timer-fix`) keeps pop-ups, setup pages and BRAIN's meters redrawing. In stock, tapping the tempo and holding FUNC for about 2.5 seconds after the last tap stopped every screen timer until a power cycle. In octabam, octabam-bus and octabam-verbs.

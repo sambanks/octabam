@@ -7,8 +7,9 @@ input pair, the level, the OTA, the VCA, pin 6, the Muffler (MUFF SOFT/HARD), th
 output coupling and DRIV. Every voice plays here, FM, MUFF, DIST and DRIV included.
 
 - **The seam** is ANALOG BD's: the stock `move a,x:>$20e` (payload A `P:0x39c`, B `P:0x1a2`) is a jsr into
-  `o3h.asm`. A record with the signature renders into `X:0` and continues after the source (A `P:0x426`, B
-  `P:0x221`); any other record returns into the stock source untouched.
+  `o3h.asm` (or into SAWWW first when both share the image, chaining non-SAWWW records to `oh01s + 2`). A record
+  with the signature renders into `X:0` and continues after the source (A `P:0x426`, B `P:0x221`); any other
+  record returns into the stock source untouched.
 - **The record** (octa303.s, `O3_SEAM`): format in `tools/octa303/seam/hyb.py`. Each piece carries its control
   words, the feature flags (FM, MUFF, DIST, ACID, KEEP) and DRIV's gain; with FM, the piece carries the cutoff, the
   resonance law and FM's depth instead of the ladder's coefficients, and the DSP looks them up per sample.
@@ -19,21 +20,20 @@ output coupling and DRIV. Every voice plays here, FM, MUFF, DIST and DRIV includ
   instruction forms with a stock site or a CHIP.md register row (`forms2.py`). Its
   tables (pin 6; per ladder index LB LK KF KD for FM; the clip's; DRIV's tanh and constants; 2,755 words) are the
   section's ptable, parked in the stock curve bank when DJ EQ is out of the remix.
-- **Memory**: X `$7c00..$7cff`, four blocks of 64 words (a voice's 32 state words, then its control block, all read
-  through r7), in stock's unreferenced `X:$7a92-$7fff`.
+- **Memory**: X `$7c00..$7cff`, four blocks of 64 words (a voice's 32 state words, then its control block), in stock's unreferenced `X:$7a92-$7fff`.
 
 - **A record whose sizes do not add up**: `start` plus the pieces' `n` must be 16; any other record renders
   32 zeros and continues after the source, so a damaged record cannot write past `X:0..31`.
 
-Cycles a sample, one voice: plain 485, FM 586, MUFF 601, DIST 568, DRIV 536, all four 826
-(`interlock_scan.py`).
+Cycles a sample, one voice: plain 412, FM 503, MUFF 534, DIST 501, DRIV 492, all four 804
+(`interlock_scan.py` over frames `o3hhost` ran).
 
 ## Asleep
 
 A note that dies stops costing. When the VCA has stayed closed (level 0, not rising) for 16,384 samples (about
 0.37 s), the voice sleeps at the frame's last call. Asleep, the ColdFire runs about 100 instructions a frame instead of
 about 1,400, and writes a sleep record (start 16, no pieces, HOLD). The DSP repeats the chain's last output word
-for the whole frame: about 12 cycles a sample instead of 485..826. The chain after the VCA settles near 0
+for the whole frame: about 12 cycles a sample instead of 412..804. The chain after the VCA settles near 0
 (up to a few dozen LSB, about −59 dBFS, with DRIV at 127), so the held word is that value and the sleep
 makes no step.
 
@@ -44,9 +44,10 @@ it would have without the sleep.
 
 ## Known limits
 
-- **`make cycles` does not count it** (hook sections are not in the figure). A plain voice costs about as much as
-  DISTORX + FET76 together on that core; one with FM, MUFF, DIST and DRIV all on ~1.7 times that. Put one hybrid
-  303 in T1–T4 and one in T5–T8.
+- **Cost on a core**: `make cycles` prices source-seam voices in a table below the FX slots (sleep 14 cycles a
+  sample, plain 413, all four dEVILish stages 887), alongside SAWWW when both are in the image (`X:$7b00..$7bff`
+  for SAWWW, `X:$7c00..$7cff` for OCTA303 SEAM, 3,226 of 4,096 words in DJ EQ's curve bank). Put at most one DSP
+  source voice in T1–T4 and one in T5–T8.
 - **It needs the stock curve bank**: a remix with OCTA303 SEAM leaves DJ EQ out, so the tables (2,755 words, and
   the other modules' P tables) are parked in X:$4840.. and read with `x:(`.
 - **It takes ANALOG BD's seam**: the two cannot share an image.

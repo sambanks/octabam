@@ -63,7 +63,12 @@ def table_inc(modules, remix):
         homes = recs[key]["homes"] if key in recs else []
         rows.append(f"dl_hm{k}:")
         for h, addr in enumerate(addrs[key]):
-            n = 7 + 2 * len(homes[h]["words"]) if h < len(homes) else 0
+            size = len(homes[h]["words"]) if h < len(homes) else 0
+            # DLPUMP keeps one demand effect a block; code past the block's end lies in the next track's FX2 buffer
+            if size and (addr - WIN) % 0x4000 + size > 0x4000:
+                raise SystemExit(f"DLPUMP: {key} at P:0x{addr:05x} is {size} words and ends at 0x{addr + size:05x}, past "
+                                 f"its window block, in the FX2 buffer of the next track")
+            n = 7 + 2 * size if size else 0
             mask = sum(1 << i for i, r in enumerate(REVERBS)
                        if r in live and (addr - WIN) % 0x4000 <= stock.SLOT_EXTENT[r])
             rows.append(f"        .long   {BLOCK_TRACK[_block(addr)]}, dl_blk{k}_{h}, {n}, {mask}, {_block(addr)}, 0")

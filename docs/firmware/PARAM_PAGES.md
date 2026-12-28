@@ -23,7 +23,7 @@ immediate references the table base; entries are reached individually.
 
 Two bases are in use. `E` = entry start (the layout below). `P = E + 0x38`
 = the pointer the lookup tables hold and every firmware routine receives
-( `FUN_40031da4`'s fixed returns are all `entry + 0x38`). A routine handed
+(`FUN_40031da4`'s fixed returns are all `entry + 0x38`). A routine handed
 `P` uses P-relative offsets: `min = P+0x6a`, `count = P+0x9a`, formatter
 array A `P+0x0ca`, widget array B `P+0x0fa`, enable bitmap
 `P+0x18a`/`P+0x18e`; the record is 0x192 bytes from `P`. The fields listed
@@ -509,15 +509,15 @@ formatter may read globals (tempo `0x80001814`, BPM×24).
 Array B (`P+0x0fa`) draws the widget; each has its position count
 hard-coded (`cmp #N` after a common prologue):
 
-| B | widget |
-|---|---|
-| `0x40047254` | 5-position ticks (CHORUS TAPS; borrowed for MODE/SIZE, so SIZE's 4 values sit on a 5-tick widget) |
-| `0x40047424` | 3-position (SPRING TYPE) |
-| `0x400477d4` | boolean (DELAY's switches) |
-| `0x400467a4` / `0x4004661c` | numeric bar (NOTE) |
-| `0x40046f10` / `0x40046d9c` / `0x40046c28` / `0x40046ab4` | the PLAYBACK-page select: 2 / 3 / 4 / 5 positions, one body, a `cmp #N-1` bound and a 17x7 icon table each (`0x400be2f2`, `0x400be2fa`, `0x400be306`, `0x400be316`); a value past the bound draws nothing. The 5-position one is unreferenced in stock; REPITCH's TSTR uses it, `docs/firmware/REPITCH.md`) |
-| `0x400479b4` | the knob (PTCH, RATE); a negative value draws its frame alone (`0x40047a0e`) |
-| `0` | plain dial printing A's text (stock DELAY TIME: `A=0x4003c718, B=0`; used for labelled selects wider than five because the tick widget stops at value 4) |
+| B | widget | `buf` on stack | max label |
+|---|---|---|---|
+| `0x40047084` / `0x40047254` / `0x40047424` / `0x400475f8` | 7 / 5 / 3 / 2-position ticks (`0x40047254` = CHORUS TAPS, used by `Formatter.STEPPED`; `0x40047424` = SPRING TYPE) | `%sp+35..43` (9 B before return address at `%sp+44`) | **8 chars** + NUL |
+| `0x400477d4` | boolean switch (DELAY's switches) | `%sp+32..39` (8 B before return address at `%sp+40`) | **7 chars** + NUL |
+| `0x400468e4` | 20-position icon (LFO WAVE) | `%sp+32..39` (8 B before return address at `%sp+40`) | **7 chars** + NUL |
+| `0x400467a4` / `0x4004661c` | numeric bar (NOTE; `0x4004661c` splits two lines at `%sp+42..46` and `%sp+47..51`) | `%sp+32..47` (16 B) / `%sp+42..51` (10 B) | **15 chars** / **9 chars** + NUL |
+| `0x40046f10` / `0x40046d9c` / `0x40046c28` / `0x40046ab4` | the PLAYBACK-page select: 2 / 3 / 4 / 5 positions, one body, a `cmp #N-1` bound and a 17x7 icon table each (`0x400be2f2`, `0x400be2fa`, `0x400be306`, `0x400be316`); a value past the bound draws nothing. The 5-position one is unreferenced in stock; REPITCH's TSTR uses it, `docs/firmware/REPITCH.md` | `%sp+40..47` (8 B before return address at `%sp+48`) | **7 chars** + NUL |
+| `0x400479b4` | the knob (PTCH, RATE); a negative value draws its frame alone (`0x40047a0e`) | `%sp+32..47` (16 B before return address at `%sp+48`) | **15 chars** + NUL |
+| `0` | plain dial printing A's text (stock DELAY TIME: `A=0x4003c718, B=0`; `0x4003786e` substitutes `0x400479b4`; used by `Formatter.WIDE_STEPPED`) | `%sp+32..47` (16 B before return address at `%sp+48`) | **15 chars** + NUL |
 
 A formatter overrides the count: a cloned slot inherits the donor's A/B,
 and a count-128 slot on a 3-entry word-label renderer draws nothing
@@ -527,11 +527,14 @@ formatter under the emulator (`emu_bringup._call`): FILTER HP/LP
 "12dB|24dB", ENV "BASE|WDTH", EQ TYP "LOW|PEQ|HIGH", PHASER NUM "2..10",
 COMB PTCH "A#0".."A 9".
 
-The buffer behind `buf`: five characters run on hardware (BusDelay
-"CLEAN"/"GRAIN"/"REVRS", BusVerb "PLATE", "1/16T"; stock's longest label is
-4); ten fault the unit (`VEC:04 ADDR 4E007890` on turning the knob,
-`docs/contributing/FAILURE_MODES.md`). Unmeasured: the length between,
-and whether A is consulted where B's count matters.
+Each widget routine allocates `buf` directly below its saved return address
+with no length argument (`sprintf(buf, label)`): overrunning `buf` overwrites
+the caller's saved PC at `%sp+frame_size` (`0x40037890` in the knob drawer
+`FUN_40037590`). On `0x40047254` (`Formatter.STEPPED`, `lea -44(%sp),%sp`,
+`buf = %sp+35`), a 10-character label (`"SHIFT DOWN"`) writes `'N'` (`0x4E`)
+and `'\0'` (`0x00`) into `%sp+44..45`, turning `0x40037890` into `0x4E007890`
+(`VEC:04 ADDR:4E007890`, `docs/contributing/FAILURE_MODES.md`). `schema.Param`
+and `label_fmt.emit` enforce these exact character bounds at build time.
 
 ## 8. Not decoded
 

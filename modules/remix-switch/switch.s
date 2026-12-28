@@ -463,7 +463,7 @@ osw_pick:
         move.l  (4,%a0),%d0
         add.l   (8,%a0),%d0
         sub.l   nhead,%d0
-        bmi.s   9f
+        bmi.w   9f
         cmp.l   count,%d0
         bcc.s   9f
         move.l  %d0,idx
@@ -476,6 +476,7 @@ osw_pickhome:
         moveq   #-1,%d0
         move.l  %d0,idx                 | FLASHED: clear the saved choice
 pick_dialog:
+        clr.b   osw_once                | the panel's switch is remembered
         | line 1: "BOOT <label>?"
         lea     line1,%a2
         clr.b   (%a2)
@@ -787,6 +788,8 @@ load_file:
 9:      move.l  tries,%d0               | re-reads this switch needed, for reading on the unit
         move.b  %d0,(OSW_MBOX+MB_ESCAPE+1).l
         tst.l   boot_pending
+        bne.s   load_hash
+        tst.b   osw_once                | REMOTE's COMMAND 5: boot it once, keep the saved choice
         bne.s   load_hash
         bsr.w   curname
         move.l  %a0,-(%sp)
@@ -1345,6 +1348,9 @@ boot_done: .long 0
 tries:  .long   0                   | reads of the file this switch (verify_read)
 last_fail: .long 0                  | a refusal on this boot: its BRAIN > REMIXES line
 boot_pending: .long 0
+        .global osw_once
+osw_once:     .byte 0           | 1: this switch is not saved (REMOTE's COMMAND 5)
+        .balign 2
 boot_project: .long 0
 boot_files: .long 0
 boot_name: .space NLEN

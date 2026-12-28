@@ -155,7 +155,7 @@ rmt_put:
 | longs 5 and 6 are the addresses of osw_names and osw_count), so it sends
 | the unit's own index and never sorts; a list that changed since, or an
 | index of another list, fails the hash and is refused here.
-        .weak   osw_names, osw_count, osw_idx, osw_scan, osw_answer
+        .weak   osw_names, osw_count, osw_idx, osw_scan, osw_answer, osw_once
         .globl  RMT_COMMAND
 RMT_COMMAND:
         lea     %sp@(-12),%sp
@@ -171,11 +171,11 @@ RMT_COMMAND:
         bne.w   9f
         cmp.l   #3,%d0
         bcs.s   5f
-        lea     osw_scan,%a0                    | ids 3 and 4 are REMIX SWITCH's
+        lea     osw_scan,%a0                    | ids 3, 4 and 5 are REMIX SWITCH's
         tst.l   %a0
         beq.s   9f
-        cmp.l   #3,%d0
-        bne.s   5f
+        cmp.l   #4,%d0
+        beq.s   5f
         cmp.l   osw_count,%d2
         bcc.s   9f
         move.l  %d2,%d3
@@ -231,6 +231,7 @@ rmt_cmds:
                                                 |   callback 0x4007ebf0 leaves the mode and reloads the project
         .long   rmt_boot                        | 3 boot a file of REMIX SWITCH's list
         .long   rmt_scan                        | 4 rescan /BRAIN/REMIXES
+        .long   rmt_boot_once                   | 5 boot a file once: as 3, not saved as the power-on choice
         .equ    NCMD, (. - rmt_cmds) / 4
 
 | 0x4007eb34 is what the SYSTEM menu's USB DISK MODE row reaches (0x40063728 ->
@@ -248,7 +249,14 @@ rmt_enter:
 | syncs the card and defers the load and the reset, with REMIX SWITCH's own
 | checks of the file.
 rmt_boot:
-        move.l  rmt_cmd_arg,%d0
+        clr.b   osw_once
+        bra.s   1f
+| COMMAND 5: the same, and the switch is not saved as the choice a power-on
+| boots, so a power cycle returns to the saved one (for test images).
+rmt_boot_once:
+        moveq   #1,%d0
+        move.b  %d0,osw_once
+1:      move.l  rmt_cmd_arg,%d0
         move.l  %d0,osw_idx
         clr.l   %sp@-
         jsr     osw_answer

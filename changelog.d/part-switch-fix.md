@@ -1,0 +1,1 @@
+- **PART SWITCH FIX** (`modules/part-switch-fix`) keeps audio trigs playing when a pattern change selects another Part in octabam, octabam-bus and octabam-verbs.

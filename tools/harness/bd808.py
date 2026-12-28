@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """DSP 808 reference, retrigger, automation and desk stability gates."""
-import array,pathlib,subprocess,sys
+import array,subprocess,sys
 import bd909
 sys.path.insert(0,str(bd909.ROOT/'modules/analog-bassdrum'))
 import dsp808,dsp909

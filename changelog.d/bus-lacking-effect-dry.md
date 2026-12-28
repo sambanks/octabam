@@ -1,0 +1,1 @@
+- **Octabam Bus: COMB FILTER from another project is dry on every track** (`tools/build/build_bus.py`). An effect the remix lacks plays dry and shows NONE, but COMB FILTER still ran on tracks 1 to 4 when a Part from a stock project or another remix held it. Its settings are kept, as before.

@@ -1,36 +1,56 @@
 {
- "version": "v0.7",
- "commit": "113a9b1a8f9e2f767a3570c0e1795fe430f21fbb",
+ "version": "v0.7.4",
+ "commit": "3566df8f2c57590808a848a7c74b875ea8345cb2",
  "dev": false,
- "build": "70",
- "date": "2026-12-17",
+ "build": "74",
+ "date": "2026-12-24",
  "remixes": [
   {
    "name": "octabam",
    "title": "octabam",
-   "version": "OCTABAM70",
-   "imageName": "OCTABAM 70",
+   "version": "OCTABAM74",
+   "imageName": "OCTABAM 74",
    "patch": "patches/octabam.obp",
-   "patchBytes": 357950,
-   "sha256": "81e2b73653592479d5d32ece56bc279c4532769b8da6190a852b2b9b541e57db"
+   "patchBytes": 367112,
+   "sha256": "d8a6b655cc72122b16100363af3e3436ccd8654286a4a5427db53bfb028e8eaa"
   },
   {
    "name": "octabam-verbs",
    "title": "octabam-verbs",
-   "version": "OCTABAM70",
-   "imageName": "OCTABAM-VRB 70",
+   "version": "OCTABAM74",
+   "imageName": "OCTABAM-VRB 74",
    "patch": "patches/octabam-verbs.obp",
-   "patchBytes": 348240,
-   "sha256": "25d2d838c272aa5b56bb6ef2e622462ede9bff63f72f59a60473f89a490f8977"
+   "patchBytes": 370436,
+   "sha256": "6b695524586f017ca35a22a0bc3f97b465431bba600749666b92e5d914451f15"
   },
   {
    "name": "octabam-bus",
    "title": "octabam-bus",
-   "version": "OCTABAM70",
-   "imageName": "OCTABAM-BUS 70",
+   "version": "OCTABAM74",
+   "imageName": "OCTABAM-BUS 74",
    "patch": "patches/octabam-bus.obp",
-   "patchBytes": 274160,
-   "sha256": "1ea7e5f0ca5bd14f648bba63a7ed4a110139e73fdd5fd5b01015db8731661791"
+   "patchBytes": 362443,
+   "sha256": "c4a62ce41b9cb15a8609b8bb629075497739dbac1aa9fb07ce087006f2cd335f"
+  },
+  {
+   "name": "acidtrack",
+   "title": "acidtrack",
+   "version": "OCTABAM74",
+   "imageName": "ACIDTRACK 74",
+   "patch": "patches/acidtrack.obp",
+   "patchBytes": 222650,
+   "sha256": "fb48a682403477dba66c910406ebe4a21ca89335796517fc88c1aab8b20c8519",
+   "community": true
+  },
+  {
+   "name": "cxosc-core",
+   "title": "cxosc-core",
+   "version": "OCTABAM74",
+   "imageName": "CXOSC-CORE 74",
+   "patch": "patches/cxosc-core.obp",
+   "patchBytes": 121102,
+   "sha256": "a02d2a842531a38ab22430073bfce2d7102172089b15ec83603cba1c10313c06",
+   "community": true
   }
  ]
 }

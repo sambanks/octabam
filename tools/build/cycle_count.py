@@ -12,11 +12,13 @@ nested `do`/`rep` in the body; both are checked and the count refused
 otherwise, except forward branches a module declares admissible with
 `; CYCLES_FORWARD_BRANCHES` in its header (a skip cannot cost more than the
 span). A mode fork (`; MODEFORK_*`) is priced as the worst of its arms.
+An effect with one loop per stage instead of one per sample declares
+`; CYCLES_STAGE_LOOPS` and marks each loop's `do` (`_measure_stages`).
 
 Not modelled: memory-contention stalls, which inflate the real figure. The
 result is a floor: exact for the code, optimistic about the bus.
 
-Usage:  python3 tools/build/cycle_count.py [--verify] [--json]
+Usage:  python3 tools/build/cycle_count.py [--verify] [--json] [--modes] [--seam]
 """
 import os
 import json
@@ -182,8 +184,10 @@ def prep(name):
         # the first payload's values: a module is priced once
         src = _m.dsp.source_for(sorted(_m.dsp.payloads)[0], src)
     if name in ("delay_server", "reverb_server") and "AUX RETURNS" in registry.remix(os.environ.get("REMIX")).modules:
-        from remix.geom import aux_returns
+        from remix.geom import aux_returns, frame_engine
         src = aux_returns(src)
+        if "AUX FRAME" in registry.remix(os.environ.get("REMIX")).modules:
+            src = frame_engine(src)
     if name == "delay_server":
         from remix import geom as _geom
         src = _geom.select(src, False)          # the shipping geometry
@@ -219,6 +223,77 @@ def assemble(src, tag):
         return (d / "s.bin").read_bytes(), syms
 
 
+STAGE_LOOPS = re.compile(r"^; CYCLES_STAGE_LOOPS\s*$", re.M)
+# A loop with a register count, and its price tag: `; CYCLES <stage>[/<mode>]
+# <passes a sample>`, or `; CYCLES none <why>` for a loop off the dear path.
+REG_LOOP = re.compile(r"^\s*do\s+[a-z]\w*\s*,\s*>?(\w+)\s*(;.*)?$", re.I)
+STAGE_TAG = re.compile(r";\s*CYCLES\s+(?:(none)\s+\S|(\w+)(?:/(\w+))?\s+(\d+)\b)")
+
+
+def _measure_stages(name, src, lines):
+    """Cycles for an effect that runs each stage as a loop over the block.
+
+    Every loop with a register count carries a tag, or the count is refused.
+    Within a stage the tags with different modes are alternatives and the
+    dearest is charged; loops with the same tag add. The stages add. A loop
+    inside another is priced by its own tag, and pays DO_SETUP for each pass
+    of the loop around it; a stage's own `do` is entered once a block, which
+    is left out like the rest of the per-block code.
+    """
+    loops = []
+    for j, l in enumerate(lines):
+        m = REG_LOOP.match(l)
+        if not m:
+            continue
+        tag = STAGE_TAG.search(m.group(2) or "")
+        if tag is None:
+            sys.exit(f"{name}.asm:{j + 1}: `{l.strip()}` has no `; CYCLES` tag")
+        end = next((k for k in range(j + 1, len(lines))
+                    if lines[k].strip().startswith(m.group(1) + ":")), None)
+        if end is None:
+            sys.exit(f"{name}: no `{m.group(1)}:` label found")
+        loops.append(dict(at=j, end=end, label=m.group(1), none=bool(tag.group(1)),
+                          stage=tag.group(2), mode=tag.group(3) or "",
+                          passes=int(tag.group(4) or 0)))
+    priced = [p for p in loops if not p["none"]]
+    if not priced:
+        sys.exit(f"{name}: no loop with a price")
+    for p in priced:
+        kids = [q for q in priced if p["at"] < q["at"] and q["end"] <= p["end"]]
+        p["kids"] = [q for q in kids
+                     if not any(r["at"] < q["at"] and q["end"] <= r["end"] for r in kids)]
+        inside = {j for q in kids for j in range(q["at"], q["end"] + 1)}
+        for j in range(p["at"] + 1, p["end"]):
+            if j not in inside and CONTROL_FLOW.match(lines[j]):
+                sys.exit(f"{name}.asm:{j + 1}: {lines[j].strip()}: "
+                         f"a stage's loop has to be straight-line")
+    marked = list(lines)
+    for p in sorted(priced, key=lambda p: -p["at"]):
+        marked.insert(p["at"] + 1, f"{MARKER}{p['at']}:")
+    blob, syms = assemble("\n".join(marked), name)
+    span = {}
+    for p in priced:
+        if f"{MARKER}{p['at']}" not in syms or p["label"] not in syms:
+            sys.exit(f"{name}: assembler dropped a label")
+        span[p["at"]] = syms[p["label"]] - syms[f"{MARKER}{p['at']}"]
+    stages, words = {}, 0
+    for p in priced:
+        # `do n,label` is two words; the loop inside is priced by its own tag
+        own = span[p["at"]] - sum(span[q["at"]] + 2 for q in p["kids"])
+        words += own
+        modes = stages.setdefault(p["stage"], {})
+        modes[p["mode"]] = modes.get(p["mode"], 0) + \
+            p["passes"] * (own + DO_SETUP * len(p["kids"]))
+    cycles = sum(max(m.values()) for m in stages.values())
+    note = "stage loops (" + ", ".join(
+        f"{s} " + "/".join(str(c) for c in m.values()) for s, m in stages.items()) + ")"
+    modes = [(s, k, cycles - max(m.values()) + c)
+             for s, m in stages.items() if len(m) > 1 for k, c in m.items()]
+    return dict(name=name, words=words, cycles=cycles, inner=note,
+                loop_end=priced[-1]["label"], total_words=len(blob) // 3,
+                marked=marked, modes=modes or [("stages", "", cycles)])
+
+
 def measure(name):
     """Cycles for one module's per-sample work.
 
@@ -237,6 +312,8 @@ def measure(name):
     """
     src = prep(name)
     lines = src.split("\n")
+    if STAGE_LOOPS.search(src):
+        return _measure_stages(name, src, lines)
 
     hits = [i for i, l in enumerate(lines) if SAMPLE_LOOP.match(l)]
     if not hits:
@@ -550,6 +627,242 @@ def verify(name, m):
     return plain == withlbl
 
 
+SEAM_KEYS = ("SAWWW", "OCTA303 SEAM", "ANALOG BD")
+SEAM_MARKER = "__cyc_seam"
+_TARGET_RE = re.compile(r"(?:func_|\$)([0-9a-f]+)$", re.I)
+
+
+def _seam_source(key, chained=False):
+    """(tag, entry_label, source_text) as assembled on Payload A for a source-seam voice."""
+    if key == "SAWWW":
+        stem = "ssaw_chain" if chained else "ssaw"
+        src = (ROOT / f"modules/sawww/{stem}.asm").read_text()
+        return stem, "sw01s", (src.replace("$fab1e0", "$4840")
+                               .replace("$fab3e0", "$0200")
+                               .replace("p:(", "x:("))
+    if key == "OCTA303 SEAM":
+        src = (ROOT / "modules/octa303-seam/o3h.asm").read_text()
+        return "o3h", "oh01s", src.replace("$fab1e0", "$4840").replace("p:(", "x:(")
+    if key == "ANALOG BD":
+        sys.path.insert(0, str(ROOT / "modules/analog-bassdrum"))
+        import ab_image  # noqa: E402
+        import dsp808  # noqa: E402
+        import dsp909  # noqa: E402
+        lay, vbase = ab_image.layout()
+        glue = (ab_image.GLUE.read_text()
+                .replace("@VBASE@", f"${vbase:x}")
+                .replace("@V808@", f"${ab_image.VOICES808:x}")
+                .replace("@CONT@", f"${ab_image.PAY['A']['cont']:x}"))
+        src = (glue + "\n" + dsp909.source(lay) + "\n"
+               + dsp808.source(dsp808.layout(ab_image.TABLES808), lay))
+        return "analog_bd", "zg01", src
+    sys.exit(f"unknown source-seam key {key!r}")
+
+
+def _seam_specs(key):
+    """[(mode_name, branch_taken_by_label, reg_do_trips_by_end_label), ...] for 16-sample block."""
+    if key == "SAWWW":
+        base = {"sw02n": False, "sw03y": True, "sw08o": True, "sw24h": False, "sw11r": True}
+        return [
+            ("1-note", {**base, "sw23e": True}, {"sw13c": 1, "sw14s": 6}),
+            ("3-note chord", {**base, "sw23e": False}, {"sw13c": 3, "sw14s": 18}),
+        ]
+    if key == "OCTA303 SEAM":
+        common = {"oh02n": False, "oh03y": True, "oh35b": True, "oh36c": True,
+                  "oh37k": True, "oh04o": True, "oh11r": True}
+        return [
+            ("sleep",
+             {**common, "oh34a": True, "oh06f": False, "oh08d": True},
+             {"oh07f": 32}),
+            ("plain",
+             {**common, "oh34a": False, "oh06f": True, "oh08d": False, "oh18k": False,
+              "oh12x": False, "oh19f": True, "oh13g": True, "oh15k": False, "oh16f": True,
+              "oh32a": True},
+             {"oh09p": 1, "oh31t": 16}),
+            ("all-4 dEVILish",
+             {**common, "oh34a": False, "oh06f": True, "oh08d": False, "oh18k": False,
+              "oh12x": False, "oh19f": False, "oh20n": False, "oh13g": False, "oh15k": False,
+              "oh16f": True, "oh32a": False, "oh24d": False, "oh21m": False, "oh22h": False,
+              "oh25v": False, "oh26p": False, "oh27k": False, "oh28f": False},
+             {"oh09p": 1, "oh31t": 16}),
+        ]
+    if key == "ANALOG BD":
+        # Peak block with a mid-block trigger (8 samples + trig reset + 8 samples = 16 samples).
+        return [
+            ("808",
+             {"zg02": False, "zg03": True, "zg05": True, "zv03": False, "zv05": False, "zv09": False},
+             {"zv07": 8}),
+            ("909",
+             {"zg02": False, "zg03": True, "zg05": False, "zq03": False, "zq05": False},
+             {"zq07": 8}),
+        ]
+    sys.exit(f"unknown source-seam key {key!r}")
+
+
+def _parse_pc(token, tag, text):
+    m = _TARGET_RE.search(token.strip())
+    if not m:
+        sys.exit(f"{tag}: cannot parse target PC from `{text}`")
+    return int(m.group(1), 16)
+
+
+def _walk_seam_mode(tag, dis, lo, hi, entry_pc, addr_to_labels, branches, reg_dos):
+    """Deterministically trace one 16-sample source-seam block and price via interlock_scan."""
+    import interlock_scan as il
+    pc = entry_pc
+    stack = []
+    loops = []  # [[body_start_pc, end_pc, remaining_trips], ...]
+    seq = []
+    for _ in range(30000):
+        if pc not in dis:
+            sys.exit(f"{tag}: execution reached undecoded PC 0x{pc:x}")
+        text, nwords = dis[pc]
+        ins = il.Ins(pc, text, nwords)
+        next_pc = pc + nwords
+        m = ins.mnem
+        done = False
+
+        def resolve_label(target_pc, kind):
+            hits = [lbl for lbl in addr_to_labels.get(target_pc, ())
+                    if lbl in (branches if kind == "branch" else reg_dos)]
+            if len(hits) != 1:
+                sys.exit(f"{tag}: unpriced {kind} `{text}` at 0x{pc:x} "
+                         f"(labels at 0x{target_pc:x}: {addr_to_labels.get(target_pc, ())})")
+            return hits[0]
+
+        if m == "do":
+            cnt_tok, end_tok = text.split(None, 1)[1].split(",", 1)
+            end_pc = _parse_pc(end_tok, tag, text)
+            cs = cnt_tok.strip()
+            if cs.startswith("#"):
+                raw = cs.lstrip("#<>").strip()
+                trips = int(raw[1:], 16) if raw.startswith("$") else int(raw, 10)
+            else:
+                trips = reg_dos[resolve_label(end_pc, "do")]
+            seq.append(ins)
+            if trips <= 0:
+                next_pc = end_pc
+            else:
+                loops.append([next_pc, end_pc, trips])
+        elif m in ("bsr", "jsr"):
+            tgt = _parse_pc(text.split()[-1], tag, text)
+            seq.append(ins)
+            if not (lo <= tgt < hi):
+                done = True
+            else:
+                stack.append(next_pc)
+                next_pc = tgt
+        elif m in ("bra", "jmp"):
+            tgt = _parse_pc(text.split()[-1], tag, text)
+            seq.append(ins)
+            if not (lo <= tgt < hi):
+                done = True
+            else:
+                next_pc = tgt
+        elif m in ("rts", "rti"):
+            seq.append(ins)
+            if not stack:
+                done = True
+            else:
+                next_pc = stack.pop()
+        elif ins.cond:
+            tgt = _parse_pc(text.split()[-1], tag, text)
+            taken = bool(branches[resolve_label(tgt, "branch")])
+            ins.taken = taken
+            seq.append(ins)
+            if taken:
+                if not (lo <= tgt < hi):
+                    done = True
+                else:
+                    next_pc = tgt
+        else:
+            seq.append(ins)
+
+        if done:
+            break
+        while loops and next_pc == loops[-1][1]:
+            loops[-1][2] -= 1
+            if loops[-1][2] > 0:
+                next_pc = loops[-1][0]
+                break
+            loops.pop()
+        pc = next_pc
+    else:
+        sys.exit(f"{tag}: trace exceeded 30,000 instructions")
+
+    total_cycles, stalls, _ = il.analyze(seq)
+    total_words = sum(i.nwords for i in seq)
+    total_stalls = sum(stalls.values())
+    frames = il.FRAMES
+    return dict(
+        block_frames=frames,
+        block_instructions=len(seq),
+        block_words=total_words,
+        block_cycles=total_cycles,
+        block_stalls=total_stalls,
+        instr_per_sample=round(len(seq) / frames, 2),
+        words_per_sample=round(total_words / frames, 2),
+        cycles_per_sample=round(total_cycles / frames, 2),
+        stalls_per_sample=round(total_stalls / frames, 2),
+    )
+
+
+def measure_source_seam(keys, worst_fx=0, chained_sawww=False):
+    """Price each requested DSP source-seam voice across its operating modes."""
+    if not keys:
+        return {}
+    import interlock_scan as il
+    out = {}
+    for key in keys:
+        tag, entry_lbl, src = _seam_source(key, chained=(key == "SAWWW" and chained_sawww))
+        lines = src.split("\n")
+        entry_idx = next((i for i, l in enumerate(lines)
+                          if l.strip().startswith(entry_lbl + ":")), None)
+        if entry_idx is None:
+            sys.exit(f"{tag}: entry label `{entry_lbl}:` not found")
+        marked = lines[:entry_idx + 1] + [f"{SEAM_MARKER}:"] + lines[entry_idx + 1:]
+        blob, syms = assemble(src, tag)
+        if entry_lbl not in syms:
+            sys.exit(f"{tag}: assembler dropped `{entry_lbl}`")
+        lo = 0x1000
+        nwords = len(blob) // 3
+        hi = lo + nwords
+        p = {lo + i: int.from_bytes(blob[3 * i:3 * i + 3], "little") for i in range(nwords)}
+        dis = il.disassemble(p, lo, hi)
+        for a in range(lo, hi):
+            if p.get(a, 0) == 0 and a not in dis:
+                dis[a] = ("nop", 1)
+        addr_to_labels = {}
+        for lbl, addr in syms.items():
+            addr_to_labels.setdefault(addr, []).append(lbl)
+        modes = {}
+        for mode_name, branches, reg_dos in _seam_specs(key):
+            m = _walk_seam_mode(tag, dis, lo, hi, syms[entry_lbl],
+                                addr_to_labels, branches, reg_dos)
+            cps = round(m["cycles_per_sample"])
+            wps = round(m["words_per_sample"])
+            m["core_with_worst_fx"] = worst_fx + cps
+            m["headroom_with_worst_fx"] = USABLE - (worst_fx + cps)
+            m["static_core_with_worst_fx"] = worst_fx + wps
+            m["static_headroom_with_worst_fx"] = USABLE - (worst_fx + wps)
+            modes[mode_name] = m
+        out[key] = dict(
+            stem=tag,
+            p_words=nwords,
+            modes=modes,
+            _src=src,
+            _marked=marked,
+        )
+    return out
+
+
+def verify_seam(entry):
+    """Verify the injected seam marker label emits zero words."""
+    plain, _ = assemble(entry["_src"], entry["stem"])
+    withlbl, _ = assemble("\n".join(entry["_marked"]), entry["stem"])
+    return plain == withlbl
+
+
 def main():
     if not ASM.exists():
         sys.exit(f"missing {ASM} -- run 'make setup'")
@@ -590,6 +903,24 @@ def main():
 
     worst, picks = bank_worst(rows, mods, remix.fx1, _stock_fx1,
                               frame_engine="AUX FRAME" in remix.modules)
+    seam_keys = (list(SEAM_KEYS) if "--seam" in args
+                 else [k for k in SEAM_KEYS if k in remix.modules])
+    seam_rows = measure_source_seam(
+        seam_keys,
+        worst_fx=worst,
+        chained_sawww=("SAWWW" in remix.modules and "OCTA303 SEAM" in remix.modules),
+    )
+    if "--verify" in args:
+        for k, entry in seam_rows.items():
+            ok = verify_seam(entry)
+            print(f"  {entry['stem']} ({k}): marker is a no-op ... "
+                  f"{'identical' if ok else 'DIFFERS'}")
+            if not ok:
+                sys.exit("seam marker changed codegen -- the count is not trustworthy")
+    seam_json = {
+        k: dict(stem=v["stem"], p_words=v["p_words"], modes=v["modes"])
+        for k, v in seam_rows.items()
+    }
     global OVER
     OVER = worst > USABLE
     legacy = ({m["name"]: m["cycles"] for m in rows}
@@ -604,6 +935,9 @@ def main():
         for m in rows:
             for lbl, alt, cyc in m.get("modes", []):
                 print(f"  {m['name']:16} {lbl:10} {alt:8} {cyc:>6}")
+        for k, v in seam_json.items():
+            for mname, md in v["modes"].items():
+                print(f"  {v['stem']:16} {'seam':10} {mname:15} {md['cycles_per_sample']:>6.1f}")
         return
     ceilings = {m["stem"]: m["max_per_core"] for m in mods if m.get("max_per_core")}
     if "--json" in args:
@@ -621,6 +955,7 @@ def main():
                                        if m["stem"] == stem): n
                                   for stem, n in picks},
                               declared_max_per_core=ceilings,
+                              source_seam=seam_json,
                               bank=bank, headroom=room,
                               # What OUR code may spend, per core. The
                               # remixer's budget row is read against this
@@ -654,8 +989,11 @@ def main():
     hooked = [m.key for m in registry.selected(remix) if m.dsp is not None and not m.is_stock
               and (m.menu is None or m.menu.stock_dsp)]
     if hooked:
+        _hnote = ("reached by a DspHook; source-seam voices priced below, not in FX slots"
+                  if any(k in seam_json for k in hooked)
+                  else "reached by a DspHook; not in the figure below")
         print(f"{'hook sections':{w}}  {'NOT COUNTED':>13}   "
-              f"[{', '.join(hooked)}] -- reached by a DspHook; not in the figure below")
+              f"[{', '.join(hooked)}] -- {_hnote}")
     print()
     mix = " + ".join(
         f"{n}x {k}" + (f" (declared ceiling {ceilings[k]} per core; the unit "
@@ -686,6 +1024,19 @@ def main():
           + ("   *** OVER ***" if worst > _usable else ""))
     print(f"{'':{w}}  {'':>13}   ⚠️ the counter reads ~270 LOW on the reverb "
           f"(CHIP.md s2); the wall is a CLIFF")
+    if seam_json:
+        print()
+        print("DSP source-seam voices (16-sample block: Table A-1 + interlock_scan stalls; "
+              f"headroom = {USABLE} - (1 voice + worst FX {worst})):")
+        print(f"  {'voice / mode':30} {'instr/smp':>9} {'words/smp':>9} "
+              f"{'cyc/smp':>9} {'stalls':>7} {'1v+FX':>8} {'headroom':>9}")
+        for k, v in seam_json.items():
+            for mname, md in v["modes"].items():
+                label = f"{k} ({mname})"
+                over = "  *** OVER ***" if md["headroom_with_worst_fx"] < 0 else ""
+                print(f"  {label:30} {md['instr_per_sample']:>9.1f} {md['words_per_sample']:>9.1f} "
+                      f"{md['cycles_per_sample']:>9.1f} {md['stalls_per_sample']:>7.1f} "
+                      f"{md['core_with_worst_fx']:>8} {md['headroom_with_worst_fx']:>9}{over}")
     if bank is None:
         print()
         print("  This remix carries none of the modules the 7 Aug hardware sweep")

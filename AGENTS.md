@@ -64,15 +64,23 @@ make reverb IN=loop.wav ARGS='--wet --mode all'
 Never claim something works because it assembled or linked. `make check` (run by CI) is
 the floor; `docs/contributing/TESTING.md` says what each gate proves and what
 none of them can see.
+`docs/contributing/TESTING_MAP.md` is where to start: which instrument
+answers which question, what to run for each kind of change, and how to
+drive a unit over USB (REMOTE, REMIX SWITCH, LOAD METER) without the panel.
 
-**Before opening a PR:** rebase onto `origin/main`. **Merging:** one PR at
+**Before opening a PR:** rebase onto `origin/main`. A draft PR runs no
+gates (only classify, docs and the unit tests); marking it ready runs them,
+so open a draft while you still expect to push to it, and mark it ready
+when the next push is the last one. **Merging:** one PR at
 a time, oldest ready first. Update a PR's branch once, just before its
-merge, and only when main has moved under it since its last green run: a
-file both changed (`git diff --name-only $(git merge-base origin/main
-HEAD) origin/main` against the PR's files), or a module, hook, cave or
-remix its gates build with. Otherwise merge it as it stands. Updating every
-open PR after every merge costs a full CI run each, which re-proves what
-no merge touched. CI's reach job runs the gates the diff reaches, and the
+merge, and only when main has changed a file the PR also changed since its
+last green run (`git diff --name-only $(git merge-base origin/main HEAD)
+origin/main` against the PR's files). Otherwise merge it as it stands, even
+when main moved a module, hook, cave or remix its gates build with: main's
+push run checks the merged tree, and a red main is fixed or reverted before
+the next merge. Almost every merge moves octabam's image, so updating for
+that would re-run every octabam gate on every PR, a full wide run each.
+CI's reach job runs the gates the diff reaches, and the
 `refhash` bit-identity pass for a build change, on every push to `main` and every
 PR, fork PRs included, on a runner that downloads the 1.40C for that run
 (`CONTRIBUTING.md` "Before you open a PR" is the rule and the reason); the
@@ -177,7 +185,8 @@ moment it costs real work, and add its line here.
 - [A measurement can be structurally blind to what it rules out](docs/contributing/TRAPS.md#trap-blind-instrument) — before a null result, ask what the instrument cannot see.
 - [`dsp_host -trace` skips the body of a `do` loop](docs/contributing/TRAPS.md#trap-trace-do) — the interpreter runs the loop in one step; trace with `-steptrace`.
 - [Sequential sample loops were priced as alternative modes](docs/contributing/TRAPS.md#trap-sequential-limiter): mark sequential loops explicitly; first-transient render gates catch previous-block gain lag.
-- [A permanent delay can lose its live flag](docs/contributing/TRAPS.md#trap-aux-frame-stamp) — AUX FRAME keeps the chain open and gives every core B sender the same block counter.
+- [A permanent delay can lose its live flag](docs/contributing/TRAPS.md#trap-aux-frame-stamp) — AUX FRAME keeps the chain open.
+- [A block counter of core B's own keeps the offset it booted with](docs/contributing/TRAPS.md#trap-core-label) — read core A's rotation at the frame-head handshake (`aux_label`), never count blocks separately.
 - [A bus client that registers and writes zero steals everyone's level](docs/contributing/TRAPS.md#trap-bus-zero-client) — N/(N+1) dilution; gate registration on the knob.
 - [r7 scratch `$00..$83` is the per-instance block; `$84+` hangs the unit](docs/contributing/TRAPS.md#trap-r7-scratch) — the slot census of the source is the truth, not the header map.
 - [A dump can resolve a dispatch entry for an effect it does not contain](docs/contributing/TRAPS.md#trap-dump-alias) — `SPEC=1` aliases the absent server to SEND; check which code the entry points at before believing negatives.
@@ -226,6 +235,7 @@ moment it costs real work, and add its line here.
 - [The boot verifier booted the wrong image](docs/contributing/TRAPS.md#trap-boot-verifier) — image and linked-runtime gates build their fixture before reading `out/`.
 - [`make … | grep | tail` reports tail's exit code](docs/contributing/TRAPS.md#trap-pipe-exit) — `> log; echo $?`.
 - [Matching an author's bytes with GNU as](docs/contributing/TRAPS.md#trap-gnu-as) — `lea SYM:l` for same-unit labels; `moveq`; the `-Ttext` 2-mod-4 `nop`.
+- [A conditional on a label's line is not counted in a skipped block](docs/contributing/TRAPS.md#trap-as-label-if) — `2: .if X` inside a false `.if` leaves its `.endif` unmatched; label on its own line.
 - [A voice with no sample stops on its first frame and takes the retrig count with it](docs/contributing/TRAPS.md#trap-no-sample-voice) — check voice +4 first; a sample behind every slot the track can reach.
 - [A bank-file fixture edits the file; the firmware parses it into a different RAM layout](docs/contributing/TRAPS.md#trap-work-file-ram) — anchor fixture edits to a known-good write; RAM addresses from the routine's arithmetic.
 - [A loader draft clobbered d0 and reused a0 after the hash](docs/contributing/TRAPS.md#trap-loader-regs) — `verify_dram_boot` watches entry and `fatal`.
@@ -233,6 +243,7 @@ moment it costs real work, and add its line here.
 - [The memory word-count fixture can race reach and shard snapshots](docs/contributing/TRAPS.md#trap-word-fixture) — ignore its scratch path so it is not planned or copied as a real remix.
 - [Replacing a stock routine can halt every other caller](docs/contributing/TRAPS.md#trap-stock-callee) — diff the routine and its callers with `tools/build/where.py`.
 - [`{byte 21, fn}` on the engine queue runs fn on the sys task](docs/contributing/TRAPS.md#trap-job21) — the task that handles the keys; a long job needs a type of its own at the engine's receive.
+- [An audio change can be consumed before its Part is ready](docs/contributing/TRAPS.md#trap-part-switch) — publish the change flags after both the bank and Part. `verify_part_switch_fix` interrupts the switch before the bank write.
 - [A gate at the step handler is a step early](docs/contributing/TRAPS.md#trap-step-ahead) — the first trig at PLAY was computed before PLAY; gate at the arm `0x40005ff0`.
 - [A forked port shares its DSP memory with its siblings](docs/contributing/TRAPS.md#trap-fork-shm) — `unshareRanges`; new shared maps need the same.
 - [The port ran under Rosetta and nothing said so](docs/contributing/TRAPS.md#trap-rosetta) — `file out/emu/ot_emu` is the check.
@@ -289,6 +300,9 @@ moment it costs real work, and add its line here.
 - [The port plays silence until a crossfader message arrives](docs/contributing/TRAPS.md#trap-port-xfader) — the gain table `0x80003c60` is zero until CC 48 or a `pot`; send one before any audio check.
 - [A MIDI start sent 0.1 s after a program change did not start the sequencer](docs/contributing/TRAPS.md#trap-start-after-pc) — wait 3 s and require `0x800065b8` byte 3 = 1 before measuring.
 - [`wait_running` returns before the loaded project's own state has arrived](docs/contributing/TRAPS.md#trap-load-settle) — wait for the BUS channel and a stored value to read as the new project's before sending.
+- [A closed file's block count changes when the kernel writes it back](docs/contributing/TRAPS.md#trap-writeback-blocks) — `card_retention` failed a passed gate; never compare `st_blocks` to tell whether a file changed.
+- [A re-enumeration can fit inside one audio block of the port](docs/contributing/TRAPS.md#trap-usb-reenumerate) — after alt 0, poll EP3 IN to pass device time; a `sleep` in the script passes none.
+- [A short `run` can end before the port has taken a USB transfer](docs/contributing/TRAPS.md#trap-usb-run-end) — `run` on until the reply is there; waiting on the wall clock never ends it.
 
 ## How docs are written here
 
