@@ -5,8 +5,7 @@ what each one decides. Then it builds a part from them: a chord track, a
 bass that follows the chords, and the bass played by a machine on an audio
 track.
 
-octabam and octabam-verbs have all five tools. octabam-bus has all but MIDI
-ROUTING, so step 3 below needs one of the other two.
+octabam, octabam-verbs and octabam-bus have all five tools.
 
 | tool | what it decides | where |
 | --- | --- | --- |

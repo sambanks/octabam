@@ -1,0 +1,1 @@
+- **MIDI ROUTING is in octabam-bus** (`tools/remix/official.py`), with MIDI ROUTING SCENES. A MIDI track's CHAN runs on past 16 to T1..T8 and its routes are set per Part on CHAN, as in octabam and octabam-verbs. The three remixes now differ only in their effects.
