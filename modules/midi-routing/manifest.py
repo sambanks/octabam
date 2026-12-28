@@ -1,4 +1,4 @@
-"""Per-track internal MIDI routing with a native CHAN-press window.
+"""MIDI tracks that play an audio track directly: CHAN T1..T8.
 
 A local fork of radiohagen's MIDI Loopback (https://github.com/radiohagen/octatrack-modules,
 modules/midi-loopback at 0ebe11e7f19fd6c48bf0109544d5da84326db86d, MIT; NOTICE beside this file).
@@ -15,8 +15,6 @@ NOTE_IN = 0x4000e34c
 
 def _producers_inc(modules, remix=None):
     out = ''
-    if 'MIDI ROUTING SCENES' in modules:
-        out += '.set HAVE_SCENES_BRIDGE,1\n'
     if 'LOCKS' in modules:
         out += '.set HAVE_LOCKS_MAP,1\n'
     return out
@@ -30,7 +28,7 @@ MODULE = Module(
     name="midi-routing", key="MIDI ROUTING", kind=Kind.CF_PATCH,
     category=Category.MIDI_USB, author='radiohagen',
     author_url="https://github.com/radiohagen/octatrack-modules",
-    doc="Press CHAN for per-Part EXT/INT/BOTH routing of MIDI-track notes and controls; CHAN T1..T8 plays one audio track.",
+    doc="A MIDI track's CHAN runs on past 16 to T1..T8: its notes, pitch bend and per-track CCs play that audio track directly.",
     proof=Proof.PORT,
     proof_note="STORE native Part/context and client machine checks pass; hardware testing outstanding",
     requires=("STORE",),
@@ -76,9 +74,9 @@ MODULE = Module(
             ("lb_setup_send", (0x4009ecb4,)),
             ("lb_control_send", (0x4009efe4, 0x4009f096, 0x4009f236)),
         ) for site in sites) + (
-        SymbolRef(0x400bc556, 0x4004ae08, "loopbackpage", "lb_channel_press", "confirm CHAN then open MIDI ROUTING"),
-        SymbolRef(0x400bc55a, 0x4004ae08, "loopbackpage", "lb_slot_commit", "CHAN release commits T1..T8 as CHAN OFF + target"),
-        SymbolRef(0x400d3f20, 0x4003c770, "loopbackpage", "lb_channel_format", "CHAN internal/both marker"),
+        *(SymbolRef(site, 0x4004ae08, "loopbackpage", "lb_slot_commit", "CHAN press and release apply as stock; T1..T8 as CHAN OFF + target")
+          for site in (0x400bc556, 0x400bc55a)),
+        SymbolRef(0x400d3f20, 0x4003c770, "loopbackpage", "lb_channel_format", "CHAN shows T1..T8"),
         *(SymbolRef(site, 0x4003b928, "loopbackpage", "lb_setup_format", "BANK/SBNK/PROG show -- on a T1..T8 track")
           for site in (0x400d3f24, 0x400d3f28, 0x400d3f30)),
         *(SymbolRef(site, stock, "loopbackpage", symbol, "a control that cannot reach a T1..T8 target shows --")

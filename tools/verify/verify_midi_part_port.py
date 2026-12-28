@@ -20,14 +20,14 @@ def main():
     a=ap.parse_args()
     p.OUT=p.ROOT/'out/native-part-lifecycle'
     p.freeze_candidate(p.OUT)
-    assert 'lb_dest_get' in p.symbols(), 'requires the Loopback test image'
+    assert 'lb_target_get' in p.symbols(), 'requires the MIDI ROUTING test image'
     w=p.fixture(a.project,'native',{})
     for path in (w/'project').glob('bank*.work'):
         def seed(data):
             for part in range(8):
                 for t in range(8):
                     at=p.otp.PART_BASE+part*p.otp.PART_STRIDE+9+0x4e2+36*t
-                    # DEST plus all four values of the unrelated low bits.
+                    # Every value of the flags byte's low bits (MIDI FOLLOW's and the old DEST's).
                     values={field:0 for field in FIELDS}
                     values[12]=((part+t)%4)|(((part+t)%3)<<2)
                     for field,value in values.items():data[at+field]=value

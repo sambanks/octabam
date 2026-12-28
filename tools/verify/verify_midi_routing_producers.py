@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Execute stock track producers through the installed routing adapters."""
+"""Execute stock track producers through the installed routing adapters.
+
+`route` in a fixture is the DEST a project saved with MIDI LOOPBACK (bits 2..3
+of the MIDI SETUP flags). MIDI ROUTING ignores it: every such track goes out
+of the ports as on stock. The internal route (`cache`) is what a T1..T8 target
+uses; the ring and receiver checks below set it directly."""
 from verify_midi_routing import Machine, MSG, decode, symbols
 from unicorn.m68k_const import *
 
 
-def prepare(track, route, channel=1, *, symbol_table=None):
+def prepare(track, route, channel=1, *, symbol_table=None, cache=None):
     m = Machine(symbol_table=symbol_table)
     m.put(0x46c82456, 0x400e21e0)
     for t in range(8):
@@ -12,7 +17,8 @@ def prepare(track, route, channel=1, *, symbol_table=None):
         m.put(0x40171442 + 36*t + 12, route*4 if t == track else 0, 1)
         m.put(0x46c76de0 + 68*t, channel, 1)
     m.put('lb_routes', 0, 1)
-    m.put(m.sym['lb_routes'] + track, route, 1)
+    if cache is not None:
+        m.put(m.sym['lb_routes'] + track, cache, 1)
     m.u.mem_write(0x46c78152, b'\xff'*2048)
     m.u.mem_write(0x46c79d70, b'\xff'*256)
     m.u.mem_write(0x46c76100, b'\xff'*2048)
@@ -22,6 +28,9 @@ def prepare(track, route, channel=1, *, symbol_table=None):
     if 'usbmidi_up' in m.sym:
         m.put('usbmidi_up', 1, 1)
         m.put('usbmidi_tx_busy', 1, 1)
+    if cache is None:
+        m.call('lb_part_sync')
+        assert all(m.get(m.sym['lb_routes'] + t, 1) == 0 for t in range(8)), 'a saved DEST was applied'
     return m
 
 
@@ -44,9 +53,9 @@ def main():
             m = prepare(track, route)
             m.call(0x4009e9a8, (track, 84, 100, 0))
             m.call(0x4009e9a8, (track, 84, 0, 0))
-            outputs(m, [(0x90,84,100), (0x90,84,0)], route)
+            outputs(m, [(0x90,84,100), (0x90,84,0)], 0)
             assert m.get('lb_internal_held') == 0
-    print('  [ok] real live trig-key on/off: eight tracks, EXT/INT/BOTH, DIN (USB when selected)')
+    print('  [ok] real live trig-key on/off: eight tracks, saved DEST EXT/INT/BOTH all out of DIN (USB when selected)')
 
     for track in range(8):
         for route in range(3):
@@ -59,7 +68,7 @@ def main():
                     m.put(0x8000000c, (255 ^ (1 << (other if tail else track))) << 8)
                     parent = 0x4005542c
                     m.call(0x4009eec8, (track,param,80,0), stop=parent, return_pc=parent)
-                    outputs(m,[msg],route)
+                    outputs(m,[msg],0)
     print('  [ok] real cached/tail pitch bend and channel pressure: all tracks/routes')
 
     for track in range(8):
@@ -75,7 +84,7 @@ def main():
                 m.call(0x4009ec70, (0,0))
                 msgs = [(0xb0,cc,val) for cc,val in zip((0,32),banks) if val >= 0]
                 msgs.append((0xc0,12))
-                outputs(m,msgs,route)
+                outputs(m,msgs,0)
     print('  [ok] real Part BANK/SBNK/PROG output, including six-byte bank pair')
 
     for route in range(3):
@@ -83,8 +92,8 @@ def main():
         for t in range(1,8):
             m.put(0x46c76de0+68*t,0,1)
         m.call(0x4009f288)
-        outputs(m,[(0xb0,123,0)],route)
-    print('  [ok] STOP panic follows track destinations')
+        outputs(m,[(0xb0,123,0)],0)
+    print('  [ok] STOP panic goes out of the ports whatever DEST was saved')
 
     # The exact adapters called by the two frame-control sender operands.
     for site,msg in ((0x4009fdbe,(0xe0,0,64)),(0x4009fe2c,(0xd0,70))):
@@ -92,19 +101,19 @@ def main():
             m=prepare(7,route)
             m.u.mem_write(MSG,bytes(msg))
             m.call(m.get(site+2),(len(msg),MSG),regs={UC_M68K_REG_D7:7},stop=site+6,return_pc=site+6)
-            outputs(m,[msg],route)
+            outputs(m,[msg],0)
     print('  [ok] installed frame bend/pressure operands route before DIN (USB when selected)')
 
     # Releases remain at their captured destinations after a route edit.
     for before in range(3):
         for after in range(3):
-            m=prepare(3,before)
+            m=prepare(3,0,cache=before)
             m.call(0x4009e9a8,(3,84,100,0))
             m.call('lb_set_route',(3,after))
             m.call(0x4009e9a8,(3,84,0,0))
             assert m.get('lb_internal_held') == 0
             assert len(decode(bytes(m.u.mem_read(0x47005000-m.get(0x400b967c),m.get(0x400b967c)))[::-1])) == (0 if before == 1 else 2)
-    print('  [ok] held live notes release at original destinations across every route edit')
+    print('  [ok] held live notes release at original destinations across every internal route change')
     contexts()
     feedback()
     overlapping_sources()
@@ -118,24 +127,20 @@ def contexts():
     for offset,value in ((0,2),(1,255),(2,7),(4,255),(12,4)):
         m.put(base+offset,value,1)
     m.call(0x4009ec70,(1,2))
-    outputs(m,[(0xc1,7)],1)
+    outputs(m,[(0xc1,7)],0)
     # A live key reads the UI Part while the sequencer stays in Part zero.
     m=prepare(4,0)
     m.put(0x100b14cf,1,1)
     base=0x40171442+0x18b2+4*36
     m.put(base,2,1);m.put(base+12,4,1)
     m.call(0x4009e9a8,(4,84,100,0));m.call(0x4009e9a8,(4,84,0,0))
-    outputs(m,[(0x91,84,100),(0x91,84,0)],1)
-    # Shared channel panic is a union, one CC per destination, not per track.
-    m=prepare(0,1)
-    m.call(0x4009f288)
-    outputs(m,[(0xb0,123,0)],2)
+    outputs(m,[(0x91,84,100),(0x91,84,0)],0)
     # A stray INT release cannot leak even without a previous owned note.
-    m=prepare(0,1)
+    m=prepare(0,0,cache=1)
     m.u.mem_write(MSG,bytes((0x80,84,0)))
     m.call('lb_track_send',(3,MSG),regs={UC_M68K_REG_D7:0})
     outputs(m,[],1)
-    print('  [ok] explicit bank/Part and UI/live contexts, shared-channel panic union, and unowned INT releases')
+    print('  [ok] saved DEST ignored in other bank/Part and UI/live contexts; unowned internal releases')
 
 
 def feedback():
@@ -148,7 +153,7 @@ def feedback():
         for midi_mode in (0, 1):
             for source in range(8):
                 for route in (1, 2):
-                    m = prepare(source, route, channel + 1, symbol_table=symbol_table)
+                    m = prepare(source, 0, channel + 1, symbol_table=symbol_table, cache=route)
                     m.receiver_setup()
                     m.put(0x46c82456, 0x400e21e0)
                     m.u.mem_write(0x8000003f, b'\xff' * 8)
@@ -181,7 +186,7 @@ def feedback():
     # Positive controls: the normal external input map still forwards.
     for channel in (0,10):
         for msg in ((0x90,84,100),(0xb0,34,80),(0xc0,12),(0xd0,80),(0xe0,0,80),(0xa0,84,80)):
-            m = prepare(0,1,symbol_table=symbol_table);m.receiver_setup();m.put(0x46c82456,0x400e21e0)
+            m = prepare(0,0,symbol_table=symbol_table,cache=1);m.receiver_setup();m.put(0x46c82456,0x400e21e0)
             m.u.mem_write(0x8000003f,b'\xff'*8);m.put(0x80000012,1)
             m.put(0x80000000,0,1);m.put(0x100b14cc,0,1)
             m.dispatch(bytes((msg[0]|channel,*msg[1:])))
@@ -239,7 +244,7 @@ def feedback_guard_controls():
     """
     symbol_table = symbols()
     for fault in ('none', 'midi-forwarding', 'no-listener'):
-        m = prepare(0, 1, symbol_table=symbol_table)
+        m = prepare(0, 0, symbol_table=symbol_table, cache=1)
         m.receiver_setup()
         m.put(0x46c82456, 0x400e21e0)
         m.u.mem_write(0x8000003f, b'\xff' * 8)

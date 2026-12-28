@@ -1,7 +1,7 @@
 /* Producer adapters. Never infer source track from an output channel.
  * C sender arguments are (length, bytes); preserve all producer registers.
- * Explicit route contexts: live keys use UI Part; bank/program uses the
- * bank/Part arguments of the stock setup sender; frame output uses cache.
+ * Routes come from the applied cache (lb_part_sync): a T1..T8 track's
+ * messages go inside to its target, every other track's out of the ports.
  */
     .include "remix.inc"
     .text
@@ -15,27 +15,21 @@
     movem.l (%sp),%d0-%d7/%a0-%a6
     lea 60(%sp),%sp
 .endm
-lb_track_send:
-    SAVE
-    moveq #-1,%d6
-    bra.w .args
+/* Every producer goes out as its track's applied route: EXT, or inside to
+ * its T1..T8 target. d7 = the source track: the frame senders' own d7, the
+ * live key's d5, the setup sender's a3. */
 lb_key_send:
     SAVE
     move.l %d5,%d7
-    jsr store_part_ui_context
-    bra.s .context
+    bra.s .applied
 lb_setup_send:
     SAVE
     move.l %a3,%d7
-    /* sender args 8 + return 4 + setup frame 44 + return 4 */
-    move.l 120(%sp),%d0
-    lsl.l #2,%d0
-    add.l 124(%sp),%d0
-.context:
-    move.l %d0,%d1
-    move.l %d7,%d0
-    jsr lb_dest_at
-    move.l %d0,%d6
+    bra.s .applied
+lb_track_send:
+    SAVE
+.applied:
+    moveq #-1,%d6
 .args:
     move.l 64(%sp),%d2
     move.l 68(%sp),%a0
@@ -43,47 +37,15 @@ lb_setup_send:
     RESTORE
     rts
 
-/* Cached live controls still have their source in d7. Ignore the generic
- * received-CC setter: its echoed traffic must not acquire an internal copy.
- * Preview is an original track event, just like turning the panel knob. */
+/* Live controls keep their source track in d7. */
 lb_control_send:
     SAVE
-    move.l 132(%sp),%d0
-    bsr.s .control_route
+    moveq #-1,%d6
     bra.s .args
-.control_route:
-    .ifdef HAVE_SCENES_BRIDGE
-    cmpi.l #scn_morph,%d0
-    bcs.s .native_control
-    cmpi.l #scn_invalidate,%d0
-    bcc.s .native_control
-    jsr lb_scenes_dest
-    rts
-.native_control:
-    .endif
-    cmpi.l #0x4005542c,%d0
-    beq.s .control_original
-    cmpi.l #0x40043b0e,%d0
-    beq.s .control_original
-    moveq #0,%d6
-    rts
-.control_original:
-    /* This producer reads the applied bank/Part, not the UI context. */
-    moveq #0,%d1
-    move.b 0x80000002,%d1
-    lsl.l #2,%d1
-    moveq #0,%d0
-    move.b 0x80000003,%d0
-    add.l %d0,%d1
-    move.l %d7,%d0
-    jsr lb_dest_at
-    move.l %d0,%d6
-    rts
 /* All CC/PB/pressure tail branches converge before restoring d7. */
 lb_control_tail:
     SAVE
-    move.l 120(%sp),%d0
-    bsr.s .control_route
+    moveq #-1,%d6
     move.l 124(%sp),%d2
     move.l 128(%sp),%a0
     bsr.w lb_packet

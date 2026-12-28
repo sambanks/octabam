@@ -13,8 +13,8 @@ Port checks (OT_PROJECT=<a fresh project>), two runs on a fresh project with no 
   quiet: every audio channel OFF, AUDIO NOTE IN OFF, AUDIO CC IN OFF, auto channel OFF.
   traps: AUDIO NOTE IN on, T5 listening on channel 1 (M1's stand-in), auto channel 2 (M2's stand-in), the
          active track T8; UART plays note 84 on channel 1, then on channel 2.
-Panel (OT_PROJECT too): NOTE SETUP CHAN turned from 1 to T3 and pressed stores CHAN OFF + T3 and shows T3 on
-ROUTING; the project saved through the native SAVE keeps that form in its bank file.
+Panel (OT_PROJECT too): NOTE SETUP CHAN turned from 1 to T3 and applied, by pressing A as on stock and by YES,
+stores CHAN OFF + T3 and shows T3; the project saved through the native SAVE keeps that form in its bank file.
 Each run must give T3 the locks of 74, 79 and 88 (notes outside the chromatic keys 72..96 folded by octaves, so no
 stock sample trig or mute fires) and T1 CX OSC's 48 unfolded; the traps run must give T5 and T8 only the UART notes;
 M1's CC1 (CC 16, base 90, a step-9 lock of 30) must move only T3's playback A, and its CC2 (CC 48, the crossfader)
@@ -76,11 +76,7 @@ def linked():
         m.put(setup(0), chan, 1)
         got = call("lb_target_get", 0)
         assert got == want, (hex(value), chan, got)
-    flags(0, 0x34)
-    m.put(setup(0), 0, 1)
-    assert call("lb_dest_get", 0) == 1, "DEST reads its own bits beside a target"
-    assert call("lb_dest_set", 0, 2) == 1 and flags(0) == 0x38, "a DEST edit keeps the target"
-    print("[ok] stored form: CHAN OFF + flags bits 4..7; a set CHAN or a value past T8 names no target; DEST kept")
+    print("[ok] stored form: CHAN OFF + flags bits 4..7; a set CHAN or a value past T8 names no target")
 
     # NOTE SETUP: the commit stages CHAN OFF and writes the target; a channel or OFF clears it.
     m.put(UI_TRACK, 0, 1)
@@ -368,12 +364,13 @@ def panel(src):
     script = key(100, 0x31) + key(600, 0x35) + key(1100, 0x10)
     script += "1600 key 0x2d down\n1700 key 0x22 down\n1850 key 0x22 up\n1950 key 0x2d up\n"
     script += "".join(f"{2300 + 200 * i} enc 0 4\n" for i in range(18))      # 1 -> 19 = T3
-    script += key(6000, 0x38)
-    save = script + key(7000, 0x38) + key(7400, 0x32)
+    apply_yes = script + key(6000, 0x31)                                        # YES
+    script += key(6000, 0x38)                                                   # knob A's push
+    save = script + key(7400, 0x32)
     for at, k in zip(range(8000, 12200, 700), [0x1c, 0x21, 0x20, 0x31, 0x31]):
         save += key(at, k)
     fails = 0
-    for name, text, end in (("press", script, 7000), ("save", save, 42000)):
+    for name, text, end in (("press", script, 7000), ("yes", apply_yes, 7000), ("save", save, 42000)):
         path = w / f"{name}.txt"
         path.write_text(text + f"{end} quit\n")
         p.run(w, name, ["--rtc", "1800000000", "--live-script", path, "--lcd", w / f"{name}.lcd",

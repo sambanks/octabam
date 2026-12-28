@@ -1,25 +1,18 @@
-Route each MIDI track to external MIDI, the Octatrack's internal MIDI receiver,
-or both. For example, an internal MIDI track can sequence audio-track CC
-controls while another MIDI track drives external equipment. A MIDI track can
-also play one audio track directly: set its CHAN to T1..T8.
+Play one audio track straight from a MIDI track: set the MIDI track's CHAN to
+T1..T8. Its notes, arp and chords play that audio track and nothing else, with
+no MIDI cable, no channel to match and AUDIO NOTE IN left OFF.
 
-MIDI Routing was called MIDI LOOPBACK before. Projects made with it load
-unchanged, with every DEST and T1..T8 setting kept.
-
-## Operation
-
-1. On a MIDI track, open NOTE SETUP with FUNC + SRC.
-2. Choose A: CHAN, then press A to apply it and open ROUTING.
-3. Turn A: DEST to EXT (default), INT, or BOTH. Changes apply immediately.
-4. Press A, YES or NO to close. Track/page keys close the window first.
-
-CHAN shows an I or B suffix for INT or BOTH. CHAN OFF still disables sequencer
-output.
+MIDI Routing was called MIDI LOOPBACK before.
 
 ## Play an audio track (T1..T8)
 
-Turn CHAN past 16 to T1..T8, then press A. The MIDI track's notes, arp and
-chords now play that audio track, and nothing else:
+1. On a MIDI track, open NOTE SETUP with FUNC + SRC.
+2. Turn A: CHAN past 16 to T1..T8.
+3. Press A or YES to apply it, as for any NOTE SETUP value.
+
+![MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.](../../img/midi-routing/channel-target.png)
+
+The MIDI track then plays that audio track:
 
 - The audio track needs no MIDI channel and AUDIO NOTE IN can stay OFF.
 - No note leaves the DIN or USB ports. Other tracks, whatever channel they
@@ -38,41 +31,29 @@ chords now play that audio track, and nothing else:
   (the crossfader, scenes, bank select, 61 and 112-127) or that CC MAP
   takes, go nowhere. Their values show `--` on the CTRL pages and on NOTE
   SETUP's BANK, SBNK and PROG.
+- With MIDI Scenes in the remix, the MIDI track's scene CCs reach the audio
+  track too, by the same rules, and never leave the ports.
 
 ![MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.](../../img/midi-routing/ctrl-target.png)
 
-ROUTING shows the audio track in place of DEST. Choose a channel or OFF to go
-back to normal routing. Receiver channel assignments and receive switches still apply.
-DEST is saved per MIDI track in each native Part. Fresh Parts use EXT.
+Choose a channel or OFF to go back: the MIDI track then sends to the DIN and
+USB ports as on stock. T1..T8 is saved per MIDI track in each Part.
 
 ## Notes
 
-MIDI Routing needs STORE. With MIDI Scenes, scene CCs follow the same DEST:
-each MIDI track's scene CCs, and the crossfader's, go where that track's
-notes go, using the Part the scenes are mixing. This is part of MIDI
-Routing: the build adds it whenever MIDI Scenes is in the remix, and it has no
-controls.
+MIDI Routing needs STORE.
 
-Held notes are released at their original destination when routes change.
-Avoid overlapping internal and external held notes on the same channel/pitch:
-the stock receiver merges their held-note state, and the first release ends
-the shared note. Independent sustain from each source is not supported. Internal delivery filters out MIDI-track receivers,
-so it cannot retrigger a MIDI track through the internal path, even with
-matching MIDI/auto-channel assignments. A no-listener internal note-on is
-rejected before it can allocate held state without an audio recipient. External echo loops remain
-possible when BOTH output returns through a cable or another device; use INT
-for internal-only control.
-Clock, transport, SysEx and project-wide program-change sync stay global.
-
-Stock 1.40C cold project load resets the destination flags to zero (EXT) in
-both working and saved Parts. The native flags field accepts only zero on stock,
-whereas STORE allows 0–0x90; INT/BOTH occupy bits 2–3 and T1..T8 bits 4–7.
-A T1..T8 track is stored as CHAN OFF, so stock loads it silent: it sends
-nothing to external gear. Saving that bank on stock loses its INT/BOTH and
-T1..T8 settings. Other bank files stay
-unchanged until saved; keep a separate backup before returning to stock.
-
+Several MIDI tracks can play one audio track. Avoid holding the same pitch from
+two of them: the audio track keeps one held state per pitch, and the first
+release ends the note.
 
 Sequenced routing follows each MIDI track's applied Part, independently of
-an audio voice retaining another Part or a Part selected for editing. Matching
-audio and MIDI track numbers do not imply shared playback state.
+an audio voice retaining another Part or a Part selected for editing.
+Save, Reload, Clear and Paste use the existing Part operations.
+
+## Stock compatibility
+
+A T1..T8 track is stored as CHAN OFF plus the audio track in a spare byte of
+the Part. Stock 1.40C loads it as CHAN OFF, so it sends nothing, and clears the
+byte on a cold project load. Saving the bank on stock loses the T1..T8 setting.
+Keep a separate project backup before returning to stock if it matters.
