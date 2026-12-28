@@ -2641,6 +2641,7 @@ def _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BAS
     LFO01_MARK = "LFO lines 0-1: ROLLED TOO"
     PTABLE_MARK = "$fab1e0"          # schema.DspSection.ptable's literal
     PTABLE2_MARK = "$fab2e0"         # schema.DspSection.ptable2's literal
+    HOOK_CHAIN_MARK = "$fab3e0"      # schema.DspOverride's harvested chain target literal
 
     # ---- XTABLE: the P tables go to the stock curve bank ------------
     _xt_base, _xt_words = stock_mod.CURVE_BANK
@@ -3114,6 +3115,16 @@ def _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BAS
         # first; each literal rewritten to its own start), then ptable2.
         _ltab = ((LFO01 + LFOTAB) if LFO01_MARK in src else LFOTAB) \
             if _lfo else []
+        _chain_to = None
+        if HOOK_CHAIN_MARK in src:
+            if src.count(HOOK_CHAIN_MARK) != 1:
+                sys.exit(f"payload {tag}: {name}: expected one {HOOK_CHAIN_MARK} chain literal")
+            _ovrs = [o for o in getattr(remix_modules()[name], "dsp_overrides", ())
+                     if o.site_on(tag) is not None]
+            if len(_ovrs) != 1 or (tag, _ovrs[0].site_on(tag)) not in hook_chain:
+                sys.exit(f"payload {tag}: {name} carries {HOOK_CHAIN_MARK}, "
+                         f"and its overridden hook was not placed before it")
+            _chain_to = hook_chain[(tag, _ovrs[0].site_on(tag))] + 2
 
         def _try_runs(xh):
             """First run the module fits, as (run, table, source, origin,
@@ -3142,7 +3153,17 @@ def _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BAS
                         _s2, _xt_sites[name] = _p2x(_s2, name)
                     else:
                         _c += len(_tab)
+                if _chain_to is not None:
+                    _wa, _ = assemble_syms(_s2.replace(HOOK_CHAIN_MARK, "$100"), _c, label=name)
+                    _wb, _ = assemble_syms(_s2.replace(HOOK_CHAIN_MARK, "$200"), _c, label=name)
+                    _diffs = [i for i, (x, y) in enumerate(zip(_wa, _wb)) if x != y]
+                    if len(_diffs) != 1 or _diffs[0] == 0:
+                        sys.exit(f"payload {tag}: {name}: {HOOK_CHAIN_MARK} did not assemble to one extension word")
+                    _bra_pc = _c + _diffs[0] - 1
+                    _s2 = _s2.replace(HOOK_CHAIN_MARK, f"${(_chain_to - _bra_pc) & 0xFFFFFF:x}")
                 _w, _syms = assemble_syms(_s2, _c, label=name)
+                if _chain_to is not None and len(_w) != len(_wa):
+                    sys.exit(f"payload {tag}: {name}: chain displacement changed code length")
                 last = (_c, len(_w))
                 if _c + len(_w) <= _end:
                     fit = (_r, _tab, _s2, _c, _w, _syms)
@@ -3260,6 +3281,15 @@ def _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BAS
                 sys.exit(f"payload {tag}: {name}'s hook site P:0x{_hs:05x} holds "
                          f"{_got[0]:06x} {_got[1]:06x}, not stock "
                          f"{_want[0]:06x} {_want[1]:06x}; refusing")
+            if DSP_OVR.get((tag, _hs)) == name:
+                _eoff = _syms[_h.label] - cursor
+                if tuple(words[_eoff:_eoff + 2]) != _want:
+                    sys.exit(f"payload {tag}: {name} {_h.label} does not start with the displaced "
+                             f"stock instruction {_want[0]:06x} {_want[1]:06x}; refusing to chain")
+                hook_chain[(tag, _hs)] = _syms[_h.label]
+                print(f"  {'HOOK':13} P:0x{_hs:05x}    {name} {_h.label} P:0x{_syms[_h.label]:05x} "
+                      f"BRIDGED: another section's hook chains past its replay")
+                continue
             wrw_p_at(_hs, 0x0BF080)
             wrw_p_at(_hs + 1, _syms[_h.label])
             print(f"  {'HOOK':13} P:0x{_hs:05x} -> {name} {_h.label} "

@@ -7,8 +7,9 @@ input pair, the level, the OTA, the VCA, pin 6, the Muffler (MUFF SOFT/HARD), th
 output coupling and DRIV. Every voice plays here, FM, MUFF, DIST and DRIV included.
 
 - **The seam** is ANALOG BD's: the stock `move a,x:>$20e` (payload A `P:0x39c`, B `P:0x1a2`) is a jsr into
-  `o3h.asm`. A record with the signature renders into `X:0` and continues after the source (A `P:0x426`, B
-  `P:0x221`); any other record returns into the stock source untouched.
+  `o3h.asm` (or into SAWWW first when both share the image, chaining non-SAWWW records to `oh01s + 2`). A record
+  with the signature renders into `X:0` and continues after the source (A `P:0x426`, B `P:0x221`); any other
+  record returns into the stock source untouched.
 - **The record** (octa303.s, `O3_SEAM`): format in `tools/octa303/seam/hyb.py`. Each piece carries its control
   words, the feature flags (FM, MUFF, DIST, ACID, KEEP) and DRIV's gain; with FM, the piece carries the cutoff, the
   resonance law and FM's depth instead of the ladder's coefficients, and the DSP looks them up per sample.
@@ -43,8 +44,10 @@ it would have without the sleep.
 
 ## Known limits
 
-- **`make cycles` does not count it** (hook sections are not in the figure). By the model a plain voice takes
-  9.1 % of a core, one with FM, MUFF, DIST and DRIV all on 17.7 %. Put one hybrid 303 in T1–T4 and one in T5–T8.
+- **Cost on a core**: `make cycles` prices source-seam voices in a table below the FX slots (sleep 14 cycles a
+  sample, plain 413, all four dEVILish stages 887), alongside SAWWW when both are in the image (`X:$7b00..$7bff`
+  for SAWWW, `X:$7c00..$7cff` for OCTA303 SEAM, 3,226 of 4,096 words in DJ EQ's curve bank). Put at most one DSP
+  source voice in T1–T4 and one in T5–T8.
 - **It needs the stock curve bank**: a remix with OCTA303 SEAM leaves DJ EQ out, so the tables (2,755 words, and
   the other modules' P tables) are parked in X:$4840.. and read with `x:(`.
 - **It takes ANALOG BD's seam**: the two cannot share an image.

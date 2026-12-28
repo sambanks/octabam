@@ -140,5 +140,25 @@ held:
             self.measure(self.SOURCE.replace("; CYCLES none cheaper than", "; CYCLES hold 1 not"))
 
 
+@unittest.skipUnless(cycle_count.ASM.exists(), "dsp_asm not built")
+class SourceSeamTests(unittest.TestCase):
+    def test_all_source_seam_voices_price_and_verify(self):
+        rows = cycle_count.measure_source_seam(cycle_count.SEAM_KEYS, worst_fx=8)
+        self.assertEqual(set(rows), set(cycle_count.SEAM_KEYS))
+        for key, entry in rows.items():
+            self.assertTrue(cycle_count.verify_seam(entry), key)
+        sawww = rows["SAWWW"]["modes"]
+        self.assertLess(sawww["1-note"]["cycles_per_sample"],
+                        sawww["3-note chord"]["cycles_per_sample"])
+        o3 = rows["OCTA303 SEAM"]["modes"]
+        self.assertLess(o3["sleep"]["cycles_per_sample"], o3["plain"]["cycles_per_sample"])
+        self.assertLess(o3["plain"]["cycles_per_sample"],
+                        o3["all-4 dEVILish"]["cycles_per_sample"])
+        ab = rows["ANALOG BD"]["modes"]
+        self.assertLess(ab["808"]["cycles_per_sample"], ab["909"]["cycles_per_sample"])
+        self.assertEqual(sawww["1-note"]["headroom_with_worst_fx"],
+                         cycle_count.USABLE - (8 + round(sawww["1-note"]["cycles_per_sample"])))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -236,11 +236,16 @@ def main():
         return "PASS limit-validate: the Part validator keeps the first two signed tracks and unsigns the third"
 
     # 6. beside another machine the limit counts every kind (modules/hooks MC_LIMIT, mc_sig_table):
-    #    T1 signed by the other machine on the list (WAVE 'W','V',1, else CX OSC 'C','X',1) and T2 by OCTA303,
-    #    so a third pick is refused; with T1 alone it is not. Only the remix's own machines count: a signature
-    #    of a machine the remix lacks plays as FLEX (ANALOG BD is a MACHINES client, not on this list).
+    #    T1 signed by the other machine on the list (WAVE 'W','V',1, SAWWW 'S','W',1, else CX OSC 'C','X',1)
+    #    and T2 by OCTA303, so a third pick is refused; with T1 alone it is not. Only the remix's own machines
+    #    count: a signature of a machine the remix lacks plays as FLEX (ANALOG BD is a MACHINES client, not on this list).
     if rows - 5 >= 2:
-        other, oname = ((0x57, 0x56, 1), "WAVE") if "wc_type" in sym else ((0x43, 0x58, 1), "CX OSC")
+        if "wc_type" in sym:
+            other, oname = (0x57, 0x56, 1), "WAVE"
+        elif "sw_type" in sym:
+            other, oname = (0x53, 0x57, 1), "SAWWW"
+        else:
+            other, oname = (0x43, 0x58, 1), "CX OSC"
         absig = lambda base, t: [f"{base + 0x3C + 30 * t + i:#x}={v:#x}" for i, v in enumerate(other)]
 
         def limit_mixed(name, ours):

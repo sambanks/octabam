@@ -956,7 +956,7 @@ class DspSection:
 # Text the build substitutes in DSP sources itself (build_bus.py), which a
 # DspSection.subst key or value may not overlap. AGENTS.md "build-time
 # markers and base literals count when they appear in COMMENTS".
-SUBST_RESERVED = ("$30000", "$facade", "$fab1e0", "$fab2e0", "; ROTLATCH", "; ROTINIT",
+SUBST_RESERVED = ("$30000", "$facade", "$fab1e0", "$fab2e0", "$fab3e0", "; ROTLATCH", "; ROTINIT",
                   "_OVERRIDE", "XBUS_GATE", "; HOSTGUARD",
                   "LFO lines 0-1: ROLLED TOO")
 
@@ -1665,7 +1665,7 @@ class Override:
     module: str
 
 
-SELECTABLE = frozenset({"dsp", "linked", "detours", "symbol_refs", "overrides", "pokes", "tables", "claims", "gates"})
+SELECTABLE = frozenset({"dsp", "dsp_overrides", "linked", "detours", "symbol_refs", "overrides", "pokes", "tables", "claims", "gates"})
 
 
 def apply_select(m, keys):
@@ -1682,12 +1682,12 @@ def apply_select(m, keys):
 @dataclass(frozen=True)
 class DspOverride:
     """This bridge stands in for another module's DspHook at `site`: the DSP form of Override.
-    The build does not plant the overridden module's jsr there; the one other hook at the site,
-    which must be a Remix.window_demand module's, gets a resident stub that runs its own body
-    when the module is loaded and then jumps to the overridden hook's entry, which replays the
-    displaced instruction (docs/contributing/DEMAND_LOADER.md: SIDECHAIN_COMPRESSOR's moncommit
-    and LOAD METER's otop_e2 at P:0x50e / 0x303). `site` is one int for every payload or
-    {"A": addr, "B": addr}, as DspHook.site."""
+    The build does not plant the overridden module's jsr there. A Remix.window_demand hook at the
+    site gets a resident stub that runs its own body when loaded and then jumps to the overridden
+    hook's entry (docs/contributing/DEMAND_LOADER.md); a resident harvested section carrying the
+    `$fab3e0` chain literal jumps past the overridden hook's two-word displaced instruction replay
+    on its own non-matching path (SAWWW chaining into OCTA303 SEAM at P:0x39c / 0x1a2). `site` is
+    one int for every payload or {"A": addr, "B": addr}, as DspHook.site."""
 
     site: int | Mapping[str, int]
     module: str

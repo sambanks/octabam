@@ -93,11 +93,13 @@ def tables():
 TABLE, OFF = tables()
 
 
-def gen(chain=False, lit='$fab1e0'):
+def gen(chain=False, lit='$fab1e0', state=0x7c00, hook_chain=None):
     """The section with the seam's entry of its own (sw01s).  chain: the lines for the end of another section that
     already took the seam, entered at sw00c from its "not ours" exit with r4 = the record and x:$20e written (the
-    author's remix aCiDsAw chains it after OCTA303 SEAM's o3h.asm; no module on main does).  lit: the build's
-    literal for TABLE's address (the section's first ptable block: $fab1e0)."""
+    author's remix aCiDsAw chains it after OCTA303 SEAM's o3h.asm).  hook_chain: the build's 24-bit displacement
+    literal ($fab3e0) for a cross-section `bra` from sw02n into OCTA303 SEAM past its displaced instruction replay,
+    with SAWWW's voice blocks at `state` (X:$7b00 beside OCTA303 SEAM's X:$7c00).  lit: the build's literal for
+    TABLE's address (the section's first ptable block: $fab1e0)."""
     L = []; e = L.append
     def lab(s): L.append(s + ':')
     def knob(w):                         # a = the knob's value 0..127, clean
@@ -123,13 +125,13 @@ def gen(chain=False, lit='$fab1e0'):
     e('move    #>$%x,x0' % SIG0); e('cmp     x0,a'); e('bne     sw02n')
     e('move    x:(r4+2),a'); e('and     #>$ffff,a'); e('move    a1,x0'); e('move    x0,a')
     e('move    #>$%x,x0' % SIG1); e('cmp     x0,a'); e('beq     sw03y')
-    lab('sw02n'); e('rts')
+    lab('sw02n'); e(('bra     >%s' % hook_chain) if hook_chain else 'rts')
     lab('sw03y')
     e('move    x:>$20b,a'); e('add     #>$80,a'); e('move    a,x:>$20b')
     for m in (0, 1, 2, 4, 5, 6, 7): e('move    #>$ffffff,m%d' % m)   # as o3h, and m2 / m5 (r2 and r5 walk here):
                                                                       # linear is what stock leaves in them too
     e('move    #0,r3')
-    e('move    x:>$418,a'); e('asl     a'); e('add     #>$7c00,a'); e('move    a,r5'); e('lua     (r5+0),r7')
+    e('move    x:>$418,a'); e('asl     a'); e('add     #>$%x,a' % state); e('move    a,r5'); e('lua     (r5+0),r7')
     e('move    x:(r4+1),a'); e('and     #>$1,a'); e('move    a1,x1'); e('move    x1,a'); e('beq     sw08o')
     e('move    #0,x0')
     for s in (LP, BP): e('move    x0,x:(r7+%d)' % s)
@@ -218,11 +220,18 @@ if __name__ == '__main__':
     import os, sys
     here = os.path.dirname(os.path.abspath(__file__))
     out = os.path.normpath(os.path.join(here, '..', '..', 'modules', 'sawww', 'ssaw.asm'))
+    out_chain = os.path.normpath(os.path.join(here, '..', '..', 'modules', 'sawww', 'ssaw_chain.asm'))
     text = '\n'.join(gen()) + '\n'
+    text_chain = '\n'.join(gen(state=0x7b00, hook_chain='$fab3e0')) + '\n'
     args = [a for a in sys.argv[1:] if a != '--check']
     if '--check' in sys.argv:
-        if open(out).read() != text: sys.exit('%s is not what gen_ssaw.py writes: python3 tools/supersaw/gen_ssaw.py' % out)
-        print('ssaw.asm is current')
+        if open(out).read() != text:
+            sys.exit('%s is not what gen_ssaw.py writes: python3 tools/supersaw/gen_ssaw.py' % out)
+        if not os.path.exists(out_chain) or open(out_chain).read() != text_chain:
+            sys.exit('%s is not what gen_ssaw.py writes: python3 tools/supersaw/gen_ssaw.py' % out_chain)
+        print('ssaw.asm and ssaw_chain.asm are current')
     else:
-        open(out, 'w').write(text); print('wrote', out, len(gen()), 'lines;', len(TABLE), 'table words')
+        open(out, 'w').write(text)
+        open(out_chain, 'w').write(text_chain)
+        print('wrote', out, 'and', out_chain, len(gen()), 'lines;', len(TABLE), 'table words')
     if args: open(args[0], 'w').write(' '.join('%06x' % w for w in TABLE) + '\n')    # the tables, for the bench
