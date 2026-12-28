@@ -12,6 +12,8 @@ void wcf_init(Engine *e, const int16_t *table);             /* the engine, with 
 void wcf_knobs(Engine *e, int fram, int sprd, int glid);     /* raw 0..127 each: frame position, voicing spread, pitch glide */
 void wcf_setup(Engine *e, int vibr, int vrat, int oct, int detn, int comp, int mode);   /* SETUP: raw 0..127 each, oct 0..2 (-1, 0, +1), mode 0 CHORD / 1 POLY */
 void wcf_kill(Engine *e);
+void wcf_routed(uint32_t word);                   /* MIDI ROUTING delivered a message to an audio track (its ring word) */
+int wcf_routed_chord(int track, int8_t *iv);       /* at a START: the routed notes held, as intervals above the last one; 0: not theirs */
 void wcf_bend(Engine *e, int32_t q8);                         /* the pitch bend on every voice, Q8 semitones */
 int wcf_silent(const Engine *e);                              /* 1: silent until the next START (wc_render's S_DORM) */
 void wcf_wake(Engine *e);                                     /* a START after silence: the step clock starts again */
