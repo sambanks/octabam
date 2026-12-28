@@ -652,6 +652,39 @@ def main():
         print(f"  [FAIL] prints_labels: raw-word slot {_raw.prints_labels}, "
               f"plain select {_plain.prints_labels}")
 
+    # ---- firmware-measured display-formatter stack-buffer bounds ---------
+    import label_fmt as _lfmt
+    for _lbl_case, _mk in (
+        ("a 9-character Formatter.STEPPED label (9 B stack buf = 8 chars + NUL)",
+         lambda: Param(b"MODE", 0, count=2, active=True, formatter=Formatter.STEPPED,
+                       labels=("RING", "999999999"))),
+        ("a 16-character Formatter.WIDE_STEPPED label (16 B stack buf = 15 chars + NUL)",
+         lambda: Param(b"MODE", 0, count=6, active=True, formatter=Formatter.WIDE_STEPPED,
+                       labels=("A", "B", "C", "D", "E", "0123456789ABCDEF"))),
+        ("an 8-character label on a PLAYBACK select widget (8 B stack buf = 7 chars + NUL)",
+         lambda: Param(b"TSTR", 0, count=2, active=True, widget_word=0x40046f10,
+                       labels=("OFF", "12345678"))),
+        ("a 16-character label in label_fmt.emit",
+         lambda: _lfmt.emit(("OK", "0123456789ABCDEF"))),
+    ):
+        try:
+            _mk()
+            bad += 1
+            print(f"  [FAIL] {_lbl_case} was accepted")
+        except ValueError:
+            print(f"  [PASS] {_lbl_case} is refused")
+    _ok_step8 = Param(b"MODE", 0, count=2, active=True, formatter=Formatter.STEPPED,
+                      labels=("RING", "SHIFT UP"))
+    _ok_wide15 = Param(b"MODE", 0, count=6, active=True, formatter=Formatter.WIDE_STEPPED,
+                       labels=("A", "B", "C", "D", "E", "0123456789ABCDE"))
+    _ok_pb7 = Param(b"TSTR", 0, count=2, active=True, widget_word=0x40046f10,
+                    labels=("OFF", "1234567"))
+    if _ok_step8.prints_labels and _ok_wide15.prints_labels and not _ok_pb7.prints_labels:
+        print("  [PASS] exact-limit labels (8-char STEPPED, 15-char WIDE_STEPPED, 7-char PLAYBACK select) are accepted")
+    else:
+        bad += 1
+        print("  [FAIL] exact-limit label params had unexpected prints_labels state")
+
     # ---- the rig's derivations (tools/remix/rig.py) ---------------------
     # The track model is DERIVED, so hold the derivation to the measured
     # facts: payload A serves TRACKS 5-8, B serves 1-4, an
