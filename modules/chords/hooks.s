@@ -95,6 +95,77 @@ ch_keyboard:
         rts
         .endif
 
+| NOTE SETUP's SCALE row: SCALES' settings (C calls). ch_sc_have: 1 with
+| SCALES in the remix (the row is there), else 0 and every other call a stub.
+| ch_sc_track(t): ID << 4 | tonic of the scale track t plays, -1 OFF;
+| ch_sc_follows(t): 1 while it follows the Part scale; ch_sc_part(): the Part
+| scale, -1 OFF; ch_sc_ptonic(): its tonic, kept while OFF; ch_sc_short(id,
+| out): the scale's 4-character name; the rest SCALES' own (scales.s "the
+| scale settings outside ARP SETUP").
+        .globl  ch_sc_have, ch_sc_track, ch_sc_follows, ch_sc_part, ch_sc_short
+        .globl  ch_sc_key_turn, ch_sc_scale_turn, ch_sc_key_pick, ch_sc_setup_put, ch_sc_setup_byte
+ch_sc_have:
+        moveq   #HAVE_SCALES,%d0
+        rts
+        .if     HAVE_SCALES
+ch_sc_track:
+        move.l  4(%sp),%d0
+        jmp     sc_track
+ch_sc_follows:
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        move.l  4(%sp),%d0
+        jmp     sc_follows
+ch_sc_part:
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        bmi.s   1f
+        jmp     sc_part
+1:      moveq   #-1,%d0
+        rts
+ch_sc_short:
+        move.l  4(%sp),%d0
+        jsr     sc_short
+        movea.l 8(%sp),%a1
+        move.b  (%a0)+,(%a1)+
+        move.b  (%a0)+,(%a1)+
+        move.b  (%a0)+,(%a1)+
+        move.b  (%a0)+,(%a1)+
+        clr.b   (%a1)
+        rts
+ch_sc_key_turn:     jmp     sc_key_turn
+ch_sc_scale_turn:   jmp     sc_scale_turn
+ch_sc_key_pick:     jmp     sc_key_pick
+ch_sc_setup_put:    jmp     sc_setup_put
+        .else
+ch_sc_track:
+ch_sc_part:
+        moveq   #-1,%d0
+        rts
+ch_sc_follows:
+ch_sc_short:
+ch_sc_key_turn:
+ch_sc_scale_turn:
+ch_sc_key_pick:
+ch_sc_setup_put:
+        moveq   #0,%d0
+        rts
+        .endif
+
+| int32_t ch_sc_setup_byte(unsigned t, unsigned offset): that byte of MIDI
+| track t's SETUP in the Part the pages edit (as ch_channel), -1 none.
+ch_sc_setup_byte:
+        move.l  %d2,-(%sp)
+        jsr     store_part_ui_context
+        tst.l   %d0
+        bmi.s   1f
+        move.l  %d0,%d1
+        move.l  8(%sp),%d0
+        move.l  12(%sp),%d2
+        jsr     store_part_midi_read
+1:      move.l  (%sp)+,%d2
+        rts
+
 | int32_t ch_channel(unsigned t): byte 0 of MIDI track t's SETUP (CHAN: 0
 | off, else channel + 1) in the Part the pages edit, through STORE's Part
 | service (it preserves every register but d0); -1 when STORE has none.
@@ -438,6 +509,21 @@ CH_ENCS:
         .endr
         .byte   0xff, 0
         .long   0, 0, 0, 0, 0
+
+| The SCALE row's layer: the knobs and their presses (ch_page_enc /
+| ch_page_push); the trig keys stay stock's.
+        .balign 4
+        .globl  ch_sc_layer
+ch_sc_layer:
+        .long   0, CH_SC_KEYS, CH_ENCS, 0, 0, -1, -1
+CH_SC_KEYS:
+        .irp    k, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d
+        .byte   \k, 0
+        .long   ch_page_push, 0, 0, 0, 0
+        .word   0, 0
+        .endr
+        .byte   0xff, 0
+        .space  24
 
 | ---- the editor in MIDI NOTE SETUP (adapter.c ch_ns_*) ----------------------
 |

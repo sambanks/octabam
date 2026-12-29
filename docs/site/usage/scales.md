@@ -27,18 +27,32 @@ tie.
 
 ## A MIDI track's own scale
 
-A MIDI track follows the Part scale until it is given its own. Select the
-MIDI track and open MIDI ARP SETUP with **FUNC + AMP**. Encoder **F** is KEY.
-It shows **PART** while the track follows the Part scale.
+A MIDI track follows the Part scale until it is given its own. Its scale is
+on the **SCALE** row of MIDI NOTE SETUP: select the MIDI track, press
+**FUNC + SRC**, and press **DOWN** to the SCALE row.
 
-- **Turn F** to give the track its own scale, starting from the Part scale's,
-  and choose its tonic: OFF, then C through B.
-- **Press and release F** to open the track's scale window. Its first row is
-  **FOLLOW PART**, which puts the track back on the Part scale. The other rows
-  work as in the PART SCALE window.
+![NOTE SETUP's SCALE row.](../../img/chords/scale-row.png)
 
-The KEY field then shows the tonic and the scale's short name, for example
-**C#** and **PHRD** for C# Phrygian Dominant. KEY OFF on a track with its own
+- **A, KEY:** the tonic: OFF, then C through B. It shows **PART** while the
+  track follows the Part scale. Turning it gives the track its own scale,
+  starting from the Part scale's.
+- **B, SCAL:** the scale's short name. Turn it for the next or previous scale
+  in the window's order. Push it to open the track's scale window. Its first
+  row is **FOLLOW PART**, which puts the track back on the Part scale. The
+  other rows work as in the PART SCALE window.
+- **C, HARM:** [notes follow the scale](#notes-follow-the-scale-harm).
+
+Under the rows, **PART** shows the Part scale, the one a track on PART
+plays. Each change applies as you make it.
+
+KEY is the same setting as KEY on MIDI ARP SETUP (**FUNC + AMP**, encoder
+**F**), and both screens show the same value. On ARP SETUP, turning **F**
+sets the tonic and pressing and releasing **F** opens the track's scale
+window. A project saved on the stock OS with an ARP SETUP KEY plays as it
+did there.
+
+The KEY then shows the tonic, for example **C#**, and SCAL the scale's short
+name, **PHRD** for C# Phrygian Dominant. KEY OFF on a track with its own
 scale plays the notes as written, for a drum track for example.
 
 Notes from the sequencer and the arpeggiator are quantized to the track's
@@ -87,13 +101,10 @@ scale. Write the part in C, then change the track's KEY and every note moves
 with it, chords included. The idea is radiohagen's.
 
 
-1. Press **MIDI** and a track key, then **FUNC + SRC** for NOTE SETUP.
-2. Turn **F** (HARM) to ON and **press F** to apply it, as you apply CHAN,
-   BANK and PROG.
-
-   ![NOTE SETUP with HARM ON.](../../img/scales/harm-setup.png)
-
-3. Set the scale on **ARP SETUP**'s KEY (FUNC + AMP), or leave the track on
+1. Press **MIDI** and a track key, then **FUNC + SRC** for NOTE SETUP, and
+   press **DOWN** to the SCALE row.
+2. Turn **C** (HARM) to ON. It applies as you turn it.
+3. Set the scale with **A** (KEY) and **B** (SCAL), or leave the track on
    the Part scale. Every SCALES scale works. KEY OFF plays C major.
 4. Write the part in C. Each white key is a degree of the scale: C is
    degree 1, D degree 2, and so on to B, degree 7. On the NOTE page, NOTE

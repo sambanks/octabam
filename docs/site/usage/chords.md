@@ -6,11 +6,12 @@ On a MIDI track, open **MIDI NOTE SETUP** (**FUNC + SRC**). Chords are saved wit
 
 ## Editing chords in NOTE SETUP
 
-NOTE SETUP works like LFO SETUP. The list on the left has three rows, and **UP** and **DOWN** choose one. The six knobs edit the row you chose.
+NOTE SETUP works like LFO SETUP. The list on the left has four rows, and **UP** and **DOWN** choose one. The six knobs edit the row you chose.
 
-![MIDI NOTE SETUP with its three rows](../../img/chords/note-setup.png)
+![MIDI NOTE SETUP with its four rows](../../img/chords/note-setup.png)
 
-- **TRACK** is the track's own setup (CHAN, BANK, PROG, RFOL, SBNK, HARM), as on the stock OS. Turn a knob, then press **YES** or the knob to apply it.
+- **TRACK** is the track's own setup (CHAN, BANK, PROG, RFOL, SBNK), as on the stock OS. Turn a knob, then press **YES** or the knob to apply it.
+- **SCALE** is the track's scale with [SCALES](scales.md#a-midi-tracks-own-scale): KEY, SCAL and HARM. They apply as you turn.
 - **CHORD n** edits the chosen slot as you turn. No YES is needed.
 - **VOICES** edits the slot's individual voices as you turn.
 

@@ -11,7 +11,8 @@ client).
 ## The editor: MIDI NOTE SETUP
 
 A MIDI track's chords are edited in MIDI NOTE SETUP (FUNC + SRC), laid out
-like LFO SETUP: a list on the left (TRACK, CHORD n, VOICES), UP / DOWN
+like LFO SETUP: a list on the left (TRACK, SCALE, CHORD n, VOICES; SCALE
+with SCALES in the remix), UP / DOWN
 choosing the row, and the six knobs editing the row chosen. NOTE SETUP opens
 on the row used last. Under the list: the slot's chord name, its notes, and
 the sixteen slots (a filled box holds a chord; the slot edited underlined).
@@ -23,7 +24,13 @@ the sixteen slots (a filled box holds a chord; the slot edited underlined).
 | C | PROG | INV | VX3 |
 | D | RFOL | SPRD: CLS, DRP2, DRP3, OPEN, BASS (OPEN, its bass an octave down), 10E (the bass, the rest an octave up), WIDE (voice k k octaves up) | VX4 |
 | E | SBNK | OCT | BASS: free or the root |
-| F | HARM | DEGR: the scale's chord on the next degree (SCALES) | LEAD: the next / previous voice-leading answer, from any chord after a slot that holds one |
+| F | empty | DEGR: the scale's chord on the next degree (SCALES) | LEAD: the next / previous voice-leading answer, from any chord after a slot that holds one |
+
+SCALE is the track's scale, SCALES' settings: A KEY (the same setting as ARP
+SETUP's KEY; PART while the track follows the Part scale), B SCAL (turned,
+the next scale; pushed, the chooser), C HARM. Under the list, the Part
+scale. They apply as they turn (`ch_sc_layer` takes the knobs and their
+presses; the trig keys stay stock's).
 
 TRACK is stock's: its cells, the staged value highlighted, YES or a knob
 press applying it. CHORD and VOICES edit the slot as they turn (ch_layer

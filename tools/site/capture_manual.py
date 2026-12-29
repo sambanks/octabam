@@ -569,7 +569,6 @@ def capture_scales_harm(p,r):
     else:
         raise SystemExit('scales capture: HARM does not reach ON')
     press_encoder(p,5)
-    shot(p,'scales','harm-setup','NOTE SETUP with HARM ON: every note the track plays follows its scale.',r)
     press(p,'pg_playback')
     for _ in range(64):
         if p.peek(0x40171345,1)[0]==68: break
@@ -620,11 +619,16 @@ def capture_midi_routing(p,r):
 
 
 def capture_chords(p,r):
-    # MIDI T1's NOTE SETUP (FUNC + SRC): the row list; DOWN, the CHORD row, slot 1 built as Dm7
+    # MIDI T1's NOTE SETUP (FUNC + SRC): the row list; DOWN, the SCALE row; DOWN, the CHORD row, slot 1 built as Dm7
     # (B +4: MIN7, A +2: D); DOWN, the VOICES row.
     press(p,'midi');press(p,'t1');p.chord('func','pg_playback')
     press(p,'up',2)
     shot(p,'chords','note-setup','MIDI NOTE SETUP: the rows on the left. TRACK is the stock setup; UP and DOWN choose a row.',r)
+    # DOWN, the SCALE row: A one step (the track's own KEY, C, from the Part scale), B one step
+    # (DORIAN, the chooser's next scale), C HARM ON
+    press(p,'down')
+    enc(p,0,4);enc(p,1,4);enc(p,2,4)
+    shot(p,'chords','scale-row','NOTE SETUP, SCALE row: KEY (the same setting as ARP SETUP\'s KEY), SCAL and HARM; under the rows, the Part scale a KEY of PART plays.',r)
     press(p,'down')
     enc(p,1,4);enc(p,0,2)
     shot(p,'chords','chord-row','NOTE SETUP, CHORD row: ROOT, TYPE, INV, SPRD, OCT and DEGR edit slot 1 as you turn; under the rows, its chord, its notes and the 16 slots.',r)

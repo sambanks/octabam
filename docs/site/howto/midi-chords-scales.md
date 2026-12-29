@@ -16,18 +16,20 @@ published remixes have both.
 
 1. Press **MIDI**. The track keys now select MIDI tracks 1 to 8. Press
    **TRACK 1**.
-2. Press **FUNC + AMP** to open ARP SETUP. The scale lives here, on encoder
-   **F** (KEY). It works with the arpeggiator off.
-3. **Turn F** to **D**. Turning F sets the tonic only (OFF, then C to B). The
+2. Press **FUNC + SRC** to open NOTE SETUP, and press **UP** or **DOWN** to
+   choose the **SCALE** row. The scale lives here: **A** (KEY) is the tonic
+   and **B** (SCAL) the scale.
+3. **Turn A** to **D**. KEY sets the tonic only (OFF, then C to B). The
    scale stays as it was, Major at first.
-4. **Push F** in like a button and let go without turning it. The SCALES
-   window opens.
+4. **Push B** in like a button. The SCALES window opens.
 5. Press **DOWN** to **HARMONIC MINOR** and press **RIGHT**.
 6. Press **DOWN** to **PHRYGIAN DOMINANT** and press **YES**. The window
    closes.
 
-KEY now shows `D` `PHRD`. A scale's short name stands on its family's row in
-the window, and the scale in use has a ticked box.
+KEY now shows `D` and SCAL `PHRD`. A scale's short name stands on its
+family's row in the window, and the scale in use has a ticked box. KEY on
+ARP SETUP (**FUNC + AMP**, encoder **F**) is the same setting and shows
+`D` `PHRD` too.
 
 The scale is per MIDI track and per Part.
 
@@ -47,7 +49,7 @@ NOTE SETUP, on its **CHORD** row. There, **F** (DEGR) sets a slot to the
 scale's chord on a degree of the scale (I to VII).
 
 1. Open NOTE SETUP (**FUNC + SRC**) if you closed it after step 2. Press
-   **DOWN** to choose the **CHORD** row.
+   **DOWN** to choose the **CHORD** row, under SCALE.
 2. Press **trig 1**. Turn **F** one detent: DEGR shows **I** and the slot is
    **D** (D major).
 3. Press **trig 2**. Turn **F** two detents right: **II**, **Eb**.
@@ -160,7 +162,7 @@ order pressed, and at random. The arpeggiator's notes stay in the scale.
 
 | what you see | why |
 | --- | --- |
-| Turning F on ARP SETUP shows only Major scales | turning sets the tonic. Push F to choose the scale (step 1). |
+| Turning KEY shows only Major scales | KEY sets the tonic. Turn or push B (SCAL) to choose the scale (step 1). |
 | DEGR shows `--` and F does nothing | KEY is OFF (step 1), or the scale gives no chords (table above). |
 | No sound from the synth | CHAN is OFF (step 2), the synth is on another channel, or the cable is in MIDI IN. |
 | The trig keys select tracks | the trig mode is TRACKS (step 4). |

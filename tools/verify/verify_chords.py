@@ -9,8 +9,16 @@ then the keys below); ch_bank, the pages' windows and the MIDI OUT are read
 back at the end.
 
 Every run but src and control opens MIDI NOTE SETUP (FUNC + SRC) and
-chooses its CHORD row (DOWN): the knobs are ROOT TYPE INV SPRD OCT DEGR;
-the VOICES row (DOWN again) VX1-4 BASS LEAD.
+chooses its CHORD row (DOWN; twice with SCALES, past the SCALE row): the
+knobs are ROOT TYPE INV SPRD OCT DEGR; the VOICES row (DOWN again) VX1-4
+BASS LEAD.
+
+- scale (with SCALES): the SCALE row, A +1 (the track's own KEY: C major,
+  from the Part scale, OFF), B +1 (the chooser's next scale: DORIAN), C +1
+  (HARM ON), then UP and YES on TRACK: M1's KEY is 25 (ARP SETUP's KEY
+  byte, MIDI SCALES' DOR on C) and HARM 1, kept through stock's YES.
+- scalepart (with SCALES): the Part scale D Minor and the track following
+  it, B +1: the track's own scale, LOCRIAN, on the Part's tonic (KEY 39).
 
 - src: SRC pressed again twice on MIDI NOTE: no page opens (stock's; the
   editor is NOTE SETUP's).
@@ -133,15 +141,31 @@ def enc(t, n, d):
 UP, DOWN, YES, NO = 0x33, 0x20, 0x31, 0x32
 
 
+SCALE_ROW = [0]     # 1 when the remix has SCALES: NOTE SETUP's SCALE row sits between TRACK and CHORD (main)
+
+
 def chords(t0=2200):
-    """MIDI NOTE SETUP opened (FUNC + SRC), its CHORD row chosen (DOWN)."""
-    return [(t0, f"key {FUNC:#x} down")] + tap(t0 + 100, SRC) + [(t0 + 300, f"key {FUNC:#x} up")] + tap(t0 + 600, DOWN)
+    """MIDI NOTE SETUP opened (FUNC + SRC), its CHORD row chosen (DOWN; again past SCALE)."""
+    return ([(t0, f"key {FUNC:#x} down")] + tap(t0 + 100, SRC) + [(t0 + 300, f"key {FUNC:#x} up")]
+            + tap(t0 + 600, DOWN) + [(t0 + 850, "scale-row down")])
+
+
+def scale_rows(lines):
+    """The "scale-row" lines: an UP or DOWN tap past the SCALE row when the remix has one, else nothing."""
+    out = []
+    for t, x in lines:
+        if x.startswith("scale-row "):
+            if SCALE_ROW[0]:
+                out += tap(t, UP if x.endswith("up") else DOWN)
+        else:
+            out.append((t, x))
+    return out
 
 
 RUNS = {
     "src": tap(2200, SRC) + tap(2700, SRC),
     "setup": chords(),
-    "back": chords() + tap(3400, UP) + enc(3700, 0, 4) + tap(4000, YES),
+    "back": chords() + tap(3400, UP) + [(3550, "scale-row up")] + enc(3700, 0, 4) + tap(4000, YES),
     "close": chords() + tap(3400, NO),
     "build": chords() + enc(3400, 1, 4) + enc(3700, 0, 2) + tap(4200, 0x01) + enc(4600, 0, 7)
     + enc(4900, 1, 2) + tap(5100, DOWN) + enc(5300, 5, 1) + [(7000, "key 0x01 down"), (8500, "key 0x01 up")],
@@ -191,12 +215,13 @@ RUNS["boxnone"] = BOX + [(10600, "key 0x01 down"), (12000, "wait")]  # step 2: n
 EXTRA = {"mode": ("--serial-out", "mode-panel")}
 TRIG_MODE = 0x460d16f0
 PARTS_CS1, PARTS_CS1_SIZE = 0x100a4ece, 25288   # the working Parts' battery-backed copy (PARTS.md 1)
-M1_CHAN = 0x4e2                                 # Part 1's MIDI track 1 CHAN in it (verify_midi_routing_tracks)
+M1_CHAN = 0x4e2                                 # Part 1's MIDI track 1 CHAN in it
 CS1_MODE = 0x100f859c                       # adapter.c: "CHRD" while MIDI's trig mode is CHORDS
 
 
 def run(out, image, sym, name, script_lines, card=None, extra=()):
     script = out / f"{name}.script"
+    script_lines = scale_rows(script_lines)
     lines = [x for x in script_lines if x[1] != "wait"] + [x for x in script_lines if x[1] == "wait"][:0]
     last = max(t for t, _x in script_lines)
     lines.append((last, "key 0x32 up"))     # a harmless line at the end time (the script quits 1.5 s after)
@@ -205,7 +230,10 @@ def run(out, image, sym, name, script_lines, card=None, extra=()):
              f"{sym['ch_win']:#x},4={out}/{name}.chwin",
              f"{sym['ch_ns_on']:#x},4={out}/{name}.nson", f"{sym['ch_ns_pushed']:#x},1={out}/{name}.nspushed",
              f"{sym['ch_ns_row']:#x},1={out}/{name}.nsrow"]
-    if name == "back":
+    if name == "scalepart":                         # bank 1 Part 1: D Minor (ID 6), every track following it
+        extra = ("--poke", f"{sym['sc_alib']:#x}=6;{sym['sc_alib'] + 1:#x}=2;{sym['sc_own']:#x}=0xc0;"
+                           f"{sym['sc_own'] + 1:#x}=0")
+    if name in ("back", "scale", "scalepart"):
         dumps.append(f"{PARTS_CS1:#x},{PARTS_CS1_SIZE}={out}/{name}.parts")
     if name == "mode":
         dumps.append(f"{TRIG_MODE:#x},4={out}/{name}.trigmode")
@@ -310,7 +338,7 @@ def step_frames(out, image, sym):
 def persist(out, image, sym):
     d = out / "persist"
     d.mkdir()
-    edits = chords() + enc(3400, 1, 4) + enc(3700, 0, 2) + tap(4100, NO)    # NOTE SETUP closed before the save
+    edits = scale_rows(chords()) + enc(3400, 1, 4) + enc(3700, 0, 2) + tap(4100, NO)    # NOTE SETUP closed before the save
     save, t = [], 4600
     for key, gap in ((0x1c, 1000), (0x21, 700), (0x20, 500), (0x31, 1100), (0x31, 30000)):
         save += tap(t, key)
@@ -389,6 +417,7 @@ def power(out, image):
 def main():
     remix = sys.argv[1]
     mods = registry.remix(remix).modules
+    SCALE_ROW[0] = int("SCALES" in mods)
     if "CHORDS FACTORY" not in mods:
         return 0
     out = ROOT / "out/chords"
@@ -400,7 +429,7 @@ def main():
     image = out / "mainos.bin"
     shutil.copy2(ROOT / "out/mainos_bus.bin", image)
     nm = subprocess.check_output(["m68k-elf-nm", str(ROOT / "out/platform/runtime/runtime.elf")], text=True)
-    sym = {n: int(a, 16) for a, n in re.findall(r"^([0-9a-f]+) [A-Za-z] (ch_\w+)$", nm, re.M)}
+    sym = {n: int(a, 16) for a, n in re.findall(r"^([0-9a-f]+) [A-Za-z] ((?:ch|sc)_\w+)$", nm, re.M)}
     midi_fixture.fixture(vt.fresh(out, image), out / "project")
     card, _ = emu_card.stage_project(out / "project", "OCTABAM", PROJECT, tree=out / "tree")
     (out / "card.img").write_bytes(card)
@@ -409,6 +438,13 @@ def main():
         card, _ = emu_card.stage_project(out / "harm", "OCTABAM", PROJECT, tree=out / "harmtree")
         (out / "harm.img").write_bytes(card)
         RUNS.update(harmpick=RUNS["pick"], harmlive=RUNS["live"])
+        # the SCALE row: A +1 detent (the track's own KEY, C major, from the Part scale OFF), B +1 (the
+        # chooser's next scale, DORIAN on C), C +1 (HARM ON); then UP and YES on TRACK keep them
+        RUNS["scale"] = ([(2200, f"key {FUNC:#x} down")] + tap(2300, SRC) + [(2500, f"key {FUNC:#x} up")]
+                         + tap(2800, DOWN) + enc(3200, 0, 4) + enc(3500, 1, 4) + enc(3800, 2, 4)
+                         + tap(4100, UP) + tap(4400, YES))
+        # a track following a Part scale of D Minor, B +1: its own scale, the next one on the Part's tonic
+        RUNS["scalepart"] = RUNS["setup"][:-1] + enc(3500, 1, 4)
 
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         rcs = dict(zip(RUNS, pool.map(lambda kv: run(out, image, sym, *kv), RUNS.items())))
@@ -426,7 +462,7 @@ def main():
         notes = timed_notes(out / f"{name}.midi.frames") if (out / f"{name}.midi.frames").exists() else []
         if name == "src" and (chwin or nspushed):
             bad.append(f"SRC again on MIDI NOTE opened a page: CHORDS {chwin:#x}, NOTE SETUP's list {nspushed}")
-        if name == "setup" and (chwin or not nson or nspushed != 1 or nsrow != 1):
+        if name == "setup" and (chwin or not nson or nspushed != 1 or nsrow != 1 + SCALE_ROW[0]):
             bad.append(f"NOTE SETUP's CHORD row: ch_ns_on {nson}, list pushed {nspushed}, row {nsrow}, page "
                        f"{chwin:#x}; want 1, 1, 1, none")
         if name == "back":
@@ -434,6 +470,15 @@ def main():
             if nson or nspushed != 1 or nsrow != 0 or chan != 2:
                 bad.append(f"TRACK row: ch_ns_on {nson}, list pushed {nspushed}, row {nsrow}, M1 CHAN {chan}; "
                            "want 0, 1, 0, 2 (channel 1 -> 2: A turned and YES, as stock)")
+        if name == "scale":
+            rec = (out / "scale.parts").read_bytes()[M1_CHAN:M1_CHAN + 0x12]
+            if nspushed != 1 or nsrow != 0 or rec[0x11] != 25 or rec[5] != 1:
+                bad.append(f"SCALE row: list pushed {nspushed}, row {nsrow}, M1 KEY {rec[0x11]} HARM {rec[5]}; "
+                           "want 1, 0, KEY 25 (MIDI SCALES' DOR on C, ARP SETUP's KEY), HARM 1 kept through YES")
+        if name == "scalepart":
+            key = (out / "scalepart.parts").read_bytes()[M1_CHAN + 0x11]
+            if key != 39:
+                bad.append(f"SCAL turned while following D Minor: M1 KEY {key}, want 39 (LOC on D)")
         if name == "close" and (nson or nspushed):
             bad.append(f"NO: ch_ns_on {nson}, list pushed {nspushed}; want both layers popped")
         if name == "voix":
