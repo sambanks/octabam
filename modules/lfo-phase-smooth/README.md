@@ -61,14 +61,12 @@ put back after the call; at the read of the LFO's value before DEP scales
 it (`0x4000d054`, `0x40003fa6`) the value is glided:
 `y += (v − y) × m / 2^(14 + sh)` each pass, from a 127-entry table for a
 time constant of 2^(j/8) passes (`engine.s`). With every value at 0 the
-hooks add a load and a test to each LFO's pass. A fifth detour, in the
-stock Part Reload past its has-saved check (`0x4004ab6a`), copies the saved
-Part's values back (`hooks.s`); STORE's `partsaved` and `partclear` copy
-them into the saved Part and clear both. Three more keep the values beside
-stock's clipboard at a Part copy (`0x4002932c`) and beside its undo buffer
-at the undo snapshot (`0x400292a0`), and put the matching ones into the
-Part in the paste's store (`0x40029a84`, after its copy), which a paste and
-an undo both end in. STORE's `bankcopy` (after stock's copy of `bankNN.work` to
+hooks add a load and a test to each LFO's pass. STORE's Part events carry the
+values with stock's Part gestures (`hooks.s`): `partsaved` and `partclear`
+copy them into the saved Part and clear both, `partreload` copies the saved
+ones back, `partcopy` and `partsnap` keep them beside stock's clipboard and
+undo buffer, and `partpaste` puts the matching ones into the Part, at a paste
+and at an undo. STORE's `bankcopy` (after stock's copy of `bankNN.work` to
 `bankNN.strd` or back) copies the bank's four Parts and their saved copies
 between the tables and `lfophs.strd`; at a reload `lfophs.work` is written
 at once, as the bank load that follows reads it.

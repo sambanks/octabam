@@ -17,7 +17,7 @@ SOURCES = ('chords.c', 'adapter.c')
 # (sc_track, sc_mask, sc_keyboard), HARM's (hm_key, hm_sound), STORE's (files, the Part reads); adapter.c's window,
 # layer, drawing and MIDI calls (its enum). GCC prints those in decimal: the
 # scan reads both.
-STOCK_CALLS = {'sc_track', 'sc_mask', 'sc_keyboard', 'sc_part', 'sc_follows', 'sc_short', 'hm_key', 'hm_sound',
+STOCK_CALLS = {'sc_track', 'sc_mask', 'sc_keyboard', 'sc_part', 'sc_follows', 'sc_short', 'ar_audition', 'ar_page_scale', 'hm_key', 'hm_sound',
                '0x40012254', '0x40012bd8', '0x40012f30', '0x4003146c', '0x40031494', '0x40035624',
                '0x40055db4', '0x4005829c', '0x40016388', '0x40010bc8',
                'store_path', 'store_fopen', 'store_fread', 'store_fwrite', 'store_fclose', 'store_crc32',
@@ -32,7 +32,7 @@ STOCK_CALLS = {'sc_track', 'sc_mask', 'sc_keyboard', 'sc_part', 'sc_follows', 's
 
 UNIT = c_unit.Unit(HERE, 'chords_unit.s', SOURCES, asm=('hooks.s',), stock_calls=STOCK_CALLS,
                    # the build's remix.inc sets HAVE_SCALES and HAVE_HARM; both forms must assemble
-                   remix_inc='.set HAVE_SCALES, 1\n.set HAVE_HARM, 1\n.set CH_CLIENT, 8\n.set HAVE_SCALE_QUANTIZER, 1\n')
+                   remix_inc='.set HAVE_SCALES, 1\n.set HAVE_HARM, 1\n.set HAVE_ARP, 1\n.set CH_CLIENT, 8\n.set HAVE_SCALE_QUANTIZER, 1\n')
 
 if __name__ == '__main__':
     c_unit.main(UNIT)

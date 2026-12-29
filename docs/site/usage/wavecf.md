@@ -71,7 +71,10 @@ bass alone. CHRD can be locked per step, so a pattern can step through a
 progression. CHORDS' trig mode works on a WAVE track too (see
 [Playing on a WAVE track](chords.md#playing-on-a-wave-track)).
 
-If SCALE QUANTIZER has an active scale, every note of WAVE's own chords
+Press SRC again on the SRC page for the track's own scale and arp, and to edit
+the slots: see [NOTE SETUP and arp](machine-arp.md).
+
+If SCALE QUANTIZER has an active scale, or the track has one of its own, every note of WAVE's own chords
 quantizes to the nearest scale tone; ties round down, so a major chord in a
 minor scale becomes minor. CHORDS FACTORY's chords play as written. The AMP page (ATK, HOLD, REL) shapes how long each
 note sounds. On the LFO SETUP page, WAVE destinations still display the stock

@@ -485,16 +485,25 @@ wc_start:
         move.l  %d1,%d0
 .Lst_c:
         move.l  %d0,%d6
+        .if     HAVE_ARP
+        jsr     ar_scale                | the track's own scale (MACHINE ARP): d2 -> d0, clobbers a0
+        .else
         moveq   #0,%d0                  | the quantizer's scale mask: bit k = pitch class k in the scale, 0 = OFF
         mvz.w   SCALE_AT,%d1            | its accessor is there (a `jmp`; a remix without the quantizer has zeros here)
         cmpi.l  #0x4ef9,%d1
         bne     .Lst_ns
         jsr     SCALE_AT                | clobbers d0, a0
 .Lst_ns:
+        .endif
         move.l  %d0,-(%sp)
         pea     S_ENG(%a3)
         jsr     wcf_scale
         lea     8(%sp),%sp
+        .if     HAVE_ARP                | MACHINE ARP plays the track: one note, UNI, not the chord it runs over
+        lea     ar_live,%a0
+        btst    %d2,(%a0)
+        bne     .Lst_arp
+        .endif
         .if     HAVE_CHORDS
         subq.l  #8,%sp                  | 0: p, 4: the chord's intervals (CHORDS' four voices)
         move.l  %d3,(%sp)
@@ -523,6 +532,12 @@ wc_start:
         bra     .Lst_on
 .Lst_own:
         addq.l  #8,%sp
+        .endif
+        .if     HAVE_ARP
+        bra     .Lst_note
+.Lst_arp:
+        moveq   #0,%d6
+.Lst_note:
         .endif
         EMAC_ON
         move.l  %d5,-(%sp)              | wcf_note(e, p, chrd, voic)
@@ -1992,6 +2007,7 @@ wc_mdefs:                               | a new WAVE track: PLAYBACK (TUNE 0 = C
 
         .align  4
 | ---- wc_fmt_chrd / wc_fmt_voic: fmt(buf, value) -> length, C convention (octa303.s wc_fmt_tune)
+        .globl  wc_fmt_chrd             | MACHINE ARP's NOTE SETUP names a chord with it
 wc_fmt_chrd:
         move.l  8(%sp),%d0
         .if     HAVE_CHORDS

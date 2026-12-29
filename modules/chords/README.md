@@ -75,9 +75,10 @@ On a WAVE track (WAVE CF, when it plays CHORDS' chords: it defines
 START), trig mode 2 is CHORDS instead of SLOTS: the same keys, LEDs, box,
 octave (the WAVE keyboard's) and chooser. A chord step there is two locks,
 TUNE (the bass) and CHRD 32 + slot (WAVE's SL1..SL16); live recording writes
-both on the recorded step. SRC pressed again on WAVE's page opens the CHORDS
-page (PAGES, after DRUMMER's on the audio tracks), the chord heard through
-WAVE. The page's band shows `CHORDS n/16` and the chord name over the notes,
+both on the recorded step. SRC pressed again on WAVE's page opens MACHINE
+ARP's NOTE SETUP, whose CHORD and VOICES rows are this editor (`ch_host_row`,
+`ch_host_draw`), the chord heard through WAVE. In a remix without MACHINE ARP
+it opens the CHORDS page (PAGES, after DRUMMER's on the audio tracks). That page's band shows `CHORDS n/16` and the chord name over the notes,
 the slots and the CHORD row's cells, its F being LEAD; with FUNC held, VX1-4,
 BASS and DEGR. Without such a WAVE CF in the image, the audio tracks stay stock's.
 

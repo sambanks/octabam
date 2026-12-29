@@ -3,8 +3,8 @@ while already on that page cycles through the added module pages and then
 returns to the stock page. A double-press still opens the stock setup page.
 
 Currently, PAGES serves **SRC** on audio tracks: on a DRUMMER track it opens
-DRUMMER's KIT BALANCE page to mix zones, and on a WAVE track CHORDS FACTORY's
-page. On other audio tracks, and on MIDI tracks, pressing SRC again does
+DRUMMER's KIT BALANCE page to mix zones, and on a WAVE, CX OSC or OCTA-303
+track the track's own [NOTE SETUP](machine-arp.md). On other audio tracks, and on MIDI tracks, pressing SRC again does
 nothing, as on stock firmware. A MIDI track's chords are edited in
 [NOTE SETUP](chords.md#editing-chords-in-note-setup).
 

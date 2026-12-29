@@ -4,7 +4,7 @@
 | adapter.c. The page itself is opened, closed and ticked by PAGES
 | (ch_page_shown / _open / _close / _tick, adapter.c).
         .text
-        .include "remix.inc"            | HAVE_SCALES, HAVE_HARM, CH_CLIENT (STORE's client id)
+        .include "remix.inc"            | HAVE_SCALES, HAVE_HARM, HAVE_ARP, CH_CLIENT (STORE's client id)
         .globl  ch_scale, ch_channel, ch_layer, ch_keyboard
         .globl  ch_file_path, ch_file_open, ch_file_read, ch_file_write, ch_file_close
         .globl  ch_file_crc, ch_file_refuse, ch_st_answer, ch_path, ch_path2, ch_fbuf, ch_fsaved
@@ -56,8 +56,11 @@ ch_harm_sound:
 | int32_t ch_ascale(void): SCALES' Part scale (the audio tracks', FUNC + push
 | encoder F) of the Part the pages edit, as mask << 4 | tonic, or -1 (OFF, no
 | context, or no SCALES in the remix).
-        .globl  ch_ascale
+        .globl  ch_ascale, ch_aud, ch_own_page
 ch_ascale:
+        .if     HAVE_ARP                | the track's own (MACHINE ARP)
+        jmp     ar_page_scale
+        .endif
         .if     HAVE_SCALES
         jsr     store_part_ui_context   | d0 = bank * 4 + Part, or -1 (keeps the rest)
         tst.l   %d0
@@ -82,6 +85,20 @@ ch_ascale:
         moveq   #-1,%d0
         rts
         .endif
+
+| void ch_aud(unsigned t, unsigned slot): MACHINE ARP plays the slot's notes on
+| machine track t at its next START (WAVE: its arp off for the chord); slot 16
+| ends it. unsigned ch_own_page(void): 1 while the editor has its own page on a
+| WAVE track, 0 with MACHINE ARP, whose NOTE SETUP shows it.
+ch_aud:
+        .if     HAVE_ARP
+        jmp     ar_audition
+        .else
+        rts
+        .endif
+ch_own_page:
+        moveq   #1-HAVE_ARP,%d0
+        rts
 
 | int32_t ch_keyboard(unsigned t, unsigned first, unsigned green): SCALES'
 | sc_keyboard, the trig keys as a keyboard in the scale's colours with the
