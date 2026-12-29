@@ -607,17 +607,6 @@ def capture_aux_control(p,r):
     shot(p,'aux-control','bus-auto','CHANNELS: BUS AUTO listens on every assigned audio track channel and AUTO CH.',r)
 
 
-def capture_midi_routing(p,r):
-    # Fresh project: MIDI T1's CHAN starts OFF. Turn it past 16 to T5 and apply with A.
-    press(p,'midi');press(p,'t1');p.chord('func','pg_playback')
-    for _ in range(18):
-        enc(p,0,4)
-    press_encoder(p,0)
-    shot(p,'midi-routing','channel-target','MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.',r)
-    press(p,'no');press(p,'pg_fx1')
-    shot(p,'midi-routing','ctrl-target','MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.',r)
-
-
 def capture_chords(p,r):
     # MIDI T1's NOTE SETUP (FUNC + SRC): the row list; DOWN, the SCALE row; DOWN, the CHORD row, slot 1 built as Dm7
     # (B +4: MIN7, A +2: D); DOWN, the VOICES row.
@@ -848,7 +837,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-routing','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','scales','chords'])
+    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','scales','chords'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -857,7 +846,6 @@ def main():
         if group=='locks-link': jobs=[('test/locks-neighbor-link',capture_locks_neighbor,[])]
         elif group=='seq': jobs=[('test/seq',capture_seq,[])]
         elif group=='core': jobs=[('octabam',capture_core,[])]
-        elif group=='midi-routing':jobs=[('midi-routing',capture_midi_routing,[])]
         elif group=='midi-follow':jobs=[('midi-follow',capture_midi_follow,[])]
         elif group=='plocks': jobs=[('octabam',capture_plocks,[(1,'fx2','PLATE REV')])]
         elif group=='audiomidiout':jobs=[('audiomidiout',capture_audiomidiout,[])]

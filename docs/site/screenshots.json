@@ -568,7 +568,7 @@
   "remix-switch": {
     "remixes": {
       "image": "brain/remixes.png",
-      "caption": "The remix switch uses BRAIN \u2192 REMIXES.",
+      "caption": "The remix switch uses BRAIN → REMIXES.",
       "remix": "manual-features",
       "source": "emulator panel UART",
       "firmware_sha256": "64122fb623b81885b532e646b06ea81ab72ecab3db0a0130c1cf640bfabae750"
@@ -627,22 +627,6 @@
       "remix": "midi-scales",
       "source": "emulator panel UART",
       "firmware_sha256": "d3a2476762978a946d1733c2f153ea23ab67b81ee40017d0349e2cbc65a3edcf"
-    }
-  },
-  "midi-routing": {
-    "channel-target": {
-      "image": "midi-routing/channel-target.png",
-      "caption": "MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.",
-      "remix": "midi-routing",
-      "source": "emulator panel UART",
-      "firmware_sha256": "89d305f2cbc8db427bcde9fca0d5e83c8b74d82ce08172b3cd996ffb9e00125c"
-    },
-    "ctrl-target": {
-      "image": "midi-routing/ctrl-target.png",
-      "caption": "MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.",
-      "remix": "midi-routing",
-      "source": "emulator panel UART",
-      "firmware_sha256": "89d305f2cbc8db427bcde9fca0d5e83c8b74d82ce08172b3cd996ffb9e00125c"
     }
   },
   "copy-project": {
@@ -884,14 +868,14 @@
     },
     "xy": {
       "image": "scope/xy.png",
-      "caption": "SCOPE XY (L\u00d7R Lissajous) with G/P HUD (unit).",
+      "caption": "SCOPE XY (L×R Lissajous) with G/P HUD (unit).",
       "remix": "scope",
       "source": "unit SysEx (screendump / SCREEN module), inverted to black-on-white",
       "firmware_sha256": "b801f1106f82f90f21dcd5de33c3ad21e163dad510eb38fb7acfabeaed30b1bd"
     },
     "all": {
       "image": "scope/all.png",
-      "caption": "SCOPE ALL: 4\u00d72 mini OSC grid T1\u2013T8 (unit).",
+      "caption": "SCOPE ALL: 4×2 mini OSC grid T1–T8 (unit).",
       "remix": "scope",
       "source": "unit SysEx (screendump / SCREEN module), inverted to black-on-white",
       "firmware_sha256": "b801f1106f82f90f21dcd5de33c3ad21e163dad510eb38fb7acfabeaed30b1bd"
@@ -1034,7 +1018,7 @@
   "delay-pingpong": {
     "setup": {
       "image": "delay-pingpong/setup.png",
-      "caption": "FX2 SETUP with DELAY PINGPONG, X at \u221232: X, TAPE, DIR, SYNC, LOCK, PASS.",
+      "caption": "FX2 SETUP with DELAY PINGPONG, X at −32: X, TAPE, DIR, SYNC, LOCK, PASS.",
       "remix": "delay-pingpong",
       "source": "emulator panel UART",
       "firmware_sha256": "2cfc2717e268e66912f8129e528f80e6ce98c7719f56ed0739c7f419ad132a08"
