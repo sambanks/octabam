@@ -64,7 +64,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`frame-guard`](frame-guard/README.md) | Stock effects with a late frame interrupt held out of the DSP's stall window. |
 | [`frame-recovery`](frame-recovery/README.md) | FRAME GUARD with the repeated audio bank probe. |
 | [`free-loop`](free-loop/README.md) | stock effects with FREE LOOP: a loop pedal per track, the first free loop sets the tempo. |
-| [`granular`](granular/README.md) | The four-grain FLEX source engine and stock effects. |
+| [`granular`](granular/README.md) | The four-grain GRANULAR machine and FLEX source engine with stock effects. |
 | [`granular-bus`](granular-bus/README.md) | Standard octabam-bus's utilities, delay/reverb hosts, SEND and FX1 effects, with GRANULAR replacing OCTA303, WAVE CF and CX OSC. |
 | [`granular-octabam`](granular-octabam/README.md) | Standard octabam's utilities, stock and demand-loaded effects, with GRANULAR replacing OCTA303, WAVE CF and CX OSC. |
 | [`hooks`](hooks/README.md) | REC THRESHOLD and FREE LOOP together (HOOKS bridges the status icons) with STORE and the stock effects. |
@@ -92,7 +92,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`lofi2`](lofi2/README.md) | LOFI2 beside the stock effects (all but PLATE REV and SPRING REV, whose words it takes). |
 | [`machine-arp`](machine-arp/README.md) | MACHINE ARP beside the three machines it plays: an arpeggiator on WAVE, CX OSC and OCTA-303 tracks. |
 | [`machines`](machines/README.md) | DRUMMER and ANALOG BD in one image: MACHINES gives the track's machine list seven rows, DRUMMER on row 5 and ANALOG BD on row 6, and the list scrolls. |
-| [`machines-coexistence`](machines-coexistence/README.md) | DRUMMER, WAVE, OCTA-303 and SAWWW on MACHINES (grown mc_pb_table, nine rows) beside GRANULAR, SCALE QUANTIZER and USB MIDI TRACKS, with the stock effects but DJ EQ and LO-FI. |
+| [`machines-coexistence`](machines-coexistence/README.md) | DRUMMER, WAVE, OCTA-303, SAWWW and GRANULAR on MACHINES (grown mc_pb_table, ten rows) beside SCALE QUANTIZER and USB MIDI TRACKS, with the stock effects but DJ EQ and LO-FI. |
 | [`masterless-pickup`](masterless-pickup/README.md) | BRAIN, STORE, and MASTERLESS PICKUP (8 independent Pickup loops). |
 | [`microtuning`](microtuning/README.md) | MICROTUNING (Just Intonation, 7-limit harmonic, Pythagorean, Maqam Rast/Bayati, Bohlen-Pierce, Carlos Alpha in BRAIN > SETTINGS) with BRAIN, STORE and the stock effects. |
 | [`midi-follow`](midi-follow/README.md) | Per-track RFOL source selection on MIDI NOTE SETUP; Part-owned bass following. |

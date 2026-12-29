@@ -10,7 +10,7 @@ REMIX = replace(
     BASE,
     name="granular-octabam",
     family="test",
-    modules=tuple(key for key in BASE.modules if key not in _DROP) + ("GRANULAR",),
+    modules=tuple(key for key in BASE.modules if key not in _DROP) + ("MACHINES", "GRANULAR"),
     settings={k: v for k, v in BASE.settings.items() if k[0] != "ilia.cxosc"},
     evidence=(
         Evidence(

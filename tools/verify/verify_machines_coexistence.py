@@ -7,13 +7,13 @@ Verifies:
    keep stock PB_TABLE (0x400d5f38) with zero SymbolRefs; > 3 clients grow mc_pb_table in DRAM and
    repoint stock's four undisplaced `lea 0x400d5f38,%a0` operands; CX OSC + USB MIDI TRACKS links
    with CX OSC's eight-long accessor header placed immediately before utm_render.
-2. Built `machines-coexistence` image & runtime inspection: 9-row machine list pokes + cursor clamps,
-   dr_mc_row=5 / wc_mc_row=6 / o3_mc_row=7 / sw_mc_row=8, grown mc_pb_table pre-populated with stock's
-   five PLAYBACK descriptors + 4 client slots, FLEX chain `utm_render -> o3_render -> wc_render ->
+2. Built `machines-coexistence` image & runtime inspection: 10-row machine list pokes + cursor clamps,
+   dr_mc_row=5 / wc_mc_row=6 / o3_mc_row=7 / sw_mc_row=8 / gr_mc_row=9, grown mc_pb_table pre-populated with stock's
+   five PLAYBACK descriptors + 5 client slots, FLEX chain `utm_render -> o3_render -> wc_render ->
    sw_render -> gr_render -> 0x40004008`, RETRIG chain `o3_retrig -> wc_retrig -> sw_retrig`,
    CHROMATIC pitch chain `o3_chrom -> wc_chrom -> sw_chrom -> qz_chrom`, and `mc_resolve_pb -> gr_page`.
-3. Unicorn behavioural verification on the linked `machines-coexistence` runtime: 9-row scrolling
-   drawer/box across all top rows, mc_tick populating mc_pb_table[5..8] without touching stock
+3. Unicorn behavioural verification on the linked `machines-coexistence` runtime: 10-row scrolling
+   drawer/box across all top rows, mc_tick populating mc_pb_table[5..9] without touching stock
    0x400d5f38[5], tab glyphs D/W/O/S vs stock F, [TRACK] double-tap returning rows 6..8 for
    WAVE/OCTA-303/SAWWW while keeping 1 for DRUMMER's FLEX slot pool, and GRANULAR resolving GRAN*
    pages on unsigned FLEX tracks while refusing to hijack DRUMMER-signed tracks even with a GRAN* sample.
@@ -98,7 +98,7 @@ def check_manifests_and_cx_header() -> None:
     mc_decl = runpy.run_path(str(ROOT / "modules/machines/manifest.py"))
     for rname, want_n, grown in (("machines", 2, False),
                                  ("wavecf-machines", 2, False),
-                                 ("machines-coexistence", 4, True)):
+                                 ("machines-coexistence", 5, True)):
         keys = set(registry.remix(rname).modules)
         sel = mc_decl["select"](keys)
         check(len(mc_decl["present"](keys)) == want_n
@@ -154,15 +154,15 @@ def check_installed_image(img: bytes, rt: bytes, base: int, sym: dict[str, int])
     check(pb != STOCK_PB_TABLE and base <= pb < base + len(rt),
           f"mc_pb_table allocated in DRAM runtime at 0x{pb:08x}")
     check(tuple(rd_rt(pb + 4 * i) for i in range(5)) == STOCK_PAGES
-          and tuple(rd_rt(pb + 4 * (5 + i)) for i in range(4)) == (0, 0, 0, 0),
-          "mc_pb_table pre-populated with stock's 5 PLAYBACK descriptors + 4 zeroed client slots")
+          and tuple(rd_rt(pb + 4 * (5 + i)) for i in range(5)) == (0,) * 5,
+          "mc_pb_table pre-populated with stock's 5 PLAYBACK descriptors + 5 zeroed client slots")
     check(all(rd_img(at) == pb for at in PB_SITES),
           "all 4 stock `lea 0x400d5f38,%a0` operands repointed at mc_pb_table")
 
     rows = (rd_rt(sym["dr_mc_row"]), rd_rt(sym["wc_mc_row"]),
-            rd_rt(sym["o3_mc_row"]), rd_rt(sym["sw_mc_row"]))
-    check(rows == (5, 6, 7, 8) and img[0x40079248 - BASE_IMG + 3] == 9,
-          f"9-row machine list: DRUMMER=5, WAVE=6, OCTA-303=7, SAWWW=8 (rows={rows})")
+            rd_rt(sym["o3_mc_row"]), rd_rt(sym["sw_mc_row"]), rd_rt(sym["gr_mc_row"]))
+    check(rows == (5, 6, 7, 8, 9) and img[0x40079248 - BASE_IMG + 3] == 10,
+          f"10-row machine list: DRUMMER=5, WAVE=6, OCTA-303=7, SAWWW=8, GRANULAR=9 (rows={rows})")
 
     check(rd_img(0x400D6438) == sym["utm_render"] and rd_img(0x400D6434) == sym["utm_render"],
           "FLEX (0x400d6438) and STATIC (0x400d6434) kind entries both head at utm_render")
@@ -196,7 +196,7 @@ def check_installed_image(img: bytes, rt: bytes, base: int, sym: dict[str, int])
 
 
 def check_unicorn_coexistence(img: bytes, rt: bytes, base: int, sym: dict[str, int]) -> None:
-    print("verify_machines_coexistence: Unicorn 9-row list, glyphs, double-tap & GRANULAR non-hijack", flush=True)
+    print("verify_machines_coexistence: Unicorn 10-row list, glyphs, double-tap & GRANULAR non-hijack", flush=True)
     from unicorn import Uc, UC_ARCH_M68K, UC_MODE_BIG_ENDIAN
     from unicorn import m68k_const as mc
 
@@ -243,16 +243,16 @@ def check_unicorn_coexistence(img: bytes, rt: bytes, base: int, sym: dict[str, i
     u.mem_write(0x100B14CC, b"\x00")
     u.mem_write(PARTX, bytes(0x18B2))
 
-    # 1. mc_tick populates mc_pb_table[5..8] for all 4 clients while leaving stock 0x400d5f38[5] untouched.
+    # 1. mc_tick populates mc_pb_table[5..9] for all 5 clients while leaving stock 0x400d5f38[5] untouched.
     sentinel = 0xDEADBEEF
     wr(STOCK_PB_TABLE + 20, sentinel)
     pb = sym["mc_pb_table"]
     pc, _ = run(sym["mc_tick"], 0x40052228)
-    pages = [rd(pb + 4 * r) for r in range(5, 9)]
+    pages = [rd(pb + 4 * r) for r in range(5, 10)]
     titles = [bytes(u.mem_read(p + 9, 12)).split(b"\0")[0] for p in pages]
     check(pc == 0x40052228 and all(base <= p < base + len(rt) for p in pages)
           and rd(STOCK_PB_TABLE + 20) == sentinel,
-          f"mc_tick publishes 4 live client descriptors into mc_pb_table[5..8] ({titles}), stock 0x400d5f38[5] untouched")
+          f"mc_tick publishes 5 live client descriptors into mc_pb_table[5..9] ({titles}), stock 0x400d5f38[5] untouched")
 
     # 2. Tab letters (D, W, O, S, stock F) and [TRACK] double-tap focus (DRUMMER->1, WAVE->6, OCTA-303->7, SAWWW->8).
     fp = 0x47007000
@@ -429,7 +429,7 @@ def check_port_simultaneous_audio(sym: dict[str, int]) -> None:
 
     frames = 900
     dumps = [
-        f"{sym['mc_pb_table']:#x},36={work / 'pb_table.bin'}",
+        f"{sym['mc_pb_table']:#x},40={work / 'pb_table.bin'}",
         f"{sym['o3_state']:#x},{512 * 8}={work / 'o3_state.bin'}",
         f"{sym['wc_state']:#x},{512 * 8}={work / 'wc_state.bin'}",
         f"{sym['sw_state']:#x},{512 * 8}={work / 'sw_state.bin'}",
@@ -454,9 +454,9 @@ def check_port_simultaneous_audio(sym: dict[str, int]) -> None:
     check("ILLEGAL" not in log and bool(re.search(rf"frames run : {frames}\b.*run ended REACHED", log)),
           f"ot_emu completed {frames} frames with zero illegal instructions")
 
-    pb_words = struct.unpack(">9I", (work / "pb_table.bin").read_bytes())
+    pb_words = struct.unpack(">10I", (work / "pb_table.bin").read_bytes())
     check(pb_words[:5] == STOCK_PAGES and all(w != 0 for w in pb_words[5:]),
-          f"live grown mc_pb_table holds 5 stock pages + 4 published client descriptors ({[hex(w) for w in pb_words[5:]]})")
+          f"live grown mc_pb_table holds 5 stock pages + 5 published client descriptors ({[hex(w) for w in pb_words[5:]]})")
 
     o3_latched = struct.unpack_from(">I", (work / "o3_state.bin").read_bytes(), 0)[0]
     wc_latched = struct.unpack_from(">I", (work / "wc_state.bin").read_bytes(), 512 * 1)[0]

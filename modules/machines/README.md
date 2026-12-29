@@ -49,7 +49,8 @@ DRUMMER (`modules/drummer/adapter.c`) and ANALOG BD
 (`modules/analog-bassdrum/control.c`) are the reference clients; WAVE CF
 (`modules/wavecf/wavecf.s`, `wc_mc_*`), OCTA303 (`modules/octa303/octa303.s`,
 `o3_mc_*`) and SAWWW (`modules/sawww/sawww.s`, `sw_mc_*`) are dual-mode clients
-with a limit of two tracks a Part and a sign hook.
+with a limit of two tracks a Part and a sign hook. GRANULAR
+(`modules/granular/granular.c`, `gr_mc_*`) is one that plays its base's slot.
 
 ## How it works
 
