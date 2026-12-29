@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""verify_recorder_loop_fix -- the spacing cave's memo answers what the
-hardware-ratified cave answers, call for call.
+"""verify_recorder_loop_fix -- check the three hold fetches and the spacing memo.
+
+The hold hooks pass a mapped block straight through and retry an unmapped
+forward recorder fetch at END with END - 1. Check the stack and registers
+for plain copy and both halves of the crossfade, including a failed retry.
 
 RECORDER LOOP FIX's spacing cave (hook 0x40006e0c, spacing_cave.s) runs about
 1.4 times a recording track a frame. Since 2 Nov 2026 it keeps a memo per
@@ -19,7 +22,7 @@ calls and refuses any difference:
     a length too short to have an RLEN, an exact (r = 0) tempo, and tracks
     8 and 9, which never touch the memo.
 
-No stock bytes: the two caves read only 0x80001814 (tempo24), the arm table
+No stock bytes: the two spacing caves read only 0x80001814 (tempo24), the arm table
 at 0x46c7fa84 and the track on the caller's stack, which the gate supplies.
 It also prints the instructions a call costs on a memo hit and a miss.
 """
@@ -135,8 +138,76 @@ def calls(rng, n):
             yield product, tempo24, list(arms), track
 
 
+def check_hold(name, code):
+    """Run the fetch hook with a stub for the voice's second fetch at END - 1."""
+    arena, mapped = 0x40a955e0, 0x41000000
+    sp, voice, fp = STACK + 0x8000, STACK + 0x1000, STACK + 0x2000
+    mc = Machine(code, b"\x4e\x75")  # rts after the hook below supplies the fetch result
+    uc = mc.uc
+
+    def put(addr, value):
+        uc.mem_write(addr, value.to_bytes(4, "big"))
+
+    def word(addr):
+        return int.from_bytes(uc.mem_read(addr, 4), "big")
+
+    def fetch(uc, addr, size, data):
+        arg = uc.reg_read(R.UC_M68K_REG_A7) + 4
+        calls.append((word(arg), word(arg + 4)))
+        uc.reg_write(DREGS[0], retry)
+        uc.reg_write(DREGS[1], count)
+        uc.reg_write(AREGS[1], 0)  # the caller must save its return address
+
+    uc.hook_add(UC_HOOK_CODE, fetch, begin=MEMO_AT, end=MEMO_AT)
+    put(fp - 68, MEMO_AT)
+    put(voice + 76, 123)
+    # address, available, recorder, index, END, retry address and count, retry?, hold?
+    cases = [
+        (mapped, 8, True, 50, 50, mapped, 4, False, False),
+        (arena, 8, False, 50, 50, mapped, 4, False, False),
+        (arena, 0, True, 50, 50, mapped, 4, False, False),
+        (arena, 0xffffffff, True, 50, 50, mapped, 4, False, False),
+        (arena, 8, True, 49, 50, mapped, 4, False, False),
+        (arena, 8, True, 0, 0, mapped, 4, False, False),
+        (arena, 8, True, 50, 50, arena, 4, True, False),
+        (arena, 8, True, 50, 50, mapped, 0, True, False),
+        (arena, 8, True, 50, 50, mapped, 4, True, True),
+    ]
+    for i, (address, n, recorder, index, end, retry, count, again, hold) in enumerate(cases):
+        calls = []
+        put(voice + 100, end)
+        uc.mem_write(voice + 21, bytes([128 if recorder else 0]))
+        put(sp, STOP)
+        put(sp + 4, voice)
+        put(sp + 8, index)
+        regs = [address, n, 2, 3, 4, 5, 6, 7, 0, 0, voice, 11, 12, 13, fp]
+        for reg, value in zip(DREGS + AREGS, regs):
+            uc.reg_write(reg, value)
+        uc.reg_write(R.UC_M68K_REG_A7, sp)
+        mc.count = 0
+        uc.emu_start(V1_AT, STOP, count=100)
+        if hold:
+            regs[:2] = [mapped, 1]
+        if name == "hold_copy":
+            regs[3], delta = regs[0], 12
+        elif name == "hold_xfade_a":
+            regs[11], regs[4], delta = regs[0], regs[1], 0
+        else:
+            regs[7], delta = regs[0], 20
+        if (uc.reg_read(R.UC_M68K_REG_PC) != STOP or uc.reg_read(R.UC_M68K_REG_A7) != sp + delta
+                or (name == "hold_xfade_a" and word(sp) != 123)
+                or calls != ([(voice, end - 1)] if again else [])
+                or any(uc.reg_read(r) != v for r, v in zip(DREGS + AREGS, regs) if r not in AREGS[:2])):
+            sys.exit(f"  [FAIL] {name} case {i}, fetches {calls}")
+        if address == mapped:
+            cost = mc.count
+    print(f"  PASS  {name} ({len(cases)} cases, {cost} instructions on a mapped block)")
+
+
 def main():
     m = manifest()
+    for name, code in m.HOLD_BYTES.items():
+        check_hold(name, code)
     v1, memo = m.SPACING_CAVE_BYTES_V1, m.SPACING_CAVE_BYTES
     mc = Machine(v1, memo)
     rng = random.Random(0x5bac1)
