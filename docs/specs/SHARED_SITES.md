@@ -27,8 +27,8 @@ tree let modules share a site. Choose by what the modules need:
 ## Machines
 
 The track's machine list, SRC SETUP, the Part validator, the playback resolver and the LFO PMTR names are shared by every machine module.
-**MACHINES** owns them: a machine is a client (an entry in its `CLIENTS`) and claims none of them ([MACHINES.md](MACHINES.md)).
-DRUMMER and ANALOG BD require MACHINES; WAVE CF, OCTA303 and SAWWW run as MACHINES clients when MACHINES is in the remix (sharing the FLEX
+**MACHINES** owns them: a machine is a client (`requires=("MACHINES",)` or a dual-mode entry in its `CLIENTS`) and claims none of them ([MACHINES.md](MACHINES.md)).
+DRUMMER, ANALOG BD and BLACKPYRAMIDS_303 require MACHINES; WAVE CF, OCTA303 and SAWWW run as MACHINES clients when MACHINES is in the remix (sharing the FLEX
 kind-table renderer `0x400d6438` and command-byte retrig `0x4000c634` with GRANULAR and USB MIDI TRACKS through HOOKS's `flex_render` and
 `retrig` bridges) and fall back to HOOKS's `machine_rows` chain alongside CX OSC when MACHINES is absent. MACHINES keeps stock `PB_TABLE`
 (`0x400d5f38`) up to three clients and moves `mc_pb_table` into DRAM up to eight clients; `machine_rows` without MACHINES holds three machines
@@ -37,9 +37,9 @@ at most. The list's key handlers clamp the cursor to the last row
 
 ## Open
 
-- SYNTH MACHINE and BLACKPYRAMIDS_303 are not in the chain. BLACKPYRAMIDS_303 cannot sit beside ANALOG BD: both put a DSP voice in SPRING REV's program words.
+- SYNTH MACHINE is not in the chain. BLACKPYRAMIDS_303 cannot sit beside ANALOG BD: both hook the DSP's per-track source seam.
 - The MIDI note-on site `0x4000e746` is contested by BLACKPYRAMIDS_303, CX OSC and SYNTH MACHINE.
-- DSP-side pairs the ledger reports: BLACKPYRAMIDS_303, SIDECHAIN_COMPRESSOR and TAPE ECHO all take SPRING REV's program words; BBD and EUCLID claim the same DSP priority.
+- DSP-side pairs the ledger reports: SIDECHAIN_COMPRESSOR and TAPE ECHO both take SPRING REV's program words; BBD and EUCLID claim the same DSP priority.
 - `make modules` checks each pair alone, so a pair whose module needs MEMORY, STORE, EVENTS or another module reports that requirement and stops; the real conflicts
   of a pair appear only with the `requires` closure added.
 - Nothing from HOOKS has been flashed.

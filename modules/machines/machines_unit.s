@@ -160,19 +160,27 @@ mc_chooser_open:
         pea     (0x460e7386).l
         jmp     (0x40078890).l
 
-| 0x4003a52e, SETUP's editor, d2 the row: a client's row edits its base's
-| bytes. A client without the base's slot leaves the slot unedited (a3 = 0:
-| the slot field).
+| 0x4003a52e, SETUP's editor, d2 the row, a3 the field (0..5): a client's
+| row edits its base's bytes. A client without the base's slot leaves a field
+| unedited when its page gives that knob no values (ANALOG BD's hidden first
+| SETUP knob): the page as mc_publish wrote it in mc_pb_table, the counts at
+| page + 0xb2 (descriptor + 0xd2, a long a SETUP knob). d1 and a0 are free here.
 mc_setup_edit6:
         mc_if_client %d2, 2f
         move.l  %d2,%d0
         bsr     mc_row_flags
         btst    #MC_SLOT_BIT,%d0
         bne.s   1f
-        move.l  %a3,-(%sp)
-        tst.l   (%sp)+
+        lea     (mc_pb_table).l,%a0
+        movea.l (%a0,%d2.l*4),%a0
+        move.l  %a0,%d1
+        beq.s   3f                          | no page published: nothing to edit
+        move.l  %a3,%d1
+        lsl.l   #2,%d1
+        adda.l  %d1,%a0
+        tst.l   0xb2(%a0)
         bne.s   1f
-        jmp     (0x4003a624).l
+3:      jmp     (0x4003a624).l
 1:      andi.l  #0xff,%d0
         move.l  %d0,%d2
 2:      move.l  %d2,%d0

@@ -11,7 +11,7 @@ REMIX = Remix(
         Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OCTABAM43", date="2026-11-19",
                  note="the earlier form, the voice written over SPRING REV (PLATE REV kept)"),),
     doc="BLACKPYRAMIDS_303 (BLKPYRAMD, a TB-303 voice as a track machine) with the stock effects, SPRING REV and PLATE REV given up.",
-    modules=("BLACKPYRAMIDS_303",
+    modules=("BLACKPYRAMIDS_303", "MACHINES",
              *stock.effects("SPRING REV", "PLATE REV")),
     fallback="NONE",
 )

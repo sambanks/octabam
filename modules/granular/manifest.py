@@ -98,7 +98,7 @@ MODULE = Module(
     ),
     conflicts=(
         ("SYNTH MACHINE", "both replace the FLEX renderer and playback-page resolver"),
-        ("BLACKPYRAMIDS_303", "both replace the FLEX renderer and playback-page resolver"),
+        ("BLACKPYRAMIDS_303", "both render from the FLEX renderer entry 0x400d6438, which BLACKPYRAMIDS_303 takes alone"),
     ),
     gates=(
         Gate("tools/verify/verify_granular.py", remix_arg=False, venv=True),

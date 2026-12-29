@@ -30,6 +30,9 @@ CLIENTS = (
     ("WAVE CF", "wc", b"WV\x01", "WAVE", FLEX, False, ("page", "sign"), 2),
     ("OCTA303", "o3", b"TB\x01", "OCTA-303", FLEX, False, ("page", "sign"), 2),
     ("SAWWW", "sw", b"SW\x01", "SAWWW", FLEX, False, ("page", "sign"), 2),
+    # one per DSP core is its admit hook's (bp_mc_admit, ONE 303 PER CORE!); its change hook keeps its own knobs
+    # and FLEX's while the track is the other machine, and leaves AMP and LFO alone
+    ("BLACKPYRAMIDS_303", "bp", b"OT\x01", "BLKPYRAMD", FLEX, False, ("page", "keep", "admit", "change"), 0),
     ("GRANULAR", "gr", b"GR\x01", "GRANULAR", FLEX, True, ("page",), 0),
 )
 HOOKS = ("page", "tick", "keep", "sign", "admit", "change")
@@ -221,10 +224,9 @@ MODULE = Module(
     pokes=pokes(len(CLIENTS)),
     symbol_refs=pb_refs(len(CLIENTS)),
     select=select,
-    # The machine still on HOOKS' machine_rows chain, and the ports outside it, until each is a client.
+    # The machine still on HOOKS' machine_rows chain, and the port outside it, until each is a client.
     conflicts=(
         ("CX OSC", "both own the machine list's sites (HOOKS machine_rows) until CX OSC is a MACHINES client"),
-        ("BLACKPYRAMIDS_303", "both own the machine list's sites; the port is not a MACHINES client"),
         ("SYNTH MACHINE", "both own SRC SETUP's sites; the port is not a MACHINES client"),
     ),
     gates=(Gate("modules/machines/verify.py", remix_arg=False, venv=True),

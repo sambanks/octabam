@@ -106,7 +106,7 @@ each site in a built image holds MACHINES's jump.
   alongside GRANULAR and USB MIDI TRACKS) and on `machine_rows` otherwise;
   SAWWW and ANALOG BD still conflict on the DSP per-track source seam.
 - The base is FLEX: the validator masks a client's knobs with FLEX's defaults.
-- BLACKPYRAMIDS_303 and SYNTH MACHINE are ports. They stay outside until their
-  authors' builds are clients.
+- SYNTH MACHINE is a port. It stays outside until its author's build is a
+  client.
 - Eight clients at most: up to three stay in stock `PB_TABLE` (`0x400d5f38`),
   and four to eight move `mc_pb_table` into DRAM.

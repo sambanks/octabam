@@ -121,8 +121,8 @@ MODULE = Module(
     conflicts=(
         ("SYNTH MACHINE", "both own the FLEX renderer entry 0x400d6438, the PLAYBACK resolver load "
                           "0x40031ece and the command-byte copy 0x4000c634"),
-        ("BLACKPYRAMIDS_303", "both are a machine on row 5: shared detour sites (the machine chooser, SRC "
-                              "SETUP, the Part validator) and pokes (the chooser's row count)"),
+        ("BLACKPYRAMIDS_303", "both render from the FLEX renderer entry 0x400d6438: BLACKPYRAMIDS_303 "
+                              "takes it alone, WAVE CF shares it through HOOKS's flex_render"),
     ),
     gates=(
         Gate("modules/wavecf/test_wavecf.py", remix_arg=False, venv=True),

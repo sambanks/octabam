@@ -20,7 +20,7 @@ takes the same detours and pokes in every machine:
 | `0x4003c980` | SRC SETUP's highlighted row | `mc_setup_row` |
 | `0x40078678`, `0x400786c8` | the list's drawer and row box, which scroll | `mc_chooser_name`, `mc_chooser_box` |
 | `0x400585dc`, `0x40078886` | SRC SETUP and the list opening on the track's row | `mc_setup_open`, `mc_chooser_open` |
-| `0x4003a52e`, `0x4003cd98` | SETUP's editor and drawer: a client's row edits its base's bytes | `mc_setup_edit6`, `mc_setup_draw6` |
+| `0x4003a52e`, `0x4003cd98` | SETUP's editor and drawer: a client's row edits its base's bytes, but not a knob its page hides | `mc_setup_edit6`, `mc_setup_draw6` |
 | `0x4007981c`, `0x4005a616`, `0x4005a850` | the commits that sign or unsign the track | `mc_main_commit`, `mc_src_commit`, `mc_src_commit2` |
 | `0x4003d1c0` | SRC SETUP's keys: RIGHT on a client's row opens its base's slot list | `mc_setup_key` |
 | `0x40002318` | the Part validator | `mc_validate_entry` |
@@ -143,9 +143,9 @@ A client that needs another stock site claims it itself, as any module does.
   `lea 0x400d5f38,%a0` operands (`0x4003a526`, `0x4003c8cc`, `0x4003d136`,
   `0x400585ec`) at `mc_pb_table` while `mc_resolve_pb` and `mc_lfo_pb` load it
   directly.
-- **Three machines are not clients:** CX OSC is still on HOOKS's
-  `machine_rows` chain, and BLACKPYRAMIDS_303 and SYNTH MACHINE are ports.
-  MACHINES conflicts with each until it is a client
+- **Two machines are not clients:** CX OSC is still on HOOKS's
+  `machine_rows` chain, and SYNTH MACHINE is a port. MACHINES conflicts with
+  each until it is a client
   (`modules/machines/manifest.py`). WAVE CF, OCTA303 and SAWWW are dual-mode:
   clients when MACHINES is in the remix (sharing `0x400d6438` and `0x4000c634`
   through HOOKS's `flex_render` and `retrig` bridges, alongside GRANULAR, a
