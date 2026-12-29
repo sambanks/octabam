@@ -21,6 +21,10 @@ provenance are in the [STORE module](../../modules/store/README.md). Which of ST
 | fromcs1 | `0x40025808` (power-up bank from CS1) | d0 = bank; after stock's call |
 | partsaved | `0x4004a9c4` (Part Save tail) | d0 = part |
 | partclear | `0x4004a9d0` (Part Clear entry) | d0 = part |
+| partreload | `0x4004ab6a` (Part Reload, past its copies) | d0 = part |
+| partcopy | `0x4002932c` (Part Copy entry) | d0 = part; before stock copies it to its clipboard |
+| partsnap | `0x400292a0` (Part undo snapshot entry) | d0 = part; before a paste or a clear |
+| partpaste | `0x40029a84` (Part paste, past its copy) | d0 = part, d1 = what stock stored: the clipboard `0x460c8122` or the undo buffer `0x460bf218` |
 | ctl (not an event) | `0x40061e00` (the encoder dispatch call) | opens the refusal prompt, scrolls it; else KITS' list scroll or stock's dispatch |
 
 A handler may clobber every register. Handlers of one event run in the order
@@ -61,7 +65,11 @@ a nested tuple of one key as that key.
 | FILLER (`flr`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, fromcs1 |
 | LOCKS (`lks`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post, partsaved, partclear |
 | CLYPS (`cl`) | loadmask_pre/post, fromcs1, partsaved |
-| LFO PHASE SMOOTH (`lps`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post, bankcopy, partsaved, partclear |
+| LFO PHASE SMOOTH (`lps`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post, bankcopy, partsaved, partclear, partreload, partcopy, partsnap, partpaste |
+| MACHINE ARP (`ar`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post, bankcopy, partsaved, partclear, partreload, partcopy, partsnap, partpaste |
+
+The sites of `partreload`, `partcopy`, `partsnap` and `partpaste` are detoured
+only in a remix with a client of one of them.
 
 ## File calls
 
@@ -98,7 +106,7 @@ LEVEL scrolls the list; YES answers; NO closes it without an answer, leaving the
 entries listed and asking no more until the next load. No answer touches the
 card: the callbacks run in the UI task and the save in the engine task (a file
 copy called through the port's `--call` never returned). Client ids: 0 PLOCKS P2
-(argument = the bank), 1 KITS, 2 MIDI SCENES, 3 PERSISTENT BUFFERS, 4 MORPH, 5 FREE LOOP, 6 SCALES, 7 CHORDS FACTORY, 8 DRUMMER, 9 SEQ, 10 PAGES' locks, 11 PATTERN MUTE, 12 AUDIOMIDIOUT, 13 FILLER, 14 LOCKS, 15 AUX CONTROL, 16 LFO PHASE SMOOTH (tail ids: their entries are built only into a remix that carries one, up to the highest it carries, an absent one below it as a zero entry; so a remix without them is the same bytes as before they existed). PLOCKS P2 used
+(argument = the bank), 1 KITS, 2 MIDI SCENES, 3 PERSISTENT BUFFERS, 4 MORPH, 5 FREE LOOP, 6 SCALES, 7 CHORDS FACTORY, 8 DRUMMER, 9 SEQ, 10 PAGES' locks, 11 PATTERN MUTE, 12 AUDIOMIDIOUT, 13 FILLER, 14 LOCKS, 15 AUX CONTROL, 16 LFO PHASE SMOOTH, 17 MACHINE ARP (tail ids: their entries are built only into a remix that carries one, up to the highest it carries, an absent one below it as a zero entry; so a remix without them is the same bytes as before they existed). PLOCKS P2 used
 to read a refused `p2lkNN.work` as empty and overwrite it at the next bank write.
 
 ## Native Part access
@@ -147,7 +155,7 @@ unused by stock's pages; the record has no byte left that no module uses.
 | 4 | `+0x04` | SBNK | — | stock |
 | 5 | `+0x05` | unused (NOTE SETUP slot F) | MIDI HARMONY: OFF / NOTE / CHORD | radiohagen's repo |
 | 6-11 | `+0x06..0x0b` | LFO PMTR, WAVE | — | stock |
-| 12 | `+0x0c` | unused (ARP SETUP slot A) | the shared flags byte, owned by STORE: MIDI FOLLOW mode / response (bits 0-1), MIDI ROUTING DEST (bits 2-3) | in use |
+| 12 | `+0x0c` | unused (ARP SETUP slot A) | the shared flags byte, owned by STORE: MIDI FOLLOW mode / response (bits 0-1); bits 2-3 held MIDI LOOPBACK's DEST and are ignored | in use |
 | 13 | `+0x0d` | unused (ARP SETUP slot B) | MIDI FOLLOW: remembered fixed octave | in use |
 | 14 | `+0x0e` | ARP LEN | — | stock |
 | 15 | `+0x0f` | unused (ARP SETUP slot D) | MIDI FOLLOW: remembered relative octave | in use |

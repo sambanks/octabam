@@ -1,9 +1,8 @@
 """VARISPEED -- STATIC/FLEX TSTR VARI: tempo-locked varispeed, QUAN on PTCH, nothing emulated.
 
-Source: `upstream/` is the sambanks/octatrack-kyoti-fw fork of Zac Kyoti's repository,
-pinned to `851082a`. The declaration is
+Source: `upstream/` is Zac Kyoti's repository, pinned to `dca2659`. The declaration is
 `upstream/octabam-modules/varispeed/manifest.py`: the linked unit `vari_cf`
-(`varispeed.s`, VARISPEED_EMUS's source with VEM_EMUS off and VEM_OCTABAM_POLL on, read from
+(`varispeed.s`, VARISPEED_EMUS's source with VEM_EMUS off, read from
 `../varispeed-emus/` in the same checkout, with QUAN's rotary switch `tools/ui_switch.s`
 inlined, its symbols local), re-linked and compared with the author's own
 bytes (`reference`) every build, and `vari_store` (`varispeed_store.s`, its STORE handlers),
@@ -55,4 +54,9 @@ MODULE = dataclasses.replace(
         Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OCTABAM45", date="2026-11-28",
         note="this octabam form beside BLACKPYRAMIDS_303 (VEM_BP, remixes/test/bp-varispeed; OCTABAM44 2026-11-27 "
              "the same VARISPEED bytes): VARI round trips through BLKPYRAMD (FLEX and STATIC come back on VARI with "
-             "PTCH and QUAN; an ex-BLKPYRAMD track enters VARI at 1/1)"),))
+             "PTCH and QUAN; an ex-BLKPYRAMD track enters VARI at 1/1)"),
+        Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="BC_VARI1", date="2026-12-28",
+        note="this source (the frame poll's fast path, the light Part apply forgetting only on a bank / Part "
+             "change, the per-voice trims) in a KYOTI V1.9BC test image, not this octabam form: VARI across "
+             "pattern loops and Part changes, QUAN edits while playing, a project round trip, beside "
+             "BLACKPYRAMIDS_303 and SIDECHAIN_COMPRESSOR"),))

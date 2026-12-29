@@ -8,27 +8,41 @@ kept, no crossing), best first. At most four voices: one MIDI trig's NOTE
 and NOT2-4. The slots are saved with the project (`chords.work`, a STORE
 client).
 
-## The page
+## The editor: MIDI NOTE SETUP
 
-SRC pressed again on MIDI NOTE opens the atelier (a PAGES client); again
-closes it. The band shows `CHORDS n/16` and the slot's chord name, then
-the four notes, the sixteen slots, and six cells:
+A MIDI track's chords are edited in MIDI NOTE SETUP (FUNC + SRC), laid out
+like LFO SETUP: a list on the left (TRACK, SCALE, CHORD n, VOICES; SCALE
+with SCALES in the remix), UP / DOWN
+choosing the row, and the six knobs editing the row chosen. NOTE SETUP opens
+on the row used last. Under the list: the slot's chord name, its notes, and
+the sixteen slots (a filled box holds a chord; the slot edited underlined).
 
-| encoder | | with FUNC held |
-| --- | --- | --- |
-| A | ROOT | VX1: voice 1 a semitone up / down (EDIT) |
-| B | TYPE (21 types: MAJ, MIN, 7, MAJ7, MIN7, HDIM, DIM, DIM7, AUG, SUS2, SUS4, 7SU4, 6, MIN6, ADD9, MAD9, MMA7, 9, MIN9, MAJ9, 5) | VX2 |
-| C | INV | VX3 |
-| D | SPRD: CLS, DRP2, DRP3, OPEN, BASS (OPEN, its bass an octave down), 10E (the bass, the rest an octave up), WIDE (voice k k octaves up) | VX4 |
-| E | OCT | BASS: free or the root |
-| F | VOIX: the next / previous voice-leading answer, from any chord after a slot that holds one | GAMME: the scale's chord on the next degree (SCALES) |
+| encoder | TRACK | CHORD | VOICES |
+| --- | --- | --- | --- |
+| A | CHAN | ROOT | VX1: voice 1 a semitone up / down (EDIT) |
+| B | BANK | TYPE (21 types: MAJ, MIN, 7, MAJ7, MIN7, HDIM, DIM, DIM7, AUG, SUS2, SUS4, 7SU4, 6, MIN6, ADD9, MAD9, MMA7, 9, MIN9, MAJ9, 5) | VX2 |
+| C | PROG | INV | VX3 |
+| D | RFOL | SPRD: CLS, DRP2, DRP3, OPEN, BASS (OPEN, its bass an octave down), 10E (the bass, the rest an octave up), WIDE (voice k k octaves up) | VX4 |
+| E | SBNK | OCT | BASS: free or the root |
+| F | empty | DEGR: the scale's chord on the next degree (SCALES) | LEAD: the next / previous voice-leading answer, from any chord after a slot that holds one |
 
-A slot is **built** (ROOT .. OCT), **led** (VOIX) or **edited** (notes
+SCALE is the track's scale, SCALES' settings: A KEY (the same setting as ARP
+SETUP's KEY; PART while the track follows the Part scale), B SCAL (turned,
+the next scale; pushed, the chooser), C HARM. Under the list, the Part
+scale. They apply as they turn (`ch_sc_layer` takes the knobs and their
+presses; the trig keys stay stock's).
+
+TRACK is stock's: its cells, the staged value highlighted, YES or a knob
+press applying it. CHORD and VOICES edit the slot as they turn (ch_layer
+takes the knobs, their presses and the trig keys while one of them is
+chosen). SRC pressed again on MIDI NOTE opens nothing, as on stock.
+
+A slot is **built** (ROOT .. OCT), **led** (LEAD) or **edited** (notes
 moved or typed by hand). INV, SPRD and OCT only shape a built chord: on a
 led or edited one their cells are empty, and turning one builds the chord
 again.
 
-The trig keys: alone, the slot is chosen and heard while held (on the
+The trig keys, on the CHORD and VOICES rows: alone, the slot is chosen and heard while held (on the
 track's MIDI channel); with FUNC held they are a keyboard from the slot
 octave's C (key 1 = C), a key adds or removes its note. While FUNC is held
 the keys light as that keyboard: the chord's notes green and, with SCALES,
@@ -61,9 +75,12 @@ On a WAVE track (WAVE CF, when it plays CHORDS' chords: it defines
 START), trig mode 2 is CHORDS instead of SLOTS: the same keys, LEDs, box,
 octave (the WAVE keyboard's) and chooser. A chord step there is two locks,
 TUNE (the bass) and CHRD 32 + slot (WAVE's SL1..SL16); live recording writes
-both on the recorded step. SRC pressed again on WAVE's page opens the CHORDS
-page (PAGES, after DRUMMER's on the audio tracks), the chord heard through
-WAVE. Without such a WAVE CF in the image, the audio tracks stay stock's.
+both on the recorded step. SRC pressed again on WAVE's page opens MACHINE
+ARP's NOTE SETUP, whose CHORD and VOICES rows are this editor (`ch_host_row`,
+`ch_host_draw`), the chord heard through WAVE. In a remix without MACHINE ARP
+it opens the CHORDS page (PAGES, after DRUMMER's on the audio tracks). That page's band shows `CHORDS n/16` and the chord name over the notes,
+the slots and the CHORD row's cells, its F being LEAD; with FUNC held, VX1-4,
+BASS and DEGR. Without such a WAVE CF in the image, the audio tracks stay stock's.
 
 CHORDS stays chosen over a power cycle. Stock forgets the trig mode at
 power-up (it comes back in TRACKS); CHORDS keeps four bytes of battery RAM
@@ -91,5 +108,8 @@ hooks.s), and the box reads a step back through `hm_sound`.
 | `0x40044b74` | `ch_box_pic` | the trig mode box's picture for mode 2 |
 | `0x400458b0`, `0x400458e4` | `ch_oct_l`, `ch_oct_r` | FUNC + LEFT / RIGHT's trig mode test: the octave steps in CHORDS too |
 | `0x40045502` | `ch_box_bar` | the box's sample play bar (modes 2 / 3): none in MIDI mode and on a WAVE track |
+| `0x40059948` | `ch_ns_open_hook` | MIDI NOTE SETUP opened: the row list's layer (UP / DOWN) and, on a chord row, ch_layer pushed |
+| `0x40056808` | `ch_ns_close_hook` | MIDI NOTE SETUP closed: both popped |
+| `0x40036548` | `ch_ns_draw_hook` | MIDI NOTE SETUP drawn: stock's draw, then the list, the chord and the slots, and a chord row's cells |
 | `0x4005872e` | poke `7003` -> `7004` | the MIDI trig modes' list has four rows |
 | `0x40035a24`, `0x40051efc`, `0x40051f6c` | `ch_midimodes` | the MIDI trig modes: 0, 1, 2, 4 |

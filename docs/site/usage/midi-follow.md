@@ -36,7 +36,7 @@ plays, not its N2–4. A track with HARM ON plays its own notes, even with RFOL
 set.
 
 [Make MIDI tracks work together](../../howto/midi-tracks.md) shows Follow
-with chords, scales and routing.
+with chords and scales.
 
 ## Storage and compatibility
 

@@ -4,7 +4,7 @@
 | adapter.c. The page itself is opened, closed and ticked by PAGES
 | (ch_page_shown / _open / _close / _tick, adapter.c).
         .text
-        .include "remix.inc"            | HAVE_SCALES, HAVE_HARM, CH_CLIENT (STORE's client id)
+        .include "remix.inc"            | HAVE_SCALES, HAVE_HARM, HAVE_ARP, CH_CLIENT (STORE's client id)
         .globl  ch_scale, ch_channel, ch_layer, ch_keyboard
         .globl  ch_file_path, ch_file_open, ch_file_read, ch_file_write, ch_file_close
         .globl  ch_file_crc, ch_file_refuse, ch_st_answer, ch_path, ch_path2, ch_fbuf, ch_fsaved
@@ -56,8 +56,11 @@ ch_harm_sound:
 | int32_t ch_ascale(void): SCALES' Part scale (the audio tracks', FUNC + push
 | encoder F) of the Part the pages edit, as mask << 4 | tonic, or -1 (OFF, no
 | context, or no SCALES in the remix).
-        .globl  ch_ascale
+        .globl  ch_ascale, ch_aud, ch_own_page
 ch_ascale:
+        .if     HAVE_ARP                | the track's own (MACHINE ARP)
+        jmp     ar_page_scale
+        .endif
         .if     HAVE_SCALES
         jsr     store_part_ui_context   | d0 = bank * 4 + Part, or -1 (keeps the rest)
         tst.l   %d0
@@ -83,6 +86,20 @@ ch_ascale:
         rts
         .endif
 
+| void ch_aud(unsigned t, unsigned slot): MACHINE ARP plays the slot's notes on
+| machine track t at its next START (WAVE: its arp off for the chord); slot 16
+| ends it. unsigned ch_own_page(void): 1 while the editor has its own page on a
+| WAVE track, 0 with MACHINE ARP, whose NOTE SETUP shows it.
+ch_aud:
+        .if     HAVE_ARP
+        jmp     ar_audition
+        .else
+        rts
+        .endif
+ch_own_page:
+        moveq   #1-HAVE_ARP,%d0
+        rts
+
 | int32_t ch_keyboard(unsigned t, unsigned first, unsigned green): SCALES'
 | sc_keyboard, the trig keys as a keyboard in the scale's colours with the
 | green-masked keys green; 0 when nothing was drawn (KEY OFF, or no SCALES
@@ -94,6 +111,77 @@ ch_keyboard:
         moveq   #0,%d0
         rts
         .endif
+
+| NOTE SETUP's SCALE row: SCALES' settings (C calls). ch_sc_have: 1 with
+| SCALES in the remix (the row is there), else 0 and every other call a stub.
+| ch_sc_track(t): ID << 4 | tonic of the scale track t plays, -1 OFF;
+| ch_sc_follows(t): 1 while it follows the Part scale; ch_sc_part(): the Part
+| scale, -1 OFF; ch_sc_ptonic(): its tonic, kept while OFF; ch_sc_short(id,
+| out): the scale's 4-character name; the rest SCALES' own (scales.s "the
+| scale settings outside ARP SETUP").
+        .globl  ch_sc_have, ch_sc_track, ch_sc_follows, ch_sc_part, ch_sc_short
+        .globl  ch_sc_key_turn, ch_sc_scale_turn, ch_sc_key_pick, ch_sc_setup_put, ch_sc_setup_byte
+ch_sc_have:
+        moveq   #HAVE_SCALES,%d0
+        rts
+        .if     HAVE_SCALES
+ch_sc_track:
+        move.l  4(%sp),%d0
+        jmp     sc_track
+ch_sc_follows:
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        move.l  4(%sp),%d0
+        jmp     sc_follows
+ch_sc_part:
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        bmi.s   1f
+        jmp     sc_part
+1:      moveq   #-1,%d0
+        rts
+ch_sc_short:
+        move.l  4(%sp),%d0
+        jsr     sc_short
+        movea.l 8(%sp),%a1
+        move.b  (%a0)+,(%a1)+
+        move.b  (%a0)+,(%a1)+
+        move.b  (%a0)+,(%a1)+
+        move.b  (%a0)+,(%a1)+
+        clr.b   (%a1)
+        rts
+ch_sc_key_turn:     jmp     sc_key_turn
+ch_sc_scale_turn:   jmp     sc_scale_turn
+ch_sc_key_pick:     jmp     sc_key_pick
+ch_sc_setup_put:    jmp     sc_setup_put
+        .else
+ch_sc_track:
+ch_sc_part:
+        moveq   #-1,%d0
+        rts
+ch_sc_follows:
+ch_sc_short:
+ch_sc_key_turn:
+ch_sc_scale_turn:
+ch_sc_key_pick:
+ch_sc_setup_put:
+        moveq   #0,%d0
+        rts
+        .endif
+
+| int32_t ch_sc_setup_byte(unsigned t, unsigned offset): that byte of MIDI
+| track t's SETUP in the Part the pages edit (as ch_channel), -1 none.
+ch_sc_setup_byte:
+        move.l  %d2,-(%sp)
+        jsr     store_part_ui_context
+        tst.l   %d0
+        bmi.s   1f
+        move.l  %d0,%d1
+        move.l  8(%sp),%d0
+        move.l  12(%sp),%d2
+        jsr     store_part_midi_read
+1:      move.l  (%sp)+,%d2
+        rts
 
 | int32_t ch_channel(unsigned t): byte 0 of MIDI track t's SETUP (CHAN: 0
 | off, else channel + 1) in the Part the pages edit, through STORE's Part
@@ -242,8 +330,10 @@ ch_mode_led:
 | pass's common end, as the mode 2 branch (ch_mode_led); else stock's test.
 ch_kbd_pass:
         tst.l   ch_win
+        bne.s   2f
+        tst.l   ch_ns_on                | the editor in NOTE SETUP, a chord row
         beq.s   1f
-        tst.l   0x46c7dd26
+2:      tst.l   0x46c7dd26
         beq.s   1f
         jsr     ch_kbd_leds
         jmp     0x400444f8
@@ -436,6 +526,63 @@ CH_ENCS:
         .endr
         .byte   0xff, 0
         .long   0, 0, 0, 0, 0
+
+| The SCALE row's layer: the knobs and their presses (ch_page_enc /
+| ch_page_push); the trig keys stay stock's.
+        .balign 4
+        .globl  ch_sc_layer
+ch_sc_layer:
+        .long   0, CH_SC_KEYS, CH_ENCS, 0, 0, -1, -1
+CH_SC_KEYS:
+        .irp    k, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d
+        .byte   \k, 0
+        .long   ch_page_push, 0, 0, 0, 0
+        .word   0, 0
+        .endr
+        .byte   0xff, 0
+        .space  24
+
+| ---- the editor in MIDI NOTE SETUP (adapter.c ch_ns_*) ----------------------
+|
+| 0x40059948, NOTE SETUP's open, its layer pushed, before its draw: `movea.l
+| 0x400bc6e4,%a0` (the draw's pointer). Ours goes on top: UP / DOWN choose
+| the row (stock's NOTE SETUP layer swallows them), and on a chord row
+| ch_layer takes the knobs, their presses and the trig keys.
+        .globl  ch_ns_open_hook, ch_ns_close_hook, ch_ns_draw_hook, ch_ns_layer
+ch_ns_open_hook:
+        jsr     ch_ns_opened
+        movea.l 0x400bc6e4,%a0
+        jmp     0x4005994e
+| 0x40056808, NOTE SETUP's close (its window record's, and every other setup
+| opener's): `tst.l 0x400bc6c0`, the window. Our layers go first.
+ch_ns_close_hook:
+        jsr     ch_ns_closed
+        tst.l   0x400bc6c0
+        jmp     0x4005680e
+| 0x40036548, NOTE SETUP's draw: stock's whole draw, then ours over it (the
+| left panel; a chord row's cells). Displaced: its frame, 52 bytes, and the
+| save of d2-d7/a2-a6.
+ch_ns_draw_hook:
+        bsr.s   .Lns_stock
+        jmp     ch_ns_draw
+.Lns_stock:
+        lea     -52(%sp),%sp
+        movem.l %d2-%d7/%a2-%a6,(%sp)
+        jmp     0x40036550
+| UP / DOWN with stock's repeat (NOTE SETUP's own records: delay 15, rate 4).
+        .balign 4
+ch_ns_layer:
+        .long   0, ch_ns_keys, 0, 0, 0, -1, -1
+ch_ns_keys:
+        .byte   0x33, 0                 | UP
+        .long   ch_ns_ud, 0, ch_ns_ud, 0, 0
+        .word   15, 4
+        .byte   0x20, 0                 | DOWN
+        .long   ch_ns_ud, 0, ch_ns_ud, 0, 0
+        .word   15, 4
+        .byte   0xff, 0
+        .long   0, 0, 0, 0, 0
+        .word   0, 0
 
 | The file's buffers, in the image (zero at boot, unlike .bss: TRAPS
 | trap-dram-bss). STORE_CTX: the stock file object and its 4 KB buffer.

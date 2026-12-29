@@ -60,6 +60,7 @@ nav:
           - CX OSC: reference/manual/machines/cxosc.md
           - OCTA-303: reference/manual/machines/octa303.md
           - WAVE: reference/manual/machines/wavecf.md
+          - NOTE SETUP and arp: reference/manual/machines/machine-arp.md
       - Sequencer:
           - Bar LED: reference/manual/sequencer/bar-led.md
           - Direct Jump: reference/manual/sequencer/direct-jump-kyoti.md
@@ -99,7 +100,6 @@ nav:
           - CC Map: reference/manual/midi-usb/cc-map.md
           - Chords Factory: reference/manual/midi-usb/chords.md
           - MIDI Follow: reference/manual/midi-usb/midi-follow.md
-          - MIDI Routing: reference/manual/midi-usb/midi-routing.md
           - Scales: reference/manual/midi-usb/scales.md
           - Screen: reference/manual/midi-usb/screen.md
           - USB: reference/manual/midi-usb/usb.md

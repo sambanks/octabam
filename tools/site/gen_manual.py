@@ -80,7 +80,7 @@ INSIDE_ORDER = ("DLPUMP", "DLCOPY", "LOAD METER", "MEMORY", "STORE", "PAGES", "E
 # Where a module's page goes, by registry key. A module not named here goes by its
 # category (BY_CATEGORY), so a new module is never left out of the manual.
 PLACE = {
-    "OCTA303": "machines", "WAVE CF": "machines", "CX OSC": "machines",
+    "OCTA303": "machines", "WAVE CF": "machines", "CX OSC": "machines", "MACHINE ARP": "machines",
     "DELAY SERVER": "bus", "REVERB SERVER": "bus", "SEND": "bus", "TEMPO BUS": "bus",
     "DIRECT_JUMP_KYOTI": "sequencer", "RELOAD_FROM_PROJECT": "sequencer", "RLEN PLEN": "sequencer",
     "PATTERN MUTE": "sequencer",
@@ -114,7 +114,7 @@ FOLD = {
     "FX2 LOCK": "TEMPO BUS", "TEMPO SYNC": "DELAY SERVER",
     "VERB PLATE": "VERBERATION", "VERB ROOM": "VERBERATION", "VERB HALL": "VERBERATION",
     "VERB PARTS": "VERBERATION", "STOCK VERB PARTS": "VERBERATION",
-    "MIDI ROUTING SCENES": "MIDI ROUTING", "LAZY CHOP TEMPO": "LAZY CHOP",
+    "LAZY CHOP TEMPO": "LAZY CHOP",
 }
 # A module whose use is one of BRAIN's pages: credited there, with its settings.
 BRAIN_FOLD = {"REMIX SWITCH": "remixes"}

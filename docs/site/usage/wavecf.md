@@ -37,7 +37,7 @@ while the sequencer plays ends every WAVE note immediately regardless of the AMP
 settings. A note played from a key with the sequencer stopped keeps to its AMP
 settings; [STOP] [STOP] ends it.
 
-MIDI notes on the track's channel play it in semitones, from an external keyboard or a MIDI track sent there with [MIDI ROUTING](midi-routing.md), arp included: note 84 plays the track at its TUNE, every note on the channel plays (stock's note functions such as sample trigs and mutes do not run for it), and a note past C1–C5 moves by octaves into that range. This needs CX OSC in the image, as in octabam, octabam-bus and octabam-verbs.
+MIDI notes on the track's channel play it in semitones, from an external keyboard or a MIDI track on that channel, arp included: note 84 plays the track at its TUNE, every note on the channel plays (stock's note functions such as sample trigs and mutes do not run for it), and a note past C1–C5 moves by octaves into that range. This needs CX OSC in the image, as in octabam, octabam-bus and octabam-verbs.
 
 Changing a track to or from WAVE starts it fresh, as a new track: its SRC, SRC SETUP, AMP, AMP
 SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps WAVE's
@@ -71,7 +71,10 @@ bass alone. CHRD can be locked per step, so a pattern can step through a
 progression. CHORDS' trig mode works on a WAVE track too (see
 [Playing on a WAVE track](chords.md#playing-on-a-wave-track)).
 
-If SCALE QUANTIZER has an active scale, every note of WAVE's own chords
+Press SRC again on the SRC page for the track's own scale and arp, and to edit
+the slots: see [NOTE SETUP and arp](machine-arp.md).
+
+If SCALE QUANTIZER has an active scale, or the track has one of its own, every note of WAVE's own chords
 quantizes to the nearest scale tone; ties round down, so a major chord in a
 minor scale becomes minor. CHORDS FACTORY's chords play as written. The AMP page (ATK, HOLD, REL) shapes how long each
 note sounds. On the LFO SETUP page, WAVE destinations still display the stock

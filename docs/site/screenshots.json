@@ -568,7 +568,7 @@
   "remix-switch": {
     "remixes": {
       "image": "brain/remixes.png",
-      "caption": "The remix switch uses BRAIN → REMIXES.",
+      "caption": "The remix switch uses BRAIN \u2192 REMIXES.",
       "remix": "manual-features",
       "source": "emulator panel UART",
       "firmware_sha256": "64122fb623b81885b532e646b06ea81ab72ecab3db0a0130c1cf640bfabae750"
@@ -627,71 +627,6 @@
       "remix": "midi-scales",
       "source": "emulator panel UART",
       "firmware_sha256": "d3a2476762978a946d1733c2f153ea23ab67b81ee40017d0349e2cbc65a3edcf"
-    }
-  },
-  "midi-routing": {
-    "channel-ext": {
-      "image": "midi-routing/channel-ext.png",
-      "caption": "MIDI NOTE SETUP: CHAN 1 uses external output.",
-      "remix": "midi-routing",
-      "source": "emulator panel UART; composed-plane pixel equality checked",
-      "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
-    },
-    "routing-ext": {
-      "image": "midi-routing/routing-ext.png",
-      "caption": "ROUTING: EXT sends to external MIDI.",
-      "remix": "midi-routing",
-      "source": "emulator panel UART; composed-plane pixel equality checked",
-      "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
-    },
-    "routing-int": {
-      "image": "midi-routing/routing-int.png",
-      "caption": "ROUTING: INT sends to the internal MIDI receiver.",
-      "remix": "midi-routing",
-      "source": "emulator panel UART; composed-plane pixel equality checked",
-      "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
-    },
-    "channel-int": {
-      "image": "midi-routing/channel-int.png",
-      "caption": "MIDI NOTE SETUP: CHAN 1I indicates internal routing.",
-      "remix": "midi-routing",
-      "source": "emulator panel UART; composed-plane pixel equality checked",
-      "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
-    },
-    "routing-both": {
-      "image": "midi-routing/routing-both.png",
-      "caption": "ROUTING: BOTH sends internally and externally.",
-      "remix": "midi-routing",
-      "source": "emulator panel UART; composed-plane pixel equality checked",
-      "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
-    },
-    "channel-both": {
-      "image": "midi-routing/channel-both.png",
-      "caption": "MIDI NOTE SETUP: CHAN 1B indicates both destinations.",
-      "remix": "midi-routing",
-      "source": "emulator panel UART; composed-plane pixel equality checked",
-      "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
-    },
-    "channel-target": {
-      "image": "midi-routing/channel-target.png",
-      "caption": "MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.",
-      "remix": "midi-routing",
-      "source": "emulator panel UART",
-      "firmware_sha256": "930e634b21e361a6f529cd4759d61b0d5b0980b817ff4f12b876a6ae155d7858"
-    },
-    "routing-target": {
-      "image": "midi-routing/routing-target.png",
-      "caption": "ROUTING: a T1..T8 track shows its audio track in place of DEST.",
-      "remix": "midi-routing",
-      "source": "emulator panel UART",
-      "firmware_sha256": "930e634b21e361a6f529cd4759d61b0d5b0980b817ff4f12b876a6ae155d7858"
-    },
-    "ctrl-target": {
-      "image": "midi-routing/ctrl-target.png",
-      "caption": "MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.",
-      "remix": "midi-routing",
-      "source": "emulator panel UART",
-      "firmware_sha256": "4addaac54620f7b61cc707593a9c7f3e3ad213a2d08f7ba402ecd211dff8653f"
     }
   },
   "copy-project": {
@@ -933,14 +868,14 @@
     },
     "xy": {
       "image": "scope/xy.png",
-      "caption": "SCOPE XY (L×R Lissajous) with G/P HUD (unit).",
+      "caption": "SCOPE XY (L\u00d7R Lissajous) with G/P HUD (unit).",
       "remix": "scope",
       "source": "unit SysEx (screendump / SCREEN module), inverted to black-on-white",
       "firmware_sha256": "b801f1106f82f90f21dcd5de33c3ad21e163dad510eb38fb7acfabeaed30b1bd"
     },
     "all": {
       "image": "scope/all.png",
-      "caption": "SCOPE ALL: 4×2 mini OSC grid T1–T8 (unit).",
+      "caption": "SCOPE ALL: 4\u00d72 mini OSC grid T1\u2013T8 (unit).",
       "remix": "scope",
       "source": "unit SysEx (screendump / SCREEN module), inverted to black-on-white",
       "firmware_sha256": "b801f1106f82f90f21dcd5de33c3ad21e163dad510eb38fb7acfabeaed30b1bd"
@@ -1083,7 +1018,7 @@
   "delay-pingpong": {
     "setup": {
       "image": "delay-pingpong/setup.png",
-      "caption": "FX2 SETUP with DELAY PINGPONG, X at −32: X, TAPE, DIR, SYNC, LOCK, PASS.",
+      "caption": "FX2 SETUP with DELAY PINGPONG, X at \u221232: X, TAPE, DIR, SYNC, LOCK, PASS.",
       "remix": "delay-pingpong",
       "source": "emulator panel UART",
       "firmware_sha256": "2cfc2717e268e66912f8129e528f80e6ce98c7719f56ed0739c7f419ad132a08"
@@ -1397,19 +1332,86 @@
     }
   },
   "scales": {
-    "harm-setup": {
-      "image": "scales/harm-setup.png",
-      "caption": "NOTE SETUP with HARM ON: every note the track plays follows its scale.",
-      "remix": "test/scales",
-      "source": "emulator panel UART",
-      "firmware_sha256": "432427de0a7779bc52c3b747f4cab92a4d0e3711fc87e389bfb68e1ab755dc94"
-    },
     "harm-note": {
       "image": "scales/harm-note.png",
       "caption": "The NOTE page with HARM ON: NOTE 1:3, degree 1 in octave 3; NOT2 +4 plays the scale's third, E 3 on KEY OFF.",
       "remix": "test/scales",
       "source": "emulator panel UART",
-      "firmware_sha256": "432427de0a7779bc52c3b747f4cab92a4d0e3711fc87e389bfb68e1ab755dc94"
+      "firmware_sha256": "af834e9c92ddc15dd9c9e4ff1fce2752adf35bb7a17eb704c0531af52a98036f"
+    }
+  },
+  "chords": {
+    "note-setup": {
+      "image": "chords/note-setup.png",
+      "caption": "MIDI NOTE SETUP: the rows on the left. TRACK is the stock setup; UP and DOWN choose a row.",
+      "remix": "test/chords",
+      "source": "emulator panel UART",
+      "firmware_sha256": "3ec3ff7fbc3e126e19965a74122ce70025c75bebe6beebf4c3b54540002a2d60"
+    },
+    "chord-row": {
+      "image": "chords/chord-row.png",
+      "caption": "NOTE SETUP, CHORD row: ROOT, TYPE, INV, SPRD, OCT and DEGR edit slot 1 as you turn; under the rows, its chord, its notes and the 16 slots.",
+      "remix": "test/chords",
+      "source": "emulator panel UART",
+      "firmware_sha256": "3ec3ff7fbc3e126e19965a74122ce70025c75bebe6beebf4c3b54540002a2d60"
+    },
+    "voices-row": {
+      "image": "chords/voices-row.png",
+      "caption": "NOTE SETUP, VOICES row: VX1-4 move a voice, BASS holds the root in the bass, LEAD steps through the voicings from the slot before.",
+      "remix": "test/chords",
+      "source": "emulator panel UART",
+      "firmware_sha256": "3ec3ff7fbc3e126e19965a74122ce70025c75bebe6beebf4c3b54540002a2d60"
+    },
+    "scale-row": {
+      "image": "chords/scale-row.png",
+      "caption": "NOTE SETUP, SCALE row: KEY (the same setting as ARP SETUP's KEY), SCAL and HARM; under the rows, the Part scale a KEY of PART plays.",
+      "remix": "test/chords",
+      "source": "emulator panel UART",
+      "firmware_sha256": "3ec3ff7fbc3e126e19965a74122ce70025c75bebe6beebf4c3b54540002a2d60"
+    }
+  },
+  "machine-arp": {
+    "track": {
+      "image": "machine-arp/track.png",
+      "caption": "NOTE SETUP on an OCTA-303 track, the TRACK row: CHAN, the track's MIDI channel.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "5508c856467eaef2275b0923bb7a60ce86bd23f41d5c2cd61911d160f9015745"
+    },
+    "scale": {
+      "image": "machine-arp/scale.png",
+      "caption": "The SCALE row: the track's own scale, KEY and SCAL. Under it, the Part scale.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "5508c856467eaef2275b0923bb7a60ce86bd23f41d5c2cd61911d160f9015745"
+    },
+    "chord": {
+      "image": "machine-arp/chord.png",
+      "caption": "The CHORD row: the chosen slot of the bank's sixteen, shared with the MIDI tracks.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "5508c856467eaef2275b0923bb7a60ce86bd23f41d5c2cd61911d160f9015745"
+    },
+    "voices": {
+      "image": "machine-arp/voices.png",
+      "caption": "The VOICES row: the slot's four voices, BASS and LEAD.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "5508c856467eaef2275b0923bb7a60ce86bd23f41d5c2cd61911d160f9015745"
+    },
+    "arp": {
+      "image": "machine-arp/arp.png",
+      "caption": "The ARP row: CHRD, MODE, SPD, RNGE and NLEN.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "5508c856467eaef2275b0923bb7a60ce86bd23f41d5c2cd61911d160f9015745"
+    },
+    "arp-wave": {
+      "image": "machine-arp/arp-wave.png",
+      "caption": "The ARP row on a WAVE track: the arp plays the SRC page's CHRD, so CHRD shows --.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "5508c856467eaef2275b0923bb7a60ce86bd23f41d5c2cd61911d160f9015745"
     }
   }
 }
