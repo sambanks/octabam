@@ -529,12 +529,14 @@ class PlanTests(unittest.TestCase):
         script = "tools/verify/verify_store_part_selection.py"
         self.assertEqual(context.gate_owners[script], ["STORE"])
         self.assertEqual(context.gate_remixes[script],
-                         {"chords", "chords-alone", "cxosc-core", "granular-bus", "granular-octabam", "hooks-boot",
+                         {"chords", "chords-alone", "cxosc-core", "delay-ring-reclaim", "granular-bus",
+                          "granular-octabam", "hooks-boot",
                           "lfo-phase-smooth", "machine-arp", "midi-follow", "midi-follow-events", "octabam",
                           "octabam-bus", "octabam-verbs", "scales", "scales-quantizer", "seq"})
         rows = reach.classify([script], context)
         self.assertEqual(reach.remixes_reached(rows),
-                         ["chords", "chords-alone", "cxosc-core", "granular-bus", "granular-octabam", "hooks-boot",
+                         ["chords", "chords-alone", "cxosc-core", "delay-ring-reclaim", "granular-bus",
+                          "granular-octabam", "hooks-boot",
                           "lfo-phase-smooth", "machine-arp", "midi-follow", "midi-follow-events", "octabam",
                           "octabam-bus", "octabam-verbs", "scales", "scales-quantizer", "seq"])
 
