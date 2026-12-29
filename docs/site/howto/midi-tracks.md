@@ -17,8 +17,8 @@ octabam, octabam-verbs and octabam-bus have all five tools.
 
 A track's notes pass through them in this order. CHORDS FACTORY or the
 steps give the notes. HARM moves them onto the scale. FOLLOW can swap them
-for another track's. MIDI ROUTING sends the result to the ports, to the
-Octatrack's own MIDI input, or to one audio track.
+for another track's. MIDI ROUTING sends the result to the ports or, with
+CHAN set to T1..T8, straight to one audio track.
 
 ## Build a part
 
