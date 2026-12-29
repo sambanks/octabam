@@ -4,6 +4,7 @@
  */
     .text
     .global lb_channel_format,lb_note_confirm,lb_stage_open,lb_slot_commit
+    .global lb_yes_redraw,lb_yes_compare
     .global lb_ctrl_at,lb_ctrl_cc1,lb_ctrl_cc2,lb_ctrl_cc3,lb_ctrl_cc4,lb_ctrl_cc5
     .global lb_ctrl_cc6,lb_ctrl_cc7,lb_ctrl_cc8,lb_ctrl_cc9,lb_ctrl_cc10,lb_setup_format
 .set CHAN_STAGE, 0x460d5cb4
@@ -28,6 +29,9 @@ lb_slot_commit:
     move.l (%sp)+,%d0
     beq.s .slot_done
     move.l %d0,CHAN_STAGE
+    jsr lb_part_sync
+    jsr lb_sync
+    jmp 0x40036548             /* stock drew the committed OFF: redraw T1..T8 */
 .slot_done:
     jsr lb_part_sync
     jmp lb_sync
@@ -61,6 +65,41 @@ lb_note_confirm:
     movem.l (%sp),%d1-%d2
     lea 8(%sp),%sp
     rts
+/* NOTE SETUP's YES commits every staged value (0x4004af20; STORE's
+ * note_confirm runs lb_note_confirm first, which stages CHAN OFF for a
+ * target), then redraws (jsr 0x40036548 at 0x4004b008): show the target
+ * again first. */
+lb_yes_redraw:
+    move.l %d0,-(%sp)
+    moveq #0,%d0
+    move.b 0x100b14cc,%d0
+    cmpi.l #7,%d0
+    bhi.s .yes_draw
+    jsr lb_target_get
+    tst.l %d0
+    beq.s .yes_draw
+    addi.l #16,%d0
+    move.l %d0,CHAN_STAGE
+.yes_draw:
+    move.l (%sp)+,%d0
+    jmp 0x40036548
+/* 0x4004b00e: stock then compares the old CHAN (d4) with the stage to tell
+ * whether CHAN changed. A shown T1..T8 was committed as OFF: compare that. */
+lb_yes_compare:
+    moveq #0,%d0
+    move.b %d4,%d0
+    move.l CHAN_STAGE,%d1
+    cmpi.l #17,%d1
+    bcs.s .yes_same
+    cmpi.l #24,%d1
+    bhi.s .yes_same
+    moveq #0,%d1
+.yes_same:
+    cmp.l %d1,%d0
+    beq.s .yes_kept
+    jmp 0x4004b018
+.yes_kept:
+    jmp 0x4004b01e
 /* 0x4005991c, NOTE SETUP open after the stage is built: a target shows as
  * CHAN T1..T8. Replays the displaced pea. */
 lb_stage_open:

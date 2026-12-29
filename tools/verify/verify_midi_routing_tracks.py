@@ -374,20 +374,23 @@ def panel(src):
         path = w / f"{name}.txt"
         path.write_text(text + f"{end} quit\n")
         p.run(w, name, ["--rtc", "1800000000", "--live-script", path, "--lcd", w / f"{name}.lcd",
-                        "--mem-dump", f"0x100a4ece,25288={w}/{name}-parts.bin"], physical_panel=True)
+                        "--mem-dump", f"0x100a4ece,25288={w}/{name}-parts.bin;{STAGE:#x},4={w}/{name}-stage.bin"],
+              physical_panel=True)
         part = (w / f"{name}-parts.bin").read_bytes()
-        ok = part[0x4e2] == 0 and part[0x4e2 + 12] == 0x30
+        shown = int.from_bytes((w / f"{name}-stage.bin").read_bytes(), "big")
+        ok = part[0x4e2] == 0 and part[0x4e2 + 12] == 0x30 and (shown == 19 or name == "save")
         fails += not ok
-        print(("PASS " if ok else "FAIL ") + f"panel {name}: M1 CHAN {part[0x4e2]}, flags {part[0x4e2 + 12]:#04x} "
-              "(want CHAN OFF, T3 in bits 4..7)")
+        print(("PASS " if ok else "FAIL ") + f"panel {name}: M1 CHAN {part[0x4e2]}, flags {part[0x4e2 + 12]:#04x}, "
+              f"CHAN shown {shown} (want CHAN OFF, T3 in bits 4..7, T3 = 19 shown)")
     import ot_project as otp
     data = p.emu_card.extract_image((w / "save-card.img").read_bytes())["OCTABAM/BASS/bank01.work"]
     at = otp.PART_BASE + 9 + 0x4e2
     ok = data[at] == 0 and data[at + 12] == 0x30
     fails += not ok
     print(("PASS " if ok else "FAIL ") + f"panel save: bank01.work M1 CHAN {data[at]}, flags {data[at + 12]:#04x}")
-    subprocess.run([str(ROOT / ".venv/bin/python"), str(ROOT / "tools/emu/lcd_view.py"), str(w / "press.lcd"),
-                    "--png", str(w / "press.png")], check=True, stdout=subprocess.DEVNULL)
+    for name in ("press", "yes"):
+        subprocess.run([str(ROOT / ".venv/bin/python"), str(ROOT / "tools/emu/lcd_view.py"), str(w / f"{name}.lcd"),
+                        "--png", str(w / f"{name}.png")], check=True, stdout=subprocess.DEVNULL)
     return fails
 
 

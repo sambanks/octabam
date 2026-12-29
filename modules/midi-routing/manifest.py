@@ -57,6 +57,8 @@ MODULE = Module(
                "loopbackproducers", "lb_note_off_in", "a target note's release with AUDIO NOTE IN off", pad_to=10),
         Detour(0x4000d0a0, bytes.fromhex("4fef0008202f0084"),
                "loopback", "lb_bend_frame", "a T1..T8 track's pitch bend on its audio track's PTCH word", pad_to=8),
+        Detour(0x4004b00e, bytes.fromhex("7184b0b9460d5cb4"),
+               "loopbackpage", "lb_yes_compare", "YES: a shown T1..T8 was committed as CHAN OFF", pad_to=8),
         Detour(0x4005991c, bytes.fromhex("4879400bc60a"),
                "loopbackpage", "lb_stage_open", "NOTE SETUP shows a target as CHAN T1..T8"),
     ),
@@ -77,6 +79,7 @@ MODULE = Module(
         *(SymbolRef(site, 0x4004ae08, "loopbackpage", "lb_slot_commit", "CHAN press and release apply as stock; T1..T8 as CHAN OFF + target")
           for site in (0x400bc556, 0x400bc55a)),
         SymbolRef(0x400d3f20, 0x4003c770, "loopbackpage", "lb_channel_format", "CHAN shows T1..T8"),
+        SymbolRef(0x4004b00a, 0x40036548, "loopbackpage", "lb_yes_redraw", "YES redraws NOTE SETUP with the target shown"),
         *(SymbolRef(site, 0x4003b928, "loopbackpage", "lb_setup_format", "BANK/SBNK/PROG show -- on a T1..T8 track")
           for site in (0x400d3f24, 0x400d3f28, 0x400d3f30)),
         *(SymbolRef(site, stock, "loopbackpage", symbol, "a control that cannot reach a T1..T8 target shows --")

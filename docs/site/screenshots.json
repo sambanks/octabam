@@ -635,14 +635,14 @@
       "caption": "MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.",
       "remix": "midi-routing",
       "source": "emulator panel UART",
-      "firmware_sha256": "930e634b21e361a6f529cd4759d61b0d5b0980b817ff4f12b876a6ae155d7858"
+      "firmware_sha256": "89d305f2cbc8db427bcde9fca0d5e83c8b74d82ce08172b3cd996ffb9e00125c"
     },
     "ctrl-target": {
       "image": "midi-routing/ctrl-target.png",
       "caption": "MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.",
       "remix": "midi-routing",
       "source": "emulator panel UART",
-      "firmware_sha256": "4addaac54620f7b61cc707593a9c7f3e3ad213a2d08f7ba402ecd211dff8653f"
+      "firmware_sha256": "89d305f2cbc8db427bcde9fca0d5e83c8b74d82ce08172b3cd996ffb9e00125c"
     }
   },
   "copy-project": {
