@@ -11,6 +11,7 @@ its whole run, and a trig inside a run starting the arp over at its own pitch.
 Skips without OT_PROJECT, the port (make emu-cf) or the image (make bus). MA_ONLY=<case,...> runs some."""
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -119,6 +120,27 @@ def run(name, src, machine, arp, trigs, hold, sym):
     return v[:, int(np.argmax((v ** 2).mean(axis=0)))], sr
 
 
+def every_step(src, sym):
+    """A trig on every step with a 1/16 arp: one START a step. The arp's own note, due with the trig, never comes first."""
+    d = OUT / "every-step"
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir(parents=True)
+    card = stage(d, src, TB, {s: None for s in range(16)}, 127)
+    image = d / "image.bin"
+    shutil.copy2(IMAGE, image)
+    pokes = [f"{sym['ar_set'] + c * 64 + i:#x}={v}" for c in range(64) for i, v in enumerate((UP, S16, 1, 8, MAJ))]
+    pokes.append(f"{sym['ar_any']:#x}=1")
+    with (d / "port.log").open("w") as log:
+        subprocess.run([str(EMU), "--image", str(image), "--card", str(card), "--set", "OCTABAM", "--project", "RIG",
+                        "--load-ms", "20000", "--sequencer", "--internal-clock", "--bank", "0", "--frames", "5000",
+                        "--step", "-:poke:" + ";".join(pokes), "--watch-mem", "0x46104d0c,1"],
+                       stdout=log, stderr=subprocess.STDOUT, cwd=ROOT, check=True, timeout=1800)
+    writes = re.findall(r"\[\s*([\d.]+)\] \[0x46104d0c\] <- (?:0x)?([0-9a-f]+) ", (d / "port.log").read_text())
+    at = [float(t) for t, v in writes if int(v, 16) & 0x10]
+    gaps = [b - a for a, b in zip(at, at[1:])]              # 16 units a frame, 5,512 a step at 120 BPM
+    check("every-step: one START a step", len(at) >= 12 and min(gaps) > 5000, f"{len(at)}, {min(gaps or [0]):.0f} apart")
+
+
 def f0(x, sr):
     """The fundamental by autocorrelation, 50 Hz .. 1.5 kHz; 1 for silence."""
     if len(x) < sr // 40 or np.abs(x).max() < 1e-4:
@@ -168,6 +190,8 @@ def main():
               " ".join(f"{g:.2f}" for g in got) + "  want " + " ".join(map(str, want)))
         level = [float(np.sqrt(np.mean(span(i, 0.05, 0.95) ** 2))) for i in range(16) if t0 + (i + 1) * step < len(x)]
         print("  levels", " ".join(f"{v:.4f}" for v in level))
+    if not only or "every-step" in only:
+        every_step(src, sym)
     print(f"{'FAIL' if failures else 'PASS'} verify_machine_arp" + (": " + ", ".join(failures) if failures else ""))
     return 1 if failures else 0
 

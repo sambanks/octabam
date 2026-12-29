@@ -20,9 +20,10 @@ enum {
     STARTS    = 0x10101010u,
     PLAYING   = 0x8000182au,    /* eight bytes the tracks' playing banks, eight their Parts */
     NEVER     = 0x40000000u,
-    SUB_K     = 4329,           /* 2^32 / 992,250: tempo * SUB_K >> 24 = 1/256 steps a frame */
+    STEP      = 1 << 19,        /* the clock's sequencer step */
 };
-enum { SNAP = 24 };                    /* the clock goes on the step when it is this near, 1/256 steps */
+enum { SNAP = 24 * (STEP / 256) };      /* the clock goes on the step when it is this near */
+enum { GUARD = 4 * (STEP / 256) };      /* an arp's note waits this long (2 ms at 120 BPM): a trig due with it comes first */
 
 extern const int8_t wcf_chord[32][4];           /* WAVE's chords (modules/wavecf) */
 extern const int32_t wcf_amp_hold[128];         /* the DSP's HOLD law, 1/128 steps */
@@ -32,20 +33,13 @@ int32_t ar_context(unsigned t);                 /* hooks.s: bank * 4 + Part the 
 extern const uint8_t ch_bank[16][16][14];        /* CHORDS FACTORY's slots: how many notes, then the notes, lowest first */
 
 /* The arp's step: 1/64 1/32 1/16 1/8 1/4 1/2 1/1 (a sequencer step is a 1/16). */
-static const uint16_t ar_step[AR_SPEEDS] = { 64, 128, 256, 512, 1024, 2048, 4096 };
+static const uint32_t ar_step[AR_SPEEDS] = { STEP / 4, STEP / 2, STEP, 2 * STEP, 4 * STEP, 8 * STEP, 16 * STEP };
 
 extern ArSet ar_set[AR_CTX][AR_TRACKS]; /* hooks.s: every Part's settings */
-DATA uint8_t ar_any = 0;                /* an arp or a scale of a track's own is on somewhere in the project */
 DATA uint8_t ar_live = 0;               /* bit t: track t's arp is on (WAVE plays one note, not its chord) */
 DATA __attribute__((aligned(16))) ArRun ar_run[AR_TRACKS] = {{0}};
-static DATA __attribute__((aligned(16))) struct {
-    uint32_t pos, acc;
-    uint16_t stepw;
-    uint8_t poll, in;                   /* in: bit t, track t is in the list */
-    ArRun *list[AR_TRACKS + 1];         /* the armed tracks, 0 ends it */
-    uint32_t ctx[4];                    /* PLAYING, as the list was made */
-    uint32_t rnd;
-} ck = { 0, 0, 0, 0, 0, {0}, {0}, 0x2545f491u };
+extern ArClock ar_ck;                   /* hooks.s */
+#define ck ar_ck
 
 /* The pitch classes track t's notes snap to in Part ctx, 0 none. */
 static uint32_t scale_of(const ArSet *s, unsigned ctx, unsigned wave) {
@@ -106,8 +100,8 @@ static void build(ArRun *r, unsigned ctx, unsigned shape) {
 /* The HOLD byte whose length is NLEN of the arp's step; the longest runs a quarter past it, so notes join. */
 static void note_length(ArRun *r) {
     const ArSet *s = r->set;
-    unsigned step = ar_step[s->speed];
-    int32_t want = (int32_t)(s->nlen >= AR_NLEN ? step + (step >> 2) : step * s->nlen >> 4) >> 1;
+    uint32_t step = ar_step[s->speed];
+    int32_t want = (int32_t)(s->nlen >= AR_NLEN ? step + (step >> 2) : (step >> 4) * s->nlen) >> 12;     /* 1/128 steps */
     unsigned lo = 0, hi = 126;
     while (lo < hi) {
         unsigned m = (lo + hi) >> 1;
@@ -115,7 +109,7 @@ static void note_length(ArRun *r) {
         else hi = m;
     }
     r->len = (uint16_t)(lo << 8);
-    r->step = (uint16_t)step;
+    r->step = step;
     r->lspeed = s->speed;
     r->lnlen = s->nlen;
 }
@@ -132,6 +126,7 @@ static void ready(ArRun *r, unsigned shape) {
     const ArSet *s = r->set;
     if (!r->wave) {
         r->mask = (uint16_t)scale_of(s, r->ctx, 0);
+        r->vrec = (uint16_t)((r->vrec & 0x7fff) | (r->mask ? 0x8000 : 0));
         r->semi = -1;
     }
     if (!r->arp) return;
@@ -195,9 +190,9 @@ static void arm(unsigned t) {
     }
     ar_live = (uint8_t)((ar_live & ~bit) | arp);
     ck.in = (uint8_t)((ck.in & ~bit) | on);
-    ArRun **l = ck.list;
-    for (unsigned k = 0; k < AR_TRACKS; k++) if (ck.in >> k & 1) *l++ = &ar_run[k];
-    *l = 0;
+    ArRun *l = 0;
+    for (unsigned k = AR_TRACKS; k--;) if (ck.in >> k & 1) ar_run[k].next = l, l = &ar_run[k];
+    ck.head = l;
 }
 
 /* The playing Parts changed: every track again. Only where a START is due does it matter at once. */
@@ -215,7 +210,7 @@ static unsigned moved(void) {
  * again (a machine chosen, a setting turned). */
 static void __attribute__((noinline)) stepped(uint16_t w) {
     ck.stepw = w;
-    int32_t e = (int32_t)((ck.pos + 128) & ~255u) - (int32_t)ck.pos;
+    int32_t e = (int32_t)((ck.pos + STEP / 2) & ~(STEP - 1u)) - (int32_t)ck.pos;
     if (e <= SNAP && e >= -SNAP) ck.pos += (uint32_t)e;
     arm(ck.poll++ & 7);
 }
@@ -229,9 +224,9 @@ static void __attribute__((noinline)) event(ArRun *r) {
         r->down = 0;
         r->playing = 1;
         r->inf = r->track_hold >= 127;
-        r->end = due + (r->inf ? 0 : 2 * (uint32_t)wcf_amp_hold[r->track_hold]);
+        r->end = due + (r->inf ? 0 : (uint32_t)wcf_amp_hold[r->track_hold] << 12);
         r->ran = U32(SEQ_TRANSPORT) == 1;
-        r->due = due + r->step;
+        r->due = due + r->step + GUARD;
         ready(r, r->shape);
         return;
     }
@@ -251,22 +246,24 @@ static void __attribute__((noinline)) event(ArRun *r) {
     U8(AMPCMD + 8 * r->t) = 3;
 }
 
-/* Once a frame, before the packer (hooks.s, 0x4000d0ae), when an arp is on in the project. A START takes what ready
- * left for it; the rest of its work waits for the next frame, away from the sequencer's own at a step. */
-void ar_frame(void) {
-    uint32_t a = ck.acc + U32(TEMPO_NOW) * SUB_K, starts = (U32(NIBBLE) | U32(NIBBLE + 4)) & STARTS;
-    ck.acc = a & 0xffffff;
-    ck.pos += a >> 24;
+/* A raw pitch word off the semitone last placed (hooks.s ar_hook): where this one goes. */
+void ar_place(ArRun *r, int32_t w) {
+    int n = (w + 128) >> 8;
+    r->semi = (int16_t)n;
+    r->move = snap((unsigned)(n + 120), r->mask);
+}
+
+/* A frame with something to do (hooks.s ar_hook does the others): a START, a new step, or a note due. A START takes
+ * what ready left for it; the rest of its work waits for the next frame, away from the sequencer's own at a step. */
+void ar_busy(uint32_t starts) {
     if (starts) {
         if (moved()) rearm();
     } else if (U16(STEPW) != ck.stepw) {
         stepped(U16(STEPW));
     }
-    ArRun **l = ck.list, *r = *l;
-    if (!r) return;
-    uint32_t half = U32(PING) << 7, prec = PREC + 3 * half, vrec = VREC + 4 * half;
-    do {
-        uint32_t p = prec + r->prec, v = vrec + r->vrec;
+    uint32_t half = U32(PING) << 7, prec = PREC + 3 * half, vrec = VREC + 4 * half, first = ck.pos + NEVER;
+    for (ArRun *r = ck.head; r; r = r->next) {
+        uint32_t p = prec + r->prec, v = vrec + (r->vrec & 0x7fff);
         if (starts && r->arp && U8(NIBBLE + r->t) & 0x10) {
             if (r->wave && U8(p + 4) != r->shape) ready(r, U8(p + 4) < AR_SHAPES ? U8(p + 4) : 0);
             r->track_hold = U8(v);
@@ -278,17 +275,16 @@ void ar_frame(void) {
             event(r);
             starts = STARTS;                            /* one a frame: another's waits for the next (0.36 ms) */
         }
-        if (r->hold) U16(v) = r->hold;
-        if (r->hold || r->mask) {
-            int32_t w = U16(p) + r->ofs;
-            if (r->mask) {
-                int n = (w + 128) >> 8;
-                if (n != r->semi) r->semi = (int16_t)n, r->move = snap((unsigned)(n + 120), r->mask);
-                w += r->move;
-            }
-            U16(p) = (uint16_t)(w < 0 ? 0 : w > 0x7fff ? 0x7fff : w);
+        int32_t w = U16(p) + r->ofs;
+        if (r->mask) {
+            if ((w + 128) >> 8 != r->semi) ar_place(r, w);
+            w += r->move;
         }
-    } while ((r = *++l));
+        U16(p) = (uint16_t)(w < 0 ? 0 : w > 0x7fff ? 0x7fff : w);
+        if (r->hold) U16(v) = r->hold;
+        if ((int32_t)(r->due - first) < 0) first = r->due;
+    }
+    ck.due = first;
 }
 
 /* Settings were written (a load, a Part gesture, the page): is any on, and every track looked at again. */
@@ -297,11 +293,11 @@ void ar_changed(void) {
     unsigned any = 0;
     for (unsigned k = 0; k < AR_CTX * AR_TRACKS; k++) any |= s[k].mode | s[k].key;
     if (!any) {
-        ar_any = 0;
+        ck.any = 0;
         ar_live = 0;
         ck.in = 0;
-        ck.list[0] = 0;
+        ck.head = 0;
     }
     ck.ctx[0] = ~0u;                    /* no bank: the next START arms them all */
-    if (any) ar_any = 1;
+    if (any) ck.any = 1;
 }
