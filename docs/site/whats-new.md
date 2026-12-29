@@ -16,9 +16,9 @@ get a chord and an arp of their own.
   YES to fill all 16 from the scale.
 - **Chords and arps on WAVE, CX OSC and OCTA-303.** Press FUNC + AMP for the CHORD
   and ARP rows ([how to](howto/machine-chords-arps.md)).
-- **MIDI tracks** can play chords from one key, move their notes with the scale
-  (HARM), and follow another track's notes
-  ([how to](howto/midi-tracks.md)).
+- **MIDI tracks** can play chords from one key
+  ([how to](howto/midi-chords-scales.md)), move their notes with the scale (HARM),
+  and follow another track's notes ([how to](howto/midi-tracks.md)).
 - **LFOs:** [twelve more waveforms](reference/manual/sequencer/lfo-waves.md), and a
   [start phase and smoothing](reference/manual/sequencer/lfo-phase-smooth.md) for
   each LFO. Press LFO twice.
