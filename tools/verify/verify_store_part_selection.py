@@ -19,7 +19,7 @@ from unicorn.m68k_const import UC_M68K_REG_PC, UC_M68K_REG_A7, UC_M68K_REG_A1, U
 
 def registrations():
     ns=runpy.run_path(str(ROOT/'modules/store/parts.py'))
-    active,windows,writes=ns['layout']({'MIDI FOLLOW','MIDI ROUTING'})
+    active,windows,writes=ns['layout']({'MIDI FOLLOW'})
     assert windows==((0x4e2,288),)
     assert set(writes)=={0x4e2+36*t+f for t in range(8) for f in (3,12,13,15)}
     active,windows,writes=ns['layout']({'SEQ'})
@@ -30,10 +30,9 @@ def registrations():
         chosen=registry.bound(registry.remix(remix))['STORE']
         assert chosen.linked==base.linked and chosen.detours==base.detours
         assert chosen.pokes==base.pokes and chosen.claims==base.claims
-    # octabam and octabam-verbs carry MIDI ROUTING (with SCALES): Loopback's DEST writes the flags byte,
-    # and its CHAN T1..T8 needs NOTE SETUP's YES (the setup walk's note_confirm callback). octabam-bus
-    # carries MIDI FOLLOW, whose RFOL setting is in the same flags byte and walked the same way.
-    for remix,setup in (('midi-routing',True),('midi-routing-scenes',True),('octabam',True),
+    # The three main remixes carry MIDI FOLLOW, whose RFOL setting is in the flags byte and whose live
+    # fields NOTE SETUP's YES walks (the setup walk).
+    for remix,setup in (('octabam',True),
                         ('octabam-verbs',True),('octabam-bus',True),('midi-follow',True),('midi-follow-events',True)):
         r=registry.remix(remix);m=registry.bound(r)['STORE']
         assert len(m.detours)==len(base.detours)+3+int(setup)
@@ -42,7 +41,7 @@ def registrations():
         assert len(m.pokes)==1 and len(m.claims.part_window)==8
         assert all('MIDI PART STATE' not in x.requires for x in registry.selected(r))
     # SCALES only reads the Part window: the copy/init wrappers, no setup walk, no window claim. The flags
-    # byte's range is widened all the same: a route MIDI ROUTING stored in another remix stays in the Part.
+    # byte's range is widened all the same: flags a project saved in another remix stay in the Part.
     for remix in ('scales',):
         r=registry.remix(remix);m=registry.bound(r)['STORE']
         assert len(m.detours)==len(base.detours)+3

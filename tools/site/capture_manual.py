@@ -569,7 +569,6 @@ def capture_scales_harm(p,r):
     else:
         raise SystemExit('scales capture: HARM does not reach ON')
     press_encoder(p,5)
-    shot(p,'scales','harm-setup','NOTE SETUP with HARM ON: every note the track plays follows its scale.',r)
     press(p,'pg_playback')
     for _ in range(64):
         if p.peek(0x40171345,1)[0]==68: break
@@ -608,27 +607,22 @@ def capture_aux_control(p,r):
     shot(p,'aux-control','bus-auto','CHANNELS: BUS AUTO listens on every assigned audio track channel and AUTO CH.',r)
 
 
-def capture_midi_routing(p,r):
-    # Sample-free fixture starts in audio mode, with MIDI channel 1, DEST EXT.
+def capture_chords(p,r):
+    # MIDI T1's NOTE SETUP (FUNC + SRC): the row list; DOWN, the SCALE row; DOWN, the CHORD row, slot 1 built as Dm7
+    # (B +4: MIN7, A +2: D); DOWN, the VOICES row.
     press(p,'midi');press(p,'t1');p.chord('func','pg_playback')
-    shot(p,'midi-routing','channel-ext','MIDI NOTE SETUP: CHAN 1 uses external output.',r)
-    press_encoder(p,0)
-    shot(p,'midi-routing','routing-ext','ROUTING: EXT sends to external MIDI.',r)
-    enc(p,0,4)
-    shot(p,'midi-routing','routing-int','ROUTING: INT sends to the internal MIDI receiver.',r)
-    press_encoder(p,0)
-    shot(p,'midi-routing','channel-int','MIDI NOTE SETUP: CHAN 1I indicates internal routing.',r)
-    press_encoder(p,0);enc(p,0,4)
-    shot(p,'midi-routing','routing-both','ROUTING: BOTH sends internally and externally.',r)
-    press_encoder(p,0)
-    shot(p,'midi-routing','channel-both','MIDI NOTE SETUP: CHAN 1B indicates both destinations.',r)
-    for _ in range(18):
-        enc(p,0,4)
-    shot(p,'midi-routing','channel-target','MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.',r)
-    press_encoder(p,0)
-    shot(p,'midi-routing','routing-target','ROUTING: a T1..T8 track shows its audio track in place of DEST.',r)
-    press_encoder(p,0);press(p,'no');press(p,'pg_fx1')
-    shot(p,'midi-routing','ctrl-target','MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.',r)
+    press(p,'up',2)
+    shot(p,'chords','note-setup','MIDI NOTE SETUP: the rows on the left. TRACK is the stock setup; UP and DOWN choose a row.',r)
+    # DOWN, the SCALE row: A one step (the track's own KEY, C, from the Part scale), B one step
+    # (DORIAN, the chooser's next scale), C HARM ON
+    press(p,'down')
+    enc(p,0,4);enc(p,1,4);enc(p,2,4)
+    shot(p,'chords','scale-row','NOTE SETUP, SCALE row: KEY (the same setting as ARP SETUP\'s KEY), SCAL and HARM; under the rows, the Part scale a KEY of PART plays.',r)
+    press(p,'down')
+    enc(p,1,4);enc(p,0,2)
+    shot(p,'chords','chord-row','NOTE SETUP, CHORD row: ROOT, TYPE, INV, SPRD, OCT and DEGR edit slot 1 as you turn; under the rows, its chord, its notes and the 16 slots.',r)
+    press(p,'down')
+    shot(p,'chords','voices-row','NOTE SETUP, VOICES row: VX1-4 move a voice, BASS holds the root in the bass, LEAD steps through the voicings from the slot before.',r)
 
 
 def capture_midi_scales(p,r):
@@ -843,7 +837,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-routing','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','scales'])
+    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','scales','chords'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -852,7 +846,6 @@ def main():
         if group=='locks-link': jobs=[('test/locks-neighbor-link',capture_locks_neighbor,[])]
         elif group=='seq': jobs=[('test/seq',capture_seq,[])]
         elif group=='core': jobs=[('octabam',capture_core,[])]
-        elif group=='midi-routing':jobs=[('midi-routing',capture_midi_routing,[])]
         elif group=='midi-follow':jobs=[('midi-follow',capture_midi_follow,[])]
         elif group=='plocks': jobs=[('octabam',capture_plocks,[(1,'fx2','PLATE REV')])]
         elif group=='audiomidiout':jobs=[('audiomidiout',capture_audiomidiout,[])]
@@ -861,6 +854,7 @@ def main():
         elif group=='lfo-waves':jobs=[('test/lfo-waves',capture_lfo_waves,[])]
         elif group=='lfo-phase-smooth':jobs=[('test/lfo-phase-smooth',capture_lfo_phase_smooth,[])]
         elif group=='scales':jobs=[('test/scales',capture_scales_harm,[])]
+        elif group=='chords':jobs=[('test/chords',capture_chords,[])]
         elif group=='pickup-window':jobs=[('test/pickup-window',capture_pickup_window,[])]
         elif group=='masterless-pickup':jobs=[('test/masterless-pickup',capture_masterless_pickup,[])]
         elif group=='midi-scales':jobs=[('midi-scales',capture_midi_scales,[])]

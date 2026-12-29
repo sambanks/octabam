@@ -6,8 +6,10 @@ on the trig keys (FUNC held: a chromatic keyboard), or -- after a slot that
 holds one -- voiced from it: the module offers the voicings that move the
 voices least (common notes kept, no crossing), best first, and any voice can
 then be moved by hand. At most four voices: one MIDI trig's NOTE and NOT2-4.
-The atelier is a page of its own (PAGES: SRC again on MIDI NOTE, after
-any other client's); a held trig key sounds its slot on the track's MIDI channel. The
+The editor is MIDI NOTE SETUP's (FUNC + SRC), laid out like LFO SETUP: rows
+TRACK (stock's setup), CHORD and VOICES chosen with UP / DOWN; on WAVE tracks
+it is a page of its own (PAGES: SRC again). A held trig key sounds its slot on
+the track's MIDI channel. The
 slots are saved with the project in chords.work (a STORE client).
 
 CHORDS is also a trig mode of the MIDI tracks (FUNC + DOWN: TRACKS,
@@ -55,9 +57,9 @@ MODULE = Module(
     doc="Chord progressions for a MIDI track: sixteen slots per bank on the trig keys, each chord "
         "built (root, type, inversion, spread, octave), typed on the trig keys (FUNC) or voiced from "
         "the slot before by voice leading (the smoothest first, then the next ones); a voice moved by "
-        "hand (FUNC + A-D); the bass free or the root; the scale's chords from SCALES (FUNC + F). "
+        "hand (VX1-4); the bass free or the root; the scale's chords from SCALES (DEGR). "
         "Heard on the track's channel while a trig key is held. Saved in chords.work (a STORE client). "
-        "The page: SRC again on MIDI NOTE (a PAGES client). CHORDS is also a MIDI trig mode (FUNC + DOWN): "
+        "Edited in MIDI NOTE SETUP's CHORD and VOICES rows (UP / DOWN, as LFO SETUP's list). CHORDS is also a MIDI trig mode (FUNC + DOWN): "
         "the trig keys play the slots, green, through stock's CHROMATIC note (the arpeggiator follows); "
         "live recording or TRIG + UP (a chooser window) puts a chord on a trig.",
     linked=(Linked("ch", "modules/chords/chords_unit.s", cpu="5475", dram=True, include=_inc),),
@@ -82,6 +84,13 @@ MODULE = Module(
                pad_to=8),
         Detour(0x40044006, H("2039460d16f0"), "ch", "ch_kbd_pass",
                "the trig LED pass's trig mode test: the keyboard while CHORDS' page types notes (FUNC held)"),
+        Detour(0x40059948, H("2079400bc6e4"), "ch", "ch_ns_open_hook",
+               "MIDI NOTE SETUP opened: the row list's UP / DOWN, and a chord row's knobs and trig keys, on top"),
+        Detour(0x40056808, H("4ab9400bc6c0"), "ch", "ch_ns_close_hook",
+               "MIDI NOTE SETUP closed: the row list's layers popped"),
+        Detour(0x40036548, H("4fefffcc48d77cfc"), "ch", "ch_ns_draw_hook",
+               "MIDI NOTE SETUP drawn: the row list, the slot's chord and the slots on the left; a chord row's cells",
+               pad_to=8),
         Detour(0x40045502, H("4878000148780009"), "ch", "ch_box_bar",
                "the trig mode box's sample bar for modes 2 / 3: none in MIDI mode (CHORDS plays no sample)",
                pad_to=8),

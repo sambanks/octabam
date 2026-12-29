@@ -16,18 +16,20 @@ published remixes have both.
 
 1. Press **MIDI**. The track keys now select MIDI tracks 1 to 8. Press
    **TRACK 1**.
-2. Press **FUNC + AMP** to open ARP SETUP. The scale lives here, on encoder
-   **F** (KEY). It works with the arpeggiator off.
-3. **Turn F** to **D**. Turning F sets the tonic only (OFF, then C to B). The
+2. Press **FUNC + SRC** to open NOTE SETUP, and press **UP** or **DOWN** to
+   choose the **SCALE** row. The scale lives here: **A** (KEY) is the tonic
+   and **B** (SCAL) the scale.
+3. **Turn A** to **D**. KEY sets the tonic only (OFF, then C to B). The
    scale stays as it was, Major at first.
-4. **Push F** in like a button and let go without turning it. The SCALES
-   window opens.
+4. **Push B** in like a button. The SCALES window opens.
 5. Press **DOWN** to **HARMONIC MINOR** and press **RIGHT**.
 6. Press **DOWN** to **PHRYGIAN DOMINANT** and press **YES**. The window
    closes.
 
-KEY now shows `D` `PHRD`. A scale's short name stands on its family's row in
-the window, and the scale in use has a ticked box.
+KEY now shows `D` and SCAL `PHRD`. A scale's short name stands on its
+family's row in the window, and the scale in use has a ticked box. KEY on
+ARP SETUP (**FUNC + AMP**, encoder **F**) is the same setting and shows
+`D` `PHRD` too.
 
 The scale is per MIDI track and per Part.
 
@@ -36,32 +38,30 @@ The scale is per MIDI track and per Part.
 1. Connect the Octatrack's **MIDI OUT** to the synth's MIDI IN, or use USB.
    USB MIDI sends what the DIN port sends and is on by default (BRAIN >
    SETTINGS > USB > MIDI).
-2. Press **FUNC + SRC** to open NOTE SETUP. Turn **A** (CHAN) to the synth's
-   channel. On OFF the track sends nothing.
+2. Press **FUNC + SRC** to open NOTE SETUP. On its **TRACK** row (press
+   **UP** if another row is chosen), turn **A** (CHAN) to the synth's
+   channel and press **YES**. On OFF the track sends nothing.
 
 ## 3. Fill the chord slots from the scale
 
-The CHORDS page holds 16 chord slots, one per trig key. **FUNC + F** sets a
-slot to the scale's chord on a degree of the scale (I to VII). The degree
-shows in F's cell (GAMME) while FUNC is held.
+CHORDS FACTORY holds 16 chord slots, one per trig key. You edit them in
+NOTE SETUP, on its **CHORD** row. There, **F** (DEGR) sets a slot to the
+scale's chord on a degree of the scale (I to VII).
 
-1. Press **SRC** to open the NOTE page, then **SRC** again to open the CHORDS
-   page.
-2. Press **trig 1**. Hold **FUNC** and turn **F** one detent: GAMME shows
-   **I** and the slot is **D** (D major).
-3. Press **trig 2**. Hold **FUNC** and turn **F** two detents right: **II**,
-   **Eb**.
-4. Press **trig 3**. Hold **FUNC** and turn **F** four detents right: **IV**,
-   **Gm**.
-5. Press **trig 4**. Hold **FUNC** and turn **F** two detents left: **VII**,
-   **Cm**.
+1. Open NOTE SETUP (**FUNC + SRC**) if you closed it after step 2. Press
+   **DOWN** to choose the **CHORD** row, under SCALE.
+2. Press **trig 1**. Turn **F** one detent: DEGR shows **I** and the slot is
+   **D** (D major).
+3. Press **trig 2**. Turn **F** two detents right: **II**, **Eb**.
+4. Press **trig 3**. Turn **F** four detents right: **IV**, **Gm**.
+5. Press **trig 4**. Turn **F** two detents left: **VII**, **Cm**.
 
 The first detent on a slot always gives I, in either direction. Each further
 detent moves one degree, and VII wraps round to I.
 
 Hold a trig key to hear its slot. Slots 2 to 4 are voiced from the slot
-before them with the fewest moving notes. Turn **F** without FUNC to try the
-other voicings, smoothest first.
+before them with the fewest moving notes. Press **DOWN** to the **VOICES**
+row and turn **F** (LEAD) to try the other voicings, smoothest first.
 
 The seven chords of D Phrygian Dominant:
 
@@ -71,8 +71,8 @@ The seven chords of D Phrygian Dominant:
 
 ### Seventh chords
 
-FUNC + F gives four-note chords when the slot's TYPE has four notes. Turn
-**B** (TYPE) to **7** first, then FUNC + F. On D Phrygian Dominant degree VI
+DEGR gives four-note chords when the slot's TYPE has four notes. On the
+CHORD row, turn **B** (TYPE) to **7** first, then **F**. On D Phrygian Dominant degree VI
 has no seventh chord: turning right, F stops at V. Turn left from I to reach
 VII and VI.
 
@@ -91,12 +91,12 @@ track has four:
 | --- | --- |
 | TRACKS | selects a track |
 | CHROMATIC | plays one note, as a keyboard from C; the scale is lit: tonic yellow, its other notes red |
-| CHORDS | plays that slot's chord from the CHORDS page |
+| CHORDS | plays that slot's chord |
 | QUICK MUTE | mutes a track |
 
 To switch to CHORDS mode:
 
-1. Press **SRC** to close the CHORDS page.
+1. Press **NO** to close NOTE SETUP.
 2. Hold **FUNC** and press **DOWN**. The trig-mode list opens.
 3. Keep **FUNC** held and press **DOWN** until **CHORDS** is marked.
 4. Release **FUNC**.
@@ -162,8 +162,8 @@ order pressed, and at random. The arpeggiator's notes stay in the scale.
 
 | what you see | why |
 | --- | --- |
-| Turning F on ARP SETUP shows only Major scales | turning sets the tonic. Push F to choose the scale (step 1). |
-| GAMME shows `-` and FUNC + F does nothing | KEY is OFF (step 1), or the scale gives no chords (table above). |
+| Turning KEY shows only Major scales | KEY sets the tonic. Turn or push B (SCAL) to choose the scale (step 1). |
+| DEGR shows `--` and F does nothing | KEY is OFF (step 1), or the scale gives no chords (table above). |
 | No sound from the synth | CHAN is OFF (step 2), the synth is on another channel, or the cable is in MIDI IN. |
 | The trig keys select tracks | the trig mode is TRACKS (step 4). |
 | The trig keys place trigs | GRID RECORDING is on. Press REC to leave it. |
