@@ -11,7 +11,7 @@ First [give the Kit a scale](kit-scale.md). The chords are built from it.
 1. Press the key of a WAVE track, then **FUNC + AMP**. AMP SETUP opens.
 2. Press **DOWN** to **CHORD**.
 3. Turn **A** (SHPE) to **135**, a triad. **1357** is a seventh chord.
-4. Turn **B** (STYL) to spread the notes, and **C** (BASS) to add a low root.
+4. Turn **B** (STYL) to [spread the notes](midi-chords-scales.md#what-styl-does), and **C** (BASS) to add a low root.
    The keyboard shows the chord's notes.
 5. Press **NO**, and play the track in **CHROMATIC** mode (**FUNC + DOWN**).
 
@@ -67,6 +67,9 @@ A Kit has 16 saved chords, one per trig key.
    MODE is on. CX OSC and OCTA-303 play its notes one after another.
 
 ![CHORD FACTORY.](../img/chords/factory.png)
+
+To put your own notes in a chord, hold **FUNC** and press trig keys. [Build a
+chord by hand](midi-chords-scales.md#build-a-chord-by-hand) goes through it.
 
 To move from chord to chord without a gap, press the next key before you let
 go of the last.

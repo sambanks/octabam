@@ -51,10 +51,37 @@ The seven triads of D Phrygian Dominant:
 | --- | --- | --- | --- | --- | --- | --- |
 | D | Eb | F#dim | Gm | Adim | Bbaug | Cm |
 
-### Chords outside the scale
+### What STYL does
 
-Hold **FUNC** in CHORD FACTORY and the trig keys become a keyboard from C.
-Each press adds a note to the chord or takes it out.
+The same C major triad, C, E and G, in each style:
+
+| STYL | the notes, low to high | |
+| --- | --- | --- |
+| ROOT | C3 E3 G3 | the root at the bottom, the rest close above it |
+| CNTR | G2 C3 E3 | the notes gathered round the root, so chords move less from one to the next |
+| SPRD | C3 G3 E4 | every other note an octave up, for a wide, open sound |
+
+### Build a chord by hand
+
+A chord can have any notes, in the scale or not. In CHORD FACTORY, hold
+**FUNC** and press trig keys. While FUNC is held, the 16 trig keys are a piano from C to D#:
+
+| trig | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| note | C | C# | D | D# | E | F | F# | G | G# | A | A# | B | C | C# | D | D# |
+
+For example, Csus4 (C, F, G):
+
+1. Press the trig key of the chord you want to change, and let go.
+2. Hold **FUNC**. The notes already in the chord light green. Press each green
+   key to take its note out.
+3. Still holding FUNC, press **trig 1** (C), **trig 6** (F) and **trig 8**
+   (G). Each press plays the chord so far.
+4. Let go of FUNC. The trig keys choose chords again.
+
+A chord holds up to four notes. **E** (OCT) moves it up or down. SHPE reads
+**USER** when the notes match none of its shapes, and turning SHPE puts one of
+them in place of your notes.
 
 ## 4. Switch the trig keys to CHORDS mode
 

@@ -19,6 +19,16 @@ With no scale, SHPE lists 21 plain chords instead: MAJ, MIN, 7, MAJ7 and so on. 
 
 On a MIDI track the chord applies to the keys you play in CHROMATIC mode, and live recording records its notes. Notes already on steps do not change. NOTE SETUP's other row, **TRACK**, is the stock page (CHAN, BANK, PROG, RFOL, SBNK).
 
+### What STYL does
+
+The same C major triad, C, E and G, in each style:
+
+| STYL | the notes, low to high | |
+| --- | --- | --- |
+| ROOT | C3 E3 G3 | the root at the bottom, the rest close above it |
+| CNTR | G2 C3 E3 | the notes gathered round the root, so chords move less from one to the next |
+| SPRD | C3 G3 E4 | every other note an octave up, for a wide, open sound |
+
 ## The Kit's 16 chords
 
 The saved chords are in [EDIT KIT](kits.md#the-kits-scale-and-chords). Press **FUNC + PART** (MKI: **FUNC + MIDI**, then **FUNC + BANK**), then **RIGHT**. CHORD FACTORY opens, and **LEFT** goes back.
@@ -31,12 +41,35 @@ The row of boxes shows the 16 chords. A filled box holds a chord, and the line u
 - **D DEGR** is the step of the scale the chord stands on, I to VII. With no scale it is **ROOT**, the note.
 - **E OCT** is the octave.
 - **YES** fills all 16 when every box is empty: a triad on each step of the scale, then the seventh chords.
-- Hold **FUNC** and press trig keys to type the notes yourself. Trig 1 is C, and pressing a key again takes its note out. SHPE shows USER. The trig keys light as a keyboard: the chord's notes green, the scale's first note yellow and its others red.
+- Hold **FUNC** and press trig keys to [build a chord by hand](#build-a-chord-by-hand).
 - **FUNC + YES** keeps the last chord you played on a track.
 
 A saved chord keeps its notes when the scale changes.
 
 Every Kit has its own 16. A Kit from an older project starts with its bank's chords.
+
+### Build a chord by hand
+
+While FUNC is held, the 16 trig keys are a piano from C to D#:
+
+| trig | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| note | C | C# | D | D# | E | F | F# | G | G# | A | A# | B | C | C# | D | D# |
+
+For example, Csus4 (C, F, G):
+
+1. Press the trig key of the chord you want to change, and let go.
+2. Hold **FUNC**. The notes already in the chord light green. Press each green
+   key to take its note out.
+3. Still holding FUNC, press **trig 1** (C), **trig 6** (F) and **trig 8**
+   (G). Each press plays the chord so far.
+4. Let go of FUNC. The trig keys choose chords again.
+
+A chord holds up to four notes. **E** (OCT) moves it up or down. SHPE reads
+**USER** when the notes match none of its shapes, and turning SHPE puts one of
+them in place of your notes.
+
+With a scale set, its first note lights yellow and its others red.
 
 ## Playing the saved chords
 
