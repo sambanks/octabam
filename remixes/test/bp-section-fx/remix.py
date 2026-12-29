@@ -10,7 +10,7 @@ REMIX = Remix(
                        note="plays and sounds as the author's standalone beside these effects"),),
     doc="BLACKPYRAMIDS_303 (BLKPYRAMD) placed by the builder beside MODULATION, DISTORX, DELAY and "
         "VERBERATION (in place of the stock reverbs); FILTER and EQUALIZER kept.",
-    modules=("BLACKPYRAMIDS_303", "MODULATION", "DISTORX", "DELAY",
+    modules=("BLACKPYRAMIDS_303", "MACHINES", "MODULATION", "DISTORX", "DELAY",
              "VERBERATION", "VERB PLATE", "VERB ROOM", "VERB HALL", "VERB PARTS",
              "FILTER", "EQUALIZER"),
     fx1=("FILTER", "EQUALIZER", "MODULATION", "DISTORX"),

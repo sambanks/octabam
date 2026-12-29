@@ -10,6 +10,6 @@ REMIX = Remix(
     family="mods", evidence=(Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OCTABAM45", date="2026-11-28",
                                          note="the earlier form, the voice written over SPRING REV (PLATE REV kept)"),),
     doc="BLACKPYRAMIDS_303 beside VARISPEED: a VARI track through BLKPYRAMD and back keeps its VARI.",
-    modules=("BLACKPYRAMIDS_303", "VARISPEED", "STORE", *stock.effects("SPRING REV", "PLATE REV")),
+    modules=("BLACKPYRAMIDS_303", "MACHINES", "VARISPEED", "STORE", *stock.effects("SPRING REV", "PLATE REV")),
     fallback="NONE",
 )

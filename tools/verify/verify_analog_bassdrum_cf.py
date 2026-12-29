@@ -136,6 +136,14 @@ def main():
     uc.hook_del(hook)
     print('PASS pool header: stock chevrons for STATIC/FLEX and signed Analog BD; other rows unchanged')
     uc.mem_map(0x4003a000,0x1000)
+    # MACHINES's editor reads a client's page as its UI tick published it in mc_pb_table (stock PB_TABLE 0x400d5f38
+    # up to three clients, else DRAM): ANALOG BD's, its first SETUP knob hidden (0 values, control.c), the other
+    # five 128 (the counts at page + 0xb2)
+    pb_table = symbols.get('mc_pb_table', 0x400d5f38)
+    if pb_table == 0x400d5f38:
+        uc.mem_map(0x400d5000,0x1000)
+    uc.mem_write(0x24100+0xb2,struct.pack('>6I',0,128,128,128,128,128))
+    uc.mem_write(pb_table+4*ab_row,struct.pack('>I',0x24100))
     def stop_editor(_uc,address,_size,_data):
         if address in (0x4003a536,0x4003a624): _uc.emu_stop()
     hook=uc.hook_add(UC_HOOK_CODE,stop_editor)
@@ -148,6 +156,8 @@ def main():
             assert uc.reg_read(UC_M68K_REG_PC)==(0x4003a624 if machine==ab_row and knob==0 else 0x4003a536)
             assert uc.reg_read(UC_M68K_REG_A7)==stack
     uc.hook_del(hook)
+    if pb_table == 0x400d5f38:
+        uc.mem_unmap(0x400d5000,0x1000)
     print('PASS hidden model editor: Analog BD encoder A ignored; other knobs/machines retain stock path')
 
 
