@@ -46,6 +46,10 @@ CLIENTS = (
     # Before KITS: a Kit's bus settings go over what auxbus.work gave its slot (kits.s bus_sync).
     ("AUX CONTROL", "ax", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post",
                            "pstore_pre", "pstore_post", "preload_post", "fromcs1", "partsaved", "partclear")),
+    # arp.work: each Part's chords and arps (modules/machine-arp); no CS1 copy. Before KITS: a Kit takes them from its slot.
+    ("MACHINE ARP", "ar", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post",
+                           "pstore_pre", "pstore_post", "preload_post", "bankcopy", "partsaved",
+                           "partclear", "partreload", "partcopy", "partsnap", "partpaste")),
     ("KITS", "kits", ("loadall_pre", "loadall_post", "loadmask_pre", "loadmask_post",
                       "newproj", "bankw_post", "pstore_pre", "pstore_post",
                       "preload_post", "partsaved", "partclear")),
@@ -96,10 +100,6 @@ CLIENTS = (
                                  "pstore_pre", "pstore_post", "preload_post", "bankcopy", "partsaved",
                                  "partclear", "partreload", "partcopy",
                                  "partsnap", "partpaste")),
-    # arp.work: each Part's arp and scale of the machine tracks (modules/machine-arp); no CS1 copy
-    ("MACHINE ARP", "ar", ("loadall_post", "loadmask_post", "newproj", "bankw_post",
-                           "pstore_pre", "pstore_post", "preload_post", "bankcopy", "partsaved",
-                           "partclear", "partreload", "partcopy", "partsnap", "partpaste")),
 )
 
 

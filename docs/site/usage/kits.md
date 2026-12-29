@@ -3,11 +3,13 @@ each pattern plays the Kit assigned to it. Loading a Kit loads its Part.
 
 A Kit stores the Part's machines, FX1 and FX2 selections and parameter pages,
 LFO and AMP pages, track levels and cue levels, all 16 scenes' locks, LFO
-designer shapes, and MIDI track parameters.
+designer shapes, MIDI track parameters, the scale, 16 saved chords, and each
+track's chord and arp.
 
 Like a stock Part, a Kit does not store samples (it only references slot
 numbers, while the files and slot settings belong to the project) or pattern
-data such as trigs, parameter locks, track lengths, and scales. Tempo,
+data such as trigs, parameter locks, track lengths, and scales (the length
+settings, not the notes). Tempo,
 arrangements, track recorders, and project settings are also stored outside the
 Kit.
 
@@ -62,6 +64,21 @@ Kit.
   `NNN name`, `NNN ---` if that Kit was cleared, or the stock Part number if no
   Kit is assigned.
 
+## The Kit's scale and chords
+
+LOAD KIT also sets the scale and the chords of the Kit you are on. They show
+beside the list while the cursor is on the loaded Kit.
+
+![LOAD KIT with the Kit's scale.](../../img/kits/scale.png)
+
+- **A** (KEY) and **B** (SCAL) set the [scale](scales.md#the-kits-scale) all the
+  Kit's tracks share. Push B for the list of scales.
+- **RIGHT** opens the Kit's 16 chords, [CHORD
+  FACTORY](chords.md#the-kits-16-chords). **LEFT** goes back.
+
+The other keys work as before. Like any other edit, a change is part of the
+Kit once you save it.
+
 ## Notes
 
 - Kits are stored per project in the project directory. When COPY PROJECT is
@@ -81,4 +98,6 @@ Kit.
   a Kit are kept on the remixes without the bus and are there again on Octabam
   Bus. An Octabam or Octabam Verbs image from v0.7.2 or earlier cannot read a
   `kits.work` that holds bus settings: it shows no Kits and leaves the file as
-  it is.
+  it is. The same goes for any image from v0.7.4 or earlier and a `kits.work`
+  that holds chord or arp settings. A project made new on this image has them
+  from the start.

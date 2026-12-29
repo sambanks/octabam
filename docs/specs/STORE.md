@@ -66,7 +66,7 @@ a nested tuple of one key as that key.
 | LOCKS (`lks`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post, partsaved, partclear |
 | CLYPS (`cl`) | loadmask_pre/post, fromcs1, partsaved |
 | LFO PHASE SMOOTH (`lps`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post, bankcopy, partsaved, partclear, partreload, partcopy, partsnap, partpaste |
-| MACHINE ARP (`ar`) | loadall_post, loadmask_post, newproj, bankw_post, pstore_pre/post, preload_post, bankcopy, partsaved, partclear, partreload, partcopy, partsnap, partpaste |
+| MACHINE ARP (`ar`) | loadall_pre, loadmask_pre, newproj, bankw_post, pstore_pre/post, preload_post, bankcopy, partsaved, partclear, partreload, partcopy, partsnap, partpaste |
 
 The sites of `partreload`, `partcopy`, `partsnap` and `partpaste` are detoured
 only in a remix with a client of one of them.

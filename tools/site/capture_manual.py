@@ -547,20 +547,25 @@ def capture_lfo_waves(p,r):
                                (30,'nrnd','LFO SETUP with WAVE at -RND, the last value.')):
         wave(value)
         shot(p,'lfo-waves',name,caption,r)
+
+def kit_scale(p):
+    # PART: LOAD KIT with the Kit's scale beside it: A two detents (D), B two (DORIAN).
+    press(p,'part');p.run(400)
+    enc(p,0,4);enc(p,0,4);enc(p,1,4);enc(p,1,4)
+
+
 def capture_machine_arp(p,r):
-    # T1 OCTA-303, T2 WAVE (prepare): SRC again on the SRC page is NOTE SETUP; DOWN walks its rows.
-    press(p,'t1');p.run(600);press(p,'pg_playback')
-    shot(p,'machine-arp','track',"NOTE SETUP on an OCTA-303 track, the TRACK row: CHAN, the track's MIDI channel.",r)
-    press(p,'down');enc(p,0,6);enc(p,1,4)
-    shot(p,'machine-arp','scale',"The SCALE row: the track's own scale, KEY and SCAL. Under it, the Part scale.",r)
-    press(p,'down');enc(p,1,4);enc(p,0,2)
-    shot(p,'machine-arp','chord',"The CHORD row: the chosen slot of the bank's sixteen, shared with the MIDI tracks.",r)
-    press(p,'down')
-    shot(p,'machine-arp','voices',"The VOICES row: the slot's four voices, BASS and LEAD.",r)
-    press(p,'down');enc(p,0,12);enc(p,2,4);enc(p,4,4)
-    shot(p,'machine-arp','arp','The ARP row: CHRD, MODE, SPD, RNGE and NLEN.',r)
-    press(p,'t2');p.run(400);enc(p,2,4)
-    shot(p,'machine-arp','arp-wave',"The ARP row on a WAVE track: the arp plays the SRC page's CHRD, so CHRD shows --.",r)
+    # T1 OCTA-303, T2 WAVE with a CHRD of its own (prepare), T4 as the fixture has it (FLEX): AMP SETUP's list, a scale set first.
+    kit_scale(p);press(p,'no');p.run(300)
+    press(p,'t1');p.run(400);p.chord('func','pg_amp');p.run(200);press(p,'down')
+    enc(p,0,4);enc(p,0,4);enc(p,2,4)
+    shot(p,'machine-arp','chord',"AMP SETUP on an OCTA-303 track, the CHORD row: SHPE, STYL and BASS build the chord from the Kit's scale, SCAL says whether the track plays in it.",r)
+    press(p,'down');enc(p,1,4);enc(p,2,4);enc(p,4,4)
+    shot(p,'machine-arp','arp','The ARP row: LTCH, MODE, SPD, RNGE and NLEN. Under the list, what the arp plays.',r)
+    press(p,'up');press(p,'t2');p.run(400)
+    shot(p,'machine-arp','chord-src',"The CHORD row on a WAVE track whose SRC page has a chord of its own: SRC and its name. SHPE turned takes over.",r)
+    press(p,'t4');p.run(400);press(p,'down',2)
+    shot(p,'machine-arp','scale','The SCALE row on a FLEX track: whether it plays in the Kit\'s scale.',r)
 
 
 def capture_lfo_phase_smooth(p,r):
@@ -624,21 +629,15 @@ def capture_aux_control(p,r):
 
 
 def capture_chords(p,r):
-    # MIDI T1's NOTE SETUP (FUNC + SRC): the row list; DOWN, the SCALE row; DOWN, the CHORD row, slot 1 built as Dm7
-    # (B +4: MIN7, A +2: D); DOWN, the VOICES row.
-    press(p,'midi');press(p,'t1');p.chord('func','pg_playback')
-    press(p,'up',2)
-    shot(p,'chords','note-setup','MIDI NOTE SETUP: the rows on the left. TRACK is the stock setup; UP and DOWN choose a row.',r)
-    # DOWN, the SCALE row: A one step (the track's own KEY, C, from the Part scale), B one step
-    # (DORIAN, the chooser's next scale), C HARM ON
-    press(p,'down')
-    enc(p,0,4);enc(p,1,4);enc(p,2,4)
-    shot(p,'chords','scale-row','NOTE SETUP, SCALE row: KEY (the same setting as ARP SETUP\'s KEY), SCAL and HARM; under the rows, the Part scale a KEY of PART plays.',r)
-    press(p,'down')
-    enc(p,1,4);enc(p,0,2)
-    shot(p,'chords','chord-row','NOTE SETUP, CHORD row: ROOT, TYPE, INV, SPRD, OCT and DEGR edit slot 1 as you turn; under the rows, its chord, its notes and the 16 slots.',r)
-    press(p,'down')
-    shot(p,'chords','voices-row','NOTE SETUP, VOICES row: VX1-4 move a voice, BASS holds the root in the bass, LEAD steps through the voicings from the slot before.',r)
+    # LOAD KIT's scale; RIGHT, CHORD FACTORY filled from it (YES), chord 2 chosen; then MIDI T1's NOTE SETUP, the CHORD row.
+    kit_scale(p)
+    shot(p,'kits','scale',"LOAD KIT with the cursor on the loaded Kit: A KEY and B SCAL are the Kit's scale; RIGHT opens its chords.",r)
+    press(p,'right');press(p,'yes');press(p,'trig2')
+    shot(p,'chords','factory','CHORD FACTORY, in LOAD KIT: the 16 saved chords as boxes, the one edited underlined, its notes on the keys, and SHPE, STYL, BASS, DEGR and OCT.',r)
+    press(p,'no');p.run(300)
+    press(p,'midi');press(p,'t1');p.chord('func','pg_playback');p.run(200);press(p,'down')
+    enc(p,0,4);enc(p,0,4)
+    shot(p,'chords','chord-row',"MIDI NOTE SETUP, CHORD row: the chord the track's keys play, whether it plays in the Kit's scale (SCAL), and HARM.",r)
 
 
 def capture_midi_scales(p,r):
@@ -881,7 +880,7 @@ def main():
         elif group=='lfo-phase-smooth':jobs=[('test/lfo-phase-smooth',capture_lfo_phase_smooth,[])]
         elif group=='scales':jobs=[('test/scales',capture_scales_harm,[])]
         elif group=='machine-arp':jobs=[('test/machine-arp',capture_machine_arp,[])]
-        elif group=='chords':jobs=[('test/chords',capture_chords,[])]
+        elif group=='chords':jobs=[('test/machine-arp',capture_chords,[])]
         elif group=='pickup-window':jobs=[('test/pickup-window',capture_pickup_window,[])]
         elif group=='masterless-pickup':jobs=[('test/masterless-pickup',capture_masterless_pickup,[])]
         elif group=='midi-scales':jobs=[('midi-scales',capture_midi_scales,[])]

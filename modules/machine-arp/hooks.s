@@ -18,8 +18,6 @@
         .set    R_VREC, 6
         .set    R_OFS, 8
         .set    R_HOLD, 10
-        .set    R_SEMI, 12
-        .set    R_MOVE, 14
         .set    TEMPO_NOW, 0x8000181c   | long, BPM * 24 (arp.c)
         .set    NIBBLE, 0x46104d0c
         .set    STEPW, 0x800065b2
@@ -62,13 +60,10 @@ ar_hook:
         adda.l  #0x80000510,%a3
 .Lah_track:
         mvz.w   R_PREC(%a2),%d1
-        mvs.w   R_VREC(%a2),%d2
+        mvz.w   R_VREC(%a2),%d2
         mvz.w   (%a3,%d1.l),%d0
         mvs.w   R_OFS(%a2),%d3
         add.l   %d3,%d0
-        tst.l   %d2
-        bmi     .Lah_scale
-.Lah_word:
         cmpi.l  #0x7fff,%d0
         bhi     .Lah_clamp
 .Lah_put:
@@ -83,28 +78,6 @@ ar_hook:
 .Lah_out:
         rts
 
-.Lah_scale:                             | on the track's scale: the word moves with its semitone
-        andi.l  #0x7fff,%d2
-        move.l  %d0,%d3
-        addi.l  #128,%d3
-        asr.l   #8,%d3
-        mvs.w   R_SEMI(%a2),%d4
-        cmp.l   %d3,%d4
-        bne     .Lah_place
-.Lah_move:
-        mvs.w   R_MOVE(%a2),%d3
-        add.l   %d3,%d0
-        bra     .Lah_word
-.Lah_place:
-        lea     -16(%sp),%sp
-        movem.l %d0-%d2/%a0,(%sp)
-        move.l  %d0,-(%sp)
-        move.l  %a2,-(%sp)
-        jsr     ar_place
-        addq.l  #8,%sp
-        movem.l (%sp),%d0-%d2/%a0
-        lea     16(%sp),%sp
-        bra     .Lah_move
 .Lah_clamp:
         tst.l   %d0
         bmi     1f
@@ -132,6 +105,57 @@ ar_mask_c:                              | (scale ID) -> its pitch classes over t
         move.l  4(%sp),%d0
         jmp     sc_mask
 
+| 0x4004fc84, a CHROMATIC key pressed on an audio track (d2 the track, a2 the pitch it plays, raw; stock's `move.l
+| d2,d0; lsl.l #5,d0; lea 0x46c7dfda,a0`): ar_key gives the pitch, or takes the key (< 0, the end of a latched arp).
+        .globl  ar_key_hook
+ar_key_hook:
+        move.l  %a2,-(%sp)
+        move.l  %d2,-(%sp)
+        jsr     ar_key
+        addq.l  #8,%sp
+        tst.l   %d0
+        bmi     1f
+        movea.l %d0,%a2
+        move.l  %d2,%d0
+        lsl.l   #5,%d0
+        lea     0x46c7dfda,%a0
+        jmp     0x4004fc8e
+1:      jmp     0x4004fd3e
+
+| A Kit's record (kits.s kmsc_*): a0 = its block, d0 = bank, d1 = Part.  Keep d2-d7/a2-a6.
+        .globl  nt_kit_put, nt_kit_get, nt_kit_eq, nt_kit_none, ar_track_init
+        .macro  NT_KIT name, fn
+\name:
+        lsl.l   #2,%d0
+        add.l   %d1,%d0
+        move.l  %d0,-(%sp)
+        move.l  %a0,-(%sp)
+        jsr     \fn
+        addq.l  #8,%sp
+        rts
+        .endm
+        NT_KIT  nt_kit_put, ar_kit_put
+        NT_KIT  nt_kit_get, ar_kit_get
+        NT_KIT  nt_kit_eq, ar_kit_eq
+nt_kit_none:
+        lsl.l   #2,%d0
+        add.l   %d1,%d0
+        move.l  %d0,-(%sp)
+        jsr     ar_kit_none
+        addq.l  #4,%sp
+        rts
+
+| A machine chosen (WAVE CF, OCTA303, CX OSC): d0 = the audio track.  Keeps every register.
+ar_track_init:
+        lea     -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
+        move.l  %d0,-(%sp)
+        jsr     ar_track_new
+        addq.l  #4,%sp
+        movem.l (%sp),%d0-%d1/%a0-%a1
+        lea     16(%sp),%sp
+        rts
+
 | What WAVE snaps a START to, in place of SCALE QUANTIZER's accessor: d2 = the track -> d0 = the pitch
 | classes, bit 0 = C, 0 none.  Clobbers d0 and a0, as the accessor.
 ar_scale:
@@ -144,61 +168,51 @@ ar_scale:
         lea     8(%sp),%sp
         rts
 
-| ---- NOTE SETUP (page.c): SCALES' settings in the C convention, and the page's input layer
-        .globl  ar_short, ar_detents, ar_scale_step, ar_scale_pick, ar_layer
-ar_short:                               | (ID, out): its 4-character name and a NUL
-        move.l  4(%sp),%d0
-        jsr     sc_short
-        movea.l 8(%sp),%a1
-        move.b  (%a0)+,(%a1)+
-        move.b  (%a0)+,(%a1)+
-        move.b  (%a0)+,(%a1)+
-        move.b  (%a0)+,(%a1)+
-        clr.b   (%a1)
-        rts
-ar_detents:                             | (encoder, movement) -> the detents, as the SCALE row's on a MIDI track
-        move.l  %d4,-(%sp)
-        move.l  8(%sp),%d4
-        move.l  12(%sp),%d0
-        jsr     sc_detents
-        move.l  (%sp)+,%d4
-        rts
-ar_scale_step:                          | (ID or 0, detents) -> the ID that far on in the chooser's order
-        move.l  %d2,-(%sp)
-        move.l  8(%sp),%d0
-        jsr     sc_order_of
-        move.l  12(%sp),%d1
-        moveq   #0,%d2
-        jsr     sc_order_step
-        lea     sc_order,%a0
-        mvz.b   (%a0,%d0.l),%d0
-        move.l  (%sp)+,%d2
-        rts
-ar_scale_pick:                          | (ID shown, 0 the Part's): the chooser with FOLLOW PART, ar_scale_picked its answer
-        move.l  4(%sp),%d0
-        moveq   #2,%d1
-        lea     .Lar_picked,%a0
-        jmp     sc_pick_mode
-.Lar_picked:
-        move.l  %d0,-(%sp)
-        jsr     ar_scale_picked
-        addq.l  #4,%sp
-        rts
-
-| Key records as CHORDS FACTORY's ch_ns_layer: UP / DOWN with stock's repeat, the six pushes, the knobs.
+| ---- AMP SETUP (page.c) -----------------------------------------------------
+|
+| 0x40059d78, its open, its layer pushed, before its draw: `movea.l 0x400bb9a0,%a0` (the draw's pointer).
+        .globl  ar_amp_open_hook, ar_amp_close_hook, ar_amp_draw_hook, ar_ud_layer, ar_layer
+ar_amp_open_hook:
+        jsr     ar_amp_opened
+        movea.l 0x400bb9a0,%a0
+        jmp     0x40059d7e
+| 0x40056880, its close (its window record's, and every other setup opener's): `tst.l 0x400bb97c`, the window.
+ar_amp_close_hook:
+        jsr     ar_amp_closed
+        tst.l   0x400bb97c
+        jmp     0x40056886
+| 0x40036794, its draw: stock's whole draw, then the list over its picture.  Displaced: its frame, 44 bytes, and
+| the save of d2-d7/a2-a6.
+ar_amp_draw_hook:
+        bsr.s   .Lam_stock
+        jmp     ar_amp_draw
+.Lam_stock:
+        lea     -44(%sp),%sp
+        movem.l %d2-%d7/%a2-%a6,(%sp)
+        jmp     0x4003679c
+| 0x4006d754, the stock list's close: `tst.l 0x460e5e30`, its window.  The kits menu's rows and keys (CHORDS FACTORY's
+| adapter.c, ch_km_*) go first.
+        .globl  ar_km_close_hook
+ar_km_close_hook:
+        jsr     ch_km_closed
+        tst.l   0x460e5e30
+        jmp     0x4006d75a
+| UP / DOWN with stock's repeat, over AMP SETUP's own layer; and the ARP row's knobs and their pushes.
+        .balign 4
+ar_ud_layer:
+        .long   0, AR_UD_KEYS, 0, 0, 0, -1, -1
+AR_UD_KEYS:
+        .irp    k, 0x33, 0x20
+        .byte   \k, 0
+        .long   ar_page_ud, 0, ar_page_ud, 0, 0
+        .word   15, 4
+        .endr
+        .byte   0xff, 0
+        .space  24
         .balign 4
 ar_layer:
-        .long   0, ar_keys, ar_encs, 0, 0, -1, -1
-ar_keys:
-        .byte   0x33, 0                 | UP
-        .long   ar_page_ud, 0, ar_page_ud, 0, 0
-        .word   15, 4
-        .byte   0x20, 0                 | DOWN
-        .long   ar_page_ud, 0, ar_page_ud, 0, 0
-        .word   15, 4
-        .byte   0x32, 0                 | NO
-        .long   ar_page_close, 0, 0, 0, 0
-        .word   0, 0
+        .long   0, AR_KEYS, AR_ENCS, 0, 0, -1, -1
+AR_KEYS:
         .irp    k, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d
         .byte   \k, 0
         .long   ar_page_push, 0, 0, 0, 0
@@ -206,14 +220,13 @@ ar_keys:
         .endr
         .byte   0xff, 0
         .space  24
-ar_encs:
+AR_ENCS:
         .irp    k, 0, 1, 2, 3, 4, 5
         .byte   \k, 0
         .long   ar_page_enc, 0, 0, 0, 0
         .endr
         .byte   0xff, 0
         .long   0, 0, 0, 0, 0
-        .balign 4
 
 | ---- STORE's calls in the C convention (modules/store/store.s: a0, a1, d0 in, d0 out, a2 = the file's context;
 | each clobbers d0, d1, a0, a1).
@@ -295,11 +308,11 @@ ar_ck:          .space  16              | ArClock
                 .long   0x2545f491      | rnd
                 .space  28
         .set    ar_any, ar_ck+CK_ANY
-ar_set:         .space  4096
-ar_sav:         .space  4096
-ar_stage:       .space  8192
+ar_set:         .space  20736           | 64 x ArPart
+ar_sav:         .space  20736
+ar_stage:       .space  41472
 ar_ctx:         .space  4120
-ar_clip:        .space  64
-ar_undo:        .space  64
+ar_clip:        .space  324
+ar_undo:        .space  324
 ar_path:        .space  260
 ar_path2:       .space  260

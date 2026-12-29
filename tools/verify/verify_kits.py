@@ -224,7 +224,7 @@ BLOB, BSTRIDE, PSTRIDE, PARTSZ = 0x400e21e0, 0x9b340, 0x8ed8, 0x18b2
 WORK, SAVED, PNAMES, PBYTE = 0x8ed80, 0x9504a, 0x9b316, 0x8e57
 REC, O_ASSIGN, O_VALID, O_RESID, O_LIB = 6338, 64, 320, 352, 416
 REC1 = REC
-AX = 416
+AX, NT = 416, 0
 IMG_LEN = O_LIB + 256 * REC
 O_CS1A, O_CS1B = 0xf85a0, 0xffe00         # KITS' copy in the CS1 dump: magic, RESID, sum; ASSIGN
 TRK = 0x8000182a
@@ -394,9 +394,10 @@ def main():
                     help="skip the scenarios in QUICK_SKIP (FULL only); make reach sets OCTABAM_QUICK=1 in QUICK mode")
     a = ap.parse_args()
     remix = registry.remix(a.remix)
-    global REC, IMG_LEN
+    global REC, IMG_LEN, NT
     if "MIDI SCENES" in remix.modules:        # a Kit record carries its Part's lock table (kits.work version 2)
-        REC = REC1 + 4096 + AX                # and its bus controls and locks, 416 B (version 3), AUX CONTROL or not
+        NT = 324 if "MACHINE ARP" in remix.modules else 0       # each track's chord and arp, sixteen chords (version 4)
+        REC = REC1 + 4096 + AX + NT           # and its bus controls and locks, 416 B (version 3), AUX CONTROL or not
         IMG_LEN = O_LIB + 256 * REC
     if "KITS" not in remix.modules:
         print(f"  [ -- ] verify_kits: {a.remix} carries no KITS"); return 0
@@ -935,7 +936,7 @@ def main():
 
     def busless(im):
         """The library image as the file KITS writes for it when no Kit has bus settings: version 2."""
-        body = im[64:O_LIB] + b"".join(im[O_LIB + k * REC:O_LIB + (k + 1) * REC - AX] for k in range(256))
+        body = im[64:O_LIB] + b"".join(im[O_LIB + k * REC:O_LIB + (k + 1) * REC - AX - NT] for k in range(256))
         return struct.pack(">4sIII", b"KITS", 2, 64 + len(body), zlib.crc32(body)) + bytes(48) + body
 
     def kits_src():
@@ -964,10 +965,10 @@ def main():
         Kit changed, SAVE PROJECT."""
         kw = next(v for k, v in emu_card.extract_image((OUT / "base.img").read_bytes()).items()
                   if k.lower().endswith("/kits/kits.work"))
-        rec, defaults = (len(kw) - O_LIB) // 256, (OUT / "base_img.bin").read_bytes()[O_LIB + REC - AX:O_LIB + REC]
-        kits = [kw[O_LIB + k * rec:O_LIB + (k + 1) * rec][:REC - AX] + defaults for k in range(256)]
+        rec, defaults = (len(kw) - O_LIB) // 256, (OUT / "base_img.bin").read_bytes()[O_LIB + REC - AX - NT:O_LIB + REC - NT]
+        kits = [kw[O_LIB + k * rec:O_LIB + (k + 1) * rec][:REC - AX - NT] + defaults for k in range(256)]
         bus = bytearray(defaults); bus[17], bus[32 + 17] = V3_WET, V3_LOCK
-        kits[BANK * 4 + 3] = kits[BANK * 4 + 3][:REC - AX] + bytes(bus)
+        kits[BANK * 4 + 3] = kits[BANK * 4 + 3][:REC - AX - NT] + bytes(bus)
         body = kw[64:O_LIB] + b"".join(kits)
         (OUT / "v3keep_kits").mkdir(exist_ok=True)
         f = OUT / "v3keep_kits/kits.work"
@@ -1145,7 +1146,7 @@ def main():
         files = emu_card.extract_image((OUT / "base.img").read_bytes())
         kw = next((v for k, v in files.items() if k.lower().endswith("/kits/kits.work")), b"")
         check(f"base: kits.work on the card ({len(kw)} B), CRC-32 holds",
-              len(kw) in (IMG_LEN, IMG_LEN - 256 * AX * (REC > REC1))
+              len(kw) in (IMG_LEN, IMG_LEN - 256 * (AX + NT) * (REC > REC1))
               and struct.unpack(">I", kw[12:16])[0] == zlib.crc32(kw[64:]))
         if REC > REC1:
             check(f"base: no Kit has bus settings, so kits.work is version 2 ({kw[4:8].hex()}), which every release reads",
@@ -1574,7 +1575,7 @@ def main():
         for ext in ("work", "strd"):
             d = next((v for k, v in files.items() if k.lower().endswith(f"/kits/kits.{ext}")), b"")
             check(f"saveproj: kits.{ext} holds the loaded Kit's assignment",
-                  len(d) >= IMG_LEN - 256 * AX * (REC > REC1) and d[O_ASSIGN + BANK * 16] == want[O_ASSIGN + BANK * 16])
+                  len(d) >= IMG_LEN - 256 * (AX + NT) * (REC > REC1) and d[O_ASSIGN + BANK * 16] == want[O_ASSIGN + BANK * 16])
         for n in ("reboot", "power", "powerun", "csempty", "csother"):
             joined(n)
         for tag, what in (("csempty", "an empty copy"), ("csother", "another project's copy")):
@@ -1607,13 +1608,13 @@ def main():
                 why = (f"{magic:#x} v{ver} REC {rec}, entries {[edk[i] for i in used]}, CRC "
                        f"{'holds' if crc == zlib.crc32(d[EHDR:]) else 'fails'}, Kit 10's edit "
                        f"{d[at + 16 + EDIT_OFF]:#x}" if at is not None and len(d) > at + 16 + EDIT_OFF else "absent")
-                ok = ((magic, ver, rec) == (EMAGIC, EVERSION, REC if aux_pool else REC - AX * (REC > REC1))
+                ok = ((magic, ver, rec) == (EMAGIC, EVERSION, REC if aux_pool else REC - (AX + NT) * (REC > REC1))
                       and len(d) == EHDR + NEDIT + len(used) * rec
                       and crc == zlib.crc32(d[EHDR:]) and at is not None and d[at + 16 + EDIT_OFF] == EDIT_VAL + 1)
             else:
                 ok = False
             if aux_pool and ok:
-                bus = at + rec - AX
+                bus = at + rec - AX - NT * (rec == REC)
                 check(f"Kit 10 WET and scene lock in kitsedit.{ext}",
                       (d[bus + 17], d[bus + 32 + 17]) == (wet, locked))
             check(f"poolsave: kitsedit.{ext} ({len(d)} B) holds the pool with Kit 10's edit ({why})", ok)
@@ -1759,7 +1760,7 @@ def main():
         joined("v3keep")
         clean("v3keep")
         im, k = img("v3keep"), BANK * 4 + 3
-        bus = im[O_LIB + (k + 1) * REC - AX:O_LIB + (k + 1) * REC]
+        bus = im[O_LIB + (k + 1) * REC - AX - NT:O_LIB + (k + 1) * REC - NT]
         check(f"v3keep: a version 3 file read: Kit 12's bus settings and bus scene lock ({bus[17]}, {bus[32 + 17]})",
               (bus[17], bus[32 + 17]) == (V3_WET, V3_LOCK))
         files = emu_card.extract_image((OUT / "v3keep.img").read_bytes())

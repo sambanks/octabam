@@ -1,71 +1,69 @@
 # `machine-arp` — MACHINE ARP
 
-NOTE SETUP for WAVE, CX OSC and OCTA-303 tracks: a scale of the track's own, the bank's chord slots, and an arpeggiator the track's own trigs start.
+A chord and an arpeggiator for WAVE, CX OSC and OCTA-303 tracks, on AMP SETUP, and each audio track's choice to play in the Part's scale or not.
 
-A machine track plays its own notes, so it holds its own note settings: nothing comes from a MIDI track. The
-screen is MIDI NOTE SETUP's (`modules/chords`), with the same rows and knobs, plus ARP. Everything on it but CHAN
-and the chord slots belongs to the track in one Part.
+A machine track plays its own notes, so it holds its own chord and arp: nothing comes from a MIDI track. The scale is
+the Part's (`modules/scales`), one for all its tracks. The module also keeps, for `modules/chords`, the chord of each
+MIDI track and a Part's sixteen saved chords, so a Kit carries all of it.
 
 ## The screen
 
-SRC pressed again on the SRC page of a WAVE, CX OSC or OCTA-303 track. UP / DOWN choose the row, the six knobs edit
-it as they turn, and NO, or SRC again, closes it.
+FUNC + AMP on an audio track: AMP SETUP, with a list where stock has a picture, as MIDI NOTE SETUP's. UP / DOWN choose
+the row and the knobs edit it as they turn. A track of another kind keeps stock's page alone.
 
-![The SCALE row.](../../docs/site/img/machine-arp/scale.png)
+| row | on | knobs |
+|---|---|---|
+| AMP | FLEX, STATIC, the three machines | stock's page |
+| CHORD | the three machines | A SHPE, B STYL, C BASS, D SCAL (CHORDS FACTORY's row, `ch_row_draw`) |
+| ARP | the three machines | B LTCH, C MODE, D SPD, E RNGE, F NLEN |
+| SCALE | FLEX, STATIC | D SCAL |
 
-| encoder | TRACK | SCALE | CHORD n | VOICES | ARP |
-|---|---|---|---|---|---|
-| A | CHAN | KEY | ROOT | VX1 | CHRD |
-| B |  | SCAL (push: the chooser) | TYPE | VX2 |  |
-| C |  |  | INV | VX3 | MODE |
-| D |  |  | SPRD | VX4 | SPD |
-| E |  |  | OCT | BASS | RNGE |
-| F |  |  | DEGR | LEAD | NLEN |
+| knob | values | what it does |
+|---|---|---|
+| SHPE STYL BASS | [CHORDS FACTORY](../chords/README.md#a-chord) | the chord the track plays: at once on WAVE while its CHRD is TRCK, through the arp on CX OSC and OCTA-303 |
+| SCAL | KIT, OFF | whether the track plays in the Part's scale |
+| LTCH | OFF, ON | a key let go plays on until the same key again, or another |
+| MODE | OFF UP DOWN CYCL RND | the order of the notes |
+| SPD | 1/64..1/1 | the time between notes |
+| RNGE | 1..4 | octaves |
+| NLEN | 1..16 | a note's length in sixteenths of SPD; 16 joins the notes |
 
-| row | knob | values | what it does |
-|---|---|---|---|
-| TRACK | CHAN | OFF, 1..16 | the MIDI channel that plays the track: PROJECT > MIDI > CHANNELS' setting, for the whole project |
-| SCALE | KEY | OFF, C..B, PART | the scale the track's notes move to when they play, the nearest note, ties down; PART follows the Part scale. WAVE starts on PART, CX OSC and OCTA-303 on OFF |
-| SCALE | SCAL | SCALES' 52 | the scale; pushed, the chooser, whose FOLLOW PART row sets KEY to PART |
-| CHORD, VOICES | | | CHORDS FACTORY's slot editor on the bank's sixteen slots, which the MIDI tracks share |
-| ARP | CHRD | UNI..STCK, SL1..SL16 | the chord the arp runs over: WAVE's shapes, then the bank's slots. `--` on a WAVE track, whose arp runs over its own CHRD, locks included |
-| ARP | MODE | OFF UP DOWN CYCL RND | the order of the notes |
-| ARP | SPD | 1/64..1/1 | the time between notes |
-| ARP | RNGE | 1..4 | octaves |
-| ARP | NLEN | 1..16 | a note's length in sixteenths of SPD; 16 joins the notes |
-
-![The TRACK row.](../../docs/site/img/machine-arp/track.png)
 ![The CHORD row.](../../docs/site/img/machine-arp/chord.png)
-![The VOICES row.](../../docs/site/img/machine-arp/voices.png)
 ![The ARP row.](../../docs/site/img/machine-arp/arp.png)
-![The ARP row on a WAVE track.](../../docs/site/img/machine-arp/arp-wave.png)
+![The CHORD row on a WAVE track whose SRC page has a chord of its own.](../../docs/site/img/machine-arp/chord-src.png)
+![The SCALE row on a FLEX track.](../../docs/site/img/machine-arp/scale.png)
 
 ## How the arp plays
 
 - A trig, a key or a MIDI note starts it on the track's own pitch. It runs for the track's **AMP HOLD**: at INF, until
-  the next trig, the sequencer's stop, or the end of the key or MIDI note that started it.
+  the next trig, the sequencer's stop, or the end of the key or MIDI note that started it. With LTCH a key's run goes
+  on after the key.
 - A trig inside a run starts it over. The trig's locks stay for the whole run, and the track's trigs are never held back.
 - A chord's note that repeats another an octave up is left out; RNGE adds the octaves.
-- Every note moves to the track's KEY, a slot's notes too.
-- On a WAVE track with the arp on, a CHORDS trig key runs the arp over its slot, from TUNE.
+- The chord is built from the Part's scale on the note played. A WAVE track with a CHRD of its own runs over that, locks
+  included.
+- In CHORDS (trig mode 2) the arp runs over the saved chord. CX OSC and OCTA-303, which play one voice, run it with
+  MODE OFF too, upwards.
 
-On the CHORD and VOICES rows a held trig key sounds its slot: as a chord on WAVE, one note after another over the
-track's pitch on CX OSC and OCTA-303, which play one voice.
+## Placed notes and the scale
 
-The CHROMATIC keys light the track's scale. On WAVE they are the notes the keys play, from TUNE.
+A key's note goes to the scale as it is played (`ar_key`). WAVE also moves a note to the scale at its START, as it did
+before the module, unless the track leaves its placed notes put (`AR_F_STAY`). Tracks, Parts and projects that start new
+do; a project from before has no flag, so it sounds the same.
 
 ## Saved
 
-With the project in `arp.work` (`arp.strd` at SAVE PROJECT), a STORE client (id 17): eight bytes for each track of each
-Part, then the same for each saved Part. Part Save, Reload, Clear, Copy, Paste and undo, and SAVE and RELOAD CUR BANK,
-take the settings with the rest of the Part. A project saved without the module plays as it did.
+With the project in `arp.work` (`arp.strd` at SAVE PROJECT), a STORE client (id 17): 324 bytes for each Part
+(`ArPart`, `arp.h`: eight bytes an audio track, four a MIDI track, the sixteen saved chords), then the same for each
+saved Part. Part Save, Reload, Clear, Copy, Paste and undo, and SAVE and RELOAD CUR BANK, take them with the rest of the
+Part, and a [Kit](../kits/README.md)'s record holds the same 324 bytes. A Part with no saved chords of its own plays its
+bank's (`chords.work`) until one is edited. Version 1 of the file, eight bytes a machine track, is read into it; the
+scale of its own a track had there is dropped.
 
 ## Limits
 
-- **Kits** do not carry the settings: LOAD KIT leaves the Part's as they are.
-- **CHROMATIC keys on CX OSC and OCTA-303 with a Part scale set** are placed on the Part scale first, from its tonic,
-  then on the track's own KEY.
 - **Locks.** The settings take no step or scene locks. AMP HOLD does, and on WAVE CHRD does.
+- **A saved chord recorded on CX OSC or OCTA-303** leaves its bass on the step.
 
 ## How it works
 
@@ -79,8 +77,6 @@ START takes what the frame before worked out for it, and the rest of its work wa
 sequencer's own at a step. A note due waits about 2 ms, so a trig due with it comes first. A frame with nothing to do
 reads one cache line for the clock and one for each armed track.
 
-WAVE moves its own notes to the scale at each START (`ar_scale`, in place of the Part scale); CX OSC's and OCTA-303's
-notes are moved here, on the PTCH word, so slides and LFOs keep their fraction.
-
-`page.c` is a PAGES client. Its CHORD and VOICES rows are CHORDS FACTORY's editor, lent by `ch_host_row` and
-`ch_host_draw`; the scales, their order and the chooser are SCALES'.
+`ar_key_hook` (`0x4004fc84`) takes an audio track's CHROMATIC and CHORDS keys, for the scale and LTCH. AMP SETUP's open
+(`0x40059d78`), close (`0x40056880`) and draw (`0x40036794`) are detoured for the list; its rows are CHORDS FACTORY's,
+lent by `ch_host_row`. `0x4006d754` is the close of KITS' lists, where CHORDS FACTORY lets go of LOAD KIT.

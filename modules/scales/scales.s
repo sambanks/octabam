@@ -88,7 +88,7 @@
         .globl  sc_st_answer
         .globl  sc_part, sc_part_mask, sc_follows, sc_kit_put, sc_kit_get, sc_track_ctx
         .globl  sc_key_turn, sc_scale_turn, sc_key_pick, sc_setup_put
-        .globl  sc_pick_mode, sc_ptonic, sc_detents, sc_order_of, sc_order_step, sc_order     | MACHINE ARP's NOTE SETUP
+        .globl  sc_ptonic, sc_ptonic_turn, sc_pscale_turn, sc_part_pick, sc_track_follow, sc_detents  | the kits menu, AMP SETUP
         .balign 2
 
         .equ    SC_COUNT,  52
@@ -634,6 +634,17 @@ sc_rot:
 sc_part_mask:
         lea     -8(%sp),%sp
         movem.l %d1/%a1,(%sp)
+        .if     HAVE_ARP                | a key of a track that does not follow the scale (MACHINE ARP): none
+        move.w  %sr,%d0
+        andi.l  #0x700,%d0
+        bne.s   4f                      | the frame interrupt, not a key
+        tst.l   MIDI_MODE
+        bne.s   4f
+        jsr     ar_ui_off
+        tst.l   %d0
+        bne.s   1f
+4:
+        .endif
         jsr     store_part_ui_context
         move.l  %d0,%d1
         bmi.s   1f
@@ -821,6 +832,37 @@ sc_kit_get:
         bsr.w   sc_part_set
 9:      movem.l (%sp),%d0-%d1/%a0-%a1
         lea     16(%sp),%sp
+        rts
+
+| sc_kit_eq: a0 the record, d1 a context -> d0 = 1 when the record has no
+| Part scale or has the context's. Clobbers d1, a0-a1.
+        .globl  sc_kit_eq
+sc_kit_eq:
+        mvz.b   12(%a0),%d0
+        cmpi.l  #0x53,%d0
+        bne.s   8f
+        move.l  %a0,%a1
+        move.l  %d2,-(%sp)
+        move.l  %d1,%d2
+        bsr.w   sc_ptonic
+        mvz.b   14(%a1),%d1
+        cmp.l   %d0,%d1
+        bne.s   7f
+        move.l  %d2,%d1
+        bsr.w   sc_part
+        asr.l   #4,%d0                  | the ID, -1 OFF
+        bpl.s   1f
+        moveq   #0,%d0
+1:      mvz.b   13(%a1),%d1
+        move.l  (%sp)+,%d2
+        cmp.l   %d0,%d1
+        beq.s   8f
+        moveq   #0,%d0
+        rts
+7:      move.l  (%sp)+,%d2
+        moveq   #0,%d0
+        rts
+8:      moveq   #1,%d0
         rts
 
 | ==== the chooser ==========================================================
@@ -1665,6 +1707,82 @@ sc_ptonic_turn:
         lea     12(%sp),%sp
         rts
 
+| sc_pscale_turn (C call: enc, movement): the Part scale, OFF and the scales in
+| the chooser's order, one a detent; the tonic kept.
+sc_pscale_turn:
+        lea     -12(%sp),%sp
+        movem.l %d2-%d4,(%sp)
+        move.l  16(%sp),%d4
+        move.l  20(%sp),%d0
+        bsr.w   sc_detents
+        move.l  %d0,%d3
+        beq.s   9f
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        bmi.s   9f
+        bsr.w   sc_part
+        tst.l   %d0
+        bpl.s   1f
+        moveq   #-1,%d0
+        bra.s   2f
+1:      lsr.l   #4,%d0
+        bsr.w   sc_order_of
+2:      move.l  %d0,%d4
+        move.l  %d3,%d1
+        moveq   #-1,%d2
+        bsr.w   sc_order_step
+        cmp.l   %d4,%d0
+        beq.s   9f
+        tst.l   %d0
+        bmi.s   3f
+        lea     sc_order,%a0
+        mvz.b   (%a0,%d0.l),%d0
+        bra.s   4f
+3:      moveq   #0,%d0                  | OFF
+4:      bsr.w   sc_part_chosen
+9:      movem.l (%sp),%d2-%d4
+        lea     12(%sp),%sp
+        rts
+
+| sc_part_pick: the Part scale's window. sc_track_follow (C call: 1 the Part
+| scale, 0 OFF): the UI's MIDI track.
+sc_part_pick:
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        bmi.s   9f
+        bsr.w   sc_part
+        tst.l   %d0
+        bpl.s   8f
+        moveq   #0,%d0                  | OFF ticked
+8:      lsr.l   #4,%d0
+        moveq   #1,%d1
+        lea     sc_part_chosen,%a0
+        bra.w   sc_pick_mode
+9:      rts
+sc_track_follow:
+        move.l  %d2,-(%sp)
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        bmi.s   9f
+        moveq   #0,%d2
+        tst.l   8(%sp)
+        bne.s   1f
+        moveq   #KEY,%d0                | OFF: a KEY of its own, OFF
+        move.l  %d1,-(%sp)
+        moveq   #0,%d1
+        bsr.w   sc_setup_write
+        mvz.b   UI_TRACK,%d0
+        move.l  (%sp),%d1
+        bsr.w   sc_slot
+        clr.b   (%a0)
+        move.l  (%sp)+,%d1
+        moveq   #1,%d2
+1:      mvz.b   UI_TRACK,%d0
+        bsr.w   sc_own_set
+        bsr.w   sc_redraw
+9:      move.l  (%sp)+,%d2
+        rts
+
 sc_key_pick:
         jsr     store_part_ui_context
         move.l  %d0,%d1
@@ -1731,6 +1849,17 @@ sc_output:
         tst.l   %d0
         beq.s   10f
         move.l  %d7,%d0                 | following: the Part scale, OFF as written
+        .if     HAVE_ARP                | ... unless its placed notes stay (MACHINE ARP): as written too
+        mulu.w  #324,%d1                | ArPart (arp.h): m[track].flags
+        lea     ar_set+66,%a0
+        adda.l  %d1,%a0
+        move.b  (%a0,%d0.l*4),%d1
+        btst    #1,%d1
+        bne.s   11f
+        jsr     store_part_midi_context
+        move.l  %d0,%d1
+        move.l  %d7,%d0
+        .endif
         bsr.w   sc_track_ctx
         tst.l   %d0
         bmi.s   11f
@@ -1975,7 +2104,11 @@ kl_tick:
         tst.l   TEXT_OPEN
         bne.w   6f
         tst.l   sc_pfunc
+        .if     HAVE_ARP                | the scale is in the kits menu (KITS, CHORDS FACTORY's ch_km_*)
+        bne.w   6f
+        .else
         bne.s   7f
+        .endif
         tst.l   ARP_WINDOW
         beq.w   6f
         tst.l   MIDI_MODE
@@ -1994,18 +2127,10 @@ kl_tick:
 4:      moveq   #2,%d1
         lea     sc_key_chosen,%a0
         bsr.w   sc_pick_mode
-        bra.s   6f
-7:      jsr     store_part_ui_context   | the Part's window
-        move.l  %d0,%d1
-        bmi.s   6f
-        bsr.w   sc_part
-        tst.l   %d0
-        bpl.s   8f
-        moveq   #0,%d0                  | OFF ticked
-8:      lsr.l   #4,%d0
-        moveq   #1,%d1
-        lea     sc_part_chosen,%a0
-        bsr.w   sc_pick_mode
+        bra.w   6f
+        .if     1 - HAVE_ARP
+7:      bsr.w   sc_part_pick
+        .endif
 6:
         .if     HAVE_SCALE_QUANTIZER
         jsr     store_part_ui_context   | SCALE and ROOT: the Part scale's
@@ -2060,7 +2185,7 @@ kl_current:
 kl_source:
         tst.l   %d1
         bne.w   kl_midi
-        .if     HAVE_ARP                | a machine track with a KEY of its own (MACHINE ARP): its answer, -2 the Part's
+        .if     HAVE_ARP                | a WAVE track, or one that does not follow the scale (MACHINE ARP): its answer, -2 the Part's
         move.l  %d0,-(%sp)
         jsr     ar_key_lights
         addq.l  #4,%sp

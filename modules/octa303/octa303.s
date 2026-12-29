@@ -2857,6 +2857,9 @@ o3_sigwrite:
         move.l  16(%sp),%a0             | Part'
         move.l  (%sp),%d0               | the track
         bsr     o3_trkinit
+        .if     HAVE_ARP
+        jsr     ar_track_init           | its chord and arp start new (MACHINE ARP)
+        .endif
 .Lsw_lane:
         tst.l   %d1                     | signed, in the current part: the live lane now, as the Part
         beq     .Lsw_done               | (the frame builder refreshes it only at the next trig or edit)

@@ -350,6 +350,11 @@ ml_flexslot:
 ml_reset:
         lea     -48(%sp),%sp
         movem.l %d0-%d5/%a0-%a5,(%sp)
+        .if     HAVE_ARP
+        move.l  %d2,%d0
+        jsr     ar_track_init            | its chord and arp start new (MACHINE ARP); keeps every register
+        move.l  (%sp),%d0
+        .endif
         bsr     ml_part                  | a0 = the Part
         move.l  %a0,%d3
         sub.l   PART_PTR,%d3

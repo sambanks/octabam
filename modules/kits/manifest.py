@@ -30,6 +30,8 @@ def kits_inc(modules, remix):
     return (f"        .set    MSCKIT, {1 if msc else 0}\n"
             f"        .set    AXKIT, {1 if msc and 'AUX CONTROL' in modules else 0}\n"
             f"        .macro  KITS_BUS_DEFAULTS\n        .byte   {','.join(map(str, bus + [0] * 8))}\n        .endm\n"
+            f"        .set    NTKIT, {1 if msc and 'MACHINE ARP' in modules else 0}\n"
+            f"        .set    HAVE_NOTES, {1 if 'MACHINE ARP' in modules else 0}\n"
             f"        .set    SCKIT, {1 if 'SCALES' in modules else 0}\n" + _CLIENT_API["client_inc"](modules))
 
 

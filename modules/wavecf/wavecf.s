@@ -476,7 +476,7 @@ wc_start:
         move.w  4(%a4),%d0              | CHRD raw 0..31 (0..47 beside CHORDS FACTORY: SL1..SL16)
         lsr.l   #8,%d0
         .if     HAVE_CHORDS
-        moveq   #47,%d1
+        moveq   #47+HAVE_ARP,%d1        | 48: TRCK, the track's own chord (MACHINE ARP)
         .else
         moveq   #31,%d1
         .endif
@@ -532,6 +532,11 @@ wc_start:
         bra     .Lst_on
 .Lst_own:
         addq.l  #8,%sp
+        moveq   #32,%d0                 | CHORDS had no answer yet: one note
+        cmp.l   %d0,%d6
+        bcs     .Lst_oc
+        moveq   #0,%d6
+.Lst_oc:
         .endif
         .if     HAVE_ARP
         bra     .Lst_note
@@ -1314,6 +1319,9 @@ wc_sigwrite:
         move.l  16(%sp),%a0             | Part'
         move.l  (%sp),%d0               | the track
         bsr     wc_trkinit
+        .if     HAVE_ARP
+        jsr     ar_track_init           | its chord and arp start new (MACHINE ARP)
+        .endif
         tst.l   %d1
         beq     .Lsw_lane
         moveq   #24,%d2                 | signed: the machine's ATK / HOLD / REL, in the Part and its shadow
@@ -1975,7 +1983,7 @@ wc_mins:
         .long   64 + TUNE_LO, 0, 0, 0, 0, 0
 wc_cnts:
         .if     HAVE_CHORDS
-        .long   TUNE_HI - TUNE_LO + 1, 128, 48, 4, 128, 128
+        .long   TUNE_HI - TUNE_LO + 1, 128, 48 + HAVE_ARP, 4, 128, 128
         .else
         .long   TUNE_HI - TUNE_LO + 1, 128, 32, 4, 128, 128
         .endif
@@ -1999,10 +2007,10 @@ wc_names:
         .byte   0, 0
         .ascii  "GLID"
         .byte   0, 0
-wc_defaults:                            | FRAM CHRD VOIC SPRD GLID: a chord, MAJ on three voices (VOIC raw 2)
-        .byte   0, 3, 2, 0, 0
+wc_defaults:                            | FRAM CHRD VOIC SPRD GLID: a chord, MAJ on three voices (VOIC raw 2); TRCK with MACHINE ARP
+        .byte   0, 3 + 45 * HAVE_ARP, 2, 0, 0
 wc_mdefs:                               | a new WAVE track: PLAYBACK (TUNE 0 = C3), SETUP
-        .byte   64, 0, 3, 2, 0, 0
+        .byte   64, 0, 3 + 45 * HAVE_ARP, 2, 0, 0
         .byte   0, 40, 1, 0, 0, 0
 
         .align  4
@@ -2010,6 +2018,17 @@ wc_mdefs:                               | a new WAVE track: PLAYBACK (TUNE 0 = C
         .globl  wc_fmt_chrd             | MACHINE ARP's NOTE SETUP names a chord with it
 wc_fmt_chrd:
         move.l  8(%sp),%d0
+        .if     HAVE_ARP
+        moveq   #48,%d1
+        cmp.l   %d1,%d0
+        bcs     .Lfc_n
+        move.l  4(%sp),%a0
+        move.l  #0x5452434b,(%a0)+      | TRCK, the CHORD row's
+        clr.b   (%a0)
+        moveq   #4,%d0
+        rts
+.Lfc_n:
+        .endif
         .if     HAVE_CHORDS
         moveq   #32,%d1                 | 32..47: CHORDS FACTORY's slot, SL1..SL16
         cmp.l   %d1,%d0

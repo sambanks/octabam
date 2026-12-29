@@ -114,8 +114,11 @@
         .set    REC2,       REC1+4096
         .set    AXSZ,       416             | AUX CONTROL's Part record: 32 B of values, 384 B of scene locks
         .set    R_AX,       REC2            | the Part's bus controls and locks follow, carried without AUX CONTROL too
+        .set    REC3,       REC2+AXSZ
+        .set    R_NT,       REC3            | with MACHINE ARP (NTKIT): each track's chord and arp, and the Kit's sixteen
+        .set    NTSZ,       324             | chords (modules/machine-arp/arp.h ArPart), after them. All zeros: none kept
         .if     MSCKIT
-        .set    REC,        REC2+AXSZ
+        .set    REC,        REC3+NTSZ*NTKIT
         .else
         .set    REC,        REC1
         .endif
@@ -128,6 +131,7 @@
         .set    IMG_LEN,    O_LIB+NKITS*REC
         .set    IMG1_LEN,   O_LIB+NKITS*REC1
         .set    IMG2_LEN,   O_LIB+NKITS*REC2
+        .set    IMG3_LEN,   O_LIB+NKITS*REC3
         .set    MAGIC,      0x4b495453      | 'KITS'
         .set    EMAGIC,     0x4b544544      | 'KTED': kitsedit.work
         .set    EVERSION,   1
@@ -161,7 +165,7 @@
         .set    KSTOP,      0x27
         .set    KPTN,       0x2e
         .if     MSCKIT
-        .set    VERSION,    3               | written as version 2 while no Kit has bus settings (write_kits)
+        .set    VERSION,    3+NTKIT         | written as version 3 while no Kit has notes, 2 while none has bus settings either (write_kits)
         .else
         .set    VERSION,    1
         .endif
@@ -1979,13 +1983,6 @@ load_into:
         movel   %d0,%sp@-
         jsr     MEMCPY
         lea     %sp@(12),%sp
-        .if     SCKIT
-        moveal  %a3,%a0                 | the Kit's Part scale, when it has one
-        movel   %d6,%d1
-        lsll    #2,%d1
-        addl    %d7,%d1
-        jsr     sc_kit_get
-        .endif
         moveq   #1,%d0
         lsll    %d7,%d0
         notl    %d0
@@ -2043,6 +2040,13 @@ load_into:
 4:      moveq   #1,%d0
         movel   %d0,GDIRTY
 2:
+        .if     SCKIT
+        moveal  %a3,%a0                 | the Kit's Part scale, when it has one (LOAD KIT's too)
+        movel   %d6,%d1
+        lsll    #2,%d1
+        addl    %d7,%d1
+        jsr     sc_kit_get
+        .endif
         .if     MSCKIT
         movel   %d6,%d0
         movel   %d7,%d1
@@ -2765,9 +2769,17 @@ load_menu:
         pea     MSEL
         movel   %d0,%sp@-
         pea     LROWS
+        .if     HAVE_NOTES              | the Kit's scale and saved chords beside the list
+        movel   %d0,%sp@-
+        jsr     ch_km_open
+        addql   #4,%sp
+        .endif
         lea     T_LOADKIT,%a0
         bsr.w   k_open
         lea     %sp@(20),%sp
+        .if     HAVE_NOTES
+        jsr     ch_km_opened
+        .endif
         moveq   #1,%d0
         movel   %d0,MOWN
         movem.l %sp@,%d2-%d7/%a2-%a6
@@ -2848,8 +2860,16 @@ k_open:
         pea     1                       | style 1: the title band
         clrl    %sp@-
         clrl    %sp@-
-        pea     35+LTITLE               | the stock list's 35 (4 rows) and the band
+        moveq   #35+LTITLE,%d0          | the stock list's 35 (4 rows) and the band
         addil   #16,%d4
+        .if     HAVE_NOTES
+        tstb    ch_km                   | LOAD KIT: NOTE SETUP's size
+        beq.s   5f
+        moveq   #0x40,%d0
+        moveq   #0x73,%d4
+5:
+        .endif
+        movel   %d0,%sp@-
         movel   %d4,%sp@-
         jsr     W_NEW
         lea     %sp@(24),%sp
@@ -2878,7 +2898,14 @@ kits_ldraw:
         lea     %sp@(-24),%sp           | displaced
         movem.l %d2-%d3/%a2-%a5,%sp@
         jmp     0x4006d78c
-1:      bsr.w   k_draw
+1:
+        .if     HAVE_NOTES
+        tstb    ch_km
+        beq.s   2f
+        jmp     ch_km_draw              | CHORDS FACTORY's: the list, and what is beside it
+2:
+        .endif
+        bsr.w   k_draw
         rts
 
 | k_draw -> d0 1 when it drew KITS' list
@@ -3316,15 +3343,33 @@ wk_nb:
         movel   #IMG_LEN,%d0
         movel   %d0,%a0@(8)
         .if     MSCKIT
-        bsr.w   lib_nobus
-        movel   %d0,WK_V2
+        clrl    WK_REC
+        .if     NTKIT
+        bsr.w   lib_nonotes
+        tstl    %d0
         beq.s   1f
-        lea     KIMG,%a0                | no Kit has bus settings: a version 2 file,
-        moveq   #2,%d0                  | which every release with MIDI SCENES reads
-        movel   %d0,%a0@(4)
+        .endif
+        bsr.w   lib_nobus
+        lea     KIMG,%a0
+        tstl    %d0
+        beq.s   12f
+        moveq   #2,%d0                  | no Kit has bus settings: a version 2 file,
+        movel   %d0,%a0@(4)             | which every release with MIDI SCENES reads
         movel   #IMG2_LEN,%d0
-        movel   %d0,%a0@(8)
-        bsr.w   v2_crc
+        movel   #REC2,%d1
+        bra.s   13f
+12:
+        .if     NTKIT
+        moveq   #3,%d0                  | nor notes: version 3
+        movel   %d0,%a0@(4)
+        movel   #IMG3_LEN,%d0
+        movel   #REC3,%d1
+        .else
+        bra.s   1f
+        .endif
+13:     movel   %d0,%a0@(8)
+        movel   %d1,WK_REC
+        bsr.w   short_crc
         bra.s   2f
 1:
         .endif
@@ -3341,9 +3386,9 @@ wk_nb:
         tstl    %d0
         bmi.s   8f
         .if     MSCKIT
-        tstl    WK_V2
+        tstl    WK_REC
         beq.s   3f
-        bsr.w   v2_write
+        bsr.w   short_write
         bra.s   4f
 3:
         .endif
@@ -3397,9 +3442,40 @@ rec_nobus:
 3:      moveal  %sp@+,%a0
         rts
 
-| v2_crc -> d0 = the CRC-32 of KIMG as a version 2 file holds it: each
-| record without its bus settings. Keeps d2-d7/a2-a6.
-v2_crc:
+        .if     NTKIT
+| lib_nonotes -> d0 = 1 when no record keeps a chord or arp setting.
+| Keeps d2-d7/a2-a6.
+lib_nonotes:
+        movel   %d2,%sp@-
+        lea     KIMG+O_LIB+R_NT,%a0
+        movel   #NKITS,%d2
+1:      bsr.s   rec_nonotes
+        tstl    %d0
+        beq.s   9f
+        lea     %a0@(REC),%a0
+        subql   #1,%d2
+        bne.s   1b
+9:      movel   %sp@+,%d2
+        rts
+
+| rec_nonotes: a0 = a record's notes -> d0 = 1 when they are all zeros.
+| Clobbers d1, a1.
+rec_nonotes:
+        moveal  %a0,%a1
+        moveq   #NTSZ/4,%d1
+1:      tstl    %a1@+
+        bne.s   2f
+        subql   #1,%d1
+        bne.s   1b
+        moveq   #1,%d0
+        rts
+2:      moveq   #0,%d0
+        rts
+        .endif
+
+| short_crc -> d0 = the CRC-32 of KIMG as an older version's file holds it:
+| the first WK_REC bytes of each record. Keeps d2-d7/a2-a6.
+short_crc:
         movel   %d2,%sp@-
         movel   %a2,%sp@-
         lea     KIMG+HDR_LEN,%a0
@@ -3408,7 +3484,7 @@ v2_crc:
         lea     KIMG+O_LIB,%a2
         movel   #NKITS,%d2
 1:      moveal  %a2,%a0
-        movel   #REC2,%d0
+        movel   WK_REC,%d0
         bsr.w   crc_more
         lea     %a2@(REC),%a2
         subql   #1,%d2
@@ -3417,9 +3493,9 @@ v2_crc:
         movel   %sp@+,%d2
         rts
 
-| v2_write: KIMG into the open file as version 2 -> d0 (1 = done). Keeps
-| d2-d7/a2-a6.
-v2_write:
+| short_write: KIMG into the open file, WK_REC bytes a record -> d0 (1 =
+| done). Keeps d2-d7/a2-a6.
+short_write:
         movel   %d2,%sp@-
         movel   %a2,%sp@-
         lea     KIMG,%a0
@@ -3432,7 +3508,7 @@ v2_write:
         cmpl    %d0,%d1
         bne.s   2f
         moveal  %a2,%a0
-        movel   #REC2,%d0
+        movel   WK_REC,%d0
         lea     F_WRITE,%a1
         bsr.w   fio
         lea     %a2@(REC),%a2
@@ -3474,6 +3550,11 @@ read_kits:
         moveq   #2,%d0
         cmpl    %a0@(4),%d0
         beq.w   rk_v2
+        .if     NTKIT
+        moveq   #3,%d0
+        cmpl    %a0@(4),%d0
+        beq.w   rk_v3
+        .endif
         .endif
         moveq   #VERSION,%d0
         cmpl    %a0@(4),%d0
@@ -3525,24 +3606,34 @@ rk_v1:  movel   %a0@(8),%d0
         movel   %d0,KDIRTY
         moveq   #0,%d0
         bra.w   9b
-| a version 2 file: its Kits keep their tables and get no bus controls.
-rk_v2:  movel   %a0@(8),%d0
-        cmpil   #IMG2_LEN,%d0
+| a version 2 file: its Kits keep their tables and get no bus controls. A
+| version 3: they get no notes. Neither is due for rewriting.
+rk_v2:  movel   #REC2,%d1
+        .if     NTKIT
+        bra.s   1f
+rk_v3:  movel   #REC3,%d1
+1:
+        .endif
+        movel   %d1,EXPSRC
+        movel   %a0@(8),%d0
+        movel   #NKITS,%d2
+        mulu.l  %d2,%d1
+        addil   #O_LIB-HDR_LEN,%d1
+        movel   %d1,%d2                 | what follows the header
+        subil   #HDR_LEN,%d0
+        cmpl    %d1,%d0
         bne.w   7b
         lea     KIMG+HDR_LEN,%a0
-        movel   #IMG2_LEN-HDR_LEN,%d0
         lea     F_READ,%a1
         bsr.w   fio
         subql   #1,%d0
         bne.w   7b
         bsr.w   fclose
         lea     KIMG+HDR_LEN,%a0
-        movel   #IMG2_LEN-HDR_LEN,%d0
+        movel   %d2,%d0
         bsr.w   crc32
         cmpl    KIMG+12,%d0
         bne.w   6b
-        movel   #REC2,%d0
-        movel   %d0,EXPSRC
         bsr.w   kmsc_expand
         moveq   #0,%d0
         bra.w   9b
@@ -3553,8 +3644,9 @@ rk_v2:  movel   %a0@(8),%d0
 | kitsedit.work: a 16-byte header (EMAGIC, EVERSION, REC, the CRC-32 of
 | what follows), EDK (NEDIT bytes), then the record of each entry in use,
 | in EDK's order. EDLEN is a record's length in the file: with MIDI SCENES
-| REC2 while no entry has bus settings, else REC; a file of either, or of
-| REC1, is read. Any other is refused: the pool stays empty.
+| REC2 while no entry has bus settings, REC3 while none has notes, else REC;
+| a file of any, or of REC1, is read. Any other is refused: the pool stays
+| empty.
 
 | copy: a0 = the destination's format, a1 = the source's -> d0 (< 0:
 | failed). Clobbers d1, a0, a1.
@@ -3651,6 +3743,24 @@ write_pool:
         .if     MSCKIT
         lea     AXBLK,%a0
         jsr     ax_kit_blank
+        .if     NTKIT
+        moveq   #0,%d2
+4:      lea     EDK,%a0
+        tstb    %a0@(0,%d2:l)
+        beq.s   5f
+        movel   %d2,%d0
+        bsr.w   pool_rec
+        lea     %a0@(R_NT),%a0
+        bsr.w   rec_nonotes
+        tstl    %d0
+        beq.s   3f
+5:      addql   #1,%d2
+        moveq   #NEDIT,%d0
+        cmpl    %d2,%d0
+        bne.s   4b
+        movel   #REC3,%d0               | no entry has notes
+        movel   %d0,EDLEN
+        .endif
         moveq   #0,%d2
 1:      lea     EDK,%a0
         tstb    %a0@(0,%d2:l)
@@ -3738,6 +3848,8 @@ read_pool:
         cmpil   #REC,%d0
         beq.s   1f
         .if     MSCKIT
+        cmpil   #REC3,%d0
+        beq.s   1f
         cmpil   #REC2,%d0
         beq.s   1f
         cmpil   #REC1,%d0
@@ -3762,8 +3874,16 @@ read_pool:
         beq.s   8f
         cmpil   #REC2,%d0
         beq.s   2f
+        .if     NTKIT
+        cmpil   #REC3,%d0
+        beq.s   4f
+        .endif
         bsr.w   kmsc_blank
         bra.s   3f
+        .if     NTKIT
+4:      bsr.w   nt_blank
+        bra.s   3f
+        .endif
 2:      bsr.w   kax_blank
 3:      addql   #1,%d2
         moveq   #NEDIT,%d0
@@ -3782,10 +3902,14 @@ read_pool:
 | With MIDI SCENES in the remix a Kit record carries its Part's lock table
 | (R_MSC, 4,096 B: scene<<8 | track<<5 | flat, 0xff = none): saving a Kit
 | stores the slot's table in it, loading one writes it into the slot, and a
-| slot is "the Kit" only when its table equals the Kit's. kits.work is
+| slot is "the Kit" only when its table (and its bus settings, notes and
+| scale) equals the Kit's. kits.work is
 | version 2 then; a version 1 file is read and its Kits get empty tables.
         .if     MSCKIT
         .extern scn_slot_ptr, scn_slot_changed
+        .if     NTKIT
+        .extern nt_kit_put, nt_kit_get, nt_kit_eq, nt_kit_none
+        .endif
         .if     AXKIT
         .extern ax_kit_put, ax_kit_get, ax_kit_eq, ax_kit_none, ax_kit_blank
         .else
@@ -3950,8 +4074,18 @@ kmsc_s2k:
         movel   %sp@+,%d1
         movel   %sp@+,%d0
         lea     %a3@(R_AX),%a0
+        .if     NTKIT
+        movel   %d0,%sp@-
+        movel   %d1,%sp@-
+        jsr     ax_kit_put
+        movel   %sp@+,%d1
+        movel   %sp@+,%d0
+        lea     %a3@(R_NT),%a0
+        jmp     nt_kit_put
+        .else
         jsr     ax_kit_put
         rts
+        .endif
 
 | kmsc_k2s: d0 = bank, d1 = Part, a3 = a Kit's record: the Kit's table into
 | the slot. Keeps d2-d7/a2-a6.
@@ -3960,6 +4094,12 @@ kmsc_k2s:
         movel   %d1,%sp@-
         lea     %a3@(R_AX),%a0
         jsr     ax_kit_get
+        .if     NTKIT
+        movel   %sp@,%d1
+        movel   %sp@(4),%d0
+        lea     %a3@(R_NT),%a0
+        jsr     nt_kit_get
+        .endif
         movel   %sp@+,%d1
         movel   %sp@+,%d0
         movel   %d0,%sp@-
@@ -3988,10 +4128,33 @@ kmsc_eq:
         bne.s   2f
         subql   #1,%d2
         bne.s   1b
-        movel   %sp@(4),%d1             | the table's end is the Kit's bus record
+        movel   %a1,%d2                 | the table's end is the Kit's bus record
+        subil   #R_AX,%d2
+        movel   %sp@(4),%d1
         movel   %sp@(8),%d0
         moveal  %a1,%a0
+        .if     NTKIT
+        movel   %a1,%sp@-
         jsr     ax_kit_eq
+        moveal  %sp@+,%a0
+        tstl    %d0
+        beq.s   3f
+        lea     %a0@(R_NT-R_AX),%a0
+        movel   %sp@(4),%d1
+        movel   %sp@(8),%d0
+        jsr     nt_kit_eq
+        .else
+        jsr     ax_kit_eq
+        .endif
+        .if     SCKIT
+        tstl    %d0
+        beq.s   3f
+        moveal  %d2,%a0                 | the record
+        movel   %sp@(8),%d1
+        lsll    #2,%d1
+        addl    %sp@(4),%d1
+        jsr     sc_kit_eq
+        .endif
         bra.s   3f
 2:      moveq   #0,%d0
 3:      movel   %sp@+,%d2
@@ -4010,9 +4173,22 @@ kmsc_none:
         bne.s   2f
         subql   #1,%d1
         bne.s   1b
+        .if     NTKIT
+        movel   %sp@,%d1
+        movel   %sp@(4),%d0
+        jsr     ax_kit_none
+        movel   %sp@+,%d1
+        movel   %sp@+,%a0
+        tstl    %d0
+        beq.s   3f
+        movel   %a0,%d0
+        jmp     nt_kit_none
+3:      rts
+        .else
         movel   %sp@+,%d1
         movel   %sp@+,%d0
         jmp     ax_kit_none
+        .endif
 2:
         lea     %sp@(8),%sp
         moveq   #0,%d0
@@ -4026,10 +4202,25 @@ kmsc_blank:
 1:      movel   %d0,%a0@+
         subql   #1,%d1
         bne.s   1b
-        jmp     ax_kit_blank            | a0 is the record's bus part now
+        bra.s   1f                      | a0 is the record's bus part now
 kax_blank:
         lea     %a0@(R_AX),%a0
+1:
+        .if     NTKIT
+        movel   %a0,%sp@-
+        jsr     ax_kit_blank
+        moveal  %sp@+,%a0
+        lea     %a0@(-R_AX),%a0
+nt_blank:                               | a0 = a Kit's record: no notes. Clobbers d1, a0.
+        lea     %a0@(R_NT),%a0
+        moveq   #NTSZ/4,%d1
+1:      clrl    %a0@+
+        subql   #1,%d1
+        bne.s   1b
+        rts
+        .else
         jmp     ax_kit_blank
+        .endif
 
 | kmsc_expand: KIMG holds the records of an older file, EXPSRC bytes each:
 | each moves to its place in this version, last first, with an empty table
@@ -4063,7 +4254,15 @@ kmsc_expand:
         bne.s   5f
         bsr.w   kmsc_blank
         bra.s   6f
-5:      bsr.s   kax_blank
+5:
+        .if     NTKIT
+        cmpil   #REC3,%d4
+        bne.s   7f
+        bsr.w   nt_blank
+        bra.s   6f
+7:
+        .endif
+        bsr.w   kax_blank
 6:      subql   #1,%d3
         bpl.s   1b
         movel   %sp@,%d4
@@ -5055,7 +5254,7 @@ LM_MODE:   .long   0
 JUSTLOADED: .long  0               | a LOAD PROJECT's banks are what RESID says
 LI_SAVEDONLY: .long 0
 EXPSRC: .long   0
-WK_V2:     .long   0               | write_kits: this file is version 2
+WK_REC:    .long   0               | write_kits: the bytes of a record an older version's file holds, 0 this one's
 EDLEN:     .long   REC             | a record's length in kitsedit.work
         .if     MSCKIT
         .if     !AXKIT
