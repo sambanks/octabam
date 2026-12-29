@@ -2,7 +2,7 @@
 the DSP56300) as a track machine, one per DSP core.
 
 Source: `upstream/` is Zac Kyoti's repository (Zac-Kyoti/octatrack-kyoti-fw,
-submodule, pinned to `de5013b`). The declaration is
+submodule, pinned to `c29f317`). The declaration is
 `upstream/octabam-modules/blackpyramids-303/manifest.py`: one DRAM unit (`bp_runtime.s`, the
 ColdFire runtime generated from its sources as a MACHINES client), re-linked and compared with the author's own
 bytes (`reference`) every build; 32 detours and the FLEX renderer `SymbolRef` (the machine list, SRC SETUP and the
@@ -34,7 +34,14 @@ MODULE = dataclasses.replace(MODULE, conflicts=tuple(
 # are added here rather than in the author's manifest.
 MODULE = dataclasses.replace(
     MODULE, category=Category.MACHINES, author="Zac Kyoti", author_url="https://github.com/Zac-Kyoti",
-    evidence=(Evidence(Level.EMULATOR, who="Zac Kyoti", date="2026-12-28",
+    evidence=(Evidence(Level.EMULATOR, who="Zac Kyoti", date="2026-12-29",
+        ref="upstream/tools/ot303/host_check.py",
+        note="the section with one-word branches (short_branches, dsp_asm -short): 923 P words on payload A and 920 "
+             "on B (977 / 974 every branch long), the standalone's instructions; BIT-EXACT against the integer twin "
+             "on both payloads, table in X or P at four orgs; saw 280.7 / square 296.6 cycles a sample and 47.8 a "
+             "non-BP record, the standalone's (283.3 / 300.2 / 51.5 every branch long); octabam's assemble_syms "
+             "writes the same words at each (upstream/tools/ot303/octabam_section_check.py)"),
+        Evidence(Level.EMULATOR, who="Zac Kyoti", date="2026-12-28",
         ref="upstream/tools/ot303/verify_mc_client.py",
         note="this MACHINES client form (remixes/test/blackpyramids-303, MACHINES in it), by the panel's keys under "
              "ot_emu: STATIC -> BLKPYRAMD on T2 and T6 through MACHINES' commit (both Part copies, the defaults, its "
