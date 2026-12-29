@@ -13,6 +13,8 @@ On the MKI, **PAGE** is the key labelled **SCALE**.
 | **DOWN + TEMPO** | [SCOPE](reference/manual/utilities/scope.md) |
 | **UP + TEMPO** | [TUNER](reference/manual/utilities/tuner.md) |
 | **UP + REC** | [STEMS](reference/manual/sampling/stems.md), the multitrack recorder |
+| **FUNC + AMP** | the track's [chord and arp](reference/manual/machines/machine-arp.md), on WAVE, CX OSC and OCTA-303 |
+| **LFO**, pressed twice | [start phase and smoothing](reference/manual/sequencer/lfo-phase-smooth.md) for each LFO |
 | **TRACK + PAGE** | [SEQ](reference/manual/sequencer/seq.md) on that track |
 | **TRACK + UP** | [MORPH](reference/manual/parts/morph.md) for the held tracks |
 | **TEMPO** | the delay and reverb settings; again for the [sends page](reference/manual/bus/tempo-bus.md) (Octabam Bus) |
@@ -24,6 +26,8 @@ On the MKI, **PAGE** is the key labelled **SCALE**.
 |---|---|---|
 | Load a Kit | **PART** | **FUNC + MIDI** |
 | Save a Kit | **FUNC + PART** | **FUNC + MIDI**, then **FUNC + BANK** |
+| [Set the Kit's scale](howto/kit-scale.md) | **FUNC + PART**, then encoders **A** and **B** | **FUNC + MIDI**, then **FUNC + BANK**, then encoders **A** and **B** |
+| [Edit the Kit's 16 chords](reference/manual/midi-usb/chords.md#the-kits-16-chords) | **FUNC + PART**, then **RIGHT** | **FUNC + MIDI**, then **FUNC + BANK**, then **RIGHT** |
 | Reload the Kit | **FUNC + CUE** | **FUNC + CUE** |
 | Copy the Kit and pattern to the next empty slots, and switch to the copy | **PTN + FUNC + RIGHT** | **PTN + FUNC + RIGHT** |
 
