@@ -1998,8 +1998,8 @@ so it sets the running status DIN's later data bytes are read with.
 **FIX.** For a USB channel or system common event, `usbmidi_rx_decode` runs
 the framer until the FIFO is empty, saves its state at SR `0x2700`, enqueues
 and frames the event, and restores DIN's state (`usbmidi_rx_rs_save` /
-`_restore`). Anything else that injects bytes into this FIFO needs the same;
-MIDI ROUTING posts whole messages to the MIDI thread's queue instead.
+`_restore`). Anything else that injects bytes into this FIFO needs the same, or
+posts whole messages to the MIDI thread's queue instead.
 
 **GATE.** `verify_usb_midi_din_mix`: running-status pairs, a USB message
 between a DIN message's two data bytes, a three-byte USB message, and a DIN

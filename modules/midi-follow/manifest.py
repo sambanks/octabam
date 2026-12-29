@@ -19,7 +19,6 @@ _up = runpy.run_path(str(UP / 'modules/midi-follow/manifest.py'), run_name='remi
 UPSTREAM = _up['MODULE']
 
 SCALES = 'SCALES'               # octabam's (modules/scales): scale_bridge.s reads it, pitch_bridge.s its HARM
-ROUTING = ('MIDI ROUTING', 'MIDI LOOPBACK')     # lb_track_send under either name
 
 
 def _macros(kind, entries):
@@ -43,18 +42,13 @@ def _theirs(modules):
 
 def include(modules, remix=None):
     if not _ours(modules):
-        text = _up['pitch_inc'](_theirs(modules), remix)
-        if 'HAVE_LOOPBACK' not in text and any(k in modules for k in ROUTING):
-            text += '.set HAVE_LOOPBACK,1\n'
-        return text
+        return _up['pitch_inc'](_theirs(modules), remix)
     out = ['.set SCALE_OWNS_KEY_UI,1']
     out += _macros('scale', (('read', 'scf_read'), ('quant', 'msp_quant'), ('legacy', 'msp_legacy')))
     if SCALES in modules:
         out.append('.set HAVE_PITCH_RESPONSE,1')
         out += _macros('pitch', ((c, f'hmf_{c}') for c in
                                  ('capture', 'prepare', 'owned', 'quant', 'target', 'shift')))
-    if any(k in modules for k in ROUTING):
-        out.append('.set HAVE_LOOPBACK,1')
     return '\n'.join(out) + '\n'
 
 
