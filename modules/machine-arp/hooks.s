@@ -144,6 +144,77 @@ ar_scale:
         lea     8(%sp),%sp
         rts
 
+| ---- NOTE SETUP (page.c): SCALES' settings in the C convention, and the page's input layer
+        .globl  ar_short, ar_detents, ar_scale_step, ar_scale_pick, ar_layer
+ar_short:                               | (ID, out): its 4-character name and a NUL
+        move.l  4(%sp),%d0
+        jsr     sc_short
+        movea.l 8(%sp),%a1
+        move.b  (%a0)+,(%a1)+
+        move.b  (%a0)+,(%a1)+
+        move.b  (%a0)+,(%a1)+
+        move.b  (%a0)+,(%a1)+
+        clr.b   (%a1)
+        rts
+ar_detents:                             | (encoder, movement) -> the detents, as the SCALE row's on a MIDI track
+        move.l  %d4,-(%sp)
+        move.l  8(%sp),%d4
+        move.l  12(%sp),%d0
+        jsr     sc_detents
+        move.l  (%sp)+,%d4
+        rts
+ar_scale_step:                          | (ID or 0, detents) -> the ID that far on in the chooser's order
+        move.l  %d2,-(%sp)
+        move.l  8(%sp),%d0
+        jsr     sc_order_of
+        move.l  12(%sp),%d1
+        moveq   #0,%d2
+        jsr     sc_order_step
+        lea     sc_order,%a0
+        mvz.b   (%a0,%d0.l),%d0
+        move.l  (%sp)+,%d2
+        rts
+ar_scale_pick:                          | (ID shown, 0 the Part's): the chooser with FOLLOW PART, ar_scale_picked its answer
+        move.l  4(%sp),%d0
+        moveq   #2,%d1
+        lea     .Lar_picked,%a0
+        jmp     sc_pick_mode
+.Lar_picked:
+        move.l  %d0,-(%sp)
+        jsr     ar_scale_picked
+        addq.l  #4,%sp
+        rts
+
+| Key records as CHORDS FACTORY's ch_ns_layer: UP / DOWN with stock's repeat, the six pushes, the knobs.
+        .balign 4
+ar_layer:
+        .long   0, ar_keys, ar_encs, 0, 0, -1, -1
+ar_keys:
+        .byte   0x33, 0                 | UP
+        .long   ar_page_ud, 0, ar_page_ud, 0, 0
+        .word   15, 4
+        .byte   0x20, 0                 | DOWN
+        .long   ar_page_ud, 0, ar_page_ud, 0, 0
+        .word   15, 4
+        .byte   0x32, 0                 | NO
+        .long   ar_page_close, 0, 0, 0, 0
+        .word   0, 0
+        .irp    k, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d
+        .byte   \k, 0
+        .long   ar_page_push, 0, 0, 0, 0
+        .word   0, 0
+        .endr
+        .byte   0xff, 0
+        .space  24
+ar_encs:
+        .irp    k, 0, 1, 2, 3, 4, 5
+        .byte   \k, 0
+        .long   ar_page_enc, 0, 0, 0, 0
+        .endr
+        .byte   0xff, 0
+        .long   0, 0, 0, 0, 0
+        .balign 4
+
 | ---- STORE's calls in the C convention (modules/store/store.s: a0, a1, d0 in, d0 out, a2 = the file's context;
 | each clobbers d0, d1, a0, a1).
 ar_ctx_ui:

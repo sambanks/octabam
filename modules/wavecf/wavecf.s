@@ -2007,6 +2007,7 @@ wc_mdefs:                               | a new WAVE track: PLAYBACK (TUNE 0 = C
 
         .align  4
 | ---- wc_fmt_chrd / wc_fmt_voic: fmt(buf, value) -> length, C convention (octa303.s wc_fmt_tune)
+        .globl  wc_fmt_chrd             | MACHINE ARP's NOTE SETUP names a chord with it
 wc_fmt_chrd:
         move.l  8(%sp),%d0
         .if     HAVE_CHORDS

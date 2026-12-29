@@ -26,7 +26,7 @@ extern uint8_t ar_stage[FILE_B];
 extern ArSet ar_set[AR_CTX][AR_TRACKS];
 extern ArSet ar_sav[AR_CTX][AR_TRACKS];
 extern uint8_t ar_clip[PART_B], ar_undo[PART_B];
-DATA uint8_t ar_dirty = 0, ar_nowrite = 0, ar_backup = 0;
+DATA uint8_t ar_dirty = 0; DATA uint8_t ar_nowrite = 0, ar_backup = 0;
 
 static uint8_t *set_at(unsigned c) { return (uint8_t *)ar_set[c]; }
 static uint8_t *sav_at(unsigned c) { return (uint8_t *)ar_sav[c]; }
@@ -49,7 +49,7 @@ static int32_t file_copy(const char *to, const char *from) {
 }
 
 /* A track never set is all zeros; what turning its arp on needs first. */
-static void sane(ArSet *a) {
+void ar_sane(ArSet *a) {
     if (a->mode >= AR_MODES) a->mode = AR_OFF;
     if (a->range < 1 || a->range > AR_RANGE) a->range = 1;
     if (a->nlen < 1 || a->nlen > AR_NLEN) a->nlen = 8;
@@ -59,7 +59,7 @@ static void sane(ArSet *a) {
 }
 
 static void sane_all(ArSet *a) {
-    for (unsigned k = 0; k < AR_CTX * AR_TRACKS; k++) sane(a + k);
+    for (unsigned k = 0; k < AR_CTX * AR_TRACKS; k++) ar_sane(a + k);
 }
 
 static void fresh(void) {
@@ -156,8 +156,8 @@ void ar_bankcopy(const char *dst, const char *src) {
         copy_bytes(set_at(c), stage, 4 * PART_B);
         copy_bytes(sav_at(c), stage + SET_B, 4 * PART_B);
         for (unsigned k = 0; k < 4 * AR_TRACKS; k++) {
-            sane(&ar_set[c][k]);
-            sane(&ar_sav[c][k]);
+            ar_sane(&ar_set[c][k]);
+            ar_sane(&ar_sav[c][k]);
         }
         ar_dirty = 1;
         ar_changed();

@@ -88,6 +88,7 @@
         .globl  sc_st_answer
         .globl  sc_part, sc_part_mask, sc_follows, sc_kit_put, sc_kit_get, sc_track_ctx
         .globl  sc_key_turn, sc_scale_turn, sc_key_pick, sc_setup_put
+        .globl  sc_pick_mode, sc_ptonic, sc_detents, sc_order_of, sc_order_step, sc_order     | MACHINE ARP's NOTE SETUP
         .balign 2
 
         .equ    SC_COUNT,  52

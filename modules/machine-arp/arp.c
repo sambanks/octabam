@@ -40,6 +40,9 @@ DATA uint8_t ar_live = 0;               /* bit t: track t's arp is on (WAVE play
 DATA __attribute__((aligned(16))) ArRun ar_run[AR_TRACKS] = {{0}};
 extern ArClock ar_ck;                   /* hooks.s */
 #define ck ar_ck
+extern uint8_t ch_wlive[8];             /* CHORDS FACTORY: the slot + 1 a chord key plays on a WAVE track */
+DATA uint8_t ar_aud = 0;                /* the track the slot editor sounds a slot on + 1, 0 none */
+DATA ArSet ar_aud_set = {0};            /* what it plays meanwhile */
 
 /* The pitch classes track t's notes snap to in Part ctx, 0 none. */
 static uint32_t scale_of(const ArSet *s, unsigned ctx, unsigned wave) {
@@ -158,7 +161,7 @@ static void arm(unsigned t) {
     int32_t ctx = ar_context(t);
     const ArSet *s = 0;
     if (ctx >= 0) {
-        s = &ar_set[ctx][t];
+        s = ar_aud == t + 1 ? &ar_aud_set : &ar_set[ctx][t];
         if (s->mode || s->key) {
             uint32_t part = BANK_BLOB + PART_OFF + ((uint32_t)ctx >> 2) * BANK_STRIDE + (ctx & 3) * PART_STRIDE;
             uint32_t sig = part + 0x3c + 30 * t;
@@ -233,7 +236,7 @@ static void __attribute__((noinline)) event(ArRun *r) {
     r->due = ck.pos + NEVER;
     if (!r->playing) return;
     if ((!r->inf && (int32_t)(ck.pos - r->end) >= 0) || (r->ran && U32(SEQ_TRANSPORT) != 1)
-        || U8(KILLMASK) >> r->t & 1) {
+        || U8(KILLMASK) >> r->t & 1 || !r->set->mode || (r->set == &ar_aud_set && !ar_aud)) {
         r->playing = 0;                                 /* the last note rings out: its pitch and HOLD stay */
         return;
     }
@@ -265,7 +268,10 @@ void ar_busy(uint32_t starts) {
     for (ArRun *r = ck.head; r; r = r->next) {
         uint32_t p = prec + r->prec, v = vrec + (r->vrec & 0x7fff);
         if (starts && r->arp && U8(NIBBLE + r->t) & 0x10) {
-            if (r->wave && U8(p + 4) != r->shape) ready(r, U8(p + 4) < AR_SHAPES ? U8(p + 4) : 0);
+            if (r->wave) {
+                unsigned shape = ch_wlive[r->t] ? ch_wlive[r->t] + 31u : U8(p + 4);
+                if (shape != r->shape) ready(r, shape < AR_SHAPES ? shape : 0);
+            }
             r->track_hold = U8(v);
             r->ofs = r->first;
             r->hold = r->len;
@@ -290,7 +296,7 @@ void ar_busy(uint32_t starts) {
 /* Settings were written (a load, a Part gesture, the page): is any on, and every track looked at again. */
 void ar_changed(void) {
     const ArSet *s = ar_set[0];
-    unsigned any = 0;
+    unsigned any = ar_aud;
     for (unsigned k = 0; k < AR_CTX * AR_TRACKS; k++) any |= s[k].mode | s[k].key;
     if (!any) {
         ck.any = 0;
@@ -300,4 +306,18 @@ void ar_changed(void) {
     }
     ck.ctx[0] = ~0u;                    /* no bank: the next START arms them all */
     if (any) ck.any = 1;
+}
+
+/* CHORDS' slot editor sounds a slot on track t, just before it fires the track's trig; slot 16 ends it. CX OSC and
+ * OCTA-303 play its notes one after another, over the track's pitch as the arp does; WAVE plays the chord itself. */
+void ar_audition(unsigned t, unsigned slot) {
+    if (slot < 16) {
+        int32_t ctx = ar_context(t);
+        uint32_t part = BANK_BLOB + PART_OFF + ((uint32_t)ctx >> 2) * BANK_STRIDE + (ctx & 3) * PART_STRIDE;
+        unsigned wave = ctx >= 0 && U8(part + 0x3c + 30 * t) == 'W';
+        ArSet a = { (uint8_t)(wave ? AR_OFF : AR_UP), 2, 1, 8, (uint8_t)(32 + slot), AR_K_OFF, 0, 0 };
+        ar_aud_set = a;
+        ar_aud = (uint8_t)(t + 1);
+    } else ar_aud = 0;
+    ar_changed();
 }

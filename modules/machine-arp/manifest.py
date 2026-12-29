@@ -34,7 +34,7 @@ MODULE = Module(
         Detour(0x4000D0AE, H("d1fc80000110"), "ar", "ar_hook",
                "between the frame builder and the packer: the arp's frame", kind="jsr"),
     ),
-    requires=("STORE", "WAVE CF", "CHORDS FACTORY", "SCALES"),
+    requires=("STORE", "PAGES", "WAVE CF", "CHORDS FACTORY", "SCALES"),
     gates=(Gate("tools/verify/verify_machine_arp.py", venv=True, stage="image", project=True),
            Gate("tools/verify/verify_machine_arp_file.py", venv=True, stage="image", project=True),
            Gate("tools/verify/verify_c_units.py", remix_arg=False)),

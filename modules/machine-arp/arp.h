@@ -55,5 +55,7 @@ typedef struct {
     uint8_t poll;
 } ArClock;
 
+void ar_sane(ArSet *a);                 /* file.c: in range; a track never set, all zeros, what its arp starts from */
+void ar_audition(unsigned t, unsigned slot);    /* arp.c: CHORDS' slot editor */
 void ar_changed(void);                  /* arp.c: settings were written */
 #endif
