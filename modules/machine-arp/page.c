@@ -124,6 +124,25 @@ int32_t ar_page_scale(void) {
     return m ? (int32_t)(m << 4 | (v & 15)) : -1;
 }
 
+/* The CHROMATIC keys' lights on audio track t (scales.s kl_source): the scale's pitch classes << 8 | the pitch class trig
+ * key 1 plays << 4 | the tonic; -1 stock's keyboard; -2 the Part scale's, as on a track without a KEY. WAVE's keys play
+ * up from its TUNE less an octave; the others' from the Part scale's tonic, C while that is OFF. */
+int32_t ar_key_lights(unsigned t) {
+    unsigned kind = kind_of(t), follows;
+    const ArSet *a = set_ui(t);
+    if (!a || !kind || (a->key == AR_K_DEF && kind != K_WAVE)) return -2;
+    int32_t v = scale_ui(a, kind, &follows);
+    uint32_t m = v < 0 ? 0 : ar_mask_c((unsigned)v >> 4) << (v & 15);
+    if (!m) return -1;
+    unsigned key1;
+    if (kind == K_WAVE) key1 = U8(U32(BANK_PTR) + PART_OFF + (U8(UI_PART) & 3) * PART_STRIDE + 0x30 + 30 * t) + 8u;
+    else {
+        int32_t part = ar_part_scale((unsigned)ar_ctx_ui());
+        key1 = part < 0 ? 0 : (unsigned)part & 15;
+    }
+    return (int32_t)(((m | m >> 12) & 0xfff) << 8 | (key1 % 12) << 4 | (v & 15));
+}
+
 static void put_scale(char *p, int32_t v) {
     if (v < 0) put_s(p, "--")[0] = 0;
     else ar_short((unsigned)v >> 4, p);

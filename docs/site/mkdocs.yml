@@ -60,6 +60,7 @@ nav:
           - CX OSC: reference/manual/machines/cxosc.md
           - OCTA-303: reference/manual/machines/octa303.md
           - WAVE: reference/manual/machines/wavecf.md
+          - NOTE SETUP and arp: reference/manual/machines/machine-arp.md
       - Sequencer:
           - Bar LED: reference/manual/sequencer/bar-led.md
           - Direct Jump: reference/manual/sequencer/direct-jump-kyoti.md

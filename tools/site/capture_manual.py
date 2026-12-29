@@ -547,6 +547,22 @@ def capture_lfo_waves(p,r):
                                (30,'nrnd','LFO SETUP with WAVE at -RND, the last value.')):
         wave(value)
         shot(p,'lfo-waves',name,caption,r)
+def capture_machine_arp(p,r):
+    # T1 OCTA-303, T2 WAVE (prepare): SRC again on the SRC page is NOTE SETUP; DOWN walks its rows.
+    press(p,'t1');p.run(600);press(p,'pg_playback')
+    shot(p,'machine-arp','track',"NOTE SETUP on an OCTA-303 track, the TRACK row: CHAN, the track's MIDI channel.",r)
+    press(p,'down');enc(p,0,6);enc(p,1,4)
+    shot(p,'machine-arp','scale',"The SCALE row: the track's own scale, KEY and SCAL. Under it, the Part scale.",r)
+    press(p,'down');enc(p,1,4);enc(p,0,2)
+    shot(p,'machine-arp','chord',"The CHORD row: the chosen slot of the bank's sixteen, shared with the MIDI tracks.",r)
+    press(p,'down')
+    shot(p,'machine-arp','voices',"The VOICES row: the slot's four voices, BASS and LEAD.",r)
+    press(p,'down');enc(p,0,12);enc(p,2,4);enc(p,4,4)
+    shot(p,'machine-arp','arp','The ARP row: CHRD, MODE, SPD, RNGE and NLEN.',r)
+    press(p,'t2');p.run(400);enc(p,2,4)
+    shot(p,'machine-arp','arp-wave',"The ARP row on a WAVE track: the arp plays the SRC page's CHRD, so CHRD shows --.",r)
+
+
 def capture_lfo_phase_smooth(p,r):
     # T1's LFO page, LFO again: PHS and SMT over the six knobs; then the same in MIDI mode.
     press(p,'t1');press(p,'pg_lfo');p.run(800);press(p,'pg_lfo')   # apart: two quick presses are LFO SETUP
@@ -755,6 +771,16 @@ def prepare(remix,project,assignments):
         for bank in fixture.glob('bank*.work'):
             for part in range(1, otp.NPARTS + 1):
                 otp.set_machine_type(fixture, int(bank.stem[4:]), part, 2, 3, guard=False)
+    if remix=='test/machine-arp':
+        for bank in fixture.glob('bank*.work'):
+            def mut(data):
+                for part in range(otp.NPARTS_ALL):    # T1 OCTA-303, T2 WAVE: FLEX machines with the modules' signatures
+                    base=otp.PART_BASE+part*otp.PART_STRIDE+9
+                    for t,(sig,play) in enumerate(((b'TB\x01',(64,38,100,64,64,64)),(b'WV\x01',(64,0,4,64,0,0)))):
+                        data[base+0x22+t]=1
+                        data[base+0x3c+30*t:base+0x3f+30*t]=sig
+                        data[base+0x30+30*t:base+0x36+30*t]=bytes(play)
+            otp._bank_write(fixture,int(bank.stem[4:]),mut,guard=False)
     if remix=='test/seq':
         for bank in fixture.glob('bank*.work'):
             for part in range(1, otp.NPARTS + 1):
@@ -837,7 +863,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','scales','chords'])
+    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','scales','chords','machine-arp'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -854,6 +880,7 @@ def main():
         elif group=='lfo-waves':jobs=[('test/lfo-waves',capture_lfo_waves,[])]
         elif group=='lfo-phase-smooth':jobs=[('test/lfo-phase-smooth',capture_lfo_phase_smooth,[])]
         elif group=='scales':jobs=[('test/scales',capture_scales_harm,[])]
+        elif group=='machine-arp':jobs=[('test/machine-arp',capture_machine_arp,[])]
         elif group=='chords':jobs=[('test/chords',capture_chords,[])]
         elif group=='pickup-window':jobs=[('test/pickup-window',capture_pickup_window,[])]
         elif group=='masterless-pickup':jobs=[('test/masterless-pickup',capture_masterless_pickup,[])]

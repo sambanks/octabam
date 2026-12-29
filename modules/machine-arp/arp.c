@@ -17,6 +17,8 @@ enum {
     VREC      = 0x80000110u,    /* the DSP voice records, 64 bytes a track, + 0x200 a half: ATK HOLD REL ... << 8 */
     PREC      = 0x80000510u,    /* the PLAYBACK records, 48 bytes a track, + 0x180 a half: six words << 8 */
     AMPCMD    = 0x80004858u,    /* 8 bytes a track: byte 0 the AMP envelope's command (3 a START), +2 the sample */
+    LIVE      = 0x46c7e9f8u,    /* byte: a trig or CHROMATIC key holds the track, a bit a track ... */
+    GATE      = 0x46c7fb08u,    /* ... and a MIDI note does */
     STARTS    = 0x10101010u,
     PLAYING   = 0x8000182au,    /* eight bytes the tracks' playing banks, eight their Parts */
     NEVER     = 0x40000000u,
@@ -229,6 +231,7 @@ static void __attribute__((noinline)) event(ArRun *r) {
         r->inf = r->track_hold >= 127;
         r->end = due + (r->inf ? 0 : (uint32_t)wcf_amp_hold[r->track_hold] << 12);
         r->ran = U32(SEQ_TRANSPORT) == 1;
+        r->live = (U8(LIVE) | U8(GATE)) >> r->t & 1;
         r->due = due + r->step + GUARD;
         ready(r, r->shape);
         return;
@@ -236,7 +239,7 @@ static void __attribute__((noinline)) event(ArRun *r) {
     r->due = ck.pos + NEVER;
     if (!r->playing) return;
     if ((!r->inf && (int32_t)(ck.pos - r->end) >= 0) || (r->ran && U32(SEQ_TRANSPORT) != 1)
-        || U8(KILLMASK) >> r->t & 1 || !r->set->mode || (r->set == &ar_aud_set && !ar_aud)) {
+        || (r->live && !((U8(LIVE) | U8(GATE)) >> r->t & 1)) || U8(KILLMASK) >> r->t & 1 || !r->set->mode || (r->set == &ar_aud_set && !ar_aud)) {
         r->playing = 0;                                 /* the last note rings out: its pitch and HOLD stay */
         return;
     }

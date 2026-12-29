@@ -33,7 +33,7 @@ typedef struct ArRun {
     uint8_t t, fresh;           /* the track; its START was the last frame: the rest of its work is still to do */
     uint8_t playing, inf, wave, ran;    /* ran: the sequencer ran at the START */
     uint8_t track_hold, fidx;           /* the track's AMP HOLD at the START; first's place */
-    uint8_t arp;                        /* the arp is on */
+    uint8_t arp, live;                  /* the arp is on; a key or a MIDI note started it */
     uint8_t n, idx, down, shape;        /* the chord's notes, the place in n * range, CYCL's way down, iv's chord */
     uint8_t lspeed, lnlen;      /* what len was worked out for */
     int8_t iv[AR_IV];

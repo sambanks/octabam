@@ -51,6 +51,7 @@ static int32_t file_copy(const char *to, const char *from) {
 /* A track never set is all zeros; what turning its arp on needs first. */
 void ar_sane(ArSet *a) {
     if (a->mode >= AR_MODES) a->mode = AR_OFF;
+    if (!a->range) a->speed = 2;
     if (a->range < 1 || a->range > AR_RANGE) a->range = 1;
     if (a->nlen < 1 || a->nlen > AR_NLEN) a->nlen = 8;
     if (a->speed >= AR_SPEEDS) a->speed = 2;

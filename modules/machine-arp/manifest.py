@@ -1,4 +1,4 @@
-"""MACHINE ARP -- an arpeggiator of their own for WAVE, CX OSC and OCTA-303 tracks.
+"""MACHINE ARP -- NOTE SETUP for WAVE, CX OSC and OCTA-303 tracks (page.c): a scale and an arpeggiator of their own.
 
 A START of the track starts the arp; it runs for the track's AMP HOLD on
 the sequencer's tempo. Its hook sits between the frame builder and the
@@ -27,8 +27,8 @@ MODULE = Module(
     category=Category.MACHINES,
     author="Sam Banks",
     author_url="https://github.com/sambanks",
-    doc="An arpeggiator for WAVE, CX OSC and OCTA-303 tracks, started by the track's own trigs and keys: UP, DOWN, "
-        "CYCLE or RANDOM over 1-4 octaves of a chord, 1/64 to 1/1.",
+    doc="NOTE SETUP for WAVE, CX OSC and OCTA-303 tracks (SRC pressed again): the track's own scale, the bank's chord "
+        "slots, and an arpeggiator the track's own trigs and keys start, over 1-4 octaves of a chord, 1/64 to 1/1.",
     linked=(Linked("ar", "modules/machine-arp/arp_unit.s", cpu="5475", dram=True, include=_inc),),
     detours=(
         Detour(0x4000D0AE, H("d1fc80000110"), "ar", "ar_hook",
@@ -36,6 +36,7 @@ MODULE = Module(
     ),
     requires=("STORE", "PAGES", "WAVE CF", "CHORDS FACTORY", "SCALES"),
     gates=(Gate("tools/verify/verify_machine_arp.py", venv=True, stage="image", project=True),
+           Gate("tools/verify/verify_machine_arp_page.py", venv=True, stage="image", project=True),
            Gate("tools/verify/verify_machine_arp_file.py", venv=True, stage="image", project=True),
            Gate("tools/verify/verify_c_units.py", remix_arg=False)),
 )

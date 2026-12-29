@@ -85,7 +85,8 @@ in the scale are red, and notes outside the scale stay unlit. On a MIDI track,
 key 1 is always C.
 
 On an audio track the keys light the Part scale. Key 1 plays the tonic, so
-keys 1 and 13 are yellow.
+keys 1 and 13 are yellow. A WAVE, CX OSC or OCTA-303 track with a scale of
+its own, set in its [NOTE SETUP](machine-arp.md), lights that scale instead.
 
 The lit keys update immediately when the scale changes while CHROMATIC mode
 is active. When the scale is OFF, the keyboard shows C major.

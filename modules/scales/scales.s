@@ -2059,7 +2059,17 @@ kl_current:
 | -1 for stock's keyboard. Scratches d0-d1/a0-a1, as a C call.
 kl_source:
         tst.l   %d1
-        bne.s   kl_midi
+        bne.w   kl_midi
+        .if     HAVE_ARP                | a machine track with a KEY of its own (MACHINE ARP): its answer, -2 the Part's
+        move.l  %d0,-(%sp)
+        jsr     ar_key_lights
+        addq.l  #4,%sp
+        moveq   #-2,%d1
+        cmp.l   %d0,%d1
+        beq.s   1f
+        rts
+1:
+        .endif
         jsr     store_part_ui_context   | the Part the UI edits
         move.l  %d0,%d1
         bmi.w   kl_none
