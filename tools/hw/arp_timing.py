@@ -12,7 +12,7 @@ subprocess.run(['git', 'checkout', '--', str(unit)], check=True, cwd=unit.parent
 if sys.argv[1] == 'on':
     text = unit.read_text()
     for old, new in (('ar_any:\n\t.zero\t1\n', 'ar_any:\n\t.byte\t1\n'),
-                     ('ar_set:\n\t.zero\t2560\n', 'ar_set:\n\t.rept\t512\n\t.byte\t1,2,2,8,3\n\t.endr\n'),
+                     ('ar_set:\n\t.zero\t4096\n', 'ar_set:\n\t.rept\t512\n\t.byte\t1,2,2,8,3,0,0,0\n\t.endr\n'),
                      ('mvz.b 32(%a0),%d0', 'moveq #127,%d0')):
         assert text.count(old) == 1, old
         text = text.replace(old, new)
