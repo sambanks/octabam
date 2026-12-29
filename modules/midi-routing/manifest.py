@@ -1,4 +1,4 @@
-"""MIDI tracks that play an audio track directly: CHAN T1..T8.
+"""Per-track internal MIDI routing with a native CHAN-press window.
 
 A local fork of radiohagen's MIDI Loopback (https://github.com/radiohagen/octatrack-modules,
 modules/midi-loopback at 0ebe11e7f19fd6c48bf0109544d5da84326db86d, MIT; NOTICE beside this file).
@@ -15,6 +15,8 @@ NOTE_IN = 0x4000e34c
 
 def _producers_inc(modules, remix=None):
     out = ''
+    if 'MIDI ROUTING SCENES' in modules:
+        out += '.set HAVE_SCENES_BRIDGE,1\n'
     if 'LOCKS' in modules:
         out += '.set HAVE_LOCKS_MAP,1\n'
     return out
@@ -28,7 +30,7 @@ MODULE = Module(
     name="midi-routing", key="MIDI ROUTING", kind=Kind.CF_PATCH,
     category=Category.MIDI_USB, author='radiohagen',
     author_url="https://github.com/radiohagen/octatrack-modules",
-    doc="A MIDI track's CHAN runs on past 16 to T1..T8: its notes, pitch bend and per-track CCs play that audio track directly.",
+    doc="Press CHAN for per-Part EXT/INT/BOTH routing of MIDI-track notes and controls; CHAN T1..T8 plays one audio track.",
     proof=Proof.PORT,
     proof_note="STORE native Part/context and client machine checks pass; hardware testing outstanding",
     requires=("STORE",),
@@ -57,10 +59,6 @@ MODULE = Module(
                "loopbackproducers", "lb_note_off_in", "a target note's release with AUDIO NOTE IN off", pad_to=10),
         Detour(0x4000d0a0, bytes.fromhex("4fef0008202f0084"),
                "loopback", "lb_bend_frame", "a T1..T8 track's pitch bend on its audio track's PTCH word", pad_to=8),
-        Detour(0x4004b00e, bytes.fromhex("7184b0b9460d5cb4"),
-               "loopbackpage", "lb_yes_compare", "YES: a shown T1..T8 was committed as CHAN OFF", pad_to=8),
-        Detour(0x4003666e, bytes.fromhex("71902f400030"),
-               "loopbackpage", "lb_hl_applied", "NOTE SETUP: an applied T1..T8 is not highlighted as changed"),
         Detour(0x4005991c, bytes.fromhex("4879400bc60a"),
                "loopbackpage", "lb_stage_open", "NOTE SETUP shows a target as CHAN T1..T8"),
     ),
@@ -78,10 +76,9 @@ MODULE = Module(
             ("lb_setup_send", (0x4009ecb4,)),
             ("lb_control_send", (0x4009efe4, 0x4009f096, 0x4009f236)),
         ) for site in sites) + (
-        *(SymbolRef(site, 0x4004ae08, "loopbackpage", "lb_slot_commit", "CHAN press and release apply as stock; T1..T8 as CHAN OFF + target")
-          for site in (0x400bc556, 0x400bc55a)),
-        SymbolRef(0x400d3f20, 0x4003c770, "loopbackpage", "lb_channel_format", "CHAN shows T1..T8"),
-        SymbolRef(0x4004b00a, 0x40036548, "loopbackpage", "lb_yes_redraw", "YES redraws NOTE SETUP with the target shown"),
+        SymbolRef(0x400bc556, 0x4004ae08, "loopbackpage", "lb_channel_press", "confirm CHAN then open MIDI ROUTING"),
+        SymbolRef(0x400bc55a, 0x4004ae08, "loopbackpage", "lb_slot_commit", "CHAN release commits T1..T8 as CHAN OFF + target"),
+        SymbolRef(0x400d3f20, 0x4003c770, "loopbackpage", "lb_channel_format", "CHAN internal/both marker"),
         *(SymbolRef(site, 0x4003b928, "loopbackpage", "lb_setup_format", "BANK/SBNK/PROG show -- on a T1..T8 track")
           for site in (0x400d3f24, 0x400d3f28, 0x400d3f30)),
         *(SymbolRef(site, stock, "loopbackpage", symbol, "a control that cannot reach a T1..T8 target shows --")
@@ -102,6 +99,7 @@ MODULE = Module(
            Gate('tools/verify/verify_midi_routing_context.py', venv=True, stage='image'),
            Gate('tools/verify/verify_midi_routing_stress.py', venv=True, stage='image'),
            Gate("tools/verify/verify_midi_routing.py", venv=True, stage="image"),
-           Gate("tools/verify/verify_midi_routing_tracks.py", remix_arg=False, venv=True, stage="image", project=True),),
+           Gate("tools/verify/verify_midi_routing_tracks.py", remix_arg=False, venv=True, stage="image", project=True),
+           Gate("tools/verify/verify_midi_routing_wave.py", remix_arg=False, venv=True, stage="image", project=True),),
     select=_select,
 )

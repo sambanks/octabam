@@ -1,7 +1,7 @@
 MIDI ROUTING third-party provenance
 ===================================
 
-loopback.s, producers.s, settings.s, page.s
+loopback.s, producers.s, settings.s, page.s, DESIGN.md
   A local fork of radiohagen's MIDI Loopback, from
   https://github.com/radiohagen/octatrack-modules, modules/midi-loopback
   at 0ebe11e7f19fd6c48bf0109544d5da84326db86d (the commit octabam pinned
@@ -11,6 +11,5 @@ loopback.s, producers.s, settings.s, page.s
 
   octabam renamed the module MIDI ROUTING (radiohagen's name was MIDI
   LOOPBACK). The copy taken at that commit is otherwise unchanged. Changes made in this
-  repository afterwards (the CHAN T1..T8 track destination; DEST, the
-  ROUTING window and radiohagen's DESIGN.md removed) are recorded in git
-  history and in DEVELOPMENT.md.
+  repository afterwards (the CHAN T1..T8 track destination) are recorded
+  in git history and in DEVELOPMENT.md.

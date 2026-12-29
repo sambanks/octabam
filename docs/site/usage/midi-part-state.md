@@ -9,8 +9,8 @@ selected for editing or retained by an audio voice.
 
 ## Stock compatibility
 
-Stock 1.40C cold project load clamps the routing flags to zero. Saving
-the bank on stock overwrites its T1..T8 settings. Loading alone does not
+Stock 1.40C cold project load clamps the routing flags to zero (EXT). Saving
+the bank on stock overwrites its INT/BOTH settings. Loading alone does not
 rewrite every bank file. Preserve a separate project backup before returning
 to stock if those settings matter.
 

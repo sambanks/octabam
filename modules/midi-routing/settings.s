@@ -1,14 +1,71 @@
-/* Native MIDI SETUP flags (offset 12): Follow bits 0..1, audio-track target
- * bits 4..7 (1..8 = T1..T8, valid only with CHAN OFF). Bits 2..3 held
- * radiohagen's DEST (INT/BOTH back into the Octatrack); they are ignored, so
- * a track saved with one goes out of the ports as on stock.
+/* Native MIDI SETUP flags (offset 12): Follow bits 0..1, DEST bits 2..3,
+ * audio-track target bits 4..7 (1..8 = T1..T8, valid only with CHAN OFF).
  * A target track keeps CHAN 0 in the Part, so stock firmware loads it as OFF.
  * UI addresses the selected Part; sequenced routing follows the native MIDI playback Part.
- * Runtime route bytes are only the applied cache: INT for a target, else EXT.
+ * Runtime route bytes are only the applied cache. Invalid DEST falls back EXT.
  */
     .text
-    .global lb_part_sync
+    .global lb_dest_get,lb_dest_at,lb_dest_set,lb_part_sync,lb_dest_write
     .global lb_target_at,lb_target_get,lb_target_set,lb_targets
+lb_dest_get:
+    move.l %d1,-(%sp)
+    move.l %d0,-(%sp)
+    jsr store_part_ui_context
+    move.l %d0,%d1
+    move.l (%sp)+,%d0
+    bsr.w lb_dest_at
+    move.l (%sp)+,%d1
+    rts
+lb_dest_at:
+    move.l %d2,-(%sp)
+    moveq #12,%d2
+    jsr store_part_midi_read
+    tst.l %d0
+    bmi.s .dest_default
+    andi.l #12,%d0
+    cmpi.l #11,%d0
+    bhi.s .dest_default
+    lsr.l #2,%d0
+    bra.s .dest_read_done
+.dest_default:
+    moveq #0,%d0
+.dest_read_done:
+    move.l (%sp)+,%d2
+    rts
+/* d0 track,d1 DEST -> accepted. Preserve all other registers. */
+lb_dest_set:
+    lea -24(%sp),%sp
+    movem.l %d1-%d5/%a0,(%sp)
+    move.l %d0,%d4
+    move.l %d1,%d5
+    cmpi.l #7,%d4
+    bhi.s .dest_bad
+    cmpi.l #2,%d5
+    bhi.s .dest_bad
+    jsr store_part_ui_context
+    move.l %d0,%d1
+    move.l %d4,%d0
+    moveq #12,%d2
+    jsr store_part_midi_read
+    tst.l %d0
+    bmi.s .dest_bad
+    andi.l #0xf3,%d0
+    lsl.l #2,%d5
+    or.l %d5,%d0
+    move.l %d0,%d3
+    move.l %d4,%d0
+    jsr store_part_midi_write
+    tst.l %d0
+    beq.s .dest_done
+    bsr.w lb_part_sync
+    moveq #1,%d0
+    bra.s .dest_done
+.dest_bad:
+    moveq #0,%d0
+.dest_done:
+    movem.l (%sp),%d1-%d5/%a0
+    lea 24(%sp),%sp
+    rts
 /* d0 track,d1 context -> d0 audio-track target 1..8, or 0. Preserve all
  * other registers. Bits 4..7 name a target only while the Part's CHAN is OFF. */
 lb_target_at:
@@ -77,6 +134,10 @@ lb_target_set:
     lea 24(%sp),%sp
     rts
 /* C ABI for port/debug tooling; same persistent path as the panel. */
+lb_dest_write:
+    move.l 4(%sp),%d0
+    move.l 8(%sp),%d1
+    bra.w lb_dest_set
 /* Preserve caller registers. A context replacement releases the old identity
  * even when its destination happens to be unchanged. store_part_midi_read observes the
  * shared coherent Part snapshot while native copy/clear is in progress.
@@ -148,7 +209,9 @@ lb_part_sync:
     moveq #1,%d0
     bra.s .part_set
 .part_dest:
-    moveq #0,%d0               /* EXT: out of the ports, as on stock */
+    move.l %d4,%d0
+    move.l %d5,%d1
+    bsr.w lb_dest_at
 .part_set:
     move.l %d0,-(%sp)
     move.l %d4,-(%sp)

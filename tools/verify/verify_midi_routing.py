@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""Execute the built routing and stock queue/receive code. No firmware bundled.
+"""Execute the built loopback and stock queue/receive code. No firmware bundled.
 
-Machine gates for the internal route a T1..T8 target travels: capture, ring,
-receiver and cleanup. verify_midi_routing_tracks runs T1..T8 end to end under
-the ColdFire port. A DEST saved by MIDI LOOPBACK is ignored: those tracks go
-out of the ports, as the stock producers below show.
+Default: narrow machine gates. --project DIR also runs the real sequencer,
+RTOS and UART receiver under the ColdFire port on a disposable project copy.
 """
 import argparse
 import json
@@ -222,12 +220,11 @@ def machine_gate():
     # Run the stock live CC producer through both installed branches. The
     # parent return PC distinguishes the panel from the generic MIDI setter.
     for tail, param in ((tail, param) for tail in (False, True) for param in range(20, 30)):
-        # route: the DEST a project saved; every one goes out as EXT.
-        cases = [(0x4005542c, 2, 0, 0)]
+        cases = [(0x4005542c, 2, 0, 1)]
         if param == 20:
-            cases = [(0x4005542c, route, track, 0)
+            cases = [(0x4005542c, route, track, int(route != 0))
                      for route in range(3) for track in range(8)]
-            cases += [(0x40054f74, 2, 0, 0), (0x40043b0e, 2, 0, 0)]
+            cases += [(0x40054f74, 2, 0, 0), (0x40043b0e, 2, 0, 1)]
         for parent, route, track, admitted in cases:
             m = Machine(); m.put(0x40171442 + 36*track + 12, route*4, 1)
             flag_byte, flag_bit = (0, param-18) if param < 24 else (1, param-24)
@@ -250,13 +247,13 @@ def machine_gate():
             m.u.hook_del(hook)
             assert visited == [0x4009f25e if tail else 0x4009f22a], visited
             assert m.get("lb_accepted") == admitted, (tail, parent, route, track)
-            external = 3
+            external = 0 if route == 1 and admitted else 3
             assert m.get(0x400b967c) == external
             if usb:
                 assert m.get("usbmidi_tx_acc_len", 2) == external
             if admitted:
                 assert m.next() == bytes((0xb0, 34, 80))
-    print("  [ok] CC1-10 cached/tail panel paths: a saved DEST INT/BOTH goes out of the ports on every track")
+    print("  [ok] CC1-10 cached/tail panel paths, all-track routing and generic-setter feedback exclusion")
 
 
 def routing_machine_gate():
@@ -355,6 +352,78 @@ def routing_machine_gate():
     print("  [ok] all route transitions, channel changes/OFF, original-destination release and late-release suppression")
 
 
+def fixture(source, dest, length=6, control=None, all_tracks=False):
+    import ab_fixture
+    from hw import ot_project as otp
+    ab_fixture.prepare(source, dest)
+    for path in dest.glob("bank*.work"):
+        def mutate(data):
+            for part in range(8):
+                base = otp.PART_BASE + part * otp.PART_STRIDE + 9
+                for t in range(8):
+                    at = base + 0x3e2 + 32 * t
+                    data[at:at+32] = bytes.fromhex(
+                        "54 64 06 40 40 40 20 20 20 00 00 00 40 00 00 05 "
+                        "00 06 40 00 46 00 00 40 00 00 00 00 00 00 04 00")
+                    data[at+2] = length
+                    setup = base + 0x4e2 + 36 * t
+                    data[setup] = t + 1 if all_tracks else (1 if t == 0 else 0)
+                    data[setup + 12] = 0  # EXT, unrelated flags clear
+                    data[setup + 2] = 128  # PROG OFF
+                    data[setup + 20] = 46  # CTRL1 CC1 setup, runtime +0x34
+                    if control:
+                        data[at+6:at+12] = bytes(6)  # all MIDI LFO speed/depth
+                        if t == 0:
+                            data[setup+20] = 34  # FX1 parameter 1: FILTER BASE
+                            data[at+20] = 64
+                            if control == "lfo":
+                                data[at+6], data[at+9] = 32, 24  # SPD1, DEP1
+                                data[setup+6] = 20  # PMTR = CC1
+                                data[setup+9] = 0  # TRI
+                                data[setup+30] = 4  # MULT x16
+                                data[setup+33] = 0  # FREE
+                if control:
+                    data[base] = 4  # T1 FX1 FILTER
+                    page = base + 0x11a
+                    data[page+12:page+18] = bytes((20, 100, 0, 0, 0, 0))
+            for p in range(16):
+                end = 0x16 + (p + 1) * 0x8eec
+                data[end-11:end-6] = bytes((16, 2, 64, 2, 0))
+                for t in range(8):
+                    at = 0x492e + p * 0x8eec + t * 0x8b9
+                    assert data[at:at+4] == b"MTRA"
+                    data[at+9:at+33] = bytes(24)
+                    data[at+0x39:at+0x839] = b"\xff" * 2048
+                    data[at+0x31:at+0x33] = bytes((16, 2))
+                    if p == 0 and (t == 0 or all_tracks):
+                        data[at+9:at+17] = (1).to_bytes(8, "big")
+                        data[at+0x39:at+0x3c] = bytes((84, 100, length))
+                        data[at+0x39+20] = 70
+                        if control:
+                            data[at+9:at+17] = (5 if control != "knob" else 0).to_bytes(8, "big")
+                            data[at+0x39+20] = 32
+                            data[at+0x39+64+20] = 96  # step 3 CC lock
+        otp._bank_write(dest, int(path.stem[4:]), mutate, guard=False)
+    values = dict(TRACK=7, MIDI_MODE=0, MIDI_AUTO_CHANNEL=10,
+                  MIDI_AUDIO_TRK_CC_IN=1, MIDI_AUDIO_TRK_NOTE_IN=1,
+                  # Isolate MIDI-track routing from audio CC Feedback.
+                  MIDI_AUDIO_TRK_CC_OUT=0, MIDI_AUDIO_TRK_NOTE_OUT=0,
+                  MIDI_CLOCK_RECEIVE=0, MIDI_TRANSPORT_RECEIVE=0,
+                  MIDI_CLOCK_SEND=0, MIDI_TRANSPORT_SEND=0,
+                  MIDI_PROGRAM_CHANGE_SEND=0, PATTERN_TEMPO_ENABLED=0,
+                  TEMPOx24=2880)
+    values.update({f"MIDI_TRIG_CH{i+1}": i for i in range(8)})
+    if control == "knob":
+        values.update(TRACK=0, MIDI_MODE=1)
+    for path in dest.glob("project.*"):
+        raw = re.sub(rb"\[SAMPLE\].*?\[/SAMPLE\]\r?\n", b"", path.read_bytes(), flags=re.S)
+        for key, value in values.items():
+            raw, count = re.subn(rb"(?m)^" + key.encode() + rb"=[^\r\n]*",
+                                 key.encode() + b"=" + str(value).encode(), raw)
+            assert count == 1, key
+        path.write_bytes(raw)
+
+
 def decode(raw, start=0):
     status, data, result = None, [], []
     for index, byte in enumerate(raw):
@@ -369,6 +438,250 @@ def decode(raw, start=0):
                     result.append([status, *data])
                 data = []
     return result
+
+
+def transport_midi(capture, log):
+    """Keep every transport message, retaining pre-transport running status.
+
+    CC Feedback can send boot defaults before the project disables audio
+    output. Preserve the complete file, but don't count boot as track output.
+    """
+    raw = capture.read_bytes()
+    match = re.search(r'midi out\s+: (\d+) byte\(s\) on UART0 \((\d+) after the transport start\)', log)
+    assert match, 'missing transport capture boundary'
+    total, after = map(int, match.groups())
+    assert total == len(raw) and 0 <= after <= total
+    return decode(raw, start=total-after)
+
+
+def port_gate(source, remix):
+    import hashlib
+    import emu_card
+    # Keep standalone and USB receipts/captures separate.
+    assert re.fullmatch(r"[a-z0-9-]+", remix), remix
+    out = ROOT / "out" / remix
+    out.mkdir(parents=True, exist_ok=True)
+    fixture(source, out / "project")
+    card, _ = emu_card.stage_project(out / "project", "OCTABAM", "LOOPBACK", tree=out / "tree")
+    (out / "card.img").write_bytes(card)
+    sym = symbols()
+    outcomes = {}
+    for label in ("off", "internal", "int-only", "uart", "disable", "channel", "channel-off", "stop"):
+        log, capture = out / f"{label}.log", out / f"{label}.midi"
+        dumps = {key: out / f"{label}-{key}.bin" for key in ("level", "note", "held", "stats")}
+        cmd = [str(ROOT / "out/emu/ot_emu"), "--image", str(ROOT / "out/mainos_bus.bin"),
+               "--card", str(out / "card.img"), "--set", "OCTABAM", "--project", "LOOPBACK",
+               "--sequencer", "--internal-clock", "--frames", "1200", "--load-ms", "90000",
+               "--midi-out", str(capture), "--watch-mem", "0x400d64c2,1;0x80000c50,1",
+               "--mem-dump", f"0x80000c50,16={dumps['level']};0x400d64c2,8={dumps['note']};"
+               f"0x46c7fe4c,64={dumps['held']};{sym['lb_head']:#x},24={dumps['stats']}"]
+        if label in ("internal", "int-only", "disable", "channel", "channel-off", "stop"):
+            cmd += ["--step", f"-:call:{sym['lb_dest_write']:#x},0,2"]
+        if label == "int-only":
+            cmd += ["--step", f"-:call:{sym['lb_dest_write']:#x},0,1"]
+        if label in ("channel", "channel-off"):
+            channel = 2 if label == "channel" else 0
+            cmd += ["--step", f"4:dump:0x400d64c2,1={out / (label + '-before.bin')}",
+                    "--step", f"5:poke:0x40171442={channel}",
+                    "--step", f"5:poke:0x46c76de0={channel}"]
+        if label == "disable":
+            cmd += ["--step", f"4:dump:0x400d64c2,1={out / 'before-disable.bin'}",
+                    "--step", f"5:call:{sym['lb_dest_write']:#x},0,0"]
+        if label == "stop":
+            fixture(source, out / "held-project", length=127)
+            held_card, _ = emu_card.stage_project(out / "held-project", "OCTABAM", "LOOPBACK", tree=out / "held-tree")
+            (out / "held-card.img").write_bytes(held_card)
+            cmd[cmd.index("--card") + 1] = str(out / "held-card.img")
+            cmd += ["--step", f"60:dump:0x400d64c2,1={out / 'before-stop.bin'}",
+                    "--step", "80:poke:0x80000029=1", "--step", "80:call:0x4000a1e0,0"]
+        if label == "uart":
+            midi = out / "reference.midi"
+            midi.write_text("40 b0 2e 46\n80 90 54 64\n500 80 54 00\n")
+            cmd += ["--midi", str(midi)]
+        with log.open("w") as stream:
+            result = subprocess.run(cmd, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, timeout=180)
+        text = log.read_text()
+        assert result.returncode == 0 and "run ended REACHED" in text, str(log)
+        assert "load run ended: LOAD PROJECT handled" in text, str(log)
+        outcomes[label] = {key: path.read_bytes().hex() for key, path in dumps.items()}
+        outcomes[label]["midi"] = transport_midi(capture, text)
+        print(f"  [port] {label}: level={dumps['level'].read_bytes()[0]}, "
+              f"stats={outcomes[label]['stats']}, MIDI={outcomes[label]['midi']}", flush=True)
+    off, internal, uart = (outcomes[k] for k in ("off", "internal", "uart"))
+    assert off["level"][:2] == "7f"
+    assert internal["level"] == uart["level"] and internal["level"][:2] == "46"
+    assert internal["note"] == uart["note"] == "ff" * 8
+    assert internal["held"] == uart["held"] == "00" * 64
+    assert internal["midi"] == off["midi"], "internal mirror changed external MIDI"
+    assert (out / "internal.midi").read_bytes() == (out / "off.midi").read_bytes(), "complete UART capture changed"
+    assert outcomes["int-only"]["level"] == internal["level"]
+    assert outcomes["int-only"]["note"] == internal["note"]
+    assert outcomes["int-only"]["held"] == internal["held"]
+    assert outcomes["int-only"]["midi"] == [], outcomes["int-only"]
+    for label in ("channel", "channel-off"):
+        assert (out / (label + "-before.bin")).read_bytes() == bytes((84,))
+        assert outcomes[label]["note"] == "ff" * 8
+        assert outcomes[label]["held"] == "00" * 64
+        assert [0x80, 84, 0] in outcomes[label]["midi"], outcomes[label]
+        assert [0x90, 84, 0] not in outcomes[label]["midi"], "late release duplicated cleanup"
+    assert [0x90, 84, 100] in internal["midi"]
+    assert [0xb0, 46, 70] in internal["midi"]
+    assert outcomes["disable"]["note"] == outcomes["stop"]["note"] == "ff" * 8
+    assert outcomes["disable"]["held"] == outcomes["stop"]["held"] == "00" * 64
+    assert (out / "before-stop.bin").read_bytes() == bytes((84,)), "STOP test must start with a held note"
+    assert (out / "before-disable.bin").read_bytes() == bytes((84,)), "OFF test must start with a held note"
+    stats = bytes.fromhex(internal["stats"])
+    vals = [int.from_bytes(stats[i:i+4], "big") for i in range(0, 24, 4)]
+    assert vals[0] == vals[1] and vals[2] == vals[3] >= 3 and vals[4] == 0, vals
+    receipt = {"image_sha256": hashlib.sha256((ROOT / "out/mainos_bus.bin").read_bytes()).hexdigest(),
+               "runtime_sha256": hashlib.sha256((ROOT / "out/platform/runtime/runtime.bin").read_bytes()).hexdigest(),
+               "stock_sha256": hashlib.sha256((ROOT / "out/raw/section_3_MAIN_OS.bin").read_bytes()).hexdigest(),
+               "outcomes": outcomes, "scope": "ColdFire RTOS/sequencer and UART receiver; no DSP/audio or hardware proof"}
+    (out / "result.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    print("  [ok] real sequencer -> internal queue -> MIDI task -> audio state matches UART input")
+
+
+def routing_port_gate(source, remix):
+    """Eight simultaneous stock sequencer sources using mixed destinations."""
+    import hashlib
+    import emu_card
+    assert re.fullmatch(r"[a-z0-9-]+", remix), remix
+    out = ROOT / "out" / remix / "routing"
+    out.mkdir(parents=True, exist_ok=True)
+    fixture(source, out / "project", all_tracks=True)
+    card, _ = emu_card.stage_project(out / "project", "OCTABAM", "LOOPBACK", tree=out / "tree")
+    (out / "card.img").write_bytes(card)
+    sym = symbols()
+    routes = (0, 1, 2, 0, 1, 2, 0, 1)
+    dumps = {k: out / (k + ".bin") for k in ("level", "note", "held", "stats")}
+    cmd = [str(ROOT / "out/emu/ot_emu"), "--image", str(ROOT / "out/mainos_bus.bin"),
+           "--card", str(out / "card.img"), "--set", "OCTABAM", "--project", "LOOPBACK",
+           "--sequencer", "--internal-clock", "--frames", "1200", "--load-ms", "90000",
+           "--midi-out", str(out / "wire.midi"), "--mem-dump",
+           f"0x80000c50,16={dumps['level']};0x400d64c2,8={dumps['note']};"
+           f"0x46c7fe4c,64={dumps['held']};{sym['lb_head']:#x},24={dumps['stats']}"]
+    for track, route in enumerate(routes):
+        cmd += ["--step", f"-:call:{sym['lb_dest_write']:#x},{track},{route}"]
+    with (out / "run.log").open("w") as log:
+        result = subprocess.run(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=180)
+    text = (out / "run.log").read_text()
+    assert result.returncode == 0 and "run ended REACHED" in text
+    assert "load run ended: LOAD PROJECT handled" in text
+    midi = transport_midi(out / "wire.midi", text)
+    # MIDI SCENES' CC loop runs before the note-on (scn_ccnote); stock's after it.
+    has_scenes = b"scn_ccnote" in subprocess.check_output(
+        ["m68k-elf-nm", str(ROOT / "out/platform/runtime/runtime.elf")])
+    for track, route in enumerate(routes):
+        events = [msg for msg in midi if msg[0] & 15 == track]
+        note_on, cc, note_off = [0x90 | track, 84, 100], [0xb0 | track, 46, 70], [0x90 | track, 84, 0]
+        expected = [cc, note_on, note_off] if has_scenes else [note_on, cc, note_off]
+        assert events == ([] if route == 1 else expected), (track, route, events)
+        assert dumps["level"].read_bytes()[track * 2] == (70 if route else 127), (track, route)
+    assert dumps["note"].read_bytes() == bytes([255] * 8)
+    assert dumps["held"].read_bytes() == bytes(64)
+    stats = dumps["stats"].read_bytes()
+    counts = [int.from_bytes(stats[i:i+4], "big") for i in range(0, 24, 4)]
+    assert counts[:4] == [15] * 4 and counts[4] == 0, counts
+    receipt = dict(image_sha256=hashlib.sha256((ROOT / "out/mainos_bus.bin").read_bytes()).hexdigest(),
+                   routes=routes, midi=midi, levels=list(dumps["level"].read_bytes()[::2]), stats=counts,
+                   scope="eight-track ColdFire RTOS routing; no rendered audio or hardware proof")
+    (out / "result.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    print("  [ok] eight simultaneous tracks: exact mixed-route wire events, audio levels and clean note release", flush=True)
+
+
+def controls_gate(source, remix, only=None):
+    """Real MIDI locks/LFO and the panel's encoder routine into T1 FILTER BASE."""
+    import hashlib
+    import emu_card
+    assert re.fullmatch(r"[a-z0-9-]+", remix), remix
+    out = ROOT / "out" / remix / "controls"
+    out.mkdir(parents=True, exist_ok=True)
+    sym, outcomes = symbols(), {}
+    kinds = (only,) if only else ("locks", "lfo", "knob")
+    for kind in kinds:
+        fixture(source, out / f"{kind}-project", control=kind)
+        card, _ = emu_card.stage_project(out / f"{kind}-project", "OCTABAM", "LOOPBACK", tree=out / f"{kind}-tree")
+        card_path = out / f"{kind}-card.img"
+        card_path.write_bytes(card)
+        modes = {"locks": ("off", "on", "int"), "lfo": ("off", "on", "int", "receive-off"),
+                 "knob": ("off", "on", "int", "incoming", "direct")}[kind]
+        for mode in modes:
+            label = f"{kind}-{mode}"
+            log, capture = out / f"{label}.log", out / f"{label}.midi"
+            state, stats = out / f"{label}-filter.bin", out / f"{label}-stats.bin"
+            cmd = [str(ROOT / "out/emu/ot_emu"), "--image", str(ROOT / "out/mainos_bus.bin"),
+                   "--card", str(card_path), "--set", "OCTABAM", "--project", "LOOPBACK",
+                   "--sequencer", "--internal-clock", "--frames", "1200", "--load-ms", "90000",
+                   "--midi-out", str(capture), "--watch-mem", "0x80000822,1",
+                   "--mem-dump", f"0x80000822,1={state};{sym['lb_head']:#x},24={stats}"]
+            # Every comparison takes one native setup call. Omitting it for
+            # EXT or doing two for INT shifts the free-running LFO's phase
+            # relative to the finite capture and can add a final CC to EXT.
+            destination = 0 if mode == "off" else 1 if mode == "int" else 2
+            cmd += ["--step", f"-:call:{sym['lb_dest_write']:#x},0,{destination}"]
+            if mode == "receive-off":
+                cmd += ["--step", "-:poke:0x80000049=0"]
+            if kind == "knob":
+                # CTRL1 page, encoder C = CC1, +16 from the Part's 64.
+                cmd += ["--step", "-:poke:0x460d1687=3"]
+                if mode in ("incoming", "direct"):
+                    # Auto-channel CC36 changes M1 CC1 through the generic
+                    # setter. Its external CC must not become new loopback.
+                    midi_in = out / "incoming.midi"
+                    midi_in.write_text("400 ba 24 50\n")
+                    cmd += ["--midi", str(midi_in), "--step",
+                            f"-:poke:0x8000004d={1 if mode == 'direct' else 0}"]
+                else:
+                    cmd += ["--step", "400:call:0x40055008,2,16"]
+            with log.open("w") as stream:
+                result = subprocess.run(cmd, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT, timeout=180)
+            text = log.read_text()
+            assert result.returncode == 0 and "run ended REACHED" in text, str(log)
+            assert "load run ended: LOAD PROJECT handled" in text, str(log)
+            raw = stats.read_bytes()
+            counts = [int.from_bytes(raw[i:i+4], "big") for i in range(0, 24, 4)]
+            midi = transport_midi(capture, text)
+            ccs = [msg[2] for msg in midi if msg[:2] == [0xb0, 34]]
+            # Only the receiver's generic parameter writer, excluding load and
+            # frame refresh stores. Compare every value, in order, with the wire.
+            writes = [int(value, 16) for value in re.findall(
+                r"\[0x80000822\] <- (0x[0-9a-f]+|0) \(1\) at pc 0x40054e22", text)]
+            expected = outcomes[f"{kind}-on"]["cc_values"] if mode == "int" else (ccs if mode == "on" else [])
+            assert writes == expected, (label, writes, expected)
+            outcomes[label] = dict(filter=state.read_bytes()[0], stats=counts, midi=midi, cc_values=ccs, filter_writes=writes)
+            print(f"  [controls] {label}: filter={outcomes[label]['filter']}, CC34={ccs}, stats={counts}", flush=True)
+        off, on = outcomes[f"{kind}-off"], outcomes[f"{kind}-on"]
+        assert off["filter"] == 20, off
+        assert on["cc_values"] and on["filter"] == on["cc_values"][-1], on
+        assert on["midi"] == off["midi"], f"{kind}: external MIDI changed"
+        assert (out / f"{kind}-on.midi").read_bytes() == (out / f"{kind}-off.midi").read_bytes(), f"{kind}: complete UART capture changed"
+        assert on["stats"][2] == on["stats"][3] > 0 and on["stats"][4] == 0, on
+        assert off["stats"][2] == 0, off
+        internal = outcomes[f"{kind}-int"]
+        assert internal["midi"] == [] and internal["filter"] == on["filter"], internal
+        assert internal["stats"][2:5] == on["stats"][2:5], internal
+        if kind == "locks":
+            assert on["cc_values"] == [32, 96], on
+            assert 32 in on["filter_writes"] and 96 in on["filter_writes"], on
+        if kind == "lfo":
+            assert len(set(on["cc_values"])) >= 8, on
+            assert len(set(on["filter_writes"])) >= 8, on
+            assert outcomes["lfo-receive-off"]["filter"] == 20
+            assert outcomes["lfo-receive-off"]["stats"][3] > 0
+        if kind == "knob":
+            assert 80 in on["cc_values"] and 80 in on["filter_writes"], on
+            incoming = outcomes["knob-incoming"]
+            assert incoming["cc_values"] == [80] and incoming["filter"] == 20, incoming
+            assert incoming["stats"][2] == 0, incoming
+            direct = outcomes["knob-direct"]
+            assert direct["midi"] == [[0xb0, 36, 80]] and direct["filter"] == 20, direct
+            assert direct["stats"][2] == 0, direct
+    receipt = dict(image_sha256=hashlib.sha256((ROOT / "out/mainos_bus.bin").read_bytes()).hexdigest(),
+                   runtime_sha256=hashlib.sha256((ROOT / "out/platform/runtime/runtime.bin").read_bytes()).hexdigest(),
+                   stock_sha256=hashlib.sha256((ROOT / "out/raw/section_3_MAIN_OS.bin").read_bytes()).hexdigest(),
+                   outcomes=outcomes, scope="ColdFire control state; no rendered audio or hardware proof")
+    (out / (f"result-{only}.json" if only else "result.json")).write_text(json.dumps(receipt, indent=2) + "\n")
+    print(f"  [ok] filter control scenarios passed: {', '.join(kinds)}")
 
 
 def owned_counts(m):
@@ -461,10 +774,29 @@ def cleanup_machine_gate():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("remix", nargs="?", default="midi-routing")
-    parser.parse_args()
+    parser.add_argument("--project", type=pathlib.Path)
+    parser.add_argument("--routing", action="store_true", help="run the simultaneous eight-track project scenario")
+    parser.add_argument("--controls", action="store_true", help="run filter-control project scenarios instead of note lifecycle scenarios")
+    parser.add_argument("--control-kind", choices=("locks", "lfo", "knob"), help="rerun one control group; requires --controls")
+    args = parser.parse_args()
+    if args.routing and (not args.project or args.controls):
+        parser.error("--routing requires --project and cannot combine with --controls")
+    if args.controls and not args.project:
+        parser.error("--controls requires --project DIR")
+    if args.control_kind and not args.controls:
+        parser.error("--control-kind requires --controls")
     machine_gate()
     routing_machine_gate()
     cleanup_machine_gate()
+    if args.project:
+        if args.routing:
+            routing_port_gate(args.project, args.remix)
+        elif args.controls:
+            controls_gate(args.project, args.remix, args.control_kind)
+        else:
+            port_gate(args.project, args.remix)
+    else:
+        print("  [not run] full RTOS/project gate: supply --project DIR")
 
 
 if __name__ == "__main__":

@@ -609,13 +609,25 @@ def capture_aux_control(p,r):
 
 
 def capture_midi_routing(p,r):
-    # Fresh project: MIDI T1's CHAN starts OFF. Turn it past 16 to T5 and apply with A.
+    # Sample-free fixture starts in audio mode, with MIDI channel 1, DEST EXT.
     press(p,'midi');press(p,'t1');p.chord('func','pg_playback')
+    shot(p,'midi-routing','channel-ext','MIDI NOTE SETUP: CHAN 1 uses external output.',r)
+    press_encoder(p,0)
+    shot(p,'midi-routing','routing-ext','ROUTING: EXT sends to external MIDI.',r)
+    enc(p,0,4)
+    shot(p,'midi-routing','routing-int','ROUTING: INT sends to the internal MIDI receiver.',r)
+    press_encoder(p,0)
+    shot(p,'midi-routing','channel-int','MIDI NOTE SETUP: CHAN 1I indicates internal routing.',r)
+    press_encoder(p,0);enc(p,0,4)
+    shot(p,'midi-routing','routing-both','ROUTING: BOTH sends internally and externally.',r)
+    press_encoder(p,0)
+    shot(p,'midi-routing','channel-both','MIDI NOTE SETUP: CHAN 1B indicates both destinations.',r)
     for _ in range(18):
         enc(p,0,4)
-    press_encoder(p,0)
     shot(p,'midi-routing','channel-target','MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.',r)
-    press(p,'no');press(p,'pg_fx1')
+    press_encoder(p,0)
+    shot(p,'midi-routing','routing-target','ROUTING: a T1..T8 track shows its audio track in place of DEST.',r)
+    press_encoder(p,0);press(p,'no');press(p,'pg_fx1')
     shot(p,'midi-routing','ctrl-target','MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.',r)
 
 

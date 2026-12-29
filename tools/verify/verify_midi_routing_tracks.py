@@ -13,8 +13,8 @@ Port checks (OT_PROJECT=<a fresh project>), two runs on a fresh project with no 
   quiet: every audio channel OFF, AUDIO NOTE IN OFF, AUDIO CC IN OFF, auto channel OFF.
   traps: AUDIO NOTE IN on, T5 listening on channel 1 (M1's stand-in), auto channel 2 (M2's stand-in), the
          active track T8; UART plays note 84 on channel 1, then on channel 2.
-Panel (OT_PROJECT too): NOTE SETUP CHAN turned from 1 to T3 and applied, by pressing A as on stock and by YES,
-stores CHAN OFF + T3 and shows T3; the project saved through the native SAVE keeps that form in its bank file.
+Panel (OT_PROJECT too): NOTE SETUP CHAN turned from 1 to T3 and pressed stores CHAN OFF + T3 and shows T3 on
+ROUTING; the project saved through the native SAVE keeps that form in its bank file.
 Each run must give T3 the locks of 74, 79 and 88 (notes outside the chromatic keys 72..96 folded by octaves, so no
 stock sample trig or mute fires) and T1 CX OSC's 48 unfolded; the traps run must give T5 and T8 only the UART notes;
 M1's CC1 (CC 16, base 90, a step-9 lock of 30) must move only T3's playback A, and its CC2 (CC 48, the crossfader)
@@ -37,8 +37,6 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools/hw"), str(ROOT / "tools/h
 import toolpath  # noqa: E402,F401
 from unicorn.m68k_const import UC_M68K_REG_D0, UC_M68K_REG_D1  # noqa: E402
 import verify_midi_routing as lb  # noqa: E402
-sys.path.insert(0, str(ROOT / "tools/emu"))
-import lcd_view  # noqa: E402
 
 B, BS, PS = 0x400e21e0, 0x9b340, 0x18b2
 STAGE, UI_TRACK, LIVE = 0x460d5cb4, 0x100b14cc, 0x46c76de0
@@ -78,7 +76,11 @@ def linked():
         m.put(setup(0), chan, 1)
         got = call("lb_target_get", 0)
         assert got == want, (hex(value), chan, got)
-    print("[ok] stored form: CHAN OFF + flags bits 4..7; a set CHAN or a value past T8 names no target")
+    flags(0, 0x34)
+    m.put(setup(0), 0, 1)
+    assert call("lb_dest_get", 0) == 1, "DEST reads its own bits beside a target"
+    assert call("lb_dest_set", 0, 2) == 1 and flags(0) == 0x38, "a DEST edit keeps the target"
+    print("[ok] stored form: CHAN OFF + flags bits 4..7; a set CHAN or a value past T8 names no target; DEST kept")
 
     # NOTE SETUP: the commit stages CHAN OFF and writes the target; a channel or OFF clears it.
     m.put(UI_TRACK, 0, 1)
@@ -366,53 +368,29 @@ def panel(src):
     script = key(100, 0x31) + key(600, 0x35) + key(1100, 0x10)
     script += "1600 key 0x2d down\n1700 key 0x22 down\n1850 key 0x22 up\n1950 key 0x2d up\n"
     script += "".join(f"{2300 + 200 * i} enc 0 4\n" for i in range(18))      # 1 -> 19 = T3
-    apply_yes = script + key(6000, 0x31)                                        # YES
-    script += key(6000, 0x38)                                                   # knob A's push
-    save = script + key(7400, 0x32)
+    script += key(6000, 0x38)
+    save = script + key(7000, 0x38) + key(7400, 0x32)
     for at, k in zip(range(8000, 12200, 700), [0x1c, 0x21, 0x20, 0x31, 0x31]):
         save += key(at, k)
     fails = 0
-    for name, text, end in (("press", script, 7000), ("yes", apply_yes, 7000), ("save", save, 42000)):
+    for name, text, end in (("press", script, 7000), ("save", save, 42000)):
         path = w / f"{name}.txt"
         path.write_text(text + f"{end} quit\n")
         p.run(w, name, ["--rtc", "1800000000", "--live-script", path, "--lcd", w / f"{name}.lcd",
-                        "--mem-dump", f"0x100a4ece,25288={w}/{name}-parts.bin;{STAGE:#x},4={w}/{name}-stage.bin"],
-              physical_panel=True)
+                        "--mem-dump", f"0x100a4ece,25288={w}/{name}-parts.bin"], physical_panel=True)
         part = (w / f"{name}-parts.bin").read_bytes()
-        shown = int.from_bytes((w / f"{name}-stage.bin").read_bytes(), "big")
-        # stock boxes CHAN's label (row 10 inked across it) while the turned value is not yet applied
-        rows = lcd_view.screen((w / f"{name}.lcd").read_bytes())
-        boxed = all(rows[10][x] for x in range(62, 77))
-        ok = (part[0x4e2] == 0 and part[0x4e2 + 12] == 0x30
-              and (name == "save" or (shown == 19 and not boxed)))
+        ok = part[0x4e2] == 0 and part[0x4e2 + 12] == 0x30
         fails += not ok
-        print(("PASS " if ok else "FAIL ") + f"panel {name}: M1 CHAN {part[0x4e2]}, flags {part[0x4e2 + 12]:#04x}, "
-              f"CHAN shown {shown}, label boxed {boxed} (want CHAN OFF, T3 in bits 4..7, T3 = 19 shown, "
-              f"not boxed: applied)")
-    # T3 plays what M1's sequence sends once A or YES has applied T3; leaving NOTE SETUP with NO keeps channel 1
-    # (stock), so T3's PTCH lock is never written. Close NOTE SETUP with NO, then PLAY.
-    play = key(6600, 0x32) + key(7000, 0x28)
-    for name, text, want in (("press-play", script, True), ("yes-play", apply_yes, True),
-                             ("turned-play", script.replace(key(6000, 0x38), ""), False)):
-        path = w / f"{name}.txt"
-        path.write_text(text + play + "13000 quit\n")
-        p.run(w, name, ["--rtc", "1800000000", "--live-script", path, "--watch-mem", f"{LOCKS + 64:#x},1"],
-              physical_panel=True)
-        log = (w / f"{name}.log").read_text()
-        played = len(re.findall(rf"\[{LOCKS + 64:#x}\] <- ", log))
-        ok = bool(played) == want
-        fails += not ok
-        print(("PASS " if ok else "FAIL ") + f"panel {name}: T3's PTCH lock written {played} times "
-              f"(want {'some' if want else 'none'}: M1's sequence plays T3 only once CHAN T3 is applied)")
+        print(("PASS " if ok else "FAIL ") + f"panel {name}: M1 CHAN {part[0x4e2]}, flags {part[0x4e2 + 12]:#04x} "
+              "(want CHAN OFF, T3 in bits 4..7)")
     import ot_project as otp
     data = p.emu_card.extract_image((w / "save-card.img").read_bytes())["OCTABAM/BASS/bank01.work"]
     at = otp.PART_BASE + 9 + 0x4e2
     ok = data[at] == 0 and data[at + 12] == 0x30
     fails += not ok
     print(("PASS " if ok else "FAIL ") + f"panel save: bank01.work M1 CHAN {data[at]}, flags {data[at + 12]:#04x}")
-    for name in ("press", "yes"):
-        subprocess.run([str(ROOT / ".venv/bin/python"), str(ROOT / "tools/emu/lcd_view.py"), str(w / f"{name}.lcd"),
-                        "--png", str(w / f"{name}.png")], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([str(ROOT / ".venv/bin/python"), str(ROOT / "tools/emu/lcd_view.py"), str(w / "press.lcd"),
+                    "--png", str(w / "press.png")], check=True, stdout=subprocess.DEVNULL)
     return fails
 
 

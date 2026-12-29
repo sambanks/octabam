@@ -1,7 +1,7 @@
-/* MIDI Scenes has its own sequencer CC loop. Keep it unchanged and qualify
- * its producer: a T1..T8 track's scene CCs stay inside (its channel is only
- * a stand-in); every other sender continues through USB MIDI untouched.
- * The manifest pins scenes.s.
+/* MIDI Scenes has its own sequencer CC loop and calls the stock control
+ * emitter from its mixer. Keep those implementations unchanged. Qualify
+ * their producers; every other sender continues through USB MIDI untouched.
+ * The manifest pins scenes.s; the gate checks the private context offsets.
  */
     .text
     .global lb_scenes_send, lb_scenes_dest
@@ -34,8 +34,22 @@ lb_scenes_send:
     lea 60(%sp),%sp
     jmp usbmidi_send_shim
 
-/* d7 = source MIDI track; d6 = route: the applied cache, which sends a
- * T1..T8 track's scene CCs to its target and every other track's out. */
+/* d7 = source MIDI track; d6 = route. MIDI Scenes' actual mix context,
+ * independent of the displayed Part or Loopback's last sequencer cache.
+ * scn_pbi/scn_pp are at scn_state+288/+292 in the pinned source.
+ */
 lb_scenes_dest:
-    moveq #-1,%d6
+    moveq #0,%d6
+    move.l scn_state+288,%d1
+    cmpi.l #15,%d1
+    bhi.s .done
+    move.l scn_state+292,%d0
+    cmpi.l #3,%d0
+    bhi.s .done
+    lsl.l #2,%d1
+    add.l %d0,%d1
+    move.l %d7,%d0
+    jsr lb_dest_at
+    move.l %d0,%d6
+.done:
     rts
