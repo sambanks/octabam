@@ -27,7 +27,7 @@ IMG=ROOT/'docs/site/img'
 RECORDS=ROOT/'docs/site/screenshots.json'
 
 # Shown as an MKII's panel lights them, white on black; the others as the manual prints them, black on white.
-AS_LIT={'chords','machine-arp','kits'}
+AS_LIT={'chords','machine-arp','kits','lazy-chop','lock-edit','trackpatterns','apply-scene'}
 
 
 def shot(p, module, name, caption, remix):
@@ -552,6 +552,41 @@ def capture_lfo_waves(p,r):
         wave(value)
         shot(p,'lfo-waves',name,caption,r)
 
+def capture_howto(p,r):
+    """The how-to pages' own screens, on the drum loop: LAZY CHOP, LOCK EDIT, KITS, TRACK PATTERNS, APPLY SCENE."""
+    p.run(4000);press(p,'no');p.run(300)          # the project's sample is still loading when settle() ends
+    press(p,'t1');press(p,'pg_playback')
+    p.chord('t1','bank');p.press('pg_amp',settle=400);p.chord('func','bank',settle=400)
+    shot(p,'lazy-chop','menu','LAZY CHOP at the top of the SLICE menu in the audio editor.',r)
+    p.press('yes',settle=1500);enc(p,5,-60)       # F zooms out: the whole loop
+    for t in range(1,17):                         # one slice a 16th note at 120 BPM
+        p.press(f'trig{t}',hold=40,settle=85)
+    p.press('yes',settle=2600)
+    shot(p,'lazy-chop','tempo','The tempo LAZY CHOP works out from the cuts, with the other likely one in brackets.',r)
+    p.press('pg_amp',settle=600)
+    shot(p,'lazy-chop','slices','A drum loop after LAZY CHOP: each line is a cut.',r)
+    p.press('no',settle=500)
+    press(p,'rec');press(p,'trig5')
+    p.key('trig5',True);p.run(60);enc(p,1,8);p.run(500);p.press('bank',settle=600)
+    shot(p,'lock-edit','slice','Trig 5 held and BANK pressed: the editor opens on the slice that step plays.',r)
+    p.key('trig5',False);p.run(100);p.press('no',settle=400);press(p,'rec')
+    p.key('pattern',True);p.run(60);p.key('func',True);p.run(60);p.press('right',settle=700)
+    shot(p,'kits','copied','PTN + FUNC + RIGHT: the pattern and its Kit are copied, and the copy plays.',r)
+    p.key('func',False);p.run(60);p.key('pattern',False);p.run(1500)
+    p.key('t2',True);p.run(60);p.key('pattern',True);p.run(60);p.press('trig3',settle=200)
+    shot(p,'trackpatterns','track','Track 2 plays pattern A03 while the other tracks carry on.',r)
+    p.key('pattern',False);p.run(60);p.key('t2',False);p.run(1500)
+    press(p,'t1')
+    for scene,delta in (('scene_a',12),('scene_b',-12)):
+        p.key(scene,True);p.run(60);enc(p,0,delta);p.key(scene,False);p.run(100)
+    p.key('scene_a',True);p.run(60);p.key('scene_b',True);p.run(60);p.press('trig5',settle=300)
+    shot(p,'apply-scene','blend','SCENE A + SCENE B + trig 5: the crossfader position is saved as scene 5.',r)
+    p.key('scene_b',False);p.key('scene_a',False);p.run(1500)
+    p.key('scene_a',True);p.run(60);p.press('yes',settle=300)
+    shot(p,'apply-scene','commit','SCENE A + YES: scene A becomes the sound of the Kit.',r)
+    p.key('scene_a',False);p.run(100)
+
+
 def kit_scale(p):
     # FUNC + PART: EDIT KIT, the Kit's scale beside the list: A two detents (D), B two (DORIAN).
     p.chord('func','part');p.run(400)
@@ -732,14 +767,17 @@ def capture_filler(p,r):
     press(p,'yes');press(p,'midi');press(p,'rec')
 
 
-def prepare(remix,project,assignments):
+def prepare(remix,project,assignments,loop=False,image=None):
     label='manual-features' if remix.startswith('../') else remix
     work=OUT/label;work.mkdir(parents=True,exist_ok=True)
-    print('Building '+remix,flush=True)
+    print(('Using '+image+' for ' if image else 'Building ')+remix,flush=True)
     env=dict(os.environ,REMIX=remix,XBUS='1',SPEC='1',BUILD='91')
-    with (work/'build.log').open('w') as f:
-        subprocess.run([sys.executable,'tools/build/build_bus.py'],cwd=ROOT,env=env,stdout=f,stderr=subprocess.STDOUT,check=True)
-    shutil.copy2(ROOT/'out/mainos_bus.bin',work/'image.bin')
+    if image:
+        shutil.copy2(image,work/'image.bin')
+    else:
+        with (work/'build.log').open('w') as f:
+            subprocess.run([sys.executable,'tools/build/build_bus.py'],cwd=ROOT,env=env,stdout=f,stderr=subprocess.STDOUT,check=True)
+        shutil.copy2(ROOT/'out/mainos_bus.bin',work/'image.bin')
     fixture=work/'project'
     if fixture.exists():
         shutil.rmtree(fixture)
@@ -803,7 +841,7 @@ def prepare(remix,project,assignments):
     if assignments and not any(fixture.glob('bank*.work')):
         raise SystemExit(f'{fixture}: set_fx had no banks to write')
     audio=[]
-    if remix=='drummer':
+    if remix=='drummer' or loop:
         # A synthetic drum loop on T1 (modules/drummer/manual_fixture.py), made at capture time.
         sys.path.insert(0,str(ROOT/'modules/drummer'))
         import manual_fixture
@@ -866,14 +904,16 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','scales','chords','machine-arp'])
+    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','scales','chords','machine-arp','howto'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
+    ap.add_argument('--image',default='',help='capture this image (one remix\'s) instead of building it')
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
     for group in a.groups:
         assignments=[]
         if group=='locks-link': jobs=[('test/locks-neighbor-link',capture_locks_neighbor,[])]
         elif group=='seq': jobs=[('test/seq',capture_seq,[])]
+        elif group=='howto': jobs=[('octabam',capture_howto,[])]
         elif group=='core': jobs=[('octabam',capture_core,[])]
         elif group=='midi-follow':jobs=[('midi-follow',capture_midi_follow,[])]
         elif group=='plocks': jobs=[('octabam',capture_plocks,[(1,'fx2','PLATE REV')])]
@@ -928,7 +968,7 @@ def main():
         for remix,fn,assignments in jobs:
             # Paths use a separate stable label even when registry selects a scratch file.
             label='manual-features' if remix.startswith('../') else remix
-            work=prepare(remix,Path(a.project),assignments)
+            work=prepare(remix,Path(a.project),assignments,loop=fn is capture_howto,image=a.image)
             print('Booting '+label,flush=True)
             with MenuPort((work/'image.bin').resolve(),(work/'card.img').resolve(),'MANUAL','SCREENS',fn is not capture_audiomidiout,log_path=work/'port.log') as p:
                 p.settle()

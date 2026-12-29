@@ -42,6 +42,11 @@ nav:
       - Chords and arps on WAVE, CX OSC and OCTA-303: howto/machine-chords-arps.md
       - Chords from a scale on a MIDI track: howto/midi-chords-scales.md
       - Make MIDI tracks work together: howto/midi-tracks.md
+      - Chop a break with Lazy Chop: howto/lazy-chop.md
+      - Turn one pattern into a set with Kits: howto/kits-set.md
+      - Change things live without stopping: howto/live.md
+      - Get more from scenes: howto/scenes.md
+      - Tips and Tricks: howto/tips.md
   - Octabam Manual:
       - Introduction: reference/manual/index.md
       - Effects:

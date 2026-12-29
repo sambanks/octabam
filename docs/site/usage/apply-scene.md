@@ -1,5 +1,7 @@
 Turns a scene into the Part's own sound, into step locks, or into a new scene.
 
+[Get more from scenes](../../howto/scenes.md) goes through it step by step.
+
 ## Apply a scene to the Part
 
 Hold **SCENE A** (or **SCENE B**) and press **YES**. Every parameter that scene locks takes the scene's
