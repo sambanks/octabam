@@ -343,14 +343,14 @@ def unicorn(clients):
                 bad.append((row, start, rb(PARTX + 0x22 + 4)[0], rb(PARTX + 0x3C + 120, 3), knobs.hex(),
                             pages[0].hex(), lane.hex(), changes, rd(ADMITS)))
             u.mem_write(0x80000810, bytes(0x800))
+    tc_note = ("; TC (a change hook) gets neither defaults nor init: its hook runs on leaving while the track is "
+               "still TC, on entering once it is, FLEX defaults first when it comes from a client without the hook; "
+               "its admit hook is asked once on each entry")
     check(not bad, f"[{name}] mc_main_commit: {res} cases -- a client's row stores FLEX and signs the Part and its "
                    f"battery copy, its defaults on a first signing only; any other row clears it, FLEX's defaults "
                    f"when it leaves a client; a change to or from a client gives the stock new-track AMP, AMP "
                    f"SETUP, LFO and LFO SETUP in both copies and the live lane, FX kept; a first signing calls "
-                   f"the client's sign hook on the Part, then its copy"
-                   f"{'; TC (a change hook) gets neither defaults nor init: its hook runs on leaving while the '
-                      'track is still TC, on entering once it is, FLEX defaults first when it comes from a client '
-                      'without the hook; its admit hook is asked once on each entry' if n > 2 else ''}"
+                   f"the client's sign hook on the Part, then its copy{tc_note if n > 2 else ''}"
                    f"{f' {bad}' if bad else ''}")
 
     # 5. SRC SETUP: the commit, and RIGHT on TA's row picking FLEX's slot list
