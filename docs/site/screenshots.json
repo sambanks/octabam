@@ -1362,5 +1362,28 @@
       "source": "emulator panel UART",
       "firmware_sha256": "432427de0a7779bc52c3b747f4cab92a4d0e3711fc87e389bfb68e1ab755dc94"
     }
+  },
+  "chords": {
+    "note-setup": {
+      "image": "chords/note-setup.png",
+      "caption": "MIDI NOTE SETUP: the rows on the left. TRACK is the stock setup; UP and DOWN choose a row.",
+      "remix": "test/chords",
+      "source": "emulator panel UART",
+      "firmware_sha256": "53866d3e6106d02275df8cbe1aee87290d4fde7bb19a081698e32ec002140d5b"
+    },
+    "chord-row": {
+      "image": "chords/chord-row.png",
+      "caption": "NOTE SETUP, CHORD row: ROOT, TYPE, INV, SPRD, OCT and DEGR edit slot 1 as you turn; under the rows, its chord, its notes and the 16 slots.",
+      "remix": "test/chords",
+      "source": "emulator panel UART",
+      "firmware_sha256": "53866d3e6106d02275df8cbe1aee87290d4fde7bb19a081698e32ec002140d5b"
+    },
+    "voices-row": {
+      "image": "chords/voices-row.png",
+      "caption": "NOTE SETUP, VOICES row: VX1-4 move a voice, BASS holds the root in the bass, LEAD steps through the voicings from the slot before.",
+      "remix": "test/chords",
+      "source": "emulator panel UART",
+      "firmware_sha256": "53866d3e6106d02275df8cbe1aee87290d4fde7bb19a081698e32ec002140d5b"
+    }
   }
 }
