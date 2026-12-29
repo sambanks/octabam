@@ -5,3 +5,10 @@
 [data-slot="sidebar"] > .absolute.top-8 {
   top: 1.5rem;
 }
+/* A title that wraps makes its entry taller; the theme fixes the height at one line (30px). */
+[data-slot="sidebar"] a[data-slot="sidebar-menu-button"] {
+  height: auto;
+  min-height: 30px;
+  padding-block: .3rem;
+  line-height: 1.35;
+}
