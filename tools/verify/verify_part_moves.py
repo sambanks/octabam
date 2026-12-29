@@ -15,7 +15,7 @@ runs that routine from the image in Unicorn, and checks:
              side can hold it
   hosts      an older bus project's engine on T1's or T5's FX2 is SEND at the same levels (octabam-bus)
   machines   the three remixes carry the same track machines, and a WAVE, OCTA303 and CX OSC track keeps its SETUP page
-  routes     a MIDI track's flags byte (MIDI ROUTING's DEST) is kept
+  routes     a MIDI track's flags byte (MIDI FOLLOW's bits, and bits an older project saved) is kept
 
 It cannot see what the DSP plays for an effect the remix lacks: the build's own table says NONE or SEND.
 """
@@ -190,7 +190,7 @@ def main():
     part = bytearray(clean)
     for t in range(8):
         part[0x4E2 + 36 * t + 12] = (4, 8)[t & 1]
-    check("a MIDI track's INT and BOTH are kept", run(part) == part)
+    check("a MIDI track's flags byte is kept", run(part) == part)
     print("PASS" if not FAILS else "FAIL")
     return 1 if FAILS else 0
 

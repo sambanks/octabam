@@ -36,9 +36,8 @@ of the three opens in the others ([what changes](#moving-a-project-between-remix
 - **Sampling:** [Lazy Chop](reference/manual/sampling/lazy-chop.md) and
   [stem recording](reference/manual/sampling/stems.md) to the card.
 - **Computer and MIDI:** [USB audio and MIDI](reference/manual/midi-usb/usb.md),
-  [scales](reference/manual/midi-usb/scales.md),
-  [chords](reference/manual/midi-usb/chords.md) and
-  [MIDI routing](reference/manual/midi-usb/midi-routing.md).
+  [scales](reference/manual/midi-usb/scales.md) and
+  [chords](reference/manual/midi-usb/chords.md).
 - **Tools:** [BRAIN](reference/manual/brain/index.md) for templates, settings and
   switching images, [SCOPE](reference/manual/utilities/scope.md) and
   [TUNER](reference/manual/utilities/tuner.md).

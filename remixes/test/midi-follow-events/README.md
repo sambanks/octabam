@@ -1,7 +1,6 @@
 # MIDI Follow with EVENTS clients
 
-Test selection combining MIDI Follow, EUCLID, PLOCKS P2, MIDI Scales and MIDI
-Routing. Follow keeps its own rhythm and register while EUCLID processes audio.
+Test selection combining MIDI Follow, EUCLID, PLOCKS P2 and MIDI Scales. Follow keeps its own rhythm and register while EUCLID processes audio.
 
 Build and check with `make check REMIX=midi-follow-events`. The module gates
 check shared hook ownership, Follow history and note releases, EUCLID audio

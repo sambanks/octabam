@@ -67,7 +67,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`granular-bus`](granular-bus/README.md) | Standard octabam-bus's utilities, delay/reverb hosts, SEND and FX1 effects, with GRANULAR replacing OCTA303, WAVE CF and CX OSC. |
 | [`granular-octabam`](granular-octabam/README.md) | Standard octabam's utilities, stock and demand-loaded effects, with GRANULAR replacing OCTA303, WAVE CF and CX OSC. |
 | [`hooks`](hooks/README.md) | REC THRESHOLD and FREE LOOP together (HOOKS bridges the status icons) with STORE and the stock effects. |
-| [`hooks-boot`](hooks-boot/README.md) | BOOT TRACE beside STORE and MIDI ROUTING: HOOKS runs both at the boot's post-loader call. |
+| [`hooks-boot`](hooks-boot/README.md) | BOOT TRACE beside STORE and LFO PHASE SMOOTH: HOOKS runs both at the boot's post-loader call. |
 | [`hooks-chrom-303`](hooks-chrom-303/README.md) | OCTA303 (the OCTA-303 machine) beside SCALE QUANTIZER: HOOKS gives a 303 track's CHROMATIC keys to OCTA303 and every other track's to SCALE QUANTIZER. |
 | [`hooks-chrom-bp`](hooks-chrom-bp/README.md) | BLACKPYRAMIDS_303 beside SCALE QUANTIZER: HOOKS gives a BLACKPYRAMIDS track's CHROMATIC octave keys, key index and keyboard picture to it and every other track's to SCALE QUANTIZER; SPRING REV given up. |
 | [`hooks-clyps`](hooks-clyps/README.md) | CLYPS beside MORPH: HOOKS builds the [TRACK]-held key table (CLYPS' YES / NO, MORPH's UP / DOWN). |
@@ -94,8 +94,6 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`microtuning`](microtuning/README.md) | MICROTUNING (Just Intonation, 7-limit harmonic, Pythagorean, Maqam Rast/Bayati, Bohlen-Pierce, Carlos Alpha in BRAIN > SETTINGS) with BRAIN, STORE and the stock effects. |
 | [`midi-follow`](midi-follow/README.md) | Per-track RFOL source selection on MIDI NOTE SETUP; Part-owned bass following. |
 | [`midi-follow-events`](midi-follow-events/README.md) | MIDI Follow with EUCLID and PLOCKS P2 sharing EVENTS notifications. |
-| [`midi-routing`](midi-routing/README.md) | Stock effects plus the Part-scoped per-track MIDI routing. |
-| [`midi-routing-scenes`](midi-routing-scenes/README.md) | Stock effects plus MIDI Routing, MIDI Scenes and their bridge: scene CCs follow each track's DEST. |
 | [`midi-scales`](midi-scales/README.md) | All twelve keys and seven modes in the native ARP SETUP KEY control. |
 | [`midi-scenes`](midi-scenes/README.md) | Reference minimal build: the MIDI SCENES ColdFire patch, plus direct-jump so `swd` runs. |
 | [`miniverb`](miniverb/README.md) | Minimal allocator-owned FDN reverb. |

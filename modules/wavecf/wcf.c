@@ -135,62 +135,6 @@ void wcf_kill(Engine *e)
     e->amp_htim = 0;
 }
 
-/* Notes MIDI ROUTING sends a track (a MIDI track's CHAN T1..T8). Stock plays one held note on an audio track, so a
- * chord's notes reach the START one after another and only the last one's pitch is in the TUNE lock. WAVE keeps the
- * routed notes held, a track's newest four in the order they came (note + 1; 0 = none), and plays them all as sent at
- * the START they cause: no scale snap (the MIDI track has placed them) and no chord shape of WAVE's own. */
-static uint8_t rt_held[8][4] = {{0}};
-static uint8_t rt_last[8] = {0};
-static uint8_t rt_pend[8] = {0};
-
-/* word: the routing ring's message, status << 24 | note << 16 | value << 8 | (0x80 | the audio track) */
-void wcf_routed(uint32_t word)
-{
-    if (!(word & 0x80))
-        return;
-    int t = word & 7;
-    int st = (word >> 24) & 0xf0, key = ((word >> 16) & 0x7f) + 1, val = (word >> 8) & 0xff;
-    if (st != 0x80 && st != 0x90)
-        return;
-    uint8_t *h = rt_held[t];
-    int n = 0;
-    for (int i = 0; i < 4; ++i)
-        if (h[i] && h[i] != key)
-            h[n++] = h[i];
-    for (int i = n; i < 4; ++i)
-        h[i] = 0;
-    if (st == 0x90 && val) {
-        if (n == 4) {
-            h[0] = h[1];
-            h[1] = h[2];
-            h[2] = h[3];
-            n = 3;
-        }
-        h[n] = (uint8_t)key;
-        rt_last[t] = (uint8_t)key;
-        rt_pend[t] = 1;
-    } else if (!n) {
-        rt_pend[t] = 0;
-    }
-}
-
-/* iv: four intervals above the last routed note's pitch (the TUNE lock's) -> how many, 0 when the START is not a
- * routed note's */
-int wcf_routed_chord(int track, int8_t *iv)
-{
-    track &= 7;
-    if (!rt_pend[track])
-        return 0;
-    rt_pend[track] = 0;
-    int n = 0;
-    for (int i = 0; i < 4; ++i)
-        if (rt_held[track][i])
-            iv[n++] = (int8_t)(rt_held[track][i] - rt_last[track]);
-    if (!n)
-        iv[n++] = 0;
-    return n;
-}
-
 /* 1: the track is silent until its next START: the AMP closed and not opening (the engine then renders zeros and
  * leaves its voices as they are) */
 int wcf_silent(const Engine *e)
@@ -199,11 +143,6 @@ int wcf_silent(const Engine *e)
 }
 
 /* a START after silence: the step clock slept, so its next step change is a first (fps stays) */
-void wcf_bend(Engine *e, int32_t q8)
-{
-    e->bend = q8 * 349525;                          /* Q8 semitones -> octaves Q30 (2^30 / 3072) */
-}
-
 void wcf_wake(Engine *e)
 {
     e->last_step = -1;

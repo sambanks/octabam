@@ -1753,8 +1753,7 @@ class Module:
     # no module has.
     conflicts: tuple[tuple[str, str], ...] = ()
     # Module KEYS that must not share an image WITHOUT this one: a bridge for
-    # two modules whose claims never overlap but whose behaviours do (MIDI
-    # SCENES' replacement CC loop bypasses MIDI ROUTING's routing). The
+    # two modules whose claims never overlap but whose behaviours do. The
     # ledger refuses a selection holding every key here and not this module;
     # registry.remix appends it to such a selection. Each key is also in
     # `requires`.

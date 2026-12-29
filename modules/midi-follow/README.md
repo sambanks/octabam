@@ -61,8 +61,7 @@ ordinary pattern changes alone retain it.
 ## With octabam's SCALES and HARM
 
 octabam, octabam-bus and octabam-verbs carry Follow with octabam's SCALES
-(and its HARM switch) and MIDI ROUTING instead of radiohagen's MIDI Scales,
-Harmony and Loopback. Follow's source is radiohagen's, pinned in `upstream/`
+(and its HARM switch) instead of radiohagen's MIDI Scales and Harmony. Follow's source is radiohagen's, pinned in `upstream/`
 unchanged. It asks a scale reader and an optional pitch provider through
 build-time bindings (`upstream/integration/scale_provider.py` and
 `pitch_response.py`). `manifest.py` binds them to two octabam units:
@@ -78,7 +77,7 @@ build-time bindings (`upstream/integration/scale_provider.py` and
 
 SCALES keeps the KEY field, so upstream's two KEY detours stay out: a
 follower's KEY shows and edits its own key while its notes use the
-source's. LIVE notes go through MIDI ROUTING under either of its names.
+source's.
 Gates: Follow's own, `verify_midi_follow_scale` (all SCALES scales against
 SCALES' `sc_snap`), `verify_midi_follow_harm` (a HARM source, a HARM
 follower, the quantizer). `verify_midi_follow_cpu` counts the scale reader
