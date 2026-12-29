@@ -1399,6 +1399,14 @@ def main():
         if _ok:
             print("  [PASS] 'XHARVEST probe' puts both table blocks in SPRING "
                   "REV's X data on both payloads, first-fit, words in the image")
+    # ---- ROOM: placing a payload again when it does not fit ------------
+    # DARK REV kept, PLATE REV and SPRING REV given up: DARK's 35-word
+    # routine inside SPRING's span cuts the run into 1,414 + 208 words.
+    # ROOMFIXA (601 words, a 200-word table) is placed first; ROOMFIXB
+    # then needs 750 words (ROOM 1: the table to PLATE's X data is enough),
+    # 1,000 (ROOM 2: the routine moves to the top, one 1,622-word run) or
+    # 1,100 (fits nowhere: today's refusal, word for word, no ROOM line).
+    bad += _room_probe()
     # ---- a chooser module's declared payloads under SPEC ----------------
     # A module declaring payloads={"B"} and owns_fx2_buffers beside BusVerb
     # passes the ledger (disjoint payloads) and must be placed on B only.
@@ -1710,6 +1718,119 @@ def main():
 
     print("\nOK" if not bad else f"\n{bad} FAILED")
     return 1 if bad else 0
+
+
+
+def _room_probe() -> int:
+    """The three ROOM cases (build_bus._place_payload_room). -> failures."""
+    import hashlib
+    sys.path.insert(0, str(ROOT / "tools/build"))
+    import ab_image
+    import dsp_modmap as _dm
+    bad = 0
+    dirs = [ROOT / "modules/roomfixa", ROOT / "modules/roomfixb"]
+    probe = ROOT / "remixes/_selftest_room.py"
+    table = tuple(0x300000 + i for i in range(200))
+
+    def build(b_words):
+        (dirs[1] / "fixture.asm").write_text(
+            "init:\n        rts\nproc:\n" + "        nop\n" * (b_words - 2) + "        rts\n")
+        return subprocess.run([sys.executable, "tools/build/build_bus.py"],
+                              cwd=ROOT, capture_output=True, text=True,
+                              env={**os.environ, "REMIX": "_selftest_room",
+                                   "XBUS": "1", "SPEC": "1"})
+
+    def last_blocks(out):
+        """{payload: its lines}, the last placement of each."""
+        blocks, cur = {}, None
+        for line in out.splitlines():
+            m = re.match(r"-- payload (\w+) --", line.strip())
+            if m:
+                cur = blocks[m.group(1)] = []
+            elif cur is not None:
+                cur.append(line)
+        return blocks
+
+    try:
+        for d, key, fid, pri, extra in ((dirs[0], "ROOMFIXA", 0x06, 40, f"        ptable={table!r},\n"),
+                                        (dirs[1], "ROOMFIXB", 0x07, 41, "")):
+            d.mkdir(exist_ok=True)
+            (d / "manifest.py").write_text(
+                "from remix.schema import DspSection, Kind, MenuEntry, Module, Param, YBase\n"
+                f"MODULE = Module(name='{d.name}', key='{key}', kind=Kind.DSP_EFFECT,\n"
+                f"    doc='fixture', menu=MenuEntry(fx2_id=0x{fid:02x}, donor_desc=0x400d4a96,\n"
+                f"    abbr=b'R{key[-1]}F', fullname=b'Roomfix{key[-1]}'),\n"
+                "    params=tuple([Param(b'A', 0, active=True)] + [Param()] * 11),\n"
+                f"    dsp=DspSection(asm='modules/{d.name}/fixture.asm', priority={pri},\n"
+                "        ybase=YBase.NEVER,\n" + extra + "))\n")
+        (dirs[0] / "fixture.asm").write_text(
+            "init:\n        rts\nproc:\n        move    #>$fab1e0,r5\n        move    p:(r5),x0\n"
+            + "        nop\n" * 596 + "        rts\n")
+        probe.write_text(
+            "from remix.schema import Remix\n"
+            "REMIX = Remix(name='_selftest_room', doc='scratch', fallback='NONE',\n"
+            "    modules=('ROOMFIXA', 'ROOMFIXB', 'FILTER', 'SPATIALIZER', 'EQUALIZER', 'PHASER',\n"
+            "             'FLANGER', 'CHORUS', 'DELAY', 'DARK REV', 'COMPRESSOR',\n"
+            "             'LO-FI', 'DJ EQ', 'COMB FILTER'))\n")
+        r1, r2 = build(750), build(1000)
+        img2 = (ROOT / "out/mainos_bus.bin").read_bytes() if not r2.returncode else b""
+        r3 = build(1100)
+    finally:
+        probe.unlink(missing_ok=True)
+        for d in dirs:
+            shutil.rmtree(d, ignore_errors=True)
+        for junk in (ROOT / "remixes/__pycache__").glob("_selftest_room*"):
+            junk.unlink(missing_ok=True)
+    for name, r, step in (("ROOM 1", r1, 1), ("ROOM 2", r2, 2)):
+        if r.returncode:
+            bad += 1
+            print(f"  [FAIL] '{name} probe' does not build:\n{r.stdout[-600:]}{r.stderr[-400:]}")
+            continue
+        ok = True
+        steps = sorted(set(re.findall(r"^  ROOM (\d): payload (\w) placed again", r.stdout, re.M)))
+        if steps != [(str(step), "A"), (str(step), "B")]:
+            bad += 1; ok = False
+            print(f"  [FAIL] '{name} probe': placed again as {steps}, expected ROOM {step} on A and B")
+        for p, lines in sorted(last_blocks(r.stdout).items()):
+            text = "\n".join(lines)
+            moved = re.search(r"P:0x([0-9a-f]+)\+35 moved to P:0x([0-9a-f]+)", text)
+            if not re.search(r"PTABLE\s+X:0x[0-9a-f]+.*ROOMFIXA's table  in PLATE REV's X data", text) \
+                    or not re.search(r"^  ROOMFIXB\s+P:", text, re.M) or bool(moved) != (step == 2):
+                bad += 1; ok = False
+                print(f"  [FAIL] '{name} probe' payload {p}: table in X, ROOMFIXB placed and "
+                      f"{'the routine moved' if step == 2 else 'the routine kept'} expected")
+                continue
+            if step == 2:
+                old, new = int(moved.group(1), 16), int(moved.group(2), 16)
+                va, ln = [(v, l) for t, v, l in _dm.PAYLOADS if t == p][0]
+                recs, b = _dm.modules(img2, va, ln)
+
+                def pw(a):
+                    rec = next(x for x in recs if x[0] == 0 and x[1] <= a < x[1] + x[2])
+                    return _dm.w24(b, rec[3] + (a - rec[1]) * 3)
+                words = [pw(new + i) for i in range(35)]
+                words[6] -= new
+                digest = hashlib.sha256(b"".join(w.to_bytes(3, "big") for w in words)).hexdigest()
+                calls = [c for c in ab_image.SHARED_CALLS[p] if pw(c) == 0x0bf080 and pw(c + 1) == new]
+                if (old, new) != ({"A": 0x1586, "B": 0x1346}[p], {"A": 0x1656, "B": 0x1416}[p]) \
+                        or digest != ab_image.SHARED_SHA256 or len(calls) != 3:
+                    bad += 1; ok = False
+                    print(f"  [FAIL] 'ROOM 2 probe' payload {p}: P:0x{old:05x} -> P:0x{new:05x}, "
+                          f"copy {'is' if digest == ab_image.SHARED_SHA256 else 'is NOT'} the stock "
+                          f"routine, {len(calls)} of DARK REV's 3 calls retargeted")
+        if ok:
+            print(f"  [PASS] '{name} probe' places ROOMFIXB on both payloads"
+                  + (": table in PLATE REV's X data" if step == 1 else
+                     ": DARK REV's routine moved to SPRING's top, a stock copy, its 3 calls "
+                     "retargeted in the image"))
+    if not r3.returncode or re.search(r"^  ROOM \d", r3.stdout, re.M) \
+            or "ROOMFIXB does not fit any harvested run" not in r3.stderr:
+        bad += 1
+        print(f"  [FAIL] 'ROOM refusal probe': rc={r3.returncode}, expected today's refusal "
+              f"and no ROOM line:\n{r3.stderr[-400:]}")
+    else:
+        print("  [PASS] 'ROOM refusal probe': a module no step places is refused as before, no ROOM line")
+    return bad
 
 
 if __name__ == "__main__":

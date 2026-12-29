@@ -63,6 +63,16 @@ that helper in place and works around it (DARK REV calls 35 words in SPRING's
 span, PLATE calls 93 words in DARK's, and five effects call 27 words in FILTER's;
 the build logs these as `kept (... called by ...)` via `stock.pinned`).
 
+When a payload does not fit that way, the build places it again in two steps.
+`ROOM 1` puts every module table in a given-up effect's own X data first, so the
+table's words stay free for code. `ROOM 2` also copies such a helper to the top
+of its run and points the kept callers at the copy, so the run stays whole.
+The helper moves only when every kept caller reaches it through an absolute
+call and nothing else holds an address inside it (`stock.relocation`); otherwise
+it stays where it is. With PLATE and SPRING given up and DARK REV kept, that
+turns 1,414 + 208 words into one run of 1,622. A remix that fits without these
+steps is placed exactly as before.
+
 Each module must fit within one contiguous span: two separate 1,500-word gaps
 cannot hold a 2,000-word module. The build report prints both total free words
 and the largest single opening. Removing a stock effect sitting between two free
