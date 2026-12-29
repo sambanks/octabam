@@ -37,6 +37,8 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools/hw"), str(ROOT / "tools/h
 import toolpath  # noqa: E402,F401
 from unicorn.m68k_const import UC_M68K_REG_D0, UC_M68K_REG_D1  # noqa: E402
 import verify_midi_routing as lb  # noqa: E402
+sys.path.insert(0, str(ROOT / "tools/emu"))
+import lcd_view  # noqa: E402
 
 B, BS, PS = 0x400e21e0, 0x9b340, 0x18b2
 STAGE, UI_TRACK, LIVE = 0x460d5cb4, 0x100b14cc, 0x46c76de0
@@ -378,10 +380,30 @@ def panel(src):
               physical_panel=True)
         part = (w / f"{name}-parts.bin").read_bytes()
         shown = int.from_bytes((w / f"{name}-stage.bin").read_bytes(), "big")
-        ok = part[0x4e2] == 0 and part[0x4e2 + 12] == 0x30 and (shown == 19 or name == "save")
+        # stock boxes CHAN's label (row 10 inked across it) while the turned value is not yet applied
+        rows = lcd_view.screen((w / f"{name}.lcd").read_bytes())
+        boxed = all(rows[10][x] for x in range(62, 77))
+        ok = (part[0x4e2] == 0 and part[0x4e2 + 12] == 0x30
+              and (name == "save" or (shown == 19 and not boxed)))
         fails += not ok
         print(("PASS " if ok else "FAIL ") + f"panel {name}: M1 CHAN {part[0x4e2]}, flags {part[0x4e2 + 12]:#04x}, "
-              f"CHAN shown {shown} (want CHAN OFF, T3 in bits 4..7, T3 = 19 shown)")
+              f"CHAN shown {shown}, label boxed {boxed} (want CHAN OFF, T3 in bits 4..7, T3 = 19 shown, "
+              f"not boxed: applied)")
+    # T3 plays what M1's sequence sends once A or YES has applied T3; leaving NOTE SETUP with NO keeps channel 1
+    # (stock), so T3's PTCH lock is never written. Close NOTE SETUP with NO, then PLAY.
+    play = key(6600, 0x32) + key(7000, 0x28)
+    for name, text, want in (("press-play", script, True), ("yes-play", apply_yes, True),
+                             ("turned-play", script.replace(key(6000, 0x38), ""), False)):
+        path = w / f"{name}.txt"
+        path.write_text(text + play + "13000 quit\n")
+        p.run(w, name, ["--rtc", "1800000000", "--live-script", path, "--watch-mem", f"{LOCKS + 64:#x},1"],
+              physical_panel=True)
+        log = (w / f"{name}.log").read_text()
+        played = len(re.findall(rf"\[{LOCKS + 64:#x}\] <- ", log))
+        ok = bool(played) == want
+        fails += not ok
+        print(("PASS " if ok else "FAIL ") + f"panel {name}: T3's PTCH lock written {played} times "
+              f"(want {'some' if want else 'none'}: M1's sequence plays T3 only once CHAN T3 is applied)")
     import ot_project as otp
     data = p.emu_card.extract_image((w / "save-card.img").read_bytes())["OCTABAM/BASS/bank01.work"]
     at = otp.PART_BASE + 9 + 0x4e2

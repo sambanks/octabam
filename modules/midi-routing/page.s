@@ -4,7 +4,7 @@
  */
     .text
     .global lb_channel_format,lb_note_confirm,lb_stage_open,lb_slot_commit
-    .global lb_yes_redraw,lb_yes_compare
+    .global lb_yes_redraw,lb_yes_compare,lb_hl_applied
     .global lb_ctrl_at,lb_ctrl_cc1,lb_ctrl_cc2,lb_ctrl_cc3,lb_ctrl_cc4,lb_ctrl_cc5
     .global lb_ctrl_cc6,lb_ctrl_cc7,lb_ctrl_cc8,lb_ctrl_cc9,lb_ctrl_cc10,lb_setup_format
 .set CHAN_STAGE, 0x460d5cb4
@@ -100,6 +100,30 @@ lb_yes_compare:
     jmp 0x4004b018
 .yes_kept:
     jmp 0x4004b01e
+/* 0x4003666e, NOTE SETUP redraw: stock reads each field's Part value, and
+ * highlights the field (box and inverted label) while the stage differs. A
+ * T1..T8 is stored as CHAN OFF plus the target, so CHAN's Part value reads
+ * as the T value when the UI track has a target. Replays the displaced
+ * read and store; d0 is free after them. */
+lb_hl_applied:
+    mvz.b (%a0),%d0
+    tst.l %d4
+    bne.s .hl_store
+    tst.l %d0
+    bne.s .hl_store
+    move.b 0x100b14cc,%d0
+    cmpi.l #7,%d0
+    bhi.s .hl_off
+    jsr lb_target_get
+    tst.l %d0
+    beq.s .hl_store
+    addi.l #16,%d0
+    bra.s .hl_store
+.hl_off:
+    moveq #0,%d0
+.hl_store:
+    move.l %d0,48(%sp)
+    jmp 0x40036674
 /* 0x4005991c, NOTE SETUP open after the stage is built: a target shows as
  * CHAN T1..T8. Replays the displaced pea. */
 lb_stage_open:

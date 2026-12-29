@@ -59,6 +59,8 @@ MODULE = Module(
                "loopback", "lb_bend_frame", "a T1..T8 track's pitch bend on its audio track's PTCH word", pad_to=8),
         Detour(0x4004b00e, bytes.fromhex("7184b0b9460d5cb4"),
                "loopbackpage", "lb_yes_compare", "YES: a shown T1..T8 was committed as CHAN OFF", pad_to=8),
+        Detour(0x4003666e, bytes.fromhex("71902f400030"),
+               "loopbackpage", "lb_hl_applied", "NOTE SETUP: an applied T1..T8 is not highlighted as changed"),
         Detour(0x4005991c, bytes.fromhex("4879400bc60a"),
                "loopbackpage", "lb_stage_open", "NOTE SETUP shows a target as CHAN T1..T8"),
     ),
