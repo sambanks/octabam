@@ -24,7 +24,6 @@
         .equ    KEY_RIGHT, 0x21
         .equ    KEY_LEFT, 0x34
         .equ    PART_OFF, 0x8ed80
-        .equ    PB_TABLE, 0x400d5f38
         .equ    MC_LIST, 0x460e7386         | the list: +0 top row, +8 cursor, +16 rows
 
 | Branches to `out` unless the row in `reg` is a client's (5 .. MC_END-1).
@@ -266,7 +265,7 @@ mc_resolve_pb:
         jsr     mc_page
         addq.l  #8,%sp
         jmp     (0x40031ed6).l
-1:      lea     (PB_TABLE).l,%a0
+1:      lea     (mc_pb_table).l,%a0
         jmp     (0x40031ece).l
 
 | 0x4003bff0, LFO SETUP's destination names, a0 the machine byte: a client's
@@ -283,7 +282,7 @@ mc_lfo_pb:
         move.l  (%sp)+,%d1
         movea.l %d0,%a2
         jmp     (0x4003c058).l
-1:      lea     (PB_TABLE).l,%a0
+1:      lea     (mc_pb_table).l,%a0
         jmp     (0x4003c054).l
 
 | 0x4003d1c0, SRC SETUP's key handler, the key at 4(sp). RIGHT on the row of

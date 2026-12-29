@@ -92,6 +92,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`lofi2`](lofi2/README.md) | LOFI2 beside the stock effects (all but PLATE REV and SPRING REV, whose words it takes). |
 | [`machine-arp`](machine-arp/README.md) | MACHINE ARP beside the three machines it plays: an arpeggiator on WAVE, CX OSC and OCTA-303 tracks. |
 | [`machines`](machines/README.md) | DRUMMER and ANALOG BD in one image: MACHINES gives the track's machine list seven rows, DRUMMER on row 5 and ANALOG BD on row 6, and the list scrolls. |
+| [`machines-coexistence`](machines-coexistence/README.md) | DRUMMER, WAVE, OCTA-303 and SAWWW on MACHINES (grown mc_pb_table, nine rows) beside GRANULAR, SCALE QUANTIZER and USB MIDI TRACKS, with the stock effects but DJ EQ and LO-FI. |
 | [`masterless-pickup`](masterless-pickup/README.md) | BRAIN, STORE, and MASTERLESS PICKUP (8 independent Pickup loops). |
 | [`microtuning`](microtuning/README.md) | MICROTUNING (Just Intonation, 7-limit harmonic, Pythagorean, Maqam Rast/Bayati, Bohlen-Pierce, Carlos Alpha in BRAIN > SETTINGS) with BRAIN, STORE and the stock effects. |
 | [`midi-follow`](midi-follow/README.md) | Per-track RFOL source selection on MIDI NOTE SETUP; Part-owned bass following. |

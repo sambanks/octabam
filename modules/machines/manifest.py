@@ -8,7 +8,10 @@ in CLIENTS order), signs a track that chooses it, and answers every stock site
 that shows or stores a track's machine. A client claims none of those sites.
 """
 
-from remix.schema import Category, Detour, Gate, Kind, Linked, Module, Poke, Evidence, Level, machine_signature_error
+import dataclasses
+
+from remix.schema import (Category, Detour, Evidence, Gate, Kind, Level, Linked, Module, Poke, SymbolRef,
+                          machine_signature_error)
 
 H = bytes.fromhex
 
@@ -23,14 +26,22 @@ FLEX = 1
 CLIENTS = (
     ("DRUMMER", "dr", b"DR\x01", "DRUMMER", FLEX, True, ("page", "tick", "keep"), 0),
     ("ANALOG BD", "ab", b"AB\x01", "ANALOG BD", FLEX, False, ("page",), 0),
-    # WAVE's cost bounds it at two a Part (modules/wavecf, WC_MAX); its paste guard is HOOKS's (wc_admit)
+    # WAVE's, OCTA-303's and SAWWW's cost bounds each at two a Part; their paste guards are HOOKS's (*_admit)
     ("WAVE CF", "wc", b"WV\x01", "WAVE", FLEX, False, ("page", "sign"), 2),
+    ("OCTA303", "o3", b"TB\x01", "OCTA-303", FLEX, False, ("page", "sign"), 2),
+    ("SAWWW", "sw", b"SW\x01", "SAWWW", FLEX, False, ("page", "sign"), 2),
 )
 HOOKS = ("page", "tick", "keep", "sign", "admit", "change")
 TRACKS = 8
-# PB_TABLE (0x400d5f38) has slots 0..6 and a spare zero word at 0x400d5f54; the FX1 table
-# starts at 0x400d5f58: three client rows at most until the table is moved.
-MAX = 3
+# Stock PB_TABLE (0x400d5f38) has slots 0..6 and a spare zero word at 0x400d5f54 before FX1_IDS
+# (0x400d5f58), fitting up to three client rows in place. Past three clients, mc_pb_table lives in
+# DRAM (.data, pre-populated with stock's five PLAYBACK descriptors) and the four stock `lea
+# 0x400d5f38,%a0` operands outside MACHINES's own detours are repointed at it.
+STOCK_PB_TABLE = 0x400D5F38
+STOCK_PB_MAX = 3
+MAX = 8
+STOCK_PAGES = (0x400D301C, 0x400D31AE, 0x400D3340, 0x400D34D2, 0x400D3664)
+PB_SITES = (0x4003A526, 0x4003C8CC, 0x4003D136, 0x400585EC)
 STOCK_NAMES = (0x400B3EAC, 0x400B3E98, 0x400B7C67, 0x400B5413, 0x400B7A63)
 
 
@@ -72,15 +83,23 @@ def present(modules):
 
 
 def machines_inc(modules, remix=None):
-    """remix.inc for machines.s: the clients' tables, and each client's row word."""
+    """remix.inc for machines.s: the clients' tables, each client's row word, and mc_pb_table."""
     on = present(modules)
     n = len(on)
     hook = lambda c, h: f"{c[1]}_mc_{h}" if h in c[6] else "0"            # noqa: E731
     out = [f".set MC_END, {5 + n}", "        .balign 4",
            "        .global mc_count, mc_sigs, mc_defaults, mc_flags, mc_limits, mc_pages, mc_ticks, mc_keeps, mc_signs",
            "        .global mc_admits, mc_changes",
-           "        .global mc_src_names",
-           f"mc_count: .long {n}"]
+           "        .global mc_src_names, mc_pb_table"]
+    if n <= STOCK_PB_MAX:
+        out.append(f"        .set mc_pb_table, 0x{STOCK_PB_TABLE:08x}")
+    else:
+        out += ["        .section .data,\"aw\"", "        .balign 4", "mc_pb_table:"]
+        out += [f"        .long 0x{a:08x}" for a in STOCK_PAGES]
+        out += ["        .global mc_pb_client_slots", "mc_pb_client_slots:"]
+        out += ["        .long 0" for _ in range(n)]
+        out += ["        .text", "        .balign 4"]
+    out.append(f"mc_count: .long {n}")
     out.append("mc_sigs:")
     out += [f"        .long 0x{int.from_bytes(c[2] + bytes(1), 'big'):08x}" for c in on]
     out.append("mc_defaults:")
@@ -159,12 +178,32 @@ def pokes(n):
 
 
 check_clients(CLIENTS)
+
+
+def pb_refs(n):
+    """Past three clients, stock PB_TABLE has no room before FX1_IDS: repoint stock's four
+    undisplaced `lea 0x400d5f38,%a0` operands at mc_pb_table in DRAM."""
+    if n <= STOCK_PB_MAX:
+        return ()
+    return tuple(SymbolRef(at, STOCK_PB_TABLE, "machines", "mc_pb_table",
+                           "PLAYBACK page table -> mc_pb_table (grown past three clients)")
+                 for at in PB_SITES)
+
+
 UNIT = Linked("machines", "modules/machines/machines_unit.s", cpu="5475", dram=True, include=machines_inc)
 
 
+def linked_for(n):
+    """The unit; past three clients the UI tick writes mc_pb_table's client slots, so they are boot-mutable."""
+    if n <= STOCK_PB_MAX:
+        return (UNIT,)
+    return (dataclasses.replace(UNIT, boot_mutable=(("mc_pb_client_slots", 4 * n),)),)
+
+
 def select(modules):
-    """The rows this selection's clients need."""
-    return {"pokes": pokes(len(present(modules)))}
+    """The rows and PLAYBACK table this selection's clients need."""
+    n = len(present(modules))
+    return {"linked": linked_for(n), "pokes": pokes(n), "symbol_refs": pb_refs(n)}
 
 
 MODULE = Module(
@@ -173,17 +212,17 @@ MODULE = Module(
     kind=Kind.CF_PATCH,
     category=Category.MACHINES, author="djib", author_url="https://github.com/Djibdjib",
     evidence=(Evidence(Level.EMULATOR, ref="modules/machines/verify.py",
-        note="verify.py: the list, SRC SETUP, the commits and the validator under Unicorn, for one and two clients"),),
+        note="verify.py: the list, SRC SETUP, the commits, the validator and grown mc_pb_table under Unicorn, "
+             "for zero to four clients"),),
     doc="Platform: the machine list and SRC SETUP, held once for every added machine.",
-    linked=(UNIT,),
+    linked=linked_for(len(CLIENTS)),
     detours=DETOURS,
     pokes=pokes(len(CLIENTS)),
+    symbol_refs=pb_refs(len(CLIENTS)),
     select=select,
-    # The machines still on HOOKS' machine_rows chain, and the ports outside it, until each is a client.
+    # The machine still on HOOKS' machine_rows chain, and the ports outside it, until each is a client.
     conflicts=(
-        ("OCTA303", "both own the machine list's sites (HOOKS machine_rows) until OCTA303 is a MACHINES client"),
         ("CX OSC", "both own the machine list's sites (HOOKS machine_rows) until CX OSC is a MACHINES client"),
-        ("SAWWW", "both own the machine list's sites (HOOKS machine_rows) until SAWWW is a MACHINES client; ANALOG BD's glue and SAWWW's voice hook the same source seam"),
         ("BLACKPYRAMIDS_303", "both own the machine list's sites; the port is not a MACHINES client"),
         ("SYNTH MACHINE", "both own SRC SETUP's sites; the port is not a MACHINES client"),
     ),
