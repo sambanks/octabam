@@ -7,6 +7,7 @@ the other modules'.
 ## What is in it
 
 - **BLACKPYRAMIDS_303** -- [`modules/blackpyramids-303/README.md`](../../../modules/blackpyramids-303/README.md).
+- **MACHINES** -- [`modules/machines/README.md`](../../../modules/machines/README.md): the machine list and SRC SETUP, BLKPYRAMD a client of it.
 - **MODULATION** and **DISTORX** on FX1, beside FILTER and EQUALIZER.
 - **DELAY** and **VERBERATION** on FX2, the VERB rows in place of the three stock reverbs.
 - The other stock effects give up their DSP words.

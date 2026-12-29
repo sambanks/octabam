@@ -418,16 +418,22 @@ def unicorn(clients):
         check((rd(SRC_CURSOR), rb(sym["mc_pick"])[0]) == (6, 0),
               f"[{name}] RIGHT on TB's row (no slot) is stock's")
 
-    # 6. SETUP's editor and drawer
+    # 6. SETUP's editor and drawer. TB (no slot) as published in mc_pb_table: its page's first SETUP knob hidden
+    # (0 values, as ANALOG BD's), its second 128 values (the counts at page + 0xb2, a long a SETUP knob)
     out = {}
-    for d2, a3 in ((1, 0), (3, 0), (5, 0)) + (((6, 0), (6, 0x41000000)) if n > 1 else ()):
+    if n > 1:
+        wr(pb_table + 4 * 6, PAGES["TB"])
+        wr(PAGES["TB"] + 0xB2, 0)
+        wr(PAGES["TB"] + 0xB2 + 4, 128)
+    for d2, a3 in ((1, 0), (3, 0), (5, 0)) + (((6, 0), (6, 1)) if n > 1 else ()):
         stop = 0x4003A624 if d2 == 6 and not a3 else 0x4003A536
         pc, x, _ = run(sym["mc_setup_edit6"], stop, {2: d2, 11: a3})
         out[(d2, a3)] = (pc, x[0] if pc == 0x4003A536 else None)
     want = {(1, 0): (0x4003A536, 6), (3, 0): (0x4003A536, 18), (5, 0): (0x4003A536, 6),
-            (6, 0): (0x4003A624, None), (6, 0x41000000): (0x4003A536, 6)}
+            (6, 0): (0x4003A624, None), (6, 1): (0x4003A536, 6)}
     check(all(out[k] == want[k] for k in out), f"[{name}] mc_setup_edit6: a client's row edits FLEX's bytes; "
-                                               f"a client without the slot leaves an empty slot field ({out})")
+                                               f"a client without the slot leaves a knob its page hides unedited "
+                                               f"and edits the others ({out})")
     pc, x, _ = run(sym["mc_setup_draw6"], 0x4003CDA0, {6: 4 + n})
     pc1, x1, _ = run(sym["mc_setup_draw6"], 0x4003CDA0, {6: 3})
     check((pc, x[7], pc1, x1[7]) == (0x4003CDA0, 6, 0x4003CDA0, 18),
