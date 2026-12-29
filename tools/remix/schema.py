@@ -899,6 +899,12 @@ class DspSection:
     # unit does not enforce it: nothing stops a fifth..third selection, so the
     # remix README must state the ceiling.
     max_per_core: int | None = None
+    # A branch to a label (bra, bsr, bcc) whose displacement fits -256..255
+    # takes the chip's one-word form instead of the two-word one
+    # (`dsp_asm -short`). Every tool that assembles the section passes it, so
+    # the words placed, priced and audited are the same. Off, every branch
+    # is two words, as before.
+    short_branches: bool = False
 
     def __post_init__(self):
         if self.max_per_core is not None and not 1 <= self.max_per_core <= 4:
