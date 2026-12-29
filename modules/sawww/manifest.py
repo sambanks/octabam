@@ -46,7 +46,12 @@ RETRIG_STOCK = H("226f0072" "10309800")
 
 def remix_inc(modules, remix=None):
     from remix import hooks_flags
-    return hooks_flags.inc("SAWWW", modules)
+    return hooks_flags.inc("SAWWW", modules) + f".set SW_CLIENT, {int('MACHINES' in modules)}\n"
+
+
+# Beside MACHINES (SAWWW a client) these engine sites are all SAWWW keeps; MACHINES holds the machine list,
+# SRC SETUP, the Part validator, LFO PMTR names and the pages (modules/machines).
+ENGINE_SITES = (RETRIG_HOOK, CHROM_HOOK)
 
 
 def _render_ref():
@@ -55,7 +60,14 @@ def _render_ref():
                      "track the stock renderer)")
 
 
-def select(modules):
+def _client(modules):
+    """Beside MACHINES, SAWWW keeps only its engine's sites."""
+    if "MACHINES" not in modules:
+        return {}
+    return {"detours": tuple(d for d in MODULE.detours if d.site in ENGINE_SITES), "pokes": ()}
+
+
+def _seam(modules):
     """Beside OCTA303 SEAM, keep SAWWW's four voice blocks in X:$7b00..$7bff (below OCTA303 SEAM's X:$7c00..$7cff)
     and chain non-SAWWW source records from sw02n past OCTA303 SEAM's displaced instruction replay."""
     if "OCTA303 SEAM" not in modules:
@@ -76,6 +88,10 @@ def select(modules):
                            "voice into X:0; any other record continues into OCTA303 SEAM"),),
         ),
     }
+
+
+def select(modules):
+    return {**_client(modules), **_seam(modules)}
 
 
 MODULE = Module(
@@ -158,7 +174,8 @@ MODULE = Module(
     ),
     select=select,
     conflicts=(
-        ("MACHINES", "both own the machine list's sites until SAWWW is a MACHINES client, and ANALOG BD's glue hooks the same source seam"),
+        ("ANALOG BD", "ANALOG BD's glue and SAWWW's voice both hook the per-track source seam "
+                      "(payload A P:0x39c, B P:0x1a2)"),
         ("SYNTH MACHINE", "both own the FLEX renderer entry 0x400d6438, the PLAYBACK resolver load "
                           "0x40031ece and the command-byte copy 0x4000c634"),
         ("BLACKPYRAMIDS_303", "both are a machine on row 5: shared detour sites (the machine chooser, SRC "

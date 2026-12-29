@@ -86,6 +86,25 @@ def selection():
           and not DECL["admit_part"]({"ANALOG BD", "DRUMMER"}) and not DECL["admit_part"](set()),
           "mc_admit_part: exported with any machine that has an admit routine, CX OSC alone too; none without")
     check(bridged({"ANALOG BD", "DRUMMER"}) == (), "ANALOG BD + DRUMMER: no bridge (MACHINES holds their rows)")
+    check(bridged({"MACHINES", "DRUMMER", "WAVE CF", "OCTA303", "SAWWW", "GRANULAR", "SCALE QUANTIZER",
+                   "USB MIDI TRACKS"}) == ("chrom_pitch", "paste_guard", "machine_ui", "flex_render", "retrig"),
+          "MACHINES + 4 clients + GRANULAR + SCALE QUANTIZER + USB MIDI TRACKS: chrom_pitch, paste_guard, "
+          "machine_ui, flex_render and retrig (machine_rows off; GRANULAR alone at 0x40031ece)")
+    check(bridged({"GRANULAR", "USB MIDI TRACKS"}) == ("flex_render",),
+          "GRANULAR + USB MIDI TRACKS: codeless flex_render bridge")
+    check(bridged({"OCTA303", "GRANULAR"}) == ("paste_guard", "machine_ui", "flex_render", "pb_page"),
+          "OCTA303 + GRANULAR (without MACHINES): paste_guard, machine_ui, flex_render and pb_page")
+    check(bridged({"CX OSC", "USB MIDI TRACKS"}) == ("machine_ui", "flex_render"),
+          "CX OSC + USB MIDI TRACKS: machine_ui and flex_render (STATIC entry overridden too)")
+    check(ledger.check(m("GRANULAR", "USB MIDI TRACKS", "USB", "HOOKS")) == [],
+          "GRANULAR + USB MIDI TRACKS with HOOKS is clean")
+    check(ledger.check(m("OCTA303", "GRANULAR", "HOOKS")) == [],
+          "OCTA303 + GRANULAR with HOOKS is clean")
+    check(ledger.check(m("CX OSC", "USB MIDI TRACKS", "USB", "HOOKS")) == [],
+          "CX OSC + USB MIDI TRACKS with HOOKS is clean")
+    check(ledger.check(m("MACHINES", "DRUMMER", "WAVE CF", "OCTA303", "SAWWW", "GRANULAR",
+                         "SCALE QUANTIZER", "USB MIDI TRACKS", "USB", "STORE", "PAGES", "EVENTS", "HOOKS")) == [],
+          "4 MACHINES clients + GRANULAR + SCALE QUANTIZER + USB MIDI TRACKS with HOOKS is clean")
     check(bridged({"ATOMIZER", "MODULATION"}) == ("stop_kill",), "ATOMIZER + MODULATION: stop_kill only")
     check(bridged({"ATOMIZER"}) == () and bridged({"MODULATION"}) == (),
           "ATOMIZER or MODULATION alone: no bridge (its own detour at the stop kill)")
@@ -1209,6 +1228,27 @@ def installed(name):
         at = sym["fl_ui_stub"] - base
         check(b"\x4e\xf9" + sym["rl_uitick"].to_bytes(4, "big") in rt[at:at + 0x40],
               "fl_ui_stub hands the tick to rl_uitick")
+    if "flex_render" in DECL["bridged"](set(sel)):
+        chain = [(k, s_) for k, s_ in DECL["FLEX_RENDER"] if k in sel]
+        check(rd(img, DECL["MC_KIND_FLEX"]) == sym[chain[0][1]],
+              f"0x400d6438: -> {chain[0][1]} ({chain[0][0]} heads flex_render)")
+        for (_ka, sa), (_kb, sb) in zip(chain, chain[1:]):
+            ops = [op + sym[sb].to_bytes(4, "big") for op in (b"\x4e\xf9", b"\x4e\xb9")]
+            check(any(o in rt for o in ops), f"flex_render: {sa} hands on to {sb}")
+    if "retrig" in DECL["bridged"](set(sel)):
+        chain = [(k, s_) for k, s_ in DECL["RETRIG_CHAIN"] if k in sel]
+        check(img[DECL["MC_RETRIG_SITE"] - BASE_IMG:DECL["MC_RETRIG_SITE"] - BASE_IMG + 6]
+              == b"\x4e\xf9" + sym[chain[0][1]].to_bytes(4, "big"),
+              f"0x4000c634: jmp {chain[0][1]}")
+        for (_ka, sa), (_kb, sb) in zip(chain, chain[1:]):
+            check(b"\x4e\xf9" + sym[sb].to_bytes(4, "big") in rt, f"retrig: {sa} hands on to {sb}")
+    if "pb_page" in DECL["bridged"](set(sel)):
+        chain = [(k, s_) for k, s_ in DECL["_pb_page_present"](set(sel))]
+        check(img[DECL["MC_PAGE_SITE"] - BASE_IMG:DECL["MC_PAGE_SITE"] - BASE_IMG + 6]
+              == b"\x4e\xf9" + sym[chain[0][1]].to_bytes(4, "big"),
+              f"0x40031ece: jmp {chain[0][1]}")
+        for (_ka, sa), (_kb, sb) in zip(chain, chain[1:]):
+            check(b"\x4e\xf9" + sym[sb].to_bytes(4, "big") in rt, f"pb_page: {sa} hands on to {sb}")
     if "machine_rows" in DECL["bridged"](set(sel)):
         # the head's hooks at every shared site it claims; each machine's flagged not-ours
         # paths reach the next one's routine; the FLEX kind entry is the render chain's head;
