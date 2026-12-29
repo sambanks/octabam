@@ -38,4 +38,6 @@ typedef struct {
     uint8_t lspeed, lnlen;      /* what len was worked out for */
     uint16_t ctx;               /* the bank and Part it was armed in */
 } ArRun;
+
+void ar_changed(void);                  /* arp.c: settings were written */
 #endif

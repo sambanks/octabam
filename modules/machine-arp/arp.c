@@ -34,7 +34,7 @@ extern const uint8_t ch_bank[16][16][14];        /* CHORDS FACTORY's slots: how 
 /* The arp's step: 1/64 1/32 1/16 1/8 1/4 1/2 1/1 (a sequencer step is a 1/16). */
 static const uint16_t ar_step[AR_SPEEDS] = { 64, 128, 256, 512, 1024, 2048, 4096 };
 
-DATA ArSet ar_set[AR_CTX][AR_TRACKS] = {{{0}}};
+extern ArSet ar_set[AR_CTX][AR_TRACKS]; /* hooks.s: every Part's settings */
 DATA uint8_t ar_any = 0;                /* an arp or a scale of a track's own is on somewhere in the project */
 DATA uint8_t ar_live = 0;               /* bit t: track t's arp is on (WAVE plays one note, not its chord) */
 DATA __attribute__((aligned(16))) ArRun ar_run[AR_TRACKS] = {{0}};
@@ -289,4 +289,19 @@ void ar_frame(void) {
             U16(p) = (uint16_t)(w < 0 ? 0 : w > 0x7fff ? 0x7fff : w);
         }
     } while ((r = *++l));
+}
+
+/* Settings were written (a load, a Part gesture, the page): is any on, and every track looked at again. */
+void ar_changed(void) {
+    const ArSet *s = ar_set[0];
+    unsigned any = 0;
+    for (unsigned k = 0; k < AR_CTX * AR_TRACKS; k++) any |= s[k].mode | s[k].key;
+    if (!any) {
+        ar_any = 0;
+        ar_live = 0;
+        ck.in = 0;
+        ck.list[0] = 0;
+    }
+    ck.ctx[0] = ~0u;                    /* no bank: the next START arms them all */
+    if (any) ar_any = 1;
 }

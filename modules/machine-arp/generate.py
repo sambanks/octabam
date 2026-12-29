@@ -10,9 +10,12 @@ import c_unit  # noqa: E402  (tools/build/c_unit.py)
 
 # Besides the unit's own labels: WAVE's chord and HOLD tables, CHORDS FACTORY's slots, STORE's Part context,
 # SCALES' Part scale and catalogue.
-STOCK_CALLS = {'wcf_chord', 'wcf_amp_hold', 'ch_bank', 'store_part_audio_context', 'sc_part', 'sc_mask'}
+STOCK_CALLS = {'wcf_chord', 'wcf_amp_hold', 'ch_bank', 'store_part_audio_context', 'store_part_ui_context',
+               'sc_part', 'sc_mask', 'store_path', 'store_fopen', 'store_fread', 'store_fwrite', 'store_fclose',
+               'store_crc32', 'store_refuse', '0x40016388', r'\fn'}  # (hooks.s AR_EV1, AR_EV2)
 
-UNIT = c_unit.Unit(HERE, 'arp_unit.s', ('arp.c',), asm=('hooks.s',), stock_calls=STOCK_CALLS)
+UNIT = c_unit.Unit(HERE, 'arp_unit.s', ('arp.c', 'file.c'), asm=('hooks.s',), stock_calls=STOCK_CALLS,
+                   remix_inc='.set AR_CLIENT, 17\n')
 
 if __name__ == '__main__':
     c_unit.main(UNIT)

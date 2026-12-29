@@ -7,9 +7,18 @@ on the track's PTCH word, so nothing passes stock's trig path and the
 step's sound locks stay for the run.
 """
 
-from remix.schema import Category, Detour, Kind, Linked, Module
+import runpy
+from pathlib import Path
+
+from remix.schema import Category, Detour, Gate, Kind, Linked, Module
 
 H = bytes.fromhex
+IDS = runpy.run_path(str(Path(__file__).parents[1] / "store/manifest.py"))["CLIENT_IDS"]
+
+
+def _inc(modules, remix=None):
+    return f".set AR_CLIENT, {IDS['MACHINE ARP']}\n"
+
 
 MODULE = Module(
     name="machine-arp",
@@ -20,10 +29,13 @@ MODULE = Module(
     author_url="https://github.com/sambanks",
     doc="An arpeggiator for WAVE, CX OSC and OCTA-303 tracks, started by the track's own trigs and keys: UP, DOWN, "
         "CYCLE or RANDOM over 1-4 octaves of a chord, 1/64 to 1/1.",
-    linked=(Linked("ar", "modules/machine-arp/arp_unit.s", cpu="5475", dram=True),),
+    linked=(Linked("ar", "modules/machine-arp/arp_unit.s", cpu="5475", dram=True, include=_inc),),
     detours=(
         Detour(0x4000D0AE, H("d1fc80000110"), "ar", "ar_hook",
                "between the frame builder and the packer: the arp's frame", kind="jsr"),
     ),
     requires=("STORE", "WAVE CF", "CHORDS FACTORY", "SCALES"),
+    gates=(Gate("tools/verify/verify_machine_arp.py", venv=True, stage="image", project=True),
+           Gate("tools/verify/verify_machine_arp_file.py", venv=True, stage="image", project=True),
+           Gate("tools/verify/verify_c_units.py", remix_arg=False)),
 )
