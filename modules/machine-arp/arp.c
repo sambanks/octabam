@@ -26,6 +26,8 @@ enum { SNAP = 24 };                    /* the clock goes on the step when it is 
 
 extern const int8_t wcf_chord[32][4];           /* WAVE's chords (modules/wavecf) */
 extern const int32_t wcf_amp_hold[128];         /* the DSP's HOLD law, 1/128 steps */
+int32_t ar_part_scale(unsigned ctx);           /* hooks.s: SCALES' Part scale, ID << 4 | tonic, < 0 OFF */
+uint32_t ar_mask_c(unsigned id);                /* hooks.s: a scale's pitch classes over its tonic, 0 no such ID */
 int32_t ar_context(unsigned t);                 /* hooks.s: bank * 4 + Part the audio engine plays, < 0 none */
 extern const uint8_t ch_bank[16][16][14];        /* CHORDS FACTORY's slots: how many notes, then the notes, lowest first */
 
@@ -33,17 +35,47 @@ extern const uint8_t ch_bank[16][16][14];        /* CHORDS FACTORY's slots: how 
 static const uint16_t ar_step[AR_SPEEDS] = { 64, 128, 256, 512, 1024, 2048, 4096 };
 
 DATA ArSet ar_set[AR_CTX][AR_TRACKS] = {{{0}}};
-DATA uint8_t ar_any = 0;                /* an arp is on somewhere in the project */
-DATA uint8_t ar_live = 0;               /* bit t: track t is armed (WAVE plays one note, not its chord) */
+DATA uint8_t ar_any = 0;                /* an arp or a scale of a track's own is on somewhere in the project */
+DATA uint8_t ar_live = 0;               /* bit t: track t's arp is on (WAVE plays one note, not its chord) */
 DATA __attribute__((aligned(16))) ArRun ar_run[AR_TRACKS] = {{0}};
 static DATA __attribute__((aligned(16))) struct {
     uint32_t pos, acc;
     uint16_t stepw;
-    uint8_t poll;
+    uint8_t poll, in;                   /* in: bit t, track t is in the list */
     ArRun *list[AR_TRACKS + 1];         /* the armed tracks, 0 ends it */
     uint32_t ctx[4];                    /* PLAYING, as the list was made */
     uint32_t rnd;
-} ck = { 0, 0, 0, 0, {0}, {0}, 0x2545f491u };
+} ck = { 0, 0, 0, 0, 0, {0}, {0}, 0x2545f491u };
+
+/* The pitch classes track t's notes snap to in Part ctx, 0 none. */
+static uint32_t scale_of(const ArSet *s, unsigned ctx, unsigned wave) {
+    unsigned id, tonic, key = s->key;
+    if (key == AR_K_OFF || (key == AR_K_DEF && !wave)) return 0;
+    if (key >= AR_K_OWN) id = s->scale, tonic = key - AR_K_OWN;
+    else {
+        int32_t v = ar_part_scale(ctx);
+        if (v < 0) return 0;
+        id = (uint32_t)v >> 4, tonic = v & 15;
+    }
+    uint32_t m = ar_mask_c(id) << tonic;
+    return (m | m >> 12) & 0xfff;
+}
+
+/* WAVE at a START (hooks.s ar_scale): the scale of track t in the Part the audio engine plays. */
+uint32_t ar_track_mask(unsigned t) {
+    int32_t ctx = ar_context(t);
+    return ctx < 0 ? 0 : scale_of(&ar_set[ctx][t], (unsigned)ctx, 1);
+}
+
+/* How far raw semitone n (64 = C) is from its scale: the nearest note, ties downward, as the machines and SCALES do. */
+static int16_t snap(unsigned n, unsigned mask) {
+    unsigned pc = (n + 8) % 12;
+    for (unsigned d = 0; d <= 6; d++) {
+        if (mask >> (pc >= d ? pc - d : pc + 12 - d) & 1) return (int16_t)(-256 * (int)d);
+        if (mask >> (pc + d >= 12 ? pc + d - 12 : pc + d) & 1) return (int16_t)(256 * d);
+    }
+    return 0;
+}
 
 static unsigned rnd(void) {
     ck.rnd = ck.rnd * 1664525u + 1013904223u;
@@ -98,6 +130,11 @@ static int16_t place(ArRun *r, unsigned i) {
 /* What the next START will play, worked out ahead of it. */
 static void ready(ArRun *r, unsigned shape) {
     const ArSet *s = r->set;
+    if (!r->wave) {
+        r->mask = (uint16_t)scale_of(s, r->ctx, 0);
+        r->semi = -1;
+    }
+    if (!r->arp) return;
     if (!r->n || shape != r->shape || shape >= 32) build(r, r->ctx, shape);
     if (r->lspeed != s->speed || r->lnlen != s->nlen) note_length(r);
     unsigned total = (unsigned)r->n * s->range;
@@ -119,22 +156,23 @@ static unsigned next(ArRun *r) {
     return i + 1 >= total ? 0 : i + 1;
 }
 
-/* Is track t a machine with its arp on, in the Part the audio engine plays: arm it, or disarm it. */
+/* Is track t a machine with its arp or a scale to keep, in the Part the audio engine plays: arm it, or disarm it. */
 static void arm(unsigned t) {
     ArRun *r = &ar_run[t];
-    unsigned bit = 1u << t, on = 0;
+    unsigned bit = 1u << t, on = 0, arp = 0;
     int32_t ctx = ar_context(t);
     const ArSet *s = 0;
     if (ctx >= 0) {
         s = &ar_set[ctx][t];
-        if (s->mode) {
+        if (s->mode || s->key) {
             uint32_t part = BANK_BLOB + PART_OFF + ((uint32_t)ctx >> 2) * BANK_STRIDE + (ctx & 3) * PART_STRIDE;
             uint32_t sig = part + 0x3c + 30 * t;
             unsigned id = (unsigned)U8(sig) << 8 | U8(sig + 1);
             if (U8(part + 0x22 + t) == 1 && U8(sig + 2) == 1                /* a signed FLEX track: WV TB CX */
                 && (id == 0x5756 || id == 0x5442 || id == 0x4358)) {
-                on = bit;
                 r->wave = id == 0x5756;
+                arp = s->mode ? bit : 0;
+                on = arp || (!r->wave && s->key > AR_K_OFF) ? bit : 0;
             }
         }
     }
@@ -144,17 +182,21 @@ static void arm(unsigned t) {
         r->vrec = (uint16_t)(64 * t + 2);
         r->set = s;
         r->ctx = (uint16_t)ctx;
+        r->arp = arp != 0;
+        if (r->wave) r->mask = 0;
         ready(r, r->wave ? (r->n ? r->shape : 0) : s->shape < AR_SHAPES ? s->shape : 0);
     }
-    if ((ar_live & bit) == on) return;
+    if ((ar_live & bit) == arp && (ck.in & bit) == on) return;
     if (on) {
         r->hold = 0;
+        r->ofs = 0;
         r->playing = r->fresh = 0;
         r->due = ck.pos + NEVER;
     }
-    ar_live = (uint8_t)((ar_live & ~bit) | on);
+    ar_live = (uint8_t)((ar_live & ~bit) | arp);
+    ck.in = (uint8_t)((ck.in & ~bit) | on);
     ArRun **l = ck.list;
-    for (unsigned k = 0; k < AR_TRACKS; k++) if (ar_live >> k & 1) *l++ = &ar_run[k];
+    for (unsigned k = 0; k < AR_TRACKS; k++) if (ck.in >> k & 1) *l++ = &ar_run[k];
     *l = 0;
 }
 
@@ -225,7 +267,7 @@ void ar_frame(void) {
     uint32_t half = U32(PING) << 7, prec = PREC + 3 * half, vrec = VREC + 4 * half;
     do {
         uint32_t p = prec + r->prec, v = vrec + r->vrec;
-        if (starts && U8(NIBBLE + r->t) & 0x10) {
+        if (starts && r->arp && U8(NIBBLE + r->t) & 0x10) {
             if (r->wave && U8(p + 4) != r->shape) ready(r, U8(p + 4) < AR_SHAPES ? U8(p + 4) : 0);
             r->track_hold = U8(v);
             r->ofs = r->first;
@@ -236,10 +278,15 @@ void ar_frame(void) {
             event(r);
             starts = STARTS;                            /* one a frame: another's waits for the next (0.36 ms) */
         }
-        if (r->hold) {
+        if (r->hold) U16(v) = r->hold;
+        if (r->hold || r->mask) {
             int32_t w = U16(p) + r->ofs;
+            if (r->mask) {
+                int n = (w + 128) >> 8;
+                if (n != r->semi) r->semi = (int16_t)n, r->move = snap((unsigned)(n + 120), r->mask);
+                w += r->move;
+            }
             U16(p) = (uint16_t)(w < 0 ? 0 : w > 0x7fff ? 0x7fff : w);
-            U16(v) = r->hold;
         }
     } while ((r = *++l));
 }

@@ -34,13 +34,23 @@ TB = (b"TB\x01", (64, 127, 0, 0, 127, 0), None)
 CX = (b"CX\x01", (64, 25, 0, 64, 0, 0), (0, 0, 127, 64, 0, 64))
 WV = (b"WV\x01", (64, 0, MAJ, 2, 0, 0), (0, 40, 1, 0, 0, 0))
 
-# name, the machine, the arp (mode speed range nlen shape), {step: TUNE lock or None}, the semitones over C3 (the
+WV1 = (b"WV\x01", (64, 0, 0, 0, 0, 0), WV[2])
+DEF, NONE, PART, OWN = range(4)                         # KEY; OWN + the tonic
+MAJOR, MINOR = 1, 2                                     # SCALES' IDs
+KEYS, IN_D = {0: 64, 2: 65, 4: 67, 6: 69}, (-1, -1, 1, 1, 2, 2, 4)      # C C# D# F; in D major B C# D E
+
+# name, the machine, the settings (mode speed range nlen shape key scale), {step: TUNE lock or None}, the semitones over C3 (the
 # first note's, for CX OSC and OCTA-303) of the sixteenths from the first trig, None = not checked, HOLD
 CASES = (
     ("wave-up", WV, (UP, S16, 1, 8, 0), {0: None}, (0, 4, 7, 0, 4, 7, 0), 64),
     ("cx-down", CX, (DOWN, S16, 2, 8, MAJ), {0: None}, (0, -3, -7, -12, -15, -19, 0), 64),
     ("303-cycle", TB, (CYCL, S16, 1, 8, MAJ), {0: None}, (0, 4, 7, 4, 0, 4, 7), 64),
     ("wave-lock", WV, (UP, S16, 1, 8, 0), {0: 69, 6: None}, (5, 9, 12, 5, 9, 12, 0, 4, 7), 64),
+    ("303-scale", TB, (UP, S16, 1, 8, MAJ, OWN, MINOR), {0: None}, (0, 3, 7, 0, 3, 7), 64),
+    ("303-key", TB, (OFF, S16, 1, 8, 0, OWN + 2, MAJOR), KEYS, IN_D, 64),
+    ("303-plain", TB, (OFF, S16, 1, 8, 0, DEF, MAJOR), KEYS, (0, 0, 1, 1, 3, 3, 5), 64),
+    ("cx-key", CX, (OFF, S16, 1, 8, 0, OWN + 2, MAJOR), KEYS, IN_D, 64),
+    ("wave-key", WV1, (OFF, S16, 1, 8, 0, OWN + 2, MAJOR), KEYS, IN_D, 64),
     ("wave-off", WV, (OFF, S16, 1, 8, 0), {0: None}, None, 64),
 )
 failures = []
@@ -93,7 +103,7 @@ def run(name, src, machine, arp, trigs, hold, sym):
     image = d / "image.bin"
     shutil.copy2(IMAGE, image)
     # every bank and Part: the loaded pattern's is the fixture's business
-    pokes = [f"{sym['ar_set'] + c * 40 + i:#x}={v}" for c in range(64) for i, v in enumerate(arp)]
+    pokes = [f"{sym['ar_set'] + c * 64 + i:#x}={v}" for c in range(64) for i, v in enumerate(arp)]
     pokes.append(f"{sym['ar_any']:#x}=1")
     cmd = [str(EMU), "--image", str(image), "--card", str(card), "--set", "OCTABAM", "--project", "RIG",
            "--load-ms", "20000", "--sequencer", "--internal-clock", "--bank", "0", "--frames", str(FRAMES), "--dsp",

@@ -488,12 +488,16 @@ wc_start:
         move.l  %d1,%d0
 .Lst_c:
         move.l  %d0,%d6
+        .if     HAVE_ARP
+        jsr     ar_scale                | the track's own scale (MACHINE ARP): d2 -> d0, clobbers a0
+        .else
         moveq   #0,%d0                  | the quantizer's scale mask: bit k = pitch class k in the scale, 0 = OFF
         mvz.w   SCALE_AT,%d1            | its accessor is there (a `jmp`; a remix without the quantizer has zeros here)
         cmpi.l  #0x4ef9,%d1
         bne     .Lst_ns
         jsr     SCALE_AT                | clobbers d0, a0
 .Lst_ns:
+        .endif
         move.l  %d0,-(%sp)
         pea     S_ENG(%a3)
         jsr     wcf_scale

@@ -25,5 +25,5 @@ MODULE = Module(
         Detour(0x4000D0AE, H("d1fc80000110"), "ar", "ar_hook",
                "between the frame builder and the packer: the arp's frame", kind="jsr"),
     ),
-    requires=("STORE", "WAVE CF", "CHORDS FACTORY"),
+    requires=("STORE", "WAVE CF", "CHORDS FACTORY", "SCALES"),
 )
