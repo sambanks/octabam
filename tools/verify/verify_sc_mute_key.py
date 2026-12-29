@@ -4,7 +4,8 @@
 The detour at 0x4000d0e4 must jump to `sc_mutekey`. `sc_mutekey` replays the stock call of the
 voice-record writer (here a stub `rts`), then, with the setting on, writes the KGN byte as 0x80
 for every COMPRESSOR slot whose KEY track is silenced: muted, or cut by another track's solo
-(stock's own rule at 0x40004db8). It touches no other byte, returns to 0x4000d0ea with every
+(stock's own rule at 0x40004db8), unless that slot's MON is ON (byte 3), so MON keeps a muted key
+audible. It touches no other byte, returns to 0x4000d0ea with every
 register it saved restored, and with the setting off changes nothing. Without BRAIN the setting
 is the remix's constant, and the cases for the other value are skipped.
 
@@ -73,13 +74,17 @@ SP = 0x47008000
 
 
 def records(slots):
-    """64-byte voice records for 8 tracks; slots {track: ((fx1 id, key, kgn), (fx2 id, key, kgn))}."""
+    """64-byte voice records for 8 tracks; slots {track: ((fx1 id, key, kgn[, mon]), (fx2 ...))}.
+
+    MON is byte +37 (FX1) / +49 (FX2), 3 = ON; left out, it keeps the filler, which is never 3."""
     r = bytearray((0xA5 + i) & 0xFF for i in range(8 * 64))   # every other byte non-zero, to see strays
     for t in range(8):
-        (i1, k1, g1), (i2, k2, g2) = slots.get(t, ((0, 0, 64), (0, 0, 64)))
+        s1, s2 = slots.get(t, ((0, 0, 64), (0, 0, 64)))
         o = t * 64
-        r[o + 55], r[o + 38], r[o + 39] = i1, k1, g1
-        r[o + 57], r[o + 50], r[o + 51] = i2, k2, g2
+        for (fid, key, kgn, *mon), at in ((s1, 0), (s2, 12)):
+            r[o + 55 + at // 6], r[o + 38 + at], r[o + 39 + at] = fid, key, kgn
+            if mon:
+                r[o + 37 + at] = mon[0]
     return r
 
 
@@ -136,4 +141,12 @@ case("T1 soloed: T2's key is cut, T1's is not", {4: ((C, 2, 0), (C, 1, 0))}, sol
 case("T1 soloed and muted: solo wins, as stock", {4: ((C, 1, 64), (0, 0, 64))}, mute=0x01, solo=0x01)
 case("two COMPRESSORs, one key each", {2: ((C, 1, 64), (0, 0, 64)), 6: ((0, 0, 64), (C, 3, 10))},
      mute=0x05, want=((2, 1), (6, 2)))
+case("MON ON keeps a muted key (FX1)", {4: ((C, 1, 64, 3), (0, 0, 64))}, mute=0x01)
+case("MON ON keeps a muted key (FX2, ping 1)", {0: ((0, 0, 64), (C, 8, 127, 3))}, mute=0x80, ping=1)
+case("MON ON on one slot, OFF on the other: only the OFF one cut",
+     {2: ((C, 1, 64, 3), (0, 0, 64)), 6: ((0, 0, 64), (C, 1, 10, 2))}, mute=0x01, want=((6, 2),))
+case("MON other than 3 (0, 1, 2, 0x83) still cut",
+     {t: ((C, 8, 64, m), (0, 0, 64)) for t, m in enumerate((0, 1, 2, 0x83))}, mute=0x80,
+     want=tuple((t, 1) for t in range(4)))
+case("T1 soloed: T2's key with MON ON is kept", {4: ((C, 2, 0, 3), (C, 1, 0))}, solo=0x01)
 print("verify_sc_mute_key: PASS")
