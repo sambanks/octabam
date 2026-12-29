@@ -11,6 +11,7 @@
     .global lb_wake, lb_wake_pending, lb_external_turn, lb_rx_internal, lb_rx_target
     .global lb_bend_st, lb_bend_w, lb_bend_any, lb_bend_frame, lb_bend_clear, lb_target_ccs
     .weak po_is_keyed
+    .weak wc_routed
 .set MIDI_Q, 0x46c7e974
 .set POST, 0x40000c3c
 .set RECEIVE, 0x40000d00
@@ -646,7 +647,7 @@ lb_next:
     tstb lb_external_turn
     beq.s .internal
     tstl MIDI_Q+4
-    bne.s .native
+    bne.w .native
 .internal:
     lea lb_ring,%a0
     movel %a0@(0,%d0:l:4),%d1
@@ -659,6 +660,12 @@ lb_next:
     moveb %d0,lb_external_turn
     moveb %d0,lb_rx_internal
     moveb %d1,lb_rx_target
+    /* WAVE keeps a target's held notes, to play a chord's notes together and
+     * as sent (wc_routed, when the remix has WAVE). Keeps every register. */
+    movel #wc_routed,%d0
+    beq.s 1f
+    jsr wc_routed
+1:
     /* A target's CC applies with AUDIO CC IN off: switch it on for this
      * message's handler only (stock reads 0x80000049 in each CC branch). */
     tstb %d1

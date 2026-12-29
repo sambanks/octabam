@@ -102,6 +102,7 @@ MODULE = Module(
            Gate('tools/verify/verify_midi_routing_context.py', venv=True, stage='image'),
            Gate('tools/verify/verify_midi_routing_stress.py', venv=True, stage='image'),
            Gate("tools/verify/verify_midi_routing.py", venv=True, stage="image"),
-           Gate("tools/verify/verify_midi_routing_tracks.py", remix_arg=False, venv=True, stage="image", project=True),),
+           Gate("tools/verify/verify_midi_routing_tracks.py", remix_arg=False, venv=True, stage="image", project=True),
+           Gate("tools/verify/verify_midi_routing_wave.py", remix_arg=False, venv=True, stage="image", project=True),),
     select=_select,
 )

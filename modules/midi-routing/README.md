@@ -22,7 +22,11 @@ channel hears them. The audio track plays them as the chromatic keys do (the
 STANDARD map whatever AUDIO NOTE IN is set to). A track that is not a keyboard
 for MIDI notes gets notes outside 72..96 folded by octaves into that range;
 CX OSC, WAVE and OCTA-303 tracks play every note in semitones (`po_is_keyed` in
-CX OSC). Pitch bend bends the target ±2 semitones. The CCs stock's audio
+CX OSC). A WAVE target keeps the routed notes held (`lb_next` hands each one to
+WAVE's `wc_routed`) and plays all of them, up to four, at the START they cause,
+as sent: stock plays one held note on an audio track, so a chord's notes
+otherwise reached WAVE one at a time and only the last sounded, snapped to the
+Part scale with WAVE's own CHRD shape on it. Pitch bend bends the target ±2 semitones. The CCs stock's audio
 CC handler applies through a channel's track mask reach the target alone,
 with AUDIO CC IN switched on for that one message (7, 8, 16-47, 49-53,
 57-60). Aftertouch, bank and program changes, the global CCs (0, 48, 54-56,
