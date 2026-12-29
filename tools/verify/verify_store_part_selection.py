@@ -30,12 +30,15 @@ def registrations():
         chosen=registry.bound(registry.remix(remix))['STORE']
         assert chosen.linked==base.linked and chosen.detours==base.detours
         assert chosen.pokes==base.pokes and chosen.claims==base.claims
+    # A client of the Part gestures (partreload, partcopy, partsnap, partpaste) brings their four sites.
+    def gestures(r):
+        return 4*bool({'MACHINE ARP','LFO PHASE SMOOTH'} & set(r.modules))
     # The three main remixes carry MIDI FOLLOW, whose RFOL setting is in the flags byte and whose live
     # fields NOTE SETUP's YES walks (the setup walk).
     for remix,setup in (('octabam',True),
                         ('octabam-verbs',True),('octabam-bus',True),('midi-follow',True),('midi-follow-events',True)):
         r=registry.remix(remix);m=registry.bound(r)['STORE']
-        assert len(m.detours)==len(base.detours)+3+int(setup)
+        assert len(m.detours)==len(base.detours)+3+int(setup)+gestures(r)
         assert len({d.site for d in m.detours})==len(m.detours)
         assert ('storepartsetup' in {u.label for u in m.linked})==setup
         assert len(m.pokes)==1 and len(m.claims.part_window)==8
@@ -44,7 +47,7 @@ def registrations():
     # byte's range is widened all the same: flags a project saved in another remix stay in the Part.
     for remix in ('scales',):
         r=registry.remix(remix);m=registry.bound(r)['STORE']
-        assert len(m.detours)==len(base.detours)+3
+        assert len(m.detours)==len(base.detours)+3+gestures(r)
         assert len({d.site for d in m.detours})==len(m.detours)
         assert 'storepartsetup' not in {u.label for u in m.linked}
         assert [p.addr for p in m.pokes if p not in base.pokes]==[0x400d4082] and len(m.claims.part_window)==0

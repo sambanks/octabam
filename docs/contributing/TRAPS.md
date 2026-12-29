@@ -1012,14 +1012,18 @@ the cells back on a unit.
 
 <a name="trap-bra-back"></a>
 
-### `dsp_asm` does not assemble a backward `bra`, or `jmp` to a window address
+### `dsp_asm` does not assemble a `jmp` to a window address
 
-**Seen:** `bra proc` to an earlier label failed (`InvalidInstruction -- "bra -$51"`)
-and `jmp proc` at `P:0x33e2b` failed; the sizing pass then drifted.
+**Seen:** `jmp proc` at `P:0x33e2b` failed; the sizing pass then drifted.
 
-**Fix:** put trampolines before the code they enter so the branch is forward, or load the address
-into a register and `jmp (rN)`. Dispatch entries must keep `init < proc <= init + 256`
-(`send_probe.entry_points`).
+**Cause:** the assembler encodes only the relative branches and the one-word short `jmp`, whose
+12-bit target cannot reach the window.
+
+**Fix:** load the address into a register and `jmp (rN)`, or branch to it (`bra`, forward or
+backward). Dispatch entries must keep `init < proc <= init + 256` (`send_probe.entry_points`).
+
+**Gate:** `tools/verify/tests/test_dsp_asm_branches.py` holds the branch encodings, both
+directions, long and `-short`.
 
 ## Traps on the ColdFire / DRAM side
 

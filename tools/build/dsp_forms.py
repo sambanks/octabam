@@ -90,21 +90,23 @@ def assemble_text(src):
     return _assemble(src)
 
 
-def assemble_words(src_path, subst=None):
-    """(hex words string, error) of a module source assembled at P:$800, a payload's DspSection.subst applied."""
+def assemble_words(src_path, subst=None, short=False):
+    """(hex words string, error) of a module source assembled at P:$800, a payload's DspSection.subst applied
+    (`short`: DspSection.short_branches)."""
     src = pathlib.Path(src_path).read_text()
     for k, v in (subst or {}).items():
         src = src.replace(k, v)
-    return _assemble(src)
+    return _assemble(src, short)
 
 
-def _assemble(src):
+def _assemble(src, short=False):
     src = src.replace("$fab1e0", "$000400").replace("$fab2e0", "$000400").replace("$fab3e0", "$000400")
     with tempfile.TemporaryDirectory(prefix="dspforms.") as d:
         d = pathlib.Path(d)
         (d / "s.asm").write_text(src)
         r = subprocess.run([str(ASM), "-in", str(d / "s.asm"), "-org", "800", "-out", str(d / "s.bin"),
-                            "-sym", str(d / "s.sym")], capture_output=True, text=True)
+                            "-sym", str(d / "s.sym"), *(["-short"] if short else [])],
+                           capture_output=True, text=True)
         if r.returncode or not (d / "s.bin").exists():
             return None, (r.stderr or r.stdout).strip().splitlines()[-1:] or ["dsp_asm failed"]
         b = (d / "s.bin").read_bytes()
@@ -129,7 +131,7 @@ def census(remix):
             continue
         mine, err = {}, None
         for tag in sorted(d.payloads):                    # a payload's subst can replace instructions
-            words, err = assemble_words(src, dict((d.subst or {}).get(tag, {})))
+            words, err = assemble_words(src, dict((d.subst or {}).get(tag, {})), d.short_branches)
             if words is None:
                 break
             mine.update(disassemble(words, "800"))

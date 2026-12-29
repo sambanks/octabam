@@ -2,11 +2,12 @@
 the DSP56300) as a track machine, one per DSP core.
 
 Source: `upstream/` is Zac Kyoti's repository (Zac-Kyoti/octatrack-kyoti-fw,
-submodule, pinned to `b9cdde7`). The declaration is
+submodule, pinned to `eab7c72`). The declaration is
 `upstream/octabam-modules/blackpyramids-303/manifest.py`: one DRAM unit (`bp_runtime.s`, the
 ColdFire runtime generated from its sources), re-linked and compared with the author's own bytes
 (`reference`) every build; 49 detours, 7 pokes, the FLEX renderer `SymbolRef`; and the DSP voice
-written by `bp_image.py` through `Module.dsp_source`, as ANALOG BD's `tools/build/ab_image.py`.
+as a `DspSection` (`bp_sect.asm`) that the builder places like any effect's code, entered by a `DspHook`
+at the source seam, its X and Y declared as `DspRange` claims.
 Its source paths are derived from its own directory, so it is executed here from the source on
 disk, as the registry does for every manifest, and this file only re-exports its MODULE. Nothing
 inside `upstream/` is edited here.
@@ -32,16 +33,22 @@ MODULE = dataclasses.replace(MODULE, conflicts=tuple(
 # are added here rather than in the author's manifest.
 MODULE = dataclasses.replace(
     MODULE, category=Category.MACHINES, author="Zac Kyoti", author_url="https://github.com/Zac-Kyoti",
-    evidence=(Evidence(Level.EMULATOR, who="Zac Kyoti", image="OB_BPFIX1", date="2026-12-15",
+    evidence=(Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="BP_OBVRB2", date="2026-12-18",
+        note="this section form beside SIDECHAIN_COMPRESSOR (key bus at Y:$7E00) and VERBERATION, in a local "
+             "octabam-verbs set on main of that day: both voices play; SC keyed from BP on the same and the other "
+             "core, with MON; SC ducking BP; VERBERATION on BP's FX2; pattern and Part changes: all pass. "
+             "remixes/test/bp-section-fx (OB_BPSFX1) and remixes/test/blackpyramids-303 (OB_BPSEC1), 2026-12-15: "
+             "play and sound as the author's standalone, with the ties fault that pin b9cdde7 fixed"),
+        Evidence(Level.EMULATOR, who="Zac Kyoti", image="OB_BPFIX1", date="2026-12-15",
         ref="upstream/tools/ot303/diag_tie_trigless.py",
         note="this octabam form at pin b9cdde7 (remixes/test/blackpyramids-303): a line of notes, trigless-lock ties "
              "and slide trigs at 120 BPM sends every gate as written; a trig forced stray at the pattern wrap is "
              "still taken, and a forced pairing shift drops the stale note so the held note keeps its ties. The same "
              "ColdFire runtime in the author's standalone image on the MKI: ties and slides held through long "
              "hands-off runs, where before the note after the pattern's first lost them now and then. This octabam "
-             "form with it not flashed"),
+             "form with it not flashed (the earlier form, the voice written over SPRING REV)"),
         Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OCTABAM46", date="2026-12-12",
-        note="this octabam form with the light voice (remixes/test/blackpyramids-303): boot, BLKPYRAMD on T1 and "
+        note="the earlier form (the voice written over SPRING REV), with the light voice (remixes/test/blackpyramids-303): boot, BLKPYRAMD on T1 and "
              "T5 and a second on T2 refused, the FX2 list (SPRING REV gone, PLATE REV there), both cores alike, "
              "PTCH C0-C6 with octave steps, very short notes, click-free note starts, CUT / RES sweeps, a cued "
              "Part switch without pop, a tie across the pattern end, the first note after a load or Part switch, "
@@ -49,7 +56,7 @@ MODULE = dataclasses.replace(
              "KYOTI V1.9BC: all pass (at pin 7ea1d26; pin 8e23b65 changes only how the ColdFire runtime computes the "
              "words, the same records bit for bit on the bench)"),
         Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OCTABAM45", date="2026-11-28",
-        note="this octabam form beside VARISPEED (remixes/test/bp-varispeed): VARI round trips through BLKPYRAMD, "
+        note="the earlier form (the voice written over SPRING REV) beside VARISPEED (remixes/test/bp-varispeed): VARI round trips through BLKPYRAMD, "
              "choosing it while a track plays, switching away with no FLEX-sample blip, one per core (machine "
              "list, TRACK PASTE, SRC page paste), cued Part switches back and forth between two tracks of a core "
              "(the last step plays, no pop), ties across a pattern change, the first note's GATE, a project round "

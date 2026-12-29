@@ -19,6 +19,11 @@
 |                        stock's CS1 copy
 |   partsaved            d0 = the part (0..3), the current bank
 |   partclear            d0 = the part
+|   partreload           d0 = the part, after stock's copy of the saved Part
+|   partcopy             d0 = the part, before stock copies it to its clipboard
+|   partsnap             d0 = the part, before stock copies it to its undo buffer
+|   partpaste            d0 = the part, d1 = what stock stored in it: the
+|                        clipboard (0x460c8122) or the undo buffer (0x460bf218)
 |
 | The wrappers keep one return slot each; none re-enters.
 
@@ -297,6 +302,53 @@ store_partclear:
         lea     %sp@(-16),%sp           | displaced
         moveml  %d2-%d3/%a2-%a3,%sp@
         jmp     0x4004a9d8
+
+        .ifdef  STORE_PARTEV            | only with a client of these events
+        .globl  store_partreload, store_partcopy, store_partsnap, store_partpaste
+        .macro  PARTEV table
+        moveq   #0,%d2
+        lea     \table,%a0
+        bsr.w   fire
+        REST
+        .endm
+| 0x4004ab6a: the stock Part Reload past its has-saved check and its copies,
+| before the engines are told; d4 = the part.
+store_partreload:
+        SAVE
+        movel   %d4,%d0
+        moveq   #0,%d1
+        PARTEV  ev_partreload
+        movel   #0x9b332,%d0            | displaced
+        jmp     0x4004ab70
+| 0x4002932c (part): the stock Part Copy's entry.
+store_partcopy:
+        SAVE
+        movel   %sp@(60+4),%d0
+        moveq   #0,%d1
+        PARTEV  ev_partcopy
+        pea     0x18b2                  | displaced
+        movel   %sp@(8),%d0
+        jmp     0x40029334
+| 0x400292a0 (, part): the stock undo snapshot's entry, before a paste or a clear.
+store_partsnap:
+        SAVE
+        movel   %sp@(60+8),%d0
+        moveq   #0,%d1
+        PARTEV  ev_partsnap
+        movel   %sp@(8),%d0             | displaced
+        lea     %sp@(4),%a0
+        jmp     0x400292a8
+| 0x40029a84: the stock Part paste's store (a paste, or the undo of a paste or
+| a clear) after its copy; d4 = the Part stored, d5 = the part. VARISPEED
+| takes the store's entry.
+store_partpaste:
+        SAVE
+        movel   %d5,%d0
+        movel   %d4,%d1
+        PARTEV  ev_partpaste
+        moveal  0x46c82456,%a0          | displaced
+        jmp     0x40029a8a
+        .endif
 
 
 | ============================================================= refusals ====
@@ -729,6 +781,9 @@ store_info_ax: .asciz "BUS SETTINGS NOT LOADED"
         .ifdef  STORE_LPS
 store_info_lps: .asciz "LFO PHS AND SMT NOT LOADED"
         .endif
+        .ifdef  STORE_ARP
+store_info_ar: .asciz "MACHINE ARPS NOT LOADED"
+        .endif
 store_info_bad: .asciz "UNREADABLE OR INCOMPATIBLE"
 store_info_next: .asciz "NO: KEEP FILE  YES: OPTIONS"
         .align  4
@@ -764,6 +819,13 @@ store_info_text: .long store_info_plk, store_info_kits, store_info_scn, store_in
         .endif
         .ifdef  STORE_LPS               | id 16, only in a remix with LFO PHASE SMOOTH
         .long   store_info_lps
+        .else
+        .ifdef  STORE_TAIL16
+        .long   0
+        .endif
+        .endif
+        .ifdef  STORE_ARP               | id 17, only in a remix with MACHINE ARP
+        .long   store_info_ar
         .endif
 store_info_lines: .long store_info_plk, store_info_bad, store_info_next
         .align  4

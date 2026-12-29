@@ -52,10 +52,9 @@ To record chords into a pattern, record live (press REC + PLAY and play the trig
 On a [WAVE](wavecf.md) track, CHORDS takes the place of the SLOTS trig mode
 (FUNC + DOWN). The trig keys play the bank's chords through WAVE, each exactly
 as built at the keyboard's octave at power-up; **FUNC + LEFT / RIGHT** moves
-them by octaves. Pressing **SRC** again on WAVE's SRC page opens the CHORDS
-page, and the chords you audition there sound through WAVE. The page has the
-CHORD row's six knobs; hold **FUNC** for the VOICES row's VX1–VX4 and BASS,
-and for DEGR on F. Its F without FUNC is LEAD.
+them by octaves. Pressing **SRC** again on WAVE's SRC page opens the track's
+own [NOTE SETUP](machine-arp.md), with the same CHORD and VOICES rows; the
+chords you audition there sound through WAVE.
 
 A chord step on a WAVE track is two locks: TUNE, the bass, and CHRD SL1 to
 SL16, the slot. Live recording and the GRID RECORDING chooser write both.

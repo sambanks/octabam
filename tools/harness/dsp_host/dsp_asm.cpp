@@ -7,7 +7,12 @@
 // Output is a module blob in the same 24-bit little-endian packing the Octatrack
 // payloads use, ready to be inserted by tools/dsp_patch.py.
 //
-//   dsp_asm -in src.asm -org <hex> [-out blob.bin] [-list]
+//   dsp_asm -in src.asm -org <hex> [-out blob.bin] [-list] [-short]
+//
+// A relative branch to a label (bra/bsr/bcc) takes the displacement from its
+// own address, forward or backward; the assembler emits the two-word form.
+// -short: a branch to a label whose displacement fits -256..255 is emitted in
+// the chip's one-word form instead. Without it every word is as before.
 //
 // Source syntax: one instruction per line, ';' comments, "label:" on its own line
 // or leading a line. Blank lines ignored.
@@ -22,6 +27,8 @@
 #include <vector>
 
 #include "dsp56kEmu/assembler.h"
+#include "dsp56kEmu/disasm.h"
+#include "dsp56kEmu/opcodes.h"
 
 using namespace dsp56k;
 
@@ -59,16 +66,17 @@ const char* errName(AssembleError e) {
 int main(int argc, char** argv) {
     std::string in, out, sym;
     TWord org = 0;
-    bool list = false;
+    bool list = false, shortBranches = false;
     for (int i = 1; i < argc; ++i) {
         std::string k = argv[i];
         if (k == "-in" && i + 1 < argc) in = argv[++i];
         else if (k == "-out" && i + 1 < argc) out = argv[++i];
         else if (k == "-org" && i + 1 < argc) org = strtoul(argv[++i], nullptr, 16);
         else if (k == "-list") list = true;
+        else if (k == "-short") shortBranches = true;
         else if (k == "-sym" && i + 1 < argc) sym = argv[++i];
     }
-    if (in.empty()) { std::cerr << "usage: dsp_asm -in src.asm -org <hex> [-out blob] [-list]\n"; return 2; }
+    if (in.empty()) { std::cerr << "usage: dsp_asm -in src.asm -org <hex> [-out blob] [-list] [-short]\n"; return 2; }
 
     std::ifstream f(in);
     if (!f.is_open()) { std::cerr << "cannot open " << in << "\n"; return 1; }
@@ -112,9 +120,10 @@ int main(int argc, char** argv) {
                 // pass 1: a high dummy so the LONG form is sized, matching pass 2
                 std::snprintf(buf, sizeof buf, "$%x", 0x7ff000);
             } else if (relative) {
+                // a backward displacement as its 24-bit two's complement: the
+                // assembler reads no sign ("bra -$51" is InvalidInstruction)
                 const int32_t disp = static_cast<int32_t>(addr) - static_cast<int32_t>(here);
-                std::snprintf(buf, sizeof buf, "%s$%x", disp < 0 ? "-" : "",
-                              disp < 0 ? -disp : disp);
+                std::snprintf(buf, sizeof buf, "$%x", static_cast<TWord>(disp) & 0xffffff);
             } else {
                 std::snprintf(buf, sizeof buf, "$%x", addr);
             }
@@ -124,27 +133,81 @@ int main(int argc, char** argv) {
         return t;
     };
 
+    // A line that is exactly "<branch> <label>": the label, else empty. Only
+    // these may take the one-word form (-short).
+    auto branchLabel = [&](const std::string& t) -> std::string {
+        if (!isRelative(t)) return {};
+        std::istringstream ss(t);
+        std::string op, target, rest;
+        ss >> op >> target;
+        if (ss >> rest) return {};
+        return labels.count(target) ? target : std::string();
+    };
+
     // ---- pass 1: size instructions, fix label addresses -----------------------
-    TWord pc = org;
+    // `shortLines` holds the code lines (by index) sized as one word.
     std::vector<std::pair<int, std::string>> code;
     std::vector<TWord> sized;   // pass-1 address of each code line
-    for (auto& [n, text] : lines) {
-        auto t = text;
-        const auto colon = t.find(':');
-        if (colon != std::string::npos && t.find(',') == std::string::npos) {
-            labels[t.substr(0, colon)] = pc;
-            t = trim(t.substr(colon + 1));
-            if (t.empty()) continue;
+    std::vector<bool> shortLine;
+    auto sizeAll = [&]() {
+        TWord at = org;
+        code.clear();
+        sized.clear();
+        for (auto& [n, text] : lines) {
+            auto t = text;
+            const auto colon = t.find(':');
+            if (colon != std::string::npos && t.find(',') == std::string::npos) {
+                labels[t.substr(0, colon)] = at;
+                t = trim(t.substr(colon + 1));
+                if (t.empty()) continue;
+            }
+            const size_t i = code.size();
+            code.emplace_back(n, t);
+            sized.push_back(at);
+            if (i < shortLine.size() && shortLine[i]) { at += 1; continue; }
+            const auto r = asmb.assemble(substitute(t, false, at).c_str());
+            at += r.success() ? r.wordCount : 1;
         }
-        const auto r = asmb.assemble(substitute(t, false, pc).c_str());
-        code.emplace_back(n, t);
-        sized.push_back(pc);
-        pc += r.success() ? r.wordCount : 1;
+    };
+    sizeAll();
+    if (shortBranches) {
+        // Every branch long gave the distances. Shrinking a branch only
+        // shortens the distances across it, so each branch chosen here still
+        // fits once the others have shrunk too.
+        shortLine.assign(code.size(), false);
+        for (size_t i = 0; i < code.size(); ++i) {
+            const auto target = branchLabel(code[i].second);
+            if (target.empty()) continue;
+            std::string op = code[i].second.substr(0, code[i].second.find_first_of(" \t"));
+            for (auto& c : op) c = static_cast<char>(tolower(c));
+            if (op == "bvc" || op == "bvs") continue;   // no such condition on the 56300
+            const int32_t disp = static_cast<int32_t>(labels[target]) - static_cast<int32_t>(sized[i]);
+            shortLine[i] = disp >= -256 && disp <= 255;
+        }
+        sizeAll();
     }
+
+    // The chip's one-word branch: 0000 0101 CCCC 01aa aa0a aaaa (Bcc), with
+    // CCCC = 0000 and 11 (BRA) or 10 (BSR) in place of 01; aaaa aaaaa are bits
+    // 8-5 and 4-0 of the 9-bit displacement.
+    auto shortWord = [](std::string op, int32_t disp) -> TWord {
+        for (auto& c : op) c = static_cast<char>(tolower(c));
+        static const std::map<std::string, TWord> cc = {
+            {"cc", 0x0}, {"hs", 0x0}, {"ge", 0x1}, {"ne", 0x2}, {"pl", 0x3}, {"gt", 0x7},
+            {"cs", 0x8}, {"lo", 0x8}, {"lt", 0x9}, {"eq", 0xa}, {"mi", 0xb}, {"le", 0xf}};
+        const TWord d = static_cast<TWord>(disp) & 0x1ff;
+        TWord base;
+        if (op == "bra") base = 0x050c00;
+        else if (op == "bsr") base = 0x050800;
+        else base = 0x050400 | cc.at(op.substr(1)) << 12;
+        return base | (d >> 5) << 6 | (d & 0x1f);
+    };
+    Opcodes opcodes;
+    Disassembler disasm(opcodes);
 
     // ---- pass 2: assemble with real addresses ---------------------------------
     std::vector<TWord> outWords;
-    pc = org;
+    TWord pc = org;
     int errors = 0;
     for (size_t i = 0; i < code.size(); ++i) {
         const auto& [n, text] = code[i];
@@ -161,6 +224,32 @@ int main(int argc, char** argv) {
             return 1;
         }
         const auto resolved = substitute(text, true, pc);
+        if (i < shortLine.size() && shortLine[i]) {
+            const auto target = branchLabel(text);
+            const int32_t disp = static_cast<int32_t>(labels[target]) - static_cast<int32_t>(pc);
+            const std::string op = text.substr(0, text.find_first_of(" \t"));
+            const TWord w = shortWord(op, disp);
+            // the one-word form decodes as the instruction the assembler's own
+            // two-word form of it does, at the same address
+            const auto r = asmb.assemble(resolved.c_str());
+            std::string a, b;
+            if (r.success()) {
+                disasm.disassemble(a, w, 0, 0, 0, pc);
+                disasm.disassemble(b, r.word[0], r.word[1], 0, 0, pc);
+            }
+            if (!r.success() || a.empty() || a != b) {
+                std::fprintf(stderr, "%s:%d: one-word form %06x of \"%s\" decodes as \"%s\", the "
+                             "two-word form as \"%s\"\n", in.c_str(), n, w, resolved.c_str(),
+                             a.c_str(), b.c_str());
+                ++errors;
+                pc += 1;
+                continue;
+            }
+            if (list) std::printf("%06x: %-38s ; %06x\n", pc, resolved.c_str(), w);
+            outWords.push_back(w);
+            pc += 1;
+            continue;
+        }
         const auto r = asmb.assemble(resolved.c_str());
         if (!r.success()) {
             std::fprintf(stderr, "%s:%d: %s -- \"%s\"\n", in.c_str(), n, errName(r.error), resolved.c_str());

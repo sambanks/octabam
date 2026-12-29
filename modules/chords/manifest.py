@@ -41,6 +41,7 @@ def _inc(modules, _remix):
     ids = runpy.run_path(str(Path(__file__).parents[1] / "store/manifest.py"))["CLIENT_IDS"]
     return (f".set HAVE_SCALES, {int('SCALES' in modules)}\n"
             f".set HAVE_HARM, {int('SCALES' in modules)}\n.set CH_CLIENT, {ids['CHORDS FACTORY']}\n"
+            f".set HAVE_ARP, {int('MACHINE ARP' in modules)}\n"
             f".set HAVE_SCALE_QUANTIZER, {int('SCALE QUANTIZER' in modules)}\n")
 
 

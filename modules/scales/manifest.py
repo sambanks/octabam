@@ -81,6 +81,7 @@ def _sources(modules, _remix):
     ids = runpy.run_path(str(Path(__file__).parents[1] / "store/manifest.py"))["CLIENT_IDS"]
     return (f".set HAVE_SCALE_QUANTIZER, {int('SCALE QUANTIZER' in modules)}\n"
             f".set HAVE_CHORDS, {int('CHORDS FACTORY' in modules)}\n"
+            f".set HAVE_ARP, {int('MACHINE ARP' in modules)}\n"
             f".set SC_CLIENT, {ids['SCALES']}\n")
 
 

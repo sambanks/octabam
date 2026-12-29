@@ -31,7 +31,7 @@ H = bytes.fromhex
 KEYS = {('midi', 'src'): 0x22, ('audio', 'src'): 0x22, ('midi', 'lfo'): 0x24, ('audio', 'lfo'): 0x24}
 CLIENTS = {
     ('midi', 'src'): (),
-    ('audio', 'src'): (('DRUMMER', 'dr'), ('CHORDS FACTORY', 'ch')),
+    ('audio', 'src'): (('DRUMMER', 'dr'), ('MACHINE ARP', 'ar'), ('CHORDS FACTORY', 'ch')),
     ('midi', 'lfo'): (('LFO PHASE SMOOTH', 'lps'),),
     ('audio', 'lfo'): (('LFO PHASE SMOOTH', 'lps'),),
 }
@@ -181,7 +181,7 @@ MODULE = Module(
     category=Category.SETTINGS, author='djib', author_url='https://github.com/Djibdjib',
     evidence=(Evidence(Level.UNIT, unit="MKII", who="djib",
         note="(live-djib, Oct-Nov 2026): SRC again on MIDI NOTE; verify_chords (the port): SRC 1/2/3 through PAGES"),),
-    doc='System: the extra pages a page key cycles through (SRC again on an audio track: DRUMMER, CHORDS FACTORY on WAVE).',
+    doc='System: the extra pages a page key cycles through (SRC again on an audio track: DRUMMER; NOTE SETUP on WAVE, CX OSC and OCTA-303).',
     linked=(UNIT,), detours=DETOURS,
     select=select,
     gates=(Gate('tools/verify/verify_chords.py', venv=True, stage='image'),

@@ -74,6 +74,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**LFO PHASE SMOOTH**](lfo-phase-smooth/README.md) | [Sam Banks](https://github.com/sambanks) | PHS and SMT for each LFO of a track, per Part: PHS starts the waveform up to a cycle ahead, SMT glides the LFO's value instead of jumping. LFO pressed again on the LFO page shows them (a PAGES client); saved with the project in lfophs.work (a STORE client). |
 | [**LFO WAVES**](lfo-waves/README.md) | [Sam Banks](https://github.com/sambanks) | LFO WAVE gains SIN, SRND (a random that glides) and one-sided up and down versions of TRI, SIN, SAW, SQR and RND on audio and MIDI tracks. |
 | [**LOCKS**](locks/README.md) | [bkkbrls-del2](https://github.com/bkkbrls-del2) | Sixteen audio parameter-lock pads with CUE editing, live recording and project/Part storage. |
+| [**MACHINE ARP**](machine-arp/README.md) | [Sam Banks](https://github.com/sambanks) | NOTE SETUP for WAVE, CX OSC and OCTA-303 tracks (SRC pressed again): the track's own scale, the bank's chord slots, and an arpeggiator the track's own trigs and keys start, over 1-4 octaves of a chord, 1/64 to 1/1. |
 | [**MACHINES**](machines/README.md) | [djib](https://github.com/Djibdjib) | Platform: the machine list and SRC SETUP, held once for every added machine. |
 | [**MASTERLESS PICKUP**](masterless-pickup/README.md) | [8thmyth](https://github.com/8thmyth) | 8 independent Pickup machines with arbitrary loop lengths that never change Master Tempo. Toggle live via BRAIN > SETTINGS > MASTERLESS PICKUP > ENABLED. |
 | [**MICROTUNING**](microtuning/README.md) | [TWildberger](https://github.com/TWildberger) | Microtonal and psychoacoustic pitch tables for audio tracks (STATIC, FLEX, PICKUP), chosen live in BRAIN > SETTINGS: 12-TET (stock), 5-LIM JI, 7-LIM HARM, PYTHAG, MAQAM RAST, MAQAM BAYT, BOHLEN-PRC (13-step 3:1 tritave) and CARLOS ALP (~78c non-octave), with ROOT C..B. |
@@ -170,7 +171,7 @@ A module is one contribution: an effect, a machine, a sequencer or MIDI feature,
 | [**BRAIN**](brain/README.md) | [Sam Banks](https://github.com/sambanks) | The settings store: card-wide settings and knob defaults kept on the card and read at each project load, behind the PROJ → BRAIN menu. |
 | [**HOOKS**](hooks/README.md) | [Sam Banks](https://github.com/sambanks) | Platform: owns a stock site two selected modules both claim, and calls each one's routine there. |
 | [**MEMORY**](memory/README.md) | [Sam Banks](https://github.com/sambanks) | Platform: the DRAM reserve in stock's audio page arena, sized from what the remix's modules claim. |
-| [**PAGES**](pages/README.md) | [djib](https://github.com/Djibdjib) | System: the extra pages a page key cycles through (SRC again on an audio track: DRUMMER, CHORDS FACTORY on WAVE). |
+| [**PAGES**](pages/README.md) | [djib](https://github.com/Djibdjib) | System: the extra pages a page key cycles through (SRC again on an audio track: DRUMMER; NOTE SETUP on WAVE, CX OSC and OCTA-303). |
 | [**PERSISTENT BUFFERS**](persistent-buffers/README.md) | [ilia-murzinov](https://github.com/ilia-murzinov) | On project save, dump non-empty recorder buffers to BUFFERS/REC1.wav..REC8.wav (overwrite); on project load, restore them. |
 
 ## Utilities

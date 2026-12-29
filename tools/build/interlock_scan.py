@@ -480,7 +480,8 @@ def labels_for(mod, init, p):
         d = pathlib.Path(d)
         (d / "s.asm").write_text(src)
         r = subprocess.run([str(ASM), "-in", str(d / "s.asm"), "-org", "0",
-                            "-out", str(d / "s.bin"), "-sym", str(d / "s.sym")], capture_output=True, text=True)
+                            "-out", str(d / "s.bin"), "-sym", str(d / "s.sym"),
+                            *(["-short"] if mod.dsp.short_branches else [])], capture_output=True, text=True)
         if r.returncode or not (d / "s.bin").exists():
             return []
         w = _words((d / "s.bin").read_bytes())

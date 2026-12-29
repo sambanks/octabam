@@ -568,7 +568,7 @@
   "remix-switch": {
     "remixes": {
       "image": "brain/remixes.png",
-      "caption": "The remix switch uses BRAIN → REMIXES.",
+      "caption": "The remix switch uses BRAIN \u2192 REMIXES.",
       "remix": "manual-features",
       "source": "emulator panel UART",
       "firmware_sha256": "64122fb623b81885b532e646b06ea81ab72ecab3db0a0130c1cf640bfabae750"
@@ -868,14 +868,14 @@
     },
     "xy": {
       "image": "scope/xy.png",
-      "caption": "SCOPE XY (L×R Lissajous) with G/P HUD (unit).",
+      "caption": "SCOPE XY (L\u00d7R Lissajous) with G/P HUD (unit).",
       "remix": "scope",
       "source": "unit SysEx (screendump / SCREEN module), inverted to black-on-white",
       "firmware_sha256": "b801f1106f82f90f21dcd5de33c3ad21e163dad510eb38fb7acfabeaed30b1bd"
     },
     "all": {
       "image": "scope/all.png",
-      "caption": "SCOPE ALL: 4×2 mini OSC grid T1–T8 (unit).",
+      "caption": "SCOPE ALL: 4\u00d72 mini OSC grid T1\u2013T8 (unit).",
       "remix": "scope",
       "source": "unit SysEx (screendump / SCREEN module), inverted to black-on-white",
       "firmware_sha256": "b801f1106f82f90f21dcd5de33c3ad21e163dad510eb38fb7acfabeaed30b1bd"
@@ -1018,7 +1018,7 @@
   "delay-pingpong": {
     "setup": {
       "image": "delay-pingpong/setup.png",
-      "caption": "FX2 SETUP with DELAY PINGPONG, X at −32: X, TAPE, DIR, SYNC, LOCK, PASS.",
+      "caption": "FX2 SETUP with DELAY PINGPONG, X at \u221232: X, TAPE, DIR, SYNC, LOCK, PASS.",
       "remix": "delay-pingpong",
       "source": "emulator panel UART",
       "firmware_sha256": "2cfc2717e268e66912f8129e528f80e6ce98c7719f56ed0739c7f419ad132a08"
@@ -1368,6 +1368,50 @@
       "remix": "test/chords",
       "source": "emulator panel UART",
       "firmware_sha256": "3ec3ff7fbc3e126e19965a74122ce70025c75bebe6beebf4c3b54540002a2d60"
+    }
+  },
+  "machine-arp": {
+    "track": {
+      "image": "machine-arp/track.png",
+      "caption": "NOTE SETUP on an OCTA-303 track, the TRACK row: CHAN, the track's MIDI channel.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "5508c856467eaef2275b0923bb7a60ce86bd23f41d5c2cd61911d160f9015745"
+    },
+    "scale": {
+      "image": "machine-arp/scale.png",
+      "caption": "The SCALE row: the track's own scale, KEY and SCAL. Under it, the Part scale.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "5508c856467eaef2275b0923bb7a60ce86bd23f41d5c2cd61911d160f9015745"
+    },
+    "chord": {
+      "image": "machine-arp/chord.png",
+      "caption": "The CHORD row: the chosen slot of the bank's sixteen, shared with the MIDI tracks.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "5508c856467eaef2275b0923bb7a60ce86bd23f41d5c2cd61911d160f9015745"
+    },
+    "voices": {
+      "image": "machine-arp/voices.png",
+      "caption": "The VOICES row: the slot's four voices, BASS and LEAD.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "5508c856467eaef2275b0923bb7a60ce86bd23f41d5c2cd61911d160f9015745"
+    },
+    "arp": {
+      "image": "machine-arp/arp.png",
+      "caption": "The ARP row: CHRD, MODE, SPD, RNGE and NLEN.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "5508c856467eaef2275b0923bb7a60ce86bd23f41d5c2cd61911d160f9015745"
+    },
+    "arp-wave": {
+      "image": "machine-arp/arp-wave.png",
+      "caption": "The ARP row on a WAVE track: the arp plays the SRC page's CHRD, so CHRD shows --.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "5508c856467eaef2275b0923bb7a60ce86bd23f41d5c2cd61911d160f9015745"
     }
   }
 }

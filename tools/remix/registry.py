@@ -189,6 +189,13 @@ def asm_by_stem() -> dict[str, pathlib.Path]:
             for m in modules().values() if m.dsp is not None}
 
 
+def short_branch_stems() -> frozenset[str]:
+    """Source filename stems of the sections assembled with `dsp_asm -short`
+    (schema.DspSection.short_branches), for tools that key by filename."""
+    return frozenset(pathlib.Path(m.dsp.asm).stem for m in modules().values()
+                     if m.dsp is not None and m.dsp.short_branches)
+
+
 def by_id(fx2_id: int):
     for m in modules().values():
         if m.menu is not None and m.menu.fx2_id == fx2_id:

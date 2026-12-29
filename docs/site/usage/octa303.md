@@ -80,3 +80,4 @@ knob values. FX1, FX2 and trig locks are kept. Choosing OCTA-303 again on a OCTA
 - When SCALE QUANTIZER is also installed and a scale is on, the chromatic keys
   snap to the scale (the nearest note, rounding down on a tie) and key 1 plays
   the root. With [SCALES](scales.md), the scale is the Part scale.
+- Press [SRC] again on the SRC page for the track's own scale, chords and arp: [NOTE SETUP and arp](machine-arp.md).
