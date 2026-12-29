@@ -1,11 +1,11 @@
 # `blackpyramids-303` -- BLACKPYRAMIDS_303
 
-One machine module by Zac Kyoti and the stock effects, SPRING REV given up.
+One machine module by Zac Kyoti and the stock effects, SPRING REV and PLATE REV given up.
 
 ## What is in it
 
 - **BLACKPYRAMIDS_303** -- [`modules/blackpyramids-303/README.md`](../../../modules/blackpyramids-303/README.md).
-- the stock FX2 effects except SPRING REV, whose DSP words are the voice.
+- the stock FX2 effects except SPRING REV and PLATE REV, whose DSP words hold the voice.
 
 ## Build
 
