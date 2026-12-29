@@ -498,6 +498,11 @@ wc_start:
         pea     S_ENG(%a3)
         jsr     wcf_scale
         lea     8(%sp),%sp
+        .if     HAVE_ARP                | MACHINE ARP plays the track: one note, UNI, not the chord it runs over
+        lea     ar_live,%a0
+        btst    %d2,(%a0)
+        bne     .Lst_arp
+        .endif
         subq.l  #4,%sp                  | the routed notes' intervals (four voices)
         move.l  %sp,-(%sp)              | wcf_routed_chord(track, iv) -> n, 0: this START is not a routed note's
         move.l  %d2,-(%sp)
@@ -547,6 +552,12 @@ wc_start:
         bra     .Lst_on
 .Lst_own:
         addq.l  #8,%sp
+        .endif
+        .if     HAVE_ARP
+        bra     .Lst_note
+.Lst_arp:
+        moveq   #0,%d6
+.Lst_note:
         .endif
         EMAC_ON
         move.l  %d5,-(%sp)              | wcf_note(e, p, chrd, voic)

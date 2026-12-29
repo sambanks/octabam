@@ -35,6 +35,7 @@ def remix_inc(modules, remix=None):
     from remix import hooks_flags
     return (hooks_flags.inc("WAVE CF", modules)
             + f".set HAVE_CHORDS, {int('CHORDS FACTORY' in modules)}\n"
+            + f".set HAVE_ARP, {int('MACHINE ARP' in modules)}\n"
             + f".set HAVE_SCALE_QUANTIZER, {int('SCALE QUANTIZER' in modules)}\n"
             + f".set WC_CLIENT, {int('MACHINES' in modules)}\n")
 
