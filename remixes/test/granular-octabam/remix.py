@@ -5,7 +5,7 @@ from remix import registry
 from remix.schema import Evidence, Level
 
 BASE = registry.remix("octabam")
-_DROP = ("OCTA303", "WAVE CF", "CX OSC", "HOOKS", "MEMORY")
+_DROP = ("OCTA303", "WAVE CF", "CX OSC", "MACHINE ARP", "HOOKS", "MEMORY")
 REMIX = replace(
     BASE,
     name="granular-octabam",
