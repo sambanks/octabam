@@ -2,7 +2,6 @@
 The build places the voice like any effect's code; the ledger checks its X and Y against the others'."""
 
 from remix.schema import Evidence, Level, Remix
-from remix import stock
 
 REMIX = Remix(
     name="bp-section-fx",
