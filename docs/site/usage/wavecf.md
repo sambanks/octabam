@@ -16,7 +16,8 @@ converts the extra tracks to FLEX. Each playing machine takes a significant
 share of processor time, and running more than two causes the front panel to
 stop responding even while audio continues to play. In a remix where WAVE sits
 beside [DRUMMER](drummer.md) on the machine list, the limit counts WAVE tracks
-only: two a Part.
+only: two a Part. On a track without an active WAVE voice, WAVE checks the
+machine assignment only when a voice starts.
 
 WAVE is in Octabam, Octabam Verbs and Octabam Bus. On an image without it, a WAVE track plays as FLEX. If that image has
 VARISPEED, a track with COMP at 4 opens on VARI and its TUNE is reset

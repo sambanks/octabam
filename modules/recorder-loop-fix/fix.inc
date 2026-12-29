@@ -1,18 +1,19 @@
 | RECORDER LOOP FIX's hold fixup, included by each hook stub.
 | In:  d0/d1 = what the voice's fetch (the (-68,fp) function) returned for
-|      index a0: d0 = sample address, d1 = samples there (negative: reverse).
+|      index at 4(sp): d0 = sample address, d1 = samples there (negative: reverse).
 |      Past the recording no block is mapped: d0 = the pool base 0x40a955e0.
 | Out: for a recorder-buffer voice (+0x15 negative) fetching forward at
 |      exactly END (+0x64) and getting the pool base, d0 = the address of
 |      END - 1 and d1 = 1, so the copy repeats the last sample once.
 |      Otherwise d0/d1 unchanged.
 | Preserves every register but d0/d1/a0; a1 is saved across the fetch call.
-fix:    cmpi.l  #ARENA_BASE,%d0
+        cmpi.l  #ARENA_BASE,%d0
         bne     fixret                  | a mapped block
         tst.l   %d1
         ble     fixret                  | nothing there, or reverse play
         tst.b   (21,%a2)
         bge     fixret                  | not a recorder buffer
+        movea.l (4,%sp),%a0             | index, only needed for an unmapped recorder fetch
         cmpa.l  (100,%a2),%a0
         bne     fixret                  | not index END
         subq.l  #1,%a0
@@ -32,7 +33,7 @@ fix:    cmpi.l  #ARENA_BASE,%d0
         ble     fixback
         addq.l  #4,%sp                  | drop the saved count
         moveq   #1,%d1                  | one sample: the last one, again
-        rts
+        bra.s   fixret
 fixback: move.l (%sp)+,%d1
 fixnull: move.l #ARENA_BASE,%d0
-fixret: rts
+fixret:
