@@ -17,15 +17,16 @@ FLEX = 1
 # The signature is two ASCII bytes and a version byte. A client exports
 # `<prefix>_mc_defaults`, the 12 knob bytes a track gets when first signed (page 1, then
 # page 2), and its hooks: `page` is required (<prefix>_mc_page(type_ptr) -> the PLAYBACK
-# descriptor), `tick`, `keep` and `sign` are optional. `limit` is how many of the client's
-# tracks a Part may hold, 0 for no limit.
+# descriptor), `tick`, `keep`, `sign`, `admit` and `change` are optional. `limit` is how many
+# of the client's tracks a Part may hold, 0 for no limit. `admit` is in HOOKS' admit ABI and
+# joins HOOKS' admit table too (modules/hooks machine_admits).
 CLIENTS = (
     ("DRUMMER", "dr", b"DR\x01", "DRUMMER", FLEX, True, ("page", "tick", "keep"), 0),
     ("ANALOG BD", "ab", b"AB\x01", "ANALOG BD", FLEX, False, ("page",), 0),
     # WAVE's cost bounds it at two a Part (modules/wavecf, WC_MAX); its paste guard is HOOKS's (wc_admit)
     ("WAVE CF", "wc", b"WV\x01", "WAVE", FLEX, False, ("page", "sign"), 2),
 )
-HOOKS = ("page", "tick", "keep", "sign")
+HOOKS = ("page", "tick", "keep", "sign", "admit", "change")
 TRACKS = 8
 # PB_TABLE (0x400d5f38) has slots 0..6 and a spare zero word at 0x400d5f54; the FX1 table
 # starts at 0x400d5f58: three client rows at most until the table is moved.
@@ -77,6 +78,7 @@ def machines_inc(modules, remix=None):
     hook = lambda c, h: f"{c[1]}_mc_{h}" if h in c[6] else "0"            # noqa: E731
     out = [f".set MC_END, {5 + n}", "        .balign 4",
            "        .global mc_count, mc_sigs, mc_defaults, mc_flags, mc_limits, mc_pages, mc_ticks, mc_keeps, mc_signs",
+           "        .global mc_admits, mc_changes",
            "        .global mc_src_names",
            f"mc_count: .long {n}"]
     out.append("mc_sigs:")

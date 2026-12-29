@@ -740,8 +740,10 @@ def assemble_syms(src_text, org, label=""):
         _SCRATCH = pathlib.Path(tempfile.mkdtemp(prefix="build_bus."))
     tmp, binf, symf = (_SCRATCH / n for n in ("src.asm", "out.bin", "out.sym"))
     tmp.write_text(src_text)
+    module = remix_registry.modules().get(label)
+    short = ["-short"] if module and module.dsp and module.dsp.short_branches else []
     r = subprocess.run([str(DIS), "-in", str(tmp), "-org", f"{org:x}",
-                        "-out", str(binf), "-sym", str(symf), "-list"],
+                        "-out", str(binf), "-sym", str(symf), "-list", *short],
                        check=True, capture_output=True, text=True)
     blob = binf.read_bytes()
     words = [blob[i] | (blob[i + 1] << 8) | (blob[i + 2] << 16)
