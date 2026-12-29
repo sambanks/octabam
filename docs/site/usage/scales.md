@@ -4,12 +4,14 @@ it: the CHROMATIC keys and the PTCH knob on the audio tracks (with
 [CHORDS FACTORY](chords.md)'s chords. Each track can be taken off it. The
 CHROMATIC keyboard lights the scale.
 
+[Put a Kit in one scale](../../howto/kit-scale.md) goes through it step by step.
+
 ## The Kit's scale
 
-Press **PART** (MKI: **FUNC + MIDI**) to open LOAD KIT. While the cursor is on
-the loaded Kit, its scale is on the right.
+Press **FUNC + PART** (MKI: **FUNC + MIDI**, then **FUNC + BANK**) to open
+EDIT KIT. The scale of the Kit you are on is on the right.
 
-![The Kit's scale in LOAD KIT.](../../img/kits/scale.png)
+![The Kit's scale in EDIT KIT.](../../img/kits/scale.png)
 
 - **A, KEY:** the tonic, C through B.
 - **B, SCAL:** the scale's short name, or OFF. Turn it for the next or
@@ -105,7 +107,7 @@ with it, chords included. The idea is radiohagen's.
 1. Press **MIDI** and a track key, then **FUNC + SRC** for NOTE SETUP, and
    press **DOWN** to the CHORD row.
 2. Turn **F** (HARM) to ON. It applies as you turn it.
-3. Set the scale in [LOAD KIT](#the-kits-scale), or give the track a KEY of
+3. Set the scale in [EDIT KIT](#the-kits-scale), or give the track a KEY of
    its own. Every SCALES scale works. With no scale the part plays in C major.
 4. Write the part in C. Each white key is a degree of the scale: C is
    degree 1, D degree 2, and so on to B, degree 7. On the NOTE page, NOTE

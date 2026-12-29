@@ -10,9 +10,9 @@ Kit):
 
 | | with MACHINE ARP | without |
 | --- | --- | --- |
-| the sixteen saved chords | a Part's own, edited in KITS' LOAD KIT; `arp.work` | a bank's, edited on MIDI NOTE SETUP's CHORD 01 row; `chords.work` (a STORE client) |
+| the sixteen saved chords | a Part's own, edited in KITS' EDIT KIT (FUNC + PART); `arp.work` | a bank's, edited on MIDI NOTE SETUP's CHORD 01 row; `chords.work` (a STORE client) |
 | a track's chord | MIDI NOTE SETUP's CHORD row, AMP SETUP's on the three machines | none |
-| the scale | LOAD KIT | MIDI NOTE SETUP's SCALE row, or FUNC + push F |
+| the scale | EDIT KIT | MIDI NOTE SETUP's SCALE row, or FUNC + push F |
 
 A Part with no saved chords of its own plays its bank's.
 
@@ -39,14 +39,14 @@ not change.
 
 ## The saved chords
 
-![CHORD FACTORY in LOAD KIT.](../../docs/site/img/chords/factory.png)
+![CHORD FACTORY in EDIT KIT.](../../docs/site/img/chords/factory.png)
 
 SHPE, STYL, BASS on A-C, D DEGR (the scale's degree the chord stands on;
 ROOT without a scale), E OCT. The row of boxes is the sixteen: filled when it
-holds a chord, the one edited underlined; under it the chord on two octaves
-of keys. With MACHINE ARP it is a second screen of LOAD KIT: PART opens the
-list with the Part's KEY and SCAL beside it (A, B; B pushed, SCALES' chooser)
-while the cursor is on the loaded Kit, RIGHT goes to CHORD FACTORY and LEFT
+holds a chord, the one edited underlined; under it the chord's notes on an octave
+of keys. With MACHINE ARP it is a second screen of EDIT KIT: FUNC + PART
+opens the list with the Part's KEY and SCAL beside it (A, B; B pushed, SCALES'
+chooser), RIGHT goes to CHORD FACTORY and LEFT
 back. KITS calls `ch_km_*`.
 
 - A trig key chooses its chord and sounds it while held. UP / DOWN step.

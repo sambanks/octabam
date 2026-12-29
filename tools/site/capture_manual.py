@@ -26,11 +26,15 @@ OUT=ROOT/'out/manual-captures'
 IMG=ROOT/'docs/site/img'
 RECORDS=ROOT/'docs/site/screenshots.json'
 
+# Shown as an MKII's panel lights them, white on black; the others as the manual prints them, black on white.
+AS_LIT={'chords','machine-arp','kits'}
+
 
 def shot(p, module, name, caption, remix):
     path=IMG/module/(name+'.png')
     path.parent.mkdir(parents=True,exist_ok=True)
-    path.write_bytes(p.link.render_png(scale=4,dark=0,light=255))
+    lit,off=(255,0) if module in AS_LIT else (0,255)
+    path.write_bytes(p.link.render_png(scale=4,dark=lit,light=off))
     records=json.loads(RECORDS.read_text()) if RECORDS.exists() else {}
     records.setdefault(module,{})[name]={'image':f'{module}/{name}.png','caption':caption,
         'remix':remix,'source':'emulator panel UART',
@@ -549,8 +553,8 @@ def capture_lfo_waves(p,r):
         shot(p,'lfo-waves',name,caption,r)
 
 def kit_scale(p):
-    # PART: LOAD KIT with the Kit's scale beside it: A two detents (D), B two (DORIAN).
-    press(p,'part');p.run(400)
+    # FUNC + PART: EDIT KIT, the Kit's scale beside the list: A two detents (D), B two (DORIAN).
+    p.chord('func','part');p.run(400)
     enc(p,0,4);enc(p,0,4);enc(p,1,4);enc(p,1,4)
 
 
@@ -561,7 +565,7 @@ def capture_machine_arp(p,r):
     enc(p,0,4);enc(p,0,4);enc(p,2,4)
     shot(p,'machine-arp','chord',"AMP SETUP on an OCTA-303 track, the CHORD row: SHPE, STYL and BASS build the chord from the Kit's scale, SCAL says whether the track plays in it.",r)
     press(p,'down');enc(p,1,4);enc(p,2,4);enc(p,4,4)
-    shot(p,'machine-arp','arp','The ARP row: LTCH, MODE, SPD, RNGE and NLEN. Under the list, what the arp plays.',r)
+    shot(p,'machine-arp','arp','The ARP row: TRAN, LTCH, MODE, SPD, RNGE and NLEN. Under the list, what the arp plays.',r)
     press(p,'up');press(p,'t2');p.run(400)
     shot(p,'machine-arp','chord-src',"The CHORD row on a WAVE track whose SRC page has a chord of its own: SRC and its name. SHPE turned takes over.",r)
     press(p,'t4');p.run(400);press(p,'down',2)
@@ -629,11 +633,11 @@ def capture_aux_control(p,r):
 
 
 def capture_chords(p,r):
-    # LOAD KIT's scale; RIGHT, CHORD FACTORY filled from it (YES), chord 2 chosen; then MIDI T1's NOTE SETUP, the CHORD row.
+    # EDIT KIT's scale; RIGHT, CHORD FACTORY filled from it (YES), chord 2 chosen; then MIDI T1's NOTE SETUP, the CHORD row.
     kit_scale(p)
-    shot(p,'kits','scale',"LOAD KIT with the cursor on the loaded Kit: A KEY and B SCAL are the Kit's scale; RIGHT opens its chords.",r)
+    shot(p,'kits','scale',"EDIT KIT: A KEY and B SCAL are the scale of the Kit you are on; RIGHT opens its chords.",r)
     press(p,'right');press(p,'yes');press(p,'trig2')
-    shot(p,'chords','factory','CHORD FACTORY, in LOAD KIT: the 16 saved chords as boxes, the one edited underlined, its notes on the keys, and SHPE, STYL, BASS, DEGR and OCT.',r)
+    shot(p,'chords','factory','CHORD FACTORY, in EDIT KIT: the 16 saved chords as boxes, the one edited underlined, its notes on the keys, and SHPE, STYL, BASS, DEGR and OCT.',r)
     press(p,'no');p.run(300)
     press(p,'midi');press(p,'t1');p.chord('func','pg_playback');p.run(200);press(p,'down')
     enc(p,0,4);enc(p,0,4)

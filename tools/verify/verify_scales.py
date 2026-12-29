@@ -26,7 +26,7 @@ tonic).
      the live copy, the ID in sc_lib, the setup record's +0x12 untouched;
      reopened, YES YES keeps the scale; NO keeps it; F turned while pushed
      opens nothing; CTRL1 SETUP's YES keeps the scale. The Part's window on FUNC + F, or with MACHINE ARP (whose
-     LOAD KIT sets the Part's scale) no window there.
+     EDIT KIT sets the Part's scale) no window there.
    - scales.work (MKII): a scale picked and SAVE PROJECT write scales.work
      and scales.strd (header, CRC-32, the ID in bank 1 Part 1 track 1); the
      saved card booted again gives the ID back; a run with no save, as long
@@ -887,7 +887,7 @@ def chooser_runs(out, kit_scale=False):
     choose(s, 19)
     s.write(out / "own.script")
     runs.append(("own", (encode(0, 19), 19), False, {"own": "8001"}))
-    if kit_scale:                         # MACHINE ARP: the Part's scale is LOAD KIT's, FUNC + F pushed opens nothing
+    if kit_scale:                         # MACHINE ARP: the Part's scale is EDIT KIT's, FUNC + F pushed opens nothing
         for tag, first in (("func-f-audio", lambda s: s.tap(0x32)), ("func-f-midi", arp)):
             s = Script()
             first(s)

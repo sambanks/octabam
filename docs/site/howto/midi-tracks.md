@@ -8,9 +8,9 @@ octabam, octabam-verbs and octabam-bus have all four tools.
 
 | tool | what it decides | where |
 | --- | --- | --- |
-| [SCALES](../reference/manual/midi-usb/scales.md) | the scale the tracks play in | LOAD KIT (**PART**), **A** (KEY) and **B** (SCAL); NOTE SETUP's CHORD row, **D** (SCAL), takes a track off it |
+| [SCALES](../reference/manual/midi-usb/scales.md) | the scale the tracks play in | EDIT KIT (**FUNC + PART**), **A** (KEY) and **B** (SCAL); NOTE SETUP's CHORD row, **D** (SCAL), takes a track off it |
 | [HARM](../reference/manual/midi-usb/scales.md#notes-follow-the-scale-harm), part of SCALES | whether the placed notes follow the scale when it changes | NOTE SETUP (**FUNC + SRC**), CHORD row, **F** |
-| [CHORDS FACTORY](../reference/manual/midi-usb/chords.md) | which chords a track plays | NOTE SETUP's CHORD row; the Kit's 16 chords in LOAD KIT (**PART**, **RIGHT**); CHORDS trig mode (**FUNC + DOWN**) |
+| [CHORDS FACTORY](../reference/manual/midi-usb/chords.md) | which chords a track plays | NOTE SETUP's CHORD row; the Kit's 16 chords in EDIT KIT (**FUNC + PART**, **RIGHT**); CHORDS trig mode (**FUNC + DOWN**) |
 | [MIDI FOLLOW](../reference/manual/midi-usb/midi-follow.md) | which notes a track plays: another track's | NOTE SETUP, encoder **D** (RFOL) |
 
 A track's notes pass through them in this order. CHORDS FACTORY or the
@@ -23,8 +23,9 @@ NOTE SETUP's TRACK row).
 ### 1. A chord track
 
 1. Press **MIDI**, then **TRACK 1**.
-2. Give the Kit a scale. Press **PART**, turn **A** to the tonic, then push
-   **B** to choose the scale.
+2. Give the Kit a scale. Press **FUNC + PART** (MKI: **FUNC + MIDI**, then
+   **FUNC + BANK**), turn **A** to the tonic, then push **B** to choose the
+   scale.
 3. Press **RIGHT** and **YES** to fill the 16 chords from the scale, and put
    some on steps.
    [Chords from a scale](midi-chords-scales.md) shows how, step by step.
@@ -56,8 +57,8 @@ and the bass follows their roots.
 - **HARM and FOLLOW.** A follower of a HARM ON track takes the root that
   track plays, not its NOT2 to NOT4 notes. A track with HARM ON plays its own
   notes, even with RFOL set.
-- **SCALES and FOLLOW.** A follower snaps to its source's scale, any of the
-  52. Its own KEY field still shows its own key, which comes back when RFOL
+- **SCALES and FOLLOW.** A follower snaps to its source's scale, any of
+  the 52. Its own KEY field still shows its own key, which comes back when RFOL
   is OFF.
 - **CHORDS FACTORY and FOLLOW.** A follower of a chord track with HARM OFF
   plays the chord's notes that are on the step (NOTE and NOT2 to NOT4) in its

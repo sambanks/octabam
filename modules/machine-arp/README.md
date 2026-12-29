@@ -15,13 +15,14 @@ the row and the knobs edit it as they turn. A track of another kind keeps stock'
 |---|---|---|
 | AMP | FLEX, STATIC, the three machines | stock's page |
 | CHORD | the three machines | A SHPE, B STYL, C BASS, D SCAL (CHORDS FACTORY's row, `ch_row_draw`) |
-| ARP | the three machines | B LTCH, C MODE, D SPD, E RNGE, F NLEN |
+| ARP | the three machines | A TRAN, B LTCH, C MODE, D SPD, E RNGE, F NLEN |
 | SCALE | FLEX, STATIC | D SCAL |
 
 | knob | values | what it does |
 |---|---|---|
 | SHPE STYL BASS | [CHORDS FACTORY](../chords/README.md#a-chord) | the chord the track plays: at once on WAVE while its CHRD is TRCK, through the arp on CX OSC and OCTA-303 |
 | SCAL | KIT, OFF | whether the track plays in the Part's scale |
+| TRAN | -24..+24 | semitones over the note, to the scale's nearest where the track follows it; turned while the arp runs, from its next note |
 | LTCH | OFF, ON | a key let go plays on until the same key again, or another |
 | MODE | OFF UP DOWN CYCL RND | the order of the notes |
 | SPD | 1/64..1/1 | the time between notes |
@@ -79,4 +80,4 @@ reads one cache line for the clock and one for each armed track.
 
 `ar_key_hook` (`0x4004fc84`) takes an audio track's CHROMATIC and CHORDS keys, for the scale and LTCH. AMP SETUP's open
 (`0x40059d78`), close (`0x40056880`) and draw (`0x40036794`) are detoured for the list; its rows are CHORDS FACTORY's,
-lent by `ch_host_row`. `0x4006d754` is the close of KITS' lists, where CHORDS FACTORY lets go of LOAD KIT.
+lent by `ch_host_row`. `0x4006d754` is the close of KITS' lists, where CHORDS FACTORY lets go of EDIT KIT.

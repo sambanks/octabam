@@ -16,7 +16,7 @@ CHROMATIC trig keys lit with the scale.
   family's row, a ticked box on its own row. A module opens it with
   `sc_pick` and gets the ID.
 - **The Part scale**: one scale and tonic per bank and Part (`sc_alib`).
-  With MACHINE ARP it is set in KITS' LOAD KIT (CHORDS FACTORY draws it: A
+  With MACHINE ARP it is set in KITS' EDIT KIT (CHORDS FACTORY draws it: A
   the tonic, B the scale, B pushed the chooser: `sc_pscale_turn`,
   `sc_part_pick`). Without, FUNC + encoder F pushed and released, from any
   track and page, opens the chooser on it (title `PART` and the tonic, a
@@ -337,7 +337,7 @@ How to play it: [the manual](../../docs/site/usage/scales.md#notes-follow-the-sc
 detour and the register calls to SCALES and STORE. `generate.py` builds
 `harmony_unit.s` from both.
 
-![The Part's scale in LOAD KIT.](../../docs/site/img/kits/scale.png)
+![The Part's scale in EDIT KIT.](../../docs/site/img/kits/scale.png)
 ![The NOTE page with HARM ON.](../../docs/site/img/scales/harm-note.png)
 
 `tools/verify/verify_scales_harm.py`: the image's routines under Unicorn

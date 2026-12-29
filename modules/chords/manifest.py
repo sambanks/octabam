@@ -5,7 +5,7 @@ MIN ..), in a style, with a bass: at most four voices, one MIDI trig's NOTE
 and NOT2-4. A track has one of its own, which its keys play (with MACHINE
 ARP: MIDI NOTE SETUP's CHORD row, AMP SETUP's on the machines). Sixteen are
 saved, one per trig key: with MACHINE ARP a Part's (and a Kit's), edited in
-KITS' LOAD KIT; without, a bank's, on a NOTE SETUP row, in chords.work (a
+KITS' EDIT KIT; without, a bank's, on a NOTE SETUP row, in chords.work (a
 STORE client). A held trig key sounds its chord on the track; with FUNC held
 the trig keys are a chromatic keyboard that types it.
 
@@ -54,7 +54,7 @@ MODULE = Module(
              "mode, live recording, TRIG + UP, the FUNC keyboard; verify_chords (the port), verify.py (the engine)"),),
     doc="Chords built from the scale (a shape, a style, a bass), for MIDI, WAVE, CX OSC and OCTA-303 tracks: "
         "one a track, played by its keys, and sixteen saved ones on the trig keys, per Kit with MACHINE ARP "
-        "(edited in LOAD KIT, CHORD FACTORY), else per bank (MIDI NOTE SETUP). YES fills them from the scale; "
+        "(edited in EDIT KIT, CHORD FACTORY), else per bank (MIDI NOTE SETUP). YES fills them from the scale; "
         "with FUNC held the trig keys type a chord's notes. CHORDS is also a trig mode (FUNC + DOWN): "
         "the trig keys play the saved chords, green, on a MIDI track through stock's CHROMATIC note (the arpeggiator follows); "
         "live recording or TRIG + UP (a chooser window) puts a chord on a trig.",

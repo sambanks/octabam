@@ -193,7 +193,9 @@ void ar_amp_closed(void) {
 
 static void arp_draw(uint32_t s, const ArSet *a) {
     char *p = ar_text;
-    ch_cell(s, 0, "", "");
+    if (a->tran) *p = a->tran < 0 ? '-' : '+';
+    put_u(p + !!a->tran, (unsigned)(a->tran < 0 ? -a->tran : a->tran));
+    ch_cell(s, 0, "TRAN", p);
     ch_cell(s, 1, "LTCH", a->flags & AR_F_LATCH ? "ON" : "OFF");
     ch_cell(s, 2, "MODE", modes[a->mode]);
     ch_cell(s, 3, "SPD", speeds[a->range ? a->speed : 2]);
@@ -241,10 +243,11 @@ void ar_page_enc(unsigned index, int delta) {
     if (!U32(AMP_WIN)) { ar_amp_closed(); return; }
     int by = ch_sc_detents(index, delta);
     ArPart *p = part_ui();
-    if (!p || !by || !index) return;
+    if (!p || !by) return;
     ArSet *a = &p->a[track()];
     ar_defaults(a);
     switch (index) {
+    case 0: a->tran = (int8_t)clampi(a->tran + by, -AR_TRAN, AR_TRAN); break;
     case 1: a->flags = (uint8_t)(by > 0 ? a->flags | AR_F_LATCH : a->flags & ~AR_F_LATCH); break;
     case 2: a->mode = (uint8_t)clampi(a->mode + by, 0, AR_MODES - 1); break;
     case 3: a->speed = (uint8_t)clampi(a->speed + by, 0, AR_SPEEDS - 1); break;

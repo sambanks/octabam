@@ -56,6 +56,8 @@ CASES = (
     ("303-cycle", TB, (CYCL, S16, 1, 8, TMAJ), {0: None}, (0, 4, 7, 4, 0, 4, 7), 64),
     ("wave-lock", WV, (UP, S16, 1, 8), {0: 69, 6: None}, (5, 9, 12, 5, 9, 12, 0, 4, 7), 64),
     ("303-scale", TB, (UP, S16, 1, 8, S135), {0: None}, (0, 3, 7, 0, 3, 7), 64, MINOR, 0),
+    ("303-tran", TB, (UP, S16, 1, 8, S135, 0, 0, 4), {0: None}, (3, 7, 10, 3, 7, 10), 64, MINOR, 0),      # E, on the scale Eb
+    ("cx-tran", CX, (UP, S16, 1, 8, TMAJ, 0, 0, 0x100 - 5), {0: None}, (-5, -1, 2, -5, -1, 2), 64),
     ("303-stays", TB, (OFF, S16, 1, 8), KEYS, PLAIN, 64, MAJOR, 2),
     ("cx-stays", CX, (OFF, S16, 1, 8), KEYS, PLAIN, 64, MAJOR, 2),
     ("wave-key", WV1, (OFF, S16, 1, 8), KEYS, IN_D, 64, MAJOR, 2),

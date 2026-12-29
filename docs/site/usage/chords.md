@@ -21,9 +21,9 @@ On a MIDI track the chord applies to the keys you play in CHROMATIC mode, and li
 
 ## The Kit's 16 chords
 
-The saved chords are in [LOAD KIT](kits.md#the-kits-scale-and-chords). Press **PART** (MKI: **FUNC + MIDI**), then **RIGHT**. CHORD FACTORY opens, and **LEFT** goes back.
+The saved chords are in [EDIT KIT](kits.md#the-kits-scale-and-chords). Press **FUNC + PART** (MKI: **FUNC + MIDI**, then **FUNC + BANK**), then **RIGHT**. CHORD FACTORY opens, and **LEFT** goes back.
 
-![CHORD FACTORY in LOAD KIT](../../img/chords/factory.png)
+![CHORD FACTORY in EDIT KIT](../../img/chords/factory.png)
 
 The row of boxes shows the 16 chords. A filled box holds a chord, and the line under a box marks the one you are editing. Press a **trig key**, or UP and DOWN, to choose one and hear it.
 

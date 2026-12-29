@@ -1751,7 +1751,7 @@ def main():
         im, b0 = img("v1up"), img("base")
         same = all(im[O_LIB + k * REC:O_LIB + k * REC + REC1] == b0[O_LIB + k * REC:O_LIB + k * REC + REC1] for k in range(256))
         ax0 = im[O_LIB + REC1 + 4096:O_LIB + REC1 + 4096 + 32]           # the bus part: the same defaults in every Kit, no locks
-        blank = all(im[O_LIB + k * REC + REC1:O_LIB + (k + 1) * REC] == b"\xff" * 4096 + ax0 + b"\xff" * 384 for k in range(256))
+        blank = all(im[O_LIB + k * REC + REC1:O_LIB + (k + 1) * REC] == b"\xff" * 4096 + ax0 + b"\xff" * 384 + bytes(NT) for k in range(256))
         check(f"v1up: the version 1 file read ({len(v1)} B): every Kit as in the version 2 file ({same}), "
               f"every table empty ({blank})", same and blank)
 
@@ -1766,8 +1766,9 @@ def main():
         files = emu_card.extract_image((OUT / "v3keep.img").read_bytes())
         for ext in ("work", "strd"):
             d = next((v for n, v in files.items() if n.lower().endswith(f"/v3keep/kits.{ext}")), b"")
+            lib = im[64:O_LIB] + b"".join(im[O_LIB + k * REC:O_LIB + (k + 1) * REC - NT] for k in range(256))
             check(f"v3keep: LOAD KIT, SAVE PROJECT: kits.{ext} is version 3 ({len(d)} B), its CRC-32 holds, and is the library",
-                  d[4:8] == b"\0\0\0\3" and struct.unpack(">I", d[12:16])[0] == zlib.crc32(d[64:]) and d[64:] == im[64:])
+                  d[4:8] == b"\0\0\0\3" and struct.unpack(">I", d[12:16])[0] == zlib.crc32(d[64:]) and d[64:] == lib)
 
     # ---- a refused kits.work: listed by STORE, kept; OVERWRITE and BACKUP --------
     if (not only or "krefuse" in only) and exists("base") and "store_answer_cb" in sym:

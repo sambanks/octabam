@@ -152,11 +152,18 @@ static void note_length(ArRun *r) {
     r->lnlen = s->nlen;
 }
 
+/* TRAN over a note (raw, 64 = C): onto the scale's nearest where the track follows it. */
+static void transpose(ArRun *r, int raw) {
+    int d = r->ltran = r->set->tran;
+    if (d) d = ch_snap(ar_scale_of(r->ctx, r->set->flags), raw - 4 + d) - (raw - 4);
+    r->tofs = (int16_t)(d << 8);
+}
+
 /* The offset of place i in the chord's notes over RNGE octaves. */
 static int16_t place(ArRun *r, unsigned i) {
     unsigned oct = 0;
     while (i >= r->n) i -= r->n, oct++;
-    int o = ((r->iv[i] + 12 * (int)oct) << 8) + r->base;
+    int o = ((r->iv[i] + 12 * (int)oct) << 8) + r->base + r->tofs;
     return (int16_t)(o > 0x7fff ? 0x7fff : o < -0x7fff ? -0x7fff : o);
 }
 
@@ -278,6 +285,10 @@ static void __attribute__((noinline)) event(ArRun *r) {
     }
     if (U32(SEQ_TRANSPORT) == 1) r->ran = 1;
     if (r->lspeed != r->set->speed || r->lnlen != r->set->nlen) note_length(r);
+    if (r->ltran != r->set->tran) {                     /* TRAN turned: the chord on the note it is now */
+        transpose(r, r->note);
+        if (r->key != 0xffff) build(r, r->key >> 8, (unsigned)((r->note << 8) + r->tofs));
+    }
     r->idx = (uint8_t)next(r);
     r->ofs = place(r, r->idx);
     r->hold = r->len;
@@ -299,14 +310,15 @@ void ar_busy(uint32_t starts) {
     for (ArRun *r = ck.head; r; r = r->next) {
         uint32_t p = prec + r->prec, v = vrec + r->vrec;
         if (starts && U8(NIBBLE + r->t) & 0x10) {
+            r->next_note = (int16_t)((U16(p) + 128) >> 8);
+            transpose(r, r->next_note);
             unsigned live = r->set == &ar_aud_set ? ar_aud_set.shape - AR_SAVED + 1u : ch_wlive[r->t];
             r->base = 0;
             if (live && live <= 16) {                   /* a chord key: its notes as they were saved */
                 saved(r, live - 1);
                 r->base = (int16_t)((ar_raw[r->t] << 8) - U16(p));
-            } else build(r, r->wave && U8(p + 4) < TRCK ? U8(p + 4) : TRCK, U16(p));
+            } else build(r, r->wave && U8(p + 4) < TRCK ? U8(p + 4) : TRCK, (unsigned)(U16(p) + r->tofs));
             first(r);
-            r->next_note = (int16_t)((U16(p) + 128) >> 8);
             r->track_hold = U8(v);
             r->hold = r->len;
             r->due = ck.pos;

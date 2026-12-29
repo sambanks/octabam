@@ -5,13 +5,13 @@
 
 enum { AR_TRACKS = 8, AR_CTX = 64, AR_IV = 4 };
 enum { AR_OFF, AR_UP, AR_DOWN, AR_CYCL, AR_RND, AR_MODES };
-enum { AR_SPEEDS = 7, AR_RANGE = 4, AR_NLEN = 16 };
+enum { AR_SPEEDS = 7, AR_RANGE = 4, AR_NLEN = 16, AR_TRAN = 24 };
 enum { AR_SAVED = 32, AR_CODES = AR_SAVED + 16 };       /* a chord: 0 OFF, CHORDS' shapes and types, 32 on the Kit's saved ones */
 enum { AR_F_OFF = 1, AR_F_STAY = 2, AR_F_LATCH = 4 };   /* does not follow the scale; placed notes stay when it changes; LTCH */
 
 /* A track's settings in one Part. speed: ar_step's index. range: octaves, 1..4, 0 the arp never touched. nlen:
- * sixteenths of the arp's step. voice: CHORDS' style | bass << 4. The last four bytes are ArMidi's, which CHORDS edits. */
-typedef struct { uint8_t mode, speed, range, nlen, shape, voice, flags, spare; } ArSet;
+ * sixteenths of the arp's step. tran: semitones, +-AR_TRAN. voice: CHORDS' style | bass << 4. ArMidi's four are CHORDS' to edit. */
+typedef struct { uint8_t mode, speed, range, nlen, shape, voice, flags; int8_t tran; } ArSet;
 typedef struct { uint8_t shape, voice, flags, spare; } ArMidi;
 
 /* A Part's settings, and a Kit's (KITS keeps the same 324 bytes in its record, all zeros for a Kit from before them).
@@ -45,6 +45,8 @@ typedef struct ArRun {
     int8_t iv[AR_IV];
     uint16_t ctx;               /* the bank and Part it was armed in */
     int16_t base;               /* a chord key: its chord's bass over the track's pitch, as ofs */
+    int16_t tofs;               /* TRAN as semitones << 8 from the note, on the scale when the track follows it ... */
+    int8_t ltran;               /* ... and the TRAN it was worked out for */
 } ArRun;
 
 /* The module's clock and list; the first 16 bytes are one cache line (hooks.s has the offsets). */

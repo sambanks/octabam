@@ -83,7 +83,7 @@ which is not what an MD or MnM Kit holds.
 | keys | MKII | MKI |
 |---|---|---|
 | LOAD KIT | PART | FUNC+MIDI |
-| SAVE KIT | FUNC+PART | FUNC+MIDI, then FUNC+BANK |
+| SAVE KIT (EDIT KIT with MACHINE ARP) | FUNC+PART | FUNC+MIDI, then FUNC+BANK |
 | quick save (the Kit under the cursor, its name kept) | FUNC+PART, DOWN to the Kit, FUNC+YES | FUNC+MIDI, FUNC+BANK, DOWN to the Kit, FUNC+YES |
 | SAVE ALL KITS (the current bank's four slots into their Kits) | FUNC+PART, YES (the list opens on row 0) | FUNC+MIDI, FUNC+BANK, YES |
 | reload the current Kit from the library (KIT RELOADED) | FUNC+CUE | FUNC+CUE |
@@ -322,7 +322,7 @@ carry the Part scale: `sc_kit_put` after the Part is copied into a Kit
 (`kits_st_partsaved`, `ed_spill`), `sc_kit_get` after a Kit is copied into a
 slot (`load_into`, LOAD KIT's included, `ed_restore`). MACHINE ARP's block goes
 with the lock table (`kmsc_s2k`, `kmsc_k2s`: `nt_kit_put`, `nt_kit_get`).
-With CHORDS FACTORY and MACHINE ARP (`HAVE_NOTES`) LOAD KIT's window is 0x73 x
+With CHORDS FACTORY and MACHINE ARP (`HAVE_NOTES`) SAVE KIT is titled EDIT KIT and its first row SAVE ALL; its window is 0x73 x
 0x40 and CHORDS FACTORY draws the scale and the chords beside the list
 (`ch_km_open`, `ch_km_opened`, `ch_km_draw`). A module that follows Kit changes (BRAIN's
 per-Kit knob names, for one) would take these routines in `kits.s`:

@@ -1,5 +1,7 @@
 AMP SETUP on an audio track has a list on its left. On a [WAVE](wavecf.md), [CX OSC](cxosc.md) or [OCTA-303](octa303.md) track it holds the track's chord and an arpeggiator. On a FLEX or STATIC track it says whether the track plays in the Kit's scale.
 
+[Play chords and arps on WAVE, CX OSC and OCTA-303](../../howto/machine-chords-arps.md) goes through it step by step.
+
 ## Opening it
 
 Press **FUNC + AMP** on an audio track. **UP** and **DOWN** choose a row, and the knobs edit it as you turn. It opens on the row you used last.
@@ -36,6 +38,7 @@ WAVE's SRC page has a CHRD knob of its own. On **TRCK**, its last position, WAVE
 
 | knob | values | what it does |
 | --- | --- | --- |
+| A TRAN | -24 to +24 | moves the whole arp by semitones, onto the nearest note of the scale; you hear it as you turn |
 | B LTCH | OFF, ON | a key you let go plays on, until you press it again or press another |
 | C MODE | OFF, UP, DOWN, CYCL, RND | the order of the notes; CYCL goes up and back down |
 | D SPD | 1/64 to 1/1 | the time between notes |

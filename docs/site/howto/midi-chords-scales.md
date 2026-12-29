@@ -13,8 +13,8 @@ published remixes have both.
 
 ## 1. Choose the scale
 
-1. Press **PART** (MKI: **FUNC + MIDI**). LOAD KIT opens on the loaded Kit,
-   with its scale on the right.
+1. Press **FUNC + PART** (MKI: **FUNC + MIDI**, then **FUNC + BANK**). EDIT
+   KIT opens, with the scale of the Kit you are on at the right.
 2. **Turn A** (KEY) to **D**.
 3. **Push B** (SCAL) in like a button. The scale window opens.
 4. Press **DOWN** to **HARMONIC MINOR** and press **RIGHT**.
@@ -34,9 +34,9 @@ KEY now shows `D` and SCAL `PHRD`. All the Kit's tracks share the scale.
 
 ## 3. Fill the chords from the scale
 
-A Kit has 16 saved chords, one per trig key. They are in LOAD KIT too.
+A Kit has 16 saved chords, one per trig key. They are in EDIT KIT too.
 
-1. Press **PART**, then **RIGHT**. CHORD FACTORY opens, with a box for each
+1. In EDIT KIT (**FUNC + PART**), press **RIGHT**. CHORD FACTORY opens, with a box for each
    chord.
 2. Press **YES**. With every box empty, it fills all 16: a triad on each step
    of the scale, the first again an octave up, then their seventh chords.
@@ -99,7 +99,8 @@ changes.
 
 ## 6. Save
 
-SAVE KIT keeps the scale and the chords in the Kit. SAVE PROJECT keeps them
+Press **FUNC + PART**, then **YES** on SAVE ALL: the Kits of the bank are
+saved with their scale and chords. SAVE PROJECT keeps them
 with the project. A scale chosen and not saved is lost at power-off.
 
 ## 7. Arpeggiate the chords
@@ -135,7 +136,8 @@ order pressed, and at random. The arpeggiator's notes stay in the scale.
 
 | what you see | why |
 | --- | --- |
-| LOAD KIT shows no scale | the cursor is on another Kit. Move it back to the loaded one, marked by where the list opens. |
+| There is no scale beside the list of Kits | that is LOAD KIT (**PART**). The scale is in EDIT KIT (**FUNC + PART**). |
+| CHORD FACTORY shows ROOT where DEGR should be | the Kit has no scale (step 1). ROOT picks the chord's note instead. |
 | YES in CHORD FACTORY does nothing | some boxes are filled already. It only fills when all 16 are empty. |
 | No sound from the synth | CHAN is OFF (step 2), the synth is on another channel, or the cable is in MIDI IN. |
 | The trig keys select tracks | the trig mode is TRACKS (step 4). |

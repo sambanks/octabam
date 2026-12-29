@@ -557,10 +557,10 @@
     },
     "scale": {
       "image": "kits/scale.png",
-      "caption": "LOAD KIT with the cursor on the loaded Kit: A KEY and B SCAL are the Kit's scale; RIGHT opens its chords.",
+      "caption": "EDIT KIT: A KEY and B SCAL are the scale of the Kit you are on; RIGHT opens its chords.",
       "remix": "test/machine-arp",
       "source": "emulator panel UART",
-      "firmware_sha256": "6d3e036bee835f57bc3032e4675eeb96d615377a7cd36a87cf9903639107ec54"
+      "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
     }
   },
   "tuner": {
@@ -1350,17 +1350,17 @@
   "chords": {
     "factory": {
       "image": "chords/factory.png",
-      "caption": "CHORD FACTORY, in LOAD KIT: the 16 saved chords as boxes, the one edited underlined, its notes on the keys, and SHPE, STYL, BASS, DEGR and OCT.",
+      "caption": "CHORD FACTORY, in EDIT KIT: the 16 saved chords as boxes, the one edited underlined, its notes on the keys, and SHPE, STYL, BASS, DEGR and OCT.",
       "remix": "test/machine-arp",
       "source": "emulator panel UART",
-      "firmware_sha256": "6d3e036bee835f57bc3032e4675eeb96d615377a7cd36a87cf9903639107ec54"
+      "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
     },
     "chord-row": {
       "image": "chords/chord-row.png",
       "caption": "MIDI NOTE SETUP, CHORD row: the chord the track's keys play, whether it plays in the Kit's scale (SCAL), and HARM.",
       "remix": "test/machine-arp",
       "source": "emulator panel UART",
-      "firmware_sha256": "6d3e036bee835f57bc3032e4675eeb96d615377a7cd36a87cf9903639107ec54"
+      "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
     }
   },
   "machine-arp": {
@@ -1369,28 +1369,28 @@
       "caption": "AMP SETUP on an OCTA-303 track, the CHORD row: SHPE, STYL and BASS build the chord from the Kit's scale, SCAL says whether the track plays in it.",
       "remix": "test/machine-arp",
       "source": "emulator panel UART",
-      "firmware_sha256": "6d3e036bee835f57bc3032e4675eeb96d615377a7cd36a87cf9903639107ec54"
+      "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
     },
     "arp": {
       "image": "machine-arp/arp.png",
-      "caption": "The ARP row: LTCH, MODE, SPD, RNGE and NLEN. Under the list, what the arp plays.",
+      "caption": "The ARP row: TRAN, LTCH, MODE, SPD, RNGE and NLEN. Under the list, what the arp plays.",
       "remix": "test/machine-arp",
       "source": "emulator panel UART",
-      "firmware_sha256": "6d3e036bee835f57bc3032e4675eeb96d615377a7cd36a87cf9903639107ec54"
+      "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
     },
     "chord-src": {
       "image": "machine-arp/chord-src.png",
       "caption": "The CHORD row on a WAVE track whose SRC page has a chord of its own: SRC and its name. SHPE turned takes over.",
       "remix": "test/machine-arp",
       "source": "emulator panel UART",
-      "firmware_sha256": "6d3e036bee835f57bc3032e4675eeb96d615377a7cd36a87cf9903639107ec54"
+      "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
     },
     "scale": {
       "image": "machine-arp/scale.png",
       "caption": "The SCALE row on a FLEX track: whether it plays in the Kit's scale.",
       "remix": "test/machine-arp",
       "source": "emulator panel UART",
-      "firmware_sha256": "6d3e036bee835f57bc3032e4675eeb96d615377a7cd36a87cf9903639107ec54"
+      "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
     }
   }
 }

@@ -2769,24 +2769,16 @@ load_menu:
         pea     MSEL
         movel   %d0,%sp@-
         pea     LROWS
-        .if     HAVE_NOTES              | the Kit's scale and saved chords beside the list
-        movel   %d0,%sp@-
-        jsr     ch_km_open
-        addql   #4,%sp
-        .endif
         lea     T_LOADKIT,%a0
         bsr.w   k_open
         lea     %sp@(20),%sp
-        .if     HAVE_NOTES
-        jsr     ch_km_opened
-        .endif
         moveq   #1,%d0
         movel   %d0,MOWN
         movem.l %sp@,%d2-%d7/%a2-%a6
         lea     %sp@(44),%sp
 m_out:  rts
 
-| save_menu: SAVE ALL KITS, then the 255 Kits; the cursor on SAVE ALL KITS,
+| save_menu (EDIT KIT with MACHINE ARP): SAVE ALL KITS, then the 255 Kits; the cursor on SAVE ALL KITS,
 | the list's top row.
 save_menu:
         tstl    T_OBJ
@@ -2807,9 +2799,15 @@ save_menu:
         pea     MSEL
         movel   %d0,%sp@-
         pea     LROWS
+        .if     HAVE_NOTES              | the scale and saved chords beside the list
+        jsr     ch_km_open
+        .endif
         lea     T_SAVEKIT,%a0
         bsr.w   k_open
         lea     %sp@(20),%sp
+        .if     HAVE_NOTES
+        jsr     ch_km_opened
+        .endif
         moveq   #2,%d0
         movel   %d0,MOWN
         movem.l %sp@,%d2-%d7/%a2-%a6
@@ -2863,7 +2861,7 @@ k_open:
         moveq   #35+LTITLE,%d0          | the stock list's 35 (4 rows) and the band
         addil   #16,%d4
         .if     HAVE_NOTES
-        tstb    ch_km                   | LOAD KIT: NOTE SETUP's size
+        tstb    ch_km                   | EDIT KIT: NOTE SETUP's size
         beq.s   5f
         moveq   #0x40,%d0
         moveq   #0x73,%d4
@@ -4516,6 +4514,8 @@ migrate:
         bsr.w   name6
         clrb    %a3@(6)
         clrb    %a3@(7)
+        clrl    %a3@(8)                 | flags and reserved: no Part scale kept, not what the memory held
+        clrl    %a3@(12)
         movel   %d6,%d0
         bsr.w   set_valid
         lea     KIMG+O_RESID,%a0
@@ -5204,10 +5204,18 @@ T_UNDO:    .asciz  "UNDO KIT"
 T_LOADED:  .asciz  "KIT LOADED"
 T_KRELOAD: .asciz  "KIT RELOADED"
 T_SAVED:   .asciz  "KIT SAVED"
+        .if     HAVE_NOTES              | the list is narrower beside the scale
+T_SAVEALL: .asciz  "SAVE ALL"
+        .else
 T_SAVEALL: .asciz  "SAVE ALL KITS"
+        .endif
 T_ALLSAVED: .asciz "ALL KITS SAVED"
 T_LOADKIT: .asciz  "LOAD KIT"
+        .if     HAVE_NOTES
+T_SAVEKIT: .asciz  "EDIT KIT"
+        .else
 T_SAVEKIT: .asciz  "SAVE KIT"
+        .endif
 T_FYLOAD:  .asciz  "LOAD KIT: NO SAVE"
 T_EMPTY:   .asciz  "EMPTY KIT"
 T_NOUNDO:  .asciz  "NO UNDO KIT"

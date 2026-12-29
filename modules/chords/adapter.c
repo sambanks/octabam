@@ -242,8 +242,9 @@ static unsigned ui_track(void) {
 }
 
 DATA uint8_t ch_acur[8];        /* the slot each WAVE track last played + 1, 0 none */
-DATA uint8_t ch_akey[CH_SLOTS]; /* a chord key held on a WAVE track: stock's key index + 1 */
+DATA uint8_t ch_akey[CH_SLOTS]; /* a chord key held on an audio track: stock's key index + 1, AKEY_OLD another took over */
 DATA uint8_t ch_akey_t[CH_SLOTS];
+enum { AKEY_OLD = 0xff };
 
 static uint8_t *current(void) {
     return U32(MIDI_MODE) ? ch_current : ch_acur;
@@ -319,6 +320,8 @@ static void audio_key(unsigned key, unsigned edge) {
                 if (wave) FN(LOCK_WRITE, unsigned, unsigned, unsigned, unsigned, uint32_t)(t, 2, 32 + key, (unsigned)step, U32(REC_CTX));
             }
         }
+        /* Every chord key is the same key to stock, so only the newest one's release may end the note. */
+        for (unsigned k = 0; k < CH_SLOTS; k++) if (ch_akey[k] && ch_akey_t[k] == t) ch_akey[k] = AKEY_OLD;
         ch_akey[key] = (uint8_t)(i + 1);
         ch_akey_t[key] = (uint8_t)t;
         ch_acur[t] = (uint8_t)(key + 1);
@@ -326,6 +329,10 @@ static void audio_key(unsigned key, unsigned edge) {
         return;
     }
     if (!ch_akey[key]) return;
+    if (ch_akey[key] == AKEY_OLD) {
+        ch_akey[key] = 0;
+        return;
+    }
     unsigned t = ch_akey_t[key];
     FN(AKEY, unsigned, unsigned, unsigned)(t, ch_akey[key] - 1u, 0);
     if (ch_wlive[t] == key + 1) ch_wlive[t] = 0;
@@ -764,24 +771,25 @@ void ch_cell(uint32_t s, unsigned k, const char *label, const char *v) {
     cell_text(s, x + 9, y - 11, v);
 }
 
-/* Under a list: two octaves of keys from C, the chord's notes marked. */
+enum { MKII_FLAG = 0x46c8d18cu };    /* long: 1 on an MKII (PANEL.md section 4c) */
+
+/* Under a list: an octave of keys from C, a mark on each the chord plays. */
 static void keyboard(uint32_t s, int y, const ChVoicing *v) {
     static const uint8_t white[7] = {0, 2, 4, 5, 7, 9, 11}, black[5] = {1, 3, 6, 8, 10}, at[5] = {0, 1, 3, 4, 5};
     uint32_t on = 0;
-    unsigned c = v->note[0] - v->note[0] % 12u;
-    for (unsigned k = 0; k < v->n; k++)
-        if (v->note[k] - c < 24) on |= 1u << (v->note[k] - c);
+    for (unsigned k = 0; k < v->n; k++) on |= 1u << v->note[k] % 12u;
     fill(s, 5, y, 47, y + 11, 1);
-    for (unsigned i = 0; i < 14; i++) {
-        int x = 6 + 3 * (int)i;
-        fill(s, x, y + 1, x + 1, y + 10, 0);
-        if (on >> (white[i % 7] + 12 * (i / 7)) & 1) fill(s, x, y + 1, x + 1, y + 3, 1);
+    for (unsigned i = 0; i < 7; i++) {
+        int x = 6 + 6 * (int)i;
+        fill(s, x, y + 1, x + 4, y + 10, 0);
+        if (on >> white[i] & 1) fill(s, x + 1, y + 2, x + 3, y + 3, 1);
     }
-    for (unsigned i = 0; i < 10; i++) {
-        int x = 7 + 3 * (at[i % 5] + 7 * (int)(i / 5));
+    for (unsigned i = 0; i < 5; i++) {
+        int x = 10 + 6 * at[i];
         fill(s, x, y + 5, x + 2, y + 10, 1);
-        if (on >> (black[i % 5] + 12 * (i / 5)) & 1) fill(s, x + 1, y + 6, x + 1, y + 8, 0);
+        if (on >> black[i] & 1) fill(s, x + 1, y + 6, x + 1, y + 8, 0);
     }
+    if (U32(MKII_FLAG)) fill(s, 5, y, 47, y + 11, -1);      /* a set pixel is lit there: white keys lit, black keys dark */
 }
 
 /* The sixteen saved chords, a box each: filled when it holds one, the one chosen underlined. */
@@ -978,10 +986,8 @@ static void follow_enc(unsigned index, int delta) {
     redraw();
 }
 
-static unsigned km_away(void);
 
 static void scale_enc(unsigned index, int delta) {
-    if (km_away()) return;
     unsigned midi = U32(MIDI_MODE) && !ch_track(1, 0);
     if (index == 0) ch_sc_key_turn(index, delta);
     else if (index == 1) ch_sc_scale_turn(index, delta);
@@ -1096,7 +1102,7 @@ void ch_row_enc(unsigned kind, unsigned index, int delta) {
 }
 
 void ch_row_push(unsigned kind, unsigned code) {
-    if (kind == ROW_SCALE && code == 0x39 && !km_away()) ch_sc_pick();
+    if (kind == ROW_SCALE && code == 0x39) ch_sc_pick();
 }
 
 /* ch_layer and ch_sc_layer. */
@@ -1174,9 +1180,8 @@ void ch_host_row(void (*draw)(void), unsigned kind) {
     ns_layers_on(kind);
 }
 
-/* ---- the kits menu (KITS' LOAD KIT, with MACHINE ARP) ----
- * The list of Kits as it was, wider: beside it the key and scale of the Kit loaded, while the cursor is on it (the row it
- * opens on); RIGHT, CHORD FACTORY, the Kit's sixteen saved chords; LEFT goes back. The keys the list has stay its own:
+/* ---- the kits menu (KITS' SAVE KIT, titled EDIT KIT with MACHINE ARP) ----
+ * The list as it was, wider: beside it the key and scale of the Kit being played, the one a row's YES saves; RIGHT, CHORD FACTORY, the Kit's sixteen saved chords; LEFT goes back. The keys the list has stay its own:
  * ours are RIGHT, LEFT and the knobs, which it leaves unused, and the trig keys, UP / DOWN and YES in CHORD FACTORY. */
 enum {
     M_LABELS = 0x460e5e2cu,     /* the stock list: -> its rows' names, */
@@ -1193,14 +1198,9 @@ enum {
 };
 enum { KM_CLOSED, KM_LIST, KM_CHORDS };
 extern const uint8_t ch_km_layer[], ch_km2_layer[];
-DATA uint8_t  ch_km = 0;        /* what LOAD KIT shows, 0 closed */
+DATA uint8_t  ch_km = 0;        /* what EDIT KIT shows, 0 closed */
 DATA uint8_t  ch_km_pushed = 0;
 DATA uint8_t  ch_km_opening = 0;    /* the window being made closes the one before */
-DATA uint32_t ch_km_row = 0;    /* the row it opened on */
-
-static unsigned km_away(void) {
-    return ch_km == KM_LIST && U32(M_AT) != ch_km_row;
-}
 
 static void km_list(uint32_t s) {
     unsigned top = U32(M_TOP), n = U32(M_COUNT), rows = U32(M_ROWS);
@@ -1211,13 +1211,12 @@ static void km_list(uint32_t s) {
     }
     if (top) text(FONT, s, KIT_X - 7, 19, (const char *)ARROW_UP);
     if (top + rows < n) text(FONT, s, KIT_X - 7, 13, (const char *)ARROW_DOWN);
-    if (!km_away()) text(FONT, s, 5, 5, "CHORD FACT >");
+    text(FONT, s, 5, 5, "CHORD FACT >");
 }
 
 static void km_chords(uint32_t s) {
     const ChSlot *c = &slots()[ch_slot];
     char *p = ch_text;
-    text(FONT, s, 5, 48, (const char *)(uintptr_t)U32(U32(M_LABELS) + 4 * ch_km_row));
     if (ch_slot < 9) *p++ = '0';
     p = put_u(p, ch_slot + 1u);
     *p++ = ' ';
@@ -1225,15 +1224,15 @@ static void km_chords(uint32_t s) {
     if (c->v.n && ch_identify(&c->v, &r, &t)) p = put_s(put_s(p, note_names[r % 12]), type_cells[t]);
     else p = put_s(p, c->v.n ? "USER" : "--");
     *p = 0;
-    text(FONT, s, 5, 41, ch_text);
-    fill(s, 4, 40, KIT_X - 3, 46, -1);
-    boxes(s, 5, 34);
-    if (c->v.n) keyboard(s, 17, &c->v);
-    else if (bank_empty()) text(FONT, s, 5, 22, "YES: FILL");
-    text(FONT, s, 5, 5, "< SCALE");
+    text(FONT, s, 5, 48, ch_text);
+    fill(s, 4, 47, KIT_X - 3, 53, -1);
+    boxes(s, 4, 40);
+    if (c->v.n) keyboard(s, 20, &c->v);
+    else if (bank_empty()) text(FONT, s, 5, 25, "YES: FILL");
+    text(FONT, s, 5, 5, "< KIT");
 }
 
-/* KITS' draw of LOAD KIT (kits.s kits_ldraw). */
+/* KITS' draw of EDIT KIT (kits.s kits_ldraw). */
 void ch_km_draw(void) {
     if (!U32(M_WIN)) return;
     uint32_t s = U32(M_WIN) + 36;
@@ -1245,7 +1244,7 @@ void ch_km_draw(void) {
     fill(s, KIT_X - 1, 3, right, 0x35, 0);              /* a long name ends at the line */
     FN(DOTS_V, uint32_t, int, int, int, int)(s, KIT_X - 1, 2, 0x36, 1);
     if (ch_km == KM_CHORDS) slot_cells(s);
-    else if (!km_away()) scale_draw(s);
+    else scale_draw(s);
     ch_seen = ch_sc_part();
     FN(DOTS_H, uint32_t, int, int, int)(s, KIT_X - 1, 0x1c, (int)U32(s) - 4);
     FN(DOTS_C, uint32_t, int, int, int, int, int)(s, KIT_X + 19, 2, KIT_X + 19, 0x36, 1);
@@ -1259,7 +1258,7 @@ static void km_draw(void) {
 
 /* RIGHT and LEFT. */
 void ch_km_right(void) {
-    if (ch_km != KM_LIST || km_away()) return;
+    if (ch_km != KM_LIST) return;
     ch_km = KM_CHORDS;
     if (ch_slot >= CH_SLOTS) ch_slot = 0;
     ch_host_row(km_draw, ROW_SLOT);
@@ -1273,7 +1272,7 @@ void ch_km_left(void) {
     ch_km = KM_LIST;
     FN(LPOP, const void *)(ch_km2_layer);
     ch_host_row(km_draw, ROW_SCALE);
-    FN(WTITLE, uint32_t, const char *, int)(U32(M_WIN), "LOAD KIT", 0);
+    FN(WTITLE, uint32_t, const char *, int)(U32(M_WIN), "EDIT KIT", 0);
     km_draw();
 }
 
@@ -1285,10 +1284,9 @@ void ch_km_ud(unsigned key) {
     redraw();
 }
 
-/* KITS' calls: before LOAD KIT opens on `row`, once it is open, and as the list closes. */
-void ch_km_open(unsigned row) {
+/* KITS' calls: before EDIT KIT opens, once it is open, and as the list closes. */
+void ch_km_open(void) {
     ch_km = KM_LIST;
-    ch_km_row = row;
     ch_km_opening = 1;
 }
 

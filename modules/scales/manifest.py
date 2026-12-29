@@ -8,7 +8,7 @@ its tonic (IONIAN = 1010 1101 0101), named by an ID that never changes.
 Other modules ask it (sc_mask, sc_name, sc_snap, ...) and open its chooser
 (sc_pick) rather than carry their own tables: README "Service".
 
-The Part scale: one scale and tonic per bank and Part, set in KITS' LOAD KIT
+The Part scale: one scale and tonic per bank and Part, set in KITS' EDIT KIT
 with MACHINE ARP, else with FUNC + encoder F pushed from any track (the
 chooser with an OFF row; encoder F turns the tonic). Every track follows it: SCALE QUANTIZER's snaps (its
 SCALE_AT accessor answers the Part scale, and its SCALE / ROOT bytes are
@@ -122,7 +122,7 @@ MODULE = Module(
     evidence=(Evidence(Level.UNIT, unit="MKII", who="djib", image="OCTABAM26", date="2026-10-31",
         note="(live-djib, BUILD 26), 31 Oct 2026: the chooser, the snapped notes and LEDs, scales.work across SAVE"
              " PROJECT and a power cycle; verify_scales on MKI and MKII"),),
-    doc="One catalogue of 52 scales in 9 families; a scale per Part (in LOAD KIT, or FUNC + push encoder F) that "
+    doc="One catalogue of 52 scales in 9 families; a scale per Part (in EDIT KIT, or FUNC + push encoder F) that "
         "every track follows -- SCALE QUANTIZER's snaps, the MIDI tracks, CHORDS FACTORY; a MIDI "
         "track's own scale on ARP SETUP's KEY (turn: the tonic; push: the chooser, FOLLOW PART "
         "puts it back); the CHROMATIC trig keys light the scale; HARM on a MIDI track's NOTE SETUP "

@@ -8,7 +8,7 @@ on channel 1). Each run is a timed panel script from a fresh boot (MIDI,
 then the keys below); the saved chords, the rows' state and the MIDI OUT are
 read back at the end. The scale is OFF unless a run says so.
 
-The saved chords' editor is LOAD KIT's CHORD FACTORY (PART, RIGHT) in a remix
+The saved chords' editor is EDIT KIT's CHORD FACTORY (FUNC + PART, RIGHT) in a remix
 with MACHINE ARP, else MIDI NOTE SETUP's CHORD 01 row (FUNC + SRC, DOWN; again
 past SCALE). Its knobs: SHPE STYL BASS ROOT (DEGR in a scale) OCT.
 
@@ -135,7 +135,7 @@ UP, DOWN, YES, NO = 0x33, 0x20, 0x31, 0x32
 
 
 SCALE_ROW = [0]     # 1 when NOTE SETUP's SCALE row sits between TRACK and CHORD 01 (SCALES, no MACHINE ARP: main)
-ARP = [0]           # 1 with MACHINE ARP: the editor is LOAD KIT's CHORD FACTORY
+ARP = [0]           # 1 with MACHINE ARP: the editor is EDIT KIT's CHORD FACTORY
 PART, LEFT, RIGHT = 0x1d, 0x34, 0x21
 
 
@@ -146,7 +146,8 @@ def setup(t0=2200):
 
 def chords(t0=2200):
     """The saved chords' editor opened."""
-    return tap(t0, PART) + tap(t0 + 600, RIGHT) if ARP[0] else setup(t0) + [(t0 + 850, "scale-row down")]
+    return ([(t0, f"key {FUNC:#x} down")] + tap(t0 + 100, PART) + [(t0 + 300, f"key {FUNC:#x} up")]
+            + tap(t0 + 700, RIGHT)) if ARP[0] else setup(t0) + [(t0 + 850, "scale-row down")]
 
 
 def turn(t, n, d):

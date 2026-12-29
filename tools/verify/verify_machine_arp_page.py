@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""AMP SETUP on an audio track and LOAD KIT's scale and chords (modules/machine-arp page.c, modules/chords) under the
+"""AMP SETUP on an audio track and EDIT KIT's scale and chords (modules/machine-arp page.c, modules/chords) under the
 port, driven by the panel's keys and knobs.
 
 Track 1 is WAVE, track 2 OCTA-303 and track 3 CX OSC in every Part; track 4 is a FLEX track. FUNC + AMP: AMP, CHORD and
 ARP on the three machines, AMP and SCALE on the FLEX track, each knob writing what it shows. A CHROMATIC key: one START
-with the arp off; with it on, an arpeggio that ends with the key, or with LTCH plays on until the same key again. PART:
+with the arp off; with it on, an arpeggio that ends with the key, or with LTCH plays on until the same key again. FUNC + PART:
 A and B the Part's scale, whose notes the CHROMATIC lights show, RIGHT its sixteen chords and LEFT back; a second
 opening is the list again, and every close leaves no layer. The CHORDS trig mode: a saved chord at once on WAVE, one
-note after another on the other two. SAVE KIT and LOAD KIT carry the chords and the scale.
+note after another on the other two. EDIT KIT's save and LOAD KIT carry the chords and the scale.
 
     OT_PROJECT=<a project fixture> python3 tools/verify/verify_machine_arp_page.py machine-arp
 
@@ -28,6 +28,7 @@ from ab_fixture import prepare  # noqa: E402
 OUT = ROOT / "out/machine-arp/page-gate"
 SHOTS = os.environ.get("MA_SHOTS")
 NIBBLE, TRIGMODE = 0x46104D0C, 0x460D16F0
+M_WIN, M_AT, T_OBJ = 0x460e5e30, 0x460e5e40, 0x460e7612          # the stock list and its cursor; the name editor
 UP, DORIAN = 1, 2
 STAY, LATCH = 2, 4
 
@@ -100,11 +101,11 @@ def main():
             return [float(r[0]) / 44.1 for r in rows if int(r[2], 16) == NIBBLE + t and int(r[3], 16) & 0x10]
 
         def state():
-            """AMP SETUP's list, LOAD KIT's screen, its keys and the saved chords' editor: all 0 with everything closed."""
+            """AMP SETUP's list, EDIT KIT's screen, its keys and the saved chords' editor: all 0 with everything closed."""
             return (*(mem(sym[n], 1)[0] for n in ("ar_pushed", "ch_km", "ch_km_pushed")), mem(sym["ch_ns_on"], 4)[3])
 
         def setting(t):
-            return tuple(mem(sym["ar_set"] + 8 * t, 7))
+            return tuple(mem(sym["ar_set"] + 8 * t, 8))
 
         def poke(at, *values):
             for k, v in enumerate(values):
@@ -197,6 +198,9 @@ def main():
             press("down", 2)
             knob(1, 4)
             check(f"{name}: LTCH ON", setting(t)[6] & LATCH, setting(t))
+            knob(0, -4)
+            check(f"{name}: TRAN one down", setting(t)[7] == 0xff, setting(t))
+            knob(0, 4)
             press("no")
             p.run(200)
             starts(t, key("trig5", True), 300)
@@ -211,11 +215,16 @@ def main():
 
         before = scale()
         kit()
-        check("PART: the kits, its keys", state()[:3] == (0, 1, 1), state())
+        check("PART: LOAD KIT, stock's list alone", state() == (0, 0, 0, 0) and mem(M_WIN, 4) != bytes(4), state())
+        shot("load")
+        press("no")
+        p.run(300)
+        kit(func=True)
+        check("FUNC + PART: EDIT KIT, its keys", state()[:3] == (0, 1, 1), state())
         shot("kit")
         knob(1, 4)
         knob(1, 4)
-        check("PART: B two on, DORIAN on C", before == (0, 0) and scale() == (DORIAN, 0), scale())
+        check("FUNC + PART: B two on, DORIAN on C", before == (0, 0) and scale() == (DORIAN, 0), scale())
         shot("kit-scale")
         press("right")
         check("RIGHT: the chords", state() == (0, 2, 1, 1), state())
@@ -223,13 +232,22 @@ def main():
         n, first = chords()
         check("YES: all sixteen from the scale", n == 16 and [x % 12 for x in first] == [0, 3, 7], (n, first))
         shot("chords")
+        dirty = mem(sym["KDIRTY"], 4)
+        press("yes")
+        check("YES again: nothing filled, saved or closed", chords() == (n, first) and mem(sym["KDIRTY"], 4) == dirty
+              and state() == (0, 2, 1, 1) and mem(T_OBJ, 4) == bytes(4), state())
         press("left")
         check("LEFT: the list again", state() == (0, 1, 1, 0), state())
+        press("down", 3)
+        press("right")
+        check("RIGHT with the cursor on another Kit: the chords", state() == (0, 2, 1, 1), state())
+        press("left")
+        check("LEFT: the cursor where it was", state() == (0, 1, 1, 0) and mem(M_AT, 4)[3] == 3, mem(M_AT, 4)[3])
         press("no")
         p.run(300)
         check("NO: closed, no layer left", state() == (0, 0, 0, 0), state())
-        kit()
-        check("PART again: the list", state()[:3] == (0, 1, 1), state())
+        kit(func=True)
+        check("FUNC + PART again: the list", state()[:3] == (0, 1, 1), state())
         press("no")
         p.run(300)
 
@@ -239,6 +257,8 @@ def main():
         check("CHROMATIC: the lights are C Dorian", lights == dorian << 8, hex(lights))
 
         trig_mode(2)
+        poke(sym["ar_set"] + 96, 1)
+        poke(sym["ar_set"] + 100 + 14, 3, 50, 53, 57)       # a second saved chord, for two keys held
         for t, name in enumerate(names):
             track(t)
             poke(sym["ar_set"] + 8 * t, 0)
@@ -247,16 +267,34 @@ def main():
             p.key("trig1", False)
             p.run(150)
             check(f"{name}: and ends with the key", not starts(t, lambda: None, 800))
+            amp(t)
+            press("down", 2)
+            knob(2, 4)
+            check(f"{name}: MODE UP", setting(t)[0] == UP, setting(t))
+            press("no")
+            p.run(200)
+            p.key("trig1", True)
+            p.run(300)
+            p.key("trig2", True)
+            p.run(300)
+            held = starts(t, key("trig1", False), 1000)
+            check(f"{name}: arp on, the first of two keys let go: the second's chord plays on",
+                  len(held) >= 6 and mem(sym["ch_wlive"] + t, 1) == bytes([2]), len(held))
+            check(f"{name}: and ends with the second", not starts(t, key("trig2", False), 800)[1:])
+            poke(sym["ar_set"] + 8 * t, 0)
 
         kit(func=True)
         shot("save")
         press("down", 2)
         press("yes")
         p.run(600)
+        check("YES on a Kit: its name", mem(T_OBJ, 4) != bytes(4), mem(T_OBJ, 4).hex())
+        shot("name")
         press("yes")
         p.run(1500)
+        check("YES: saved, every layer gone", mem(T_OBJ, 4) == bytes(4) and state() == (0, 0, 0, 0), state())
         saved = chords(), scale()
-        kit()
+        kit(func=True)
         press("right")
         knob(0, 4)
         press("left")

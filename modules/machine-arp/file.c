@@ -68,6 +68,7 @@ static void sane(ArPart *p) {
         ArSet *a = &p->a[t];
         if (a->mode >= AR_MODES || a->speed >= AR_SPEEDS || a->range > AR_RANGE || a->nlen > AR_NLEN || !a->nlen != !a->range)
             a->mode = a->speed = a->range = a->nlen = 0;
+        if (a->tran > AR_TRAN || a->tran < -AR_TRAN) a->tran = 0;
         if (a->mode) ar_defaults(a);
         sane_chord((ArMidi *)&a->shape);
         sane_chord(&p->m[t]);

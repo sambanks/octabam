@@ -34,7 +34,7 @@ MODULE = Module(
     doc="A chord and an arpeggiator for WAVE, CX OSC and OCTA-303 tracks, in AMP SETUP (FUNC + AMP), UP / DOWN: the "
         "chord every key and trig plays, built from the Kit's scale while the track follows it, and an arp over 1-4 "
         "octaves of it, 1/64 to 1/1, that a held key or a trig runs and LTCH keeps going. The Kit's scale and its "
-        "sixteen saved chords are in LOAD KIT (KITS). Saved with the project and with a Kit.",
+        "sixteen saved chords are in EDIT KIT (KITS). Saved with the project and with a Kit.",
     linked=(Linked("ar", "modules/machine-arp/arp_unit.s", cpu="5475", dram=True, include=_inc),),
     detours=(
         Detour(0x4000D0AE, H("d1fc80000110"), "ar", "ar_hook",
@@ -42,7 +42,7 @@ MODULE = Module(
         Detour(0x4004FC84, H("2002eb8841f946c7dfda"), "ar", "ar_key_hook",
                "a CHROMATIC key on an audio track: onto the scale, or the end of a latched arp", pad_to=10),
         Detour(0x4006D754, H("4ab9460e5e30"), "ar", "ar_km_close_hook",
-               "a stock list closed: LOAD KIT's scale and chords (CHORDS FACTORY) let go of the keys"),
+               "a stock list closed: EDIT KIT's scale and chords (CHORDS FACTORY) let go of the keys"),
         Detour(0x40059D78, H("2079400bb9a0"), "ar", "ar_amp_open_hook",
                "AMP SETUP opened: the list's UP / DOWN and the row's knobs on top"),
         Detour(0x40056880, H("4ab9400bb97c"), "ar", "ar_amp_close_hook",
