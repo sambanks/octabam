@@ -25,11 +25,13 @@ STORE_ID = "octabam.usb-midi-tracks"
 
 
 def send_inc(modules, remix):
-    """remix.inc: the get_send macro (0 OFF, 1 NOTES, 2 NOTES+CC)."""
-    from remix import brain
+    """remix.inc: the get_send macro (0 OFF, 1 NOTES, 2 NOTES+CC), and HOOKS's FLEX renderer chain."""
+    from remix import brain, hooks_flags
     mods = modules if isinstance(modules, dict) else {}
+    keys = set(modules) if modules is not None else set()
     return ("| remix.inc -- USB MIDI TRACKS (modules/usb-midi-tracks/manifest.py)\n"
-            + brain.read_macro(remix, mods, STORE_ID, "SEND", "get_send"))
+            + brain.read_macro(remix, mods, STORE_ID, "SEND", "get_send")
+            + hooks_flags.inc("USB MIDI TRACKS", keys))
 
 
 MODULE = Module(

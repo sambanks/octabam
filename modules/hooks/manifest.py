@@ -261,6 +261,45 @@ MACHINE_ROWS = (
     ("SAWWW", "sw_type"),
     ("CX OSC", "fm_type"),          # last: its routines hand on only the render chain
 )
+# Dual-mode machines: beside MACHINES (modules/machines) they are its clients and drop their machine-list
+# detours/pokes, keeping only their engine hooks.
+CLIENT_MACHINES = ("OCTA303", "WAVE CF", "SAWWW")
+
+# ---- flex_render, retrig, pb_page (codeless) --------------------------------
+# When MACHINES owns the machine list (or USB MIDI TRACKS, GRANULAR or ANALOG BD shares the FLEX kind
+# entry 0x400d6438 with a machine), machine_rows does not cover every claimant of 0x400d6438, 0x4000c634
+# or 0x40031ece. These three codeless bridges chain them in order without extra runtime stubs:
+#   * flex_render (0x400d6438, and 0x400d6434 when USB MIDI TRACKS meets CX OSC): USB MIDI TRACKS queues
+#     USB MIDI first (carrying CX OSC's eight-long accessor header before utm_render when CX OSC is
+#     present), then CX OSC, OCTA303, WAVE CF, SAWWW, GRANULAR, ANALOG BD, and stock 0x40004008;
+#   * retrig (0x4000c634): OCTA303 -> WAVE CF -> SAWWW -> CX OSC when machine_rows is off;
+#   * pb_page (0x40031ece): OCTA303 -> WAVE CF -> SAWWW -> GRANULAR -> CX OSC across the modules that
+#     still claim 0x40031ece (MACHINES clients drop 0x40031ece because MACHINES calls <prefix>_mc_page at
+#     0x40031e74 before jumping to 0x40031ece).
+KIND_STATIC_SITE = 0x400D6434
+FLEX_RENDER = (
+    ("USB MIDI TRACKS", "utm_render"),
+    ("CX OSC", "sy_render"),
+    ("OCTA303", "o3_render"),
+    ("WAVE CF", "wc_render"),
+    ("SAWWW", "sw_render"),
+    ("GRANULAR", "gr_render"),
+    ("ANALOG BD", "ab_render"),
+)
+FLEX_RENDER_EXTRA = ("USB MIDI TRACKS", "GRANULAR", "ANALOG BD")
+RETRIG_CHAIN = (
+    ("OCTA303", "o3_retrig"),
+    ("WAVE CF", "wc_retrig"),
+    ("SAWWW", "sw_retrig"),
+    ("CX OSC", "po_retrig"),
+)
+PB_PAGE = (
+    ("OCTA303", "o3_page"),
+    ("WAVE CF", "wc_page"),
+    ("SAWWW", "sw_page"),
+    ("GRANULAR", "gr_page"),
+    ("CX OSC", "pg_resolve"),
+)
 # PB_TABLE (0x400d5f38) has slots 0..6 and a spare zero word at 0x400d5f54 that
 # no code reads; the FX1 table starts at 0x400d5f58: three rows at most.
 MC_MAX = 3
@@ -422,7 +461,12 @@ PG_SITES = (                                # (site, stock bytes, HOOKS's routin
 MACHINE_UI = tuple((k, MACHINES[k]["TYPE"]) for k, _t in MACHINE_ROWS)
 # Each machine's tab letter: three columns of four pixels, a nibble each,
 # bit 31 the bottom row and bit 28 the top (stock's F is f,5,1 and M f,2,f).
-MACHINE_GLYPHS = {"OCTA303": (0xF, 0x9, 0xF),    # O
+# When machine_ui is on beside MACHINES, DRUMMER and ANALOG BD tracks get their
+# own tab letters too while keeping their slot / engine-pool double-tap.
+ALL_GLYPH_SIGS = {**MACHINE_SIGS, "DRUMMER": b"DR\x01", "ANALOG BD": b"AB\x01"}
+MACHINE_GLYPHS = {"DRUMMER": (0xF, 0x9, 0x6),    # D
+                  "ANALOG BD": (0xE, 0x5, 0xE),  # A
+                  "OCTA303": (0xF, 0x9, 0xF),    # O
                   "WAVE CF": (0xF, 0xC, 0xF),    # W
                   "SAWWW": (0xB, 0xF, 0xD),      # S
                   "CX OSC": (0xF, 0x9, 0x9)}     # C
@@ -431,8 +475,10 @@ MU_LEVEL = (0x400788C4, H("71907401b480"))                        # mvs.b (a0),d
 
 
 def machines(modules):
-    """The machines on the list for a selection, in row order."""
-    return tuple(k for k, _t in _present(MACHINE_ROWS, modules))
+    """The machines on HOOKS's machine_rows list for a selection, in row order (none of CLIENT_MACHINES
+    when MACHINES is present and owns their rows)."""
+    skip = CLIENT_MACHINES if "MACHINES" in modules else ()
+    return tuple(k for k, _t in _present(MACHINE_ROWS, modules) if k not in skip)
 
 
 def _chain(hook, modules):
@@ -471,7 +517,7 @@ def machine_inc(key, modules):
     return "\n".join(out) + "\n"
 
 
-def _mc_overrides(modules):
+def _mc_overrides(modules, on_bridges=()):
     """Every machine's claim the chain or HOOKS stands in for."""
     on = machines(modules)
     head, out = on[0], []
@@ -483,6 +529,8 @@ def _mc_overrides(modules):
         out += [Override(site, "CX OSC") for site in MC_CLAMPS + (MC_CX_COMMIT,)]
     for hook, site in (("RENDER", MC_KIND_FLEX), ("PAGE", MC_PAGE_SITE),
                        ("RETRIG", MC_RETRIG_SITE), ("LFO_NAME", MC_LFO_NAME_SITE)):
+        if (hook == "RENDER" and "flex_render" in on_bridges) or (hook == "PAGE" and "pb_page" in on_bridges):
+            continue
         out += [Override(site, k) for k in _chain(hook, modules)[1:]]
     return out
 
@@ -491,7 +539,8 @@ BRIDGES = {"track_key": TRACK_KEY, "status_icon": STATUS_ICON, "frame_tail": FRA
            "frame_entry": FRAME_ENTRY, "boot": BOOT, "chrom_pitch": CHROM_PITCH,
            "chromatic": CHROMATIC, "machine_rows": MACHINE_ROWS,
            "rec_gate": REC_GATE, "ui_tick": UI_TICK, "paste_guard": PASTE_GUARD,
-           "machine_ui": MACHINE_UI, "stop_kill": STOP_KILL}
+           "machine_ui": MACHINE_UI, "stop_kill": STOP_KILL,
+           "flex_render": FLEX_RENDER, "retrig": RETRIG_CHAIN, "pb_page": PB_PAGE}
 # SCOPE and TUNER have independent implementations but share TEMPO, frame
 # tail, and UI loop sites. HOOKS owns those sites only when both are present.
 SCOPE_TUNER = ("SCOPE", "TUNER")
@@ -501,9 +550,10 @@ BRIDGES["scope_tuner"] = tuple((key, sym) for key, sym in (
     ("SCOPE", "sc_tick"), ("TUNER", "tu_tick")))
 # The flag each bridge sets in its participants' remix.inc (flags_inc).
 FLAGS = {"frame_tail": "HK_FRAME_TAIL", "frame_entry": "HK_FRAME_ENTRY", "boot": "HK_BOOT",
-         "chrom_pitch": "HK_CHROM_PITCH", "machine_rows": "HK_MACHINE_ROWS"}
+         "chrom_pitch": "HK_CHROM_PITCH", "machine_rows": "HK_MACHINE_ROWS",
+         "flex_render": "HK_FLEX_RENDER", "retrig": "HK_RETRIG", "pb_page": "HK_PB_PAGE"}
 # Bridges that need no code of HOOKS's own: a participant's flagged build does it.
-CODELESS = {"chrom_pitch", "rec_gate", "ui_tick", "stop_kill"}
+CODELESS = {"chrom_pitch", "rec_gate", "ui_tick", "stop_kill", "flex_render", "retrig", "pb_page"}
 
 
 _STORE_PARTS = runpy.run_path(str(Path(__file__).resolve().parents[1] / "store" / "parts.py"))
@@ -515,17 +565,54 @@ def _present(participants, modules):
                  and (p[0] != "STORE" or _STORE_PARTS["layout"](modules)[0]))
 
 
+def _pb_page_present(modules):
+    skip = CLIENT_MACHINES if "MACHINES" in modules else ()
+    return tuple(p for p in _present(PB_PAGE, modules) if p[0] not in skip)
+
+
 def bridged(modules) -> tuple[str, ...]:
     """The bridges a selection of module keys needs: those with two or more
-    participants in it (paste_guard: OCTA303 or WAVE CF, even alone; machine_ui:
-    any one machine)."""
-    return tuple(b for b, parts in BRIDGES.items()
-                 if (b == "scope_tuner" and set(SCOPE_TUNER) <= set(modules))
-                 or (b == "paste_guard" and (any(k in modules for k in PASTE_GUARD_ON)
-                                             or machine_admits(modules)))
-                 or (b == "machine_ui" and len(_present(parts, modules)) >= 1)
-                 or (b not in ("scope_tuner", "paste_guard", "machine_ui")
-                     and len(_present(parts, modules)) >= 2))
+    participants in it (paste_guard: OCTA303, WAVE CF or SAWWW, even alone,
+    or a MACHINES client with an `admit` hook; machine_ui: any one machine)."""
+    mc_rows = len(machines(modules)) >= 2
+    out = []
+    for b, parts in BRIDGES.items():
+        if b == "scope_tuner":
+            ok = set(SCOPE_TUNER) <= set(modules)
+        elif b == "paste_guard":
+            ok = any(k in modules for k in PASTE_GUARD_ON) or bool(machine_admits(modules))
+        elif b == "machine_ui":
+            ok = len(_present(parts, modules)) >= 1
+        elif b == "machine_rows":
+            ok = mc_rows
+        elif b == "flex_render":
+            ok = len(_present(parts, modules)) >= 2 and (not mc_rows or any(k in modules for k in FLEX_RENDER_EXTRA))
+        elif b == "retrig":
+            ok = not mc_rows and len(_present(parts, modules)) >= 2
+        elif b == "pb_page":
+            ok = len(_pb_page_present(modules)) >= 2 and (not mc_rows or "GRANULAR" in modules)
+        else:
+            ok = len(_present(parts, modules)) >= 2
+        if ok:
+            out.append(b)
+    return tuple(out)
+
+
+def _chain_inc(key, modules, bridge, parts, has_sym, next_sym):
+    if bridge not in bridged(modules):
+        return ""
+    keys = [k for k, _s in parts]
+    syms = [s for _k, s in parts]
+    if key not in keys:
+        return ""
+    idx = keys.index(key)
+    has_next = idx + 1 < len(keys)
+    lines = [f".set {has_sym}, {int(has_next)}"]
+    if has_next:
+        lines.append(f".set {next_sym}, {syms[idx + 1]}")
+    if bridge == "flex_render" and key == "USB MIDI TRACKS":
+        lines.append(f".set UTM_CX_HEAD, {int('CX OSC' in modules)}")
+    return "\n".join(lines) + "\n"
 
 
 def flags_inc(key, modules) -> str:
@@ -533,8 +620,17 @@ def flags_inc(key, modules) -> str:
     bridge is on and `key` is in it, else 0 (its own bytes, unchanged); a
     machine on a shared list also gets its place in the chain (machine_inc)."""
     on = bridged(modules)
-    return "".join(f".set {flag}, {int(b in on and any(p[0] == key for p in BRIDGES[b]))}\n"
-                   for b, flag in FLAGS.items()) + machine_inc(key, modules) + _chrom_inc(key, modules)
+    active = lambda b: (b in on and any(p[0] == key for p in (                    # noqa: E731
+        _pb_page_present(modules) if b == "pb_page" else BRIDGES[b])))
+    return ("".join(f".set {flag}, {int(active(b))}\n" for b, flag in FLAGS.items())
+            + machine_inc(key, modules)
+            + _chrom_inc(key, modules)
+            + _chain_inc(key, modules, "flex_render", _present(FLEX_RENDER, modules),
+                         "HK_HAS_NEXT_FLEX", "HK_NEXT_FLEX_RENDER")
+            + _chain_inc(key, modules, "retrig", _present(RETRIG_CHAIN, modules),
+                         "HK_HAS_NEXT_RETRIG", "HK_NEXT_RETRIG")
+            + _chain_inc(key, modules, "pb_page", _pb_page_present(modules),
+                         "HK_HAS_NEXT_PAGE", "HK_NEXT_PAGE"))
 
 
 def _chrom_inc(key, modules):
@@ -628,17 +724,24 @@ def hooks_inc(modules, remix=None):
     if admit_part(modules):
         out += [f"    .long {sym}" for _key, sym in admits(modules)]
     out += [".endm"]
-    # the head's type routine answers every machine's row (machine_rows' box, machine_ui's double-tap)
+    # the head's type routine answers every machine's row (machine_rows' box, machine_ui's double-tap);
+    # beside MACHINES, each client without a pool of its own asks its own type routine for <prefix>_mc_row
     out += [".macro hk_mc_type"]
-    if "machine_rows" in on or "machine_ui" in on:
+    if "machine_rows" in on:
         out += [f"    jsr {MACHINES[machines(modules)[0]]['TYPE']}"]
+    elif "machine_ui" in on:
+        out += [f"    jsr {sym}" for _k, sym in _present(MACHINE_UI, modules)]
     out += [".endm"]
     # machine_ui's tab letters: each present machine's signature (three bytes, then 0), its glyph's columns
     out += [".macro hk_mu_glyphs"]
     if "machine_ui" in on:
-        for k in machines(modules):
+        glyph_keys = list(machines(modules))
+        if "MACHINES" in modules:
+            glyph_keys += [k for k in ("DRUMMER", "ANALOG BD", "OCTA303", "WAVE CF", "SAWWW")
+                           if k in modules and k not in glyph_keys]
+        for k in glyph_keys:
             c = MACHINE_GLYPHS[k]
-            out += [f"    HKGLYPH 0x{int.from_bytes(MACHINE_SIGS[k] + bytes(1), 'big'):08x}, "
+            out += [f"    HKGLYPH 0x{int.from_bytes(ALL_GLYPH_SIGS[k] + bytes(1), 'big'):08x}, "
                     f"0x{c[0]:x}0000000, 0x{c[1]:x}0000000, 0x{c[2]:x}0000000"]
     out += [".endm"]
     return "\n".join(out) + "\n"
@@ -712,6 +815,14 @@ def select(modules):
         overrides.append(Override(UI_TICK_SITE, "RELOAD_FROM_PROJECT"))  # FREE LOOP's detour stays
     if "stop_kill" in on:
         overrides.append(Override(STOP_KILL_SITE, "MODULATION"))  # ATOMIZER's detour stays
+    if "flex_render" in on:
+        overrides += [Override(MC_KIND_FLEX, key) for key, _sym in _present(FLEX_RENDER, modules)[1:]]
+        if "USB MIDI TRACKS" in modules and "CX OSC" in modules:
+            overrides.append(Override(KIND_STATIC_SITE, "CX OSC"))
+    if "retrig" in on:
+        overrides += [Override(MC_RETRIG_SITE, key) for key, _sym in _present(RETRIG_CHAIN, modules)[1:]]
+    if "pb_page" in on:
+        overrides += [Override(MC_PAGE_SITE, key) for key, _sym in _pb_page_present(modules)[1:]]
     if "chromatic" in on:
         for site, stock, sym in CHROMATIC_SITES:
             detours.append(Detour(site, stock, "hooks", sym,
@@ -724,7 +835,7 @@ def select(modules):
                                   "the machine list scrolls: row top + d2 on screen row d2",
                                   kind="jmp", pad_to=pad))
         pokes += mc_pokes(len(machines(modules)))
-        overrides += _mc_overrides(modules)
+        overrides += _mc_overrides(modules, on)
     if "paste_guard" in on:
         for site, stock, sym in PG_SITES:
             detours.append(Detour(site, stock, "hooks", sym,

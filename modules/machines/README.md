@@ -47,7 +47,9 @@ them back to FLEX.
 
 DRUMMER (`modules/drummer/adapter.c`) and ANALOG BD
 (`modules/analog-bassdrum/control.c`) are the reference clients; WAVE CF
-(`modules/wavecf/wavecf.s`, `wc_mc_*`) is one with a limit and a sign hook.
+(`modules/wavecf/wavecf.s`, `wc_mc_*`), OCTA303 (`modules/octa303/octa303.s`,
+`o3_mc_*`) and SAWWW (`modules/sawww/sawww.s`, `sw_mc_*`) are dual-mode clients
+with a limit of two tracks a Part and a sign hook.
 
 ## How it works
 
@@ -73,8 +75,10 @@ OCTA303 and WAVE CF each carried a copy of, and from HOOKS's scrolling list
 
 ## Gate
 
-`verify.py` runs MACHINES under Unicorn with up to three test clients (TB has
-a sign hook and a limit of one, TC an admit and a change hook). It checks:
+`verify.py` runs MACHINES under Unicorn with zero to four test clients (TB has
+a sign hook and a limit of one, TC an admit and a change hook; four clients
+exercise `mc_pb_table` moved into DRAM past stock `PB_TABLE`'s three spare
+rows). It checks:
 
 - the rows and names;
 - the list's drawer and box over every top row;
@@ -95,11 +99,13 @@ each site in a built image holds MACHINES's jump.
 
 ## Open
 
-- OCTA303 and CX OSC are still on HOOKS's `machine_rows` chain, and conflict
-  with MACHINES until each is a client. WAVE CF is a client (limit two, a
-  sign hook for its finite AMP); beside MACHINES it cannot share an image
-  with OCTA303 or CX OSC.
+- CX OSC is still on HOOKS's `machine_rows` chain, and conflicts with MACHINES
+  until it is a client. WAVE CF, OCTA303 and SAWWW run as MACHINES clients when
+  MACHINES is present (chained on `0x400d6438` and `0x4000c634` by HOOKS
+  alongside GRANULAR and USB MIDI TRACKS) and on `machine_rows` otherwise;
+  SAWWW and ANALOG BD still conflict on the DSP per-track source seam.
 - The base is FLEX: the validator masks a client's knobs with FLEX's defaults.
 - BLACKPYRAMIDS_303 and SYNTH MACHINE are ports. They stay outside until their
   authors' builds are clients.
-- Three clients at most: PB_TABLE has room for rows 5 to 7 until it is moved.
+- Eight clients at most: up to three stay in stock `PB_TABLE` (`0x400d5f38`),
+  and four to eight move `mc_pb_table` into DRAM.

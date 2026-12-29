@@ -1091,6 +1091,7 @@ def main():
              "clyps-bp": ("PLATE REV", "SPRING REV"),   # CLYPS beside BLACKPYRAMIDS_303: the voice in their words
              "clyps-machines": (),   # CLYPS + OCTA303 + WAVE CF + CX OSC: ColdFire, no DSP words
              "clyps-sawww": ("LO-FI", "DJ EQ"),   # CLYPS + SAWWW: SAWWW's words in LO-FI's run, its tables in the curve bank
+             "machines-coexistence": ("LO-FI", "DJ EQ"),   # four MACHINES clients (SAWWW in LO-FI / DJ EQ) + GRANULAR + USB MIDI TRACKS
              "sidechain-compressor": ("SPRING REV",), "kyoti-mute-sidechain": ("SPRING REV",),   # its DSP section in SPRING's words
              # Zac Kyoti's ColdFire modules on the stock effects, no DSP words
              **{_k: () for _k in ("direct-jump-kyoti", "batch-bugfixes", "reload-from-project", "clyps",

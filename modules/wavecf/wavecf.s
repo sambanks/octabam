@@ -57,6 +57,12 @@
         .set    STOCK_RENDER,   MC_NEXT_RENDER
         .endif
         .endif
+        .if     HK_FLEX_RENDER
+        .set    STOCK_RENDER,   0x40004008
+        .if     HK_HAS_NEXT_FLEX
+        .set    STOCK_RENDER,   HK_NEXT_FLEX_RENDER
+        .endif
+        .endif
         .set    CURVALS,        0x80000810      | the frame builder's live lane, 72 B a track, locks applied
         .set    CV_STRIDE,      72
         .set    LANE_FX1P1,     18              | FX1 page 1 knobs: lane bytes 18-23 (PARAM_PAGES.md 5a')
@@ -624,6 +630,13 @@ wc_retrig:
         add.l   %d1,%d1
         lea     wc_state,%a2
         tst.l   S_LATCHED(%a2,%d1.l)
+        .if     HK_RETRIG
+        .if     HK_HAS_NEXT_RETRIG
+        beq     .Lrt_not
+        .else
+        beq     .Lrt_out
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_RETRIG
         beq     .Lrt_not                | not an OCTA303 track: the next machine's
@@ -632,6 +645,7 @@ wc_retrig:
         .endif
         .else
         beq     .Lrt_out                | not an OCTA303 track: stock's byte stands
+        .endif
         .endif
         moveq   #0,%d1
         move.b  (%a0,%a1.l),%d1
@@ -644,12 +658,21 @@ wc_retrig:
         lea     8(%sp),%sp
         move.b  (%a0,%a1.l),%d0         | displaced: the byte for the packer's nibble byte
         jmp     RETRIG_RET
+        .if     HK_RETRIG
+        .if     HK_HAS_NEXT_RETRIG
+.Lrt_not:
+        movem.l (%sp),%d1/%a2
+        lea     8(%sp),%sp
+        jmp     HK_NEXT_RETRIG
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_RETRIG
 .Lrt_not:                               | entered as its own detour: it replays the load of a1
         movem.l (%sp),%d1/%a2
         lea     8(%sp),%sp
         jmp     MC_NEXT_RETRIG
+        .endif
         .endif
         .endif
 
@@ -661,14 +684,28 @@ wc_retrig:
 | TB303* sample gets the TB-303 clone (wc_pgdesc); everything else the stock descriptor.
 | ============================================================================
 wc_page:
+        .if     HK_PB_PAGE
+        .if     HK_HAS_NEXT_PAGE
+        lea     -12(%sp),%sp
+        movem.l %d0-%d1/%a0,(%sp)
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_PAGE             | the entry state, for the next machine's resolver
         lea     -12(%sp),%sp
         movem.l %d0-%d1/%a0,(%sp)
         .endif
         .endif
+        .endif
         move.l  0(%a0,%d0.l*4),%d0      | displaced: the machine's descriptor
         cmp.l   #FLEX_P,%d0
+        .if     HK_PB_PAGE
+        .if     HK_HAS_NEXT_PAGE
+        bne     .Lpg_not
+        .else
+        bne     .Lpg_done
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_PAGE
         bne     .Lpg_not                | not FLEX: not ours
@@ -677,6 +714,7 @@ wc_page:
         .endif
         .else
         bne     .Lpg_done
+        .endif
         .endif
         move.l  #PART_SIZE,%d2
         muls.l  %d1,%d2
@@ -692,6 +730,14 @@ wc_page:
         bra     .Lpg_done
 .Lpg_smp:
 .Lpg_stock:
+        .if     HK_PB_PAGE
+        .if     HK_HAS_NEXT_PAGE
+.Lpg_not:
+        movem.l (%sp),%d0-%d1/%a0
+        lea     12(%sp),%sp
+        jmp     HK_NEXT_PAGE
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_PAGE
 .Lpg_not:                               | not ours: the next machine's resolver, as its own detour
@@ -700,11 +746,18 @@ wc_page:
         jmp     MC_NEXT_PAGE
         .endif
         .endif
+        .endif
         move.l  %d5,%d0
 .Lpg_done:
+        .if     HK_PB_PAGE
+        .if     HK_HAS_NEXT_PAGE
+        lea     12(%sp),%sp
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_PAGE
         lea     12(%sp),%sp
+        .endif
         .endif
         .endif
         jmp     RESOLVER_RET

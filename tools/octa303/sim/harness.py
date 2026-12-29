@@ -40,12 +40,14 @@ def remix_inc(devilish=True, seam=False):
     return ('        .set    DEVIL_ID, 0x%x\n' % (DEVIL_ID if devilish else 0x100)
             + '        .set    O3_SEAM, %d\n' % (1 if seam else 0)
             + '        .set    HAVE_ARP, 0\n'
+            + '        .set    O3_CLIENT, 0\n'
+            + '        .set    SW_CLIENT, 0\n'
             + ''.join('        .set    %s, 0\n' % f for f in hooks_flags()))
 
 def _unflag(s, seam=False):
-    """The .if / .else / .endif blocks on a HOOKS flag or HAVE_ARP resolved as OCTA303 alone builds them
-    (each 0), and on O3_SEAM as asked: cfsim has no conditional assembly."""
-    flags, out, keep = {*hooks_flags(), 'HAVE_ARP'}, [], [True]      # HAVE_ARP: MACHINE ARP is not in it
+    """The .if / .else / .endif blocks on a HOOKS flag, HAVE_ARP, O3_CLIENT or SW_CLIENT resolved as OCTA303 alone
+    builds them (each 0), and on O3_SEAM as asked: cfsim has no conditional assembly."""
+    flags, out, keep = {*hooks_flags(), 'HAVE_ARP', 'O3_CLIENT', 'SW_CLIENT'}, [], [True]
     for line in s.split('\n'):
         tok = line.split('|')[0].split()
         if tok[:1] == ['.if']:

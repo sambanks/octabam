@@ -28,7 +28,6 @@
         .equ    KEY_RIGHT, 0x21
         .equ    KEY_LEFT, 0x34
         .equ    PART_OFF, 0x8ed80
-        .equ    PB_TABLE, 0x400d5f38
         .equ    MC_LIST, 0x460e7386         | the list: +0 top row, +8 cursor, +16 rows
 
 | Branches to `out` unless the row in `reg` is a client's (5 .. MC_END-1).
@@ -270,7 +269,7 @@ mc_resolve_pb:
         jsr     mc_page
         addq.l  #8,%sp
         jmp     (0x40031ed6).l
-1:      lea     (PB_TABLE).l,%a0
+1:      lea     (mc_pb_table).l,%a0
         jmp     (0x40031ece).l
 
 | 0x4003bff0, LFO SETUP's destination names, a0 the machine byte: a client's
@@ -287,7 +286,7 @@ mc_lfo_pb:
         move.l  (%sp)+,%d1
         movea.l %d0,%a2
         jmp     (0x4003c058).l
-1:      lea     (PB_TABLE).l,%a0
+1:      lea     (mc_pb_table).l,%a0
         jmp     (0x4003c054).l
 
 | 0x4003d1c0, SRC SETUP's key handler, the key at 4(sp). RIGHT on the row of
@@ -1181,50 +1180,50 @@ mc_pick_page:
 	tst.b %d0
 	jeq .L152
 	mvz.b %d0,%d0
-	lea mc_flags,%a1
-	move.l 1187521622,%a0
-	add.l #-1073741824,%a0
-	move.l -20(%a1,%d0.l*4),%d1
-	move.l %d1,8(%sp)
-	mvz.b %d1,%d1
-	move.l %d1,12(%sp)
-	cmp.l #134217727,%a0
+	lea mc_flags,%a0
+	move.l 1187521622,%d1
+	add.l #-1073741824,%d1
+	move.l -20(%a0,%d0.l*4),%d2
+	move.l %d2,12(%sp)
+	mvz.b %d2,%d2
+	move.l %d2,8(%sp)
+	cmp.l #134217727,%d1
 	jhi .L156
 	move.l 1187521622,%a0
-	add.l #585088,%a0
-	move.b 269161679,%d2
-	move.b 269161676,%d1
-	move.w %d2,%a1
 	mov3q.l #3,%d2
+	move.b 269161679,%d1
+	add.l #585088,%a0
+	move.b 269161676,%d3
+	and.l %d2,%d1
+	mov3q.l #7,%d2
+	move.w %d3,%a1
 	move.l %a1,%d3
 	and.l %d2,%d3
-	move.l %d3,%d2
-	mov3q.l #7,%d3
-	and.l %d3,%d1
+	move.l %d3,%a1
 	mvz.w #6322,%d3
-	muls.l %d3,%d2
-	add.l %d2,%a0
-	lea 34(%a0,%d1.l),%a1
+	muls.l %d3,%d1
+	add.l %d1,%a0
+	lea 34(%a0,%a1.l),%a1
 .L153:
 	lea mc_pages,%a0
 	move.l -20(%a0,%d0.l*4),%a0
 	move.l %a1,-(%sp)
 	jsr (%a0)
-	move.l 16(%sp),%d1
-	add.l #268654542,%d1
-	lsl.l #2,%d1
+	move.l 12(%sp),%d1
 	addq.l #4,%sp
-	move.l %d1,%a0
-	cmp.l (%a0),%d0
+	lea mc_pb_table,%a0
+	move.l (%a0,%d1.l*4),%a1
+	cmp.l %a1,%d0
 	jeq .L151
 	tst.b mc_pb_held.l
 	jne .L155
-	move.l 8(%sp),%d1
+	move.l 12(%sp),%d1
 	addq.l #1,%d1
 	move.b %d1,mc_pb_held
-	move.l (%a0),mc_pb_saved
+	move.l %a1,mc_pb_saved
 .L155:
-	move.l %d0,(%a0)
+	move.l 8(%sp),%d2
+	move.l %d0,(%a0,%d2.l*4)
 .L151:
 	move.l (%sp)+,%d2
 	move.l (%sp)+,%d3
@@ -1234,14 +1233,13 @@ mc_pick_page:
 	move.b mc_pb_held,%d0
 	jeq .L151
 	mvz.b %d0,%d0
-	clr.b %d1
+	lea mc_pb_table,%a0
+	lea mc_pb_saved,%a1
 	move.l (%sp)+,%d2
-	add.l #268654541,%d0
-	lsl.l #2,%d0
+	move.l (%a1),-4(%a0,%d0.l*4)
+	clr.b %d0
 	move.l (%sp)+,%d3
-	move.b %d1,mc_pb_held
-	move.l %d0,%a0
-	move.l mc_pb_saved,(%a0)
+	move.b %d0,mc_pb_held
 	addq.l #8,%sp
 	rts
 .L156:
@@ -1252,10 +1250,10 @@ mc_pick_page:
 	.globl	mc_publish
 	.type	mc_publish, @function
 mc_publish:
-	lea (-24,%sp),%sp
+	lea (-20,%sp),%sp
 	move.l 1187521622,%d0
 	add.l #-1073741824,%d0
-	movem.l #7196,(%sp)
+	movem.l #7180,(%sp)
 	cmp.l #134217727,%d0
 	jhi .L166
 	move.l 1187521622,%a0
@@ -1274,22 +1272,21 @@ mc_publish:
 	move.l mc_count,%d3
 	tst.l %d3
 	jeq .L162
-	lea mc_pages,%a2
+	lea mc_pages,%a3
 	clr.l %d2
-	move.l #1074618184,%d4
-	sub.l %a2,%d4
+	lea mc_pb_table+20,%a2
 .L165:
-	move.l (%a2)+,%a0
+	move.l (%a3)+,%a0
 	addq.l #1,%d2
 	move.l %a4,-(%sp)
 	jsr (%a0)
 	addq.l #4,%sp
-	move.l %d0,(%a2,%d4.l)
+	move.l %d0,(%a2)+
 	cmp.l %d2,%d3
 	jne .L165
 .L162:
-	movem.l (%sp),#7196
-	lea (24,%sp),%sp
+	movem.l (%sp),#7180
+	lea (20,%sp),%sp
 	rts
 .L166:
 	sub.l %a4,%a4
