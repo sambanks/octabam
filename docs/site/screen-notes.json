@@ -6,6 +6,7 @@
   "cc-feedback": "Changes outgoing MIDI CC messages. It adds no LCD page or panel control.",
   "cc-map": "Maps incoming MIDI CC messages to existing parameter pages. It adds no LCD page.",
   "cfmeter-idle": "Supplies idle-time measurements to CF Meter; it has no separate screen. See the CF Meter captures.",
+  "delay-ring-reclaim": "Reclaims unused track 1-7 ColdFire delay-ring SDRAM in FX2-locked bus remixes. It adds no LCD page or panel control.",
   "erase-empty-trigless-locks": "Changes trig LED behaviour when the final lock is erased. The LCD is unchanged.",
   "lofi-amf-fix": "Corrects LO-FI audio processing. The stock controls and LCD are unchanged.",
   "mode-defaults": "Updates existing effect values when MODE changes. It has no separate screen; see the effect's setup page.",

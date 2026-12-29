@@ -209,9 +209,16 @@ def regions(s):
     from remix import platform_build
     lay = json.loads((LAYOUT_DIR / platform_build.LAYOUT).read_text())
     ring, stack, buf = s["stems_ring"], s["stems_stack"], s["stems_buf"]
-    check(f"ring is {RING_SIZE >> 20} MiB ending at the reserve ceiling", ring + RING_SIZE == lay["ceiling"],
-          f"0x{ring:08x} + {RING_SIZE >> 20} MiB vs ceiling 0x{lay['ceiling']:08x}")
-    check("stack sits just below the ring", stack + 0x2000 <= ring, f"0x{stack:08x}")
+    if "stems_ring" in lay.get("regions", {}):
+        check(f"ring is {RING_SIZE >> 20} MiB ending at the reserve ceiling", ring + RING_SIZE == lay["ceiling"],
+              f"0x{ring:08x} + {RING_SIZE >> 20} MiB vs ceiling 0x{lay['ceiling']:08x}")
+        check("stack sits just below the ring", stack + 0x2000 <= ring, f"0x{stack:08x}")
+    else:
+        check("ring sits inside reclaimed delay-ring SDRAM 0x47502c10..0x47e6eb10",
+              ring == 0x47502c10 and ring + RING_SIZE <= 0x47e6eb10,
+              f"0x{ring:08x}..0x{ring + RING_SIZE:08x}")
+        check("stack sits inside the platform reserve ceiling", stack + 0x2000 <= lay["ceiling"],
+              f"0x{stack:08x} vs ceiling 0x{lay['ceiling']:08x}")
     check("the sector-0 copies sit below the stack, 512-aligned", buf + 14 * 512 <= stack and buf % 512 == 0,
           f"0x{buf:08x}")
     check("the runtime's stage ends below the sector buffers", lay["stage_end"] <= buf,
