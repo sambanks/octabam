@@ -21,6 +21,10 @@ provenance are in the [STORE module](../../modules/store/README.md). Which of ST
 | fromcs1 | `0x40025808` (power-up bank from CS1) | d0 = bank; after stock's call |
 | partsaved | `0x4004a9c4` (Part Save tail) | d0 = part |
 | partclear | `0x4004a9d0` (Part Clear entry) | d0 = part |
+| partreload | `0x4004ab6a` (Part Reload, past its copies) | d0 = part |
+| partcopy | `0x4002932c` (Part Copy entry) | d0 = part; before stock copies it to its clipboard |
+| partsnap | `0x400292a0` (Part undo snapshot entry) | d0 = part; before a paste or a clear |
+| partpaste | `0x40029a84` (Part paste, past its copy) | d0 = part, d1 = what stock stored: the clipboard `0x460c8122` or the undo buffer `0x460bf218` |
 | ctl (not an event) | `0x40061e00` (the encoder dispatch call) | opens the refusal prompt, scrolls it; else KITS' list scroll or stock's dispatch |
 
 A handler may clobber every register. Handlers of one event run in the order

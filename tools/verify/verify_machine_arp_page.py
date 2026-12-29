@@ -58,11 +58,11 @@ def stage(src):
 def main():
     src = os.environ.get("OT_PROJECT")
     if not src or not arp.EMU.exists() or not arp.IMAGE.exists():
-        print("SKIP: needs OT_PROJECT, the port and an image")
+        print("[SKIP] needs OT_PROJECT, the port and an image")
         return 0
     sym = arp.symbols()
     if "ar_set" not in sym:
-        print("SKIP: no MACHINE ARP in the image")
+        print("[SKIP] no MACHINE ARP in the image")
         return 0
     from stems_panel import MenuPort
     stage(pathlib.Path(src))

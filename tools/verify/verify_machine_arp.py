@@ -163,11 +163,11 @@ def f0(x, sr):
 def main():
     src = os.environ.get("OT_PROJECT")
     if not src or not EMU.exists() or not IMAGE.exists() or not ELF.exists():
-        print("SKIP verify_machine_arp: needs OT_PROJECT, the port (make emu-cf) and the image (make bus)")
+        print("[SKIP] verify_machine_arp: needs OT_PROJECT, the port (make emu-cf) and the image (make bus)")
         return 0
     sym = symbols()
     if "ar_set" not in sym:
-        print("SKIP verify_machine_arp: the image does not carry MACHINE ARP")
+        print("[SKIP] verify_machine_arp: the image does not carry MACHINE ARP")
         return 0
     only = set(filter(None, os.environ.get("MA_ONLY", "").split(",")))
     for name, machine, arp, trigs, want, hold in CASES:
