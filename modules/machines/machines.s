@@ -14,7 +14,7 @@
         .global mc_setup_open, mc_chooser_open, mc_setup_edit6, mc_setup_draw6
         .global mc_main_commit, mc_src_commit, mc_src_commit2
         .global mc_validate_entry, mc_stock_validate, mc_tick, mc_resolve_pb
-        .global mc_lfo_pb, mc_setup_key, mc_row_type
+        .global mc_lfo_pb, mc_setup_key, mc_row_type, mc_call_admit
 
         .equ    ROW0, 5
         .equ    MC_SLOT_BIT, 8              | mc_flags: the client plays the base's slot
@@ -53,6 +53,19 @@ mc_row_flags:
         lea     mc_flags-4*ROW0,%a0
         move.l  (%a0,%d0.l*4),%d0
         movea.l (%sp)+,%a0
+        rts
+
+| mc_call_admit(fn, part, track, sig), from C: a client's admit routine in
+| HOOKS' admit ABI (a0 = Part', d0 = the track, a1 = the signature's place ->
+| d0 = 0, or the message that refuses the track; every other register kept).
+mc_call_admit:
+        move.l  %a2,-(%sp)
+        movea.l 8(%sp),%a2
+        movea.l 12(%sp),%a0
+        move.l  16(%sp),%d0
+        movea.l 20(%sp),%a1
+        jsr     (%a2)
+        movea.l (%sp)+,%a2
         rts
 
 | 0x400334d8, the name of row 4(sp): a client's name, else stock's formatter.
