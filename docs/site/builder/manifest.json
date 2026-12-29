@@ -31,6 +31,26 @@
    "patch": "patches/octabam-bus.obp",
    "patchBytes": 391891,
    "sha256": "c56dae47ad4df30ceeb59107527400f042265c30641276b259fca4a8c3808556"
+  },
+  {
+   "name": "acidtrack",
+   "title": "acidtrack",
+   "version": "OCTABAM85",
+   "imageName": "ACIDTRACK 85",
+   "patch": "patches/acidtrack.obp",
+   "patchBytes": 223038,
+   "sha256": "15a2340f446cb7014b07f35e92d1b19f48af279f7eeaa0684cdd85219ef14662",
+   "community": true
+  },
+  {
+   "name": "cxosc-core",
+   "title": "cxosc-core",
+   "version": "OCTABAM85",
+   "imageName": "CXOSC-CORE 85",
+   "patch": "patches/cxosc-core.obp",
+   "patchBytes": 121284,
+   "sha256": "ca95feadbea4516985d9673f2d80335b26c2f6628f8f9f0e86b2ea63869aaa43",
+   "community": true
   }
  ]
 }
