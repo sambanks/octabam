@@ -82,6 +82,17 @@ While one of CHORDS' trig keys is held (trig mode 2 on a WAVE track, see CHORDS 
 built at the keys' octave and TUNE plays no part. CHORDS' chords play as written: SCALE QUANTIZER does not move their
 notes. An empty slot plays the bass alone. The idea is Djibdjib's.
 
+### Notes from MIDI ROUTING
+
+A MIDI track on CHAN T1..T8 plays its notes on a WAVE track as sent. MIDI ROUTING's `lb_next` hands each message it
+delivers to the track to `wc_routed`, before stock's handler posts the START: `wcf_routed` keeps the track's held
+routed notes (the newest four) and marks the START as theirs. At that START `wcf_routed_chord` gives them as intervals
+above the last note's pitch (the TUNE lock stock wrote) and `wcf_note_iv` plays them: no scale snap, since the MIDI
+track's KEY has placed them, and no CHRD shape or VOIC of WAVE's own. Stock plays one held note on an audio track, so
+without this a chord's notes reached WAVE one at a time and only the last one sounded, snapped to the Part scale and
+built into WAVE's CHRD shape. `verify_midi_routing_wave` (MIDI ROUTING's gates) plays a D minor Bb under a C major Part
+scale and a C E G chord in CHORD and POLY mode.
+
 ### SETUP page (WAVE's own, from CHOMPI WAVE's controls)
 
 | slot | name | range | CHOMPI control | what it does |

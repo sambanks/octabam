@@ -30,6 +30,11 @@ else:
   OCTA-303 tracks play every note in semitones. Any other machine gets notes
   outside 72..96 folded by octaves into that range, so no note triggers
   samples or mutes the way the STANDARD note map does.
+- A WAVE track plays the notes as sent. The MIDI track's scale has placed
+  them, so WAVE does not move them to the Part scale, and it builds no chord
+  of its own on them (CHRD and VOIC play no part). The notes held together
+  play together, up to four, so a chord from the MIDI track sounds whole, in
+  CHORD and POLY mode alike.
 - Pitch bend bends the audio track by up to 2 semitones either way, smoothly,
   on sample tracks and on CX OSC, WAVE and OCTA-303. The bend stays until the
   MIDI track sends another, and goes when CHAN leaves T*n*.

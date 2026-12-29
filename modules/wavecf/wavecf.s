@@ -144,7 +144,7 @@
 
         .global wc_pgdesc, wc_page, wc_retrig, wc_chrom, wc_render
         .global eng_init, eng_adsr, eng_pos, eng_on, eng_off, eng_setup, eng_render, wcf_note, wcf_note_iv, wcf_init, wcf_knobs, wcf_scale, wcf_setup, wcf_amp, wcf_clock, wcf_kill, wcf_silent, wcf_wake
-        .global wcf_table
+        .global wcf_table, wcf_routed, wcf_routed_chord, wc_routed
 
         .align  4
 
@@ -498,6 +498,27 @@ wc_start:
         pea     S_ENG(%a3)
         jsr     wcf_scale
         lea     8(%sp),%sp
+        subq.l  #4,%sp                  | the routed notes' intervals (four voices)
+        move.l  %sp,-(%sp)              | wcf_routed_chord(track, iv) -> n, 0: this START is not a routed note's
+        move.l  %d2,-(%sp)
+        jsr     wcf_routed_chord
+        addq.l  #8,%sp
+        tst.l   %d0
+        beq     .Lst_nrt
+        move.l  %d0,%d5                 | n: MIDI ROUTING's held notes, as sent, above the last one's pitch p
+        move.l  %sp,%a0
+        EMAC_ON
+        move.l  %d5,-(%sp)              | wcf_note_iv(e, p, iv, n)
+        move.l  %a0,-(%sp)
+        move.l  %d3,-(%sp)
+        pea     S_ENG(%a3)
+        jsr     wcf_note_iv
+        lea     16(%sp),%sp
+        EMAC_OFF
+        addq.l  #4,%sp
+        bra     .Lst_on
+.Lst_nrt:
+        addq.l  #4,%sp
         .if     HAVE_CHORDS
         subq.l  #8,%sp                  | 0: p, 4: the chord's intervals (CHORDS' four voices)
         move.l  %d3,(%sp)
@@ -538,6 +559,19 @@ wc_start:
 .Lst_on:
         moveq   #1,%d0
         move.l  %d0,S_STARTF(%a3)       | wcf_amp starts the track's envelope this frame
+        rts
+
+| ---- wc_routed: MIDI ROUTING's lb_next hands each message it delivers to an audio track here, interrupts masked,
+| before stock's handler posts its START.  d1 = the ring word (status, note, value, 0x80 | the track).  Keeps every
+| register.
+wc_routed:
+        lea     -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
+        move.l  %d1,-(%sp)
+        jsr     wcf_routed
+        addq.l  #4,%sp
+        movem.l (%sp),%d0-%d1/%a0-%a1
+        lea     16(%sp),%sp
         rts
 
 | ---- wc_knobs: FRAM, SPRD, GLID from the record (raw << 8) and the SETUP bytes into the engine.  d2 = track, a3, a4.  Clobbers d0, d1, a0, a1.
@@ -3482,22 +3516,185 @@ wcf_kill:
 	rts
 	.size	wcf_kill, .-wcf_kill
 	.align	2
+	.globl	wcf_routed
+	.type	wcf_routed, @function
+wcf_routed:
+	lea (-24,%sp),%sp
+	move.l 28(%sp),%d1
+	movem.l #28,(%sp)
+	tst.b %d1
+	jpl .L183
+	moveq #24,%d0
+	move.l %d1,%d3
+	lsr.l %d0,%d3
+	move.l %d3,%d0
+	and.l #224,%d0
+	cmp.l #128,%d0
+	jeq .L205
+.L183:
+	movem.l (%sp),#28
+	lea (24,%sp),%sp
+	rts
+.L205:
+	moveq #7,%d0
+	moveq #127,%d4
+	move.l %d1,%d2
+	and.l %d1,%d0
+	clr.w %d2
+	swap %d2
+	and.l #240,%d3
+	move.l %d0,20(%sp)
+	and.l %d4,%d2
+	lsl.l #2,%d0
+	move.l %d3,16(%sp)
+	clr.l %d3
+	addq.l #1,%d2
+	move.l %d0,%a1
+	add.l #rt_held,%a1
+	move.l %d2,12(%sp)
+	move.l %a1,%d2
+	move.l %a1,%a0
+	addq.l #4,%d2
+.L188:
+	move.b (%a0)+,%d0
+	mvz.b %d0,%d4
+	tst.b %d0
+	jeq .L186
+	cmp.l 12(%sp),%d4
+	jeq .L186
+	move.b %d0,(%a1,%d3.l)
+	addq.l #1,%d3
+.L186:
+	cmp.l %a0,%d2
+	jne .L188
+	moveq #3,%d0
+	cmp.l %d3,%d0
+	jlt .L189
+	lea (%a1,%d3.l),%a0
+.L190:
+	clr.b (%a0)+
+	cmp.l %a0,%d2
+	jne .L190
+	move.l 16(%sp),%d0
+	cmp.l #144,%d0
+	jeq .L206
+.L193:
+	tst.l %d3
+	jne .L183
+	clr.b %d4
+	move.l 20(%sp),%a1
+	lea rt_pend,%a0
+	move.b %d4,(%a0,%a1.l)
+	movem.l (%sp),#28
+	lea (24,%sp),%sp
+	rts
+.L206:
+	and.l #65280,%d1
+	tst.l %d1
+	jeq .L193
+.L196:
+	moveq #1,%d1
+	move.l 20(%sp),%d0
+	lea (15,%sp),%a0
+	move.b (%a0),(%a1,%d3.l)
+	lea rt_last,%a0
+	lea (15,%sp),%a1
+	move.b (%a1),(%a0,%d0.l)
+	lea rt_pend,%a0
+	move.b %d1,(%a0,%d0.l)
+.L207:
+	movem.l (%sp),#28
+	lea (24,%sp),%sp
+	rts
+.L189:
+	move.l 16(%sp),%d4
+	cmp.l #144,%d4
+	jne .L183
+	and.l #65280,%d1
+	tst.l %d1
+	jeq .L183
+	moveq #4,%d1
+	cmp.l %d3,%d1
+	jne .L196
+	move.b 1(%a1),(%a1)
+	moveq #1,%d1
+	move.b 2(%a1),1(%a1)
+	move.b 3(%a1),2(%a1)
+	move.l 20(%sp),%d0
+	moveq #3,%d3
+	lea (15,%sp),%a0
+	move.b (%a0),(%a1,%d3.l)
+	lea rt_last,%a0
+	lea (15,%sp),%a1
+	move.b (%a1),(%a0,%d0.l)
+	lea rt_pend,%a0
+	move.b %d1,(%a0,%d0.l)
+	jra .L207
+	.size	wcf_routed, .-wcf_routed
+	.align	2
+	.globl	wcf_routed_chord
+	.type	wcf_routed_chord, @function
+wcf_routed_chord:
+	lea (-16,%sp),%sp
+	movem.l #3084,(%sp)
+	moveq #7,%d2
+	and.l 20(%sp),%d2
+	lea rt_pend,%a0
+	tst.b (%a0,%d2.l)
+	jeq .L212
+	clr.b %d0
+	move.l %d2,%d1
+	lsl.l #2,%d1
+	lea rt_last,%a2
+	move.b %d0,(%a0,%d2.l)
+	clr.l %d0
+	move.l %d1,%a1
+	move.l %d1,%a0
+	add.l #rt_held+4,%a1
+	add.l #rt_held,%a0
+.L211:
+	move.b (%a0)+,%d1
+	jeq .L210
+	move.b (%a2,%d2.l),%d3
+	move.l 24(%sp),%a3
+	sub.l %d3,%d1
+	move.b %d1,(%a3,%d0.l)
+	addq.l #1,%d0
+.L210:
+	cmp.l %a0,%a1
+	jne .L211
+	tst.l %d0
+	jne .L208
+	move.l 24(%sp),%a0
+	moveq #1,%d0
+	clr.b (%a0)
+.L208:
+	movem.l (%sp),#3084
+	lea (16,%sp),%sp
+	rts
+.L212:
+	movem.l (%sp),#3084
+	clr.l %d0
+	lea (16,%sp),%sp
+	rts
+	.size	wcf_routed_chord, .-wcf_routed_chord
+	.align	2
 	.globl	wcf_silent
 	.type	wcf_silent, @function
 wcf_silent:
 	move.l 4(%sp),%a0
 	move.l 212(%a0),%d0
 	tst.l %d0
-	jne .L185
+	jne .L221
 	tst.l 216(%a0)
-	jne .L183
+	jne .L219
 	tst.l 220(%a0)
 	seq %d0
 	mvs.b %d0,%d0
 	neg.l %d0
-.L183:
+.L219:
 	rts
-.L185:
+.L221:
 	clr.l %d0
 	rts
 	.size	wcf_silent, .-wcf_silent
@@ -3532,18 +3729,18 @@ wcf_clock:
 	addq.l #1,%d0
 	move.l %d0,228(%a0)
 	cmp.l 12(%sp),%d1
-	jeq .L192
+	jeq .L228
 	move.l 232(%a0),%a1
 	move.l 12(%sp),236(%a0)
 	move.l %d0,232(%a0)
 	tst.l %d1
-	jlt .L192
+	jlt .L228
 	sub.l %a1,%d0
 	moveq #15,%d1
 	cmp.l %d0,%d1
-	jge .L192
+	jge .L228
 	move.l %d0,240(%a0)
-.L192:
+.L228:
 	move.l (%sp)+,%d2
 	rts
 	.size	wcf_clock, .-wcf_clock
@@ -3556,12 +3753,12 @@ wcf_amp:
 	move.l 12(%sp),%a0
 	move.l 212(%a0),%d0
 	tst.l 28(%sp)
-	jeq .L197
+	jeq .L233
 	moveq #1,%d1
 	moveq #126,%d2
 	move.l %d1,220(%a0)
 	cmp.l 20(%sp),%d2
-	jlt .L198
+	jlt .L234
 	move.l 20(%sp),%d2
 	lea wcf_amp_hold,%a1
 	lea (240,%a0),%a2
@@ -3574,39 +3771,39 @@ wcf_amp:
 	move.l %a1,224(%a0)
 	subq.l #1,%d1
 	tst.l %d1
-	jeq .L218
-.L200:
+	jeq .L254
+.L236:
 	cmp.l #1073741823,%d0
-	jgt .L205
+	jgt .L241
 	moveq #127,%d2
 	move.l 16(%sp),%d1
 	cmp.l %d1,%d2
-	jlt .L219
+	jlt .L255
 	lea wcf_amp_atk,%a1
 	moveq #15,%d2
 	move.l (%a1,%d1.l*4),%d1
 	lsl.l %d2,%d1
 	add.l %d1,%d0
 	cmp.l #1073741824,%d0
-	jgt .L220
-.L205:
+	jgt .L256
+.L241:
 	move.l (%sp)+,%d2
 	move.l %d0,216(%a0)
 	move.l (%sp)+,%a2
 	rts
-.L197:
+.L233:
 	tst.l 220(%a0)
-	jne .L221
+	jne .L257
 	move.l 24(%sp),%d1
 	moveq #127,%d2
 	cmp.l %d1,%d2
-	jlt .L222
-.L202:
+	jlt .L258
+.L238:
 	lea wcf_amp_rel,%a1
 	move.l (%a1,%d1.l*4),%d1
 	tst.l %d1
-	jeq .L205
-.L224:
+	jeq .L241
+.L260:
 	moveq #15,%d2
 	lsl.l %d2,%d1
 #APP
@@ -3616,40 +3813,40 @@ wcf_amp:
 | 0 "" 2
 #NO_APP
 	cmp.l #32768,%d1
-	jlt .L223
+	jlt .L259
 	sub.l %d1,%d0
 	cmp.l #2097152,%d0
-	jgt .L205
-.L209:
+	jgt .L241
+.L245:
 	move.l (%sp)+,%d2
 	clr.l %d0
 	move.l %d0,216(%a0)
 	move.l (%sp)+,%a2
 	rts
-.L222:
+.L258:
 	moveq #127,%d1
 	lea wcf_amp_rel,%a1
 	move.l (%a1,%d1.l*4),%d1
 	tst.l %d1
-	jeq .L205
-	jra .L224
-.L198:
+	jeq .L241
+	jra .L260
+.L234:
 	clr.l 224(%a0)
-	jra .L200
-.L223:
+	jra .L236
+.L259:
 	move.l #32768,%d1
 	sub.l %d1,%d0
 	cmp.l #2097152,%d0
-	jle .L209
-	jra .L205
-.L218:
+	jle .L245
+	jra .L241
+.L254:
 	move.l 24(%sp),%d1
 	moveq #127,%d2
 	clr.l 220(%a0)
 	cmp.l %d1,%d2
-	jge .L202
-	jra .L222
-.L219:
+	jge .L238
+	jra .L258
+.L255:
 	moveq #127,%d1
 	moveq #15,%d2
 	lea wcf_amp_atk,%a1
@@ -3657,24 +3854,24 @@ wcf_amp:
 	lsl.l %d2,%d1
 	add.l %d1,%d0
 	cmp.l #1073741824,%d0
-	jle .L205
-.L220:
+	jle .L241
+.L256:
 	move.l (%sp)+,%d2
 	move.l #1073741824,%d0
 	move.l %d0,216(%a0)
 	move.l (%sp)+,%a2
 	rts
-.L221:
+.L257:
 	move.l 224(%a0),%d1
 	tst.l %d1
-	jeq .L200
+	jeq .L236
 	move.l %d1,%a1
 	subq.l #1,%a1
 	move.l %a1,224(%a0)
 	subq.l #1,%d1
 	tst.l %d1
-	jne .L200
-	jra .L218
+	jne .L236
+	jra .L254
 	.size	wcf_amp, .-wcf_amp
 	.globl	wcf_amp_hold
 	.section	.rodata
@@ -5173,6 +5370,20 @@ wcf_exp2:
 	.size	wcf_base_inc, 4
 wcf_base_inc:
 	.long	12740059
+	.data
+	.type	rt_pend, @object
+	.size	rt_pend, 8
+rt_pend:
+	.zero	8
+	.type	rt_last, @object
+	.size	rt_last, 8
+rt_last:
+	.zero	8
+	.type	rt_held, @object
+	.size	rt_held, 32
+rt_held:
+	.zero	32
+	.section	.rodata
 	.align	2
 	.type	gain_n, @object
 	.size	gain_n, 20
