@@ -34,12 +34,18 @@ CHROMATIC trig keys lit with the scale.
   (its NOT2-4 not all 64) plays as written, on any KEY, stock's Major /
   Minor included (without it, a chord step snaps as any). The field shows
   the tonic and the scale's short name (`C#` `PHRD`).
+- **NOTE SETUP's SCALE row**, beside CHORDS FACTORY (which draws the row),
+  edits the same KEY: A turns it as ARP SETUP's F does, B turned steps the
+  scale through the chooser's order and pushed opens the same chooser, C is
+  HARM. One byte and one ID behind both screens. The row calls
+  `sc_key_turn`, `sc_scale_turn`, `sc_key_pick` and `sc_setup_put`.
 - **The CHROMATIC keys** light the track's scale in stock's colours: the
   tonic yellow, the scale's other notes red, the rest dark. On a MIDI
   track key 1 is C, as stock's keyboard is; on an audio track the Part
   scale, key 1 = the tonic, as SCALE QUANTIZER's keyboard plays.
 
-- **HARM** (a MIDI track's NOTE SETUP, encoder F) makes every note the
+- **HARM** (a MIDI track's NOTE SETUP: encoder C on the SCALE row, or
+  encoder F without CHORDS FACTORY) makes every note the
   track plays follow its scale: [below](#harm).
 
 OFF keeps stock's C major. `Kind.CF_PATCH`: two DRAM units (`scales.s`,
@@ -280,7 +286,8 @@ How to play it: [the manual](../../docs/site/usage/scales.md#notes-follow-the-sc
 
 | page | knob | values | what it does |
 |---|---|---|---|
-| NOTE SETUP | F: HARM | OFF, ON | OFF: stock. ON: every note follows the scale. Press F to apply. |
+| NOTE SETUP, SCALE row | C: HARM | OFF, ON | OFF: stock. ON: every note follows the scale. Applies as it turns. |
+| NOTE SETUP without CHORDS FACTORY | F: HARM | OFF, ON | the same; press F to apply |
 | NOTE | NOTE | `1:-1` … `7:9` under HARM | the degree (its white key in C) and its octave |
 | NOTE | NOT2-4 | as stock | under HARM each shows the note it plays |
 
@@ -292,6 +299,9 @@ How to play it: [the manual](../../docs/site/usage/scales.md#notes-follow-the-sc
   boolean widget and a formatter, and sets its enable bit in the NOTE
   page's descriptor ([`docs/firmware/PARAM_PAGES.md`](../../docs/firmware/PARAM_PAGES.md)).
   Stock commits the slot when encoder F is pressed, as it commits CHAN.
+  Beside CHORDS FACTORY the enable bit stays stock's (F empty on the TRACK
+  row) and the SCALE row writes the byte, and slot F's staged long
+  `0x460d5cc8`, since YES on the TRACK row stores all six.
 - **The trig.** At `0x4009fa2a` stock has built the trig's four notes at
   `fp-4` from the step lane (`a5 + 544`: NOTE, VEL, LEN, NOT2-4, offsets
   around 64) and is about to hand them to the arpeggiator. `hm_seq` reads
@@ -323,7 +333,7 @@ How to play it: [the manual](../../docs/site/usage/scales.md#notes-follow-the-sc
 detour and the register calls to SCALES and STORE. `generate.py` builds
 `harmony_unit.s` from both.
 
-![NOTE SETUP with HARM ON.](../../docs/site/img/scales/harm-setup.png)
+![NOTE SETUP's SCALE row.](../../docs/site/img/chords/scale-row.png)
 ![The NOTE page with HARM ON.](../../docs/site/img/scales/harm-note.png)
 
 `tools/verify/verify_scales_harm.py`: the image's routines under Unicorn

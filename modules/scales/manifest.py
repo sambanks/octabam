@@ -23,8 +23,11 @@ their ID in scales.work (a STORE client), no native byte.
 The CHROMATIC keys light the scale (the tonic yellow, the scale red, the
 rest dark). OFF: stock's C major.
 
-HARM (a MIDI track's NOTE SETUP, encoder F; after an idea by radiohagen,
-#1019): ON makes every note the track plays follow its scale. HARM is the
+Beside CHORDS FACTORY, NOTE SETUP has a SCALE row (its adapter.c draws it):
+KEY, the same setting as ARP SETUP's, SCAL and HARM.
+
+HARM (a MIDI track's NOTE SETUP: encoder C on the SCALE row, encoder F
+without CHORDS FACTORY; after an idea by radiohagen, #1019): ON makes every note the track plays follow its scale. HARM is the
 setup record's byte +5, a slot stock leaves empty, which stock already saves
 with the Part, copies with it and applies to the live record. ON reads every
 note (NOTE, and NOTE plus each NOT2-4 offset) as a key in C major: its white
@@ -60,10 +63,15 @@ _SCALE_AT = Detour(0x400D2CA8, bytes(6), "sc", "sc_part_mask",
 
 
 def _select(keys):
-    """Beside SCALE QUANTIZER: its accessor answers the Part scale."""
-    if "SCALE QUANTIZER" not in keys:
-        return {}
-    return {"detours": _DETOURS + (_SCALE_AT,)}
+    """Beside SCALE QUANTIZER: its accessor answers the Part scale. Beside CHORDS
+    FACTORY, HARM is on NOTE SETUP's SCALE row (CHORDS FACTORY draws it there with
+    the KEY and the scales), so the TRACK row's encoder F stays off, as stock's."""
+    over = {}
+    if "SCALE QUANTIZER" in keys:
+        over["detours"] = _DETOURS + (_SCALE_AT,)
+    if "CHORDS FACTORY" in keys:
+        over["pokes"] = tuple(p for p in _POKES if p is not _HARM_ON)
+    return over
 
 
 def _sources(modules, _remix):
@@ -93,6 +101,17 @@ _DETOURS = (
 )
 
 
+_HARM_ON = Poke(NOTE_PAGE + 0x1C4, b"\x01", b"\x11", "NOTE SETUP's enable bits: F on beside SBNK")
+_POKES = (Poke(0x400D4096, bytes.fromhex("00000019"), bytes.fromhex("00000055"),
+                "ARP SETUP KEY: 85 values, stock's 25 and MIDI SCALES' modes"),
+           Poke(NOTE_PAGE + 0x4E + 6 * SLOT_F, b"----\0\0", b"HARM\0\0", "NOTE SETUP F's name"),
+           Poke(_field(0xD2, SLOT_F), (128).to_bytes(4, "big"), (2).to_bytes(4, "big"),
+                "NOTE SETUP F: two values, OFF ON"),
+           Poke(_field(0x132, SLOT_F), bytes(4), SWITCH_WIDGET.to_bytes(4, "big"),
+                "NOTE SETUP F's widget: stock's boolean"),
+           _HARM_ON)
+
+
 MODULE = Module(
     name="scales",
     key="SCALES",
@@ -107,19 +126,12 @@ MODULE = Module(
     doc="One catalogue of 52 scales in 9 families; a scale per Part (FUNC + push encoder F) that "
         "every track follows -- SCALE QUANTIZER's snaps, the MIDI tracks, CHORDS FACTORY; a MIDI "
         "track's own scale on ARP SETUP's KEY (turn: the tonic; push: the chooser, FOLLOW PART "
-        "puts it back); the CHROMATIC trig keys light the scale; HARM on a MIDI track's NOTE SETUP "
+        "puts it back), the same setting as KEY on NOTE SETUP's SCALE row; the CHROMATIC trig keys light the scale; HARM on a MIDI track's NOTE SETUP "
         "makes every note it plays follow its scale, read as a degree from its white key (after an "
         "idea by radiohagen).",
     linked=(Linked("sc", "modules/scales/scales.s", dram=True, include=_sources),
             Linked(HM, "modules/scales/harmony_unit.s", cpu="5475", dram=True)),
-    pokes=(Poke(0x400D4096, bytes.fromhex("00000019"), bytes.fromhex("00000055"),
-                "ARP SETUP KEY: 85 values, stock's 25 and MIDI SCALES' modes"),
-           Poke(NOTE_PAGE + 0x4E + 6 * SLOT_F, b"----\0\0", b"HARM\0\0", "NOTE SETUP F's name"),
-           Poke(_field(0xD2, SLOT_F), (128).to_bytes(4, "big"), (2).to_bytes(4, "big"),
-                "NOTE SETUP F: two values, OFF ON"),
-           Poke(_field(0x132, SLOT_F), bytes(4), SWITCH_WIDGET.to_bytes(4, "big"),
-                "NOTE SETUP F's widget: stock's boolean"),
-           Poke(NOTE_PAGE + 0x1C4, b"\x01", b"\x11", "NOTE SETUP's enable bits: F on beside SBNK")),
+    pokes=_POKES,
     symbol_refs=(SymbolRef(0x400D40C6, 0x4003B790, "sc", "sc_format",
                            "ARP SETUP KEY formatter: the tonic and the scale's short name"),
                  SymbolRef(_field(0x102, SLOT_F), 0, HM, "hm_harm_fmt", "NOTE SETUP F's formatter: OFF ON"),

@@ -110,8 +110,10 @@ def unit(remix):
                        (NOTE_PAGE + 0xD2 + 44, 2), (NOTE_PAGE + 0x132 + 44, 0x400477D4)):
         if u32(addr) != want:
             bad.append(f"{addr:#x} holds {u32(addr):#x}, want {want:#x}")
-    if bytes(u.mem_read(NOTE_PAGE + 0x4E + 66, 6)) != b"HARM\0\0" or u.mem_read(NOTE_PAGE + 0x1C4, 1)[0] != 0x11:
-        bad.append("NOTE SETUP F is not named HARM and enabled")
+    # beside CHORDS FACTORY, HARM is on NOTE SETUP's SCALE row and the TRACK row's F is off, as stock's
+    on = 0x01 if "CHORDS FACTORY" in registry.remix(remix).modules else 0x11
+    if bytes(u.mem_read(NOTE_PAGE + 0x4E + 66, 6)) != b"HARM\0\0" or u.mem_read(NOTE_PAGE + 0x1C4, 1)[0] != on:
+        bad.append(f"NOTE SETUP F is not named HARM, or its enable bits are not {on:#x}")
 
     def c(name, *args):
         """A C routine: arguments on the stack after the return address."""

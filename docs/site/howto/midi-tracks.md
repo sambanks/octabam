@@ -1,40 +1,43 @@
 # Make MIDI tracks work together
 
 The eight MIDI tracks have four tools that work together. This page says
-what each one decides. Then it builds a part from them: a chord track and a
+what each one decides. Then it builds a part from them: a chord track, and a
 bass that follows the chords.
 
 octabam, octabam-verbs and octabam-bus have all four tools.
 
 | tool | what it decides | where |
 | --- | --- | --- |
-| [SCALES](../reference/manual/midi-usb/scales.md) | the scale a track plays in | ARP SETUP (**FUNC + AMP**), encoder **F** (KEY); the Part scale with **FUNC + push F** |
-| [HARM](../reference/manual/midi-usb/scales.md#notes-follow-the-scale-harm), part of SCALES | whether the notes follow the scale when KEY changes | NOTE SETUP (**FUNC + SRC**), encoder **F** |
-| [CHORDS FACTORY](../reference/manual/midi-usb/chords.md) | which chords a track plays | **SRC** twice opens the CHORDS page; CHORDS trig mode (**FUNC + DOWN**) |
+| [SCALES](../reference/manual/midi-usb/scales.md) | the scale a track plays in | NOTE SETUP (**FUNC + SRC**), SCALE row, **A** (KEY) and **B** (SCAL), or ARP SETUP's KEY (the same setting); the Part scale with **FUNC + push F** |
+| [HARM](../reference/manual/midi-usb/scales.md#notes-follow-the-scale-harm), part of SCALES | whether the notes follow the scale when KEY changes | NOTE SETUP, SCALE row, **C** |
+| [CHORDS FACTORY](../reference/manual/midi-usb/chords.md) | which chords a track plays | **FUNC + SRC** (NOTE SETUP), CHORD and VOICES rows; CHORDS trig mode (**FUNC + DOWN**) |
 | [MIDI FOLLOW](../reference/manual/midi-usb/midi-follow.md) | which notes a track plays: another track's | NOTE SETUP, encoder **D** (RFOL) |
 
 A track's notes pass through them in this order. CHORDS FACTORY or the
 steps give the notes. HARM moves them onto the scale. FOLLOW can swap them
-for another track's. The track's CHAN sends the result.
+for another track's. The result goes out on the track's channel (CHAN, on
+NOTE SETUP's TRACK row).
 
 ## Build a part
 
 ### 1. A chord track
 
 1. Press **MIDI**, then **TRACK 1**.
-2. Give it a scale. Open ARP SETUP (**FUNC + AMP**), turn **F** to the
-   tonic, then push **F** to choose the scale.
+2. Give it a scale. Open NOTE SETUP (**FUNC + SRC**) and choose its SCALE
+   row with **DOWN**. Turn **A** to the tonic, then push **B** to choose the
+   scale.
 3. Fill a few CHORDS slots from the scale and put them on steps.
    [Chords from a scale](midi-chords-scales.md) shows how, step by step.
-4. To have the chords move when you change KEY later, open NOTE SETUP
-   (**FUNC + SRC**), turn **F** (HARM) to ON and press **F**.
+4. To have the chords move when you change KEY later, turn **C** (HARM) on
+   the SCALE row to ON.
 
 ### 2. A bass that follows the chords
 
 1. Press **TRACK 2**. Place trigs where the bass should play. Their notes
    don't matter: FOLLOW replaces them.
-2. Open NOTE SETUP and turn **D** (RFOL) to **T1**. Track 2 now plays track
-   1's root at its own rhythm, velocity and length.
+2. Open NOTE SETUP, choose its TRACK row with **UP**, and turn **D** (RFOL)
+   to **T1**. Track 2 now plays track 1's root at its own rhythm, velocity
+   and length.
 3. Press **D** to open FOLLOW. **REG** FIXED with **OCT** 3 keeps the bass
    in one octave. GRAV keeps it near that octave with the smallest moves.
    SOURCE follows track 1's own octave.
@@ -59,6 +62,8 @@ and the bass follows their roots.
 - **CHORDS FACTORY and FOLLOW.** A follower of a chord track with HARM OFF
   plays the chord's notes that are on the step (NOTE and NOT2 to NOT4) in its
   own register; with HARM ON, the root.
+- **CHAN and FOLLOW.** A follower's notes go out on its own channel,
+  including LIVE note changes.
 
 ## Credits
 
