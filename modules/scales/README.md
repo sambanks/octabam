@@ -16,9 +16,11 @@ CHROMATIC trig keys lit with the scale.
   family's row, a ticked box on its own row. A module opens it with
   `sc_pick` and gets the ID.
 - **The Part scale**: one scale and tonic per bank and Part (`sc_alib`).
-  FUNC + encoder F pushed and released, from any track and page, opens the
-  chooser on it (title `PART` and the tonic, a first row OFF, encoder F
-  turns the tonic). Every track follows it: the MIDI tracks that have no
+  With MACHINE ARP it is set in KITS' EDIT KIT (CHORDS FACTORY draws it: A
+  the tonic, B the scale, B pushed the chooser: `sc_pscale_turn`,
+  `sc_part_pick`). Without, FUNC + encoder F pushed and released, from any
+  track and page, opens the chooser on it (title `PART` and the tonic, a
+  first row OFF, encoder F turns the tonic). Every track follows it: the MIDI tracks that have no
   scale of their own, [SCALE QUANTIZER](../quantizer/README.md)'s snaps
   (its `SCALE_AT` accessor answers the Part scale; its SCALE / ROOT bytes are
   kept equal to it), WAVE, CX OSC and OCTA-303's keys through `SCALE_AT`,
@@ -34,18 +36,20 @@ CHROMATIC trig keys lit with the scale.
   (its NOT2-4 not all 64) plays as written, on any KEY, stock's Major /
   Minor included (without it, a chord step snaps as any). The field shows
   the tonic and the scale's short name (`C#` `PHRD`).
-- **NOTE SETUP's SCALE row**, beside CHORDS FACTORY (which draws the row),
-  edits the same KEY: A turns it as ARP SETUP's F does, B turned steps the
-  scale through the chooser's order and pushed opens the same chooser, C is
-  HARM. One byte and one ID behind both screens. The row calls
-  `sc_key_turn`, `sc_scale_turn`, `sc_key_pick` and `sc_setup_put`.
+- **NOTE SETUP**, beside CHORDS FACTORY (which draws the row), has the
+  track's place in the Part scale (`sc_track_follow`) and HARM: SCAL (D) and
+  HARM (F) on its CHORD row with MACHINE ARP; without it a SCALE row, the
+  Part's KEY (A) and SCAL (B, pushed the chooser), FOLW (C) and HARM (F).
+- **A track off the scale** (MACHINE ARP): an audio track's keys and snaps
+  pass as they are (`sc_part_mask` asks `ar_ui_off`). A following MIDI track
+  with `AR_F_STAY`, which new Parts have, keeps its placed notes when the
+  scale changes (`sc_output`).
 - **The CHROMATIC keys** light the track's scale in stock's colours: the
   tonic yellow, the scale's other notes red, the rest dark. On a MIDI
   track key 1 is C, as stock's keyboard is; on an audio track the Part
   scale, key 1 = the tonic, as SCALE QUANTIZER's keyboard plays.
 
-- **HARM** (a MIDI track's NOTE SETUP: encoder C on the SCALE row, or
-  encoder F without CHORDS FACTORY) makes every note the
+- **HARM** (a MIDI track's NOTE SETUP, encoder F) makes every note the
   track plays follow its scale: [below](#harm).
 
 OFF keeps stock's C major. `Kind.CF_PATCH`: two DRAM units (`scales.s`,
@@ -183,7 +187,7 @@ FUNC key map has no encoder-push record. `kl_tick` watches the push
 switch's key record (code `0x3d`, `0x46c7d8de + 0x10 + code * 0x18`, as
 CXOSC reads it) and FUNC (`0x46c7dd26`) at the push. A release with no
 list, dialog or text editor open (`0x460e5e30`, `0x460e5cd0`, `0x460e7612`)
-opens the Part's chooser when FUNC was held, else, ARP SETUP open
+opens the Part's chooser when FUNC was held (nothing with MACHINE ARP), else, ARP SETUP open
 (`0x400cfebe` nonzero) in MIDI mode with no F turn since the push (stock's
 quick edit turns with the knob pushed), the track's; from the UI task.
 
@@ -286,7 +290,7 @@ How to play it: [the manual](../../docs/site/usage/scales.md#notes-follow-the-sc
 
 | page | knob | values | what it does |
 |---|---|---|---|
-| NOTE SETUP, SCALE row | C: HARM | OFF, ON | OFF: stock. ON: every note follows the scale. Applies as it turns. |
+| NOTE SETUP beside CHORDS FACTORY, CHORD row (SCALE without MACHINE ARP) | F: HARM | OFF, ON | OFF: stock. ON: every note follows the scale. Applies as it turns. |
 | NOTE SETUP without CHORDS FACTORY | F: HARM | OFF, ON | the same; press F to apply |
 | NOTE | NOTE | `1:-1` … `7:9` under HARM | the degree (its white key in C) and its octave |
 | NOTE | NOT2-4 | as stock | under HARM each shows the note it plays |
@@ -300,7 +304,7 @@ How to play it: [the manual](../../docs/site/usage/scales.md#notes-follow-the-sc
   page's descriptor ([`docs/firmware/PARAM_PAGES.md`](../../docs/firmware/PARAM_PAGES.md)).
   Stock commits the slot when encoder F is pressed, as it commits CHAN.
   Beside CHORDS FACTORY the enable bit stays stock's (F empty on the TRACK
-  row) and the SCALE row writes the byte, and slot F's staged long
+  row) and its CHORD or SCALE row writes the byte, and slot F's staged long
   `0x460d5cc8`, since YES on the TRACK row stores all six.
 - **The trig.** At `0x4009fa2a` stock has built the trig's four notes at
   `fp-4` from the step lane (`a5 + 544`: NOTE, VEL, LEN, NOT2-4, offsets
@@ -333,7 +337,7 @@ How to play it: [the manual](../../docs/site/usage/scales.md#notes-follow-the-sc
 detour and the register calls to SCALES and STORE. `generate.py` builds
 `harmony_unit.s` from both.
 
-![NOTE SETUP's SCALE row.](../../docs/site/img/chords/scale-row.png)
+![The Part's scale in EDIT KIT.](../../docs/site/img/kits/scale.png)
 ![The NOTE page with HARM ON.](../../docs/site/img/scales/harm-note.png)
 
 `tools/verify/verify_scales_harm.py`: the image's routines under Unicorn

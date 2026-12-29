@@ -1,12 +1,14 @@
-/* MACHINE ARP: the arpeggiator of a WAVE, CX OSC or OCTA-303 track.
+/* MACHINE ARP: the chord and the arpeggiator of a WAVE, CX OSC or OCTA-303 track.
  *
- * A START of the track (a step, a key, a MIDI note) starts the arp; it runs for the track's AMP HOLD, and each of its
- * notes lasts NLEN. ar_frame runs once a frame between the frame builder (the records hold the locks, the scenes and
- * the LFOs) and the packer (which starts the voices): a note of the arp is the START bit the machines already
- * read and an offset on the track's PTCH word. Nothing goes through stock's trig path, so a step's sound locks stay
- * for the whole run and the track's own trigs are never held back. */
+ * A START of the track starts the arp, over the track's chord on that note (its SHPE, from the Part scale while the track
+ * follows it). Started by a step it runs for the track's AMP HOLD; by a key or a MIDI note, for as long as that is held,
+ * and with LTCH until the same key again or STOP. Each of its notes lasts NLEN. ar_frame runs once a frame between the
+ * frame builder (the records hold the locks, the scenes and the LFOs) and the packer (which starts the voices): a note of
+ * the arp is the START bit the machines already read and an offset on the track's PTCH word. Nothing goes through stock's
+ * trig path, so a step's sound locks stay for the whole run and the track's own trigs are never held back. */
 #include "ot_stock.h"
 #include "arp.h"
+#include "../chords/chords.h"
 
 enum {
     TEMPO_NOW = 0x8000181cu,    /* long: BPM * 24, the tempo the frame plays at */
@@ -31,49 +33,59 @@ extern const int8_t wcf_chord[32][4];           /* WAVE's chords (modules/wavecf
 extern const int32_t wcf_amp_hold[128];         /* the DSP's HOLD law, 1/128 steps */
 int32_t ar_part_scale(unsigned ctx);           /* hooks.s: SCALES' Part scale, ID << 4 | tonic, < 0 OFF */
 uint32_t ar_mask_c(unsigned id);                /* hooks.s: a scale's pitch classes over its tonic, 0 no such ID */
-int32_t ar_context(unsigned t);                 /* hooks.s: bank * 4 + Part the audio engine plays, < 0 none */
-extern const uint8_t ch_bank[16][16][14];        /* CHORDS FACTORY's slots: how many notes, then the notes, lowest first */
 
 /* The arp's step: 1/64 1/32 1/16 1/8 1/4 1/2 1/1 (a sequencer step is a 1/16). */
 static const uint32_t ar_step[AR_SPEEDS] = { STEP / 4, STEP / 2, STEP, 2 * STEP, 4 * STEP, 8 * STEP, 16 * STEP };
 
-extern ArSet ar_set[AR_CTX][AR_TRACKS]; /* hooks.s: every Part's settings */
 DATA uint8_t ar_live = 0;               /* bit t: track t's arp is on (WAVE plays one note, not its chord) */
 DATA __attribute__((aligned(16))) ArRun ar_run[AR_TRACKS] = {{0}};
 extern ArClock ar_ck;                   /* hooks.s */
 #define ck ar_ck
 extern uint8_t ch_wlive[8];             /* CHORDS FACTORY: the slot + 1 a chord key plays on a WAVE track */
-DATA uint8_t ar_aud = 0;                /* the track the slot editor sounds a slot on + 1, 0 none */
+DATA uint8_t ar_aud = 0;                /* the track CHORDS' editor sounds a saved chord on + 1, 0 none */
 DATA ArSet ar_aud_set = {0};            /* what it plays meanwhile */
+DATA uint8_t ar_raw[AR_TRACKS] = {0};   /* a chord key held on the track: its saved chord's bass, raw */
+extern ChVoicing ch_played;             /* CHORDS FACTORY: the chord last played on a track */
 
-/* The pitch classes track t's notes snap to in Part ctx, 0 none. */
-static uint32_t scale_of(const ArSet *s, unsigned ctx, unsigned wave) {
-    unsigned id, tonic, key = s->key;
-    if (key == AR_K_OFF || (key == AR_K_DEF && !wave)) return 0;
-    if (key >= AR_K_OWN) id = s->scale, tonic = key - AR_K_OWN;
-    else {
-        int32_t v = ar_part_scale(ctx);
-        if (v < 0) return 0;
-        id = (uint32_t)v >> 4, tonic = v & 15;
-    }
-    uint32_t m = ar_mask_c(id) << tonic;
+/* A Part's scale as CHORDS has it, mask << 4 | tonic; -1 OFF, or for a track that does not follow it. */
+int32_t ar_scale_of(unsigned ctx, unsigned flags) {
+    int32_t v = flags & AR_F_OFF ? -1 : ar_part_scale(ctx);
+    uint32_t m = v < 0 ? 0 : ar_mask_c((uint32_t)v >> 4);
+    return m ? (int32_t)(m << 4 | (v & 15)) : -1;
+}
+
+/* WAVE at a START (hooks.s ar_scale): the pitch classes track t's notes snap to, 0 none. Only a track from before
+ * AR_F_STAY moves its placed notes; ar_key moved a key's already. */
+uint32_t ar_track_mask(unsigned t) {
+    int32_t ctx = ar_context(t);
+    unsigned f = ctx < 0 ? AR_F_OFF : ar_set[ctx].a[t].flags;
+    if (f & AR_F_OFF || (f & AR_F_STAY && !(U8(GATE) >> t & 1))) return 0;      /* a MIDI note held: it plays on the scale */
+    int32_t v = ar_scale_of((unsigned)ctx, 0);
+    uint32_t m = v < 0 ? 0 : (uint32_t)(v >> 4) << (v & 15);
     return (m | m >> 12) & 0xfff;
 }
 
-/* WAVE at a START (hooks.s ar_scale): the scale of track t in the Part the audio engine plays. */
-uint32_t ar_track_mask(unsigned t) {
-    int32_t ctx = ar_context(t);
-    return ctx < 0 ? 0 : scale_of(&ar_set[ctx][t], (unsigned)ctx, 1);
+/* A track's chord on a note (60 = C) in a Part: how many notes, their intervals over it; 0 OFF. */
+static unsigned track_chord(const ArPart *p, unsigned ctx, unsigned t, int note, int8_t iv[AR_IV]) {
+    const ArSet *a = &p->a[t];
+    if (a->shape >= AR_SAVED) {                         /* a saved chord, on the note as its bass */
+        const uint8_t *v = ar_slots(ctx) + AR_SLOT_B * (a->shape - AR_SAVED);
+        for (unsigned k = 0; k < v[0]; k++) iv[k] = (int8_t)(v[1 + k] - v[1]);
+        return v[0];
+    }
+    return a->shape ? ch_shape(ar_scale_of(ctx, a->flags), note, a->shape, a->voice, iv) : 0;
 }
 
-/* How far raw semitone n (64 = C) is from its scale: the nearest note, ties downward, as the machines and SCALES do. */
-static int16_t snap(unsigned n, unsigned mask) {
-    unsigned pc = (n + 8) % 12;
-    for (unsigned d = 0; d <= 6; d++) {
-        if (mask >> (pc >= d ? pc - d : pc + 12 - d) & 1) return (int16_t)(-256 * (int)d);
-        if (mask >> (pc + d >= 12 ? pc + d - 12 : pc + d) & 1) return (int16_t)(256 * d);
-    }
-    return 0;
+/* WAVE CF's CHRD on TRCK, at its START (chords' ch_wave_chord): the chord on pitch p (semitones << 8, 0 = C). */
+int ar_wave_chord(unsigned t, int32_t p, int8_t *iv) {
+    int32_t ctx = ar_context(t);
+    return ctx < 0 ? 0 : (int)track_chord(&ar_set[ctx], (unsigned)ctx, t, 60 + ((p + 128) >> 8), iv);
+}
+
+/* The saved chords a WAVE track's CHRD plays: its playing Part's. */
+const uint8_t *ar_slots_play(unsigned t) {
+    int32_t ctx = ar_context(t);
+    return ar_slots(ctx < 0 ? 0 : (unsigned)ctx);
 }
 
 static unsigned rnd(void) {
@@ -81,25 +93,46 @@ static unsigned rnd(void) {
     return ck.rnd >> 16;
 }
 
-/* The chord's notes over the step's: each pitch class once (RNGE adds the octaves). */
-static void build(ArRun *r, unsigned ctx, unsigned shape) {
-    int8_t own[AR_IV];
-    const int8_t *c = own;
-    unsigned have = 4, n = 0;
-    if (shape < 32) c = wcf_chord[shape];
-    else {
-        const uint8_t *v = ch_bank[ctx >> 2][shape - 32];
-        have = v[0] < AR_IV ? v[0] : AR_IV;
-        for (unsigned k = 0; k < have; k++) own[k] = (int8_t)(v[1 + k] - v[1]);
+/* A saved chord's notes over its bass. */
+static void saved(ArRun *r, unsigned slot) {
+    const uint8_t *v = ar_slots(r->ctx) + AR_SLOT_B * (slot & 15);
+    unsigned n = v[0] < AR_IV ? v[0] : AR_IV;
+    for (unsigned k = 0; k < n; k++) r->iv[k] = (int8_t)(v[1 + k] - v[1]);
+    if (!n) r->iv[n++] = 0;
+    r->n = (uint8_t)n;
+    r->key = 0xffff;
+}
+
+/* The notes the arp runs over from this pitch word (raw << 8, 64 = C): built again only when the chord, the scale or
+ * the note's pitch class is another. chrd: WAVE's CHRD, TRCK the track's own chord. */
+enum { TRCK = 48 };
+static void build(ArRun *r, unsigned chrd, unsigned pitch) {
+    const ArSet *s = r->set;
+    if (chrd < TRCK && chrd >= AR_SAVED) {
+        saved(r, chrd - AR_SAVED);
+        return;
     }
-    for (unsigned v = 0; v < have; v++) {
+    if (chrd >= TRCK && s->shape >= AR_SAVED) {
+        saved(r, s->shape - AR_SAVED);
+        return;
+    }
+    int note = (int)((pitch + 128) >> 8) - 4;           /* 60 = C */
+    unsigned pc = (unsigned)(note + 12) % 12u, n = 0;
+    int32_t scale = chrd < TRCK ? -1 : ar_scale_of(r->ctx, s->flags);
+    uint16_t key = (uint16_t)(chrd << 8 | (chrd < TRCK ? 0 : s->shape << 3 ^ s->voice));
+    if (r->n && r->root == pc && r->key == key && r->scale == scale) return;
+    r->root = (uint8_t)pc;
+    r->key = key;
+    r->scale = scale;
+    if (chrd >= TRCK) n = track_chord(&ar_set[r->ctx], r->ctx, r->t, note, r->iv);
+    else for (unsigned v = 0; v < 4; v++) {             /* each pitch class once: RNGE adds the octaves */
+        const int8_t *c = wcf_chord[chrd];
         unsigned k = 0;
         while (k < n && r->iv[k] != c[v] && r->iv[k] + 12 != c[v]) k++;
         if (k == n) r->iv[n++] = c[v];
     }
     if (!n) r->iv[n++] = 0;
     r->n = (uint8_t)n;
-    r->shape = (uint8_t)shape;
 }
 
 /* The HOLD byte whose length is NLEN of the arp's step; the longest runs a quarter past it, so notes join. */
@@ -119,27 +152,27 @@ static void note_length(ArRun *r) {
     r->lnlen = s->nlen;
 }
 
+/* TRAN over a note (raw, 64 = C): onto the scale's nearest where the track follows it. */
+static void transpose(ArRun *r, int raw) {
+    int d = r->ltran = r->set->tran;
+    if (d) d = ch_snap(ar_scale_of(r->ctx, r->set->flags), raw - 4 + d) - (raw - 4);
+    r->tofs = (int16_t)(d << 8);
+}
+
 /* The offset of place i in the chord's notes over RNGE octaves. */
 static int16_t place(ArRun *r, unsigned i) {
     unsigned oct = 0;
     while (i >= r->n) i -= r->n, oct++;
-    return (int16_t)((r->iv[i] + 12 * (int)oct) << 8);
+    int o = ((r->iv[i] + 12 * (int)oct) << 8) + r->base + r->tofs;
+    return (int16_t)(o > 0x7fff ? 0x7fff : o < -0x7fff ? -0x7fff : o);
 }
 
-/* What the next START will play, worked out ahead of it. */
-static void ready(ArRun *r, unsigned shape) {
+/* The place a run starts on. */
+static void first(ArRun *r) {
     const ArSet *s = r->set;
-    if (!r->wave) {
-        r->mask = (uint16_t)scale_of(s, r->ctx, 0);
-        r->vrec = (uint16_t)((r->vrec & 0x7fff) | (r->mask ? 0x8000 : 0));
-        r->semi = -1;
-    }
-    if (!r->arp) return;
-    if (!r->n || shape != r->shape || shape >= 32) build(r, r->ctx, shape);
-    if (r->lspeed != s->speed || r->lnlen != s->nlen) note_length(r);
     unsigned total = (unsigned)r->n * s->range;
-    r->fidx = (uint8_t)(s->mode == AR_DOWN ? total - 1 : s->mode == AR_RND ? rnd() % total : 0);
-    r->first = place(r, r->fidx);
+    r->idx = (uint8_t)(s->mode == AR_DOWN ? total - 1 : s->mode == AR_RND ? rnd() % total : 0);
+    r->ofs = place(r, r->idx);
 }
 
 /* The place after r->idx. */
@@ -156,23 +189,19 @@ static unsigned next(ArRun *r) {
     return i + 1 >= total ? 0 : i + 1;
 }
 
-/* Is track t a machine with its arp or a scale to keep, in the Part the audio engine plays: arm it, or disarm it. */
+/* Is track t a machine with its arp on, in the Part the audio engine plays: arm it, or disarm it. */
 static void arm(unsigned t) {
     ArRun *r = &ar_run[t];
-    unsigned bit = 1u << t, on = 0, arp = 0;
+    unsigned bit = 1u << t, on = 0;
     int32_t ctx = ar_context(t);
     const ArSet *s = 0;
     if (ctx >= 0) {
-        s = ar_aud == t + 1 ? &ar_aud_set : &ar_set[ctx][t];
-        if (s->mode || s->key) {
-            uint32_t part = BANK_BLOB + PART_OFF + ((uint32_t)ctx >> 2) * BANK_STRIDE + (ctx & 3) * PART_STRIDE;
-            uint32_t sig = part + 0x3c + 30 * t;
-            unsigned id = (unsigned)U8(sig) << 8 | U8(sig + 1);
-            if (U8(part + 0x22 + t) == 1 && U8(sig + 2) == 1                /* a signed FLEX track: WV TB CX */
-                && (id == 0x5756 || id == 0x5442 || id == 0x4358)) {
-                r->wave = id == 0x5756;
-                arp = s->mode ? bit : 0;
-                on = arp || (!r->wave && s->key > AR_K_OFF) ? bit : 0;
+        s = ar_aud == t + 1 ? &ar_aud_set : &ar_set[ctx].a[t];
+        if (s->mode) {
+            unsigned id = ar_machine_at(ctx, t);
+            if (id) {
+                r->wave = id == AR_WAVE;
+                on = bit;
             }
         }
     }
@@ -180,21 +209,19 @@ static void arm(unsigned t) {
         r->t = (uint8_t)t;
         r->prec = (uint16_t)(48 * t);
         r->vrec = (uint16_t)(64 * t + 2);
+        if (r->set != s || r->ctx != ctx) r->n = 0;
         r->set = s;
         r->ctx = (uint16_t)ctx;
-        r->arp = arp != 0;
-        if (r->wave) r->mask = 0;
-        ready(r, r->wave ? (r->n ? r->shape : 0) : s->shape < AR_SHAPES ? s->shape : 0);
+        if (r->lspeed != s->speed || r->lnlen != s->nlen) note_length(r);
     }
-    if ((ar_live & bit) == arp && (ck.in & bit) == on) return;
+    if ((ar_live & bit) == on) return;
     if (on) {
         r->hold = 0;
         r->ofs = 0;
         r->playing = r->fresh = 0;
         r->due = ck.pos + NEVER;
     }
-    ar_live = (uint8_t)((ar_live & ~bit) | arp);
-    ck.in = (uint8_t)((ck.in & ~bit) | on);
+    ar_live = ck.in = (uint8_t)((ar_live & ~bit) | on);
     ArRun *l = 0;
     for (unsigned k = AR_TRACKS; k--;) if (ck.in >> k & 1) ar_run[k].next = l, l = &ar_run[k];
     ck.head = l;
@@ -220,28 +247,47 @@ static void __attribute__((noinline)) stepped(uint16_t w) {
     arm(ck.poll++ & 7);
 }
 
+/* The run's end: the last note rings out, its pitch and HOLD stay. */
+static unsigned over(ArRun *r) {
+    unsigned held = (U8(LIVE) | U8(GATE)) >> r->t & 1;
+    if (U8(KILLMASK) >> r->t & 1 || r->cancel || !r->set->mode || (r->set == &ar_aud_set && !ar_aud)) return 1;
+    if (r->live) {
+        if (!held) r->up = 1;
+        return (r->up && !(r->set->flags & AR_F_LATCH)) || (r->ran && r->up && U32(SEQ_TRANSPORT) != 1);
+    }
+    return (!r->inf && (int32_t)(ck.pos - r->end) >= 0) || (r->ran && U32(SEQ_TRANSPORT) != 1);
+}
+
 /* The note due on an armed track. */
 static void __attribute__((noinline)) event(ArRun *r) {
     uint32_t due = r->due;
     if (r->fresh) {                                     /* its START was a frame ago: what could wait */
+        unsigned was = r->playing && r->live && r->up && r->set->flags & AR_F_LATCH;
         r->fresh = 0;
-        r->idx = r->fidx;
         r->down = 0;
-        r->playing = 1;
         r->inf = r->track_hold >= 127;
         r->end = due + (r->inf ? 0 : (uint32_t)wcf_amp_hold[r->track_hold] << 12);
         r->ran = U32(SEQ_TRANSPORT) == 1;
         r->live = (U8(LIVE) | U8(GATE)) >> r->t & 1;
+        r->up = r->cancel = 0;
         r->due = due + r->step + GUARD;
-        ready(r, r->shape);
+        /* a latched run and the same trig key or MIDI note again: this note ends it */
+        r->playing = !(was && r->live && r->next_note == r->note);
+        r->note = r->next_note;
+        if (!r->playing) r->due = ck.pos + NEVER;
         return;
     }
     r->due = ck.pos + NEVER;
     if (!r->playing) return;
-    if ((!r->inf && (int32_t)(ck.pos - r->end) >= 0) || (r->ran && U32(SEQ_TRANSPORT) != 1)
-        || (r->live && !((U8(LIVE) | U8(GATE)) >> r->t & 1)) || U8(KILLMASK) >> r->t & 1 || !r->set->mode || (r->set == &ar_aud_set && !ar_aud)) {
-        r->playing = 0;                                 /* the last note rings out: its pitch and HOLD stay */
+    if (over(r)) {
+        r->playing = 0;
         return;
+    }
+    if (U32(SEQ_TRANSPORT) == 1) r->ran = 1;
+    if (r->lspeed != r->set->speed || r->lnlen != r->set->nlen) note_length(r);
+    if (r->ltran != r->set->tran) {                     /* TRAN turned: the chord on the note it is now */
+        transpose(r, r->note);
+        if (r->key != 0xffff) build(r, r->key >> 8, (unsigned)((r->note << 8) + r->tofs));
     }
     r->idx = (uint8_t)next(r);
     r->ofs = place(r, r->idx);
@@ -252,31 +298,28 @@ static void __attribute__((noinline)) event(ArRun *r) {
     U8(AMPCMD + 8 * r->t) = 3;
 }
 
-/* A raw pitch word off the semitone last placed (hooks.s ar_hook): where this one goes. */
-void ar_place(ArRun *r, int32_t w) {
-    int n = (w + 128) >> 8;
-    r->semi = (int16_t)n;
-    r->move = snap((unsigned)(n + 120), r->mask);
-}
-
-/* A frame with something to do (hooks.s ar_hook does the others): a START, a new step, or a note due. A START takes
- * what ready left for it; the rest of its work waits for the next frame, away from the sequencer's own at a step. */
+/* A frame with something to do (hooks.s ar_hook does the others): a START, a new step, or a note due. A START
+ * builds its chord when it is another; the rest of its work waits for the next frame, away from the sequencer's own. */
 void ar_busy(uint32_t starts) {
     if (starts) {
         if (moved()) rearm();
     } else if (U16(STEPW) != ck.stepw) {
         stepped(U16(STEPW));
     }
-    uint32_t half = U32(PING) << 7, prec = PREC + 3 * half, vrec = VREC + 4 * half, first = ck.pos + NEVER;
+    uint32_t half = U32(PING) << 7, prec = PREC + 3 * half, vrec = VREC + 4 * half, soon = ck.pos + NEVER;
     for (ArRun *r = ck.head; r; r = r->next) {
-        uint32_t p = prec + r->prec, v = vrec + (r->vrec & 0x7fff);
-        if (starts && r->arp && U8(NIBBLE + r->t) & 0x10) {
-            if (r->wave) {
-                unsigned shape = ch_wlive[r->t] ? ch_wlive[r->t] + 31u : U8(p + 4);
-                if (shape != r->shape) ready(r, shape < AR_SHAPES ? shape : 0);
-            }
+        uint32_t p = prec + r->prec, v = vrec + r->vrec;
+        if (starts && U8(NIBBLE + r->t) & 0x10) {
+            r->next_note = (int16_t)((U16(p) + 128) >> 8);
+            transpose(r, r->next_note);
+            unsigned live = r->set == &ar_aud_set ? ar_aud_set.shape - AR_SAVED + 1u : ch_wlive[r->t];
+            r->base = 0;
+            if (live && live <= 16) {                   /* a chord key: its notes as they were saved */
+                saved(r, live - 1);
+                r->base = (int16_t)((ar_raw[r->t] << 8) - U16(p));
+            } else build(r, r->wave && U8(p + 4) < TRCK ? U8(p + 4) : TRCK, (unsigned)(U16(p) + r->tofs));
+            first(r);
             r->track_hold = U8(v);
-            r->ofs = r->first;
             r->hold = r->len;
             r->due = ck.pos;
             r->fresh = 1;
@@ -285,22 +328,18 @@ void ar_busy(uint32_t starts) {
             starts = STARTS;                            /* one a frame: another's waits for the next (0.36 ms) */
         }
         int32_t w = U16(p) + r->ofs;
-        if (r->mask) {
-            if ((w + 128) >> 8 != r->semi) ar_place(r, w);
-            w += r->move;
-        }
         U16(p) = (uint16_t)(w < 0 ? 0 : w > 0x7fff ? 0x7fff : w);
         if (r->hold) U16(v) = r->hold;
-        if ((int32_t)(r->due - first) < 0) first = r->due;
+        if ((int32_t)(r->due - soon) < 0) soon = r->due;
     }
-    ck.due = first;
+    ck.due = soon;
 }
 
 /* Settings were written (a load, a Part gesture, the page): is any on, and every track looked at again. */
 void ar_changed(void) {
-    const ArSet *s = ar_set[0];
     unsigned any = ar_aud;
-    for (unsigned k = 0; k < AR_CTX * AR_TRACKS; k++) any |= s[k].mode | s[k].key;
+    for (unsigned c = 0; c < AR_CTX; c++)
+        for (unsigned t = 0; t < AR_TRACKS; t++) any |= ar_set[c].a[t].mode;
     if (!any) {
         ck.any = 0;
         ar_live = 0;
@@ -311,16 +350,58 @@ void ar_changed(void) {
     if (any) ck.any = 1;
 }
 
-/* CHORDS' slot editor sounds a slot on track t, just before it fires the track's trig; slot 16 ends it. CX OSC and
- * OCTA-303 play its notes one after another, over the track's pitch as the arp does; WAVE plays the chord itself. */
-void ar_audition(unsigned t, unsigned slot) {
+/* The machine on audio track t of a Part in memory: 'WV', 'TB' or 'CX', 0 none. */
+unsigned ar_machine_at(int32_t ctx, unsigned t) {
+    if (ctx < 0) return 0;
+    uint32_t part = BANK_BLOB + PART_OFF + ((uint32_t)ctx >> 2) * BANK_STRIDE + (ctx & 3) * PART_STRIDE;
+    uint32_t sig = part + 0x3c + 30 * t;
+    unsigned id = (unsigned)U8(sig) << 8 | U8(sig + 1);
+    return U8(part + 0x22 + t) == 1 && U8(sig + 2) == 1 && (id == AR_WAVE || id == AR_303 || id == AR_CX) ? id : 0;
+}
+
+/* CHORDS sounds a saved chord on track t, just before it fires the track's trig; slot 16 ends it. CX OSC and OCTA-303 play
+ * its notes one after another; WAVE plays the chord itself. raw: its bass. */
+void ar_audition(unsigned t, unsigned slot, unsigned raw) {
     if (slot < 16) {
-        int32_t ctx = ar_context(t);
-        uint32_t part = BANK_BLOB + PART_OFF + ((uint32_t)ctx >> 2) * BANK_STRIDE + (ctx & 3) * PART_STRIDE;
-        unsigned wave = ctx >= 0 && U8(part + 0x3c + 30 * t) == 'W';
-        ArSet a = { (uint8_t)(wave ? AR_OFF : AR_UP), 2, 1, 8, (uint8_t)(32 + slot), AR_K_OFF, 0, 0 };
+        ArSet a = { (uint8_t)(ar_machine_at(ar_context(t), t) == AR_WAVE ? AR_OFF : AR_UP), 2, 1, 8, (uint8_t)(AR_SAVED + slot),
+                    0, AR_F_OFF, 0 };
         ar_aud_set = a;
+        ar_raw[t] = (uint8_t)raw;
         ar_aud = (uint8_t)(t + 1);
     } else ar_aud = 0;
     ar_changed();
+}
+
+/* A chord key of the CHORDS trig mode on audio track t. The track's arp plays the saved chord (ch_wlive names it); CX OSC and
+ * OCTA-303 with their arp off play its notes one after another while the key is held. */
+void ar_chord_key(unsigned t, unsigned slot, unsigned raw, unsigned edge) {
+    int32_t ctx = ar_context(t);
+    ar_raw[t] = (uint8_t)raw;
+    if (!edge) {
+        if (ar_aud == t + 1) ar_audition(t, 16, 0);
+    } else if (ctx >= 0 && !ar_set[ctx].a[t].mode && ar_machine_at(ctx, t) != AR_WAVE) ar_audition(t, slot, raw);
+}
+
+/* A CHROMATIC key pressed on audio track t (hooks.s ar_key_hook): the pitch it plays, raw; -1 the key ends a latched run
+ * and plays nothing. A WAVE track that follows the scale takes the key on it (the others' keys are on it already). */
+int ar_key(unsigned t, int raw) {
+    int32_t ctx = ar_context(t);
+    if (ctx < 0 || t >= AR_TRACKS) return raw;
+    ArPart *p = &ar_set[ctx];
+    const ArSet *a = &p->a[t];
+    unsigned id = ar_machine_at(ctx, t);
+    if (!id || ch_wlive[t]) return raw;
+    if (id == AR_WAVE && a->flags & AR_F_STAY) raw = ch_snap(ar_scale_of((unsigned)ctx, a->flags), raw + 56) - 56;
+    int note = raw - 16;                                /* 64 = C3, MIDI's 48 */
+    int8_t iv[AR_IV];
+    unsigned n = track_chord(p, (unsigned)ctx, t, note, iv);
+    if (!n) iv[n++] = 0;
+    ch_played.n = 0;
+    for (unsigned k = 0; k < n; k++) if (note + iv[k] >= 0 && note + iv[k] < 128) ch_toggle(&ch_played, (unsigned)(note + iv[k]));
+    ArRun *r = &ar_run[t];
+    if (ar_live >> t & 1 && a->flags & AR_F_LATCH && r->playing && r->live && r->up && r->note == raw) {
+        r->cancel = 1;
+        return -1;
+    }
+    return raw;
 }

@@ -12,10 +12,12 @@ import c_unit  # noqa: E402  (tools/build/c_unit.py)
 # SCALES' Part scale and catalogue.
 STOCK_CALLS = {'wcf_chord', 'wcf_amp_hold', 'ch_bank', 'store_part_audio_context', 'store_part_ui_context',
                'sc_part', 'sc_mask', 'store_path', 'store_fopen', 'store_fread', 'store_fwrite', 'store_fclose',
-               'store_crc32', 'store_refuse', 'sc_short', 'sc_detents', 'sc_order_of', 'sc_order_step', 'sc_order',
-               'sc_pick_mode', 'ch_wlive', 'ch_host_row', 'ch_host_draw', 'ch_host_label', 'wc_fmt_chrd',
-               '0x4005829c', '0x40055db4', '0x40057c84', '0x40031494', '0x4003146c', '0x40012bd8', '0x40012254',
-               '0x40013904', '0x40011b94', '0x40011a58', '0x40012004', '0x40001854', '0x40016388', r'\fn'}  # (hooks.s AR_EV1, AR_EV2)
+               'store_crc32', 'store_refuse', 'ch_wlive', 'ch_played', 'wc_fmt_chrd',
+               # CHORDS FACTORY's engine and rows
+               'ch_shape', 'ch_snap', 'ch_toggle', 'ch_identify', 'ch_slot_clear', 'ch_sc_detents',
+               'ch_host_row', 'ch_row_draw', 'ch_cell', 'ch_chord_label',
+               '0x4004fc8e', '0x4004fd3e', '0x40059d7e', '0x4006d75a', 'ch_km_closed', '0x40056886', '0x4003679c', '0x40036794',
+               '0x40031494', '0x4003146c', '0x40012bd8', '0x40012254', '0x40016388', r'\fn'}  # (hooks.s AR_EV1, AR_EV2)
 
 UNIT = c_unit.Unit(HERE, 'arp_unit.s', ('arp.c', 'file.c', 'page.c'), asm=('hooks.s',), stock_calls=STOCK_CALLS,
                    remix_inc='.set AR_CLIENT, 17\n')

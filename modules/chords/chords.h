@@ -27,30 +27,32 @@ typedef struct {
 extern const ChType ch_types[];
 extern const unsigned ch_ntypes;
 
-/* SPREAD: how a built chord is laid out from its inversion's close voicing.
- * Wider after OPEN: BASS (OPEN, its bass an octave down), TENTH (the bass,
- * the others an octave up), WIDE (voice k k octaves up). Added at the end:
- * chords.work's spread bytes keep their meaning. */
-enum { CH_CLOSE, CH_DROP2, CH_DROP3, CH_OPEN, CH_BASS, CH_TENTH, CH_WIDE, CH_SPREADS };
-extern const char *const ch_spread_names[CH_SPREADS];
+/* The chords a scale gives: a shape names the scale's notes by their place over the chord's root (135: root, third,
+ * fifth). Without a scale, a shape is one of ch_types. One number for both: 0 none, 1..CH_SHAPES a scale's, then the
+ * types; ch_shape_as gives the nearest of the other kind, so a chord stays a chord when the scale goes. */
+enum { CH_SHAPES = 9, CH_TYPES = 21, CH_SHAPE_N = 1 + CH_SHAPES + CH_TYPES };
+enum { CH_ROOT, CH_CNTR, CH_SPRD, CH_STYLES };      /* root lowest and close; round the root; every other note an octave up */
+enum { CH_BASSES = 4 };                             /* OFF, the root 1..3 octaves down as well (four notes: instead) */
+extern const char *const ch_shape_names[CH_SHAPES];
 
-/* Root (0 C .. 11 B), type, inversion (0 root position .. n-1, clamped),
- * spread, octave (octave n's C is 12 n: 60, stock's C4, is octave 5, shown OCT 4): one voicing. */
-void ch_build(unsigned root, unsigned type, unsigned inversion, unsigned spread, unsigned octave, ChVoicing *out);
-
-/* Voice leading: the voicings of root/type nearest `prev`, best first, at
- * most `max` (<= CH_LEAD_MAX). Each keeps the chord's every pitch class
- * (a triad after a four-note chord doubles its root or fifth), no unison,
- * no voice crossing (voice i is the i-th lowest), notes within an octave
- * below prev's lowest .. above its highest. The cost: the total semitones
- * the voices move (prev's voices matched in order; a voice added or
- * dropped counts its distance to the nearest); a doubled third costs 2,
- * a span over two octaves 1 a semitone more. CH_BASS_ROOT: the lowest note
- * is the root. Returns how many; 0 when prev is empty (ch_build then). */
-enum { CH_LEAD_MAX = 8, CH_BASS_ROOT = 1 };
-unsigned ch_lead(const ChVoicing *prev, unsigned root, unsigned type, unsigned flags,
-                 ChVoicing out[], unsigned max);
-unsigned ch_cost(const ChVoicing *prev, const ChVoicing *next);
+/* scale: SCALES' form, mask << 4 | tonic (mask bit d = d semitones above the tonic), -1 none. Whether shapes come from
+ * it: five to nine notes. */
+unsigned ch_scaled(int32_t scale);
+unsigned ch_shape_as(unsigned shape, unsigned scaled);
+/* The chord on `note` as intervals over it, lowest first (the root's own is among them): how many, 0 for shape 0.
+ * A note off the scale takes the chord of the scale's nearest (ties down) and stays itself. voice: style | bass << 4. */
+unsigned ch_shape(int32_t scale, int note, unsigned shape, unsigned voice, int8_t iv[CH_VOICES]);
+/* The same as notes, moved by octaves into 0..127. */
+void ch_chord(int32_t scale, unsigned note, unsigned shape, unsigned voice, ChVoicing *out);
+/* The note's degree in the scale, 0 its tonic, or -1; how many it has; the pitch class of a degree. */
+int ch_degree(int32_t scale, unsigned note);
+unsigned ch_degrees(int32_t scale);
+unsigned ch_degree_pc(int32_t scale, unsigned degree);
+/* The scale's note nearest to this one, the lower of two; the note itself without a scale. */
+int ch_snap(int32_t scale, int note);
+/* What makes v: a shape, a voice and the root note, `like` tried first. 0: nothing here does. */
+typedef struct { uint8_t shape, voice, root; } ChMade;
+unsigned ch_made(int32_t scale, const ChVoicing *v, ChMade *like);
 
 /* A voicing's root and type when its pitch classes are a known chord
  * (the bass preferred as root); returns 0 when they are not. */
@@ -59,37 +61,21 @@ unsigned ch_identify(const ChVoicing *v, unsigned *root, unsigned *type);
 /* "Dm7", "F#maj7", or "?" for an unknown chord, "-" for an empty one. */
 void ch_name(const ChVoicing *v, char out[CH_NAME]);
 
-/* The scale's chord on `degree` (0 = the tonic's): its notes a third
- * apart in the scale, three or (sevenths) four. `scale` is SCALES' form,
- * mask << 4 | tonic (mask bit d = d semitones above the tonic). Returns 0
- * when the stack is no known type (the root and type left unset). */
-unsigned ch_diatonic(int32_t scale, unsigned degree, unsigned sevenths, unsigned *root, unsigned *type);
-
 /* The keyboard: note toggled in or out of v (kept sorted). Returns 0 when
  * v is full and the note is not in it. */
 unsigned ch_toggle(ChVoicing *v, unsigned note);
 
-/* Move voice i by delta semitones, kept between its neighbours (no
- * crossing, no unison) and in 0..127. Returns nonzero when it moved. */
-unsigned ch_move_voice(ChVoicing *v, unsigned i, int delta);
-
-/* One slot of the atelier: the chord as played (v) and how it was made.
- * BUILT: ch_build(root, type, inv, spread, oct); LEAD: the `lead`-th
- * answer of ch_lead from the slot before (flags: CH_BASS_ROOT); EDIT: the
- * notes as moved or typed, kept. degree: the scale degree FUNC + F last
- * chose (0..6), or CH_NONE. An empty slot has v.n == 0. */
-enum { CH_MODE_BUILT, CH_MODE_LEAD, CH_MODE_EDIT, CH_MODES };
+/* One slot: the chord's notes, which are what plays, and how it was made. The rest is chords.work's form from when a slot
+ * was rebuilt from it; now a chord is written with mode CH_MODE_NOTES, spread its style, inv its bass, oct its root's
+ * octave, and older slots keep what they hold. An empty slot has v.n == 0. */
+enum { CH_MODE_NOTES = 2, CH_MODES };
+enum { CH_LEADS = 8, CH_SPREADS = 7, CH_OCT_MAX = 9 };
 typedef struct {
     ChVoicing v;
     uint8_t root, type, inv, spread, oct, lead, mode, degree, flags;
 } ChSlot;
-enum { CH_OCT_MAX = 9 };
 
-void ch_slot_clear(ChSlot *s);      /* empty; C major, CLOSE, octave 4 (48, stock's C3), BUILT */
-/* The slot's notes again from its parameters (BUILT, LEAD; EDIT keeps
- * them). LEAD with no chord before builds instead. Returns the number of
- * LEAD answers (the lead index is clamped to them), 0 otherwise. */
-unsigned ch_slot_apply(ChSlot *s, const ChVoicing *prev);
+void ch_slot_clear(ChSlot *s);      /* empty; C major, octave 4 (48, stock's C3) */
 
 /* chords.work's payload: per bank, per slot, n, the four notes, then the
  * nine parameters in ChSlot's order. */
@@ -98,5 +84,8 @@ void ch_pack(const ChSlot bank[CH_BANKS][CH_SLOTS], uint8_t out[CH_FILE_B]);
 /* Back, each slot checked: n 0..4, notes 0..127, ascending, distinct, every
  * parameter in its range; a slot that is not is cleared. */
 void ch_unpack(const uint8_t in[CH_FILE_B], ChSlot bank[CH_BANKS][CH_SLOTS]);
+
+/* The rows adapter.c draws and edits, also in the windows of MACHINE ARP and KITS (ch_host_row). */
+enum { CH_ROW_NONE, CH_ROW_SCALE, CH_ROW_CHORD, CH_ROW_SLOT, CH_ROW_FOLLOW };
 
 #endif

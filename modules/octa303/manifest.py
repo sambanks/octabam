@@ -42,6 +42,7 @@ def remix_inc(modules, remix=None):
     from remix import hooks_flags
     return ("        .set    DEVIL_ID, 0x%x\n" % (DEVIL_ID if "DEVILISH" in modules else 0x100)
             + "        .set    O3_SEAM, %d\n" % (1 if "OCTA303 SEAM" in modules else 0)
+            + "        .set    HAVE_ARP, %d\n" % int("MACHINE ARP" in modules)
             + hooks_flags.inc("OCTA303", modules))
 
 

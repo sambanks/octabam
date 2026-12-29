@@ -49,7 +49,7 @@ knob values. FX1, FX2 and trig locks are kept. Choosing WAVE again on a WAVE tra
 |---|---|---|
 | SRC | TUNE | the note, C1–C5 by name; in CHROMATIC, TRIG 13 plays TUNE and each key a semitone from it, and FUNC + LEFT / RIGHT moves the keys an octave (SCALE QUANTIZER's −4 to +4 octave when it is in the image) |
 | SRC | FRAM | position in the table: sine, triangle, saw, square, pulses 1/4, 1/8, 1/16, 1/32; between two positions it morphs |
-| SRC | CHRD | one of 32 chord shapes: UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK; then SL1–SL16, [CHORDS FACTORY](chords.md)'s chords (below) |
+| SRC | CHRD | one of 32 chord shapes: UNI OCT PWR MAJ MIN SUS2 SUS4 DIM AUG MAJ7 MIN7 DOM7 DIM7 M7B5 MAJ6 MIN6 ADD9 MADD9 ADD11 QRT 5TH OPEN SPRD LYD DOR MIX PNT PNTM 6/9 M9 M6/9 STCK; then SL1–SL16, the Kit's [saved chords](chords.md) (below); then TRCK, the track's own chord from [AMP SETUP](machine-arp.md#chord), where a new WAVE track starts |
 | SRC | VOIC | 1–4: how many notes of the chord sound |
 | SRC | SPRD | voicing spread: 0 close; each step of 32 lifts the next upper note of the chord an octave (chord mode) |
 | SRC | GLID | pitch glide: 0 about 3 ms, up to about a quarter of a second |
@@ -63,18 +63,18 @@ knob values. FX1, FX2 and trig locks are kept. Choosing WAVE again on a WAVE tra
 
 ## CHORDS FACTORY's chords
 
-Past STCK, CHRD goes on to **SL1** to **SL16**: the chord slots of
-[CHORDS FACTORY](chords.md)'s current bank. WAVE then plays that slot's chord
+Past STCK, CHRD goes on to **SL1** to **SL16**: the Kit's 16 saved chords from
+[CHORDS FACTORY](chords.md). WAVE then plays that chord
 with TUNE as its bass note, keeping the chord's own spacing, on as many voices
-as the chord has notes. VOIC and SPRD play no part. An empty slot plays the
+as the chord has notes. VOIC and SPRD play no part. An empty one plays the
 bass alone. CHRD can be locked per step, so a pattern can step through a
 progression. CHORDS' trig mode works on a WAVE track too (see
-[Playing on a WAVE track](chords.md#playing-on-a-wave-track)).
+[Playing the saved chords](chords.md#playing-the-saved-chords)).
 
-Press SRC again on the SRC page for the track's own scale and arp, and to edit
-the slots: see [NOTE SETUP and arp](machine-arp.md).
+Press FUNC + AMP for the track's own chord and its arp: see
+[chord and arp](machine-arp.md).
 
-If SCALE QUANTIZER has an active scale, or the track has one of its own, every note of WAVE's own chords
+If the Kit has a [scale](scales.md) and the track plays in it, every note of WAVE's own chords
 quantizes to the nearest scale tone; ties round down, so a major chord in a
 minor scale becomes minor. CHORDS FACTORY's chords play as written. The AMP page (ATK, HOLD, REL) shapes how long each
 note sounds. On the LFO SETUP page, WAVE destinations still display the stock

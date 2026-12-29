@@ -51,7 +51,7 @@ Not in a Kit, as with a Part:
   4.3). Kits are per project (`kits.work` in the project directory), so a
   slot number always refers to the same project's list.
 - Everything the pattern holds: trigs, parameter locks, track lengths and
-  scales (manual section 4.6).
+  the pattern's SCALE settings (manual section 4.6).
 - Tempo: the project's, or the pattern's when tempo is per pattern
   (manual section 8.9.1).
 - Arrangements, track recorders and project settings (manual section 4.3).
@@ -83,7 +83,7 @@ which is not what an MD or MnM Kit holds.
 | keys | MKII | MKI |
 |---|---|---|
 | LOAD KIT | PART | FUNC+MIDI |
-| SAVE KIT | FUNC+PART | FUNC+MIDI, then FUNC+BANK |
+| SAVE KIT (EDIT KIT with MACHINE ARP) | FUNC+PART | FUNC+MIDI, then FUNC+BANK |
 | quick save (the Kit under the cursor, its name kept) | FUNC+PART, DOWN to the Kit, FUNC+YES | FUNC+MIDI, FUNC+BANK, DOWN to the Kit, FUNC+YES |
 | SAVE ALL KITS (the current bank's four slots into their Kits) | FUNC+PART, YES (the list opens on row 0) | FUNC+MIDI, FUNC+BANK, YES |
 | reload the current Kit from the library (KIT RELOADED) | FUNC+CUE | FUNC+CUE |
@@ -231,7 +231,10 @@ which is not what an MD or MnM Kit holds.
   the lock table (32 B of values, 384 B of scene locks; 10,850 B a record,
   2,778,016 B). Every image with MIDI SCENES reads all three and keeps the bus
   record of every Kit, with AUX CONTROL (which edits it) or without. It writes
-  version 3 when a Kit has a bus setting off its default, else version 2.
+  version 3 when a Kit has a bus setting off its default, else version 2. With
+  MACHINE ARP, version 4: its 324 bytes (`ArPart`, `modules/machine-arp/arp.h`)
+  follow, 11,174 B a record, written when a Kit's are not all zeros, as they
+  are in a project from before them.
   Record 256 is never a Kit: ASSIGN and RESID use 0xff
   for "no Kit". A Part found there at a load (Em's Kit 256, or a save
   into Kit 256 by a build before 255) moves to the next empty Kit; on
@@ -305,7 +308,8 @@ which is not what an MD or MnM Kit holds.
   remix a Kit record carries the Part's 4,096-byte lock table (`kits.work`
   version 2; a version 1 file is read and its Kits get empty tables) and the
   Part's bus controls and locks (version 3; a version 1 or 2 file's Kits get
-  the bus defaults and no locks). A file of a later version than the image
+  the bus defaults and no locks), and with MACHINE ARP the Part's chords and
+  arps (version 4; an older file's Kits get none). A file of a later version than the image
   reads is refused (`NOWRITE`, never overwritten), so flashing back
   loses no data; the Kits are absent for the session.
 - Whether the CS1 range holds over a power-off on the unit is read from
@@ -316,7 +320,11 @@ which is not what an MD or MnM Kit holds.
 With SCALES in the remix (`SCKIT`), a Kit record's reserved bytes +12..+15
 carry the Part scale: `sc_kit_put` after the Part is copied into a Kit
 (`kits_st_partsaved`, `ed_spill`), `sc_kit_get` after a Kit is copied into a
-slot (`load_into`, `ed_restore`). A module that follows Kit changes (BRAIN's
+slot (`load_into`, LOAD KIT's included, `ed_restore`). MACHINE ARP's block goes
+with the lock table (`kmsc_s2k`, `kmsc_k2s`: `nt_kit_put`, `nt_kit_get`).
+With CHORDS FACTORY and MACHINE ARP (`HAVE_NOTES`) SAVE KIT is titled EDIT KIT and its first row SAVE ALL; its window is 0x73 x
+0x40 and CHORDS FACTORY draws the scale and the chords beside the list
+(`ch_km_open`, `ch_km_opened`, `ch_km_draw`). A module that follows Kit changes (BRAIN's
 per-Kit knob names, for one) would take these routines in `kits.s`:
 
 | event | routine | covers |

@@ -38,6 +38,8 @@ nav:
       - What's New: whats-new.md
       - About: about.md
   - How-to:
+      - Put a Kit in one scale: howto/kit-scale.md
+      - Chords and arps on WAVE, CX OSC and OCTA-303: howto/machine-chords-arps.md
       - Chords from a scale on a MIDI track: howto/midi-chords-scales.md
       - Make MIDI tracks work together: howto/midi-tracks.md
   - Octabam Manual:
@@ -60,7 +62,7 @@ nav:
           - CX OSC: reference/manual/machines/cxosc.md
           - OCTA-303: reference/manual/machines/octa303.md
           - WAVE: reference/manual/machines/wavecf.md
-          - NOTE SETUP and arp: reference/manual/machines/machine-arp.md
+          - Chord and Arp: reference/manual/machines/machine-arp.md
       - Sequencer:
           - Bar LED: reference/manual/sequencer/bar-led.md
           - Direct Jump: reference/manual/sequencer/direct-jump-kyoti.md

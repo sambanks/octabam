@@ -1,62 +1,95 @@
-CHORDS FACTORY gives each MIDI track a bank of 16 chords per bank, one per trig key. You can build chords manually or voice them from one another to minimize voice movement. Chords can be played from the trig keys, sequenced in patterns, and routed through the arpeggiator.
+CHORDS FACTORY gives each Kit 16 saved chords, one per trig key, and each track a chord of its own. The saved chords are played from the trig keys, placed on steps and run through the arpeggiator. A track's own chord turns every note it plays into a chord.
 
-## Access
+## A track's chord
 
-On a MIDI track, open **MIDI NOTE SETUP** (**FUNC + SRC**). Chords are saved with the project.
+- On a MIDI track, press **FUNC + SRC** (NOTE SETUP) and **DOWN** to the **CHORD** row.
+- On a WAVE, CX OSC or OCTA-303 track, press **FUNC + AMP** (AMP SETUP) and **DOWN** to the [CHORD row](machine-arp.md#chord).
 
-## Editing chords in NOTE SETUP
+![The CHORD row in MIDI NOTE SETUP](../../img/chords/chord-row.png)
 
-NOTE SETUP works like LFO SETUP. The list on the left has four rows, and **UP** and **DOWN** choose one. The six knobs edit the row you chose.
+| knob | values | what it does |
+| --- | --- | --- |
+| A SHPE | OFF, 135, 1357, 1359, 15, 125, 145, 1356, 1379, 1457 | the chord, counted in steps of the scale from the note you play |
+| B STYL | ROOT, CNTR, SPRD | the notes close above the root, centred round it, or spread over two octaves |
+| C BASS | OFF, -1, -2, -3 | adds the root one to three octaves down |
+| D SCAL | KIT, OFF | whether the track plays in the Kit's [scale](scales.md) |
+| F HARM | OFF, ON | MIDI tracks only: [notes follow the scale](scales.md#notes-follow-the-scale-harm) |
 
-![MIDI NOTE SETUP with its four rows](../../img/chords/note-setup.png)
+With no scale, SHPE lists 21 plain chords instead: MAJ, MIN, 7, MAJ7 and so on. The keyboard on the left shows the chord on the scale's first note.
 
-- **TRACK** is the track's own setup (CHAN, BANK, PROG, RFOL, SBNK), as on the stock OS. Turn a knob, then press **YES** or the knob to apply it.
-- **SCALE** is the track's scale with [SCALES](scales.md#a-midi-tracks-own-scale): KEY, SCAL and HARM. They apply as you turn.
-- **CHORD n** edits the chosen slot as you turn. No YES is needed.
-- **VOICES** edits the slot's individual voices as you turn.
+On a MIDI track the chord applies to the keys you play in CHROMATIC mode, and live recording records its notes. Notes already on steps do not change. NOTE SETUP's other row, **TRACK**, is the stock page (CHAN, BANK, PROG, RFOL, SBNK).
 
-Under the rows, the screen shows the slot's chord, its notes and all 16 slots. A filled slot holds a chord, and the line under a slot marks the one you are editing. NOTE SETUP opens on the row you used last.
+### What STYL does
 
-![The CHORD row](../../img/chords/chord-row.png)
+The same C major triad, C, E and G, in each style:
 
-The **CHORD** row:
+| STYL | the notes, low to high | |
+| --- | --- | --- |
+| ROOT | C3 E3 G3 | the root at the bottom, the rest close above it |
+| CNTR | G2 C3 E3 | the notes gathered round the root, so chords move less from one to the next |
+| SPRD | C3 G3 E4 | every other note an octave up, for a wide, open sound |
 
-- **A ROOT** and **B TYPE** choose the chord's root note and quality. When placed after a slot that already holds a chord, the new chord is automatically voiced from it with the smoothest voice leading.
-- **C INV**, **D SPRD**, and **E OCT** set a generated chord's inversion, spread (CLS, DRP2, DRP3, OPEN, BASS, 10E, WIDE, from narrowest to widest), and octave. These fields appear blank on a voiced or manually edited chord; turning any of them rebuilds the chord from scratch.
-- **F DEGR** steps through the scale's chords, one degree at a time, when SCALES is active and the track has a KEY.
+## The Kit's 16 chords
 
-![The VOICES row](../../img/chords/voices-row.png)
+The saved chords are in [EDIT KIT](kits.md#the-kits-scale-and-chords). Press **FUNC + PART** (MKI: **FUNC + MIDI**, then **FUNC + BANK**), then **RIGHT**. CHORD FACTORY opens, and **LEFT** goes back.
 
-The **VOICES** row:
+![CHORD FACTORY in EDIT KIT](../../img/chords/factory.png)
 
-- **A–D VX1–VX4** move one voice by a semitone.
-- **E BASS** chooses whether the bass stays on the root (ROOT) or moves freely (FREE).
-- **F LEAD** cycles through alternative voicings from the slot before, ordered from smoothest onward.
+The row of boxes shows the 16 chords. A filled box holds a chord, and the line under a box marks the one you are editing. Press a **trig key**, or UP and DOWN, to choose one and hear it.
 
-On the CHORD and VOICES rows, hold a **trig key** to choose its slot and hear the chord. Hold **FUNC** to turn the trig keys into a keyboard starting at the slot's octave (trig 1 = C), where pressing a key adds or removes that note. The trig LEDs light green for notes in the chord; when SCALES is active, they also show the track's scale (tonic in yellow, other scale degrees in red). On the TRACK row the trig keys work as on the stock OS.
+- **A SHPE**, **B STYL** and **C BASS** work as on a track's CHORD row.
+- **D DEGR** is the step of the scale the chord stands on, I to VII. With no scale it is **ROOT**, the note.
+- **E OCT** is the octave.
+- **YES** fills all 16 when every box is empty: a triad on each step of the scale, then the seventh chords.
+- Hold **FUNC** and press trig keys to [build a chord by hand](#build-a-chord-by-hand).
+- **FUNC + YES** keeps the last chord you played on a track.
 
-**SRC** pressed again on the MIDI NOTE page does nothing, as on the stock OS.
+A saved chord keeps its notes when the scale changes.
 
-## Playing the chords
+Every Kit has its own 16. A Kit from an older project starts with its bank's chords.
 
-Hold the track key and select **CHORDS** in the trig-mode list (FUNC + DOWN). CHORDS stays selected after a power cycle; the other trig modes come back in TRACKS, as on the stock OS. The trig keys then trigger the chord slots, lighting green when populated and yellow while held. The arpeggiator plays the notes of the triggered chord.
+### Build a chord by hand
 
-Each chord plays exactly as you built it at octave 3, the keyboard's octave at power-up. **FUNC + LEFT / RIGHT** changes the octave, as in CHROMATIC mode, and moves the whole progression up or down together, keeping the spacing between its chords.
+While FUNC is held, the 16 trig keys are a piano from C to D#:
 
-The box on the main screen shows the octave on the left, as in CHROMATIC mode, and the name of the last chord played. In GRID RECORDING, holding a trig displays that step's chord instead, so you can read it before changing it; no name shows when the step has no chord.
+| trig | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| note | C | C# | D | D# | E | F | F# | G | G# | A | A# | B | C | C# | D | D# |
 
-To record chords into a pattern, record live (press REC + PLAY and play the trig keys), or hold trigs in GRID RECORDING and press **UP** to select a chord from the list (use UP and DOWN to audition each slot, then press **YES**). When SCALES is active, sequenced chord steps play as written regardless of the KEY setting. On a track with [HARM](scales.md#notes-follow-the-scale-harm) ON, a chord is written as the keys that play it, so it plays as you chose it and then follows the track's KEY.
+For example, Csus4 (C, F, G):
 
-## Playing on a WAVE track
+1. Press the trig key of the chord you want to change, and let go.
+2. Hold **FUNC**. The notes already in the chord light green. Press each green
+   key to take its note out.
+3. Still holding FUNC, press **trig 1** (C), **trig 6** (F) and **trig 8**
+   (G). Each press plays the chord so far.
+4. Let go of FUNC. The trig keys choose chords again.
 
-On a [WAVE](wavecf.md) track, CHORDS takes the place of the SLOTS trig mode
-(FUNC + DOWN). The trig keys play the bank's chords through WAVE, each exactly
-as built at the keyboard's octave at power-up; **FUNC + LEFT / RIGHT** moves
-them by octaves. Pressing **SRC** again on WAVE's SRC page opens the track's
-own [NOTE SETUP](machine-arp.md), with the same CHORD and VOICES rows; the
-chords you audition there sound through WAVE.
+A chord holds up to four notes. **E** (OCT) moves it up or down. SHPE reads
+**USER** when the notes match none of its shapes, and turning SHPE puts one of
+them in place of your notes.
 
-A chord step on a WAVE track is two locks: TUNE, the bass, and CHRD SL1 to
-SL16, the slot. Live recording and the GRID RECORDING chooser write both.
+With a scale set, its first note lights yellow and its others red.
 
-All chords are saved with the project in `chords.work`.
+## Playing the saved chords
+
+Hold the track key and select **CHORDS** in the trig-mode list (**FUNC + DOWN**), on a MIDI, WAVE, CX OSC or OCTA-303 track. The trig keys then play the 16 chords, lighting green when filled and yellow while held. On a MIDI track CHORDS stays selected after a power cycle.
+
+WAVE and the MIDI tracks play the chord at once. CX OSC and OCTA-303 play one note at a time, so they run the chord as an arpeggio, at the speed on their [ARP row](machine-arp.md#arp).
+
+Each chord plays exactly as you built it at octave 3, the keyboard's octave at power-up. **FUNC + LEFT / RIGHT** moves all the chords up or down together.
+
+The box on the main screen shows the octave on the left and the name of the last chord played. In GRID RECORDING, holding a trig shows that step's chord instead.
+
+To put a chord on a step:
+
+- **Live:** press REC + PLAY and play the trig keys.
+- **GRID RECORDING**, on a MIDI or WAVE track: hold the steps' trigs and press **UP**, choose a chord with UP and DOWN (a MIDI track plays each one) and press **YES**.
+
+On a MIDI track a chord step holds the chord's notes. On a WAVE track it is two locks, TUNE for the bass and CHRD SL1 to SL16 for the chord. On CX OSC and OCTA-303 a step keeps the bass note only.
+
+A chord step plays as written whatever the scale is. On a MIDI track with [HARM](scales.md#notes-follow-the-scale-harm) ON, a chord is written as the keys that play it, so it then follows the scale.
+
+## Saving
+
+The chords are saved with the project and with each Kit.

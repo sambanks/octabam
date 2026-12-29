@@ -8,9 +8,9 @@ its tonic (IONIAN = 1010 1101 0101), named by an ID that never changes.
 Other modules ask it (sc_mask, sc_name, sc_snap, ...) and open its chooser
 (sc_pick) rather than carry their own tables: README "Service".
 
-The Part scale: one scale and tonic per bank and Part, set with FUNC +
-encoder F pushed from any track (the chooser with an OFF row; encoder F
-turns the tonic). Every track follows it: SCALE QUANTIZER's snaps (its
+The Part scale: one scale and tonic per bank and Part, set in KITS' EDIT KIT
+with MACHINE ARP, else with FUNC + encoder F pushed from any track (the
+chooser with an OFF row; encoder F turns the tonic). Every track follows it: SCALE QUANTIZER's snaps (its
 SCALE_AT accessor answers the Part scale, and its SCALE / ROOT bytes are
 kept equal to it), the MIDI tracks' notes, CHORDS FACTORY.
 
@@ -23,11 +23,10 @@ their ID in scales.work (a STORE client), no native byte.
 The CHROMATIC keys light the scale (the tonic yellow, the scale red, the
 rest dark). OFF: stock's C major.
 
-Beside CHORDS FACTORY, NOTE SETUP has a SCALE row (its adapter.c draws it):
-KEY, the same setting as ARP SETUP's, SCAL and HARM.
+Beside CHORDS FACTORY, NOTE SETUP's rows (its adapter.c draws them) have
+whether the track follows the Part scale, and HARM.
 
-HARM (a MIDI track's NOTE SETUP: encoder C on the SCALE row, encoder F
-without CHORDS FACTORY; after an idea by radiohagen, #1019): ON makes every note the track plays follow its scale. HARM is the
+HARM (a MIDI track's NOTE SETUP, encoder F; after an idea by radiohagen, #1019): ON makes every note the track plays follow its scale. HARM is the
 setup record's byte +5, a slot stock leaves empty, which stock already saves
 with the Part, copies with it and applies to the live record. ON reads every
 note (NOTE, and NOTE plus each NOT2-4 offset) as a key in C major: its white
@@ -64,8 +63,7 @@ _SCALE_AT = Detour(0x400D2CA8, bytes(6), "sc", "sc_part_mask",
 
 def _select(keys):
     """Beside SCALE QUANTIZER: its accessor answers the Part scale. Beside CHORDS
-    FACTORY, HARM is on NOTE SETUP's SCALE row (CHORDS FACTORY draws it there with
-    the KEY and the scales), so the TRACK row's encoder F stays off, as stock's."""
+    FACTORY, HARM is on one of its NOTE SETUP rows, so the TRACK row's encoder F stays off, as stock's."""
     over = {}
     if "SCALE QUANTIZER" in keys:
         over["detours"] = _DETOURS + (_SCALE_AT,)
@@ -90,7 +88,7 @@ _DETOURS = (
            "trig-LED pass, CHROMATIC branch: the track's scale instead of C major",
            pad_to=12),
     Detour(0x40056AB8, bytes.fromhex("4ab9460d1e4c"), "sc", "kl_tick",
-           "UI task's per-tick routine: FUNC + encoder F pushed opens the Part scale's chooser, "
+           "UI task's per-tick routine: FUNC + encoder F pushed opens the Part scale's chooser (without MACHINE ARP), "
            "encoder F pushed in ARP SETUP the track's; SCALE QUANTIZER's SCALE / ROOT follow "
            "the Part scale; a scale changed while in CHROMATIC asks for the trig LEDs"),
     Detour(0x4007A3E2, bytes.fromhex("7205b280660000e4"), "sc", "sc_encoder",
@@ -124,10 +122,10 @@ MODULE = Module(
     evidence=(Evidence(Level.UNIT, unit="MKII", who="djib", image="OCTABAM26", date="2026-10-31",
         note="(live-djib, BUILD 26), 31 Oct 2026: the chooser, the snapped notes and LEDs, scales.work across SAVE"
              " PROJECT and a power cycle; verify_scales on MKI and MKII"),),
-    doc="One catalogue of 52 scales in 9 families; a scale per Part (FUNC + push encoder F) that "
+    doc="One catalogue of 52 scales in 9 families; a scale per Part (in EDIT KIT, or FUNC + push encoder F) that "
         "every track follows -- SCALE QUANTIZER's snaps, the MIDI tracks, CHORDS FACTORY; a MIDI "
         "track's own scale on ARP SETUP's KEY (turn: the tonic; push: the chooser, FOLLOW PART "
-        "puts it back), the same setting as KEY on NOTE SETUP's SCALE row; the CHROMATIC trig keys light the scale; HARM on a MIDI track's NOTE SETUP "
+        "puts it back); the CHROMATIC trig keys light the scale; HARM on a MIDI track's NOTE SETUP "
         "makes every note it plays follow its scale, read as a degree from its white key (after an "
         "idea by radiohagen).",
     linked=(Linked("sc", "modules/scales/scales.s", dram=True, include=_sources),

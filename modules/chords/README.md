@@ -1,59 +1,71 @@
 # CHORDS FACTORY
 
-Chord progressions for a MIDI track. Each bank holds sixteen chord slots,
-one per trig key. A chord is built (root, type, inversion, spread, octave),
-typed on the trig keys, or voiced from the slot before it by voice leading:
-the module offers the voicings that move the voices least (common notes
-kept, no crossing), best first. At most four voices: one MIDI trig's NOTE
-and NOT2-4. The slots are saved with the project (`chords.work`, a STORE
-client).
+Chords for the MIDI tracks and for WAVE, CX OSC and OCTA-303: a chord for each
+track, and sixteen saved chords on the trig keys. A chord is a shape on a
+note of the scale, in a style, with a bass. At most four voices: one MIDI
+trig's NOTE and NOT2-4.
 
-## The editor: MIDI NOTE SETUP
+Where things are depends on MACHINE ARP, which keeps them per Part (and per
+Kit):
 
-A MIDI track's chords are edited in MIDI NOTE SETUP (FUNC + SRC), laid out
-like LFO SETUP: a list on the left (TRACK, SCALE, CHORD n, VOICES; SCALE
-with SCALES in the remix), UP / DOWN
-choosing the row, and the six knobs editing the row chosen. NOTE SETUP opens
-on the row used last. Under the list: the slot's chord name, its notes, and
-the sixteen slots (a filled box holds a chord; the slot edited underlined).
+| | with MACHINE ARP | without |
+| --- | --- | --- |
+| the sixteen saved chords | a Part's own, edited in KITS' EDIT KIT (FUNC + PART); `arp.work` | a bank's, edited on MIDI NOTE SETUP's CHORD 01 row; `chords.work` (a STORE client) |
+| a track's chord | MIDI NOTE SETUP's CHORD row, AMP SETUP's on the three machines | none |
+| the scale | EDIT KIT | MIDI NOTE SETUP's SCALE row, or FUNC + push F |
 
-| encoder | TRACK | CHORD | VOICES |
-| --- | --- | --- | --- |
-| A | CHAN | ROOT | VX1: voice 1 a semitone up / down (EDIT) |
-| B | BANK | TYPE (21 types: MAJ, MIN, 7, MAJ7, MIN7, HDIM, DIM, DIM7, AUG, SUS2, SUS4, 7SU4, 6, MIN6, ADD9, MAD9, MMA7, 9, MIN9, MAJ9, 5) | VX2 |
-| C | PROG | INV | VX3 |
-| D | RFOL | SPRD: CLS, DRP2, DRP3, OPEN, BASS (OPEN, its bass an octave down), 10E (the bass, the rest an octave up), WIDE (voice k k octaves up) | VX4 |
-| E | SBNK | OCT | BASS: free or the root |
-| F | empty | DEGR: the scale's chord on the next degree (SCALES) | LEAD: the next / previous voice-leading answer, from any chord after a slot that holds one |
+A Part with no saved chords of its own plays its bank's.
 
-SCALE is the track's scale, SCALES' settings: A KEY (the same setting as ARP
-SETUP's KEY; PART while the track follows the Part scale), B SCAL (turned,
-the next scale; pushed, the chooser), C HARM. Under the list, the Part
-scale. They apply as they turn (`ch_sc_layer` takes the knobs and their
-presses; the trig keys stay stock's).
+## A chord
 
-TRACK is stock's: its cells, the staged value highlighted, YES or a knob
-press applying it. CHORD and VOICES edit the slot as they turn (ch_layer
-takes the knobs, their presses and the trig keys while one of them is
-chosen). SRC pressed again on MIDI NOTE opens nothing, as on stock.
+| setting | values | |
+| --- | --- | --- |
+| SHPE | OFF, 135, 1357, 1359, 15, 125, 145, 1356, 1379, 1457 | the scale's notes, by their place over the chord's root. In a scale of five to nine notes |
+| | OFF, MAJ, MIN, 7, MAJ7, MIN7, HDIM, DIM, DIM7, AUG, SUS2, SUS4, 7SU4, 6, MIN6, ADD9, MAD9, MMA7, 9, MIN9, MAJ9, 5 | without one |
+| STYL | ROOT, CNTR, SPRD | the root lowest and close; centred round it; every other note an octave up |
+| BASS | OFF, -1, -2, -3 | the root one to three octaves down as well (four notes: instead of one) |
 
-A slot is **built** (ROOT .. OCT), **led** (LEAD) or **edited** (notes
-moved or typed by hand). INV, SPRD and OCT only shape a built chord: on a
-led or edited one their cells are empty, and turning one builds the chord
-again.
+One number holds both kinds of shape (`chords.h`), and `ch_shape_as` gives
+the nearest of the other kind, so a chord stays one when the scale goes.
 
-The trig keys, on the CHORD and VOICES rows: alone, the slot is chosen and heard while held (on the
-track's MIDI channel); with FUNC held they are a keyboard from the slot
-octave's C (key 1 = C), a key adds or removes its note. While FUNC is held
-the keys light as that keyboard: the chord's notes green and, with SCALES,
-the track's scale in its CHROMATIC colours (`sc_keyboard`: tonic yellow,
-scale red); without SCALES or on KEY OFF, C major in the same colours.
+## A track's chord
+
+SHPE, STYL, BASS on A-C, SCAL on D (KIT: the track plays in the Part's scale;
+OFF: not; KEY on a MIDI track with a KEY of its own on ARP SETUP), and on a
+MIDI track HARM on F. Under the list, the chord on the scale's tonic. A MIDI
+track's CHROMATIC key plays it (`ch_midi_key_hook`), the arpeggiator takes
+its notes as keys held, and live recording records them. Notes on steps do
+not change.
+
+## The saved chords
+
+![CHORD FACTORY in EDIT KIT.](../../docs/site/img/chords/factory.png)
+
+SHPE, STYL, BASS on A-C, D DEGR (the scale's degree the chord stands on;
+ROOT without a scale), E OCT. The row of boxes is the sixteen: filled when it
+holds a chord, the one edited underlined; under it the chord's notes on an octave
+of keys. With MACHINE ARP it is a second screen of EDIT KIT: FUNC + PART
+opens the list with the Part's KEY and SCAL beside it (A, B; B pushed, SCALES'
+chooser), RIGHT goes to CHORD FACTORY and LEFT
+back. KITS calls `ch_km_*`.
+
+- A trig key chooses its chord and sounds it while held. UP / DOWN step.
+- FUNC held, the trig keys are a keyboard from the chord's C (key 1 = C): a
+  key adds or removes its note, and SHPE reads USER. They light as that
+  keyboard: the chord green and, with SCALES, the scale in its CHROMATIC
+  colours (`sc_keyboard`).
+- YES with all sixteen empty: a triad on each degree and the first again an
+  octave up, then their sevenths. C major without a scale.
+- FUNC + YES: the chord last played on a track.
+
+A saved chord keeps its notes when the scale changes. SRC pressed again on
+MIDI NOTE opens nothing, as on stock.
 
 ## The trig mode
 
 CHORDS is a MIDI trig mode (FUNC + DOWN's list: TRACKS, CHROMATIC, CHORDS,
 QUICK MUTE; mode 2, which is SLOTS on the audio tracks). The trig keys
-play the bank's slots through stock's CHROMATIC note, one call per voice,
+play the saved chords through stock's CHROMATIC note, one call per voice,
 so the arpeggiator and the KEY take the chord as keys held. LEDs: green
 for a slot that holds a chord, yellow while held.
 
@@ -75,12 +87,10 @@ On a WAVE track (WAVE CF, when it plays CHORDS' chords: it defines
 START), trig mode 2 is CHORDS instead of SLOTS: the same keys, LEDs, box,
 octave (the WAVE keyboard's) and chooser. A chord step there is two locks,
 TUNE (the bass) and CHRD 32 + slot (WAVE's SL1..SL16); live recording writes
-both on the recorded step. SRC pressed again on WAVE's page opens MACHINE
-ARP's NOTE SETUP, whose CHORD and VOICES rows are this editor (`ch_host_row`,
-`ch_host_draw`), the chord heard through WAVE. In a remix without MACHINE ARP
-it opens the CHORDS page (PAGES, after DRUMMER's on the audio tracks). That page's band shows `CHORDS n/16` and the chord name over the notes,
-the slots and the CHORD row's cells, its F being LEAD; with FUNC held, VX1-4,
-BASS and DEGR. Without such a WAVE CF in the image, the audio tracks stay stock's.
+both on the recorded step. Without such a WAVE CF in the image, a FLEX or
+STATIC track's mode 2 stays SLOTS. With MACHINE ARP, CX OSC and OCTA-303
+tracks have the mode too, and run the chord as an arpeggio (`ar_chord_key`);
+the chooser serves MIDI and WAVE tracks.
 
 CHORDS stays chosen over a power cycle. Stock forgets the trig mode at
 power-up (it comes back in TRACKS); CHORDS keeps four bytes of battery RAM
@@ -89,7 +99,7 @@ puts it back at the first display tick after the boot.
 
 A chord goes on a trig by live recording (one trig: NOTE and NOT2-4) or,
 in GRID RECORDING, with trigs held and **UP**: a chooser of MAIN MENU's
-size lists the bank's chords (UP / DOWN, heard; YES places it on the held
+size lists the saved chords (UP / DOWN, heard; YES places it on the held
 trigs, NO closes it). Beside SCALES a chord step plays as written
 (SCALES' `HAVE_CHORDS`). On a track with SCALES' HARM ON, both write
 and record the keys that play the chord (`hm_key`; `ch_harm_key` in
@@ -108,8 +118,9 @@ hooks.s), and the box reads a step back through `hm_sound`.
 | `0x40044b74` | `ch_box_pic` | the trig mode box's picture for mode 2 |
 | `0x400458b0`, `0x400458e4` | `ch_oct_l`, `ch_oct_r` | FUNC + LEFT / RIGHT's trig mode test: the octave steps in CHORDS too |
 | `0x40045502` | `ch_box_bar` | the box's sample play bar (modes 2 / 3): none in MIDI mode and on a WAVE track |
-| `0x40059948` | `ch_ns_open_hook` | MIDI NOTE SETUP opened: the row list's layer (UP / DOWN) and, on a chord row, ch_layer pushed |
+| `0x40059948` | `ch_ns_open_hook` | MIDI NOTE SETUP opened: the row list's layer (UP / DOWN) and the row's own pushed |
 | `0x40056808` | `ch_ns_close_hook` | MIDI NOTE SETUP closed: both popped |
-| `0x40036548` | `ch_ns_draw_hook` | MIDI NOTE SETUP drawn: stock's draw, then the list, the chord and the slots, and a chord row's cells |
+| `0x40036548` | `ch_ns_draw_hook` | MIDI NOTE SETUP drawn: stock's draw, then the list and the row's cells |
+| `0x40043664` | `ch_midi_key_hook` | a MIDI track's CHROMATIC note: the track's chord on it, its note on the scale (MACHINE ARP) |
 | `0x4005872e` | poke `7003` -> `7004` | the MIDI trig modes' list has four rows |
 | `0x40035a24`, `0x40051efc`, `0x40051f6c` | `ch_midimodes` | the MIDI trig modes: 0, 1, 2, 4 |

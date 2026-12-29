@@ -9,10 +9,11 @@ PAGES enters a remix only with a client in it. A client's page can also take
 step and scene locks (*Locks* below).
 
 Three keys are declared: **SRC on a MIDI track** (MIDI NOTE), with no
-client (CHORDS FACTORY's editor is MIDI NOTE SETUP's), **SRC on an audio
+client, **SRC on an audio
 track**, with DRUMMER (KIT BALANCE, on a DRUMMER track only; its page_open
-does nothing on another track, which is stock's answer to that press) and
-MACHINE ARP (NOTE SETUP on a WAVE, CX OSC or OCTA-303 track), CHORDS FACTORY (on a WAVE track, without MACHINE ARP), and **LFO** in audio and in MIDI mode, with
+does nothing on another track, which is stock's answer to that press) and,
+for the display tick alone, MACHINE ARP and CHORDS FACTORY (their page_open
+opens nothing), and **LFO** in audio and in MIDI mode, with
 LFO PHASE SMOOTH (stock leaves the LFO page as it was). The mechanism is the same for every page
 key (AMP, LFO, FX1, FX2 ...); each new key is declared when a client needs it
 and a gate has measured what stock does with it there.

@@ -1,62 +1,64 @@
-SCALES gives each Part one scale, the **Part scale**, from 52 scales. Every
-track follows it: the MIDI tracks' notes, the audio tracks' PTCH knob and
-CHROMATIC keys (with [Scale Quantizer](quantizer.md)), the synth machines'
-keys, and [CHORDS FACTORY](chords.md)'s chords. A MIDI track can have a scale
-of its own instead. The CHROMATIC keyboard lights the scale.
+SCALES gives each [Kit](kits.md) one scale, from 52. The Kit's tracks play in
+it: the CHROMATIC keys and the PTCH knob on the audio tracks (with
+[Scale Quantizer](quantizer.md)), the MIDI tracks' notes, and
+[CHORDS FACTORY](chords.md)'s chords. Each track can be taken off it. The
+CHROMATIC keyboard lights the scale.
 
-## The Part scale
+[Put a Kit in one scale](../../howto/kit-scale.md) goes through it step by step.
 
-Hold **FUNC** and press and release encoder **F**, on any track. The PART
-SCALE window opens. Its title shows the tonic, for example **PART D**.
+## The Kit's scale
 
-- **Turn F** to choose the tonic, C through B.
-- The first row is **OFF**. Below it are the scale families. Move with UP /
-  DOWN and open a family with **RIGHT** (or **YES**). Press **LEFT** to return
-  to the families.
-- **YES** on a scale selects it and closes the window. **YES** on OFF turns
-  the Part scale off. **NO** closes the window without changing the scale.
+Press **FUNC + PART** (MKI: **FUNC + MIDI**, then **FUNC + BANK**) to open
+EDIT KIT. The scale of the Kit you are on is on the right.
 
-The active scale shows its short name on its family's row and a ticked box
-on its own row.
+![The Kit's scale in EDIT KIT.](../../img/kits/scale.png)
 
-Each Part of each bank has its own Part scale. Changing Part or bank changes
-the scale. A [Kit](kits.md) carries its Part scale: loading a Kit sets it.
+- **A, KEY:** the tonic, C through B.
+- **B, SCAL:** the scale's short name, or OFF. Turn it for the next or
+  previous scale. Push it to open the scale window.
 
-Notes are quantized to the nearest note in the scale, rounding down on a
-tie.
+Each change applies as you make it. **NO** closes the list.
 
-## A MIDI track's own scale
+The scale window lists the scale families under **OFF**. Move with UP / DOWN
+and open a family with **RIGHT** (or **YES**). Press **LEFT** to return to the
+families. **YES** on a scale selects it and closes the window, and **NO**
+closes it without changing the scale. The active scale shows its short name on
+its family's row and a ticked box on its own row.
 
-A MIDI track follows the Part scale until it is given its own. Its scale is
-on the **SCALE** row of MIDI NOTE SETUP: select the MIDI track, press
-**FUNC + SRC**, and press **DOWN** to the SCALE row.
+Changing Kit, Part or bank changes the scale. Notes are quantized to the
+nearest note in the scale, rounding down on a tie.
 
-![NOTE SETUP's SCALE row.](../../img/chords/scale-row.png)
+## Taking a track off the scale
 
-- **A, KEY:** the tonic: OFF, then C through B. It shows **PART** while the
-  track follows the Part scale. Turning it gives the track its own scale,
-  starting from the Part scale's.
-- **B, SCAL:** the scale's short name. Turn it for the next or previous scale
-  in the window's order. Push it to open the track's scale window. Its first
-  row is **FOLLOW PART**, which puts the track back on the Part scale. The
-  other rows work as in the PART SCALE window.
-- **C, HARM:** [notes follow the scale](#notes-follow-the-scale-harm).
+Each track has a **SCAL** setting on encoder **D**: **KIT** plays in the Kit's
+scale, **OFF** plays the notes as they are, for a drum track for example.
 
-Under the rows, **PART** shows the Part scale, the one a track on PART
-plays. Each change applies as you make it.
+| track | where |
+| --- | --- |
+| MIDI | **FUNC + SRC** (NOTE SETUP), CHORD row |
+| WAVE, CX OSC, OCTA-303 | **FUNC + AMP** (AMP SETUP), CHORD row |
+| FLEX, STATIC | **FUNC + AMP** (AMP SETUP), SCALE row |
 
-KEY is the same setting as KEY on MIDI ARP SETUP (**FUNC + AMP**, encoder
-**F**), and both screens show the same value. On ARP SETUP, turning **F**
-sets the tonic and pressing and releasing **F** opens the track's scale
-window. A project saved on the stock OS with an ARP SETUP KEY plays as it
-did there.
+## Notes already on steps
 
-The KEY then shows the tonic, for example **C#**, and SCAL the scale's short
-name, **PHRD** for C# Phrygian Dominant. KEY OFF on a track with its own
-scale plays the notes as written, for a drum track for example.
+On a Kit or track that starts new, notes you have placed stay where they are
+when the scale changes. The keys you play next follow the new scale. In a
+project from before this, the tracks whose placed notes moved with the scale
+still do.
 
-Notes from the sequencer and the arpeggiator are quantized to the track's
-scale. When CHORDS FACTORY is included in the remix, any step containing a
+## A MIDI track's own KEY
+
+MIDI ARP SETUP (**FUNC + AMP**) keeps its stock **KEY** on encoder **F**.
+Turning it takes the track off the Kit's scale and gives it a KEY of its own.
+Press and release **F** for the scale window, whose first row, **FOLLOW
+PART**, puts the track back on the Kit's scale. NOTE SETUP's SCAL then shows
+**KEY**. A project saved on the stock OS with a KEY plays as it did there.
+
+The KEY then shows the tonic and the scale's short name, for example **C#**
+**PHRD** for C# Phrygian Dominant.
+
+On a track with its own KEY, notes from the sequencer and the arpeggiator are
+quantized to it. Any step containing a
 chord (NOT2, NOT3, or NOT4 set) plays as written so the chord keeps its
 voicing.
 
@@ -73,9 +75,9 @@ voicing.
 | SYMMETRIC | Whole Tone, Diminished W-H, Diminished H-W, Augmented, Chromatic |
 
 The scales are saved with the project. A project made with
-[MIDI Scales](midi-scales.md) keeps its modes. In a project saved before the
-Part scale, a MIDI track with a KEY keeps it as its own scale, and every
-Part takes Scale Quantizer's SCALE and ROOT as its Part scale.
+[MIDI Scales](midi-scales.md) keeps its modes. In a project saved before
+the shared scale, a MIDI track with a KEY keeps it as its own scale, and every
+Kit takes Scale Quantizer's SCALE and ROOT as its scale.
 
 ## The CHROMATIC keyboard
 
@@ -84,9 +86,9 @@ trig keys according to the track's scale. The tonic is lit yellow, other notes
 in the scale are red, and notes outside the scale stay unlit. On a MIDI track,
 key 1 is always C.
 
-On an audio track the keys light the Part scale. Key 1 plays the tonic, so
-keys 1 and 13 are yellow. A WAVE, CX OSC or OCTA-303 track with a scale of
-its own, set in its [NOTE SETUP](machine-arp.md), lights that scale instead.
+On an audio track the keys light the Kit's scale. Key 1 plays the tonic, so
+keys 1 and 13 are yellow. On a WAVE track the keys play up from its TUNE, and
+the lights follow them. A track with SCAL OFF shows C major's keys.
 
 The lit keys update immediately when the scale changes while CHROMATIC mode
 is active. When the scale is OFF, the keyboard shows C major.
@@ -98,15 +100,15 @@ notes in green; CHORDS FACTORY uses this when FUNC enters a chord's notes.
 ## Notes follow the scale (HARM)
 
 HARM, on a MIDI track's NOTE SETUP, makes the track's notes follow its
-scale. Write the part in C, then change the track's KEY and every note moves
+scale. Write the part in C, then change the scale and every note moves
 with it, chords included. The idea is radiohagen's.
 
 
 1. Press **MIDI** and a track key, then **FUNC + SRC** for NOTE SETUP, and
-   press **DOWN** to the SCALE row.
-2. Turn **C** (HARM) to ON. It applies as you turn it.
-3. Set the scale with **A** (KEY) and **B** (SCAL), or leave the track on
-   the Part scale. Every SCALES scale works. KEY OFF plays C major.
+   press **DOWN** to the CHORD row.
+2. Turn **F** (HARM) to ON. It applies as you turn it.
+3. Set the scale in [EDIT KIT](#the-kits-scale), or give the track a KEY of
+   its own. Every SCALES scale works. With no scale the part plays in C major.
 4. Write the part in C. Each white key is a degree of the scale: C is
    degree 1, D degree 2, and so on to B, degree 7. On the NOTE page, NOTE
    shows the degree and its octave: `1:3` is degree 1 in octave 3.
@@ -118,7 +120,7 @@ with it, chords included. The idea is radiohagen's.
    any degree (NOT2 +4, NOT3 +7) plays the scale's own triad on that degree.
 
 In D minor, the C, F and G of a part written in C play D, G and A. With
-NOT2 +4 and NOT3 +7 they play D minor, G minor and A minor. Change KEY to
+NOT2 +4 and NOT3 +7 they play D minor, G minor and A minor. Change the scale to
 C major and the same steps play C, F and G major.
 
 Chords from CHORDS FACTORY keep their notes on a track with HARM ON, whether
@@ -163,7 +165,7 @@ MIDI Scales), while any other scale falls back to Major or Minor on the KEY
 tonic. The original scale returns when you reopen the project with SCALES,
 provided the bank was not re-saved on stock firmware with a different choice.
 
-SCALES stores the Part scales and each track's scale in `scales.work` inside
+SCALES stores the Kits' scales and each track's scale in `scales.work` inside
 the project folder whenever you save. Any scale selection that has not been saved is lost
 on power-off, and the track reverts to Major or Minor on its KEY until you
 select the scale again.
