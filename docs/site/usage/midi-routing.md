@@ -18,8 +18,10 @@ output.
 
 ## Play an audio track (T1..T8)
 
-Turn CHAN past 16 to T1..T8, then press A. The MIDI track's notes, arp and
-chords now play that audio track, and nothing else:
+Turn CHAN past 16 to T1..T8, then press YES, as for any NOTE SETUP change.
+Leaving NOTE SETUP without YES keeps the old CHAN.
+The MIDI track's notes, arp and chords now play that audio track, and nothing
+else:
 
 - The audio track needs no MIDI channel and AUDIO NOTE IN can stay OFF.
 - No note leaves the DIN or USB ports. Other tracks, whatever channel they
