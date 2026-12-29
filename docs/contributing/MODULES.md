@@ -1185,6 +1185,17 @@ on every FX1 base. FX1 bases are `0x1000 0x1c00 0x2800 0x3400`, only
 1,024-aligned on two of the four, so modulo addressing over more than 1,024
 words needs the linear-plus-mask idiom (`modules/modulation/`).
 
+#### Short branches
+
+`DspSection.short_branches` (default False) assembles the section with
+`dsp_asm -short`: a branch to a label (`bra`, `bsr`, `bcc`) whose
+displacement fits −256..255 takes the chip's one-word form, so each one
+costs one word instead of two. The build, the cycle counter, the forms
+census and the interlock scan all assemble the section the same way. Write
+every branch to a label: a displacement written as a number stays the long
+form and is not moved when the branches around it shrink, so a numeric
+displacement across a shortened branch lands on the wrong word.
+
 #### Per-core instance ceiling
 
 `DspSection.max_per_core` (1..4, default None) declares how many copies of

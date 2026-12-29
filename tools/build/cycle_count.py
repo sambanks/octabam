@@ -48,6 +48,7 @@ def room_for_new_work(bank):
 # Module sources, keyed by filename stem, resolved from the manifests --
 # so a module moving its own source cannot leave this pointing at nothing.
 _ASM = registry.asm_by_stem()
+_SHORT = registry.short_branch_stems()   # assembled with dsp_asm -short, as the build does
 
 BANK = {"reverb_server": 1, "delay_server": 1, "send_client": 2}
 
@@ -211,7 +212,8 @@ def assemble(src, tag):
         d = pathlib.Path(d)
         (d / "s.asm").write_text(src)
         r = subprocess.run([str(ASM), "-in", str(d / "s.asm"), "-org", "1000",
-                            "-out", str(d / "s.bin"), "-sym", str(d / "s.sym")],
+                            "-out", str(d / "s.bin"), "-sym", str(d / "s.sym"),
+                            *(["-short"] if tag in _SHORT else [])],
                            capture_output=True, text=True)
         if r.returncode:
             sys.exit(f"{tag}: assembler failed\n{r.stderr}")
