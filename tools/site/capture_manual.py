@@ -619,6 +619,19 @@ def capture_midi_routing(p,r):
     shot(p,'midi-routing','ctrl-target','MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.',r)
 
 
+def capture_chords(p,r):
+    # MIDI T1's NOTE SETUP (FUNC + SRC): the row list; DOWN, the CHORD row, slot 1 built as Dm7
+    # (B +4: MIN7, A +2: D); DOWN, the VOICES row.
+    press(p,'midi');press(p,'t1');p.chord('func','pg_playback')
+    press(p,'up',2)
+    shot(p,'chords','note-setup','MIDI NOTE SETUP: the rows on the left. TRACK is the stock setup; UP and DOWN choose a row.',r)
+    press(p,'down')
+    enc(p,1,4);enc(p,0,2)
+    shot(p,'chords','chord-row','NOTE SETUP, CHORD row: ROOT, TYPE, INV, SPRD, OCT and DEGR edit slot 1 as you turn; under the rows, its chord, its notes and the 16 slots.',r)
+    press(p,'down')
+    shot(p,'chords','voices-row','NOTE SETUP, VOICES row: VX1-4 move a voice, BASS holds the root in the bass, LEAD steps through the voicings from the slot before.',r)
+
+
 def capture_midi_scales(p,r):
     # Sample-free fixture starts in audio mode with MIDI KEY OFF.
     press(p,'midi');press(p,'t1');p.chord('func','pg_amp')
@@ -831,7 +844,7 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-routing','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','scales'])
+    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-routing','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','scales','chords'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
@@ -849,6 +862,7 @@ def main():
         elif group=='lfo-waves':jobs=[('test/lfo-waves',capture_lfo_waves,[])]
         elif group=='lfo-phase-smooth':jobs=[('test/lfo-phase-smooth',capture_lfo_phase_smooth,[])]
         elif group=='scales':jobs=[('test/scales',capture_scales_harm,[])]
+        elif group=='chords':jobs=[('test/chords',capture_chords,[])]
         elif group=='pickup-window':jobs=[('test/pickup-window',capture_pickup_window,[])]
         elif group=='masterless-pickup':jobs=[('test/masterless-pickup',capture_masterless_pickup,[])]
         elif group=='midi-scales':jobs=[('midi-scales',capture_midi_scales,[])]

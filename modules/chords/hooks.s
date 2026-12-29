@@ -242,8 +242,10 @@ ch_mode_led:
 | pass's common end, as the mode 2 branch (ch_mode_led); else stock's test.
 ch_kbd_pass:
         tst.l   ch_win
+        bne.s   2f
+        tst.l   ch_ns_on                | the editor in NOTE SETUP, a chord row
         beq.s   1f
-        tst.l   0x46c7dd26
+2:      tst.l   0x46c7dd26
         beq.s   1f
         jsr     ch_kbd_leds
         jmp     0x400444f8
@@ -436,6 +438,48 @@ CH_ENCS:
         .endr
         .byte   0xff, 0
         .long   0, 0, 0, 0, 0
+
+| ---- the editor in MIDI NOTE SETUP (adapter.c ch_ns_*) ----------------------
+|
+| 0x40059948, NOTE SETUP's open, its layer pushed, before its draw: `movea.l
+| 0x400bc6e4,%a0` (the draw's pointer). Ours goes on top: UP / DOWN choose
+| the row (stock's NOTE SETUP layer swallows them), and on a chord row
+| ch_layer takes the knobs, their presses and the trig keys.
+        .globl  ch_ns_open_hook, ch_ns_close_hook, ch_ns_draw_hook, ch_ns_layer
+ch_ns_open_hook:
+        jsr     ch_ns_opened
+        movea.l 0x400bc6e4,%a0
+        jmp     0x4005994e
+| 0x40056808, NOTE SETUP's close (its window record's, and every other setup
+| opener's): `tst.l 0x400bc6c0`, the window. Our layers go first.
+ch_ns_close_hook:
+        jsr     ch_ns_closed
+        tst.l   0x400bc6c0
+        jmp     0x4005680e
+| 0x40036548, NOTE SETUP's draw: stock's whole draw, then ours over it (the
+| left panel; a chord row's cells). Displaced: its frame, 52 bytes, and the
+| save of d2-d7/a2-a6.
+ch_ns_draw_hook:
+        bsr.s   .Lns_stock
+        jmp     ch_ns_draw
+.Lns_stock:
+        lea     -52(%sp),%sp
+        movem.l %d2-%d7/%a2-%a6,(%sp)
+        jmp     0x40036550
+| UP / DOWN with stock's repeat (NOTE SETUP's own records: delay 15, rate 4).
+        .balign 4
+ch_ns_layer:
+        .long   0, ch_ns_keys, 0, 0, 0, -1, -1
+ch_ns_keys:
+        .byte   0x33, 0                 | UP
+        .long   ch_ns_ud, 0, ch_ns_ud, 0, 0
+        .word   15, 4
+        .byte   0x20, 0                 | DOWN
+        .long   ch_ns_ud, 0, ch_ns_ud, 0, 0
+        .word   15, 4
+        .byte   0xff, 0
+        .long   0, 0, 0, 0, 0
+        .word   0, 0
 
 | The file's buffers, in the image (zero at boot, unlike .bss: TRAPS
 | trap-dram-bss). STORE_CTX: the stock file object and its 4 KB buffer.

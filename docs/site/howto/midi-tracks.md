@@ -11,7 +11,7 @@ octabam, octabam-verbs and octabam-bus have all five tools.
 | --- | --- | --- |
 | [SCALES](../reference/manual/midi-usb/scales.md) | the scale a track plays in | ARP SETUP (**FUNC + AMP**), encoder **F** (KEY); the Part scale with **FUNC + push F** |
 | [HARM](../reference/manual/midi-usb/scales.md#notes-follow-the-scale-harm), part of SCALES | whether the notes follow the scale when KEY changes | NOTE SETUP (**FUNC + SRC**), encoder **F** |
-| [CHORDS FACTORY](../reference/manual/midi-usb/chords.md) | which chords a track plays | **SRC** twice opens the CHORDS page; CHORDS trig mode (**FUNC + DOWN**) |
+| [CHORDS FACTORY](../reference/manual/midi-usb/chords.md) | which chords a track plays | **FUNC + SRC** (NOTE SETUP), CHORD and VOICES rows; CHORDS trig mode (**FUNC + DOWN**) |
 | [MIDI FOLLOW](../reference/manual/midi-usb/midi-follow.md) | which notes a track plays: another track's | NOTE SETUP, encoder **D** (RFOL) |
 | [MIDI ROUTING](../reference/manual/midi-usb/midi-routing.md) | where a track's notes go | NOTE SETUP, encoder **A** (CHAN), then **YES** |
 
