@@ -91,6 +91,7 @@ any sound, the hardware.
 import argparse
 import os
 import pathlib
+import re
 import shutil
 import struct
 import subprocess
@@ -282,13 +283,16 @@ CLIP = dict(b29copy={0x15: 40}, b29acopy={0x15: 40}, b29aclear={})
 
 def fixture(src, dst):
     """Copy the project's .work files; in every Part of every bank: MIDI track 1
-    on channel 11, its CC1..CC10 enabled, scene B = scene 9."""
+    on channel 11, its CC1..CC10 enabled, scene B = scene 9; and no scene
+    muted in the project (a muted scene is no side of the mix)."""
     if dst.exists():
         shutil.rmtree(dst)
     dst.mkdir(parents=True)
     for f in src.iterdir():
         if f.is_file() and f.suffix.lower() == ".work":
             shutil.copy2(f, dst / f.name)
+    pw = dst / "project.work"
+    pw.write_bytes(re.sub(rb"(SCENE_[AB]_MUTE)=1", rb"\1=0", pw.read_bytes()))
     for b in range(1, 17):
         p = dst / f"bank{b:02d}.work"
         d = bytearray(p.read_bytes())

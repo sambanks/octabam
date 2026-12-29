@@ -1257,7 +1257,7 @@ def main():
               f"unsaved ({unsaved}); the library's Kit 10 unedited ({k[EDIT_OFF]:#x})",
               same and got[EDIT_OFF] == EDIT_VAL + 1 and unsaved and k[EDIT_OFF] != EDIT_VAL + 1)
         mf = OUT / "editback_msc.bin"
-        if mf.is_file():
+        if "MIDI SCENES" in remix.modules and mf.is_file():       # another remix's run may have left the file
             tab = mf.read_bytes()
             kl = im[O_LIB + (BANK * 4 + 1) * REC + REC1:O_LIB + (BANK * 4 + 2) * REC]
             rest = [x for x in (1, 2, 3) if x not in (sl, 1)]   # slot 2 holds pattern 2's Kit 1 since editfull
