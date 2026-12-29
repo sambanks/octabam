@@ -40,7 +40,7 @@ steady amount per setup (76 to 92 ms measured here); a change sent as a touch re
 know each switch when its note arrives, Offset ahead of its audio, so **Lane delay** can be negative: on
 the owner's setup -92 ms puts the recorded lanes on the audio. Bounces use the memory, not the lane.
 
-They share the notes through a POSIX shared-memory block (`/otgate.v1`), so they need the host to run
+They share the notes through a POSIX shared-memory block (`/otgate.v2`), so they need the host to run
 them on the same machine (Live runs every plugin in its own process; a host that sandboxes each plugin in a separate process would keep them apart). While the transport plays, notes are
 matched by song position; stopped, by the time.
 
@@ -54,6 +54,14 @@ cmake --build build -j 8        # installs into ~/Library/Audio/Plug-Ins/{Compon
 JUCE 8.0.4 is fetched by CMake. `-DOTGATE_TEST=ON` adds `OTGateHostTest`, a host that loads the two
 installed VST3s in one process and prints the gate edges for Offsets 0, +31, -30 and +302 ms (playing)
 and 0 ms (stopped), and the cost of ten idle gates.
+
+The note ring has a test of its own that needs no JUCE and also builds on Linux. It holds a reader up while
+the ring wraps, holds a writer up the same way, and gives the block's mapping files it cannot use:
+
+```bash
+cmake -S . -B build-ring -DOTGATE_RING_ONLY=ON
+cmake --build build-ring && ctest --test-dir build-ring --output-on-failure
+```
 
 ## Status
 
