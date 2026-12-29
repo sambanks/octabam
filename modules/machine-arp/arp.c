@@ -18,9 +18,11 @@ enum {
     PREC      = 0x80000510u,    /* the PLAYBACK records, 48 bytes a track, + 0x180 a half: six words << 8 */
     AMPCMD    = 0x80004858u,    /* 8 bytes a track: byte 0 the AMP envelope's command (3 a START), +2 the sample */
     STARTS    = 0x10101010u,
+    PLAYING   = 0x8000182au,    /* eight bytes the tracks' playing banks, eight their Parts */
+    NEVER     = 0x40000000u,
     SUB_K     = 4329,           /* 2^32 / 992,250: tempo * SUB_K >> 24 = 1/256 steps a frame */
-
 };
+enum { SNAP = 24 };                    /* the clock goes on the step when it is this near, 1/256 steps */
 
 extern const int8_t wcf_chord[32][4];           /* WAVE's chords (modules/wavecf) */
 extern const int32_t wcf_amp_hold[128];         /* the DSP's HOLD law, 1/128 steps */
@@ -32,10 +34,16 @@ static const uint16_t ar_step[AR_SPEEDS] = { 64, 128, 256, 512, 1024, 2048, 4096
 
 DATA ArSet ar_set[AR_CTX][AR_TRACKS] = {{{0}}};
 DATA uint8_t ar_any = 0;                /* an arp is on somewhere in the project */
-DATA uint8_t ar_live = 0;               /* bit t: track t's sound is the arp's (WAVE plays one note, not its chord) */
-DATA ArRun ar_run[AR_TRACKS] = {{0}};
-enum { SNAP = 24 };                    /* the clock goes on the step when it is this near, 1/256 steps */
-static DATA struct { uint32_t pos, acc, running, rnd; uint16_t stepw; } ck = { 0, 0, 0, 0x2545f491u, 0 };
+DATA uint8_t ar_live = 0;               /* bit t: track t is armed (WAVE plays one note, not its chord) */
+DATA __attribute__((aligned(16))) ArRun ar_run[AR_TRACKS] = {{0}};
+static DATA __attribute__((aligned(16))) struct {
+    uint32_t pos, acc;
+    uint16_t stepw;
+    uint8_t poll;
+    ArRun *list[AR_TRACKS + 1];         /* the armed tracks, 0 ends it */
+    uint32_t ctx[4];                    /* PLAYING, as the list was made */
+    uint32_t rnd;
+} ck = { 0, 0, 0, 0, {0}, {0}, 0x2545f491u };
 
 static unsigned rnd(void) {
     ck.rnd = ck.rnd * 1664525u + 1013904223u;
@@ -64,8 +72,9 @@ static void build(ArRun *r, unsigned ctx, unsigned shape) {
 }
 
 /* The HOLD byte whose length is NLEN of the arp's step; the longest runs a quarter past it, so notes join. */
-static void note_length(ArRun *r, unsigned step) {
+static void note_length(ArRun *r) {
     const ArSet *s = r->set;
+    unsigned step = ar_step[s->speed];
     int32_t want = (int32_t)(s->nlen >= AR_NLEN ? step + (step >> 2) : step * s->nlen >> 4) >> 1;
     unsigned lo = 0, hi = 126;
     while (lo < hi) {
@@ -73,110 +82,164 @@ static void note_length(ArRun *r, unsigned step) {
         if (wcf_amp_hold[m] < want) lo = m + 1;
         else hi = m;
     }
-    r->hold = (uint16_t)(lo << 8);
+    r->len = (uint16_t)(lo << 8);
+    r->step = (uint16_t)step;
     r->lspeed = s->speed;
     r->lnlen = s->nlen;
 }
 
-/* One note: its offset, its length, when the next is due. */
-static void note(ArRun *r, unsigned first) {
-    const ArSet *s = r->set;
-    unsigned total = (unsigned)r->n * s->range, i = r->idx, step = ar_step[s->speed];
-    if (s->mode == AR_RND) {
-        i = rnd() % total;
-    } else if (first) {
-        r->down = 0;
-        i = s->mode == AR_DOWN ? total - 1 : 0;
-    } else if (s->mode == AR_DOWN) {
-        i = i == 0 || i >= total ? total - 1 : i - 1;
-    } else if (s->mode == AR_CYCL && total > 1) {
-        if (i + 1 >= total) r->down = 1, i = total - 1;
-        else if (!i) r->down = 0;
-        i = r->down ? i - 1 : i + 1;
-    } else {
-        i = i + 1 >= total ? 0 : i + 1;
-    }
-    r->idx = (uint8_t)i;
+/* The offset of place i in the chord's notes over RNGE octaves. */
+static int16_t place(ArRun *r, unsigned i) {
     unsigned oct = 0;
     while (i >= r->n) i -= r->n, oct++;
-    r->ofs = (int16_t)((r->iv[i] + 12 * (int)oct) << 8);
-    if (r->lspeed != s->speed || r->lnlen != s->nlen) note_length(r, step);
-    r->due += step;
+    return (int16_t)((r->iv[i] + 12 * (int)oct) << 8);
 }
 
-/* A START of track t this frame: the arp starts over on it, or lets the track be. */
-static void start(unsigned t, uint32_t vrec, uint32_t prec) {
+/* What the next START will play, worked out ahead of it. */
+static void ready(ArRun *r, unsigned shape) {
+    const ArSet *s = r->set;
+    if (!r->n || shape != r->shape || shape >= 32) build(r, r->ctx, shape);
+    if (r->lspeed != s->speed || r->lnlen != s->nlen) note_length(r);
+    unsigned total = (unsigned)r->n * s->range;
+    r->fidx = (uint8_t)(s->mode == AR_DOWN ? total - 1 : s->mode == AR_RND ? rnd() % total : 0);
+    r->first = place(r, r->fidx);
+}
+
+/* The place after r->idx. */
+static unsigned next(ArRun *r) {
+    const ArSet *s = r->set;
+    unsigned total = (unsigned)r->n * s->range, i = r->idx;
+    if (s->mode == AR_RND) return rnd() % total;
+    if (s->mode == AR_DOWN) return i == 0 || i >= total ? total - 1 : i - 1;
+    if (s->mode == AR_CYCL && total > 1) {
+        if (i + 1 >= total) r->down = 1, i = total - 1;
+        else if (!i) r->down = 0;
+        return r->down ? i - 1 : i + 1;
+    }
+    return i + 1 >= total ? 0 : i + 1;
+}
+
+/* Is track t a machine with its arp on, in the Part the audio engine plays: arm it, or disarm it. */
+static void arm(unsigned t) {
     ArRun *r = &ar_run[t];
-    ar_live &= (uint8_t)~(1u << t);
+    unsigned bit = 1u << t, on = 0;
     int32_t ctx = ar_context(t);
-    if (ctx < 0) return;
-    const ArSet *s = &ar_set[ctx][t];
-    if (!s->mode) return;
-    uint32_t part = BANK_BLOB + PART_OFF + ((uint32_t)ctx >> 2) * BANK_STRIDE + (ctx & 3) * PART_STRIDE;
-    if (U8(part + 0x22 + t) != 1) return;               /* the machines are signed FLEX tracks */
-    uint32_t sig = part + 0x3c + 30 * t;
-    unsigned id = U8(sig) << 8 | U8(sig + 1);
-    if (U8(sig + 2) != 1 || (id != 0x5756 && id != 0x5442 && id != 0x4358)) return;     /* WV TB CX */
-    r->set = s;
-    r->wave = id == 0x5756;
-    unsigned shape = r->wave ? U8(prec + 4) : s->shape;
-    if (shape >= AR_SHAPES) shape = 0;
-    if (!r->n || shape != r->shape || shape >= 32) build(r, (unsigned)ctx, shape);
-    unsigned h = U8(vrec + 2);
-    r->inf = h >= 127;
-    r->due = ck.pos;
-    r->end = ck.pos + (h >= 127 ? 0 : 2 * (uint32_t)wcf_amp_hold[h]);
-    r->playing = 1;
-    note(r, 1);
-    ar_live |= (uint8_t)(1u << t);
-}
-
-/* A frame with a START on some track, or with an arp's sound on one. */
-static void __attribute__((noinline)) tracks(unsigned starts, unsigned kill) {
-    uint32_t ping = U32(PING), vrec = VREC + (ping << 9), prec = PREC + ping * 0x180;
-    unsigned live = ar_live;
-    for (unsigned t = 0; t < AR_TRACKS; t++, vrec += 64, prec += 48) {
-        if (starts && U8(NIBBLE + t) & 0x10) {
-            start(t, vrec, prec);
-            live = ar_live;
-            if (!(live >> t & 1)) continue;
-        } else {
-            if (!(live >> t & 1)) continue;
-            ArRun *r = &ar_run[t];
-            if (r->playing && ((int32_t)(ck.pos - r->due) >= 0 || kill >> t & 1)) {
-                if (kill >> t & 1 || !r->set->mode || (!r->inf && (int32_t)(ck.pos - r->end) >= 0)) {
-                    r->playing = 0;                     /* the last note rings out: its pitch and HOLD stay */
-                } else {
-                    note(r, 0);
-                    U8(NIBBLE + t) = 0x30;              /* a clean START at the first sample, for the machine */
-                    U16(AMPCMD + 2 + 8 * t) = 0;        /* and for the DSP's AMP envelope */
-                    U8(AMPCMD + 8 * t) = 3;
-                }
+    const ArSet *s = 0;
+    if (ctx >= 0) {
+        s = &ar_set[ctx][t];
+        if (s->mode) {
+            uint32_t part = BANK_BLOB + PART_OFF + ((uint32_t)ctx >> 2) * BANK_STRIDE + (ctx & 3) * PART_STRIDE;
+            uint32_t sig = part + 0x3c + 30 * t;
+            unsigned id = (unsigned)U8(sig) << 8 | U8(sig + 1);
+            if (U8(part + 0x22 + t) == 1 && U8(sig + 2) == 1                /* a signed FLEX track: WV TB CX */
+                && (id == 0x5756 || id == 0x5442 || id == 0x4358)) {
+                on = bit;
+                r->wave = id == 0x5756;
             }
         }
-        const ArRun *r = &ar_run[t];
-        int32_t p = U16(prec) + r->ofs;
-        U16(prec) = (uint16_t)(p < 0 ? 0 : p > 0x7fff ? 0x7fff : p);
-        U16(vrec + 2) = r->hold;
     }
+    if (on) {
+        r->t = (uint8_t)t;
+        r->prec = (uint16_t)(48 * t);
+        r->vrec = (uint16_t)(64 * t + 2);
+        r->set = s;
+        r->ctx = (uint16_t)ctx;
+        ready(r, r->wave ? (r->n ? r->shape : 0) : s->shape < AR_SHAPES ? s->shape : 0);
+    }
+    if ((ar_live & bit) == on) return;
+    if (on) {
+        r->hold = 0;
+        r->playing = r->fresh = 0;
+        r->due = ck.pos + NEVER;
+    }
+    ar_live = (uint8_t)((ar_live & ~bit) | on);
+    ArRun **l = ck.list;
+    for (unsigned k = 0; k < AR_TRACKS; k++) if (ar_live >> k & 1) *l++ = &ar_run[k];
+    *l = 0;
 }
 
-/* Once a frame, before the packer (hooks.s, 0x4000d0ae), when an arp is on in the project. */
+/* The playing Parts changed: every track again. Only where a START is due does it matter at once. */
+static void __attribute__((noinline)) rearm(void) {
+    for (unsigned k = 0; k < 4; k++) ck.ctx[k] = U32(PLAYING + 4 * k);
+    for (unsigned t = 0; t < AR_TRACKS; t++) arm(t);
+}
+
+static unsigned moved(void) {
+    return ck.ctx[0] != U32(PLAYING) || ck.ctx[1] != U32(PLAYING + 4) || ck.ctx[2] != U32(PLAYING + 8)
+        || ck.ctx[3] != U32(PLAYING + 12);
+}
+
+/* A new step, on a frame without a START: the clock goes on the step when it is near it, and one track is looked at
+ * again (a machine chosen, a setting turned). */
+static void __attribute__((noinline)) stepped(uint16_t w) {
+    ck.stepw = w;
+    int32_t e = (int32_t)((ck.pos + 128) & ~255u) - (int32_t)ck.pos;
+    if (e <= SNAP && e >= -SNAP) ck.pos += (uint32_t)e;
+    arm(ck.poll++ & 7);
+}
+
+/* The note due on an armed track. */
+static void __attribute__((noinline)) event(ArRun *r) {
+    uint32_t due = r->due;
+    if (r->fresh) {                                     /* its START was a frame ago: what could wait */
+        r->fresh = 0;
+        r->idx = r->fidx;
+        r->down = 0;
+        r->playing = 1;
+        r->inf = r->track_hold >= 127;
+        r->end = due + (r->inf ? 0 : 2 * (uint32_t)wcf_amp_hold[r->track_hold]);
+        r->ran = U32(SEQ_TRANSPORT) == 1;
+        r->due = due + r->step;
+        ready(r, r->shape);
+        return;
+    }
+    r->due = ck.pos + NEVER;
+    if (!r->playing) return;
+    if ((!r->inf && (int32_t)(ck.pos - r->end) >= 0) || (r->ran && U32(SEQ_TRANSPORT) != 1)
+        || U8(KILLMASK) >> r->t & 1) {
+        r->playing = 0;                                 /* the last note rings out: its pitch and HOLD stay */
+        return;
+    }
+    r->idx = (uint8_t)next(r);
+    r->ofs = place(r, r->idx);
+    r->hold = r->len;
+    r->due = due + r->step;
+    U8(NIBBLE + r->t) = 0x30;                           /* a clean START at the first sample, for the machine */
+    U16(AMPCMD + 2 + 8 * r->t) = 0;                     /* and for the DSP's AMP envelope */
+    U8(AMPCMD + 8 * r->t) = 3;
+}
+
+/* Once a frame, before the packer (hooks.s, 0x4000d0ae), when an arp is on in the project. A START takes what ready
+ * left for it; the rest of its work waits for the next frame, away from the sequencer's own at a step. */
 void ar_frame(void) {
-    uint32_t a = ck.acc + (U32(TEMPO_NOW) * SUB_K >> 8);
-    ck.pos += a >> 16;
-    ck.acc = a & 0xffff;
-    uint16_t w = U16(STEPW);
-    if (w != ck.stepw) {
-        ck.stepw = w;
-        int32_t e = (int32_t)((ck.pos + 128) & ~255u) - (int32_t)ck.pos;
-        if (e <= SNAP && e >= -SNAP) ck.pos += (uint32_t)e;
+    uint32_t a = ck.acc + U32(TEMPO_NOW) * SUB_K, starts = (U32(NIBBLE) | U32(NIBBLE + 4)) & STARTS;
+    ck.acc = a & 0xffffff;
+    ck.pos += a >> 24;
+    if (starts) {
+        if (moved()) rearm();
+    } else if (U16(STEPW) != ck.stepw) {
+        stepped(U16(STEPW));
     }
-    uint32_t run = U32(SEQ_TRANSPORT), kill = U8(KILLMASK);
-    if (run != ck.running) {
-        if (run != 1) kill = 0xff;                      /* STOP */
-        ck.running = run;
-    }
-    uint32_t starts = (U32(NIBBLE) | U32(NIBBLE + 4)) & STARTS;
-    if (starts || ar_live) tracks(starts, kill);
+    ArRun **l = ck.list, *r = *l;
+    if (!r) return;
+    uint32_t half = U32(PING) << 7, prec = PREC + 3 * half, vrec = VREC + 4 * half;
+    do {
+        uint32_t p = prec + r->prec, v = vrec + r->vrec;
+        if (starts && U8(NIBBLE + r->t) & 0x10) {
+            if (r->wave && U8(p + 4) != r->shape) ready(r, U8(p + 4) < AR_SHAPES ? U8(p + 4) : 0);
+            r->track_hold = U8(v);
+            r->ofs = r->first;
+            r->hold = r->len;
+            r->due = ck.pos;
+            r->fresh = 1;
+        } else if (!starts && (int32_t)(ck.pos - r->due) >= 0) {
+            event(r);
+            starts = STARTS;                            /* one a frame: another's waits for the next (0.36 ms) */
+        }
+        if (r->hold) {
+            int32_t w = U16(p) + r->ofs;
+            U16(p) = (uint16_t)(w < 0 ? 0 : w > 0x7fff ? 0x7fff : w);
+            U16(v) = r->hold;
+        }
+    } while ((r = *++l));
 }
