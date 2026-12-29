@@ -23,7 +23,7 @@ past SCALE). Its knobs: SHPE STYL BASS ROOT (DEGR in a scale) OCT.
   let go; every note-on matched by its note-off.
 - fill: YES with all sixteen empty: C major's triads in the first eight, its
   sevenths after; YES again changes nothing.
-- keys: FUNC held, trigs 1, 5, 8: chord 1 is 48 52 55; STYL leaves USER alone.
+- keys: FUNC held, trigs 1, 5, 8: chord 1 is C major; STYL one on (CNTR): 43 48 52.
 - trigs: in GRID RECORDING (REC), the bank's RAM after trigs 1-16 tapped in
   the editor is the RAM of the editor opened alone: the trig keys edit no step
   under it; control: the same taps with no page do change it (the measurement
@@ -37,7 +37,7 @@ past SCALE). Its knobs: SHPE STYL BASS ROOT (DEGR in a scale) OCT.
   scale), CHROMATIC, trig 1 held and let go: three notes on, C minor, and
   their three note-offs; trackscale: under D Minor, SHPE one on (135), trig 5
   (E): E G Bb; off it (F#, trig 7): F A C, the scale's nearest note.
-- keep (MACHINE ARP): then FUNC + YES in CHORD FACTORY: chord 1 is it.
+- keep (MACHINE ARP): then FUNC + YES in CHORD FACTORY: chord 1 is it, and sounds.
 
 The rest have Dm7 and G7 (50 53 57 60, 50 53 55 59) in chords 1 and 2:
 
@@ -258,7 +258,8 @@ def run(out, image, sym, name, script_lines, card=None, extra=()):
         dumps.append(f"{sym['ar_set']:#x},324={out}/{name}.arset")
     if name in ("scalepart", "trackscale"):         # bank 1 Part 1: D Minor (ID 6), every track following it
         extra = ("--poke", f"{sym['sc_alib']:#x}=6;{sym['sc_alib'] + 1:#x}=2;{sym['sc_own']:#x}=0xc0;"
-                           f"{sym['sc_own'] + 1:#x}=0")
+                           f"{sym['sc_own'] + 1:#x}=0"
+                 + (f";{sym['ar_set'] + 66:#x}=2" if ARP[0] else ""))         # as on a new track: AR_F_STAY
     if name in ("scale", "scalepart"):
         dumps.append(f"{sym['sc_alib']:#x},2={out}/{name}.alib")
         dumps.append(f"{sym['sc_own']:#x},2={out}/{name}.own")
@@ -439,7 +440,7 @@ def power(out, image):
 
 
 def main():
-    remix = sys.argv[1]
+    remix, only = sys.argv[1], sys.argv[2:]                # further arguments: only those runs
     mods = registry.remix(remix).modules
     ARP[0] = int("MACHINE ARP" in mods)
     SCALE_ROW[0] = int("SCALES" in mods and not ARP[0])
@@ -466,6 +467,8 @@ def main():
         (out / "harm.img").write_bytes(card)
         RUNS.update(harmpick=RUNS["pick"], harmlive=RUNS["live"])
 
+    for name in [x for x in RUNS if only and x not in only]:
+        del RUNS[name]
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         rcs = dict(zip(RUNS, pool.map(lambda kv: run(out, image, sym, *kv), RUNS.items())))
         clock = pool.submit(step_frames, out, image, sym)
@@ -508,11 +511,11 @@ def main():
         if name in ("track", "trackscale", "keep"):
             ons = [n for _f, k, c, n in notes if k == "on" and c == 1]
             offs = [n for _f, k, c, n in notes if k == "off" and c == 1]
-            want = [52, 55, 58, 53, 57, 60] if name == "trackscale" else [48, 51, 55]
+            want = [52, 55, 58, 53, 57, 60] if name == "trackscale" else [48, 51, 55] * (2 if name == "keep" else 1)
             if [n % 12 for n in ons] != [n % 12 for n in want] or sorted(ons) != sorted(offs) or ons != sorted(ons[:3]) + sorted(ons[3:]):
                 bad.append(f"the CHROMATIC keys sent {ons}, off {offs}; want {want}, by octaves")
-            if name == "keep" and slot(bank, 0)["notes"] != ons:
-                bad.append(f"FUNC + YES: chord 1 {slot(bank, 0)}; want {ons}")
+            if name == "keep" and slot(bank, 0)["notes"] != ons[:3]:
+                bad.append(f"FUNC + YES: chord 1 {slot(bank, 0)}; want {ons[:3]}")
         if name == "fill":
             got = [slot(bank, i)["notes"] for i in range(16)]
             want = [[48, 52, 55], [50, 53, 57], [52, 55, 59], [53, 57, 60], [55, 59, 62], [57, 60, 64], [59, 62, 65],
@@ -551,8 +554,8 @@ def main():
                         bad.append(f"the trig held 1.5 s sounded {secs:.2f} s")
         if name == "keys":
             s1 = slot(bank, 0)
-            if s1["notes"] != [48, 52, 55]:
-                bad.append(f"chord 1 {s1}; want 48 52 55")
+            if s1["notes"] != [43, 48, 52]:
+                bad.append(f"chord 1 {s1}; want 43 48 52")
         if name == "trigs":
             a, b = (out / "open.ram").read_bytes(), (out / "trigs.ram").read_bytes()
             diff = [i for i in range(len(a)) if a[i] != b[i]]
@@ -675,8 +678,8 @@ def main():
         for line in bad[:8]:
             print(f"      {line}")
         fails += bool(bad)
-    fails += 0 if ARP[0] else persist(out, image, sym)
-    fails += power(out, image)
+    fails += 0 if ARP[0] or only else persist(out, image, sym)
+    fails += 0 if only else power(out, image)
     return int(bool(fails))
 
 
