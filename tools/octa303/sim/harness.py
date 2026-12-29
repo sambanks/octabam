@@ -39,19 +39,20 @@ def remix_inc(devilish=True, seam=False):
     alone, so every HOOKS flag 0 (its own bytes); O3_SEAM 1 with OCTA303 SEAM (the hybrid)."""
     return ('        .set    DEVIL_ID, 0x%x\n' % (DEVIL_ID if devilish else 0x100)
             + '        .set    O3_SEAM, %d\n' % (1 if seam else 0)
+            + '        .set    HAVE_ARP, 0\n'
             + ''.join('        .set    %s, 0\n' % f for f in hooks_flags()))
 
 def _unflag(s, seam=False):
-    """The .if / .else / .endif blocks on a HOOKS flag resolved as OCTA303 alone builds them (every
-    flag 0), and on O3_SEAM as asked: cfsim has no conditional assembly."""
-    flags, out, keep = set(hooks_flags()), [], [True]
+    """The .if / .else / .endif blocks on a HOOKS flag or HAVE_ARP resolved as OCTA303 alone builds them
+    (each 0), and on O3_SEAM as asked: cfsim has no conditional assembly."""
+    flags, out, keep = {*hooks_flags(), 'HAVE_ARP'}, [], [True]      # HAVE_ARP: MACHINE ARP is not in it
     for line in s.split('\n'):
         tok = line.split('|')[0].split()
         if tok[:1] == ['.if']:
             if tok[1:] == ['O3_SEAM']:
                 keep.append(bool(seam)); continue
             if tok[1:] and tok[1] not in flags and all(keep):    # nested in a dropped block: any symbol
-                raise ValueError('cfsim harness: .if on ' + ' '.join(tok[1:]) + ', not a HOOKS flag')
+                raise ValueError('cfsim harness: .if on ' + ' '.join(tok[1:]) + ', not a HOOKS flag or HAVE_ARP')
             keep.append(False)
         elif tok[:1] == ['.else']:
             keep[-1] = not keep[-1]
