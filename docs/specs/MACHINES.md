@@ -148,8 +148,8 @@ A client that needs another stock site claims it itself, as any module does.
   MACHINES conflicts with each until it is a client
   (`modules/machines/manifest.py`). WAVE CF, OCTA303 and SAWWW are dual-mode:
   clients when MACHINES is in the remix (sharing `0x400d6438` and `0x4000c634`
-  through HOOKS's `flex_render` and `retrig` bridges, alongside GRANULAR and
-  USB MIDI TRACKS), and HOOKS `machine_rows` participants otherwise.
+  through HOOKS's `flex_render` and `retrig` bridges, alongside GRANULAR, a
+  client too, and USB MIDI TRACKS), and HOOKS `machine_rows` participants otherwise.
 - **The base is FLEX.** The validator masks a client's knobs with FLEX's
   defaults, so `CLIENTS` refuses another base until it looks them up per
   base.

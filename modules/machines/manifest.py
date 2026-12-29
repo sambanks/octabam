@@ -30,6 +30,7 @@ CLIENTS = (
     ("WAVE CF", "wc", b"WV\x01", "WAVE", FLEX, False, ("page", "sign"), 2),
     ("OCTA303", "o3", b"TB\x01", "OCTA-303", FLEX, False, ("page", "sign"), 2),
     ("SAWWW", "sw", b"SW\x01", "SAWWW", FLEX, False, ("page", "sign"), 2),
+    ("GRANULAR", "gr", b"GR\x01", "GRANULAR", FLEX, True, ("page",), 0),
 )
 HOOKS = ("page", "tick", "keep", "sign", "admit", "change")
 TRACKS = 8

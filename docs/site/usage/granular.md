@@ -1,48 +1,55 @@
-Play a FLEX sample as a cloud of up to four overlapping grains.
+Play any FLEX sample or live `R1`–`R8` recording buffer as a 24-bit cloud of up to four overlapping Hann-windowed grains.
 
 ## Access
 
-Name a stereo or mono 16- or 24-bit sample so its file name begins `GRAN` (for example `GRAN-PAD.wav`), load it into a FLEX slot, and assign or sample-lock that slot on a FLEX track. When the Part's assigned FLEX slot begins `GRAN`, the track's PLAYBACK page displays **GRANULAR** (`PTCH`, `SCAN`, `SIZE`, `SPEED`, `DENS`, `SCAT`). Other FLEX samples keep the stock FLEX playback engine and page.
+There are two ways to use GRANULAR:
 
-GRANULAR is available in the `granular`, `granular-octabam` (replacing OCTA-303, WAVE and CX OSC), and `granular-bus` (replacing OCTA-303 and CX OSC) presets; the standard `octabam` and `octabam-bus` presets are unchanged. Because it uses the FLEX source renderer and PLAYBACK page hooks, it does not share a build with SYNTH MACHINE, OCTA-303, WAVE, SAWWW, BLACKPYRAMIDS 303, ANALOG BD, CX OSC or USB MIDI TRACKS.
+1. **As a track machine (`GRANULAR` on the machine list or `SRC SETUP`):** Double-press `[SRC]` (or press `[FUNC] + [SRC]`), choose **GRANULAR**, press `[RIGHT]` to pick any mono or stereo 16- or 24-bit FLEX sample slot (`1..128`) or `R1`–`R8` recording buffer, and press `[YES]`. Choosing the **GRANULAR** machine enables both **GRANULAR** `PLAYBACK` controls and the six **GRANULAR** `SRC SETUP` controls (`LOOP`, `SLCE`, `SHMR`, `REV`, `SREV`, `SPRD`).
+2. **By `GRAN` sample name on a standard `FLEX` track:** Name a sample so its file name begins `GRAN` (for example `GRAN-PAD.wav`) and assign or sample-lock it on an ordinary `FLEX` track. Steps resolving to a `GRAN` slot play through GRANULAR, while ordinary FLEX slots on the same track play through stock FLEX.
+
+GRANULAR is included in the `granular`, `granular-octabam` (replacing OCTA-303, WAVE and CX OSC), and `granular-bus` (replacing OCTA-303, WAVE and CX OSC) presets; the standard `octabam` and `octabam-bus` presets are unchanged. It can share an image with DRUMMER, OCTA-303, WAVE, SAWWW, ANALOG BD, CX OSC and USB MIDI TRACKS, but not with SYNTH MACHINE or BLACKPYRAMIDS 303. A track set to another machine stays that machine, even with a `GRAN` sample.
 
 ## Operation
 
 ![GRANULAR PLAYBACK on a FLEX track assigned GRAN_PAD.WAV: PTCH, SCAN, SIZE, SPEED, DENS, SCAT.](../../img/granular/source.png)
 
+### PLAYBACK (Page 1)
+
 | Knob | Range | What it does |
 |---|---|---|
-| PTCH | -12 to +12 st (raw 4..124, 64 unity) | Stock FLEX pitch scale; one octave is half or double the grain playback rate |
-| SCAN | 0..127 | Initial scan position across the sample at the next trigger |
+| PTCH | -12 to +12 st (raw 4..124, 64 unity) | Smoothly interpolated FLEX pitch scale (`0.5x` to `2.0x` grain playback rate) |
+| SCAN | 0..127 | Initial scan position (`SLCE = ON` with slices selects slice `SCAN / 2`; `127` on a live `R1`–`R8` recording follows the write head) |
 | SIZE | 0..127 | Grain length, 64 to 8,192 samples (about 1.45 to 185.76 ms at 44.1 kHz) |
-| SPEED | 0..127 | Forward scan rate; 0 frozen, 64 unity (1.0x), 127 about 1.98x |
-| DENS | 0..127 | One to four overlapping grains (hop = grain length / density) |
-| SCAT | 0..127 | Random start offset around the scan head, up to one eighth of the sample length either side |
+| SPEED | 0..127 | Scan rate across the window; 0 frozen, 64 unity (1.0x), 127 about 1.98x |
+| DENS | 0..127 | One to four overlapping grains (`hop = grain length / density`) |
+| SCAT | 0..127 | Random start offset around the scan head, up to one eighth of the active window either side |
 
-Each trigger starts a grain stream from the resolved sample slot. Grains keep spawning while the FLEX voice remains active; grains already in flight finish their triangle envelope after the voice stops (tail bounded by 8,192 samples), and once the last grain fades out the track goes idle until the next trigger.
+### SRC SETUP (Page 2 on `GRANULAR` machine tracks)
 
-An existing FLEX Part keeps its stored parameter bytes when a `GRAN` sample is assigned; renaming or loading a sample does not overwrite saved knob values. A balanced starting cloud is raw `PTCH 64, SCAN 0, SIZE 48, SPEED 64, DENS 80, SCAT 0`.
+| Knob | Range | What it does |
+|---|---|---|
+| LOOP | `OFF`, `AUTO`, `ON`, `PIPO` | `OFF`: one-shot pass; `AUTO`: sustaining carrier with one-pass scan saturation; `ON` (default): continuous circular scan wrap; `PIPO`: continuous ping-pong scan bounce |
+| SLCE | `OFF`, `ON` | `OFF`: granulate the full buffer; `ON`: confine scan, loops, and scatter strictly inside slice `SCAN / 2` (or `TRIM` if the slot has no slices) |
+| SHMR | 0..127 | Octave shimmer probability: shifts newly spawned grains up `+12` semitones (`0` off, `127` every grain `+12` st) |
+| REV | `OFF`, `ON` | Play each grain backward |
+| SREV | `OFF`, `ON` | Move the scan head backward from the end of the window toward the start |
+| SPRD | 0..127 | Stereo grain spread: pans alternating grains left and right (`0` centered, `127` wide stereo image) |
 
-### Sample locks, parameter locks, scenes, and LFOs
+Selecting **GRANULAR** from the machine list initializes raw defaults `PTCH 64, SCAN 0, SIZE 48, SPEED 64, DENS 80, SCAT 0` and `LOOP ON, SLCE OFF, SHMR 0, REV OFF, SREV OFF, SPRD 0`. On an unsigned `FLEX` track activated by a `GRAN` file name, `SRC SETUP` stays stock `FLEX`: `LOOP` (`OFF`/`AUTO`/`ON`/`PIPO`) still sets the scan loop mode while `SLIC` through `TSNS` retain their stock `FLEX` roles and stock timestretch is bypassed automatically.
 
-- **Sample locks:** Every trigger resolves both engine activation and the grain source from that step's resolved FLEX slot. On a single FLEX track, sample-locking a `GRAN` slot on an ordinary track plays that step through GRANULAR, sample-locking an ordinary slot on a `GRAN` track plays that step through stock FLEX, and locking a different `GRAN` slot switches cleanly to the new grain source on that step before returning to the Part's base slot on unlocked steps. The PLAYBACK page labels follow the Part's base slot.
-- **Parameter modulation:** Parameter locks, scenes, and LFOs drive all six controls through the FLEX playback page. `SCAN` is read when a trigger starts; `SIZE`, `SPEED`, and `DENS` update continuously at each audio block; `PTCH` and `SCAT` apply to newly spawned grains without retuning grains already sounding.
+### Live `R1`–`R8` recording buffers and slice clouds
 
-### Grain envelope and high-pitch end clamping
+- **Live recorder granulation:** Assign a **GRANULAR** machine track to `R1`–`R8` (`RECORDING1`–`RECORDING8`). GRANULAR can granulate a recording buffer while another track or input is actively recording into it. Set `SCAN` to `127` while a recorder is capturing to keep the grain cloud locked right behind the moving recording head for real-time granular effects without retriggering; lower `SCAN` below `127` to freeze or scrub earlier parts of the buffer.
+- **Slice-locked grain clouds (`SLCE = ON`):** Enable `SLCE` on a sliced loop to isolate granulation to a single slice (`SCAN 0` = slice 1, `SCAN 2` = slice 2, `SCAN 4` = slice 3, and so on). Parameter-locking `SCAN` across sequencer steps turns each drum hit or vocal syllable into its own looping, scattered, or shimmering grain cloud without bleeding into adjacent slices.
+- **Sample locks, parameter locks, scenes, and LFOs:** Every trigger resolves its source slot from that step's sample lock. Scenes and LFOs modulate `PTCH` at full 16-bit fractional resolution for smooth pitch glides without stepping; `SIZE`, `SPEED`, `DENS`, and `SRC SETUP` parameters update continuously at each audio block, while `PTCH`, `SCAT`, `SHMR`, `REV`, and `SPRD` latch onto each newly spawned grain.
 
-- **Triangle window and low-density fades:** Every grain is shaped by a symmetric triangle window. At minimum `DENS` (a single active grain), the full triangle fade-in and fade-out are preserved so grain starts and tails ramp smoothly without boundary clicks, producing a rhythmic pulse on sustained tones. Raising `DENS` overlaps two to four grains and normalizes their combined weight so dense clouds stay smooth without clipping.
-- **Pitching up near the end of a sample:** At `+12` semitones (`2.0x` grain rate), each grain reads twice its output duration in source frames. GRANULAR automatically pulls back the maximum start position (including `SCAN 127` and positive `SCAT` offsets) by `ceil(SIZE * pitch_ratio)` so pitched-up grains near the end of a file play their full window and stop cleanly at the final frame without wrap clicks. If an entire file is shorter than a pitched grain's source span, the grain duration scales down to fit the file.
+### Raised-cosine Hann windowing and 24-bit precision
 
-## FLEX setup and sample attributes
-
-- **TSTR and RATE mode:** Stock timestretch is bypassed automatically while GRANULAR renders, so leaving `TSTR` on `AUTO` or `NORM` adds no unused timestretch load. `SPEED` always sets forward scan rate (`0..1.98x`) regardless of whether `RATE` is set to `PTCH` or `TSTR`.
-- **LOOP (`SRC SETUP` A):** Governs how long the underlying FLEX carrier voice keeps spawning grains. With `LOOP` set to `OFF`, spawning stops after one carrier pass and the track sleeps after the remaining grain tail drains. With `LOOP` set to `ON` or `PIPO`, the carrier stays open so frozen (`SPEED 0`) or slow clouds sustain indefinitely until `[STOP]` or AMP release; the `SCAN` head itself always moves forward and saturates at the end of the file rather than wrapping.
-- **SLIC (`SRC SETUP` B) and LEN (`SRC SETUP` C):** Grains address the full sample in RAM rather than slice markers, while `SCAN` and `SIZE` occupy the stock `STRT` and `LEN` parameter slots. Keep `SLIC` set to `OFF` and `LEN` set to `OFF` (or set `LOOP` to `ON`) so stock slice or length gating does not cut short one-shot (`LOOP OFF`) carrier duration.
-- **Audio Editor TRIM:** Grain coordinates span the entire loaded pool buffer from frame `0` to the end of the loaded file, ignoring `TRIM` start and end markers for grain positions. When `LOOP` is `OFF`, `TRIM` still sets the stock carrier's one-shot gate length.
-- **Sample attribute GAIN:** Per-slot attribute `GAIN` applies normally in the track's mixer and effect chain, including on sample-locked steps.
+- **Hann envelope:** Each grain is shaped by a raised-cosine Hann window. At single-grain density (`DENS < 32`) or during a post-stop release tail, the full smooth Hann fade-in and fade-out are preserved; at two to four overlapping grains, dynamic reciprocal normalization maintains constant unity loudness without clipping.
+- **Boundary safety:** High-pitch (`+12` st), octave-shimmer (`SHMR`), and reverse (`REV`) grains automatically clamp their start range and scale down duration on short windows so grains never wrap or click at sample or slice boundaries.
+- **24-bit fidelity:** Mono and stereo 16- and 24-bit pool samples preserve full 24-bit resolution through linear interpolation and grain mixing across up to `16,777,215` frames (about 6 minutes 20 seconds at 44.1 kHz).
 
 ## Limits and track count
 
-- **Simultaneous tracks:** Unlatched ordinary FLEX tracks and idle GRANULAR tracks whose tails have finished take virtually no extra processor time. Up to **two** simultaneous maximum-density (`DENS 127`, four-grain, short-grain, scattered) stereo GRANULAR tracks run with comfortable headroom alongside front-panel editing and other active features, and **four** moderate three-grain clouds (`DENS 80`) run comfortably together. A **third** maximum-density track reaches near the processor ceiling on a minimal setup with little margin for heavy concurrent features, and **four** simultaneous maximum-density tracks overload the audio frame budget.
-- **Pool scope and precision:** Up to four grains per track read directly from the loaded FLEX RAM pool; live recorder buffers and CF-streamed STATIC slots are not used. Mono and stereo 16- and 24-bit pool formats are supported, with linear interpolation in signed 16-bit precision across the first `16,777,215` frames (about 6 minutes 20 seconds at 44.1 kHz).
-- **Slot and Part changes:** Clearing or replacing a sample slot, changing Parts, switching a track away from FLEX (for example `FLEX` to `THRU` and back), or reloading a project during a grain tail silences and resets the track cleanly without reading freed pool memory or resuming an old voice.
+- **Simultaneous tracks:** Unlatched ordinary FLEX tracks and idle GRANULAR tracks whose tails have drained add virtually no processor load. Up to **two** simultaneous maximum-density (`DENS 127`, four-grain, short-grain, scattered) stereo GRANULAR tracks run with comfortable headroom alongside front-panel editing and other features, and **four** moderate three-grain clouds (`DENS 80`) run together cleanly. A **third** maximum-density track approaches the processor ceiling on a minimal setup, and **four** simultaneous maximum-density tracks exceed the audio frame budget.
+- **Pool scope and state changes:** Clearing or replacing a sample slot, switching Parts, changing a track's machine, or reloading a project during a grain tail silences and resets the track cleanly. CF-streamed `STATIC` slots are not used.
