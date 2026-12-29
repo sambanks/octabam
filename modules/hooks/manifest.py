@@ -364,8 +364,9 @@ def mc_pokes(n):
 # signature's place -> d0 = 0 or the message that refuses it) for each signed
 # FLEX track the store would put into the Part; a refusal stores nothing,
 # keeps the clipboard, takes stock's own "nothing stored" exit and shows the
-# message (MACHINE LIMIT). On with OCTA303 or WAVE CF, even one alone; CX
-# OSC alone keeps its own guards at the same sites (modules/cxosc machine.s).
+# message (MACHINE LIMIT). On with OCTA303 or WAVE CF, even one alone, and
+# with a MACHINES client that names an `admit` hook (machine_admits); CX OSC
+# alone keeps its own guards at the same sites (modules/cxosc machine.s).
 PASTE_GUARD = (
     ("OCTA303", "o3_admit"),
     ("WAVE CF", "wc_admit"),
@@ -373,6 +374,22 @@ PASTE_GUARD = (
     ("CX OSC", "fm_admit"),
 )
 PASTE_GUARD_ON = ("OCTA303", "WAVE CF", "SAWWW")     # the machines whose limit only this guard keeps
+
+
+def machine_admits(modules, present=None):
+    """The admit routines of MACHINES' clients present that name an `admit` hook
+    (modules/machines CLIENTS), as (key, `<prefix>_mc_admit`), in row order:
+    MACHINES asks the same routine at its commits. `present` is MACHINES'
+    present() (its gate passes its test clients')."""
+    if "MACHINES" not in modules:
+        return ()
+    present = present or runpy.run_path(str(_MACHINES_MANIFEST))["present"]
+    return tuple((c[0], f"{c[1]}_mc_admit") for c in present(modules) if "admit" in c[6])
+
+
+def admits(modules, present=None):
+    """Every admit routine HOOKS asks: its own machines', then MACHINES' clients'."""
+    return _present(PASTE_GUARD, modules) + machine_admits(modules, present)
 
 
 def admit_part(modules) -> bool:
@@ -383,7 +400,7 @@ def admit_part(modules) -> bool:
     tracks beside the other seven, else the first refusing message; tst.l done;
     every other register kept. paste_guard asks the same routines at its stores;
     a module (CLYPS) asks it of a Part' it has built, through a weak symbol."""
-    return bool(_present(PASTE_GUARD, modules))
+    return bool(admits(modules))
 
 
 PG_SITES = (                                # (site, stock bytes, HOOKS's routine)
@@ -504,7 +521,8 @@ def bridged(modules) -> tuple[str, ...]:
     any one machine)."""
     return tuple(b for b, parts in BRIDGES.items()
                  if (b == "scope_tuner" and set(SCOPE_TUNER) <= set(modules))
-                 or (b == "paste_guard" and any(k in modules for k in PASTE_GUARD_ON))
+                 or (b == "paste_guard" and (any(k in modules for k in PASTE_GUARD_ON)
+                                             or machine_admits(modules)))
                  or (b == "machine_ui" and len(_present(parts, modules)) >= 1)
                  or (b not in ("scope_tuner", "paste_guard", "machine_ui")
                      and len(_present(parts, modules)) >= 2))
@@ -608,7 +626,7 @@ def hooks_inc(modules, remix=None):
     # the admit check (paste_guard, mc_admit_part): every present machine's admit routine, then 0
     out += [".macro hk_admit_table"]
     if admit_part(modules):
-        out += [f"    .long {sym}" for _key, sym in _present(PASTE_GUARD, modules)]
+        out += [f"    .long {sym}" for _key, sym in admits(modules)]
     out += [".endm"]
     # the head's type routine answers every machine's row (machine_rows' box, machine_ui's double-tap)
     out += [".macro hk_mc_type"]
