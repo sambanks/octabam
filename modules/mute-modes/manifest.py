@@ -1,7 +1,7 @@
 """MUTE_MODES -- PERSONALIZE > MUTE MODE: OT (stock), OTFX, OTFX-T, DT-T -- what a muted or soloed-out audio track does.
 
 Source: `upstream/` is Zac Kyoti's repository (Zac-Kyoti/octatrack-kyoti-fw,
-submodule, pinned to `d72b49c`). The declaration is
+submodule, pinned to `fb02cf5`). The declaration is
 `upstream/octabam-modules/mute-modes/manifest.py`: two linked units (`patch_softmute.s`, `patch_mutemode.s`), placed in ROM caves or DRAM by the `PLACE` setting (`kyoti.mute-modes`, default CAVE), seven detours, three grown PERSONALIZE tables, four pokes, each re-linked and
 compared with the author's own bytes (`reference`) every build. Its source
 paths are derived from its own directory, so it is executed here from the
@@ -40,7 +40,11 @@ def _adapted_variant(values):
 MODULE = dataclasses.replace(
     MODULE, linked=tuple(_adapt_unit(_u) for _u in MODULE.linked), variant=_adapted_variant,
     category=Category.MACHINES, author="Zac Kyoti", author_url="https://github.com/Zac-Kyoti",
-    evidence=(Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="MM025 BC3", date="2026-12-02",
+    evidence=(Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="KYOTI1.9BC", date="2026-12-28",
+        commit="fb02cf5",
+        note="the author's KYOTI V1.9BC image with this mm_softmute source (SC_KEY, a key above 8 keys no track): "
+             "MUTE MODES with a COMPRESSOR keyed from a muted track, as before; this octabam form not flashed"),
+        Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="MM025 BC3", date="2026-12-02",
         commit="d72b49c",
         note="the author's KYOTI V1.8BC image with this mm_softmute source (SC_KEY): every mode, NEIGHBOR chains "
              "(a COMPRESSOR keyed from the chain on T4 or T7), THRU, a DT-T tail holding its pitch, a trig right after an "
