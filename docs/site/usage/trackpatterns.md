@@ -3,6 +3,8 @@ similar to launching clips. Pattern changes take effect at the end of that
 track's loop so playback stays in time, while the other tracks, the global
 pattern, and the active Part continue uninterrupted.
 
+[Change things live without stopping](../../howto/live.md) shows it with Direct Jump, Pattern Mute and reloading.
+
 ## Operation
 
 | Action | Keys |

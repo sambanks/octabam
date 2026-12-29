@@ -561,6 +561,13 @@
       "remix": "test/machine-arp",
       "source": "emulator panel UART",
       "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
+    },
+    "copied": {
+      "image": "kits/copied.png",
+      "caption": "PTN + FUNC + RIGHT: the pattern and its Kit are copied, and the copy plays.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
     }
   },
   "tuner": {
@@ -1391,6 +1398,63 @@
       "remix": "test/machine-arp",
       "source": "emulator panel UART",
       "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
+    }
+  },
+  "lazy-chop": {
+    "menu": {
+      "image": "lazy-chop/menu.png",
+      "caption": "LAZY CHOP at the top of the SLICE menu in the audio editor.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
+    },
+    "tempo": {
+      "image": "lazy-chop/tempo.png",
+      "caption": "The tempo LAZY CHOP works out from the cuts, with the other likely one in brackets.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
+    },
+    "slices": {
+      "image": "lazy-chop/slices.png",
+      "caption": "A drum loop after LAZY CHOP: each line is a cut.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
+    }
+  },
+  "lock-edit": {
+    "slice": {
+      "image": "lock-edit/slice.png",
+      "caption": "Trig 5 held and BANK pressed: the editor opens on the slice that step plays.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
+    }
+  },
+  "trackpatterns": {
+    "track": {
+      "image": "trackpatterns/track.png",
+      "caption": "Track 2 plays pattern A03 while the other tracks carry on.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
+    }
+  },
+  "apply-scene": {
+    "blend": {
+      "image": "apply-scene/blend.png",
+      "caption": "SCENE A + SCENE B + trig 5: the crossfader position is saved as scene 5.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
+    },
+    "commit": {
+      "image": "apply-scene/commit.png",
+      "caption": "SCENE A + YES: scene A becomes the sound of the Kit.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
     }
   }
 }

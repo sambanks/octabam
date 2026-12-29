@@ -1,6 +1,8 @@
 KITS adds a library of 255 Kits per project. A Kit is a named, saved Part, and
 each pattern plays the Kit assigned to it. Loading a Kit loads its Part.
 
+[Turn one pattern into a set with Kits](../../howto/kits-set.md) goes through it step by step.
+
 A Kit stores the Part's machines, FX1 and FX2 selections and parameter pages,
 LFO and AMP pages, track levels and cue levels, all 16 scenes' locks, LFO
 designer shapes, MIDI track parameters, the scale, 16 saved chords, and each
