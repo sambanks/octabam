@@ -163,6 +163,10 @@ out/emu/ot_emu --image out/mainos_bus.bin --card out/card.img --set OCTABAM --pr
     once and forks one child per scenario from the identical loaded
     machine. The DSP cores' shared memory is copied private in each child
     (`unshareRanges`, `main.cpp`).
+- **MIDI OUT at a cable's speed.** `OT_MIDI_OUT_BAUD=31250` (environment)
+  makes UART0's transmitter take ten bits' time per byte, so the firmware's
+  MIDI OUT ring fills as it does behind a DIN cable. Without it every byte
+  leaves at once, and a queue that builds up on a unit never shows.
 - **Memory as a reset leaves it.** `--preload ADDR=FILE[;...]` puts a file's
   bytes in memory before the boot runs. The port boots zeroed RAM with NOR
   unmodelled: `0x3ffc` (NOR's bootstrap version) reads 0, so every boot takes

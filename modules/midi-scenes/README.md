@@ -53,6 +53,24 @@ result is `A + ((B − A)·w >> 7)` with `w = 127 − (xf & 127)` (weight 0 =
 A end, 127 = B end). The result goes to the track record `0x46c76dc0 +
 0x44·t + flat` and, when it changed, out through stock's `0x4009eec8`.
 
+### What a fader move sends
+
+DIN carries a CC in 0.64 ms, so eight CCs are 5 ms of cable for each step of
+the fader. A fader move (`mix_fader`) therefore writes the records and marks
+what changed in `scn_pend`, one byte per track and flat 18..29 (pitch bend,
+aftertouch, CC 1..10). `scn_drain` sends the marked records' present values,
+in turn, while stock's MIDI OUT ring (count `0x400b967c`) holds under 24
+bytes, 7.7 ms of DIN. What is left goes out from a soft timer (`scn_tick`,
+every tick, about 8 ms) in the task that handles the fader. A slow move sends
+every value; a quick one skips the values DIN has no time for; the last one
+always goes out. The ring empties faster at a turbo speed, so more values go.
+
+- A trig sends its track's marked values first (`scn_snap1`), whatever the
+  ring holds: the trig's own locks and its note come after them.
+- Every other mix (a scene key, a mute, a knob, a Part or pattern change)
+  sends at once.
+- USB MIDI carries the same messages as DIN.
+
 ## Storage
 
 One 4,096-byte table per Part: `scn_lib`, 64 slots (bank × 4 + Part) in
@@ -100,6 +118,7 @@ Paste and bank-copy rows.
 | a scene pressed on the MIDI tracks and held across MIDI: the audio page shows no locks and LEV, as stock does | the audio page shows the held scene's locks and XLV, as a fresh press does | stock sets the audio lock view (`0x460d1694`: 1 A, 2 B) only in the scene press handlers `0x40054c80` / `0x40054c5c`, which return at once in MIDI mode, and the MIDI key's handler (`0x40055548`) does not set it. `scn_mkey` on the handler's tail sets it as a fresh press in the new mode would (the held scene on the audio side, 0 on the MIDI side) and redraws the overlay. ✅ `verify_scenes` `hm`, `ha`, `hb` under the port: LCD plane, LED rows and levels equal to a fresh press, and the UI block `0x460d1680..+0x180` equal; stock differs in `ha` and `hb` and matches in `hm` (the MIDI side does not read the view). User report, 12 Nov 2026 |
 | with no lock on either scene, the mix writes the Part's value to the record and sends nothing: a CC a lock moved stays at the lock's value until a knob or a trig sends it | when that write changes the record, the Part's value is sent | the CC returns to the Part's value when no scene locks it any more (#1096, reported by gph123123, who ran a variant of this change on an MKII). The record bytes, the table and the clipboard are 2.1's; only the wire differs. ✅ port, `verify_scenes` `bfree` (ours only): CC 1 on the wire 100, 40, 69, 100, 40, 0, 100, 0; the module before the change sends the same without the last 0, and fails it. The whole gate passes on `midi-scenes` (generated project, no `--oracle`). Not run on a unit in this form |
 | a scene muted with FUNC + SCENE still morphs the MIDI tracks | a muted scene counts as unlocked, as stock's audio morph treats it (`0x80000006` / `0x80000007`); with both muted every CC takes the Part's value and the fader sends nothing; the toggle (`0x4004d93c`, `0x4004d91c`) mixes at once | sambanks/octabam#1460. `verify_scenes` `bmute` (ours only) |
+| a fader move sends every value of every CC it passes, in order | the newest value of each, at the speed the cable takes them ("What a fader move sends") | the queue put the receiver, and any note, over half a second behind a quick move with eight CCs. `verify_scenes` `lag`, `lagslow`, `lagplay` (ours only) |
 | the mix refreshes the MIDI track records' setup bytes (`+0x1e..+0x43`) from the Part | not done | stock's apply already copies them; no scenario differs |
 
 ## Open

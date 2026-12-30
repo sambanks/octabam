@@ -179,7 +179,8 @@ namespace ot
 	//   +0x14 mask: 3 = transmit + receive, 2 = receive only
 	// Transmit is always ready, so the line is asserted exactly while the
 	// transmit interrupt is enabled -- the handler drains the ring and drops
-	// the mask to 2 itself.
+	// the mask to 2 itself. With OT_MIDI_OUT_BAUD, UART0 (MIDI OUT) takes a
+	// byte's time per byte instead (setTxBusy).
 	class Uart
 	{
 	public:
@@ -188,7 +189,10 @@ namespace ot
 		Uart(const char* _name, uint32_t _base) : m_name(_name), m_base(_base) {}
 
 		uint32_t base() const { return m_base; }
-		bool irq() const { return (m_imr & 1) || ((m_imr & 2) && !m_rx.empty()); }
+		bool irq() const { return ((m_imr & 1) && !m_txBusy) || ((m_imr & 2) && !m_rx.empty()); }
+		// The transmitter is shifting a byte out (OT_MIDI_OUT_BAUD, rtos.cpp): not
+		// ready, no transmit interrupt. Never set without that option.
+		void setTxBusy(bool _b) { m_txBusy = _b; }
 		const std::vector<uint8_t>& tx() const { return m_tx; }
 
 		// ⚠️ The boot leaves the transmit interrupt ARMED with the kernel's
@@ -229,6 +233,7 @@ namespace ot
 		uint32_t m_base;
 		uint32_t m_imr = 0;
 		std::function<void(uint8_t)> m_farEnd;
+		bool m_txBusy = false;
 		std::vector<uint8_t> m_tx;
 		std::vector<uint8_t> m_rx;
 		std::unordered_map<uint32_t, uint32_t> m_regs;
