@@ -57,15 +57,14 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 | demand loader | [DLPUMP](../../modules/dlpump/README.md), [DLCOPY](../../modules/dlcopy/README.md) | the ColdFire half that watches the tracks and sends the code; the DSP half that copies it into the window |
 | sequencing | [KITS](../../modules/kits/README.md) | 255 Kits per project; each pattern plays its Kit |
 | | [MIDI SCENES](../../modules/midi-scenes/README.md) | scene locks for MIDI tracks |
-| | [MIDI LOOPBACK](../../modules/midi-loopback/README.md), [MIDI LOOPBACK SCENES](../../modules/midi-loopback-scenes/README.md) | a MIDI track's output to the internal receiver, DIN/USB or both, set per Part on CHAN; scene CCs follow it |
 | | [SCENES P2](../../modules/scenes-p2/README.md), [PLOCKS P2](../../modules/plocks-p2/README.md) | scene locks and parameter locks on FX page 2 |
 | | [APPLY SCENE](../../modules/apply-scene/README.md) | SCENE + YES: a scene, or the crossfader's blend, into the Part; step locks with trigs held or in live recording; A + B + trig saves the blend as a scene |
 | | [CC MAP](../../modules/cc-map/README.md), [CC FEEDBACK](../../modules/cc-feedback/README.md) | CC onto page 2; knob changes out as CC |
 | | [DIRECT_JUMP_KYOTI](../../modules/direct-jump-kyoti/README.md), [RELOAD_FROM_PROJECT](../../modules/reload-from-project/README.md) | clock-locked direct jump; reload one track from the card |
 | | [SCALE QUANTIZER](../../modules/quantizer/README.md), [TUNER](../../modules/tuner/README.md), [SCOPE](../../modules/scope/README.md) | scale quantizing on PTCH; a tuner window (**[UP]** + **[TEMPO]**); full-screen track audio (**[DOWN]** + **[TEMPO]**) |
 | | [RND NAME](../../modules/rnd-name/README.md), [COPY PROJECT](../../modules/copy-project/README.md) | FUNC+CUE random project names; duplicate a project folder from the CHANGE list |
-| | [SCALES](../../modules/scales/README.md) | 52 scales for a MIDI track's ARP SETUP KEY, a scale chooser, the CHROMATIC trig keys lit with the scale (SCALE QUANTIZER's on audio tracks) |
-| | [MIDI HARMONY](../../modules/midi-harmony/README.md) | HARM on NOTE SETUP: a MIDI track's NOTE as a degree of its scale, and chords from its steps |
+| | [SCALES](../../modules/scales/README.md) | 52 scales for a MIDI track's ARP SETUP KEY, a scale chooser, the CHROMATIC trig keys lit with the scale (SCALE QUANTIZER's on audio tracks), HARM on NOTE SETUP: a MIDI track's notes as degrees of its scale |
+| | [MIDI FOLLOW](../../modules/midi-follow/README.md) | RFOL on NOTE SETUP: a MIDI track plays another track's notes at its own rhythm, snapped to that track's scale |
 | | [CHORDS FACTORY](../../modules/chords/README.md), [PAGES](../../modules/pages/README.md) | chord progressions for a MIDI track, sixteen slots a bank, voice-led; PAGES is the page-key cycle its page joins |
 | | [SLOW LFO](../../modules/slow-lfo/README.md), [BAR LED](../../modules/bar-led/README.md) | LFO MULT 1/2X, 1/4X, 1/8X; the tempo LED green on the pattern's 1 |
 | | [LFO WAVES](../../modules/lfo-waves/README.md) | LFO WAVE gains SIN, SRND (a random that glides) and one-sided up and down TRI, SIN, SAW, SQR, RND |
@@ -83,6 +82,7 @@ The same set is in [`octabam-bus`](../octabam-bus/README.md), with LOFI AMF FIX
 | | [USB RESET FIX](../../modules/usb-reset-fix/README.md) | a computer resetting the USB with a mass-storage reply unread (a Mac waking from sleep) no longer hangs the unit |
 | | [FRAME GUARD](../../modules/frame-guard/README.md) | a frame interrupt that enters late at START or a program change waits out the window in which the DSP's frame exchange stalls |
 | | [FRAME RECOVERY](../../modules/frame-recovery/README.md) | a frame FRAME GUARD holds plays as one repeated frame instead of a full-scale click; its DSP half runs from the window |
+| | [REC CROSS-TRACK FIX](../../modules/rec-crosstrack-fix/README.md) | a recording into R1-R8 that is still running reads back in full from another track, the Audio Editor and SAVE THIS RECORDING, instead of as empty |
 | | [REC CS1 SKIP](../../modules/rec-cs1-skip/README.md) | the recorder's per-frame update without its redundant CS1 writes |
 | | [PART SRAM](../../modules/part-sram/README.md) | the frame interrupt's per-track recorder calls read the current Part from SRAM instead of CS1 |
 | | [PART SWITCH FIX](../../modules/part-switch-fix/README.md) | keep audio trigs playing when a pattern change selects another Part |

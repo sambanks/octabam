@@ -91,6 +91,7 @@ def poly_include(modules, remix=None):
 
 def machine_include(modules, remix=None):
     text = remix_include(modules, remix) + machine_limits() + _hooks_inc(modules)
+    text += f"\n        .set    HAVE_ARP, {int('MACHINE ARP' in modules)}\n"
     # CAVE: page.s is not linked; machine.s's .long fm_descriptor needs the
     # absolute cave base. DRAM: the Linked page unit exports the symbol.
     if _cxosc_place(modules) != "DRAM":

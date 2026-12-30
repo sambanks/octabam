@@ -23,8 +23,8 @@ import os
 
 import sys
 
-from remix.schema import (Category, Claims, Detour, DspHook, DspRange, DspSection, Evidence, Gate, Kind, Level,
-                          Linked, Module, Poke, SymbolRef)
+from remix.schema import (Category, Claims, Detour, DspHook, DspOverride, DspRange, DspSection, Evidence, Gate, Kind,
+                          Level, Linked, Module, Poke, SymbolRef)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "tools", "supersaw"))
 import gen_ssaw as _G  # noqa: E402  (generates nothing on import but its tables in memory)
@@ -46,13 +46,52 @@ RETRIG_STOCK = H("226f0072" "10309800")
 
 def remix_inc(modules, remix=None):
     from remix import hooks_flags
-    return hooks_flags.inc("SAWWW", modules)
+    return hooks_flags.inc("SAWWW", modules) + f".set SW_CLIENT, {int('MACHINES' in modules)}\n"
+
+
+# Beside MACHINES (SAWWW a client) these engine sites are all SAWWW keeps; MACHINES holds the machine list,
+# SRC SETUP, the Part validator, LFO PMTR names and the pages (modules/machines).
+ENGINE_SITES = (RETRIG_HOOK, CHROM_HOOK)
 
 
 def _render_ref():
     return SymbolRef(KIND_TABLE_FLEX, STOCK_RENDERER, "sawww", "sw_render",
                      "kind table FLEX renderer -> SAWWW's sw_render (a SAWWW track's record for the DSP; every other "
                      "track the stock renderer)")
+
+
+def _client(modules):
+    """Beside MACHINES, SAWWW keeps only its engine's sites."""
+    if "MACHINES" not in modules:
+        return {}
+    return {"detours": tuple(d for d in MODULE.detours if d.site in ENGINE_SITES), "pokes": ()}
+
+
+def _seam(modules):
+    """Beside OCTA303 SEAM, keep SAWWW's four voice blocks in X:$7b00..$7bff (below OCTA303 SEAM's X:$7c00..$7cff)
+    and chain non-SAWWW source records from sw02n past OCTA303 SEAM's displaced instruction replay."""
+    if "OCTA303 SEAM" not in modules:
+        return {}
+    return {
+        "claims": Claims(dsp_ranges=(
+            DspRange("x", 0x7B00, 0x100, "the four voices' blocks beside OCTA303 SEAM (64 words a voice at 2 * x:$418), "
+                                         "in stock's unreferenced X:$7a92-$7fff below OCTA303 SEAM's X:$7c00"),
+        )),
+        "dsp_overrides": (DspOverride({"A": 0x39C, "B": 0x1A2}, "OCTA303 SEAM"),),
+        "dsp": DspSection(
+            asm=os.path.join(_HERE, "ssaw_chain.asm"),
+            priority=33,
+            payloads=frozenset({"A", "B"}),
+            ptable=PTABLE,
+            hooks=(DspHook({"A": 0x39C, "B": 0x1A2}, (0x567000, 0x00020E), "sw01s",
+                           "the per-track source seam, chained into OCTA303 SEAM: a signed SAWWW record renders the "
+                           "voice into X:0; any other record continues into OCTA303 SEAM"),),
+        ),
+    }
+
+
+def select(modules):
+    return {**_client(modules), **_seam(modules)}
 
 
 MODULE = Module(
@@ -122,7 +161,7 @@ MODULE = Module(
     ),
     claims=Claims(dsp_ranges=(
         DspRange("x", 0x7C00, 0x100, "the four voices' blocks (64 words a voice at 2 * x:$418), in stock's "
-                                     "unreferenced X:$7a92-$7fff: OCTA303 SEAM's range, which SAWWW cannot be beside"),
+                                     "unreferenced X:$7a92-$7fff (X:$7b00..$7bff beside OCTA303 SEAM)"),
     )),
     dsp=DspSection(
         asm=os.path.join(_HERE, "ssaw.asm"),
@@ -133,14 +172,14 @@ MODULE = Module(
                        "the per-track source seam: a signed SAWWW record renders the voice into X:0 and continues "
                        "after the source"),),
     ),
+    select=select,
     conflicts=(
-        ("OCTA303 SEAM", "both hook the per-track source seam (payload A P:0x39c, B P:0x1a2) and keep their "
-                         "voices in X:$7c00; the author's branch chains the two voices, upstream does not yet"),
-        ("MACHINES", "both own the machine list's sites until SAWWW is a MACHINES client, and ANALOG BD's glue hooks the same source seam"),
+        ("ANALOG BD", "ANALOG BD's glue and SAWWW's voice both hook the per-track source seam "
+                      "(payload A P:0x39c, B P:0x1a2)"),
         ("SYNTH MACHINE", "both own the FLEX renderer entry 0x400d6438, the PLAYBACK resolver load "
                           "0x40031ece and the command-byte copy 0x4000c634"),
-        ("BLACKPYRAMIDS_303", "both are a machine on row 5: shared detour sites (the machine chooser, SRC "
-                              "SETUP, the Part validator) and pokes (the chooser's row count)"),
+        ("BLACKPYRAMIDS_303", "both render from the FLEX renderer entry 0x400d6438: BLACKPYRAMIDS_303 "
+                              "takes it alone, SAWWW shares it through HOOKS's flex_render"),
     ),
     gates=(
         Gate("tools/supersaw/test_sawww_cf.py", remix_arg=False),

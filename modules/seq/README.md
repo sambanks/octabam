@@ -205,7 +205,7 @@ Under KEY, **ROOT** shows that scale's tonic, and a track with no scale
 plays C major. Without SCALES the list stops at CHRO and new settings start
 on MAJ. A setting saved before KEY existed keeps its scale.
 
-On a track with [MIDI HARMONY](../midi-harmony/README.md)'s HARM ON, the
+On a track with [SCALES](../scales/README.md)' HARM ON, the
 track plays keys in C on its scale. SEQ reads the Part's **NOTE** as the
 pitch it plays and writes each NOTE lock as the key that plays SEQ's note,
 and NOT2-4 as the offsets between those keys. **JUMP** is

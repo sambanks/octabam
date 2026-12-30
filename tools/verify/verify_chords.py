@@ -1,87 +1,93 @@
 #!/usr/bin/env python3
-"""CHORDS FACTORY under the ColdFire port: the atelier page.
+"""CHORDS FACTORY under the ColdFire port: the saved chords, the tracks' chords, the trig mode.
 
     python3 tools/verify/verify_chords.py <remix>
 
 A fresh project made by the image gets midi_fixture's MIDI tracks (track 1
 on channel 1). Each run is a timed panel script from a fresh boot (MIDI,
-then the keys below); ch_bank, the pages' windows and the MIDI OUT are read
-back at the end.
+then the keys below); the saved chords, the rows' state and the MIDI OUT are
+read back at the end. The scale is OFF unless a run says so.
 
-- src1 / src2 / src3: SRC pressed again once, twice, three times on MIDI
-  NOTE (PAGES): CHORDS' page, then none, then CHORDS' again. With TURING
-  MACHINE in the remix (a PAGES client registered before CHORDS) its page
-  comes first: TURING's, CHORDS', none; the other runs then open CHORDS
-  with two SRC taps instead of one.
-- build: on CHORDS, B +4, A +2: slot 1 is Dm7 built close at octave 4
-  (50 53 57 60); trig 2, A +7, B +2: slot 2 is G7 voiced from it (LEAD,
-  the smoothest: 50 53 55 59); F +1: the second answer (47 53 55 62). Then
-  trig 2 held 1.5 s: G7's four notes on on channel 1 while held, off when
+The saved chords' editor is EDIT KIT's CHORD FACTORY (FUNC + PART, RIGHT) in a remix
+with MACHINE ARP, else MIDI NOTE SETUP's CHORD 01 row (FUNC + SRC, DOWN; again
+past SCALE). Its knobs: SHPE STYL BASS ROOT (DEGR in a scale) OCT.
+
+- src: SRC pressed again twice on MIDI NOTE: no page opens (stock's).
+- setup / back / close: the editor open: its layer (the knobs, the trig keys,
+  YES) pushed; back: UP to TRACK, A +4 (one step) and YES: CHAN applied as
+  stock does (1 -> 2), the layer popped (with MACHINE ARP: LEFT, back on the
+  scale); close: NO, every layer popped.
+- build: SHPE five on (MIN7), ROOT two (D): chord 1 is Dm7 (50 53 57 60);
+  trig 2, SHPE three (7), ROOT seven (G), STYL one (CNTR), BASS one (-1); then
+  trig 2 held 1.5 s: that chord's four notes on channel 1 while held, off when
   let go; every note-on matched by its note-off.
-- voix: slot 1 Dm7 built, F +1 on it (no chord before: nothing, a toast);
-  trig 2, A +7, B +2 (G7, LEAD), C +1 (INV: built again), F +1: LEAD again
-  from the smoothest answer, F +1: the second (47 53 55 62, LEAD 2/n) --
-  F turns whatever made the chord, when the slot before holds one.
-- keys: FUNC held, trigs 1, 5, 8: slot 1 is 48 52 55 (C, EDIT); FUNC + A
-  -1: its bass a semitone down (47); FUNC + E: the bass ROOT flag.
-- trigs: in GRID RECORDING (REC), the bank's RAM after trigs 1-16 tapped
-  on the page is the RAM of the page opened alone: the trig keys edit no
-  step under the page; control: the same taps with no page do change it
-  (the measurement sees a trig edit).
-- mode: Dm7 and G7 built in slots 1 and 2, the page closed, CHORDS chosen
-  in FUNC + DOWN's list (DOWN three times): the trig mode is 2; trig 1
-  tapped sends Dm7's four notes on channel 1 and their four note-offs
-  (stock's CHROMATIC note, once a voice); trig 2 held to the end sends G7's
-  and leaves them on; the trig LEDs: slot 1 green, slot 2 yellow, the rest
-  dark.
-- collide: slot 2 holds D#m7 as 42 49 58 63 (F#3 and A#4, 16 apart:
-  stock's CHROMATIC note keeps both in one cell, note % 16), CHORDS, trig 2
-  tapped: four note-ons and four note-offs, 42's included (image 36 left
-  F#3 on).
-- leave: trig 1 held (Dm7) while FUNC + DOWN's list moves to CHROMATIC:
-  the chord's four note-offs are sent (the release no longer reaches
-  CHORDS).
-- live: Dm7 in slot 1 (poked), CHORDS, live recording (REC held, PLAY),
-  trig 1 played on bar 1: the pattern's next passes play D F A C at that
-  step on their own; the step's locks are NOTE 50, NOT2-4 64 + 3 / 7 / 10
-  (stock's recorder fed one event per voice, from a record of its own).
-- pick: Dm7 and G7 in slots 1 and 2 (poked), GRID RECORDING, trig 3 held,
-  UP: the chooser opens (its window and layer); DOWN, YES: step 3's locks
-  are G7's (NOTE 50, NOT2-4 67 69 73), in the bank's RAM and in its
-  battery-backed copy; VEL and LEN as placing the trig left them (stock
-  locks VEL 90, LEN none); the chooser closed, both layers popped once the
-  trig is let go. Then trig 3 held and UP again: the window opens with G7
-  marked (the step's chord), and NO leaves the locks as they were.
-- box / boxnone: Dm7 and G7 in slots 1 and 2 (poked), CHORDS chosen,
-  trig 1 played (Dm7, the chord last played), GRID RECORDING; with the
-  chooser G7 on step 3, then Dm7 on step 1 (Dm7 last placed); then box
-  holds trig 3: the CHORDS box on the screen shows step 3's chord, a name
-  drawn right of the octave column; boxnone holds trig 2 (a step with no
-  chord): no name.
-- octave: Dm7 in slot 1 (poked), CHORDS, FUNC + RIGHT (the keys' octave,
-  as CHROMATIC's), trig 1: Dm7 an octave above as built, 62 65 69 72.
-- power: the mode run's CS1 holds "CHRD" (leave's, ending on CHROMATIC,
-  zeros); booted again with that CS1 and the firmware's own power-up load
-  (a power cycle), the trig mode is CHORDS (2) again: stock keeps it in
-  DRAM and comes back in TRACKS.
-- arp: Dm7 in slot 1, CHORDS, ARP MODE turned on (encoder C on the ARP
-  page), trig 1 held 3 s with the sequencer stopped: the arpeggiator plays
-  the chord's notes one at a time (at least eight note-ons, only D F A C,
-  not four at once): stock's arpeggiator takes the chord as keys held.
-- harmpick, harmlive (with MIDI HARMONY): pick's and live's scripts on a
-  card whose MIDI track 1 has HARM ON and KEY D minor. The track plays keys
-  in C, so the chooser writes the keys that play its chords (Dm7: NOTE 48,
-  NOT2-4 68 71 75; G7: NOTE 48, NOT2-4 68 69 73, its B on D minor's
-  nearest, Bb) and live recording records them (Dm7 again); the recorded
-  step replays D F A, and no key is heard as a pitch.
-- hold: B +1 alone: the chord sounds for HOLD_TICKS of the display loop;
-  its length in frames is printed beside a sequencer step's (120 BPM: 125
-  ms) to calibrate HOLD_TICKS to about a second.
+- fill: YES with all sixteen empty: C major's triads in the first eight, its
+  sevenths after; YES again changes nothing.
+- keys: FUNC held, trigs 1, 5, 8: chord 1 is C major; STYL one on (CNTR): 43 48 52.
+- trigs: in GRID RECORDING (REC), the bank's RAM after trigs 1-16 tapped in
+  the editor is the RAM of the editor opened alone: the trig keys edit no step
+  under it; control: the same taps with no page do change it (the measurement
+  sees a trig edit).
+- hold: one edit alone sounds for about a second.
+- scale (SCALES, no MACHINE ARP): the SCALE row, A +1 (the Part's tonic, C#),
+  B +1 (its scale, MAJOR), F +1 (HARM ON), then UP and YES on TRACK: they stay.
+- scalepart (SCALES): the Part scale D Minor and the track following it, SCAL
+  to the left: the track's KEY is OFF and its own.
+- track (MACHINE ARP): NOTE SETUP's CHORD row, SHPE two on (MIN without a
+  scale), CHROMATIC, trig 1 held and let go: three notes on, C minor, and
+  their three note-offs; trackscale: under D Minor, SHPE one on (135), trig 5
+  (E): E G Bb; off it (F#, trig 7): F A C, the scale's nearest note.
+- keep (MACHINE ARP): then FUNC + YES in CHORD FACTORY: chord 1 is it, and sounds.
 
-chords.work (STORE client 8), MKII: slot 1 of bank 1 built on the page,
-then SAVE PROJECT: chords.work and chords.strd hold 'CHRD' version 1, 3584
-bytes, their CRC-32 and that slot; the saved card booted again has it back.
-The same edits with no save write no file.
+The rest have Dm7 and G7 (50 53 57 60, 50 53 55 59) in chords 1 and 2:
+
+- mode: CHORDS chosen in FUNC + DOWN's list (DOWN three times): the trig mode
+  is 2; trig 1 tapped sends Dm7's four notes on channel 1 and their four
+  note-offs (stock's CHROMATIC note, once a voice); trig 2 held to the end
+  sends G7's and leaves them on; the trig LEDs: 1 green, 2 yellow, the rest
+  dark.
+- collide: chord 2 holds D#m7 as 42 49 58 63 (F#3 and A#4, 16 apart: stock's
+  CHROMATIC note keeps both in one cell, note % 16), CHORDS, trig 2 tapped:
+  four note-ons and four note-offs, 42's included.
+- leave: trig 1 held (Dm7) while FUNC + DOWN's list moves to CHROMATIC: the
+  chord's four note-offs are sent (the release no longer reaches CHORDS).
+- live: CHORDS, live recording (REC held, PLAY), trig 1 played on bar 1: the
+  pattern's next passes play D F A C at that step on their own; the step's
+  locks are NOTE 50, NOT2-4 64 + 3 / 7 / 10 (stock's recorder fed one event
+  per voice, from a record of its own).
+- pick: GRID RECORDING, trig 3 held, UP: the chooser opens (its window and
+  layer); DOWN, YES: step 3's locks are G7's (NOTE 50, NOT2-4 67 69 73), in the
+  bank's RAM and in its battery-backed copy; VEL and LEN as placing the trig
+  left them (stock locks VEL 90, LEN none); the chooser closed, both layers
+  popped once the trig is let go. Then trig 3 held and UP again: the window
+  opens with G7 marked (the step's chord), and NO leaves the locks as they were.
+- box / boxnone: CHORDS chosen, trig 1 played (Dm7, the chord last played),
+  GRID RECORDING; with the chooser G7 on step 3, then Dm7 on step 1; then box
+  holds trig 3: the CHORDS box on the screen shows step 3's chord, a name drawn
+  right of the octave column; boxnone holds trig 2 (a step with no chord): no
+  name.
+- octave: CHORDS, FUNC + RIGHT (the keys' octave, as CHROMATIC's), trig 1: Dm7
+  an octave above as built, 62 65 69 72.
+- power: the mode run's CS1 holds "CHRD" (leave's, ending on CHROMATIC, zeros);
+  booted again with that CS1 and the firmware's own power-up load (a power
+  cycle), the trig mode is CHORDS (2) again: stock keeps it in DRAM and comes
+  back in TRACKS.
+- arp: CHORDS, ARP MODE turned on (encoder C on the ARP page), trig 1 held 3 s
+  with the sequencer stopped: the arpeggiator plays the chord's notes one at a
+  time (at least eight note-ons, only D F A C, not four at once): stock's
+  arpeggiator takes the chord as keys held.
+- harmpick, harmlive (with SCALES' HARM): pick's and live's scripts on a card
+  whose MIDI track 1 has HARM ON and KEY D minor. The track plays keys in C, so
+  the chooser writes the keys that play its chords (Dm7: NOTE 48, NOT2-4 68 71
+  75; G7: NOTE 48, NOT2-4 68 69 73, its B on D minor's nearest, Bb) and live
+  recording records them (Dm7 again); the recorded step replays D F A, and no
+  key is heard as a pitch.
+
+chords.work (STORE client 8): chord 1 of bank 1 as built, then SAVE PROJECT:
+chords.work and chords.strd hold 'CHRD' version 1, 3584 bytes, their CRC-32 and
+that chord; the saved card booted again has it back. The same with no save
+writes no file. (With MACHINE ARP a Part's own chords are in arp.work:
+verify_machine_arp_file.)
 
 The engine's arithmetic is modules/chords/verify.py's (host tests).
 """
@@ -112,7 +118,8 @@ PROJECT = "CHORDS"                         # the card's project
 SLOT = 14                                   # sizeof(ChSlot): n, notes[4], root type inv spread oct lead mode degree flags
 SLOTS = 16
 BANK_RAM, BANK_SIZE = 0x400e21e0, 0x9b340   # bank 1's RAM (MIDI_TRACKS.md: B)
-MODE_BUILT, MODE_LEAD, MODE_EDIT = range(3)
+MODE_NOTES = 2
+TWO = ((50, 53, 57, 60), (50, 53, 55, 59))   # Dm7, G7
 HOLD_FRAMES_WANT = (0.7, 1.5)               # seconds an edit sounds: the calibration's window
 
 
@@ -124,76 +131,141 @@ def enc(t, n, d):
     return [(t, f"enc {n} {d & 0xff}")]
 
 
-def chords(t0=2200, src=2):
+UP, DOWN, YES, NO = 0x33, 0x20, 0x31, 0x32
+
+
+SCALE_ROW = [0]     # 1 when NOTE SETUP's SCALE row sits between TRACK and CHORD 01 (SCALES, no MACHINE ARP: main)
+ARP = [0]           # 1 with MACHINE ARP: the editor is EDIT KIT's CHORD FACTORY
+PART, LEFT, RIGHT = 0x1d, 0x34, 0x21
+
+
+def setup(t0=2200):
+    """MIDI NOTE SETUP opened (FUNC + SRC), its second row chosen."""
+    return ([(t0, f"key {FUNC:#x} down")] + tap(t0 + 100, SRC) + [(t0 + 300, f"key {FUNC:#x} up")] + tap(t0 + 600, DOWN))
+
+
+def chords(t0=2200):
+    """The saved chords' editor opened."""
+    return ([(t0, f"key {FUNC:#x} down")] + tap(t0 + 100, PART) + [(t0 + 300, f"key {FUNC:#x} up")]
+            + tap(t0 + 700, RIGHT)) if ARP[0] else setup(t0) + [(t0 + 850, "scale-row down")]
+
+
+def turn(t, n, d):
+    """d detents of encoder n, 60 ms apart."""
+    return [(t + 60 * k, f"enc {n} {4 if d > 0 else 0xfc}") for k in range(abs(d))]
+
+
+def mode_keys(t0, downs=3):
+    """FUNC + DOWN's list, `downs` down: CHORDS (2, CHROMATIC)."""
+    return ([(t0, f"key {FUNC:#x} down")] + [x for k in range(downs) for x in tap(t0 + 200 + 300 * k, DOWN)]
+            + [(t0 + 1200, f"key {FUNC:#x} up")])
+
+
+def scale_rows(lines):
+    """The "scale-row" lines: an UP or DOWN tap past the SCALE row when the remix has one, else nothing."""
     out = []
-    for i in range(src):
-        out += tap(t0 + 500 * i, SRC)
+    for t, x in lines:
+        if x.startswith("scale-row "):
+            if SCALE_ROW[0]:
+                out += tap(t, UP if x.endswith("up") else DOWN)
+        else:
+            out.append((t, x))
     return out
 
 
-RUNS = {
-    "src1": chords(src=1),
-    "src2": chords(src=2),
-    "src3": chords(src=3),
-    "build": chords() + enc(3400, 1, 4) + enc(3700, 0, 2) + tap(4200, 0x01) + enc(4600, 0, 7)
-    + enc(4900, 1, 2) + enc(5300, 5, 1) + [(7000, "key 0x01 down"), (8500, "key 0x01 up")],
-    "voix": chords() + enc(3400, 1, 4) + enc(3700, 0, 2) + enc(4000, 5, 1) + tap(4300, 0x01) + enc(4600, 0, 7)
-    + enc(4900, 1, 2) + enc(5200, 2, 1) + enc(5600, 5, 1) + enc(6000, 5, 1),
-    "keys": chords() + [(3400, f"key {FUNC:#x} down")] + tap(3600, 0x00) + tap(3900, 0x04) + tap(4200, 0x07)
-    + enc(4600, 0, -1) + enc(4900, 4, 1) + [(5300, f"key {FUNC:#x} up")],
-    "open": tap(2100, REC) + chords(),
-    "trigs": tap(2100, REC) + chords() + [x for k in range(16) for x in tap(3400 + 200 * k, k)],
-    "control": tap(2100, REC) + [x for k in range(16) for x in tap(3400 + 200 * k, k)],
-    "hold": chords() + enc(3400, 1, 1) + [(8000, "wait")],
-    "mode": chords() + enc(3400, 1, 4) + enc(3700, 0, 2) + tap(4200, 0x01) + enc(4600, 0, 7) + enc(4900, 1, 2)
-    + tap(5600, SRC) + [(6400, f"key {FUNC:#x} down")] + tap(6600, 0x20) + tap(6900, 0x20) + tap(7200, 0x20)
-    + [(7600, f"key {FUNC:#x} up")] + tap(8600, 0x00) + [(9600, "key 0x01 down"), (11000, "wait")],
-}
-RUNS["arp"] = (chords() + enc(3400, 1, 4) + enc(3700, 0, 2) + tap(4200, SRC) + [(5000, f"key {FUNC:#x} down")]
-               + tap(5200, 0x20) + tap(5500, 0x20) + tap(5800, 0x20) + [(6200, f"key {FUNC:#x} up")]
-               + tap(6800, 0x23) + enc(7200, 2, 8) + enc(7500, 2, 8)
-               + [(9000, "key 0x00 down"), (12000, "key 0x00 up")])
-RUNS["collide"] = ([(2600, f"key {FUNC:#x} down")] + tap(2800, 0x20) + tap(3100, 0x20) + tap(3400, 0x20)
-                   + [(3800, f"key {FUNC:#x} up"), (5000, "key 0x01 down"), (6000, "key 0x01 up")])
+RUNS = {}
+
+
+def runs(scales):
+    build = turn(3400, 0, 5) + turn(3800, 3, 2)                                     # MIN7 on D
+    RUNS.update({
+        "src": tap(2200, SRC) + tap(2700, SRC),
+        "setup": chords(),
+        "back": chords() + (tap(3400, LEFT) if ARP[0] else
+                            tap(3400, UP) + [(3550, "scale-row up")] + enc(3700, 0, 4) + tap(4000, YES)),
+        "close": chords() + tap(3400, NO),
+        "build": chords() + build + tap(4200, 0x01) + turn(4600, 0, 3) + turn(4900, 3, 7) + turn(5400, 1, 1)
+        + turn(5500, 2, 1) + [(7000, "key 0x01 down"), (8500, "key 0x01 up")],
+        "fill": chords() + tap(3400, YES) + tap(3800, YES),
+        "keys": chords() + [(3400, f"key {FUNC:#x} down")] + tap(3600, 0x00) + tap(3900, 0x04) + tap(4200, 0x07)
+        + [(4400, f"key {FUNC:#x} up")] + turn(4700, 1, 1),
+        "open": tap(2100, REC) + chords(),
+        "trigs": tap(2100, REC) + chords() + [x for k in range(16) for x in tap(3400 + 200 * k, k)],
+        "control": tap(2100, REC) + [x for k in range(16) for x in tap(3400 + 200 * k, k)],
+        "hold": chords() + enc(3400, 0, 4) + [(8000, "wait")],
+    })
+    if scales and not ARP[0]:
+        RUNS["scale"] = (setup() + turn(3200, 0, 1) + turn(3500, 1, 1) + turn(3800, 5, 1) + tap(4100, UP) + tap(4400, YES))
+    if scales:
+        RUNS["scalepart"] = setup() + turn(3500, 3 if ARP[0] else 2, -1)
+    if ARP[0]:
+        note = tap(4000, NO) + mode_keys(4500, 2)
+        RUNS["track"] = setup() + turn(3400, 0, 2) + note + tap(6500, 0x00) + [(7500, "wait")]
+        RUNS["trackscale"] = setup() + turn(3400, 0, 1) + note + tap(6500, 0x04) + tap(7000, 0x06) + [(8000, "wait")]
+        RUNS["keep"] = (setup() + turn(3400, 0, 2) + note + tap(6500, 0x00) + chords(7000)
+                        + [(8200, f"key {FUNC:#x} down")] + tap(8400, YES) + [(8700, f"key {FUNC:#x} up")])
+    RUNS["mode"] = (mode_keys(2600) + tap(5000, 0x00) + [(6000, "key 0x01 down"), (7400, "wait")])
+    RUNS["arp"] = (mode_keys(2600) + tap(4200, 0x23) + enc(4600, 2, 8) + enc(4900, 2, 8)
+                   + [(6400, "key 0x00 down"), (9400, "key 0x00 up")])
+    # trig 1 held while FUNC + UP leaves CHORDS for CHROMATIC: Dm7's notes end there, not at the release
+    RUNS["leave"] = (mode_keys(2600) + [(4400, "key 0x00 down"), (5000, f"key {FUNC:#x} down")] + tap(5200, 0x20)
+                     + tap(5500, 0x33) + [(5900, f"key {FUNC:#x} up"), (6900, "key 0x00 up")])
+    RUNS["collide"] = mode_keys(2600) + [(5000, "key 0x01 down"), (6000, "key 0x01 up")]
+
+
+POKED = ("mode", "arp", "leave", "live", "octave", "pick", "harmpick", "harmlive", "box", "boxnone")   # Dm7, G7
+
+
 COLLIDE = [42, 49, 58, 63]
-# trig 1 held while FUNC + UP leaves CHORDS for CHROMATIC: Dm7's notes end there, not at the release
-RUNS["leave"] = (chords() + enc(3400, 1, 4) + enc(3700, 0, 2) + tap(4200, SRC) + [(5000, f"key {FUNC:#x} down")]
-                 + tap(5200, 0x20) + tap(5500, 0x20) + tap(5800, 0x20) + [(6200, f"key {FUNC:#x} up")]
-                 + [(7000, "key 0x00 down"), (7600, f"key {FUNC:#x} down")] + tap(7800, 0x20) + tap(8100, 0x33)
-                 + [(8500, f"key {FUNC:#x} up"), (9500, "key 0x00 up")])
-RUNS["live"] = ([(2600, f"key {FUNC:#x} down")] + tap(2800, 0x20) + tap(3100, 0x20) + tap(3400, 0x20)
+LATER = {}
+
+
+LATER["live"] = ([(2600, f"key {FUNC:#x} down")] + tap(2800, 0x20) + tap(3100, 0x20) + tap(3400, 0x20)
                 + [(3800, f"key {FUNC:#x} up"), (4500, "key 0x29 down")] + tap(4700, 0x28)
                 + [(5000, "key 0x29 up"), (5600, "key 0x00 down"), (5900, "key 0x00 up"), (16000, "wait")])
 # CHORDS, FUNC + RIGHT (the MIDI keys' octave 4 -> 5), trig 1: Dm7 an octave up
-RUNS["octave"] = ([(2600, f"key {FUNC:#x} down")] + tap(2800, 0x20) + tap(3100, 0x20) + tap(3400, 0x20)
+LATER["octave"] = ([(2600, f"key {FUNC:#x} down")] + tap(2800, 0x20) + tap(3100, 0x20) + tap(3400, 0x20)
                   + [(3800, f"key {FUNC:#x} up"), (4400, f"key {FUNC:#x} down")] + tap(4600, 0x21)
                   + [(4900, f"key {FUNC:#x} up")] + tap(5600, 0x00) + [(6600, "wait")])
 MIDI_TRACK1 = BANK_RAM + 0x48d0                    # pattern 1's MIDI track 1 (STEP_LOCKS.md)
 CS1_TRACK1 = 0x1001614e + 0x48d0                   # its battery-backed copy
-RUNS["pick"] = (tap(2600, 0x29) + [(3200, "key 0x02 down")] + tap(3600, 0x33) + tap(4200, 0x20) + tap(4600, 0x31)
+LATER["pick"] = (tap(2600, 0x29) + [(3200, "key 0x02 down")] + tap(3600, 0x33) + tap(4200, 0x20) + tap(4600, 0x31)
                 + [(5200, "key 0x02 up"), (6000, "key 0x02 down")] + tap(6400, 0x33) + tap(6900, 0x32)
                 + [(7400, "key 0x02 up")])
 BOX = ([(2600, f"key {FUNC:#x} down")] + tap(2800, 0x20) + tap(3100, 0x20) + tap(3400, 0x20)
        + [(3800, f"key {FUNC:#x} up")] + tap(4200, 0x00) + tap(4800, REC)
        + [(5400, "key 0x02 down")] + tap(5800, 0x33) + tap(6300, 0x20) + tap(6700, 0x31) + [(7300, "key 0x02 up")]
        + [(8000, "key 0x00 down")] + tap(8400, 0x33) + tap(8900, 0x33) + tap(9300, 0x31) + [(9900, "key 0x00 up")])
-RUNS["box"] = BOX + [(10600, "key 0x02 down"), (12000, "wait")]      # step 3: G7
-RUNS["boxnone"] = BOX + [(10600, "key 0x01 down"), (12000, "wait")]  # step 2: no chord
+LATER["box"] = BOX + [(10600, "key 0x02 down"), (12000, "wait")]      # step 3: G7
+LATER["boxnone"] = BOX + [(10600, "key 0x01 down"), (12000, "wait")]  # step 2: no chord
 EXTRA = {"mode": ("--serial-out", "mode-panel")}
 TRIG_MODE = 0x460d16f0
+PARTS_CS1, PARTS_CS1_SIZE = 0x100a4ece, 25288   # the working Parts' battery-backed copy (PARTS.md 1)
+M1_CHAN = 0x4e2                                 # Part 1's MIDI track 1 CHAN in it
 CS1_MODE = 0x100f859c                       # adapter.c: "CHRD" while MIDI's trig mode is CHORDS
 
 
 def run(out, image, sym, name, script_lines, card=None, extra=()):
     script = out / f"{name}.script"
+    script_lines = scale_rows(script_lines)
     lines = [x for x in script_lines if x[1] != "wait"] + [x for x in script_lines if x[1] == "wait"][:0]
     last = max(t for t, _x in script_lines)
     lines.append((last, "key 0x32 up"))     # a harmless line at the end time (the script quits 1.5 s after)
     vt.page_script(script, sorted(lines))
     dumps = [f"{sym['ch_bank']:#x},{SLOT * SLOTS * 16}={out}/{name}.bank",
-             f"{sym['ch_win']:#x},4={out}/{name}.chwin"]
-    if "tm_win" in sym:
-        dumps.append(f"{sym['tm_win']:#x},4={out}/{name}.tmwin")
+             f"{sym['ch_ns_on']:#x},4={out}/{name}.nson", f"{sym['ch_ns_pushed']:#x},1={out}/{name}.nspushed",
+             f"{sym['ch_ns_row']:#x},1={out}/{name}.nsrow"]
+    if ARP[0]:
+        dumps.append(f"{sym['ar_set']:#x},324={out}/{name}.arset")
+    if name in ("scalepart", "trackscale"):         # bank 1 Part 1: D Minor (ID 6), every track following it
+        extra = ("--poke", f"{sym['sc_alib']:#x}=6;{sym['sc_alib'] + 1:#x}=2;{sym['sc_own']:#x}=0xc0;"
+                           f"{sym['sc_own'] + 1:#x}=0"
+                 + (f";{sym['ar_set'] + 66:#x}=2" if ARP[0] else ""))         # as on a new track: AR_F_STAY
+    if name in ("scale", "scalepart"):
+        dumps.append(f"{sym['sc_alib']:#x},2={out}/{name}.alib")
+        dumps.append(f"{sym['sc_own']:#x},2={out}/{name}.own")
+    if name in ("back", "scale", "scalepart"):
+        dumps.append(f"{PARTS_CS1:#x},{PARTS_CS1_SIZE}={out}/{name}.parts")
     if name == "mode":
         dumps.append(f"{TRIG_MODE:#x},4={out}/{name}.trigmode")
         dumps.append(f"0x10000000,0x100000={out}/{name}.cs1all")      # the power cycle's CS1 (power())
@@ -201,12 +273,10 @@ def run(out, image, sym, name, script_lines, card=None, extra=()):
         dumps.append(f"{CS1_MODE:#x},4={out}/{name}.cs1mode")
     if name.startswith("harm"):
         card = out / "harm.img"
+    if name in POKED:
+        extra = ("--poke", ";".join(f"{sym['ch_bank'] + SLOT * i + k:#x}={v}" for i, notes in enumerate(TWO)
+                                    for k, v in enumerate((4, *notes))))
     if name in ("pick", "harmpick") or name.startswith("box"):
-        b = sym["ch_bank"]
-        pk = [f"{b:#x}=4"] + [f"{b + 1 + i:#x}={n}" for i, n in enumerate((50, 53, 57, 60))] + [f"{b + 11:#x}={MODE_EDIT}"]
-        pk += [f"{b + SLOT:#x}=4"] + [f"{b + SLOT + 1 + i:#x}={n}" for i, n in enumerate((50, 53, 55, 59))]
-        pk += [f"{b + SLOT + 11:#x}={MODE_EDIT}"]
-        extra = ("--poke", ";".join(pk))
         dumps.append(f"{MIDI_TRACK1:#x},{0x30 + 64 * 32}={out}/{name}.trk")
         dumps.append(f"{CS1_TRACK1:#x},{0x30 + 64 * 32}={out}/{name}.cs1")
         if "pick" not in name:
@@ -214,20 +284,17 @@ def run(out, image, sym, name, script_lines, card=None, extra=()):
         for k in ("ch_pk_win", "ch_up_pushed", "ch_pk_pushed"):
             dumps.append(f"{sym[k]:#x},1={out}/{name}.{k}")
     if name in ("live", "octave", "harmlive"):
-        b = sym["ch_bank"]                          # slot 1 of bank 1: Dm7, EDIT
-        extra = ("--poke", ";".join([f"{b:#x}=4"] + [f"{b + 1 + i:#x}={n}" for i, n in enumerate((50, 53, 57, 60))]
-                                    + [f"{b + 11:#x}={MODE_EDIT}"]))
         dumps.append(f"{MIDI_TRACK1:#x},{0x30 + 64 * 32}={out}/{name}.trk")
     if name == "collide":
         b = sym["ch_bank"] + SLOT                   # slot 2 of bank 1: n, the notes, mode EDIT
         extra = ("--poke", ";".join([f"{b:#x}=4"] + [f"{b + 1 + i:#x}={n}" for i, n in enumerate(COLLIDE)]
-                                    + [f"{b + 11:#x}={MODE_EDIT}"]))
+                                    + [f"{b + 11:#x}={MODE_NOTES}"]))
     if name in ("open", "trigs", "control"):
         dumps.append(f"{BANK_RAM:#x},{BANK_SIZE}={out}/{name}.ram")
     cmd = [str(ROOT / "out/emu/ot_emu"), "--image", str(image), "--card", str(card or out / "card.img"),
            "--set", "OCTABAM", "--project", PROJECT, "--load-ms", "90000", "--mkii",
            "--live-script", str(script), "--mem-dump", ";".join(dumps), "--midi-out", str(out / f"{name}.midi"),
-           *[str(out / x) if x.endswith("-panel") else x for x in EXTRA.get(name, extra)]]
+           *[str(out / x) if x.endswith("-panel") else x for x in (*EXTRA.get(name, ()), *extra)]]
     with (out / f"{name}.log").open("w") as f:
         rc = subprocess.run(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT).returncode
     return rc
@@ -297,13 +364,13 @@ def step_frames(out, image, sym):
 def persist(out, image, sym):
     d = out / "persist"
     d.mkdir()
-    edits = chords(src=2 if "tm_win" in sym else 1) + enc(3400, 1, 4) + enc(3700, 0, 2)   # CHORDS: SRC's 2nd page beside TURING
+    edits = scale_rows(chords()) + turn(3400, 0, 5) + turn(3800, 3, 2) + tap(4200, NO)      # closed before the save
     save, t = [], 4600
     for key, gap in ((0x1c, 1000), (0x21, 700), (0x20, 500), (0x31, 1100), (0x31, 30000)):
         save += tap(t, key)
         t += 40 + gap
     save += tap(t, 0x32)
-    want = {"notes": [50, 53, 57, 60], "root": 2, "type": 4, "mode": MODE_BUILT}
+    want = {"notes": [50, 53, 57, 60], "root": 2, "type": 4, "mode": MODE_NOTES}
 
     def boot(tag, card, lines, keep):
         script = d / f"{tag}.script"
@@ -374,14 +441,14 @@ def power(out, image):
 
 
 def main():
-    remix = sys.argv[1]
+    remix, only = sys.argv[1], sys.argv[2:]                # further arguments: only those runs
     mods = registry.remix(remix).modules
+    ARP[0] = int("MACHINE ARP" in mods)
+    SCALE_ROW[0] = int("SCALES" in mods and not ARP[0])
+    runs("SCALES" in mods)
+    RUNS.update(LATER)
     if "CHORDS FACTORY" not in mods:
         return 0
-    turing = "TURING MACHINE" in mods
-    if not turing:          # CHORDS is SRC's first page: chords()'s second SRC tap (2700) would close it
-        second = set(tap(2700, SRC))
-        RUNS.update({k: [x for x in v if x not in second] for k, v in RUNS.items() if k not in ("src2", "src3")})
     out = ROOT / "out/chords"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
@@ -391,16 +458,18 @@ def main():
     image = out / "mainos.bin"
     shutil.copy2(ROOT / "out/mainos_bus.bin", image)
     nm = subprocess.check_output(["m68k-elf-nm", str(ROOT / "out/platform/runtime/runtime.elf")], text=True)
-    sym = {n: int(a, 16) for a, n in re.findall(r"^([0-9a-f]+) [A-Za-z] ((?:ch|tm)_\w+)$", nm, re.M)}
+    sym = {n: int(a, 16) for a, n in re.findall(r"^([0-9a-f]+) [A-Za-z] ((?:ch|sc|ar)_\w+)$", nm, re.M)}
     midi_fixture.fixture(vt.fresh(out, image), out / "project")
     card, _ = emu_card.stage_project(out / "project", "OCTABAM", PROJECT, tree=out / "tree")
     (out / "card.img").write_bytes(card)
-    if "MIDI HARMONY" in mods:
+    if "SCALES" in mods:
         harm_fixture(out / "project", out / "harm")
         card, _ = emu_card.stage_project(out / "harm", "OCTABAM", PROJECT, tree=out / "harmtree")
         (out / "harm.img").write_bytes(card)
         RUNS.update(harmpick=RUNS["pick"], harmlive=RUNS["live"])
 
+    for name in [x for x in RUNS if only and x not in only]:
+        del RUNS[name]
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         rcs = dict(zip(RUNS, pool.map(lambda kv: run(out, image, sym, *kv), RUNS.items())))
         clock = pool.submit(step_frames, out, image, sym)
@@ -411,32 +480,63 @@ def main():
         bad = [] if rcs[name] == 0 and "ended on quit" in (out / f"{name}.log").read_text() else [
             f"the run exited {rcs[name]} or the script did not end"]
         bank = (out / f"{name}.bank").read_bytes()
-        chwin = int.from_bytes((out / f"{name}.chwin").read_bytes(), "big")
-        tmwin = int.from_bytes((out / f"{name}.tmwin").read_bytes(), "big") if turing else 0
+        if ARP[0]:
+            own = (out / f"{name}.arset").read_bytes()
+            if own[96]:
+                bank = own[100:]                    # the Part's own sixteen
+        nson = int.from_bytes((out / f"{name}.nson").read_bytes(), "big")
+        nspushed, nsrow = (out / f"{name}.nspushed").read_bytes()[0], (out / f"{name}.nsrow").read_bytes()[0]
         notes = timed_notes(out / f"{name}.midi.frames") if (out / f"{name}.midi.frames").exists() else []
-        if name.startswith("src"):
-            n = int(name[3])
-            want = {1: (1, 0), 2: (0, 1), 3: (0, 0)}[n] if turing else {1: (0, 1), 2: (0, 0), 3: (0, 1)}[n]
-            if ((tmwin != 0), (chwin != 0)) != (bool(want[0]), bool(want[1])):
-                bad.append(f"TURING {tmwin:#x}, CHORDS {chwin:#x}; want open {want}")
-        if name == "voix":
-            s1, s2 = slot(bank, 0), slot(bank, 1)
-            if s1["notes"] != [50, 53, 57, 60] or s1["mode"] != MODE_BUILT:
-                bad.append(f"slot 1 {s1}; want Dm7 50 53 57 60 BUILT, F leaving it")
-            if s2["notes"] != [47, 53, 55, 62] or s2["mode"] != MODE_LEAD or s2["lead"] != 1:
-                bad.append(f"slot 2 {s2}; want G7 LEAD again from INV's built chord, second answer 47 53 55 62")
+        if name == "src" and nspushed:
+            bad.append("SRC again on MIDI NOTE opened NOTE SETUP's list")
+        if name == "setup" and (not nson or (not ARP[0] and (nspushed != 1 or nsrow != 1 + SCALE_ROW[0]))):
+            bad.append(f"the editor: ch_ns_on {nson}, NOTE SETUP's list {nspushed}, row {nsrow}")
+        if name == "back" and ARP[0] and nson:
+            bad.append("LEFT: the editor still has the keys")
+        if name == "back" and not ARP[0]:
+            chan = (out / "back.parts").read_bytes()[M1_CHAN]
+            if nson or nspushed != 1 or nsrow != 0 or chan != 2:
+                bad.append(f"TRACK row: ch_ns_on {nson}, list pushed {nspushed}, row {nsrow}, M1 CHAN {chan}; "
+                           "want 0, 1, 0, 2 (channel 1 -> 2: A turned and YES, as stock)")
+        if name == "scale":
+            rec = (out / "scale.parts").read_bytes()[M1_CHAN:M1_CHAN + 0x12]
+            alib = (out / "scale.alib").read_bytes()
+            if nspushed != 1 or nsrow != 0 or alib != b"\1\1" or rec[5] != 1:
+                bad.append(f"SCALE row: list pushed {nspushed}, row {nsrow}, the Part scale {alib.hex()} HARM {rec[5]}; "
+                           "want 1, 0, 0101 (MAJOR on C#), HARM 1 kept through YES")
+        if name == "scalepart":
+            key = (out / "scalepart.parts").read_bytes()[M1_CHAN + 0x11]
+            own, alib = (out / "scalepart.own").read_bytes(), (out / "scalepart.alib").read_bytes()
+            if key or not own[1] & 1 or alib != b"\6\2":
+                bad.append(f"SCAL OFF: M1 KEY {key}, own {own.hex()}, the Part scale {alib.hex()}; want 0, bit 0, 0602")
+        if name in ("track", "trackscale", "keep"):
+            ons = [n for _f, k, c, n in notes if k == "on" and c == 1]
+            offs = [n for _f, k, c, n in notes if k == "off" and c == 1]
+            want = [52, 55, 58, 53, 57, 60] if name == "trackscale" else [48, 51, 55] * (2 if name == "keep" else 1)
+            if [n % 12 for n in ons] != [n % 12 for n in want] or sorted(ons) != sorted(offs) or ons != sorted(ons[:3]) + sorted(ons[3:]):
+                bad.append(f"the CHROMATIC keys sent {ons}, off {offs}; want {want}, by octaves")
+            if name == "keep" and slot(bank, 0)["notes"] != ons[:3]:
+                bad.append(f"FUNC + YES: chord 1 {slot(bank, 0)}; want {ons[:3]}")
+        if name == "fill":
+            got = [slot(bank, i)["notes"] for i in range(16)]
+            want = [[48, 52, 55], [50, 53, 57], [52, 55, 59], [53, 57, 60], [55, 59, 62], [57, 60, 64], [59, 62, 65],
+                    [60, 64, 67]]
+            if got[:8] != want or [len(n) for n in got[8:]] != [4] * 8 or got[8] != [48, 52, 55, 59]:
+                bad.append(f"YES filled {got}")
+        if name == "close" and (nson or nspushed):
+            bad.append(f"NO: ch_ns_on {nson}, list pushed {nspushed}; want every layer popped")
         if name == "build":
             s1, s2 = slot(bank, 0), slot(bank, 1)
-            if s1["notes"] != [50, 53, 57, 60] or s1["mode"] != MODE_BUILT or (s1["root"], s1["type"]) != (2, 4):
-                bad.append(f"slot 1 {s1}; want Dm7 50 53 57 60 BUILT")
-            if s2["notes"] != [47, 53, 55, 62] or s2["mode"] != MODE_LEAD or s2["lead"] != 1:
-                bad.append(f"slot 2 {s2}; want G7's second answer 47 53 55 62, LEAD")
+            if s1["notes"] != [50, 53, 57, 60] or (s1["root"], s1["type"], s1["mode"]) != (2, 4, MODE_NOTES):
+                bad.append(f"chord 1 {s1}; want Dm7 50 53 57 60")
+            if {n % 12 for n in s2["notes"]} != {7, 11, 2, 5} or len(s2["notes"]) != 4 or s2["root"] != 7:
+                bad.append(f"chord 2 {s2}; want G7 in four notes")
             held = [x for x in notes if x[0] >= 0]
             # the last four note-ons are the held trig's, on channel 1, and each is let go after
             ons = [x for x in held if x[1] == "on"]
             last = ons[-4:]
-            if sorted(n for _f, _k, _c, n in last) != [47, 53, 55, 62] or any(c != 1 for _f, _k, c, _n in last):
-                bad.append(f"the held trig sent {last}; want 47 53 55 62 on ch 1")
+            if sorted(n for _f, _k, _c, n in last) != s2["notes"] or any(c != 1 for _f, _k, c, _n in last):
+                bad.append(f"the held trig sent {last}; want chord 2 on ch 1")
             open_ = {}
             for f, kind, ch, n in held:
                 if kind == "on":
@@ -455,8 +555,8 @@ def main():
                         bad.append(f"the trig held 1.5 s sounded {secs:.2f} s")
         if name == "keys":
             s1 = slot(bank, 0)
-            if s1["notes"] != [47, 52, 55] or s1["mode"] != MODE_EDIT or s1["flags"] != 1:
-                bad.append(f"slot 1 {s1}; want 47 52 55, EDIT, BASS ROOT")
+            if s1["notes"] != [43, 48, 52]:
+                bad.append(f"chord 1 {s1}; want 43 48 52")
         if name == "trigs":
             a, b = (out / "open.ram").read_bytes(), (out / "trigs.ram").read_bytes()
             diff = [i for i in range(len(a)) if a[i] != b[i]]
@@ -571,16 +671,16 @@ def main():
             moves = {(b > a) - (b < a) for a, b in zip(tail, tail[1:])}
             if len(ons) < 12 or set(tail) != {50, 53, 57, 60} or moves != {1, -1}:
                 bad.append(f"the held chord under ARP sent {ons[-16:]}; want D F A C one at a time")
-        if name == "control" and chwin:
-            bad.append("a page opened with no SRC")
-        if name == "open" and not chwin:
-            bad.append("the page did not open")
+        if name == "control" and nson:
+            bad.append("the editor opened by itself")
+        if name == "open" and not nson:
+            bad.append("the editor did not take the keys")
         print(f"  [{'FAIL' if bad else 'PASS'}] verify_chords {remix}: {name}")
         for line in bad[:8]:
             print(f"      {line}")
         fails += bool(bad)
-    fails += persist(out, image, sym)
-    fails += power(out, image)
+    fails += 0 if ARP[0] or only else persist(out, image, sym)
+    fails += 0 if only else power(out, image)
     return int(bool(fails))
 
 

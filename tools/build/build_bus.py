@@ -740,8 +740,10 @@ def assemble_syms(src_text, org, label=""):
         _SCRATCH = pathlib.Path(tempfile.mkdtemp(prefix="build_bus."))
     tmp, binf, symf = (_SCRATCH / n for n in ("src.asm", "out.bin", "out.sym"))
     tmp.write_text(src_text)
+    module = remix_registry.modules().get(label)
+    short = ["-short"] if module and module.dsp and module.dsp.short_branches else []
     r = subprocess.run([str(DIS), "-in", str(tmp), "-org", f"{org:x}",
-                        "-out", str(binf), "-sym", str(symf), "-list"],
+                        "-out", str(binf), "-sym", str(symf), "-list", *short],
                        check=True, capture_output=True, text=True)
     blob = binf.read_bytes()
     words = [blob[i] | (blob[i + 1] << 8) | (blob[i + 2] << 16)
@@ -1803,7 +1805,7 @@ def _patch_payload_boot(tag, rdw_p_at, wrw_p_at):
               f"0x4000..0xbfff (the rest is not zeroed on core 0)")
 
 
-def _harvested_region(tag, mods, _tail):
+def _harvested_region(tag, mods, _tail, room=0):
     """The P words of the effects on neither chooser: their records, and the runs they form."""
     # ---- the servers pack into the HARVESTED effects' code -----------
     # The donor region is not a place, it is a choice: the thirteen DSP
@@ -1886,7 +1888,7 @@ def _harvested_region(tag, mods, _tail):
     # Words inside the harvest that a kept effect still runs (DARK REV's
     # call into SPRING's span, stock.pinned) are cut out of the records,
     # so the stream is placed around them.
-    for _pa, _pn, _pk, _pc in stock_mod.pinned(tag, _harvest):
+    def _cut_out(region, _pa, _pn):
         _cut = []
         for _sp_, _a, _c, _o in region:
             if _a + _c <= _pa or _pa + _pn <= _a:
@@ -1897,18 +1899,69 @@ def _harvested_region(tag, mods, _tail):
             if _pa + _pn < _a + _c:
                 _e = _pa + _pn
                 _cut.append((_sp_, _e, _a + _c - _e, _o + (_e - _a) * 3))
-        region = _cut
+        return _cut
+
+    def _runs_of(region):
+        runs = []
+        for _rec in region:
+            if runs and runs[-1]["base"] + runs[-1]["words"] == _rec[1]:
+                runs[-1]["words"] += _rec[2]
+            else:
+                runs.append({"base": _rec[1], "words": _rec[2]})
+        return runs
+
+    # ROOM 2 (_place_payload_room): a pinned routine that stock.relocation
+    # can move goes to the top of its run instead, and its kept callers
+    # follow it, so the run stays whole. Only a payload that does not
+    # place otherwise gets here.
+    _hooked = _hook_sites(tag) if room >= 2 else frozenset()
+    _movable = []
+    for _pa, _pn, _pk, _pc in stock_mod.pinned(tag, _harvest):
+        if room >= 2 and not _hooked & set(range(_pa, _pa + _pn)) \
+                and not isinstance(stock_mod.relocation(tag, _pa, _pn, _pa + 1, _harvest), str):
+            _movable.append((_pa, _pn, _pk, _pc))
+            continue
+        region = _cut_out(region, _pa, _pn)
         print(f"payload {tag}: P:0x{_pa:05x}+{_pn} kept ({_pk}'s words, "
               f"called by {_pc})")
-    runs = []
-    for _rec in region:
-        if runs and runs[-1]["base"] + runs[-1]["words"] == _rec[1]:
-            runs[-1]["words"] += _rec[2]
-        else:
-            runs.append({"base": _rec[1], "words": _rec[2]})
+    moves = []
+    for _pa, _pn, _pk, _pc in sorted(_movable, reverse=True):
+        _top = next(r["base"] + r["words"] for r in _runs_of(region)
+                    if r["base"] <= _pa < r["base"] + r["words"])
+        _dest = _top - _pn
+        if _dest == _pa:
+            # already at the top of its run: it stays where it is
+            region = _cut_out(region, _pa, _pn)
+            print(f"payload {tag}: P:0x{_pa:05x}+{_pn} kept ({_pk}'s words, "
+                  f"called by {_pc})")
+            continue
+        _plan = stock_mod.relocation(tag, _pa, _pn, _dest, _harvest)
+        if isinstance(_plan, str):
+            sys.exit(f"payload {tag}: P:0x{_pa:05x}+{_pn} ({_pk}'s words) moves "
+                     f"at one address and not at P:0x{_dest:05x}: {_plan}")
+        region = _cut_out(region, _dest, _pn)
+        moves.append((_pa, _pn, _dest, _pk, _pc, *_plan))
+    runs = _runs_of(region)
     for _r in runs:
         _r["cursor"] = _r["base"]
-    return _dev_chorus, _harvest, _listed, _sp, region, runs
+    return _dev_chorus, _harvest, _listed, _sp, region, runs, moves
+
+
+def _hook_sites(tag):
+    """P words a selected module's DspHook or DspOverride rewrites on payload `tag`."""
+    out = set()
+    _all = remix_modules()
+    for _k in sorted(set(REMIX.modules) | set(HOOKED) | set(CARRIED)):
+        _m = _all.get(_k)
+        if _m is None:
+            continue
+        for _h in (_m.dsp.hooks if _m.dsp is not None else ()):
+            if _h.on(tag):
+                out |= {_h.site_on(tag), _h.site_on(tag) + 1}
+        for _o in getattr(_m, "dsp_overrides", ()):
+            if _o.site_on(tag) is not None:
+                out |= {_o.site_on(tag), _o.site_on(tag) + 1}
+    return frozenset(out)
 
 
 def _payload_sources(tag, pp, XBUS_BASE, _delay_lit_want, delay_src, reverb_src, send_src):
@@ -2512,10 +2565,61 @@ def _null_donor_ids(tag, pp, rd32, wr32, wrw_p, runs, _dev_chorus, _dry, _harves
               f"FX1 gets the real chorus back")
 
 
+class _NoRoom(SystemExit):
+    """The placer's refusal of a module that fits no harvested run: the
+    one refusal _place_payload_room answers by placing the payload again."""
+
+
+ROOM_STEPS = {
+    1: "every module table in given-up X data first",
+    2: "every module table in given-up X data first, and a pinned routine "
+       "moved to the top of its run",
+}
+
+
+def _place_payload_room(img, virt, args, kw):
+    """_place_payload, and when it refuses for room alone, again with
+    ROOM_STEPS in order. A payload that places today never reaches a
+    retry, so its bytes and report are what they were; one that no step
+    places prints today's report and refusal, the retries unseen."""
+    import contextlib, copy, io
+    snap = (bytes(img), bytes(virt) if virt is not None else None,
+            {k: copy.deepcopy(v) for k, v in kw.items() if isinstance(v, dict)})
+
+    def restore():
+        img[:] = snap[0]
+        if virt is not None:
+            virt[:] = snap[1]
+        for k, v in snap[2].items():
+            kw[k].clear()
+            kw[k].update(copy.deepcopy(v))
+
+    try:
+        return _place_payload(*args, **kw)
+    except _NoRoom as first:
+        refusal = first
+    for step, what in ROOM_STEPS.items():
+        restore()
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                out = _place_payload(*args, **kw, room=step)
+        except SystemExit:
+            continue
+        print(f"  ROOM {step}: {refusal.code}")
+        print(f"  ROOM {step}: payload {args[0]} placed again with {what}")
+        sys.stdout.write(buf.getvalue())
+        return out
+    restore()
+    raise refusal
+
+
 def _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BASE, _delay_lit_want, _dry, _omitted,
                    _tail, delay_src, demand_homes, demand_syms, dev_delay, fb_pos, guard_syms, hook_bodies,
-                   hook_chain, hook_stub_at, probe, reverb_src, send_src, stub_syms, tail_records, window_records):
-    """One payload: its region, its modules' code and its dispatch table."""
+                   hook_chain, hook_stub_at, probe, reverb_src, send_src, stub_syms, tail_records, window_records,
+                   room=0):
+    """One payload: its region, its modules' code and its dispatch table.
+    `room` is a ROOM_STEPS key, 0 for the placement every image had before."""
     pp = PP[tag]
     mods, _ = modules(bytes(img), va, ln)
 
@@ -2542,7 +2646,32 @@ def _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BAS
     print(f"-- payload {tag} --")
 
     _patch_payload_boot(tag, rdw_p_at, wrw_p_at)
-    _dev_chorus, _harvest, _listed, _sp, region, runs = _harvested_region(tag, mods, _tail)
+    _dev_chorus, _harvest, _listed, _sp, region, runs, moves = _harvested_region(tag, mods, _tail, room)
+    _pristine_p = IMG.read_bytes() if moves else b""
+    _pmods = modules(_pristine_p, va, ln)[0] if moves else []
+    for _pa, _pn, _dest, _pk, _pc, _mw, _patches in moves:
+        # the copy goes over harvested stock words, the callers' targets are
+        # rewritten in kept stock code: both must still be stock here
+
+        def _stock_at(a):
+            for sp, ra, rc, ro in _pmods:
+                if sp == 0 and ra <= a < ra + rc:
+                    o = va + ro + (a - ra) * 3 - BASE
+                    return _pristine_p[o] | _pristine_p[o + 1] << 8 | _pristine_p[o + 2] << 16
+            return None
+        for _i, _w in enumerate(_mw):
+            if rdw_p_at(_dest + _i) != _stock_at(_dest + _i):
+                sys.exit(f"payload {tag}: P:0x{_dest + _i:05x}, where {_pk}'s routine "
+                         f"P:0x{_pa:05x}+{_pn} goes, is no longer stock")
+            wrw_p_at(_dest + _i, _w)
+        for _ca, _old, _new in _patches:
+            if rdw_p_at(_ca) != _old:
+                sys.exit(f"payload {tag}: P:0x{_ca:05x} holds 0x{rdw_p_at(_ca):06x}, "
+                         f"not the stock call target 0x{_old:06x}; refusing to retarget it")
+            wrw_p_at(_ca, _new)
+        print(f"payload {tag}: P:0x{_pa:05x}+{_pn} moved to P:0x{_dest:05x} ({_pk}'s words, "
+              f"called by {_pc}); {len(_patches)} call target(s) in {_pc}'s code retargeted: "
+              + ", ".join(f"P:0x{_ca - 1:05x}" for _ca, _o, _n in _patches))
     # With nothing harvested there is no region at all -- legal, and
     # what a pure stock chooser is. `_need` above has already refused it
     # if anything wanted placing, so the rest of this runs over an empty
@@ -2641,6 +2770,7 @@ def _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BAS
     LFO01_MARK = "LFO lines 0-1: ROLLED TOO"
     PTABLE_MARK = "$fab1e0"          # schema.DspSection.ptable's literal
     PTABLE2_MARK = "$fab2e0"         # schema.DspSection.ptable2's literal
+    HOOK_CHAIN_MARK = "$fab3e0"      # schema.DspOverride's harvested chain target literal
 
     # ---- XTABLE: the P tables go to the stock curve bank ------------
     _xt_base, _xt_words = stock_mod.CURVE_BANK
@@ -3114,6 +3244,16 @@ def _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BAS
         # first; each literal rewritten to its own start), then ptable2.
         _ltab = ((LFO01 + LFOTAB) if LFO01_MARK in src else LFOTAB) \
             if _lfo else []
+        _chain_to = None
+        if HOOK_CHAIN_MARK in src:
+            if src.count(HOOK_CHAIN_MARK) != 1:
+                sys.exit(f"payload {tag}: {name}: expected one {HOOK_CHAIN_MARK} chain literal")
+            _ovrs = [o for o in getattr(remix_modules()[name], "dsp_overrides", ())
+                     if o.site_on(tag) is not None]
+            if len(_ovrs) != 1 or (tag, _ovrs[0].site_on(tag)) not in hook_chain:
+                sys.exit(f"payload {tag}: {name} carries {HOOK_CHAIN_MARK}, "
+                         f"and its overridden hook was not placed before it")
+            _chain_to = hook_chain[(tag, _ovrs[0].site_on(tag))] + 2
 
         def _try_runs(xh):
             """First run the module fits, as (run, table, source, origin,
@@ -3142,15 +3282,34 @@ def _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BAS
                         _s2, _xt_sites[name] = _p2x(_s2, name)
                     else:
                         _c += len(_tab)
+                if _chain_to is not None:
+                    _wa, _ = assemble_syms(_s2.replace(HOOK_CHAIN_MARK, "$100"), _c, label=name)
+                    _wb, _ = assemble_syms(_s2.replace(HOOK_CHAIN_MARK, "$200"), _c, label=name)
+                    _diffs = [i for i, (x, y) in enumerate(zip(_wa, _wb)) if x != y]
+                    if len(_diffs) != 1 or _diffs[0] == 0:
+                        sys.exit(f"payload {tag}: {name}: {HOOK_CHAIN_MARK} did not assemble to one extension word")
+                    _bra_pc = _c + _diffs[0] - 1
+                    _s2 = _s2.replace(HOOK_CHAIN_MARK, f"${(_chain_to - _bra_pc) & 0xFFFFFF:x}")
                 _w, _syms = assemble_syms(_s2, _c, label=name)
+                if _chain_to is not None and len(_w) != len(_wa):
+                    sys.exit(f"payload {tag}: {name}: chain displacement changed code length")
                 last = (_c, len(_w))
                 if _c + len(_w) <= _end:
                     fit = (_r, _tab, _s2, _c, _w, _syms)
                     break
             return fit, last
 
-        _fit, _last = _try_runs(None)
-        _xh = None
+        _fit, _last, _xh = None, None, None
+        if room >= 1 and _xa is None and _ptab and _xh_runs:
+            # ROOM: the table goes to given-up X data first, so its words
+            # stay free for the next module's code
+            _xh = _xh_fit([_ltab + _ptab] + ([_ptab2] if _ptab2 else []))
+            if _xh is not None:
+                _fit, _last = _try_runs([a for a, _r in _xh])
+                if _fit is None:
+                    _xh = None
+        if _fit is None:
+            _fit, _last = _try_runs(None)
         if _fit is None and _xa is None and _ptab and _xh_runs:
             _blocks = [_ltab + _ptab] + ([_ptab2] if _ptab2 else [])
             _xh = _xh_fit(_blocks)
@@ -3162,13 +3321,13 @@ def _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BAS
             if len(runs) < 2 and _last is not None:
                 # ⚠️ WORDING FROZEN: the build report is API (refhash
                 # hashes the failure text of the overrun cases too).
-                sys.exit(f"payload {tag}: {name} overruns the region "
-                         f"({_last[0] + _last[1] - base_a} > {budget} "
-                         f"words)")
+                raise _NoRoom(f"payload {tag}: {name} overruns the region "
+                              f"({_last[0] + _last[1] - base_a} > {budget} "
+                              f"words)")
             _big = max((r["base"] + r["words"] - r["cursor"]
                         for r in runs), default=0)
             _tot = sum(r["base"] + r["words"] - r["cursor"] for r in runs)
-            sys.exit(f"payload {tag}: {name} does not fit any harvested "
+            raise _NoRoom(f"payload {tag}: {name} does not fit any harvested "
                      f"run -- {_tot} words are free across {len(runs)} "
                      f"separate runs but the largest single opening has "
                      f"only {_big}; harvest an effect BETWEEN two runs to "
@@ -3260,6 +3419,15 @@ def _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BAS
                 sys.exit(f"payload {tag}: {name}'s hook site P:0x{_hs:05x} holds "
                          f"{_got[0]:06x} {_got[1]:06x}, not stock "
                          f"{_want[0]:06x} {_want[1]:06x}; refusing")
+            if DSP_OVR.get((tag, _hs)) == name:
+                _eoff = _syms[_h.label] - cursor
+                if tuple(words[_eoff:_eoff + 2]) != _want:
+                    sys.exit(f"payload {tag}: {name} {_h.label} does not start with the displaced "
+                             f"stock instruction {_want[0]:06x} {_want[1]:06x}; refusing to chain")
+                hook_chain[(tag, _hs)] = _syms[_h.label]
+                print(f"  {'HOOK':13} P:0x{_hs:05x}    {name} {_h.label} P:0x{_syms[_h.label]:05x} "
+                      f"BRIDGED: another section's hook chains past its replay")
+                continue
             wrw_p_at(_hs, 0x0BF080)
             wrw_p_at(_hs + 1, _syms[_h.label])
             print(f"  {'HOOK':13} P:0x{_hs:05x} -> {name} {_h.label} "
@@ -4737,10 +4905,12 @@ def main():
                                                                                          window_records)
     pathlib.Path("out/dsp/demand_records.json").unlink(missing_ok=True)   # DLPUMP's table reads it after this stage
     for tag, va, ln in PAYLOADS:
-        dev_delay = _place_payload(tag, va, ln, img, rd32, wr32, rdw_p, wrw_p, DSP_OVR, XBUS_BASE, _delay_lit_want,
-                                   _dry, _omitted, _tail, delay_src, demand_homes, demand_syms, dev_delay, fb_pos,
-                                   guard_syms, hook_bodies, hook_chain, hook_stub_at, probe, reverb_src, send_src,
-                                   stub_syms, tail_records, window_records)
+        dev_delay = _place_payload_room(img, _virt, (tag, va, ln, img, rd32, wr32, rdw_p, wrw_p), dict(
+            DSP_OVR=DSP_OVR, XBUS_BASE=XBUS_BASE, _delay_lit_want=_delay_lit_want, _dry=_dry, _omitted=_omitted,
+            _tail=_tail, delay_src=delay_src, demand_homes=demand_homes, demand_syms=demand_syms,
+            dev_delay=dev_delay, fb_pos=fb_pos, guard_syms=guard_syms, hook_bodies=hook_bodies,
+            hook_chain=hook_chain, hook_stub_at=hook_stub_at, probe=probe, reverb_src=reverb_src,
+            send_src=send_src, stub_syms=stub_syms, tail_records=tail_records, window_records=window_records))
 
     # A MODE-forced build ignores the real page-2 slot, so it must never end up
     # wrapped and flashed -- it would look like a MODE knob that does nothing.

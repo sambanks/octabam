@@ -26,8 +26,8 @@ import o3tables as T
 import ref303 as R
 STATE = 0x7C00                         # four voice blocks of 64 words (x:$418 * 2): the state, then the control
 NSTATE, CB, NCTL = 32, 32, 30       # block at +CB (all of it by r7: the (r7+N) forms are stock's own)
-# state X:(r7+n): 24-bit words, the ladder's four 32-bit (low 24 bits here, the high byte at +8)
-(S_FB, S_Y1, S_Y2, S_Y3, S_Y4, S_VP1, S_VP2, S_DC, S_AMP, S_FBV, S_Y0V, S_OV, S_Y1H, S_Y2H, S_Y3H, S_Y4H,
+# state X:(r7+n): 24-bit words, the ladder's four 32-bit (the high byte, then the low 24 bits: read by pointer)
+(S_FB, S_Y1H, S_Y1, S_Y2H, S_Y2, S_Y3H, S_Y3, S_Y4H, S_Y4, S_VP1, S_VP2, S_DC, S_AMP, S_FBV, S_Y0V, S_OV,
  S_FLP, S_MLO, S_TONE, S_OVC, S_KC1, S_KB, S_KK, S_KCLG, S_KCLI, S_KCLL, S_KCLN, S_T1, S_T2, S_LAST) = range(30)
 HI = {S_Y1: S_Y1H, S_Y2: S_Y2H, S_Y3: S_Y3H, S_Y4: S_Y4H}
 # control block X:(r6+n): P_N..P_OSIN decoded from the piece by the glue (its 15 halves in order), the rest derived
@@ -72,19 +72,38 @@ def ld32(acc, st):
     e('move    x:(r7+%d),%s0' % (st, acc))
     e('asl     #24,%s,%s' % (acc, acc))
 
+def ldn():
+    """acc2:acc1 of b = the next stage's 32-bit state, r6 past it"""
+    e('move    x:(r6)+,b')
+    e('move    x:(r6)+,b0')
+    e('asl     #24,b,b')
+
+def ldc():
+    """b = this stage's state; r5 on the next one's"""
+    e('move    x:(r5)+,b')
+    e('move    x:(r5)-,b0')
+    e('asl     #24,b,b')
+    e('move    (r5)+n5')
+
+def stc():
+    """this stage's state from a2:a1 (b is clobbered: the high byte, so b's limiting move is exact); r2 past it"""
+    e('asr     #24,a,b')
+    e('move    b,x:(r2)+')
+    e('move    a1,x:(r2)+')
+
 def st32a(st):
-    """the 32-bit state from a2:a1 (b is clobbered).  v9.1: the shift first, so neither move reads an accumulator
-    the instruction before it wrote (DSP_AUDIT T25: two stalls less)"""
+    """the 32-bit state from a2:a1 (b is clobbered)"""
     e('asr     #24,a,b')
     e('move    a1,x:(r7+%d)' % st)
     e('move    b1,x:(r7+%d)' % HI[st])
 
-def softclip_inline():
-    clamp_a('#>1482910', '#>%d' % neg24(1482910))
-    for s in ('move    a1,x1', 'move    x1,a', 'asr     #8,a,a', 'move    a1,x0', 'mpy     x0,x0,a', 'asl     #11,a,a',
-              'move    a1,y0', 'mpy     y0,x0,a', 'asl     #11,a,a', 'move    a1,y0', 'move    #>10923,x0',
-              'mpy     y0,x0,a', 'asl     #15,a,a', 'move    a1,x0', 'move    x1,a', 'sub     x0,a'):
-        e(s)
+def softclip_inline(clamp=True):
+    """a -> an exact a.  a's floor is all that counts, so a0 may hold a fraction"""
+    if clamp: clamp_a('#>1482910', '#>%d' % neg24(1482910))
+    for x in ('move    a1,x1', 'asr     #8,a,a', 'move    #>10923,y1', 'move    a1,x0', 'mpy     x0,x0,a', 'asl     #11,a,a',
+              'move    a1,y0', 'mpy     y0,x0,a', 'asl     #11,a,a', 'move    a1,x0',
+              'mpy     x0,y1,a', 'asl     #15,a,a', 'move    a1,x0', 'move    x1,a', 'sub     x0,a'):
+        e(x)
 def clamp_a(hi, lo_neg):
     """a = clamp(a, -lo, hi): the upper bound through y1, the lower through x0 (both 56-bit compares)"""
     e('move    %s,y1' % hi)
@@ -274,8 +293,9 @@ e('move    #>1,b')
 e('cmp     x0,a')
 e('teq     y1,b')
 e('move    b1,x:(r6+%d)' % P_DRV)
-e('move    x:(r6+%d),a' % P_FLG)      # MUFF or DIST: one test a sample skips both when neither is on
+e('move    x:(r6+%d),a' % P_FLG)      # MUFF, DIST or DRIV: one test a sample skips them when none is on
 e('and     #>$e,a')
+e('add     b,a')
 e('move    a1,x:(r6+%d)' % P_ANY)
 e('move    x:(r6+%d),a' % P_FLG)      # KEEP: the coefficients of the last FM sample (the state's copy)
 e('lsr     #5,a')
@@ -308,7 +328,13 @@ e('move    x0,x:(r7+%d)' % S_AMP)
 e('move    x:(r6),b')
 e('tst     b')
 e('beq     oh12x')                     # n = 0 never comes (a do of 0 would run 65,536 times)
-e('do      b,oh12x')
+# (r2 and r5 walk with m2 and m5 linear, as stock's source leaves them)
+e('lua     (r7+%d),r6' % S_Y2H)         # the ladder's pointers: one stage on, this stage, its store
+e('lua     (r7+%d),r2' % S_Y1H)
+e('move    #>2,n5')
+e('move    #>6,n2')
+e('move    #>%d,n6' % neg24(6))
+e('do      b,oh31t')
 # ---- FM (v9.1): flp += (ovca - flp) >> 2; s = clamp(sctrl + fm(flp, fmq, 8, 12), 0, S_MAX - 1); i = s >> 6;
 #      b = LB[i], c1 = fm(LB[i], C1R, 0, 12), k = max(0, fm(fm(LK[i], kmul, 0, 15), KF[i], 0, 12) - fm(ud, KD[i], 0, 10)),
 #      and the clip by j = i - CL_I0 on ACID (else clg = 0)
@@ -379,17 +405,17 @@ e('move    #0,x0')
 e('move    x0,x:(r6+%d)' % P_CLG)
 lab('oh19f')
 # ---- the loop highpass: fbst += fm(y4 - fbst, FBHP, 4, 11); fb = clamp(y4 - fbst, +-2^23)
-ld32('a', S_Y4)
-e('move    x:(r7+%d),x0' % S_FB)
-e('sub     x0,a')
-fm('a', 4, '#>%d' % T.TB_FBHP, 11)
-e('move    x:(r7+%d),x0' % S_FB)
-e('add     x0,a')
-e('move    a,x:(r7+%d)' % S_FB)
-e('move    a1,x1')
-ld32('a', S_Y4)
+ld32('b', S_Y4)
+e('clr     a')
+e('move    x:(r7+%d),x1' % S_FB)
+e('add     b,a')
 e('sub     x1,a')
-e('move    a,x1')                      # limiting move: the clamp (+2^23 would land on 2^23 - 1; never reached)
+fm('a', 4, '#>%d' % T.TB_FBHP, 11)
+e('add     x1,a')                      # (its fraction: every use takes the floor)
+e('move    a1,x:(r7+%d)' % S_FB)
+e('move    a1,x1')
+e('sub     x1,b')
+e('move    b,x1')                      # limiting move: the clamp (+2^23 would land on 2^23 - 1; never reached)
 e('move    x1,x:(r7+%d)' % S_FBV)
 # ---- u: the record's two halves -> a (32-bit, exact)
 e('move    x:(r0)+,a')
@@ -405,64 +431,62 @@ e('sub     b,a')                       # b0 = 0 here
 # ---- the ladder's clip on a
 e('move    x:(r6+%d),b' % P_CLG)
 e('tst     b')
-e('bne     oh13g')
-softclip_inline()
-e('bra     oh14l')
-lab('oh13g')
+e('beq     oh13g')                     # (the common way last: it falls through, 5 cycles less)
 clamp_a('x:(r6+%d)' % P_CLL, 'x:(r6+%d)' % P_CLN)
 fm('a', 4, 'x:(r6+%d)' % P_CLG, 8)
 e('bsr     oh30s')
 fm('a', 4, 'x:(r6+%d)' % P_CLI, 8)
 e('move    a1,x1')
 e('move    x1,a')
+e('bra     oh14l')
+lab('oh13g')
+softclip_inline()
 lab('oh14l')
-e('move    a1,x:(r7+%d)' % S_Y0V)
 # ---- the ladder, 32-bit states
-def stage(coef, st):
-    fm('a', 7, 'x:(r6+%d)' % coef, 8)
-    e('move    #0,a0')
-    ld32('b', st)
-    e('add     b,a')
-    st32a(st)
-def stage2(coef, st):
-    fm('a', 7, 'x:(r6+%d)' % coef, 8)
-    e('move    #0,a0')
-    e('add     b,a')
-    st32a(st)
-e('move    x:(r7+%d),a' % S_Y0V)
-ld32('b', S_Y2)
+# r6 reads y(i + 1), r5 y(i), r2 writes y(i); every a here may hold a fraction under its integer (the floors drop it,
+# b0 = 0 so nothing carries)
+e('lua     (r7+%d),r5' % S_Y1H)
+ldn()
 e('add     b,a')
-ld32('b', S_Y1)
+ldc()
 e('sub     b,a')
-stage2(P_C1, S_Y1)
-for (st, nxt) in ((S_Y2, S_Y3), (S_Y3, S_Y4)):
-    ld32('b', nxt)
+fm('a', 7, 'x:(r6+%d)' % P_C1, 8)
+e('move    x:(r6+%d),y1' % P_B)
+e('add     b,a')
+stc()
+for last in (0, 0, 1):
+    if not last:
+        ldn()
+        e('add     b,a')
+    ldc()
+    e('sub     b,a')
+    e('sub     b,a')
+    e('asr     #7,a,a')
+    if last: e('move    (r2)-n2')          # r2 and r6 back (r2: six words on, from y4)
+    e('move    a1,x1')
+    e('mpy     y1,x1,a')
+    e('asl     #15,a,a')
+    if last: e('move    (r6)+n6')
     e('add     b,a')
-    ld32('b', st)
-    e('sub     b,a')
-    e('sub     b,a')
-    stage2(P_B, st)
-ld32('b', S_Y4)
-e('sub     b,a')
-e('sub     b,a')
-stage2(P_B, S_Y4)
-# ---- the VCA's input pair: vp += fm(fb - vp, HP, 4, 11)
+    if last:
+        st32a(S_Y4)
+    else:
+        stc()
+# ---- the VCA's input pair: vp += fm(fb - vp, HP, 4, 11); y1 = fb
 def hp(state, coef):
-    e('move    x:(r7+%d),a' % S_FBV)
+    e('move    y1,a')
     e('move    x:(r7+%d),x1' % state)
     e('sub     x1,a')
     fm('a', 4, '#>%d' % coef, 11)
+    e('add     x1,a')
+    e('move    a1,x:(r7+%d)' % state)
     e('move    a1,x0')
-    e('move    x1,a')
-    e('add     x0,a')
-    e('move    a,x:(r7+%d)' % state)
+e('move    x:(r7+%d),y1' % S_FBV)
 hp(S_VP1, T.VP_HP1)
-e('move    a1,x0')
-e('move    x:(r7+%d),b' % S_FBV)
+e('move    y1,b')
 e('sub     x0,b')                      # b = fb - vp1
 hp(S_VP2, T.VP_HP2)
-e('move    a1,x0')
-e('move    x:(r7+%d),a' % S_FBV)
+e('move    y1,a')
 e('sub     x0,a')                      # a = fb - vp2
 fm('a', 6, 'x:(r6+%d)' % P_W2, 6)
 e('add     b,a')                       # a = x (a0: a fraction < 1 over an integer: the next floor is the same)
@@ -470,17 +494,21 @@ e('add     b,a')                       # a = x (a0: a fraction < 1 over an integ
 fm('a', 6, 'x:(r6+%d)' % P_GC, 6)
 clamp_a('#>%d' % T.OTA_LIM, '#>%d' % neg24(T.OTA_LIM))
 fm('a', 4, '#>%d' % T.OTA_IN, 8)
-softclip_inline()
+def ota_bounds():                      # the OTA's own clamp and the VCA's never act after OTA_LIM: over the whole range
+    for q in range(-T.OTA_LIM >> 4, (T.OTA_LIM >> 4) + 1):
+        v = (q * T.OTA_IN) >> 8; h = v >> 8
+        w = v - (((((h * h) >> 12) * h >> 12) * 10923) >> 8)
+        if abs(v) > 1482910 or abs(((w >> 4) * T.OTA_OUT) >> 11) > T.VCA_LIM: return False
+    return True
+assert ota_bounds()
+softclip_inline(clamp=False)
 fm('a', 4, '#>%d' % T.OTA_OUT, 11)
-clamp_a('#>%d' % T.VCA_LIM, '#>%d' % neg24(T.VCA_LIM))
-e('move    a1,x1')                     # o, clean, into b
-e('move    x1,b')
+e('move    a,b')                       # o, its floor (it fits 24 bits), into b
 # ---- the VCA: amp = max(0, amp + step); o = fm(o, amp >> 1, 7, 6)
 e('move    x:(r7+%d),a' % S_AMP)
-e('move    x:(r6+%d),x0' % P_STEP)
-e('add     x0,a')
+e('move    x:(r6+%d),x1' % P_STEP)
 e('move    #0,x0')
-e('tst     a')
+e('add     x1,a')
 e('tlt     x0,a')
 e('move    a1,x:(r7+%d)' % S_AMP)
 e('asr     a')
@@ -491,7 +519,6 @@ e('mpy     y0,x0,b')
 e('asl     #17,b,b')
 e('move    b,x0')                      # limiting: past 2^23 pin 6's table is flat anyway (|o| >= 1.9M)
 e('move    x0,b')
-e('move    x0,x:(r7+%d)' % S_OV)
 # ---- pin 6: o -> sign(o) * F(64 |o| / L), linear between 257 points
 e('move    x:(r6+%d),r1' % P_TB)       # P6_F, the negative side
 e('move    #>%d,y1' % T.P6_K)
@@ -504,6 +531,7 @@ e('abs     b')                         # |o| < 2^23 <= P6_AMAX: the table's own 
 e('asr     #6,b,b')
 e('move    b1,x1')
 e('mpy     y1,x1,b')                   # 2 * (|o| >> 6) * K
+e('move    x0,y1')                     # o, for its sign
 e('asl     #5,b,b')                    # b1 = i = floor(AK / 2^18), b0 = the rest << 5
 e('move    b0,a')
 e('lsr     #9,a')                      # a1 = (t & 0xFFFF) >> 1
@@ -511,7 +539,12 @@ e('move    a1,y0')
 e('clr     a       b,n1')
 e('move    #>256,x0')
 e('cmp     x0,b')
-e('bge     oh16f')
+e('blt     oh16f')
+e('move    #>256,n1')
+e('lua     (r1)+n1,r1')
+e('move    p:(r1),a')
+e('bra     oh17s')
+lab('oh16f')
 e('move    (r1)+n1')
 e('move    p:(r1)+,x0')
 e('move    p:(r1),a')
@@ -522,23 +555,29 @@ e('asl     #8,a,a')
 e('move    a1,x1')
 e('move    x0,a')
 e('add     x1,a')
-e('bra     oh17s')
-lab('oh16f')
-e('move    #>256,n1')
-e('lua     (r1)+n1,r1')
-e('move    p:(r1),a')
 lab('oh17s')
+e('move    y1,b')
 e('move    a1,y1')
 e('neg     a')
-e('move    x:(r7+%d),b' % S_OV)
 e('tst     b')
 e('tge     y1,a')                      # o >= 0: +v
+def dcblock():
+    e('move    a1,x1')
+    e('move    x:(r7+%d),x0' % S_DC)
+    e('sub     x0,a')
+    fm('a', 4, '#>%d' % T.TB_DCHP, 11)
+    e('move    x:(r7+%d),x0' % S_DC)
+    e('add     x0,a')
+    e('move    a,x:(r7+%d)' % S_DC)
+    e('move    a1,x0')
+    e('move    x1,a')
+    e('sub     x0,a')                      # y = o - dc
 # ---- MUFF (v9.1): mlo += fm(o - mlo, LP, 4, 11) (|o - mlo| < 2^21 here: its clamp at DF_MUFF_DLIM never acts);
 #      h = o - mlo; SOFT: fm(softclip(fm(clamp(h, +-2^20), 3413, 2, 8)), 9830, 4, 11); HARD: clamp(h, +-T); o = mlo + h
 assert T.DF_MUFF_DLIM > 1 << 22
-e('move    x:(r6+%d),b' % P_ANY)        # neither MUFF nor DIST: past both
+e('move    x:(r6+%d),b' % P_ANY)        # no MUFF, no DIST, no DRIV: the short way, one test a sample
 e('tst     b')
-e('beq     oh24d')
+e('beq     oh32a')
 e('move    x:(r6+%d),b' % P_MUF)
 e('tst     b')
 e('beq     oh21m')
@@ -591,16 +630,7 @@ lab('oh24d')
 e('move    a1,x:(r7+%d)' % S_OVC)       # (neither: the VCA's word as it is)
 lab('oh33o')
 # ---- output coupling: dc += fm(o - dc, DCHP, 4, 11); v = clamp((o - dc) >> SHIFT_OUT, +-32767)
-e('move    a1,x1')
-e('move    x:(r7+%d),x0' % S_DC)
-e('sub     x0,a')
-fm('a', 4, '#>%d' % T.TB_DCHP, 11)
-e('move    x:(r7+%d),x0' % S_DC)
-e('add     x0,a')
-e('move    a,x:(r7+%d)' % S_DC)
-e('move    a1,x0')
-e('move    x1,a')
-e('sub     x0,a')                      # y = o - dc
+dcblock()
 # ---- DRIV (v9.1): y = clamp(y, +-YLIM); x = fm(y, osin, 6, 6) (to 2^24: a2 holds it); a = |x|; past the side's K:
 #      d = min(a - K, 4 (L - K)), t = d R (Q22: i = t >> 22, fraction 15 bits), v = TH[i] (+ linear), a = K + fm(v, L - K, 0, 14)
 e('move    x:(r6+%d),b' % P_DRV)
@@ -667,6 +697,10 @@ e('neg     a')
 e('move    x:(r7+%d),b' % S_T1)
 e('tst     b')
 e('tge     y1,a')                      # x >= 0: +a
+e('bra     oh25v')
+lab('oh32a')
+e('move    a1,x:(r7+%d)' % S_OVC)
+dcblock()
 lab('oh25v')
 e('asr     #%d,a,a' % T.SHIFT_OUT)
 e('move    a1,x1')                     # the floor, a0 cleared (the shift below would carry a0 into the word)
@@ -675,29 +709,14 @@ clamp_a('#>32767', '#>%d' % neg24(32767))
 e('asl     #8,a,a')
 e('move    a,x:(r3)+')                 # L and R: v << 8
 e('move    a,x:(r3)+')
+lab('oh31t')
 e('move    a,x:(r7+%d)' % S_LAST)       # v10.2: the last word, for HOLD
 lab('oh12x')
 e('rts')
 # ================================================================== softclip: a -> a
 # clamp(s, +-1482910); s - ((((s >> 8)^2 >> 12) * (s >> 8) >> 12) * 10923 >> 8)
 lab('oh30s')
-clamp_a('#>1482910', '#>%d' % neg24(1482910))
-e('move    a1,x1')
-e('move    x1,a')
-e('asr     #8,a,a')
-e('move    a1,x0')
-e('mpy     x0,x0,a')
-e('asl     #11,a,a')
-e('move    a1,y0')
-e('mpy     y0,x0,a')
-e('asl     #11,a,a')
-e('move    a1,y0')
-e('move    #>10923,x0')
-e('mpy     y0,x0,a')
-e('asl     #15,a,a')
-e('move    a1,x0')
-e('move    x1,a')
-e('sub     x0,a')
+softclip_inline()
 e('rts')
 
 import re

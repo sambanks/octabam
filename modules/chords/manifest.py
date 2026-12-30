@@ -1,24 +1,23 @@
-"""CHORDS FACTORY -- a bank of chord progressions, voiced by voice leading.
+"""CHORDS FACTORY -- chords for MIDI, WAVE, CX OSC and OCTA-303 tracks.
 
-Sixteen chord slots per bank, one per trig key, played in order as a
-progression. A chord is built (root, type, inversion, spread, octave), typed
-on the trig keys (FUNC held: a chromatic keyboard), or -- after a slot that
-holds one -- voiced from it: the module offers the voicings that move the
-voices least (common notes kept, no crossing), best first, and any voice can
-then be moved by hand. At most four voices: one MIDI trig's NOTE and NOT2-4.
-The atelier is a page of its own (PAGES: SRC again on MIDI NOTE, after
-any other client's); a held trig key sounds its slot on the track's MIDI channel. The
-slots are saved with the project in chords.work (a STORE client).
+A chord is a shape on a note of the scale (135, 1357 ..; without a scale MAJ,
+MIN ..), in a style, with a bass: at most four voices, one MIDI trig's NOTE
+and NOT2-4. A track has one of its own, which its keys play (with MACHINE
+ARP: MIDI NOTE SETUP's CHORD row, AMP SETUP's on the machines). Sixteen are
+saved, one per trig key: with MACHINE ARP a Part's (and a Kit's), edited in
+KITS' EDIT KIT; without, a bank's, on a NOTE SETUP row, in chords.work (a
+STORE client). A held trig key sounds its chord on the track; with FUNC held
+the trig keys are a chromatic keyboard that types it.
 
 CHORDS is also a trig mode of the MIDI tracks (FUNC + DOWN: TRACKS,
 CHROMATIC, CHORDS, QUICK MUTE; mode 2, SLOTS on the audio tracks): the trig
-keys play the bank's slots, green when they hold a chord, yellow while held,
+keys play the saved chords, green when there is one, yellow while held,
 through stock's CHROMATIC note -- the arpeggiator and the KEY take the
 chord's notes as keys held. A chord goes on a trig by live recording (one
 trig, NOTE and NOT2-4) or, in GRID RECORDING, with trigs held and UP: a
-chooser of MAIN MENU's size lists the bank's chords (UP / DOWN, heard; YES
+chooser of MAIN MENU's size lists the saved chords (UP / DOWN, heard; YES
 places it). Beside SCALES a chord step plays as built (SCALES' HAVE_CHORDS),
-and with FUNC held on the page the trig keys light as the keyboard they type
+and with FUNC held in the editor the trig keys light as the keyboard they type
 on (SCALES' sc_keyboard, the chord green; C major without SCALES). The engine
 is C (chords.c, host-tested by verify.py);
 generate.py builds chords_unit.s from it, adapter.c and hooks.s.
@@ -34,11 +33,12 @@ MIDI_MODES = 0x400A74C0                 # stock's MIDI trig modes: 0, 1, 4 (TRAC
 
 
 def _inc(modules, _remix):
-    """remix.inc: whether SCALES answers ch_scale, whether MIDI HARMONY answers
+    """remix.inc: whether SCALES answers ch_scale, whether SCALES' HARM answers
     ch_harm_key, and the module's number in STORE's refusal registry."""
     ids = runpy.run_path(str(Path(__file__).parents[1] / "store/manifest.py"))["CLIENT_IDS"]
     return (f".set HAVE_SCALES, {int('SCALES' in modules)}\n"
-            f".set HAVE_HARMONY, {int('MIDI HARMONY' in modules)}\n.set CH_CLIENT, {ids['CHORDS FACTORY']}\n"
+            f".set HAVE_HARM, {int('SCALES' in modules)}\n.set CH_CLIENT, {ids['CHORDS FACTORY']}\n"
+            f".set HAVE_ARP, {int('MACHINE ARP' in modules)}\n"
             f".set HAVE_SCALE_QUANTIZER, {int('SCALE QUANTIZER' in modules)}\n")
 
 
@@ -52,13 +52,11 @@ MODULE = Module(
     evidence=(Evidence(Level.UNIT, unit="MKII", who="djib", image="OCTABAM36", date="2026-11-05",
         note="-43 (3-5 Nov 2026, the live-djib rig, with SCALES): the page, the slots, voice leading, the trig "
              "mode, live recording, TRIG + UP, the FUNC keyboard; verify_chords (the port), verify.py (the engine)"),),
-    doc="Chord progressions for a MIDI track: sixteen slots per bank on the trig keys, each chord "
-        "built (root, type, inversion, spread, octave), typed on the trig keys (FUNC) or voiced from "
-        "the slot before by voice leading (the smoothest first, then the next ones); a voice moved by "
-        "hand (FUNC + A-D); the bass free or the root; the scale's chords from SCALES (FUNC + F). "
-        "Heard on the track's channel while a trig key is held. Saved in chords.work (a STORE client). "
-        "The page: SRC again on MIDI NOTE (a PAGES client). CHORDS is also a MIDI trig mode (FUNC + DOWN): "
-        "the trig keys play the slots, green, through stock's CHROMATIC note (the arpeggiator follows); "
+    doc="Chords built from the scale (a shape, a style, a bass), for MIDI, WAVE, CX OSC and OCTA-303 tracks: "
+        "one a track, played by its keys, and sixteen saved ones on the trig keys, per Kit with MACHINE ARP "
+        "(edited in EDIT KIT, CHORD FACTORY), else per bank (MIDI NOTE SETUP). YES fills them from the scale; "
+        "with FUNC held the trig keys type a chord's notes. CHORDS is also a trig mode (FUNC + DOWN): "
+        "the trig keys play the saved chords, green, on a MIDI track through stock's CHROMATIC note (the arpeggiator follows); "
         "live recording or TRIG + UP (a chooser window) puts a chord on a trig.",
     linked=(Linked("ch", "modules/chords/chords_unit.s", cpu="5475", dram=True, include=_inc),),
     detours=(
@@ -82,6 +80,15 @@ MODULE = Module(
                pad_to=8),
         Detour(0x40044006, H("2039460d16f0"), "ch", "ch_kbd_pass",
                "the trig LED pass's trig mode test: the keyboard while CHORDS' page types notes (FUNC held)"),
+        Detour(0x40059948, H("2079400bc6e4"), "ch", "ch_ns_open_hook",
+               "MIDI NOTE SETUP opened: the row list's UP / DOWN, and a chord row's knobs and trig keys, on top"),
+        Detour(0x40056808, H("4ab9400bc6c0"), "ch", "ch_ns_close_hook",
+               "MIDI NOTE SETUP closed: the row list's layers popped"),
+        Detour(0x40036548, H("4fefffcc48d77cfc"), "ch", "ch_ns_draw_hook",
+               "MIDI NOTE SETUP drawn: the row list, the slot's chord and the slots on the left; a chord row's cells",
+               pad_to=8),
+        Detour(0x40043664, H("4fefffec48d7043c"), "ch", "ch_midi_key_hook",
+               "a MIDI track's CHROMATIC note: the track's chord on it, the note onto the scale (MACHINE ARP)", pad_to=8),
         Detour(0x40045502, H("4878000148780009"), "ch", "ch_box_bar",
                "the trig mode box's sample bar for modes 2 / 3: none in MIDI mode (CHORDS plays no sample)",
                pad_to=8),

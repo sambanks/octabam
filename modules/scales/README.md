@@ -16,9 +16,11 @@ CHROMATIC trig keys lit with the scale.
   family's row, a ticked box on its own row. A module opens it with
   `sc_pick` and gets the ID.
 - **The Part scale**: one scale and tonic per bank and Part (`sc_alib`).
-  FUNC + encoder F pushed and released, from any track and page, opens the
-  chooser on it (title `PART` and the tonic, a first row OFF, encoder F
-  turns the tonic). Every track follows it: the MIDI tracks that have no
+  With MACHINE ARP it is set in KITS' EDIT KIT (CHORDS FACTORY draws it: A
+  the tonic, B the scale, B pushed the chooser: `sc_pscale_turn`,
+  `sc_part_pick`). Without, FUNC + encoder F pushed and released, from any
+  track and page, opens the chooser on it (title `PART` and the tonic, a
+  first row OFF, encoder F turns the tonic). Every track follows it: the MIDI tracks that have no
   scale of their own, [SCALE QUANTIZER](../quantizer/README.md)'s snaps
   (its `SCALE_AT` accessor answers the Part scale; its SCALE / ROOT bytes are
   kept equal to it), WAVE, CX OSC and OCTA-303's keys through `SCALE_AT`,
@@ -34,13 +36,25 @@ CHROMATIC trig keys lit with the scale.
   (its NOT2-4 not all 64) plays as written, on any KEY, stock's Major /
   Minor included (without it, a chord step snaps as any). The field shows
   the tonic and the scale's short name (`C#` `PHRD`).
+- **NOTE SETUP**, beside CHORDS FACTORY (which draws the row), has the
+  track's place in the Part scale (`sc_track_follow`) and HARM: SCAL (D) and
+  HARM (F) on its CHORD row with MACHINE ARP; without it a SCALE row, the
+  Part's KEY (A) and SCAL (B, pushed the chooser), FOLW (C) and HARM (F).
+- **A track off the scale** (MACHINE ARP): an audio track's keys and snaps
+  pass as they are (`sc_part_mask` asks `ar_ui_off`). A following MIDI track
+  with `AR_F_STAY`, which new Parts have, keeps its placed notes when the
+  scale changes (`sc_output`).
 - **The CHROMATIC keys** light the track's scale in stock's colours: the
   tonic yellow, the scale's other notes red, the rest dark. On a MIDI
   track key 1 is C, as stock's keyboard is; on an audio track the Part
   scale, key 1 = the tonic, as SCALE QUANTIZER's keyboard plays.
 
-OFF keeps stock's C major. `Kind.CF_PATCH`: one DRAM unit (`scales.s`),
-four detours (five beside SCALE QUANTIZER), a poke and a pointer.
+- **HARM** (a MIDI track's NOTE SETUP, encoder F) makes every note the
+  track plays follow its scale: [below](#harm).
+
+OFF keeps stock's C major. `Kind.CF_PATCH`: two DRAM units (`scales.s`,
+and HARM's `harmony_unit.s`), five detours (six beside SCALE QUANTIZER),
+five pokes and six pointers.
 
 | family | scales (ID, short name) |
 | --- | --- |
@@ -111,8 +125,9 @@ the scale has a minor third and no major one), which is what stock plays
 for it. The native setup record has no byte to spare: its four setup
 pages' empty slots (NOTE SETUP D and F, ARP SETUP A, B, D and E, CTRL1
 SETUP A and B, read from the pages drawn under the port) are MIDI FOLLOW's
-and MIDI HARMONY's (`modules/store/parts.py`). SCALES writes no native
-byte beyond the KEY.
+and radiohagen's MIDI Harmony's (`modules/store/parts.py`), but for NOTE
+SETUP F, which is HARM's byte (below). SCALES writes no native byte
+beyond the KEY and HARM.
 
 **The ID holds while the KEY agrees with it**: KEY OFF (the ID waits for a
 tonic), or the Major or Minor that stands for it, on any tonic. A KEY
@@ -172,7 +187,7 @@ FUNC key map has no encoder-push record. `kl_tick` watches the push
 switch's key record (code `0x3d`, `0x46c7d8de + 0x10 + code * 0x18`, as
 CXOSC reads it) and FUNC (`0x46c7dd26`) at the push. A release with no
 list, dialog or text editor open (`0x460e5e30`, `0x460e5cd0`, `0x460e7612`)
-opens the Part's chooser when FUNC was held, else, ARP SETUP open
+opens the Part's chooser when FUNC was held (nothing with MACHINE ARP), else, ARP SETUP open
 (`0x400cfebe` nonzero) in MIDI mode with no F turn since the push (stock's
 quick edit turns with the knob pushed), the track's; from the UI task.
 
@@ -242,7 +257,7 @@ of its own: one more `HAVE_<NAME>` in `_sources` and its branch in
   or a text editor; without FUNC, nothing opens outside ARP SETUP on a MIDI
   track.
 - **No native byte but the KEY.** The setup record's other bytes are
-  stock's or other modules' (`+0x12` is MIDI HARMONY's); the gate checks
+  stock's or other modules' (`+0x12` is radiohagen's MIDI Harmony's); the gate checks
   every chooser run leaves `+0x12` as the project had it. On stock, a
   track with an ID plays the KEY's Major or Minor, and stock leaves
   `scales.work` alone.
@@ -263,3 +278,71 @@ author's later line does, at `0x4009fb80` (timhastie, #980), where
 SCALES' scale applies first and SCALE QUANTIZER's SCALE / ROOT after it,
 the order SCALE QUANTIZER documents for stock's KEY. Inferred from the
 two sites; not run until that line is pinned.
+
+## HARM
+
+HARM ON on a MIDI track's NOTE SETUP makes every note the track plays
+follow its scale: each white key is a degree, so changing KEY moves the
+whole part with it, chords included. The idea is radiohagen's
+([@radiohagen](https://github.com/radiohagen), #1019); this is a separate
+implementation of its core, by [Sam Banks](https://github.com/sambanks).
+How to play it: [the manual](../../docs/site/usage/scales.md#notes-follow-the-scale-harm).
+
+| page | knob | values | what it does |
+|---|---|---|---|
+| NOTE SETUP beside CHORDS FACTORY, CHORD row (SCALE without MACHINE ARP) | F: HARM | OFF, ON | OFF: stock. ON: every note follows the scale. Applies as it turns. |
+| NOTE SETUP without CHORDS FACTORY | F: HARM | OFF, ON | the same; press F to apply |
+| NOTE | NOTE | `1:-1` … `7:9` under HARM | the degree (its white key in C) and its octave |
+| NOTE | NOT2-4 | as stock | under HARM each shows the note it plays |
+
+- **Where HARM is kept.** NOTE SETUP's encoder F is an empty slot in stock.
+  Its byte is the setup record's `+5`, which stock already saves with the
+  Part, copies with it and applies to the live record
+  ([`docs/firmware/MIDI_TRACKS.md`](../../docs/firmware/MIDI_TRACKS.md)
+  section 1). The manifest names the slot, gives it two values, stock's
+  boolean widget and a formatter, and sets its enable bit in the NOTE
+  page's descriptor ([`docs/firmware/PARAM_PAGES.md`](../../docs/firmware/PARAM_PAGES.md)).
+  Stock commits the slot when encoder F is pressed, as it commits CHAN.
+  Beside CHORDS FACTORY the enable bit stays stock's (F empty on the TRACK
+  row) and its CHORD or SCALE row writes the byte, and slot F's staged long
+  `0x460d5cc8`, since YES on the TRACK row stores all six.
+- **The trig.** At `0x4009fa2a` stock has built the trig's four notes at
+  `fp-4` from the step lane (`a5 + 544`: NOTE, VEL, LEN, NOT2-4, offsets
+  around 64) and is about to hand them to the arpeggiator. `hm_seq` reads
+  HARM from the live record (`fp-24`, `+0x25`) and, under ON, writes the
+  four again: NOTE and NOTE plus each NOT offset, each read as a key in C
+  and played on the scale (`hm_play`). The scale is the track's for the
+  Part the MIDI engine plays (`store_part_midi_context`, `sc_track_ctx`,
+  `sc_mask`). A note outside 0..127, a NOT of 0 or a note already played
+  is `0xff`, which stock sends as no note. Stock's TRAN and KEY correction
+  then run as they do for any trig, and the notes are already in the scale.
+- **A scale of seven notes** plays degree for degree, a sharp as the key
+  below. Any other plays its note nearest the key, sharps included, the
+  lower on a tie, in the key's octave: every note of the scale has a key,
+  and pitch never falls as the key rises.
+- **CHORDS FACTORY** writes and records pitches. On a HARM track it asks
+  `hm_key` for the key that plays each one (the scale's nearest note for a
+  pitch off the scale), and reads a step back through `hm_sound`.
+- **SEQ.** Its fills read the Part's NOTE through `hm_sound` and write NOTE
+  locks through `hm_key`, and NOT2-4 as the offset between keys.
+- **The pages.** The formatters of NOTE and NOT2-4 read HARM and NOTE from
+  the Part the pages show (`0x80000000`, `0x80000003`), and the track's
+  scale.
+- **For other modules**: `hm_play(key, scale)`, `hm_scale_play(t)`,
+  `hm_key(t, pitch)` and `hm_sound(t, key)` are C functions (arguments on
+  the stack; d0-d1 and a0-a1 clobbered). A module beside SCALES tests for
+  `SCALES` in the remix, as CHORDS FACTORY and SEQ set `HAVE_HARM`.
+
+`harmony.c` holds the rules and the formatters; `harmony_hooks.s` the
+detour and the register calls to SCALES and STORE. `generate.py` builds
+`harmony_unit.s` from both.
+
+![The Part's scale in EDIT KIT.](../../docs/site/img/kits/scale.png)
+![The NOTE page with HARM ON.](../../docs/site/img/scales/harm-note.png)
+
+`tools/verify/verify_scales_harm.py`: the image's routines under Unicorn
+against a model and the rules above (every scale on four tonics and every
+note; chords; the formatters; `hm_key` against `hm_sound`), then a project
+played under the port whose tracks 1-4 play HARM OFF and ON on D minor and
+KEY OFF. `verify_chords` places and records a CHORDS FACTORY chord on a
+HARM track.

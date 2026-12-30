@@ -109,7 +109,7 @@ What the analysis does not give, and what was chosen:
 d ∈ [−1, 0] steps 1/128 a sample: towards −1 while the knob asks for
 another pedal, towards 0 otherwise; MIX is multiplied by (1 + d), exactly
 MIX when d = 0. At d = −1 with the knob on another pedal the block zeroes
-every state slot ($12..$3c) and the new pedal starts from rest. So a MODE
+every state slot ($12..$3c, $40..$50) and the new pedal starts from rest. So a MODE
 change is 2.9 ms out to the dry signal, the switch, 2.9 ms back in; with
 MIX at 127 the dry signal is heard for those few milliseconds. The effect
 starts the same way: d = −1 at init, so it fades in.
@@ -124,13 +124,12 @@ the pedal): its slow, subsonic relaxation reaches the output through the
 
 ## Where it goes
 
-Since v10 (below) DISTORX is 1,629 words: 1,114 of code and the 515-word P
+DISTORX is 1,595 words: 1,080 of code and the 515-word P
 table, still one code stream, so it needs ONE harvested run that long.
-(The 1,586 of v7 and the 1,548 of v9 are in "Measured" and "v9".)
 CHORUS + PLATE REV + SPRING REV is 1,743 words up to the 35 SPRING REV words
 DARK REV still calls (P:0x01586), which cut the run there: DISTORX fits with
-114 to spare (v9: 195). A remix that keeps DARK REV and also places another
-module of more than 114 words gives up a second, separate run for it.
+148 to spare. A remix that keeps DARK REV and also places another
+module of more than 148 words gives up a second, separate run for it.
 `make check REMIX=distorx` is what places it; v10's size was counted from
 the assembled file, not placed (no stock image where it was written).
 aCiDtRacK gives up PHASER: its 207 words join EQUALIZER's 282 (dB666 is on
@@ -164,8 +163,8 @@ What changed:
 - **A settled block** (d = 0, the knob's pedal on, MIX 127) writes the wet
   alone; MIX × (1 + d) would be 1 − 2⁻²³ (≤ 1 LSB of difference).
 - **The knob decode is skipped** when LEVL, TONE and DRIV are the words the
-  last decode read ($20..$22, $23 = valid; the init and every switch clear
-  it). Words are compared whole, LFO fractions included.
+  last decode read (SD-1 $20..$22, $23 = valid; RAT $24..$26, $27; the init and every
+  switch clear them). Words are compared whole, LFO fractions included.
 - The halfbands (`dtx_up`, `dtx_down`) are gone: 1,064 words of code (v7:
   1,071), the same P table.
 - Every instruction form v8 uses is one v7 already ran on the MK1.
@@ -247,7 +246,7 @@ use:
   signed); the C7 update after the vX sum and the vX terms ordered so x0 already
   holds vh8.
 
-`make cycles REMIX=distorx` reads 267 for the module now (the RAT's fading loop, the worst of the six; v9: 289).
+`make cycles REMIX=distorx` read 267 for v10 (the RAT's fading loop, the worst of the six; v9: 289; v11: 201).
 Static cycles a sample (this note's counter, the same method: the loop body plus each callee
 plus 4 a call; v9 read 289 and 225 there, this counter 291 and 227, and the
 deltas are what is quoted):
@@ -274,16 +273,39 @@ v9: `lsl #n,a` (the load meter runs `lsr #n,a`), `tpl`, `mac -y0,x0,a`,
 the ones with no stock site. n1, n2 and n4 are clobbered across `proc`, as BBD's
 n4 and the reverb server's n1 and n4 already are.
 
-## Open
+## v11: the walked loops
 
-- v10 has not been flashed. To count: the image, then `COST-B`'s read with `dear` (MIX 126), the settled
-  state (MIX 127) and a MODE change under load; T1 for a few minutes, since the fix for v7's T1 junk
-  was ending earlier in the block and v10 ends earlier still.
+Same samples as v10, bit for bit; the circuits, the knobs and the model are untouched.
+
+v10's sample loops read every coefficient and state word through `x:(r7+d)` (2 cycles each, never parallel)
+and moved most ALU results in the very next instruction (one idle cycle each). v11 lays the r7 block out in
+the order the loop uses it:
+
+- the coefficients, the fixed constants included, sit at `$00..` and r1 walks them;
+- the state sits at `$40..`: r2 reads it in order and r3 writes it in the same order behind;
+- so nearly every move is one cycle and rides beside a multiply;
+- the table lookups read 2m as a signed word, so one shift gives both the segment and the fraction;
+- calm's blend works left and right side by side.
+
+By `interlock_scan` (a model, not a measurement), cycles a sample with stalls, 16-sample blocks:
+
+| | v10 | v11 |
+|---|---|---|
+| SD-1, MIX 126 | 285.4 | 161.4 |
+| RAT / TURB, MIX 127 (settled) | 353.0 | 200.1 |
+| RAT / TURB, MIX 126 (calm, `dear`) | 375.4 (8.3 % of a core) | 215.5 (4.8 %) |
+
+1,099 words of code become 1,080. With DRIV and TONE moving every block, instructions a block fall from
+4,070 to 3,144 (RAT, MIX 126). A pedal that has just switched on stores the walk's constants once.
+
+`m1` and `m2` are set linear for the walk. 109 instruction forms have neither a stock site nor
+a CHIP.md row: ordinary multiplies and adds with a parallel move.
+
+## Open
 
 - The `-pword` (dirty LFO word) renders of `verify_distorx`: skipped on the owner's tree, whose
   `dsp_host` lacks the option. `make check REMIX=acidtrack` otherwise passes there.
-- Instruction forms: every form DISTORX uses has run on the owner's MK1 since v7 (ACIDV68 to
-  ACIDV71, DTXPR1); `verify_distorx` lists the ones with no site in the stock payloads.
+- Instruction forms: `verify_distorx` lists the ones with no site in the stock payloads.
 - The knobs DRIV/TONE/LEVL are applied once per block.
 
 ## Files

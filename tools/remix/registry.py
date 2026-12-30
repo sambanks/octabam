@@ -189,6 +189,13 @@ def asm_by_stem() -> dict[str, pathlib.Path]:
             for m in modules().values() if m.dsp is not None}
 
 
+def short_branch_stems() -> frozenset[str]:
+    """Source filename stems of the sections assembled with `dsp_asm -short`
+    (schema.DspSection.short_branches), for tools that key by filename."""
+    return frozenset(pathlib.Path(m.dsp.asm).stem for m in modules().values()
+                     if m.dsp is not None and m.dsp.short_branches)
+
+
 def by_id(fx2_id: int):
     for m in modules().values():
         if m.menu is not None and m.menu.fx2_id == fx2_id:
@@ -318,8 +325,8 @@ def remix(name: str | None):
     # id and no region word.
     if schema.BRAIN_KEY in r.modules and REMIX_SWITCH not in r.modules and REMIX_SWITCH in known:
         r = dataclasses.replace(r, modules=r.modules + (REMIX_SWITCH,))
-    # A JOINED PAIR'S BRIDGE (schema.Module.joins): MIDI LOOPBACK with MIDI
-    # SCENES takes MIDI LOOPBACK SCENES. Its own requires are the remix's to
+    # A JOINED PAIR'S BRIDGE (schema.Module.joins): a selection holding every
+    # key it joins takes the bridge. Its own requires are the remix's to
     # carry, so a selection without them is refused by the ledger by name.
     for jb in known.values():
         if jb.joins and jb.key not in r.modules and set(jb.joins) <= set(r.modules):

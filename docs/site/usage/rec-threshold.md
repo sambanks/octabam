@@ -9,8 +9,8 @@ track's threshold, similar to the Digitakt 2.
 2. Hold **FUNC** and press **REC CD** (RECORDING SETUP 2). On a THR track,
    two parameters change: QREC becomes **LEV** and QPL becomes **IN**.
 3. Play the input source, read **IN**, and set **LEV** a few dB below it.
-4. To arm the track, hold **TRACK** and press **REC** (or press **REC** alone
-   for the active track). While armed and waiting, the track's status icon at
+4. To arm the track, hold **TRACK** and press **REC AB** (MKII: **REC1**), or
+   press **REC AB** alone for the active track. While armed and waiting, the track's status icon at
    the screen edge blinks.
 
 REC THRESHOLD and REC TRIG MUTE both modify the same part of the stock
@@ -26,10 +26,10 @@ firmware; HOOKS (see Behind the scenes) lets them share it.
   below -60 dB. Turning its knob has no effect.
 - Recording starts as soon as the input reaches or exceeds LEV (so 0 dB can
   still trigger) and stops at RLEN as usual. When RLEN is set to MAX, press
-  REC to stop recording. Arm the track again for the next take.
+  REC AB to stop recording. Arm the track again for the next take.
 - Recording starts immediately without applying QREC, so quantization cannot
   cut off the initial attack that crossed the threshold.
-- Pressing REC again while armed cancels the arm. Pressing REC while recording
+- Pressing REC AB again while armed cancels the arm. Pressing it while recording
   stops the take.
 - An armed track is disarmed without recording if its TRIG mode is changed
   away from THR, or if the recorder is already running when the input arrives.

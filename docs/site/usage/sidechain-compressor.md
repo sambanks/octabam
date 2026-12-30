@@ -55,9 +55,10 @@ side-chain. This module is not included in Octabam Bus.
   earlier track in the same group (T1 keying T2–T4, or T5 keying T6–T8)
   reaches the detector with zero latency, so simultaneous trigs on both tracks
   click less at fast attack settings than when keying across groups.
-- A COMPRESSOR saved on stock firmware loads with MON `OFF`, KEY `OFF`, KGN
-  centred, and both key filters `OFF`. One saved with an earlier version of
-  this module loads with MON `OFF`.
+- A COMPRESSOR saved on stock firmware loads with MON `OFF` and KEY `OFF`.
+  KGN, KBAS and KWID show stock's values (KGN at its lowest, KBAS `OFF`, KWID
+  `0.5`) until you first turn KEY, which sets KGN to centre and KWID to `OFF`.
+  One saved with an earlier version of this module loads with MON `OFF`.
 - A muted key track keeps feeding the side-chain detector by default, matching
   stock mute behavior. See [A muted KEY track](#a-muted-key-track-mute-stops).
 
@@ -75,7 +76,8 @@ off by default, and a change takes effect at once.
   track keeps keying, even when it is muted too, matching how stock decides
   what is heard.
 - A track's mute affects every COMPRESSOR that uses it as KEY, on FX1 or FX2.
-- **MON** follows the key, so with the KEY track muted, MON plays silence.
+- **MON** still plays a muted key: with MON on, you hear the KEY track as
+  usual. The ducking stops again when you turn MON off.
 - To duck from a sound you do not want to hear (a "ghost kick"), turn the KEY
   track's level down instead of muting it. The level does not affect the key.
 - With [mute modes](mute-modes.md), a KEY track still mutes with OT's cut, so

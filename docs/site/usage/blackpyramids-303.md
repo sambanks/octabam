@@ -2,7 +2,7 @@ BLKPYRAMD is a TB-303 synthesizer voice implemented as a track machine. It runs 
 
 ## Access
 
-BLKPYRAMD appears as the sixth entry in a track's machine list. Double-tap the track key, or press [FUNC] + [SRC] and open MACHINE.
+BLKPYRAMD appears in a track's machine list after the stock machines, beside any other added machines. Double-tap the track key, or press [FUNC] + [SRC] and open MACHINE.
 
 ![SRC SETUP with BLKPYRAMD: WAVE, TUNE, SLID, GATE, VOL.](../../img/blackpyramids-303/setup.png)
 
@@ -41,9 +41,9 @@ The brackets above the knobs group CUT with RES and DEC with ACC to show which p
 ## Notes
 
 - Underneath, a BLKPYRAMD track is stored as a FLEX track. Stock OS opens the project with the track set to FLEX, and switching the track back to another machine restores its FLEX values.
-- Like other machines, BLKPYRAMD retains its parameter values when you switch a track to another machine and back. Even while another machine is active on the track, highlighting BLKPYRAMD in [FUNC] + [SRC] lets you view and edit its saved SETUP parameters.
+- Like other machines, BLKPYRAMD retains its parameter values when you switch a track to another machine and back.
 - You can run one BLKPYRAMD per DSP core. The machine list, TRACK PASTE and an SRC page paste refuse a second one on a core with ONE 303 PER CORE!, and nothing changes. A project saved with two on a core keeps the lower-numbered one; the other goes back to FLEX.
 - Copying a BLKPYRAMD's SRC page copies the machine: pasted onto another track, it makes that track a BLKPYRAMD with the same knobs. A FLEX or STATIC page pasted onto a BLKPYRAMD makes it that machine with the pasted values; choosing BLKPYRAMD again brings its knobs back.
 - With VARISPEED in the remix, a VARI track switched to BLKPYRAMD and back comes back on VARI with its PTCH and QUAN.
-- Because the synth engine uses SPRING REV's DSP memory slot, SPRING REV is unavailable in remixes that include BLKPYRAMD. Any Part that still references SPRING REV shows its parameter page but passes audio through dry.
+- The synth engine needs one block of about 980 words of DSP program memory, so a remix with BLKPYRAMD gives up stock effects to make room: SPRING REV and PLATE REV together are enough, and DARK REV stays. It can share a remix with other DSP effects whose memory does not overlap its own. A Part that names an effect the remix gave up plays that slot as NONE, passing audio through dry.
 - When paired with SCALE QUANTIZER, a BLKPYRAMD track retains its four chromatic octaves and keyboard layout while other tracks follow the quantizer. That pairing has not yet been tested on hardware.

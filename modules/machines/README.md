@@ -18,7 +18,9 @@ FLEX or any stock machine again clears the signature. A change to or from an add
 starts the track fresh, as CX OSC does: the new machine's knob defaults (FLEX's
 when it leaves for a stock machine) and the stock new-track AMP, AMP SETUP, LFO
 and LFO SETUP, in the Part, its battery copy and the live lane. FX1, FX2 and the
-locks are kept. The HOOKS machines (OCTA303, SAWWW, and WAVE CF without MACHINES) do the same through
+locks are kept. A client with a `change` hook does its own switch instead, and one
+with an `admit` hook can refuse a track with its own message, which leaves the
+track as it was. The HOOKS machines (OCTA303, SAWWW, and WAVE CF without MACHINES) do the same through
 `trkinit.inc`. On a machine that plays
 FLEX's sample slot (DRUMMER), RIGHT on its row in SRC SETUP opens FLEX's slot
 list, and LEFT returns to the row. While the list is open, FLEX's SETUP knobs
@@ -34,14 +36,20 @@ them back to FLEX.
 2. Declare `requires=("MACHINES",)` in the module's manifest, and claim none of
    the sites in the spec.
 3. Export `<prefix>_mc_defaults` (12 bytes) and `<prefix>_mc_page`, plus
-   `<prefix>_mc_tick`, `<prefix>_mc_keep` and `<prefix>_mc_sign` when named.
+   `<prefix>_mc_tick`, `<prefix>_mc_keep`, `<prefix>_mc_sign`,
+   `<prefix>_mc_admit` and `<prefix>_mc_change` when named.
    `sign(Part, track)` runs on a track's first signing, on the working Part
-   and then its battery copy.
+   and then its battery copy. `admit` is in HOOKS' admit ABI (a0 = Part',
+   d0 = the track, a1 = the signature's place -> d0 = 0 or the message) and
+   joins HOOKS' admit table. `change(Part, copy, track, entering)` replaces
+   the defaults and the init on both sides of a change.
 4. Where the client needs its row, read `<prefix>_mc_row`.
 
 DRUMMER (`modules/drummer/adapter.c`) and ANALOG BD
 (`modules/analog-bassdrum/control.c`) are the reference clients; WAVE CF
-(`modules/wavecf/wavecf.s`, `wc_mc_*`) is one with a limit and a sign hook.
+(`modules/wavecf/wavecf.s`, `wc_mc_*`), OCTA303 (`modules/octa303/octa303.s`,
+`o3_mc_*`) and SAWWW (`modules/sawww/sawww.s`, `sw_mc_*`) are dual-mode clients
+with a limit of two tracks a Part and a sign hook.
 
 ## How it works
 
@@ -67,8 +75,10 @@ OCTA303 and WAVE CF each carried a copy of, and from HOOKS's scrolling list
 
 ## Gate
 
-`verify.py` runs MACHINES under Unicorn with up to three test clients (TB has
-a sign hook and a limit of one). It checks:
+`verify.py` runs MACHINES under Unicorn with zero to four test clients (TB has
+a sign hook and a limit of one, TC an admit and a change hook; four clients
+exercise `mc_pb_table` moved into DRAM past stock `PB_TABLE`'s three spare
+rows). It checks:
 
 - the rows and names;
 - the list's drawer and box over every top row;
@@ -78,18 +88,24 @@ a sign hook and a limit of one). It checks:
 - the page resolver and LFO names;
 - the tick and the validator;
 - the limit: a refused choice from the list and SRC SETUP, the same client
-  again, a client without a limit, and a loaded Part over the limit.
+  again, a client without a limit, and a loaded Part over the limit;
+- the admit hook: its registers, a refusal from the list and SRC SETUP that
+  changes nothing, the same client again, and HOOKS' admit table;
+- the change hook: in place of the defaults and the init, on entering and
+  leaving, beside clients without it.
 
 It also checks that the real clients define every hook they name, and that
 each site in a built image holds MACHINES's jump.
 
 ## Open
 
-- OCTA303 and CX OSC are still on HOOKS's `machine_rows` chain, and conflict
-  with MACHINES until each is a client. WAVE CF is a client (limit two, a
-  sign hook for its finite AMP); beside MACHINES it cannot share an image
-  with OCTA303 or CX OSC.
+- CX OSC is still on HOOKS's `machine_rows` chain, and conflicts with MACHINES
+  until it is a client. WAVE CF, OCTA303 and SAWWW run as MACHINES clients when
+  MACHINES is present (chained on `0x400d6438` and `0x4000c634` by HOOKS
+  alongside GRANULAR and USB MIDI TRACKS) and on `machine_rows` otherwise;
+  SAWWW and ANALOG BD still conflict on the DSP per-track source seam.
 - The base is FLEX: the validator masks a client's knobs with FLEX's defaults.
-- BLACKPYRAMIDS_303 and SYNTH MACHINE are ports. They stay outside until their
-  authors' builds are clients.
-- Three clients at most: PB_TABLE has room for rows 5 to 7 until it is moved.
+- SYNTH MACHINE is a port. It stays outside until its author's build is a
+  client.
+- Eight clients at most: up to three stay in stock `PB_TABLE` (`0x400d5f38`),
+  and four to eight move `mc_pb_table` into DRAM.

@@ -12,8 +12,8 @@ track, a Part or a FLEX SRC page (or undoing a paste) that would bring a third
 is refused the same way: nothing is pasted and the clipboard is kept. If a
 loaded project has more than two, the extra tracks load as FLEX. Each playing voice uses a large share of the CPU,
 and running more than two causes the front panel to stop responding while
-audio keeps playing. When a sample starts on a track with no active OCTA-303
-voice, OCTA-303 checks the machine assignment and skips its voice processing.
+audio keeps playing. On a track without an active OCTA-303 voice,
+OCTA-303 checks the machine assignment only when a voice starts.
 
 On an image without OCTA-303, an OCTA-303 track plays as FLEX. If that image
 has VARISPEED, a track with DRIV at 4 opens on VARI and its TUNE is reset
@@ -76,7 +76,8 @@ knob values. FX1, FX2 and trig locks are kept. Choosing OCTA-303 again on a OCTA
   (TUNE, CUT, RES, ENV, DEC, ACC).
 - The chromatic keys play semitones, and AMP, FX1, FX2, LFOs, scenes, and
   p-locks work as on any track.
-- MIDI notes on the track's channel play it in semitones, from an external keyboard or a MIDI track sent there with [MIDI LOOPBACK](midi-loopback.md), arp included: note 84 plays the track at its TUNE, every note on the channel plays (stock's note functions such as sample trigs and mutes do not run for it), and a note past C1–C5 moves by octaves into that range. This needs CX OSC in the image, as in octabam, octabam-bus and octabam-verbs.
+- MIDI notes on the track's channel play it in semitones, from an external keyboard or a MIDI track on that channel, arp included: note 84 plays the track at its TUNE, every note on the channel plays (stock's note functions such as sample trigs and mutes do not run for it), and a note past C1–C5 moves by octaves into that range. This needs CX OSC in the image, as in octabam, octabam-bus and octabam-verbs.
 - When SCALE QUANTIZER is also installed and a scale is on, the chromatic keys
   snap to the scale (the nearest note, rounding down on a tie) and key 1 plays
-  the root. With [SCALES](scales.md), the scale is the Part scale.
+  the root. With [SCALES](scales.md), the scale is the Kit's.
+- Press [FUNC]+[AMP] for the track's chord and its arp: [chord and arp](machine-arp.md).

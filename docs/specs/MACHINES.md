@@ -20,7 +20,7 @@ takes the same detours and pokes in every machine:
 | `0x4003c980` | SRC SETUP's highlighted row | `mc_setup_row` |
 | `0x40078678`, `0x400786c8` | the list's drawer and row box, which scroll | `mc_chooser_name`, `mc_chooser_box` |
 | `0x400585dc`, `0x40078886` | SRC SETUP and the list opening on the track's row | `mc_setup_open`, `mc_chooser_open` |
-| `0x4003a52e`, `0x4003cd98` | SETUP's editor and drawer: a client's row edits its base's bytes | `mc_setup_edit6`, `mc_setup_draw6` |
+| `0x4003a52e`, `0x4003cd98` | SETUP's editor and drawer: a client's row edits its base's bytes, but not a knob its page hides | `mc_setup_edit6`, `mc_setup_draw6` |
 | `0x4007981c`, `0x4005a616`, `0x4005a850` | the commits that sign or unsign the track | `mc_main_commit`, `mc_src_commit`, `mc_src_commit2` |
 | `0x4003d1c0` | SRC SETUP's keys: RIGHT on a client's row opens its base's slot list | `mc_setup_key` |
 | `0x40002318` | the Part validator | `mc_validate_entry` |
@@ -78,7 +78,19 @@ backslash, a base other than FLEX, hooks without `page`, or a limit outside 0..7
   client's first `limit` tracks in track order: the validator unsigns the
   rest, gives them the base's defaults, and they play as the base. Copy and
   paste keep no limit of MACHINES's: a client that needs one there answers
-  HOOKS' paste guard itself.
+  HOOKS' paste guard itself, with its `admit` hook.
+- **Admit.** A client with an `admit` hook is asked before a track of
+  another machine becomes it, after the limit. A refusal shows the hook's
+  message and changes nothing: the track keeps its machine and both copies
+  of the Part stay as they were. The same routine is in HOOKS' admit table,
+  so a paste, an undo and `mc_admit_part` ask it too.
+- **The machine change.** A change to or from a client gives the track the
+  new machine's init: the client's defaults on a first signing (FLEX's
+  when it leaves for a stock machine), and the stock new-track AMP, AMP
+  SETUP, LFO and LFO SETUP. A client with a `change` hook does its own
+  instead, on entering and on leaving, and MACHINES writes neither for that
+  side. A track that leaves a client without the hook for one with it gets
+  FLEX's defaults first.
 - **The list and SRC SETUP.** Every site that shows or stores a track's
   machine reads the signature, so a signed track shows its client's row.
   The list scrolls past six rows. RIGHT on the row of a client that plays its
@@ -100,6 +112,11 @@ and `a0`-`a1` free.
 | `tick` | each UI tick, after the pages | none | none |
 | `keep` | the Part validator, before stock's (restore 0) and after (restore 1), per signed track | the Part, the track, restore | none |
 | `sign` | a track's first signing, after the knob defaults and the machine change's init: on the working Part, then its battery copy | the Part, the track | none |
+| `admit` | a commit that would make another machine's track the client's, after the limit; HOOKS' paste guard and `mc_admit_part` | HOOKS' admit ABI, in registers: `a0` the Part, `d0` the track, `a1` the signature's place (at a commit, the client's signature) | `d0` = 0 to admit, else the refusing message; every other register kept |
+| `change` | a change to the client (once the track is signed) and from it (while it still is), in place of the defaults and the init | the Part, its battery copy, the track, 1 entering or 0 leaving | none |
+
+A `change` hook keeps the whole switch: it writes the track's knobs, and
+the live lane when the Part is the playing one, on both sides.
 
 A client that needs another stock site claims it itself, as any module does.
 
@@ -118,17 +135,24 @@ A client that needs another stock site claims it itself, as any module does.
 
 ## Limits
 
-- **Three clients in one remix.** PB_TABLE (`0x400d5f38`) has room for rows
-  5 to 7. Six stock instructions read the table, two of them at MACHINES's
-  own sites, so a `TableGrow` can move it and lift the limit.
-- **Four machines are not clients:** OCTA303 and CX OSC are still on
-  HOOKS's `machine_rows` chain, and BLACKPYRAMIDS_303 and SYNTH MACHINE are
-  ports. MACHINES conflicts with each until it is a client
-  (`modules/machines/manifest.py`). WAVE CF is a client when MACHINES is in
-  the remix, and a HOOKS machine otherwise.
+- **Up to eight clients in one remix.** With up to three clients present,
+  `mc_pb_table` stays in place at stock `PB_TABLE` (`0x400d5f38`, rows 5 to 7)
+  with no `SymbolRef`. Past three clients (`MAX = 8`), `mc_pb_table` moves into
+  DRAM (`.data`, pre-populated with stock's five PLAYBACK descriptors plus one
+  slot per present client) and `MACHINES` repoints stock's four undisplaced
+  `lea 0x400d5f38,%a0` operands (`0x4003a526`, `0x4003c8cc`, `0x4003d136`,
+  `0x400585ec`) at `mc_pb_table` while `mc_resolve_pb` and `mc_lfo_pb` load it
+  directly.
+- **Two machines are not clients:** CX OSC is still on HOOKS's
+  `machine_rows` chain, and SYNTH MACHINE is a port. MACHINES conflicts with
+  each until it is a client
+  (`modules/machines/manifest.py`). WAVE CF, OCTA303 and SAWWW are dual-mode:
+  clients when MACHINES is in the remix (sharing `0x400d6438` and `0x4000c634`
+  through HOOKS's `flex_render` and `retrig` bridges, alongside GRANULAR and
+  USB MIDI TRACKS), and HOOKS `machine_rows` participants otherwise.
 - **The base is FLEX.** The validator masks a client's knobs with FLEX's
   defaults, so `CLIENTS` refuses another base until it looks them up per
   base.
-- **A machine's CPU cost** is the client's to bound, with its `limit`.
-  OCTA303's limit of two signed tracks a Part is its own, not MACHINES's,
-  until it is a client.
+- **A machine's CPU cost** is the client's to bound, with its `limit` (two
+  tracks a Part each for WAVE CF, OCTA303 and SAWWW, enforced on paste by
+  HOOKS's `paste_guard`).

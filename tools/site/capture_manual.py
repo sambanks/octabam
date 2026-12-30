@@ -26,11 +26,15 @@ OUT=ROOT/'out/manual-captures'
 IMG=ROOT/'docs/site/img'
 RECORDS=ROOT/'docs/site/screenshots.json'
 
+# Shown as an MKII's panel lights them, white on black; the others as the manual prints them, black on white.
+AS_LIT={'chords','machine-arp','kits','lazy-chop','lock-edit','trackpatterns','apply-scene'}
+
 
 def shot(p, module, name, caption, remix):
     path=IMG/module/(name+'.png')
     path.parent.mkdir(parents=True,exist_ok=True)
-    path.write_bytes(p.link.render_png(scale=4,dark=0,light=255))
+    lit,off=(255,0) if module in AS_LIT else (0,255)
+    path.write_bytes(p.link.render_png(scale=4,dark=lit,light=off))
     records=json.loads(RECORDS.read_text()) if RECORDS.exists() else {}
     records.setdefault(module,{})[name]={'image':f'{module}/{name}.png','caption':caption,
         'remix':remix,'source':'emulator panel UART',
@@ -547,6 +551,62 @@ def capture_lfo_waves(p,r):
                                (30,'nrnd','LFO SETUP with WAVE at -RND, the last value.')):
         wave(value)
         shot(p,'lfo-waves',name,caption,r)
+
+def capture_howto(p,r):
+    """The how-to pages' own screens, on the drum loop: LAZY CHOP, LOCK EDIT, KITS, TRACK PATTERNS, APPLY SCENE."""
+    p.run(4000);press(p,'no');p.run(300)          # the project's sample is still loading when settle() ends
+    press(p,'t1');press(p,'pg_playback')
+    p.chord('t1','bank');p.press('pg_amp',settle=400);p.chord('func','bank',settle=400)
+    shot(p,'lazy-chop','menu','LAZY CHOP at the top of the SLICE menu in the audio editor.',r)
+    p.press('yes',settle=1500);enc(p,5,-60)       # F zooms out: the whole loop
+    for t in range(1,17):                         # one slice a 16th note at 120 BPM
+        p.press(f'trig{t}',hold=40,settle=85)
+    p.press('yes',settle=2600)
+    shot(p,'lazy-chop','tempo','The tempo LAZY CHOP works out from the cuts, with the other likely one in brackets.',r)
+    p.press('pg_amp',settle=600)
+    shot(p,'lazy-chop','slices','A drum loop after LAZY CHOP: each line is a cut.',r)
+    p.press('no',settle=500)
+    press(p,'rec');press(p,'trig5')
+    p.key('trig5',True);p.run(60);enc(p,1,8);p.run(500);p.press('bank',settle=600)
+    shot(p,'lock-edit','slice','Trig 5 held and BANK pressed: the editor opens on the slice that step plays.',r)
+    p.key('trig5',False);p.run(100);p.press('no',settle=400);press(p,'rec')
+    p.key('pattern',True);p.run(60);p.key('func',True);p.run(60);p.press('right',settle=700)
+    shot(p,'kits','copied','PTN + FUNC + RIGHT: the pattern and its Kit are copied, and the copy plays.',r)
+    p.key('func',False);p.run(60);p.key('pattern',False);p.run(1500)
+    p.key('t2',True);p.run(60);p.key('pattern',True);p.run(60);p.press('trig3',settle=200)
+    shot(p,'trackpatterns','track','Track 2 plays pattern A03 while the other tracks carry on.',r)
+    p.key('pattern',False);p.run(60);p.key('t2',False);p.run(1500)
+    press(p,'t1')
+    for scene,delta in (('scene_a',12),('scene_b',-12)):
+        p.key(scene,True);p.run(60);enc(p,0,delta);p.key(scene,False);p.run(100)
+    p.key('scene_a',True);p.run(60);p.key('scene_b',True);p.run(60);p.press('trig5',settle=300)
+    shot(p,'apply-scene','blend','SCENE A + SCENE B + trig 5: the crossfader position is saved as scene 5.',r)
+    p.key('scene_b',False);p.key('scene_a',False);p.run(1500)
+    p.key('scene_a',True);p.run(60);p.press('yes',settle=300)
+    shot(p,'apply-scene','commit','SCENE A + YES: scene A becomes the sound of the Kit.',r)
+    p.key('scene_a',False);p.run(100)
+
+
+def kit_scale(p):
+    # FUNC + PART: EDIT KIT, the Kit's scale beside the list: A two detents (D), B two (DORIAN).
+    p.chord('func','part');p.run(400)
+    enc(p,0,4);enc(p,0,4);enc(p,1,4);enc(p,1,4)
+
+
+def capture_machine_arp(p,r):
+    # T1 OCTA-303, T2 WAVE with a CHRD of its own (prepare), T4 as the fixture has it (FLEX): AMP SETUP's list, a scale set first.
+    kit_scale(p);press(p,'no');p.run(300)
+    press(p,'t1');p.run(400);p.chord('func','pg_amp');p.run(200);press(p,'down')
+    enc(p,0,4);enc(p,0,4);enc(p,2,4)
+    shot(p,'machine-arp','chord',"AMP SETUP on an OCTA-303 track, the CHORD row: SHPE, STYL and BASS build the chord from the Kit's scale, SCAL says whether the track plays in it.",r)
+    press(p,'down');enc(p,1,4);enc(p,2,4);enc(p,4,4)
+    shot(p,'machine-arp','arp','The ARP row: TRAN, LTCH, MODE, SPD, RNGE and NLEN. Under the list, what the arp plays.',r)
+    press(p,'up');press(p,'t2');p.run(400)
+    shot(p,'machine-arp','chord-src',"The CHORD row on a WAVE track whose SRC page has a chord of its own: SRC and its name. SHPE turned takes over.",r)
+    press(p,'t4');p.run(400);press(p,'down',2)
+    shot(p,'machine-arp','scale','The SCALE row on a FLEX track: whether it plays in the Kit\'s scale.',r)
+
+
 def capture_lfo_phase_smooth(p,r):
     # T1's LFO page, LFO again: PHS and SMT over the six knobs; then the same in MIDI mode.
     press(p,'t1');press(p,'pg_lfo');p.run(800);press(p,'pg_lfo')   # apart: two quick presses are LFO SETUP
@@ -556,7 +616,7 @@ def capture_lfo_phase_smooth(p,r):
     shot(p,'lfo-phase-smooth','stock','LFO a third time: the stock LFO page again.',r)
 
 
-def capture_midi_harmony(p,r):
+def capture_scales_harm(p,r):
     # MIDI T1's NOTE SETUP (FUNC + SRC): HARM (encoder F) turned ON, read back from the
     # window's staged value of slot F (0x460d5cb4 + 4 * 5) and pushed, which commits it to the
     # Part as stock commits CHAN, BANK and PROG; then the NOTE page with NOT2 turned
@@ -567,16 +627,15 @@ def capture_midi_harmony(p,r):
         if p.peek(0x460d5cc8,4)[3]==1: break
         enc(p,5,1)
     else:
-        raise SystemExit('midi-harmony capture: HARM does not reach ON')
+        raise SystemExit('scales capture: HARM does not reach ON')
     press_encoder(p,5)
-    shot(p,'midi-harmony','setup','NOTE SETUP with HARM ON: every note the track plays follows its scale.',r)
     press(p,'pg_playback')
     for _ in range(64):
         if p.peek(0x40171345,1)[0]==68: break
         enc(p,3,1 if p.peek(0x40171345,1)[0]<68 else -1)
     else:
-        raise SystemExit('midi-harmony capture: NOT2 does not reach +4')
-    shot(p,'midi-harmony','note','The NOTE page with HARM ON: NOTE 1:3, degree 1 in octave 3; NOT2 +4 plays the scale\'s third, E 3 on KEY OFF.',r)
+        raise SystemExit('scales capture: NOT2 does not reach +4')
+    shot(p,'scales','harm-note','The NOTE page with HARM ON: NOTE 1:3, degree 1 in octave 3; NOT2 +4 plays the scale\'s third, E 3 on KEY OFF.',r)
 
 
 def press_encoder(p, n):
@@ -608,27 +667,16 @@ def capture_aux_control(p,r):
     shot(p,'aux-control','bus-auto','CHANNELS: BUS AUTO listens on every assigned audio track channel and AUTO CH.',r)
 
 
-def capture_midi_loopback(p,r):
-    # Sample-free fixture starts in audio mode, with MIDI channel 1, DEST EXT.
-    press(p,'midi');press(p,'t1');p.chord('func','pg_playback')
-    shot(p,'midi-loopback','channel-ext','MIDI NOTE SETUP: CHAN 1 uses external output.',r)
-    press_encoder(p,0)
-    shot(p,'midi-loopback','routing-ext','ROUTING: EXT sends to external MIDI.',r)
-    enc(p,0,4)
-    shot(p,'midi-loopback','routing-int','ROUTING: INT sends to the internal MIDI receiver.',r)
-    press_encoder(p,0)
-    shot(p,'midi-loopback','channel-int','MIDI NOTE SETUP: CHAN 1I indicates internal routing.',r)
-    press_encoder(p,0);enc(p,0,4)
-    shot(p,'midi-loopback','routing-both','ROUTING: BOTH sends internally and externally.',r)
-    press_encoder(p,0)
-    shot(p,'midi-loopback','channel-both','MIDI NOTE SETUP: CHAN 1B indicates both destinations.',r)
-    for _ in range(18):
-        enc(p,0,4)
-    shot(p,'midi-loopback','channel-target','MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.',r)
-    press_encoder(p,0)
-    shot(p,'midi-loopback','routing-target','ROUTING: a T1..T8 track shows its audio track in place of DEST.',r)
-    press_encoder(p,0);press(p,'no');press(p,'pg_fx1')
-    shot(p,'midi-loopback','ctrl-target','MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.',r)
+def capture_chords(p,r):
+    # EDIT KIT's scale; RIGHT, CHORD FACTORY filled from it (YES), chord 2 chosen; then MIDI T1's NOTE SETUP, the CHORD row.
+    kit_scale(p)
+    shot(p,'kits','scale',"EDIT KIT: A KEY and B SCAL are the scale of the Kit you are on; RIGHT opens its chords.",r)
+    press(p,'right');press(p,'yes');press(p,'trig2')
+    shot(p,'chords','factory','CHORD FACTORY, in EDIT KIT: the 16 saved chords as boxes, the one edited underlined, its notes on the keys, and SHPE, STYL, BASS, DEGR and OCT.',r)
+    press(p,'no');p.run(300)
+    press(p,'midi');press(p,'t1');p.chord('func','pg_playback');p.run(200);press(p,'down')
+    enc(p,0,4);enc(p,0,4)
+    shot(p,'chords','chord-row',"MIDI NOTE SETUP, CHORD row: the chord the track's keys play, whether it plays in the Kit's scale (SCAL), and HARM.",r)
 
 
 def capture_midi_scales(p,r):
@@ -667,12 +715,14 @@ def capture_masterless_pickup(p,r):
 
 
 def capture_audiomidiout(p,r):
-    # An MKI capture (FUNC + BANK is the MKI's chord). FUNC + BANK opens PATTERN SETTINGS; DOWN, RIGHT enters T1's tab, five DOWNs scroll MIDI OUT (row 7) into view.
+    # An MKI capture (FUNC + BANK is the MKI's chord). FUNC + BANK opens PATTERN SETTINGS; DOWN, RIGHT enters T1's tab, five DOWNs scroll MIDI OUT (row 7) into view, a sixth MIDI DEST (row 8).
     p.chord('func','bank')
     press(p,'down');press(p,'right');press(p,'down',5)
     shot(p,'audiomidiout','row-off','PATTERN SETTINGS, track T1: MIDI OUT scrolled into view, OFF by default.',r)
     enc(p,6,1)  # the LEVEL encoder's row (0x36) edits the row
     shot(p,'audiomidiout','channel','PATTERN SETTINGS, track T1: MIDI OUT set to channel 1.',r)
+    press(p,'down');enc(p,6,1)  # MIDI DEST: BOTH (the default) -> DIN
+    shot(p,'audiomidiout','dest','PATTERN SETTINGS, track T1: MIDI DEST set to DIN, below MIDI OUT on channel 1.',r)
 
 
 def capture_microtuning(p,r):
@@ -717,14 +767,17 @@ def capture_filler(p,r):
     press(p,'yes');press(p,'midi');press(p,'rec')
 
 
-def prepare(remix,project,assignments):
+def prepare(remix,project,assignments,loop=False,image=None):
     label='manual-features' if remix.startswith('../') else remix
     work=OUT/label;work.mkdir(parents=True,exist_ok=True)
-    print('Building '+remix,flush=True)
+    print(('Using '+image+' for ' if image else 'Building ')+remix,flush=True)
     env=dict(os.environ,REMIX=remix,XBUS='1',SPEC='1',BUILD='91')
-    with (work/'build.log').open('w') as f:
-        subprocess.run([sys.executable,'tools/build/build_bus.py'],cwd=ROOT,env=env,stdout=f,stderr=subprocess.STDOUT,check=True)
-    shutil.copy2(ROOT/'out/mainos_bus.bin',work/'image.bin')
+    if image:
+        shutil.copy2(image,work/'image.bin')
+    else:
+        with (work/'build.log').open('w') as f:
+            subprocess.run([sys.executable,'tools/build/build_bus.py'],cwd=ROOT,env=env,stdout=f,stderr=subprocess.STDOUT,check=True)
+        shutil.copy2(ROOT/'out/mainos_bus.bin',work/'image.bin')
     fixture=work/'project'
     if fixture.exists():
         shutil.rmtree(fixture)
@@ -759,6 +812,16 @@ def prepare(remix,project,assignments):
         for bank in fixture.glob('bank*.work'):
             for part in range(1, otp.NPARTS + 1):
                 otp.set_machine_type(fixture, int(bank.stem[4:]), part, 2, 3, guard=False)
+    if remix=='test/machine-arp':
+        for bank in fixture.glob('bank*.work'):
+            def mut(data):
+                for part in range(otp.NPARTS_ALL):    # T1 OCTA-303, T2 WAVE: FLEX machines with the modules' signatures
+                    base=otp.PART_BASE+part*otp.PART_STRIDE+9
+                    for t,(sig,play) in enumerate(((b'TB\x01',(64,38,100,64,64,64)),(b'WV\x01',(64,0,4,64,0,0)))):
+                        data[base+0x22+t]=1
+                        data[base+0x3c+30*t:base+0x3f+30*t]=sig
+                        data[base+0x30+30*t:base+0x36+30*t]=bytes(play)
+            otp._bank_write(fixture,int(bank.stem[4:]),mut,guard=False)
     if remix=='test/seq':
         for bank in fixture.glob('bank*.work'):
             for part in range(1, otp.NPARTS + 1):
@@ -778,7 +841,7 @@ def prepare(remix,project,assignments):
     if assignments and not any(fixture.glob('bank*.work')):
         raise SystemExit(f'{fixture}: set_fx had no banks to write')
     audio=[]
-    if remix=='drummer':
+    if remix=='drummer' or loop:
         # A synthetic drum loop on T1 (modules/drummer/manual_fixture.py), made at capture time.
         sys.path.insert(0,str(ROOT/'modules/drummer'))
         import manual_fixture
@@ -841,16 +904,17 @@ def prepare(remix,project,assignments):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-loopback','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','midi-harmony'])
+    ap.add_argument('groups',nargs='+',choices=['aux-control','seq','core','plocks','features','inserts','bus','extras','machines','probes','midi-scales','midi-follow','utilities','varispeed','usb','octa303','cxosc','granular','distorx','verberation','devilish','delay-pingpong','morph','free-loop','vibrato','tremolo','resonator','void','drummer','clyps','mushrm','atomizer','sawww','audiomidiout','filler','locks-link','masterless-pickup','microtuning','pickup-window','lfo-waves','lfo-phase-smooth','scales','chords','machine-arp','howto'])
     cfg=Path.home()/'.octabam_project'
     ap.add_argument('--project',default=os.environ.get('OT_PROJECT') or (cfg.read_text().strip() if cfg.is_file() else ''))
+    ap.add_argument('--image',default='',help='capture this image (one remix\'s) instead of building it')
     a=ap.parse_args();OUT.mkdir(parents=True,exist_ok=True)
     for group in a.groups:
         assignments=[]
         if group=='locks-link': jobs=[('test/locks-neighbor-link',capture_locks_neighbor,[])]
         elif group=='seq': jobs=[('test/seq',capture_seq,[])]
+        elif group=='howto': jobs=[('octabam',capture_howto,[])]
         elif group=='core': jobs=[('octabam',capture_core,[])]
-        elif group=='midi-loopback':jobs=[('midi-loopback',capture_midi_loopback,[])]
         elif group=='midi-follow':jobs=[('midi-follow',capture_midi_follow,[])]
         elif group=='plocks': jobs=[('octabam',capture_plocks,[(1,'fx2','PLATE REV')])]
         elif group=='audiomidiout':jobs=[('audiomidiout',capture_audiomidiout,[])]
@@ -858,7 +922,9 @@ def main():
         elif group=='filler':jobs=[('filler',capture_filler,[])]
         elif group=='lfo-waves':jobs=[('test/lfo-waves',capture_lfo_waves,[])]
         elif group=='lfo-phase-smooth':jobs=[('test/lfo-phase-smooth',capture_lfo_phase_smooth,[])]
-        elif group=='midi-harmony':jobs=[('test/midi-harmony',capture_midi_harmony,[])]
+        elif group=='scales':jobs=[('test/scales',capture_scales_harm,[])]
+        elif group=='machine-arp':jobs=[('test/machine-arp',capture_machine_arp,[])]
+        elif group=='chords':jobs=[('test/machine-arp',capture_chords,[])]
         elif group=='pickup-window':jobs=[('test/pickup-window',capture_pickup_window,[])]
         elif group=='masterless-pickup':jobs=[('test/masterless-pickup',capture_masterless_pickup,[])]
         elif group=='midi-scales':jobs=[('midi-scales',capture_midi_scales,[])]
@@ -902,7 +968,7 @@ def main():
         for remix,fn,assignments in jobs:
             # Paths use a separate stable label even when registry selects a scratch file.
             label='manual-features' if remix.startswith('../') else remix
-            work=prepare(remix,Path(a.project),assignments)
+            work=prepare(remix,Path(a.project),assignments,loop=fn is capture_howto,image=a.image)
             print('Booting '+label,flush=True)
             with MenuPort((work/'image.bin').resolve(),(work/'card.img').resolve(),'MANUAL','SCREENS',fn is not capture_audiomidiout,log_path=work/'port.log') as p:
                 p.settle()

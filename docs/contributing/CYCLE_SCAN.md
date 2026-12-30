@@ -229,9 +229,9 @@ FX1 and FX2 rows of one setting price the same and are shown once.
 | VOCODER | INT, EXT (def) | 753.1 | 1190.3 | 26.3 % | 149.8 | P reads (movem) 151, arithmetic stalls 127, displaced moves 96 |
 | VOID | SHPE=SIN, SHPE=SQR, SHPE=SAW (dear) | 279.9 | 493.8 | 10.9 % | 59.4 | displaced moves 94, arithmetic stalls 46, branches 36 |
 | BBD | STGS=1024, STGS=4096 (dear) | 365.2 | 520.3 | 11.5 % | 54.3 | displaced moves 50, arithmetic stalls 40, two-word forms 17 |
-| DISTORX | OFF (def) | 1.8 | 4.1 | 0.1 % | 0.1 |  |
-| DISTORX | SD-1 (min) | 180.4 | 285.4 | 6.3 % | 25.8 | displaced moves 38, two-word forms 20, arithmetic stalls 19 |
-| DISTORX | RAT, TURB (min) | 232.9 | 375.4 | 8.3 % | 40.8 | displaced moves 70, arithmetic stalls 35, P reads (movem) 11 |
+| DISTORX | OFF (def) | 1.8 | 3.8 | 0.1 % | 0.1 |  |
+| DISTORX | SD-1 (min) | 132.6 | 161.4 | 3.6 % | 5.2 | P reads (movem) 11, calls 7, arithmetic stalls 3 |
+| DISTORX | RAT, TURB (min) | 175.1 | 215.5 | 4.8 % | 16.9 | arithmetic stalls 12, P reads (movem) 11, calls 7 |
 | EUCLID | every RATE value (5) (def) | 139.8 | 223.2 | 4.9 % | 20.2 | displaced moves 51, arithmetic stalls 20, branches 5 |
 | LOFI2 | RING (max) | 253.2 | 417.2 | 9.2 % | 53.5 | displaced moves 71, arithmetic stalls 35, branches 12 |
 | LOFI2 | DOWN (max) | 408.6 | 638.9 | 14.1 % | 81.6 | displaced moves 88, arithmetic stalls 59, two-word forms 27 |
@@ -389,9 +389,9 @@ have.
   read through it (2).
 - **SHATTER** (6.0 %; 8.4 % before its constants moved to registers and one
   table a channel). Branches (40).
-- **DISTORX** (8.3 % at RAT and TURB). Displaced moves (70), arithmetic stalls
-  (35). The pass (its README) loaded fifteen constants in one word,
-  in the template: 15 words, 0.5 cycles a sample.
+- **DISTORX** (4.8 % at RAT and TURB; 8.3 % before its loops walked their
+  coefficients and state by pointer, its README). Arithmetic stalls (12) and
+  the two table lookups' P reads (11).
 - **TRANSIENT** (5.4 %; 6.0 % before its passes, its README: five
   constants in one word, 5 words and 3.1 cycles a sample) and **EUCLID** (4.9 %;
   5.1 % before EUCLID's pass, its README: the frame advance one
@@ -537,16 +537,17 @@ The sites of each effect's dearest setting, largest first (the full list:
 | 1.00 | arith | `move a,x:(r7+$16)` at bbpreok+39 | `add b,a` at bbpreok+38 |
 | 1.00 | arith | `move a0,x:(r7+$4d)` at bbhsec+12 | `add x,a` at bbhsec+11 |
 
-**DISTORX**, RAT (min): 375.4 cycles a sample, 40.8 of them stalls (after the pass; 375.9 before).
+**DISTORX**, RAT (min): 215.5 cycles a sample, 16.9 of them stalls (after its
+loops walked their state; 375.4 and 40.8 before).
 
 | stall/sample | kind | the instruction that waits | waits on |
 |---|---|---|---|
-| 2.00 | agu | `move (r5)+n5` at dtx_rstage+135 | `move r4,r5` at dtx_rstage+133 |
-| 1.00 | arith | `move a,x0` at dtx_rstage+4 | `asr #$1,a,a` at dtx_rstage+3 |
-| 1.00 | arith | `move a,x1` at dtx_rstage+7 | `mpy x0,y1,a` at dtx_rstage+6 |
-| 1.00 | arith | `move a1,x:(r7+$35)` at dtx_rstage+20 | `mac x1,y0,a` at dtx_rstage+19 |
-| 1.00 | arith | `move a1,b` at dtx_rstage+29 | `mac x0,y1,a` at dtx_rstage+28 |
-| 1.00 | arith | `move a,x0` at dtx_rstage+33 | `asr #$1,a,a` at dtx_rstage+32 |
+| 1.00 | arith | `move b1,x1` at dtx_rstage+27 | `mac x0,y1,b x:(r1)+,y1` at dtx_rstage+26 |
+| 1.00 | arith | `move b,x0` at dtx_rstage+31 | `asr b` at dtx_rstage+30 |
+| 1.00 | arith-tcc | `move b,x0` at dtx_rstage+46 | `tlt x0,b` at dtx_rstage+45 |
+| 1.00 | transfer | `asr a b1,y0` at dtx_rstage+53 | `sub x1,a x:(r2)+,b0` at dtx_rstage+52 |
+| 1.00 | arith | `move a,x0` at dtx_rstage+54 | `asr a b1,y0` at dtx_rstage+53 |
+| 1.00 | arith | `tfr x1,a a,x:(r3)+` at dtx_rstage+57 | `asl #$8,a,a` at dtx_rstage+56 |
 
 **EUCLID**, RATE=1/32 (def): 223.2 cycles a sample, 20.2 of them stalls (after the
  pass; 232.3 and 25.2 before).

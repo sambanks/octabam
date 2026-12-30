@@ -53,7 +53,9 @@ def machine_gate(image):
     # the register C adapter, 8 for begin->sync, 28 for sync->mode, 16 for
     # the field adapters, and 24 for STORE = 228. The extra response local
     # retains the resolved source for all four voices (previous bound: 224).
-    stack_budget = 228
+    # STORE's reader takes 4 more where the remix keeps Part snapshots (its
+    # .snapshot_address call): 232.
+    stack_budget = 232
     arrivals = []
     unexpected_writes = []
     written_addresses = set()

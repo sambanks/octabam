@@ -14,7 +14,7 @@
         .global mc_setup_open, mc_chooser_open, mc_setup_edit6, mc_setup_draw6
         .global mc_main_commit, mc_src_commit, mc_src_commit2
         .global mc_validate_entry, mc_stock_validate, mc_tick, mc_resolve_pb
-        .global mc_lfo_pb, mc_setup_key, mc_row_type
+        .global mc_lfo_pb, mc_setup_key, mc_row_type, mc_call_admit
 
         .equ    ROW0, 5
         .equ    MC_SLOT_BIT, 8              | mc_flags: the client plays the base's slot
@@ -24,7 +24,6 @@
         .equ    KEY_RIGHT, 0x21
         .equ    KEY_LEFT, 0x34
         .equ    PART_OFF, 0x8ed80
-        .equ    PB_TABLE, 0x400d5f38
         .equ    MC_LIST, 0x460e7386         | the list: +0 top row, +8 cursor, +16 rows
 
 | Branches to `out` unless the row in `reg` is a client's (5 .. MC_END-1).
@@ -53,6 +52,19 @@ mc_row_flags:
         lea     mc_flags-4*ROW0,%a0
         move.l  (%a0,%d0.l*4),%d0
         movea.l (%sp)+,%a0
+        rts
+
+| mc_call_admit(fn, part, track, sig), from C: a client's admit routine in
+| HOOKS' admit ABI (a0 = Part', d0 = the track, a1 = the signature's place ->
+| d0 = 0, or the message that refuses the track; every other register kept).
+mc_call_admit:
+        move.l  %a2,-(%sp)
+        movea.l 8(%sp),%a2
+        movea.l 12(%sp),%a0
+        move.l  16(%sp),%d0
+        movea.l 20(%sp),%a1
+        jsr     (%a2)
+        movea.l (%sp)+,%a2
         rts
 
 | 0x400334d8, the name of row 4(sp): a client's name, else stock's formatter.
@@ -144,19 +156,27 @@ mc_chooser_open:
         pea     (0x460e7386).l
         jmp     (0x40078890).l
 
-| 0x4003a52e, SETUP's editor, d2 the row: a client's row edits its base's
-| bytes. A client without the base's slot leaves the slot unedited (a3 = 0:
-| the slot field).
+| 0x4003a52e, SETUP's editor, d2 the row, a3 the field (0..5): a client's
+| row edits its base's bytes. A client without the base's slot leaves a field
+| unedited when its page gives that knob no values (ANALOG BD's hidden first
+| SETUP knob): the page as mc_publish wrote it in mc_pb_table, the counts at
+| page + 0xb2 (descriptor + 0xd2, a long a SETUP knob). d1 and a0 are free here.
 mc_setup_edit6:
         mc_if_client %d2, 2f
         move.l  %d2,%d0
         bsr     mc_row_flags
         btst    #MC_SLOT_BIT,%d0
         bne.s   1f
-        move.l  %a3,-(%sp)
-        tst.l   (%sp)+
+        lea     (mc_pb_table).l,%a0
+        movea.l (%a0,%d2.l*4),%a0
+        move.l  %a0,%d1
+        beq.s   3f                          | no page published: nothing to edit
+        move.l  %a3,%d1
+        lsl.l   #2,%d1
+        adda.l  %d1,%a0
+        tst.l   0xb2(%a0)
         bne.s   1f
-        jmp     (0x4003a624).l
+3:      jmp     (0x4003a624).l
 1:      andi.l  #0xff,%d0
         move.l  %d0,%d2
 2:      move.l  %d2,%d0
@@ -253,7 +273,7 @@ mc_resolve_pb:
         jsr     mc_page
         addq.l  #8,%sp
         jmp     (0x40031ed6).l
-1:      lea     (PB_TABLE).l,%a0
+1:      lea     (mc_pb_table).l,%a0
         jmp     (0x40031ece).l
 
 | 0x4003bff0, LFO SETUP's destination names, a0 the machine byte: a client's
@@ -270,7 +290,7 @@ mc_lfo_pb:
         move.l  (%sp)+,%d1
         movea.l %d0,%a2
         jmp     (0x4003c058).l
-1:      lea     (PB_TABLE).l,%a0
+1:      lea     (mc_pb_table).l,%a0
         jmp     (0x4003c054).l
 
 | 0x4003d1c0, SRC SETUP's key handler, the key at 4(sp). RIGHT on the row of

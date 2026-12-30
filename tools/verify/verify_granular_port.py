@@ -863,8 +863,12 @@ def main() -> int:
         ["m68k-elf-nm", str(ROOT / "out/platform/runtime/runtime.elf")], text=True)
     symbols = {fields[2]: int(fields[0], 16) for fields in
                (line.split() for line in text.splitlines()) if len(fields) == 3}
-    require("built image and symbol table name the same GRANULAR renderer",
-            struct.unpack_from(">I", image.read_bytes(), 0x400D6438 - BASE)[0] == symbols["gr_render"])
+    flex_entry = struct.unpack_from(">I", image.read_bytes(), 0x400D6438 - BASE)[0]
+    rt_bytes = (ROOT / "out/platform/runtime/runtime.bin").read_bytes()
+    require("built image and symbol table reach the linked GRANULAR renderer",
+            flex_entry == symbols["gr_render"]
+            or (flex_entry in symbols.values()
+                and b"\x4e\xf9" + symbols["gr_render"].to_bytes(4, "big") in rt_bytes))
     template = args.project
     if template is None:
         run([sys.executable, str(ROOT / "tools/hw/ot_fresh.py"), "--image", str(image),

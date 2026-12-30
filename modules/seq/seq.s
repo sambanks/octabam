@@ -268,7 +268,7 @@
         .set    TON_STYLE, 6
         .set    MASK_TL,   16           | trigless-lock mask offset (+0x10)
         .set    F_COPY,    0x40016388
-        .include "remix.inc"            | EF_CLIENT from STORE CLIENT_IDS; HAVE_SCALES, HAVE_HARMONY
+        .include "remix.inc"            | EF_CLIENT from STORE CLIENT_IDS; HAVE_SCALES, HAVE_HARM
 | SCAL 8 is KEY: the track's own scale from SCALES (a MIDI track's KEY, or
 | the Part scale), and the default for new settings. Without SCALES the
 | list stops at CHRO and new settings start on MAJ, as before.
@@ -2855,7 +2855,7 @@ wmpl_done:
 
 | d0=value, d2=step, ef_trk=track, ef_dest=flat. Store to bank and CS1.
 ef_midi_lock_store:
-        .if     HAVE_HARMONY
+        .if     HAVE_HARM
         bsr.w   ef_harm_value
         .endif
         movel   %d0,-(%sp)
@@ -2881,9 +2881,9 @@ ef_midi_lock_store:
         moveb   %d0,%a0@
         rts
 
-        .if     HAVE_HARMONY
+        .if     HAVE_HARM
 | ef_harm_value: d0 = the lock byte for ef_dest on MIDI track ef_trk, given
-| the pitch SEQ chose. A track with MIDI HARMONY's HARM ON plays keys in C,
+| the pitch SEQ chose. A track with SCALES' HARM ON plays keys in C,
 | so NOTE is written as the key that plays the pitch (hm_key) and NOT2-4 as
 | the offset between the keys of that note and of NOTE. A track with HARM
 | OFF gets the pitch itself. Other lanes, 64 (no note), 0 and empty (-1)
@@ -4316,7 +4316,7 @@ mpf_context:
         addil   #MIDI_P1_OFF,%d0
         addl    ef_dest,%d0
         jsr     store_part_read        | honors bank context and live snapshot
-        .if     HAVE_HARMONY
+        .if     HAVE_HARM
         tstl    ef_dest
         bne.s   1f
         bsr.w   ef_harm_part           | NOTE on a HARM track: the pitch it plays

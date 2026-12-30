@@ -1,5 +1,25 @@
 """Four-grain FLEX source engine using the stock sample pool."""
+import pathlib
+import runpy
+
 from remix.schema import Category, Detour, Evidence, Gate, Kind, Level, Linked, Module, SymbolRef
+
+_HOOKS_MANIFEST = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "manifest.py"
+
+
+def granular_inc(modules, remix=None):
+    """remix.inc for hooks.s: HOOKS's FLEX renderer / PLAYBACK page chains, and every machine signature
+    present in this remix so GRANULAR never claims a signed machine track whose sample begins GRAN*."""
+    from remix import hooks_flags
+    keys = set(modules) if modules is not None else set()
+    sigs = runpy.run_path(str(_HOOKS_MANIFEST))["all_machine_sigs"](keys)
+    out = [hooks_flags.inc("GRANULAR", keys).rstrip("\n"),
+           f".set GR_GUARD, {int(bool(sigs))}"]
+    if sigs:
+        out.append(".macro gr_machine_sigs")
+        out += [f"    .long 0x{int.from_bytes(sig + bytes(1), 'big'):08x}" for sig in sigs]
+        out += ["    .long 0", ".endm"]
+    return "\n".join(out) + "\n"
 
 MODULE = Module(
     name="granular",
@@ -47,7 +67,7 @@ MODULE = Module(
                 ("gr_page_ready", 4),
             ),
         ),
-        Linked("gr_hooks", "modules/granular/hooks.s", dram=True),
+        Linked("gr_hooks", "modules/granular/hooks.s", dram=True, include=granular_inc),
     ),
     symbol_refs=(
         SymbolRef(
@@ -70,13 +90,7 @@ MODULE = Module(
     ),
     conflicts=(
         ("SYNTH MACHINE", "both replace the FLEX renderer and playback-page resolver"),
-        ("OCTA303", "both replace the FLEX renderer and playback-page resolver"),
-        ("WAVE CF", "both replace the FLEX renderer and playback-page resolver"),
-        ("SAWWW", "both replace the FLEX renderer and playback-page resolver"),
-        ("ANALOG BD", "both replace the FLEX renderer"),
         ("BLACKPYRAMIDS_303", "both replace the FLEX renderer and playback-page resolver"),
-        ("CX OSC", "both replace the FLEX renderer and playback-page resolver"),
-        ("USB MIDI TRACKS", "both replace the FLEX renderer"),
     ),
     gates=(
         Gate("tools/verify/verify_granular.py", remix_arg=False, venv=True),

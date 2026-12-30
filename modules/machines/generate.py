@@ -11,6 +11,8 @@ import c_unit  # noqa: E402  (tools/build/c_unit.py: compile, checks, --check / 
 
 # A sample remix.inc for the assembly check: two clients.
 SAMPLE_INC = """.set MC_END, 7
+.global mc_pb_table
+.set mc_pb_table, 0x400d5f38
 mc_count: .long 2
 mc_sigs: .long 0, 0
 mc_defaults: .long 0, 0
@@ -20,6 +22,8 @@ mc_ticks: .long 0, 0
 mc_keeps: .long 0, 0
 mc_signs: .long 0, 0
 mc_limits: .long 0, 0
+mc_admits: .long 0, 0
+mc_changes: .long 0, 0
 mc_src_names: .long 0, 0, 0, 0, 0, 0, 0
 """
 

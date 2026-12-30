@@ -1012,14 +1012,18 @@ the cells back on a unit.
 
 <a name="trap-bra-back"></a>
 
-### `dsp_asm` does not assemble a backward `bra`, or `jmp` to a window address
+### `dsp_asm` does not assemble a `jmp` to a window address
 
-**Seen:** `bra proc` to an earlier label failed (`InvalidInstruction -- "bra -$51"`)
-and `jmp proc` at `P:0x33e2b` failed; the sizing pass then drifted.
+**Seen:** `jmp proc` at `P:0x33e2b` failed; the sizing pass then drifted.
 
-**Fix:** put trampolines before the code they enter so the branch is forward, or load the address
-into a register and `jmp (rN)`. Dispatch entries must keep `init < proc <= init + 256`
-(`send_probe.entry_points`).
+**Cause:** the assembler encodes only the relative branches and the one-word short `jmp`, whose
+12-bit target cannot reach the window.
+
+**Fix:** load the address into a register and `jmp (rN)`, or branch to it (`bra`, forward or
+backward). Dispatch entries must keep `init < proc <= init + 256` (`send_probe.entry_points`).
+
+**Gate:** `tools/verify/tests/test_dsp_asm_branches.py` holds the branch encodings, both
+directions, long and `-short`.
 
 ## Traps on the ColdFire / DRAM side
 
@@ -1998,8 +2002,8 @@ so it sets the running status DIN's later data bytes are read with.
 **FIX.** For a USB channel or system common event, `usbmidi_rx_decode` runs
 the framer until the FIFO is empty, saves its state at SR `0x2700`, enqueues
 and frames the event, and restores DIN's state (`usbmidi_rx_rs_save` /
-`_restore`). Anything else that injects bytes into this FIFO needs the same;
-MIDI LOOPBACK posts whole messages to the MIDI thread's queue instead.
+`_restore`). Anything else that injects bytes into this FIFO needs the same, or
+posts whole messages to the MIDI thread's queue instead.
 
 **GATE.** `verify_usb_midi_din_mix`: running-status pairs, a USB message
 between a DIN message's two data bytes, a three-byte USB message, and a DIN

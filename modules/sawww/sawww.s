@@ -58,6 +58,12 @@
         .set    STOCK_RENDER,   MC_NEXT_RENDER
         .endif
         .endif
+        .if     HK_FLEX_RENDER
+        .set    STOCK_RENDER,   0x40004008
+        .if     HK_HAS_NEXT_FLEX
+        .set    STOCK_RENDER,   HK_NEXT_FLEX_RENDER
+        .endif
+        .endif
         .set    CURVALS,        0x80000810      | the frame builder's live lane, 72 B a track, locks applied
         .set    CV_STRIDE,      72
         .set    LANE_FX1P1,     18              | FX1 page 1 knobs: lane bytes 18-23 (PARAM_PAGES.md 5a')
@@ -563,6 +569,13 @@ sw_retrig:
         add.l   %d1,%d1
         lea     sw_state,%a2
         tst.l   S_LATCHED(%a2,%d1.l)
+        .if     HK_RETRIG
+        .if     HK_HAS_NEXT_RETRIG
+        beq     .Lrt_not
+        .else
+        beq     .Lrt_out
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_RETRIG
         beq     .Lrt_not                | not an OCTA303 track: the next machine's
@@ -571,6 +584,7 @@ sw_retrig:
         .endif
         .else
         beq     .Lrt_out                | not an OCTA303 track: stock's byte stands
+        .endif
         .endif
         moveq   #0,%d1
         move.b  (%a0,%a1.l),%d1
@@ -583,12 +597,21 @@ sw_retrig:
         lea     8(%sp),%sp
         move.b  (%a0,%a1.l),%d0         | displaced: the byte for the packer's nibble byte
         jmp     RETRIG_RET
+        .if     HK_RETRIG
+        .if     HK_HAS_NEXT_RETRIG
+.Lrt_not:
+        movem.l (%sp),%d1/%a2
+        lea     8(%sp),%sp
+        jmp     HK_NEXT_RETRIG
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_RETRIG
 .Lrt_not:                               | entered as its own detour: it replays the load of a1
         movem.l (%sp),%d1/%a2
         lea     8(%sp),%sp
         jmp     MC_NEXT_RETRIG
+        .endif
         .endif
         .endif
 
@@ -600,14 +623,28 @@ sw_retrig:
 | TB303* sample gets the TB-303 clone (sw_pgdesc); everything else the stock descriptor.
 | ============================================================================
 sw_page:
+        .if     HK_PB_PAGE
+        .if     HK_HAS_NEXT_PAGE
+        lea     -12(%sp),%sp
+        movem.l %d0-%d1/%a0,(%sp)
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_PAGE             | the entry state, for the next machine's resolver
         lea     -12(%sp),%sp
         movem.l %d0-%d1/%a0,(%sp)
         .endif
         .endif
+        .endif
         move.l  0(%a0,%d0.l*4),%d0      | displaced: the machine's descriptor
         cmp.l   #FLEX_P,%d0
+        .if     HK_PB_PAGE
+        .if     HK_HAS_NEXT_PAGE
+        bne     .Lpg_not
+        .else
+        bne     .Lpg_done
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_PAGE
         bne     .Lpg_not                | not FLEX: not ours
@@ -616,6 +653,7 @@ sw_page:
         .endif
         .else
         bne     .Lpg_done
+        .endif
         .endif
         move.l  #PART_SIZE,%d2
         muls.l  %d1,%d2
@@ -631,6 +669,14 @@ sw_page:
         bra     .Lpg_done
 .Lpg_smp:
 .Lpg_stock:
+        .if     HK_PB_PAGE
+        .if     HK_HAS_NEXT_PAGE
+.Lpg_not:
+        movem.l (%sp),%d0-%d1/%a0
+        lea     12(%sp),%sp
+        jmp     HK_NEXT_PAGE
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_PAGE
 .Lpg_not:                               | not ours: the next machine's resolver, as its own detour
@@ -639,11 +685,18 @@ sw_page:
         jmp     MC_NEXT_PAGE
         .endif
         .endif
+        .endif
         move.l  %d5,%d0
 .Lpg_done:
+        .if     HK_PB_PAGE
+        .if     HK_HAS_NEXT_PAGE
+        lea     12(%sp),%sp
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_PAGE
         lea     12(%sp),%sp
+        .endif
         .endif
         .endif
         jmp     RESOLVER_RET
@@ -1088,7 +1141,11 @@ sw_type:
         move.l  %d1,%d0
         bsr     sw_sig
         beq     .Lty_1
+        .if     SW_CLIENT
+        move.l  sw_mc_row,%d0           | a MACHINES client: its row is MACHINES's word, never a constant
+        .else
         moveq   #SW_ROW,%d0
+        .endif
         bra     .Lty_x
 .Lty_1:
         moveq   #1,%d0
@@ -1290,6 +1347,57 @@ sw_mdesc:
         lea     sw_mover,%a1
         moveq   #1,%d1
         bra     sw_clone
+
+        .if     SW_CLIENT
+| ---- SAWWW as a MACHINES client (modules/machines): MACHINES holds the machine list, SRC SETUP, the Part
+|      validator, LFO PMTR names and the pages; SAWWW keeps its engine's sites (the CHROMATIC keys, the
+|      START's command byte, the renderer, and the DSP source seam).
+        .global sw_mc_page, sw_mc_sign, sw_mc_defaults
+        .set    sw_mc_defaults, sw_mdefs
+sw_mc_page:
+        bra     sw_mdesc
+sw_mc_sign:
+        move.l  4(%sp),%a1              | Part'
+        move.l  8(%sp),%d0              | the track
+        moveq   #24,%d1
+        muls.l  %d0,%d1
+        lea     AMP_PAGE(%a1),%a0
+        adda.l  %d1,%a0
+        moveq   #AMP_ATK,%d1
+        move.b  %d1,(%a0)
+        moveq   #AMP_HOLD,%d1
+        move.b  %d1,1(%a0)
+        moveq   #AMP_REL,%d1
+        move.b  %d1,2(%a0)
+        move.l  %d0,-(%sp)
+        bsr     sw_curpart              | a0 = the playing Part', d1 = 0 when no bank
+        move.l  (%sp)+,%d0
+        tst.l   %d1
+        beq     .Lms_x
+        cmp.l   %a0,%a1
+        bne     .Lms_x                  | the battery copy, or another Part: no lane
+        moveq   #CV_STRIDE,%d1
+        muls.l  %d0,%d1
+        lea     CURVALS+12,%a0          | the lane's AMP slots 12..14
+        adda.l  %d1,%a0
+        lsl.l   #6,%d0
+        add.l   #TI_CV_WORDS+24,%d0     | ... and their value words (byte << 8)
+        move.l  %d0,%a1
+        moveq   #AMP_ATK,%d1
+        move.b  %d1,(%a0)
+        lsl.l   #8,%d1
+        move.w  %d1,(%a1)
+        moveq   #AMP_HOLD,%d1
+        move.b  %d1,1(%a0)
+        lsl.l   #8,%d1
+        move.w  %d1,2(%a1)
+        moveq   #AMP_REL,%d1
+        move.b  %d1,2(%a0)
+        lsl.l   #8,%d1
+        move.w  %d1,4(%a1)
+.Lms_x:
+        rts
+        .endif
 
 | sw_lfo_name -- Detour 0x4003bff0 (`mvs.b (a0),d0; lea 0x400d5f38,a0`, 8 bytes) in the LFO PMTR
 | formatter 0x4003bf64 (octa303.s o3_lfo_name, copied): for a PLAYBACK destination the formatter takes the

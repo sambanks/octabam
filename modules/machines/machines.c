@@ -28,6 +28,8 @@ typedef uint32_t (*mc_page_fn)(const volatile uint8_t *type_ptr);
 typedef void (*mc_tick_fn)(void);
 typedef void (*mc_keep_fn)(uint8_t *part, unsigned track, int restore);
 typedef void (*mc_sign_fn)(volatile uint8_t *part, unsigned track);
+typedef void (*mc_change_fn)(volatile uint8_t *part, volatile uint8_t *copy, unsigned track, int entering);
+typedef void (*mc_admit_fn)(void);          /* HOOKS' admit ABI: called through mc_call_admit */
 extern const uint32_t mc_count;
 extern const uint32_t mc_sigs[];            /* 'A' 'B' version 0 */
 extern const uint8_t *const mc_defaults[];  /* 12 knob bytes: page 1, then page 2 */
@@ -37,6 +39,11 @@ extern const mc_tick_fn mc_ticks[];         /* 0: none */
 extern const mc_keep_fn mc_keeps[];         /* 0: none */
 extern const mc_sign_fn mc_signs[];         /* 0: none */
 extern const uint32_t mc_limits[];          /* a client's tracks a Part may hold, 0: no limit */
+extern const mc_admit_fn mc_admits[];       /* 0: none */
+extern const mc_change_fn mc_changes[];     /* 0: none */
+/* machines.s: a0 = part, d0 = track, a1 = sig -> fn's d0: 0, or the message that refuses the track */
+extern uint32_t mc_call_admit(mc_admit_fn fn, volatile uint8_t *part, unsigned track, const uint32_t *sig);
+extern uint32_t mc_pb_table[];              /* 0x400d5f38 up to three clients, else DRAM .data */
 
 static const char limit_msg[] = "MACHINE LIMIT";
 
@@ -109,8 +116,8 @@ static unsigned held(const volatile uint8_t *part, int i, unsigned skip)
 }
 
 /* One copy of a track's signature (the working Part's or its battery copy);
- * 1 on a first signing, after the client's knob defaults. */
-static int sign_one(volatile uint8_t *s, int i)
+ * 1 on a first signing, after the client's knob defaults when `defaults`. */
+static int sign_one(volatile uint8_t *s, int i, int defaults)
 {
     unsigned k;
     int first;
@@ -125,7 +132,7 @@ static int sign_one(volatile uint8_t *s, int i)
         return 0;
     }
     first = sig_at(s) != mc_sigs[i];
-    if (first) {                            /* a first signing: the client's knob defaults */
+    if (first && defaults) {                /* a first signing: the client's knob defaults */
         const uint8_t *d = mc_defaults[i];
         for (k = 0; k < 6; ++k) {
             s[KNOBS1 - SIG + k] = d[k];
@@ -195,12 +202,23 @@ static void trk_init(volatile uint8_t *p, volatile uint8_t *c, unsigned t)
 
 /* A commit of row `row` on track t of a Part: signs the track for a client's
  * row and returns the machine to store (the client's base), else clears a
- * client's signature and returns the row. A change to or from a client gives
- * the track the new machine's init: the client's knob defaults (FLEX's when
- * it leaves for a stock machine) and trk_init. The same client again keeps
- * the patch. A client's row past its limit (the Part's other tracks hold that
- * many of it already) shows MACHINE LIMIT and stores the base unsigned. A
- * first signing calls the client's sign hook, on the Part then its copy. */
+ * client's signature and returns the row. The same client again keeps the
+ * patch.
+ *
+ * Choosing a client's row on another machine's track asks first. Past its
+ * limit (the Part's other tracks hold that many of it already) it shows
+ * MACHINE LIMIT and stores the base unsigned. A client's admit hook that
+ * refuses the track shows its message, and nothing changes: the track's
+ * machine is stored again.
+ *
+ * A change to or from a client gives the track the new machine's init: the
+ * client's knob defaults (FLEX's when it leaves for a stock machine) and
+ * trk_init. A client with a change hook does its own instead: the hook runs
+ * on leaving, while the track is still the client's, and on entering, once
+ * it is; MACHINES writes neither defaults nor trk_init for that side. A track
+ * leaving a client without the hook for one with it gets FLEX's defaults
+ * first. A first signing calls the client's sign hook, on the Part then its
+ * copy. */
 unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
 {
     int i = row >= ROW0 && row - ROW0 < mc_count ? (int)(row - ROW0) : -1;
@@ -210,23 +228,37 @@ unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
         volatile uint8_t *c = ADDR(PART_CS1 + off);
         int was = mc_client(part, t);
         unsigned k;
-        int first, first_c;
-        if (i >= 0 && was != i && mc_limits[i] && held(part, i, t) >= mc_limits[i]) {
-            FN(NOTIFY, const char *, uint32_t)(limit_msg, 0x30);
-            i = -1;
+        int first, first_c, enter, leave;
+        if (i >= 0 && was != i) {
+            if (mc_limits[i] && held(part, i, t) >= mc_limits[i]) {
+                FN(NOTIFY, const char *, uint32_t)(limit_msg, 0x30);
+                i = -1;
+            } else if (mc_admits[i]) {
+                const char *msg = (const char *)mc_call_admit(mc_admits[i], part, t, &mc_sigs[i]);
+                if (msg) {
+                    FN(NOTIFY, const char *, uint32_t)(msg, 0x30);
+                    return part[MACHINE + t];
+                }
+            }
         }
-        first = sign_one(part + SIG + 30u * t, i);
-        first_c = sign_one(c + SIG + 30u * t, i);
+        enter = i >= 0 && was != i && mc_changes[i];
+        leave = was >= 0 && was != i && mc_changes[was];
+        if (leave)
+            mc_changes[was](part, c, t, 0);
+        first = sign_one(part + SIG + 30u * t, i, !enter);
+        first_c = sign_one(c + SIG + 30u * t, i, !enter);
         if (was != i) {
-            if (i < 0 && was >= 0) {        /* leaving for a stock machine: FLEX starts clean */
+            if (was >= 0 && !leave && (i < 0 || enter)) {   /* FLEX starts clean */
                 const volatile uint8_t *d = ADDR(FLEX_DEFAULTS);
                 for (k = 0; k < 6; ++k) {
                     part[KNOBS1 + 30u * t + k] = c[KNOBS1 + 30u * t + k] = d[k];
                     part[KNOBS2 + 30u * t + k] = c[KNOBS2 + 30u * t + k] = d[6 + k];
                 }
             }
-            if (i >= 0 || was >= 0)
+            if (i >= 0 ? !enter : was >= 0 && !leave)
                 trk_init(part, c, t);
+            if (enter)
+                mc_changes[i](part, c, t, 1);
         }
         if (i >= 0 && mc_signs[i]) {
             if (first)
@@ -244,7 +276,7 @@ uint32_t mc_page(unsigned row, const volatile uint8_t *type_ptr)
     return mc_pages[row - ROW0](type_ptr);
 }
 
-/* While the base's slot list is open from a client's row, PB_TABLE[base] is
+/* While the base's slot list is open from a client's row, mc_pb_table[base] is
  * the client's page, so the SETUP knobs beside the list stay the client's. */
 void mc_pick_page(void)
 {
@@ -253,28 +285,28 @@ void mc_pick_page(void)
     if (mc_pick) {
         base = base_of(mc_pick - ROW0);
         page = mc_page(mc_pick, bank_ok() ? part_base() + MACHINE + (U8(UI_TRACK) & 7u) : 0);
-        if (U32(PB_TABLE + 4u * base) != page) {
+        if (mc_pb_table[base] != page) {
             if (!mc_pb_held) {
-                mc_pb_saved = U32(PB_TABLE + 4u * base);
+                mc_pb_saved = mc_pb_table[base];
                 mc_pb_held = (uint8_t)(base + 1u);
             }
-            U32(PB_TABLE + 4u * base) = page;
+            mc_pb_table[base] = page;
         }
     } else if (mc_pb_held) {
-        U32(PB_TABLE + 4u * (mc_pb_held - 1u)) = mc_pb_saved;
+        mc_pb_table[mc_pb_held - 1u] = mc_pb_saved;
         mc_pb_held = 0;
     }
 }
 
 /* Each client's page for the UI track as its row's, for the stock code that
- * reads PB_TABLE by row (SETUP's editor and drawer). A client calls it when
+ * reads mc_pb_table by row (SETUP's editor and drawer). A client calls it when
  * its page changes between ticks. */
 void mc_publish(void)
 {
     const volatile uint8_t *ptr = bank_ok() ? part_base() + MACHINE + (U8(UI_TRACK) & 7u) : 0;
     unsigned i;
     for (i = 0; i < mc_count; ++i)
-        U32(PB_TABLE + 4u * (ROW0 + i)) = mc_pages[i](ptr);
+        mc_pb_table[ROW0 + i] = mc_pages[i](ptr);
 }
 
 /* The UI tick: the pages, a pick's page, then each client's own tick. A pick

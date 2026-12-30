@@ -22,8 +22,10 @@ H = bytes.fromhex
 EVENTS = (
     "loadall_pre", "loadall_post", "loadmask_pre", "loadmask_post", "newproj",
     "bankw_pre", "bankw_post", "pstore_pre", "pstore_post", "preload_post",
-    "bankcopy", "tocs1", "fromcs1", "partsaved", "partclear",
+    "bankcopy", "tocs1", "fromcs1", "partsaved", "partclear", "partreload", "partcopy", "partsnap", "partpaste",
 )
+# The events whose sites are detoured only with a client of theirs.
+PART_EVENTS = ("partreload", "partcopy", "partsnap", "partpaste")
 
 # (module key, symbol prefix, events handled). Table order is run order. A key may
 # be a tuple of module keys: the client is in when all of them are.
@@ -44,6 +46,10 @@ CLIENTS = (
     # Before KITS: a Kit's bus settings go over what auxbus.work gave its slot (kits.s bus_sync).
     ("AUX CONTROL", "ax", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post",
                            "pstore_pre", "pstore_post", "preload_post", "fromcs1", "partsaved", "partclear")),
+    # arp.work: each Part's chords and arps (modules/machine-arp); no CS1 copy. Before KITS: a Kit takes them from its slot.
+    ("MACHINE ARP", "ar", ("loadall_pre", "loadmask_pre", "newproj", "bankw_post",
+                           "pstore_pre", "pstore_post", "preload_post", "bankcopy", "partsaved",
+                           "partclear", "partreload", "partcopy", "partsnap", "partpaste")),
     ("KITS", "kits", ("loadall_pre", "loadall_post", "loadmask_pre", "loadmask_post",
                       "newproj", "bankw_post", "pstore_pre", "pstore_post",
                       "preload_post", "partsaved", "partclear")),
@@ -92,8 +98,13 @@ CLIENTS = (
     # lfophs.work: PHS and SMT of every Part's LFOs (modules/lfo-phase-smooth); no CS1 copy
     ("LFO PHASE SMOOTH", "lps", ("loadall_post", "loadmask_post", "newproj", "bankw_post",
                                  "pstore_pre", "pstore_post", "preload_post", "bankcopy", "partsaved",
-                                 "partclear")),
+                                 "partclear", "partreload", "partcopy",
+                                 "partsnap", "partpaste")),
 )
+
+
+def part_events(modules):
+    return any(present(key, modules) and set(PART_EVENTS) & set(events) for key, _prefix, events in CLIENTS)
 
 
 # A client's number in the refusal registry (store_refuse) and in ans_tab: only the
@@ -101,11 +112,11 @@ CLIENTS = (
 CLIENT_IDS = {"PLOCKS P2": 0, "KITS": 1, "MIDI SCENES": 2, "PERSISTENT BUFFERS": 3, "MORPH": 4,
               "FREE LOOP": 5, "SCALES": 6, "CHORDS FACTORY": 7, "DRUMMER": 8, "SEQ": 9, PAGES_LOCKS: 10,
               "PATTERN MUTE": 11, "AUDIOMIDIOUT": 12, "FILLER": 13, "LOCKS": 14, "AUX CONTROL": 15,
-              "LFO PHASE SMOOTH": 16}
+              "LFO PHASE SMOOTH": 16, "MACHINE ARP": 17}
 # Ids past the last one every remix carries: their name_tab, ans_tab and store_info_text
 # entries are emitted only when the client is in the remix, so a remix without one is
 # the same bytes as before the id existed. They must stay the highest ids.
-TAIL_IDS = ("AUDIOMIDIOUT", "FILLER", "LOCKS", "AUX CONTROL", "LFO PHASE SMOOTH")
+TAIL_IDS = ("AUDIOMIDIOUT", "FILLER", "LOCKS", "AUX CONTROL", "LFO PHASE SMOOTH", "MACHINE ARP")
 
 
 def _tails(modules):
@@ -121,7 +132,7 @@ def store_inc(modules, remix):
     aux = present("AUX CONTROL", modules)
     tails = _tails(modules)
     labels = {"AUDIOMIDIOUT": "nm_amo", "FILLER": "nm_fil", "LOCKS": "nm_lks", "AUX CONTROL": "nm_ax",
-              "LFO PHASE SMOOTH": "nm_lps"}
+              "LFO PHASE SMOOTH": "nm_lps", "MACHINE ARP": "nm_ar"}
     out = ["ev_ctl:", "        .long   kits_level" if "KITS" in modules else "        .long   0",
            "cp_cbs:", "        .long   name_fp" if "COPY PROJECT" in modules else "        .long   0",
            "name_tab:", "        .long   nm_plk, nm_kits, nm_scn, nm_pbf, nm_mrp, nm_fl, nm_sc, nm_ch, nm_dr, nm_ef, nm_pg, nm_pm"
@@ -143,7 +154,11 @@ def store_inc(modules, remix):
         out += ['nm_ax: .asciz "AUXBUS.WORK"', "        .set    STORE_AUX, 1"]
     if present("LFO PHASE SMOOTH", modules):
         out += ['nm_lps: .asciz "LFOPHS.WORK"', "        .set    STORE_LPS, 1"]
-    for n, sym in ((1, "STORE_TAIL12"), (2, "STORE_TAIL13"), (3, "STORE_TAIL14"), (4, "STORE_TAIL15")):
+    if present("MACHINE ARP", modules):
+        out += ['nm_ar: .asciz "ARP.WORK"', "        .set    STORE_ARP, 1"]
+    if part_events(modules):
+        out += ["        .set    STORE_PARTEV, 1"]
+    for n, sym in ((1, "STORE_TAIL12"), (2, "STORE_TAIL13"), (3, "STORE_TAIL14"), (4, "STORE_TAIL15"), (5, "STORE_TAIL16")):
         if len(tails) > n:
             out += [f"        .set    {sym}, 1"]
     out += [".balign 2", "ans_tab:"]
@@ -154,6 +169,8 @@ def store_inc(modules, remix):
         pre = {k: p for k, p, _e in CLIENTS}[key]
         out.append(f"        .long   {pre}_st_answer" if present(key, modules) else "        .long   0")
     for ev in EVENTS:
+        if ev in PART_EVENTS and not part_events(modules):
+            continue
         out.append(f"ev_{ev}:")
         for key, prefix, handled in CLIENTS:
             if present(key, modules) and ev in handled:
@@ -224,10 +241,20 @@ import runpy
 _PARTS = runpy.run_path(str(Path(__file__).with_name('parts.py')))
 _BASE = MODULE
 
+_PART_DETOURS = (
+    Detour(0x4004AB6A, H("203c0009b332"), "store", "store_partreload",
+           "Part Reload, past its has-saved check and its copies", kind="jmp"),
+    Detour(0x4002932C, H("487818b2202f0008"), "store", "store_partcopy", "Part Copy's entry", kind="jmp", pad_to=8),
+    Detour(0x400292A0, H("202f000841ef0004"), "store", "store_partsnap",
+           "the Part undo snapshot's entry", kind="jmp", pad_to=8),
+    Detour(0x40029A84, H("207946c82456"), "store", "store_partpaste",
+           "Part paste's store (a paste or an undo), after its copy", kind="jmp"),
+)
+
 def select(modules):
     extra = _PARTS['additions'](modules)
     return dict(linked=_BASE.linked + extra['linked'],
-                detours=_BASE.detours + extra['detours'],
+                detours=_BASE.detours + (_PART_DETOURS if part_events(modules) else ()) + extra['detours'],
                 pokes=_BASE.pokes + extra['pokes'],
                 claims=extra['claims'], gates=_BASE.gates + extra['gates'])
 

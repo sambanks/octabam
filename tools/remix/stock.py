@@ -46,6 +46,7 @@ module spans from docs/firmware/DSP.md section 7c, for the index only.
 from __future__ import annotations
 
 import pathlib
+import re
 
 from remix.schema import Category, Claims, Harness, Keep, Kind, MenuEntry, Module, Param
 
@@ -713,11 +714,34 @@ _DIS = ROOT / "vendor/dsp56300/build/source/disassemble/dsp56kDisassemble"
 _reach: dict[str, dict[str, frozenset[int]]] = {}
 
 
-def _reached(payload: str) -> dict[str, frozenset[int]]:
-    """{effect key, or "PLATFORM": every P word its code reaches}."""
-    if payload in _reach:
-        return _reach[payload]
-    import re as _re, subprocess as _sp, sys as _sys, tempfile as _tf
+_LINE = re.compile(r"^([0-9a-f]{6}):\s+(.*?)\s*;\s*([0-9a-f]{6})( [0-9a-f]{6})?\s*$")
+_STOP = re.compile(r"^(jmp|bra|rts|rti|stop)\b")
+_TARGET = re.compile(r"func_([0-9a-f]+)|>\$([0-9a-f]+)")
+_insns: dict[str, dict[int, tuple[str, int]]] = {}
+
+
+def _decode_words(words, pc: int) -> dict[int, tuple[str, int]]:
+    """{address: (text, words)} of P words decoded at `pc` by the vendored
+    disassembler."""
+    import subprocess as _sp, tempfile as _tf
+    tmp = pathlib.Path(_tf.mkdtemp(prefix="stockreach")) / "m.bin"
+    tmp.write_bytes(b"".join(w.to_bytes(3, "little") for w in words))
+    out = _sp.run([str(_DIS), "-in", str(tmp), "-pc", f"{pc:x}", "-le"],
+                  capture_output=True, text=True, check=True).stdout
+    insn = {}
+    for line in out.splitlines():
+        m = _LINE.match(line)
+        if m:
+            insn[int(m[1], 16)] = (m[2], 2 if m[4] else 1)
+    return insn
+
+
+def _decoded(payload: str) -> dict[int, tuple[str, int]]:
+    """{address: (text, words)} of every instruction in one payload's P
+    records of the stock image."""
+    if payload in _insns:
+        return _insns[payload]
+    import sys as _sys
     _sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
     import toolpath  # noqa: F401
     import dsp_modmap as dm
@@ -725,23 +749,30 @@ def _reached(payload: str) -> dict[str, frozenset[int]]:
     va, ln = [(v, l) for t, v, l in dm.PAYLOADS if t == payload][0]
     mods, b = dm.modules(img, va, ln)
     insn: dict[int, tuple[str, int]] = {}     # address -> (text, words)
-    tmp = pathlib.Path(_tf.mkdtemp(prefix="stockreach"))
-    line_re = _re.compile(r"^([0-9a-f]{6}):\s+(.*?)\s*;\s*([0-9a-f]{6})( [0-9a-f]{6})?\s*$")
     for space, addr, cnt, data in mods:
         if space != 0:
             continue
-        (tmp / "m.bin").write_bytes(b[data:data + cnt * 3])
-        out = _sp.run([str(_DIS), "-in", str(tmp / "m.bin"), "-pc", f"{addr:x}",
-                       "-le"], capture_output=True, text=True, check=True).stdout
-        for line in out.splitlines():
-            m = line_re.match(line)
-            if m:
-                insn[int(m[1], 16)] = (m[2], 2 if m[4] else 1)
+        words = [b[data + i * 3] | b[data + i * 3 + 1] << 8 | b[data + i * 3 + 2] << 16
+                 for i in range(cnt)]
+        insn.update(_decode_words(words, addr))
     if not insn:
         raise RuntimeError(f"payload {payload}: the disassembler decoded "
                            f"nothing ({_DIS})")
-    stop = _re.compile(r"^(jmp|bra|rts|rti|stop)\b")
-    target = _re.compile(r"func_([0-9a-f]+)|>\$([0-9a-f]+)")
+    _insns[payload] = insn
+    return insn
+
+
+def _reached(payload: str) -> dict[str, frozenset[int]]:
+    """{effect key, or "PLATFORM": every P word its code reaches}."""
+    if payload in _reach:
+        return _reach[payload]
+    import sys as _sys
+    _sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+    import toolpath  # noqa: F401
+    import dsp_modmap as dm
+    img = dm.IMG.read_bytes()
+    insn = _decoded(payload)
+    stop, target = _STOP, _TARGET
 
     def walk(seeds):
         seen, work = set(), list(seeds)
@@ -798,3 +829,135 @@ def pinned(payload: str, harvest) -> tuple[tuple[int, int, str, str], ...]:
         else:
             runs.append([w, 1, owner[w], set(by_word[w])])
     return tuple((a, n, k, ", ".join(sorted(c))) for a, n, k, c in runs)
+
+
+# ---- moving a pinned routine out of the way ----------------------------------
+# A pinned routine splits its harvested run in two (DARK REV's 35 words in
+# SPRING's span cut PLATE + SPRING's 1,657 words into 1,414 and 208). When
+# the placer cannot fit a remix around it, the build may copy the routine to
+# the top of its run instead and point the kept callers at the copy -- the
+# same move ANALOG BD's integrate step makes for this routine by hand
+# (tools/build/ab_image.py). relocation() says whether that is safe and what
+# to write. It is the same decode pinned() walks, so the same blind spots
+# apply (a `jsr (rN)`, a P table read); what it requires on top:
+#
+#   * the routine is whole instructions and ends in an unconditional
+#     jmp/bra/rts/rti, so nothing falls through out of it;
+#   * every kept word that reaches it is a two-word instruction whose
+#     extension word is the absolute target (jsr/jmp/Jcc >$addr) -- a
+#     relative or short form is left where it is;
+#   * no other word of the payload, P or X, holds an address inside it
+#     (data, an immediate or a pointer that a register jump could use);
+#   * its own targets inside it are rebased and the ones outside are kept,
+#     and the copy, decoded at its new address, must read exactly that.
+#
+# Anything else keeps today's behaviour: the routine stays and is cut out.
+def relocation(payload: str, at: int, n: int, dest: int, harvest
+               ) -> tuple[list[int], list[tuple[int, int, int]]] | str:
+    """(the routine's words for P:dest, [(P address, stock word, new word)]
+    for each kept caller's extension word), or why the pinned run
+    P:at+n cannot move to P:dest."""
+    import sys as _sys
+    _sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+    import toolpath  # noqa: F401
+    import dsp_modmap as dm
+    img = dm.IMG.read_bytes()
+    va, ln = [(v, l) for t, v, l in dm.PAYLOADS if t == payload][0]
+    mods, b = dm.modules(img, va, ln)
+    insn = _decoded(payload)
+    delta = dest - at
+    if not delta:
+        return "it is already there"
+
+    def word(space, a):
+        for sp_, ra, rc, ro in mods:
+            if sp_ == space and ra <= a < ra + rc:
+                o = ro + (a - ra) * 3
+                return b[o] | b[o + 1] << 8 | b[o + 2] << 16
+        return None
+
+    def targets(text):
+        """Control-flow targets of one instruction's text, as pinned()
+        reads them (a `do` loop's end is printed one past its LA word)."""
+        return [int(m[1] or m[2], 16) for m in _TARGET.finditer(text)
+                if m[1] or text.startswith("do")]
+
+    inside = range(at, at + n)
+    # the routine: whole instructions, ending where nothing falls through
+    a, last = at, None
+    while a < at + n:
+        if a not in insn:
+            return f"P:0x{a:05x} is not an instruction boundary"
+        last = a
+        a += insn[a][1]
+    if a != at + n:
+        return f"its last instruction runs past P:0x{at + n - 1:05x}"
+    if not re.match(r"^(jmp|bra|rts|rti)\b", insn[last][0]):
+        return f"it ends in '{insn[last][0]}', which can fall through"
+    # the copy: rebase every extension word that is an address inside it
+    words = [word(0, at + i) for i in range(n)]
+    rebased = set()
+    want: dict[int, str] = {}
+    a = at
+    while a < at + n:
+        text, nw = insn[a]
+        ts = targets(text)
+        if nw == 2 and words[a - at + 1] in inside:
+            if not any(t in (words[a - at + 1], words[a - at + 1] + 1) for t in ts):
+                return (f"P:0x{a + 1:05x} holds 0x{words[a - at + 1]:06x}, "
+                        f"an address inside it, as data ('{text}')")
+            words[a - at + 1] += delta
+            rebased.add(a + 1)
+        exp = text
+        for t in sorted(set(ts), reverse=True):
+            # a `do` end one past the routine's last word is still its own
+            if at <= t <= at + n and (t < at + n or text.startswith("do")):
+                exp = re.sub(rf"(func_0*|>\$0*){t:x}\b",
+                             lambda m, t=t: f"{m[1]}{t + delta:x}", exp)
+        want[a + delta] = exp
+        a += nw
+    got = _decode_words(words, dest)
+    for d, exp in want.items():
+        g = got.get(d, ("(no instruction)", 0))[0]
+        if re.sub(r"func_0*|>\$0*", "", g) != re.sub(r"func_0*|>\$0*", "", exp):
+            return (f"the copy decodes '{g}' at P:0x{d:05x}, not '{exp}' "
+                    f"(a relative branch out of it, or a short absolute form)")
+    # the callers: every kept instruction that targets a word inside it
+    sp = p_spans(payload)
+    harvest = set(harvest)
+    gone = {w for k in harvest if k in sp for w in range(sp[k][0], sp[k][0] + sp[k][1])}
+    pins = {w for pa, pn, _k, _c in pinned(payload, harvest) for w in range(pa, pa + pn)}
+    live = lambda w: w not in gone or w in pins  # noqa: E731
+    patches, ext = [], set()
+    for ca, (text, nw) in sorted(insn.items()):
+        if ca in inside:
+            continue
+        hit = [t for t in targets(text) if t in inside]
+        if not hit or not live(ca):
+            continue
+        if ca in pins:
+            return f"it is reached from P:0x{ca:05x}, inside another pinned routine"
+        xw = word(0, ca + 1) if nw == 2 else None
+        if xw not in inside or hit != [xw]:
+            return (f"P:0x{ca:05x} '{text}' reaches it through a relative or "
+                    f"short form, not an absolute extension word")
+        new = xw + delta
+        cw = _decode_words([word(0, ca), new], ca).get(ca, ("", 0))[0]
+        if cw != re.sub(rf"(func_0*){xw:x}\b", lambda m: f"func_{new:06x}", text):
+            return f"P:0x{ca:05x} '{text}' decodes '{cw}' when retargeted"
+        patches.append((ca + 1, xw, new))
+        ext.add(ca + 1)
+    # nothing else may hold an address inside it: P words still run, X, Y
+    for sp_, ra, rc, ro in mods:
+        for i in range(rc):
+            w = b[ro + i * 3] | b[ro + i * 3 + 1] << 8 | b[ro + i * 3 + 2] << 16
+            if w not in inside:
+                continue
+            pa = ra + i
+            if sp_ == 0 and (pa in inside or pa in ext or not live(pa)):
+                continue
+            return (f"{'PXY'[sp_]}:0x{pa:05x} holds 0x{w:06x}, an address "
+                    f"inside it (data, an immediate or a pointer)")
+    if not patches:
+        return "no kept code calls it"
+    return words, patches

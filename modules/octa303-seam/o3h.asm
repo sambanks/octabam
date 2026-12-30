@@ -242,6 +242,7 @@ oh06f:
         move    b1,x:(r7+54)
         move    x:(r7+44),a
         and     #>$e,a
+        add     b,a
         move    a1,x:(r7+60)
         move    x:(r7+44),a
         lsr     #5,a
@@ -291,11 +292,16 @@ oh11r:
         rts
 oh10c:
         move    x:(r7+42),x0
-        move    x0,x:(r7+8)
+        move    x0,x:(r7+12)
         move    x:(r7+32),b
         tst     b
         beq     oh12x
-        do      b,oh12x
+        lua     (r7+3),r6
+        lua     (r7+1),r2
+        move    #>2,n5
+        move    #>6,n2
+        move    #>16777210,n6
+        do      b,oh31t
         move    x:(r7+50),b
         tst     b
         beq     oh19f
@@ -383,26 +389,24 @@ oh20n:
         move    #0,x0
         move    x0,x:(r7+36)
 oh19f:
-        move    x:(r7+15),a
-        move    x:(r7+4),a0
-        asl     #24,a,a
-        move    x:(r7+0),x0
-        sub     x0,a
+        move    x:(r7+7),b
+        move    x:(r7+8),b0
+        asl     #24,b,b
+        clr     a
+        move    x:(r7+0),x1
+        add     b,a
+        sub     x1,a
         asr     #4,a,a
         move    #>555,x0
         move    a1,y0
         mpy     y0,x0,a
         asl     #12,a,a
-        move    x:(r7+0),x0
-        add     x0,a
-        move    a,x:(r7+0)
+        add     x1,a
+        move    a1,x:(r7+0)
         move    a1,x1
-        move    x:(r7+15),a
-        move    x:(r7+4),a0
-        asl     #24,a,a
-        sub     x1,a
-        move    a,x1
-        move    x1,x:(r7+9)
+        sub     x1,b
+        move    b,x1
+        move    x1,x:(r7+13)
         move    x:(r0)+,a
         asl     #16,a,a
         move    x:(r0)+,b
@@ -418,31 +422,7 @@ oh19f:
         sub     b,a
         move    x:(r7+36),b
         tst     b
-        bne     oh13g
-        move    #>1482910,y1
-        cmp     y1,a
-        tge     y1,a
-        move    #>15294306,x0
-        cmp     x0,a
-        tlt     x0,a
-        move    a1,x1
-        move    x1,a
-        asr     #8,a,a
-        move    a1,x0
-        mpy     x0,x0,a
-        asl     #11,a,a
-        move    a1,y0
-        mpy     y0,x0,a
-        asl     #11,a,a
-        move    a1,y0
-        move    #>10923,x0
-        mpy     y0,x0,a
-        asl     #15,a,a
-        move    a1,x0
-        move    x1,a
-        sub     x0,a
-        bra     oh14l
-oh13g:
+        beq     oh13g
         move    x:(r7+38),y1
         cmp     y1,a
         tge     y1,a
@@ -462,109 +442,128 @@ oh13g:
         asl     #15,a,a
         move    a1,x1
         move    x1,a
+        bra     oh14l
+oh13g:
+        move    #>1482910,y1
+        cmp     y1,a
+        tge     y1,a
+        move    #>15294306,x0
+        cmp     x0,a
+        tlt     x0,a
+        move    a1,x1
+        asr     #8,a,a
+        move    #>10923,y1
+        move    a1,x0
+        mpy     x0,x0,a
+        asl     #11,a,a
+        move    a1,y0
+        mpy     y0,x0,a
+        asl     #11,a,a
+        move    a1,x0
+        mpy     x0,y1,a
+        asl     #15,a,a
+        move    a1,x0
+        move    x1,a
+        sub     x0,a
 oh14l:
-        move    a1,x:(r7+10)
-        move    x:(r7+10),a
-        move    x:(r7+13),b
-        move    x:(r7+2),b0
+        lua     (r7+1),r5
+        move    x:(r6)+,b
+        move    x:(r6)+,b0
         asl     #24,b,b
         add     b,a
-        move    x:(r7+12),b
-        move    x:(r7+1),b0
+        move    x:(r5)+,b
+        move    x:(r5)-,b0
         asl     #24,b,b
+        move    (r5)+n5
         sub     b,a
         asr     #7,a,a
         move    x:(r7+33),x0
         move    a1,y0
         mpy     y0,x0,a
         asl     #15,a,a
-        move    #0,a0
+        move    x:(r7+34),y1
         add     b,a
         asr     #24,a,b
-        move    a1,x:(r7+1)
-        move    b1,x:(r7+12)
-        move    x:(r7+14),b
-        move    x:(r7+3),b0
+        move    b,x:(r2)+
+        move    a1,x:(r2)+
+        move    x:(r6)+,b
+        move    x:(r6)+,b0
         asl     #24,b,b
         add     b,a
-        move    x:(r7+13),b
-        move    x:(r7+2),b0
+        move    x:(r5)+,b
+        move    x:(r5)-,b0
         asl     #24,b,b
+        move    (r5)+n5
         sub     b,a
         sub     b,a
         asr     #7,a,a
-        move    x:(r7+34),x0
-        move    a1,y0
-        mpy     y0,x0,a
+        move    a1,x1
+        mpy     y1,x1,a
         asl     #15,a,a
-        move    #0,a0
         add     b,a
         asr     #24,a,b
-        move    a1,x:(r7+2)
-        move    b1,x:(r7+13)
-        move    x:(r7+15),b
-        move    x:(r7+4),b0
+        move    b,x:(r2)+
+        move    a1,x:(r2)+
+        move    x:(r6)+,b
+        move    x:(r6)+,b0
         asl     #24,b,b
         add     b,a
-        move    x:(r7+14),b
-        move    x:(r7+3),b0
+        move    x:(r5)+,b
+        move    x:(r5)-,b0
         asl     #24,b,b
+        move    (r5)+n5
         sub     b,a
         sub     b,a
         asr     #7,a,a
-        move    x:(r7+34),x0
-        move    a1,y0
-        mpy     y0,x0,a
+        move    a1,x1
+        mpy     y1,x1,a
         asl     #15,a,a
-        move    #0,a0
         add     b,a
         asr     #24,a,b
-        move    a1,x:(r7+3)
-        move    b1,x:(r7+14)
-        move    x:(r7+15),b
-        move    x:(r7+4),b0
+        move    b,x:(r2)+
+        move    a1,x:(r2)+
+        move    x:(r5)+,b
+        move    x:(r5)-,b0
         asl     #24,b,b
+        move    (r5)+n5
         sub     b,a
         sub     b,a
         asr     #7,a,a
-        move    x:(r7+34),x0
-        move    a1,y0
-        mpy     y0,x0,a
+        move    (r2)-n2
+        move    a1,x1
+        mpy     y1,x1,a
         asl     #15,a,a
-        move    #0,a0
+        move    (r6)+n6
         add     b,a
         asr     #24,a,b
-        move    a1,x:(r7+4)
-        move    b1,x:(r7+15)
-        move    x:(r7+9),a
-        move    x:(r7+5),x1
+        move    a1,x:(r7+8)
+        move    b1,x:(r7+7)
+        move    x:(r7+13),y1
+        move    y1,a
+        move    x:(r7+9),x1
         sub     x1,a
         asr     #4,a,a
         move    #>333,x0
         move    a1,y0
         mpy     y0,x0,a
         asl     #12,a,a
+        add     x1,a
+        move    a1,x:(r7+9)
         move    a1,x0
-        move    x1,a
-        add     x0,a
-        move    a,x:(r7+5)
-        move    a1,x0
-        move    x:(r7+9),b
+        move    y1,b
         sub     x0,b
-        move    x:(r7+9),a
-        move    x:(r7+6),x1
+        move    y1,a
+        move    x:(r7+10),x1
         sub     x1,a
         asr     #4,a,a
         move    #>719,x0
         move    a1,y0
         mpy     y0,x0,a
         asl     #12,a,a
+        add     x1,a
+        move    a1,x:(r7+10)
         move    a1,x0
-        move    x1,a
-        add     x0,a
-        move    a,x:(r7+6)
-        move    a1,x0
-        move    x:(r7+9),a
+        move    y1,a
         sub     x0,a
         asr     #6,a,a
         move    x:(r7+40),x0
@@ -588,24 +587,17 @@ oh14l:
         move    a1,y0
         mpy     y0,x0,a
         asl     #15,a,a
-        move    #>1482910,y1
-        cmp     y1,a
-        tge     y1,a
-        move    #>15294306,x0
-        cmp     x0,a
-        tlt     x0,a
         move    a1,x1
-        move    x1,a
         asr     #8,a,a
+        move    #>10923,y1
         move    a1,x0
         mpy     x0,x0,a
         asl     #11,a,a
         move    a1,y0
         mpy     y0,x0,a
         asl     #11,a,a
-        move    a1,y0
-        move    #>10923,x0
-        mpy     y0,x0,a
+        move    a1,x0
+        mpy     x0,y1,a
         asl     #15,a,a
         move    a1,x0
         move    x1,a
@@ -615,21 +607,13 @@ oh14l:
         move    a1,y0
         mpy     y0,x0,a
         asl     #12,a,a
-        move    #>1657856,y1
-        cmp     y1,a
-        tge     y1,a
-        move    #>15119360,x0
-        cmp     x0,a
-        tlt     x0,a
-        move    a1,x1
-        move    x1,b
-        move    x:(r7+8),a
-        move    x:(r7+43),x0
-        add     x0,a
+        move    a,b
+        move    x:(r7+12),a
+        move    x:(r7+43),x1
         move    #0,x0
-        tst     a
+        add     x1,a
         tlt     x0,a
-        move    a1,x:(r7+8)
+        move    a1,x:(r7+12)
         asr     a
         move    a1,x0
         asr     #7,b,b
@@ -638,7 +622,6 @@ oh14l:
         asl     #17,b,b
         move    b,x0
         move    x0,b
-        move    x0,x:(r7+11)
         move    x:(r7+55),r1
         move    #>2241,y1
         tst     b
@@ -650,6 +633,7 @@ oh15k:
         asr     #6,b,b
         move    b1,x1
         mpy     y1,x1,b
+        move    x0,y1
         asl     #5,b,b
         move    b0,a
         lsr     #9,a
@@ -657,7 +641,12 @@ oh15k:
         clr     a       b,n1
         move    #>256,x0
         cmp     x0,b
-        bge     oh16f
+        blt     oh16f
+        move    #>256,n1
+        lua     (r1)+n1,r1
+        move    p:(r1),a
+        bra     oh17s
+oh16f:
         move    (r1)+n1
         move    p:(r1)+,x0
         move    p:(r1),a
@@ -668,20 +657,15 @@ oh15k:
         move    a1,x1
         move    x0,a
         add     x1,a
-        bra     oh17s
-oh16f:
-        move    #>256,n1
-        lua     (r1)+n1,r1
-        move    p:(r1),a
 oh17s:
+        move    y1,b
         move    a1,y1
         neg     a
-        move    x:(r7+11),b
         tst     b
         tge     y1,a
         move    x:(r7+60),b
         tst     b
-        beq     oh24d
+        beq     oh32a
         move    x:(r7+51),b
         tst     b
         beq     oh21m
@@ -758,16 +742,16 @@ oh24d:
         move    a1,x:(r7+19)
 oh33o:
         move    a1,x1
-        move    x:(r7+7),x0
+        move    x:(r7+11),x0
         sub     x0,a
         asr     #4,a,a
         move    #>41,x0
         move    a1,y0
         mpy     y0,x0,a
         asl     #12,a,a
-        move    x:(r7+7),x0
+        move    x:(r7+11),x0
         add     x0,a
-        move    a,x:(r7+7)
+        move    a,x:(r7+11)
         move    a1,x0
         move    x1,a
         sub     x0,a
@@ -812,7 +796,7 @@ oh26p:
         lsr     #9,a
         move    a1,y0
         move    p:(r1)+,x0
-        move    x0,x:(r7+11)
+        move    x0,x:(r7+15)
         move    x:(r7+58),r1
         move    #>256,x0
         cmp     x0,b
@@ -834,7 +818,7 @@ oh28f:
         lua     (r1)+n1,r1
         move    p:(r1),a
 oh29s:
-        move    x:(r7+11),x0
+        move    x:(r7+15),x0
         move    a1,y0
         mpy     y0,x0,a
         asl     #9,a,a
@@ -847,6 +831,23 @@ oh27k:
         move    x:(r7+27),b
         tst     b
         tge     y1,a
+        bra     oh25v
+oh32a:
+        move    a1,x:(r7+19)
+        move    a1,x1
+        move    x:(r7+11),x0
+        sub     x0,a
+        asr     #4,a,a
+        move    #>41,x0
+        move    a1,y0
+        mpy     y0,x0,a
+        asl     #12,a,a
+        move    x:(r7+11),x0
+        add     x0,a
+        move    a,x:(r7+11)
+        move    a1,x0
+        move    x1,a
+        sub     x0,a
 oh25v:
         asr     #6,a,a
         move    a1,x1
@@ -860,6 +861,7 @@ oh25v:
         asl     #8,a,a
         move    a,x:(r3)+
         move    a,x:(r3)+
+oh31t:
         move    a,x:(r7+29)
 oh12x:
         rts
@@ -871,17 +873,16 @@ oh30s:
         cmp     x0,a
         tlt     x0,a
         move    a1,x1
-        move    x1,a
         asr     #8,a,a
+        move    #>10923,y1
         move    a1,x0
         mpy     x0,x0,a
         asl     #11,a,a
         move    a1,y0
         mpy     y0,x0,a
         asl     #11,a,a
-        move    a1,y0
-        move    #>10923,x0
-        mpy     y0,x0,a
+        move    a1,x0
+        mpy     x0,y1,a
         asl     #15,a,a
         move    a1,x0
         move    x1,a

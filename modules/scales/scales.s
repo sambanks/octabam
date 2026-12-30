@@ -38,7 +38,7 @@
 | plays as before. A scale outside those seven keeps its ID in sc_lib (a
 | byte per bank, Part and track), saved with the project in scales.work (a
 | STORE client); the native setup record has no byte to spare (MIDI FOLLOW
-| and MIDI HARMONY hold its unused slots). The KEY then holds the tonic in
+| and radiohagen's MIDI Harmony hold its unused slots). The KEY then holds the tonic in
 | Major or Minor (the scale's third), what stock plays for it, and the ID
 | holds while the KEY agrees with it: OFF, or that Major / Minor on any
 | tonic. A KEY changed another way (a Part reload or paste, stock) gives
@@ -87,6 +87,8 @@
         .globl  sc_st_pstore_pre, sc_st_pstore_post, sc_st_preload_post, sc_st_partclear
         .globl  sc_st_answer
         .globl  sc_part, sc_part_mask, sc_follows, sc_kit_put, sc_kit_get, sc_track_ctx
+        .globl  sc_key_turn, sc_scale_turn, sc_key_pick, sc_setup_put
+        .globl  sc_ptonic, sc_ptonic_turn, sc_pscale_turn, sc_part_pick, sc_track_follow, sc_detents  | the kits menu, AMP SETUP
         .balign 2
 
         .equ    SC_COUNT,  52
@@ -139,6 +141,8 @@
         .equ    EDIT_DONE, 0x40027e00   | ... and after the stores
         .equ    ARP_WINDOW, 0x400cfebe  | long: ARP SETUP's window, 0 closed
         .equ    ARP_DRAW,  0x40079d48   | () ARP SETUP's draw
+        .equ    NS_WINDOW, 0x400bc6c0   | long: MIDI NOTE SETUP's window, 0 closed
+        .equ    NS_DRAW,   0x40036548   | () NOTE SETUP's draw
         .equ    KEY_DONE,  0x4007a3ea   | ARP SETUP's KEY store, d5 = the change
         .equ    KEY_OTHER, 0x4007a4cc   | ARP SETUP's handler for encoders past F
         .equ    UI_DELTA,  0x40032510   | (encoder, movement, 1024): stock's detent accumulator
@@ -630,6 +634,17 @@ sc_rot:
 sc_part_mask:
         lea     -8(%sp),%sp
         movem.l %d1/%a1,(%sp)
+        .if     HAVE_ARP                | a key of a track that does not follow the scale (MACHINE ARP): none
+        move.w  %sr,%d0
+        andi.l  #0x700,%d0
+        bne.s   4f                      | the frame interrupt, not a key
+        tst.l   MIDI_MODE
+        bne.s   4f
+        jsr     ar_ui_off
+        tst.l   %d0
+        bne.s   1f
+4:
+        .endif
         jsr     store_part_ui_context
         move.l  %d0,%d1
         bmi.s   1f
@@ -817,6 +832,37 @@ sc_kit_get:
         bsr.w   sc_part_set
 9:      movem.l (%sp),%d0-%d1/%a0-%a1
         lea     16(%sp),%sp
+        rts
+
+| sc_kit_eq: a0 the record, d1 a context -> d0 = 1 when the record has no
+| Part scale or has the context's. Clobbers d1, a0-a1.
+        .globl  sc_kit_eq
+sc_kit_eq:
+        mvz.b   12(%a0),%d0
+        cmpi.l  #0x53,%d0
+        bne.s   8f
+        move.l  %a0,%a1
+        move.l  %d2,-(%sp)
+        move.l  %d1,%d2
+        bsr.w   sc_ptonic
+        mvz.b   14(%a1),%d1
+        cmp.l   %d0,%d1
+        bne.s   7f
+        move.l  %d2,%d1
+        bsr.w   sc_part
+        asr.l   #4,%d0                  | the ID, -1 OFF
+        bpl.s   1f
+        moveq   #0,%d0
+1:      mvz.b   13(%a1),%d1
+        move.l  (%sp)+,%d2
+        cmp.l   %d0,%d1
+        beq.s   8f
+        moveq   #0,%d0
+        rts
+7:      move.l  (%sp)+,%d2
+        moveq   #0,%d0
+        rts
+8:      moveq   #1,%d0
         rts
 
 | ==== the chooser ==========================================================
@@ -1018,53 +1064,17 @@ sc_extra_pick:
 sc_enc:
         moveq   #1,%d0
         cmp.l   sc_mode,%d0
-        bne.w   9f
+        bne.s   9f
         moveq   #5,%d0
         cmp.l   4(%sp),%d0
-        bne.w   9f
-        move.l  8(%sp),%d1
-        cmpi.l  #4,%d1
-        ble.s   1f
-        moveq   #4,%d1
-1:      cmpi.l  #-4,%d1
-        bge.s   2f
-        moveq   #-4,%d1
-2:      pea     1024
-        move.l  %d1,-(%sp)
+        bne.s   9f
+        move.l  8(%sp),-(%sp)
         pea     5
-        jsr     UI_DELTA
-        lea     12(%sp),%sp
+        bsr.w   sc_ptonic_turn
+        addq.l  #8,%sp
         tst.l   %d0
         beq.s   9f
-        lea     -8(%sp),%sp
-        movem.l %d2-%d3,(%sp)
-        move.l  %d0,%d2                 | the detents
-        jsr     store_part_ui_context
-        move.l  %d0,%d3
-        bmi.s   8f
-        move.l  %d3,%d1
-        bsr.w   sc_ptonic
-        add.l   %d0,%d2
-        bpl.s   3f
-        moveq   #0,%d2
-3:      cmpi.l  #11,%d2
-        ble.s   4f
-        moveq   #11,%d2
-4:      move.l  %d3,%d1
-        bsr.w   sc_part
-        moveq   #0,%d1                  | OFF: ID 0, the tonic kept
-        tst.l   %d0
-        bmi.s   5f
-        move.l  %d0,%d1
-        lsr.l   #4,%d1
-5:      lsl.l   #4,%d1
-        or.l    %d2,%d1
-        move.l  %d1,%d0
-        move.l  %d3,%d1
-        bsr.w   sc_part_set
         bsr.w   sc_draw
-8:      movem.l (%sp),%d2-%d3
-        lea     8(%sp),%sp
 9:      rts
 
 | sc_ptonic: d1 a context -> d0 = its Part scale's tonic, kept while OFF.
@@ -1102,9 +1112,7 @@ sc_part_chosen:
         move.l  %d2,%d0
         move.l  %d3,%d1
         bsr.w   sc_part_set
-        tst.l   ARP_WINDOW
-        beq.s   9f
-        jsr     ARP_DRAW
+        bsr.w   sc_redraw
 9:      movem.l (%sp),%d2-%d3
         lea     8(%sp),%sp
         rts
@@ -1381,9 +1389,7 @@ sc_key_chosen:
         mvz.b   UI_TRACK,%d0
         bsr.w   sc_own_set
         move.l  (%sp)+,%d2
-        tst.l   ARP_WINDOW
-        beq.s   12f
-        jsr     ARP_DRAW
+        bsr.w   sc_redraw
 12:     rts
 10:     lea     -12(%sp),%sp
         movem.l %d2-%d4,(%sp)
@@ -1419,9 +1425,7 @@ sc_key_chosen:
         mvz.b   UI_TRACK,%d0
         moveq   #1,%d2
         bsr.w   sc_own_set              | its own scale from now
-        tst.l   ARP_WINDOW
-        beq.s   3f
-        jsr     ARP_DRAW
+        bsr.w   sc_redraw
 3:      movem.l (%sp),%d2-%d4
         lea     12(%sp),%sp
         rts
@@ -1476,10 +1480,29 @@ sc_encoder:
         moveq   #5,%d1
         cmp.l   %d0,%d1
         bne.w   9f
-        lea     -20(%sp),%sp
-        movem.l %d0-%d3/%a0,(%sp)
+        lea     -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
         moveq   #1,%d0
         move.l  %d0,sc_turned           | a turn while pushed is no press
+        moveq   #5,%d0
+        move.l  %d5,%d1
+        bsr.w   sc_key_new
+        sub.l   %d1,%d0
+        move.l  %d0,%d5                 | the change, for stock's store
+        movem.l (%sp),%d0-%d1/%a0-%a1
+        lea     16(%sp),%sp
+        jmp     KEY_DONE
+9:      jmp     KEY_OTHER
+
+| sc_key_new: d0 an encoder, d1 its movement -> d0 = the UI track's KEY
+| after the turn (OFF, C .. B, one a detent, the scale kept), d1 = the KEY
+| before. A track that follows the Part scale takes its own from the Part's
+| first. Clobbers a0-a1.
+sc_key_new:
+        lea     -16(%sp),%sp
+        movem.l %d2-%d5,(%sp)
+        move.l  %d0,%d4                 | the encoder
+        move.l  %d1,%d5                 | its movement
         jsr     store_part_ui_context
         move.l  %d0,%d1
         mvz.b   UI_TRACK,%d0
@@ -1505,18 +1528,8 @@ sc_encoder:
         addq.l  #1,%d1                  | C .. B: 1 .. 12
 1:      move.l  %d1,-(%sp)              | the ordinal
         move.l  %d0,-(%sp)              | mode << 4 | tonic, or -1
-        move.l  %d5,%d1
-        cmpi.l  #4,%d1                  | MIDI SCALES' accumulator: four counts a step
-        ble.s   2f
-        moveq   #4,%d1
-2:      cmpi.l  #-4,%d1
-        bge.s   3f
-        moveq   #-4,%d1
-3:      pea     1024
-        move.l  %d1,-(%sp)
-        pea     5
-        jsr     UI_DELTA
-        lea     12(%sp),%sp
+        move.l  %d5,%d0
+        bsr.w   sc_detents
         move.l  (%sp)+,%d1              | mode << 4 | tonic, or -1
         add.l   (%sp)+,%d0              | the new ordinal
         bpl.s   4f
@@ -1539,12 +1552,268 @@ sc_encoder:
         move.l  (%sp)+,%d0
 7:      or.l    %d1,%d0
         bsr.w   sc_key_encode
-8:      sub.l   %d2,%d0
-        move.l  %d0,%d5                 | the change, for stock's store
-        movem.l (%sp),%d0-%d3/%a0
-        lea     20(%sp),%sp
-        jmp     KEY_DONE
-9:      jmp     KEY_OTHER
+8:      move.l  %d2,%d1
+        movem.l (%sp),%d2-%d5
+        lea     16(%sp),%sp
+        rts
+
+| sc_detents: d0 a movement, d4 its encoder -> d0 = the detents stock's
+| accumulator gives (four counts a step). Clobbers d1, a0-a1.
+sc_detents:
+        move.l  %d0,%d1
+        cmpi.l  #4,%d1                  | MIDI SCALES' accumulator: four counts a step
+        ble.s   2f
+        moveq   #4,%d1
+2:      cmpi.l  #-4,%d1
+        bge.s   3f
+        moveq   #-4,%d1
+3:      pea     1024
+        move.l  %d1,-(%sp)
+        move.l  %d4,-(%sp)
+        jsr     UI_DELTA
+        lea     12(%sp),%sp
+        rts
+
+| ==== the scale settings outside ARP SETUP ==================================
+| C calls (d0-d1/a0-a1 scratch) for another editor of the same settings:
+| CHORDS FACTORY's SCALE row in MIDI NOTE SETUP. The KEY is the same byte
+| ARP SETUP's encoder F turns, and the choosers are the same, so either
+| screen shows what the other set.
+|   sc_key_turn(enc, movement)    the UI track's KEY, as ARP SETUP's F turns it
+|   sc_scale_turn(enc, movement)  the UI track's scale: the next or previous
+|                                 in the chooser's order, its own from now
+|   sc_key_pick()                 the track's chooser (FOLLOW PART first)
+|   sc_setup_put(offset, value)   the UI track's setup byte, stored as the KEY
+| A change draws ARP SETUP or NOTE SETUP again when either is open.
+
+sc_key_turn:
+        lea     -8(%sp),%sp
+        movem.l %d2-%d3,(%sp)
+        move.l  12(%sp),%d0
+        move.l  16(%sp),%d1
+        bsr.w   sc_key_new
+        cmp.l   %d1,%d0
+        beq.s   9f
+        move.l  %d0,%d1
+        moveq   #KEY,%d0
+        bsr.w   sc_setup_write
+        bsr.w   sc_redraw
+9:      movem.l (%sp),%d2-%d3
+        lea     8(%sp),%sp
+        rts
+
+| d0 an ID, 0 none -> d0 = its index in sc_order, -1 none.
+sc_order_of:
+        lea     sc_order,%a0
+        moveq   #0,%d1
+1:      cmp.b   (%a0,%d1.l),%d0
+        beq.s   2f
+        addq.l  #1,%d1
+        cmpi.l  #SC_COUNT,%d1
+        bne.s   1b
+        moveq   #-1,%d1
+2:      move.l  %d1,%d0
+        rts
+
+| d0 the index now (-1 before the first), d1 the detents, d2 the lowest
+| index allowed -> d0 = the index moved, kept from -1 / d2 to SC_COUNT - 1.
+sc_order_step:
+        add.l   %d1,%d0
+        cmp.l   %d2,%d0
+        bge.s   1f
+        move.l  %d2,%d0
+1:      cmpi.l  #SC_COUNT-1,%d0
+        ble.s   2f
+        moveq   #SC_COUNT-1,%d0
+2:      rts
+
+sc_scale_turn:
+        lea     -12(%sp),%sp
+        movem.l %d2-%d4,(%sp)
+        move.l  16(%sp),%d4
+        move.l  20(%sp),%d0
+        bsr.w   sc_detents
+        move.l  %d0,%d3
+        beq.w   9f
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        mvz.b   UI_TRACK,%d0
+        bsr.w   sc_follows
+        tst.l   %d0
+        beq.s   3f
+        bsr.w   sc_make_own             | following: the Part's tonic and scale, then the turn
+3:      mvz.b   UI_TRACK,%d0
+        bsr.w   sc_track
+        tst.l   %d0
+        bmi.s   1f
+        lsr.l   #4,%d0
+        bsr.s   sc_order_of
+        bra.s   2f
+1:      moveq   #-1,%d0                 | OFF: the first scale on the first detent up
+2:      move.l  %d0,%d4
+        move.l  %d3,%d1
+        moveq   #0,%d2
+        bsr.s   sc_order_step
+        cmp.l   %d4,%d0
+        beq.s   9f
+        lea     sc_order,%a0
+        mvz.b   (%a0,%d0.l),%d0
+        bsr.w   sc_key_chosen           | its own scale, the tonic kept (C from OFF)
+9:      movem.l (%sp),%d2-%d4
+        lea     12(%sp),%sp
+        rts
+
+| sc_ptonic_turn (C call: enc, movement): the Part scale's tonic, C .. B,
+| one a detent -> d0 = 1 when it changed (the Part window's encoder F).
+sc_ptonic_turn:
+        lea     -12(%sp),%sp
+        movem.l %d2-%d4,(%sp)
+        move.l  16(%sp),%d4
+        move.l  20(%sp),%d0
+        bsr.w   sc_detents
+        move.l  %d0,%d2                 | the detents
+        beq.s   8f
+        jsr     store_part_ui_context
+        move.l  %d0,%d3
+        bmi.s   8f
+        move.l  %d3,%d1
+        bsr.w   sc_ptonic
+        move.l  %d0,%d4                 | the tonic before
+        add.l   %d0,%d2
+        bpl.s   3f
+        moveq   #0,%d2
+3:      cmpi.l  #11,%d2
+        ble.s   4f
+        moveq   #11,%d2
+4:      cmp.l   %d4,%d2
+        beq.s   8f
+        move.l  %d3,%d1
+        bsr.w   sc_part
+        moveq   #0,%d1                  | OFF: ID 0, the tonic kept
+        tst.l   %d0
+        bmi.s   5f
+        move.l  %d0,%d1
+        lsr.l   #4,%d1
+5:      lsl.l   #4,%d1
+        or.l    %d2,%d1
+        move.l  %d1,%d0
+        move.l  %d3,%d1
+        bsr.w   sc_part_set
+        bsr.w   sc_redraw
+        moveq   #1,%d0
+        bra.s   9f
+8:      moveq   #0,%d0
+9:      movem.l (%sp),%d2-%d4
+        lea     12(%sp),%sp
+        rts
+
+| sc_pscale_turn (C call: enc, movement): the Part scale, OFF and the scales in
+| the chooser's order, one a detent; the tonic kept.
+sc_pscale_turn:
+        lea     -12(%sp),%sp
+        movem.l %d2-%d4,(%sp)
+        move.l  16(%sp),%d4
+        move.l  20(%sp),%d0
+        bsr.w   sc_detents
+        move.l  %d0,%d3
+        beq.s   9f
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        bmi.s   9f
+        bsr.w   sc_part
+        tst.l   %d0
+        bpl.s   1f
+        moveq   #-1,%d0
+        bra.s   2f
+1:      lsr.l   #4,%d0
+        bsr.w   sc_order_of
+2:      move.l  %d0,%d4
+        move.l  %d3,%d1
+        moveq   #-1,%d2
+        bsr.w   sc_order_step
+        cmp.l   %d4,%d0
+        beq.s   9f
+        tst.l   %d0
+        bmi.s   3f
+        lea     sc_order,%a0
+        mvz.b   (%a0,%d0.l),%d0
+        bra.s   4f
+3:      moveq   #0,%d0                  | OFF
+4:      bsr.w   sc_part_chosen
+9:      movem.l (%sp),%d2-%d4
+        lea     12(%sp),%sp
+        rts
+
+| sc_part_pick: the Part scale's window. sc_track_follow (C call: 1 the Part
+| scale, 0 OFF): the UI's MIDI track.
+sc_part_pick:
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        bmi.s   9f
+        bsr.w   sc_part
+        tst.l   %d0
+        bpl.s   8f
+        moveq   #0,%d0                  | OFF ticked
+8:      lsr.l   #4,%d0
+        moveq   #1,%d1
+        lea     sc_part_chosen,%a0
+        bra.w   sc_pick_mode
+9:      rts
+sc_track_follow:
+        move.l  %d2,-(%sp)
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        bmi.s   9f
+        moveq   #0,%d2
+        tst.l   8(%sp)
+        bne.s   1f
+        moveq   #KEY,%d0                | OFF: a KEY of its own, OFF
+        move.l  %d1,-(%sp)
+        moveq   #0,%d1
+        bsr.w   sc_setup_write
+        mvz.b   UI_TRACK,%d0
+        move.l  (%sp),%d1
+        bsr.w   sc_slot
+        clr.b   (%a0)
+        move.l  (%sp)+,%d1
+        moveq   #1,%d2
+1:      mvz.b   UI_TRACK,%d0
+        bsr.w   sc_own_set
+        bsr.w   sc_redraw
+9:      move.l  (%sp)+,%d2
+        rts
+
+sc_key_pick:
+        jsr     store_part_ui_context
+        move.l  %d0,%d1
+        mvz.b   UI_TRACK,%d0
+        bsr.w   sc_follows
+        tst.l   %d0
+        beq.s   1f
+        moveq   #0,%d0                  | following: FOLLOW PART ticked
+        bra.s   2f
+1:      mvz.b   UI_TRACK,%d0
+        bsr.w   sc_track
+        lsr.l   #4,%d0                  | the ID shown first (OFF: none)
+2:      moveq   #2,%d1
+        lea     sc_key_chosen,%a0
+        bra.w   sc_pick_mode
+
+sc_setup_put:
+        move.l  4(%sp),%d0
+        move.l  8(%sp),%d1
+        bsr.w   sc_setup_write
+                                        | on into sc_redraw
+
+| ARP SETUP or NOTE SETUP drawn again, when open. Clobbers d0-d1, a0-a1.
+sc_redraw:
+        tst.l   ARP_WINDOW
+        beq.s   1f
+        jsr     ARP_DRAW
+1:      tst.l   NS_WINDOW
+        beq.s   9f
+        jsr     NS_DRAW
+9:      rts
 
 | Detour at 0x4009fb58 (`tstl %fp@(-64); bles 0x4009fb80`), stock's output
 | quantization: d7 the MIDI track, a2 the note. A scale stock does not play
@@ -1580,6 +1849,17 @@ sc_output:
         tst.l   %d0
         beq.s   10f
         move.l  %d7,%d0                 | following: the Part scale, OFF as written
+        .if     HAVE_ARP                | ... unless its placed notes stay (MACHINE ARP): as written too
+        mulu.w  #324,%d1                | ArPart (arp.h): m[track].flags
+        lea     ar_set+66,%a0
+        adda.l  %d1,%a0
+        move.b  (%a0,%d0.l*4),%d1
+        btst    #1,%d1
+        bne.s   11f
+        jsr     store_part_midi_context
+        move.l  %d0,%d1
+        move.l  %d7,%d0
+        .endif
         bsr.w   sc_track_ctx
         tst.l   %d0
         bmi.s   11f
@@ -1824,7 +2104,11 @@ kl_tick:
         tst.l   TEXT_OPEN
         bne.w   6f
         tst.l   sc_pfunc
+        .if     HAVE_ARP                | the scale is in the kits menu (KITS, CHORDS FACTORY's ch_km_*)
+        bne.w   6f
+        .else
         bne.s   7f
+        .endif
         tst.l   ARP_WINDOW
         beq.w   6f
         tst.l   MIDI_MODE
@@ -1843,18 +2127,10 @@ kl_tick:
 4:      moveq   #2,%d1
         lea     sc_key_chosen,%a0
         bsr.w   sc_pick_mode
-        bra.s   6f
-7:      jsr     store_part_ui_context   | the Part's window
-        move.l  %d0,%d1
-        bmi.s   6f
-        bsr.w   sc_part
-        tst.l   %d0
-        bpl.s   8f
-        moveq   #0,%d0                  | OFF ticked
-8:      lsr.l   #4,%d0
-        moveq   #1,%d1
-        lea     sc_part_chosen,%a0
-        bsr.w   sc_pick_mode
+        bra.w   6f
+        .if     1 - HAVE_ARP
+7:      bsr.w   sc_part_pick
+        .endif
 6:
         .if     HAVE_SCALE_QUANTIZER
         jsr     store_part_ui_context   | SCALE and ROOT: the Part scale's
@@ -1908,7 +2184,17 @@ kl_current:
 | -1 for stock's keyboard. Scratches d0-d1/a0-a1, as a C call.
 kl_source:
         tst.l   %d1
-        bne.s   kl_midi
+        bne.w   kl_midi
+        .if     HAVE_ARP                | a WAVE track, or one that does not follow the scale (MACHINE ARP): its answer, -2 the Part's
+        move.l  %d0,-(%sp)
+        jsr     ar_key_lights
+        addq.l  #4,%sp
+        moveq   #-2,%d1
+        cmp.l   %d0,%d1
+        beq.s   1f
+        rts
+1:
+        .endif
         jsr     store_part_ui_context   | the Part the UI edits
         move.l  %d0,%d1
         bmi.w   kl_none

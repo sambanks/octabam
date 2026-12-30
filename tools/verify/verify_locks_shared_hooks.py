@@ -14,7 +14,6 @@ known = registry.modules()
 peers = [
     "MIDI SCENES",
     "SCALES",
-    "MIDI LOOPBACK",
     "MIDI FOLLOW",
     "MUTE_MODES",
     "PLAY MODES",

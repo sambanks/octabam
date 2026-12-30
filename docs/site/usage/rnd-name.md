@@ -16,7 +16,7 @@ stock **`[FUNC]` + `[RECORD]`**, **`[PLAY]`**, and **`[STOP]`** shortcuts
 | COPY PROJECT (with COPY PROJECT in the remix) | a date `YYMMDD ` and two words |
 | SAVE SAMPLE AS | two words, no date |
 | NAME THE NEW DIR, NAME THE NEW SET | two words |
-| KITS > SAVE KIT | one short word (7 characters at most) |
+| KITS > EDIT KIT | one short word (7 characters at most) |
 | RENAME PROJECT, PART, ARR, remarks, card | stock; the chord does nothing |
 
 - New projects still start with the stock `PROJECT DDMMYY` default until you

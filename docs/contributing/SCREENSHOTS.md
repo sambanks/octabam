@@ -33,7 +33,7 @@ For a module with no visible LCD change, put a reason on its own line in
 <!-- no-screen: The audio renderer skips silent voices without adding controls. -->
 ```
 
-The PR docs job checks added manifests for at least one recorded emulator
+The PR docs job checks added manifests (a renamed module's is not added) for at least one recorded emulator
 capture with a caption, remix, firmware hash and PNG, or the no-screen
 reason. Reviewers check the reason, coverage of each screen and existing
 screens affected by the change. Run the check locally after committing:
@@ -78,6 +78,7 @@ Groups and what each captures, from the `shot(...)` calls:
 | `core` | `octabam` | rec-trig-mute, quantize-live-rec-toggle, mute-modes, quantizer, rlen-plen, midi-scenes, scenes-p2, plocks-p2, direct-jump-kyoti, reload-from-project |
 | `plocks` | `octabam`, PLATE REV on track 1 | plocks-p2 held lock and released Part value; use a disposable project with trig 1 empty |
 | `features` | `octabam` with REC THRESHOLD, SEQ, RND NAME and STEM REC added and REC TRIG MUTE and LOAD METER removed (a scratch selection; THR and REC_TRIG_MUTE share a hook, and LOAD METER declares a conflict with STEM REC) | seq, rec-threshold, stems, rnd-name |
+| `howto` | `octabam`, a synthetic drum loop on T1 | the how-to pages' own screens: lazy-chop, lock-edit, kits (copied), trackpatterns, apply-scene. `--image <file>` captures a built image instead of building one |
 | `locks-link` | `test/locks-neighbor-link` | LOCKS trig-mode selector and NEIGHBOR SRC SETUP LINK switch |
 | `seq` | `test/seq` | SEQ window and FUNC + BANK clear menu, without capturing the other features |
 | `inserts` | `octabam`, one effect per track (T1 to T3 FX1, T4 FX2) | setup and main pages of SPECTRUM, CHARACTER, MODULATION, DELAY |
@@ -92,7 +93,6 @@ Groups and what each captures, from the `shot(...)` calls:
 | `atomizer` | `test/atomizer`, ATOMIZER on track 2 FX2 | ATOMIZER setup and main pages |
 | `void` | `test/void` | VOID FX2 setup and main pages on track 2 |
 | `morph` | `morph` (test remix) | morph: the window on T1 armed, then STEPS 8 and x 2 |
-| `midi-loopback` | `midi-loopback` | midi-loopback (EXT/INT/BOTH windows and CHAN indicators) |
 | `midi-follow` | `midi-follow` | midi-follow (source selection and FOLLOW register window) |
 | `midi-scales` | `midi-scales` | midi-scales (OFF, Major, Dorian, Mixolydian) |
 | `probes` | `cfmeter` | CF METER |
@@ -178,9 +178,6 @@ mkdocs build --strict --config-file docs/site/mkdocs.yml
 ```
 
 Name the groups, project and remix in the PR body.
-
-The `midi-loopback` group uses a sample-free fixture starting on audio track 1,
-with MIDI channel 1 and routing EXT. Pass that local fixture with `--project`.
 
 The `midi-scales` group uses a sample-free fixture starting on audio track 1,
 with MIDI KEY OFF. Pass that local fixture with `--project`.

@@ -38,7 +38,15 @@ nav:
       - What's New: whats-new.md
       - About: about.md
   - How-to:
+      - Put a Kit in one scale: howto/kit-scale.md
+      - Chords and arps on WAVE, CX OSC and OCTA-303: howto/machine-chords-arps.md
       - Chords from a scale on a MIDI track: howto/midi-chords-scales.md
+      - Make MIDI tracks work together: howto/midi-tracks.md
+      - Chop a break with Lazy Chop: howto/lazy-chop.md
+      - Turn one pattern into a set with Kits: howto/kits-set.md
+      - Change things live without stopping: howto/live.md
+      - Get more from scenes: howto/scenes.md
+      - Tips and Tricks: howto/tips.md
   - Octabam Manual:
       - Introduction: reference/manual/index.md
       - Effects:
@@ -59,6 +67,7 @@ nav:
           - CX OSC: reference/manual/machines/cxosc.md
           - OCTA-303: reference/manual/machines/octa303.md
           - WAVE: reference/manual/machines/wavecf.md
+          - Chord and Arp: reference/manual/machines/machine-arp.md
       - Sequencer:
           - Bar LED: reference/manual/sequencer/bar-led.md
           - Direct Jump: reference/manual/sequencer/direct-jump-kyoti.md
@@ -97,8 +106,7 @@ nav:
           - CC Feedback: reference/manual/midi-usb/cc-feedback.md
           - CC Map: reference/manual/midi-usb/cc-map.md
           - Chords Factory: reference/manual/midi-usb/chords.md
-          - MIDI Harmony: reference/manual/midi-usb/midi-harmony.md
-          - MIDI Loopback: reference/manual/midi-usb/midi-loopback.md
+          - MIDI Follow: reference/manual/midi-usb/midi-follow.md
           - Scales: reference/manual/midi-usb/scales.md
           - Screen: reference/manual/midi-usb/screen.md
           - USB: reference/manual/midi-usb/usb.md

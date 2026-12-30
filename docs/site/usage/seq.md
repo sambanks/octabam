@@ -145,7 +145,7 @@ On audio tracks, **C** and **F** are blank.
 
 On MIDI tracks, **A** **SCAL** chooses MAJ, MIN, PENT, DOR, PHR, MIX,
 WHOL, CHRO or KEY. New tracks start at KEY, which plays the track's own
-scale: its **KEY** in **NOTE SETUP**, or the Part scale it follows. **B**
+scale: its own **KEY** in **MIDI ARP SETUP**, or the Kit's scale. **B**
 **ROOT** chooses C through B, and shows the track's tonic under KEY. With
 **HARM** ON in **NOTE SETUP**, SEQ writes the keys that play its notes, so
 the track plays the notes SEQ chose. **C** **VOIC** chooses

@@ -224,11 +224,6 @@ CASES = [
     ("two designs of one behaviour",
      [_cf("alpha", pokes=(_poke(0x40100000),), conflicts=(("BETA", "both retime a cued pattern"),)),
       _cf("beta", pokes=(_poke(0x40100010),))], "declared conflict"),
-    # ---- joined pairs (Module.joins) -------------------------------------
-    # No byte overlaps: MIDI SCENES' own CC sender bypasses MIDI LOOPBACK's
-    # routing, so the pair shares an image only with MIDI LOOPBACK SCENES.
-    ("MIDI LOOPBACK and MIDI SCENES without their bridge",
-     [registry.by_key(k) for k in ("MIDI LOOPBACK", "MIDI SCENES", "STORE", "USB")], "joined pair"),
     # ---- DSP data ranges -------------------------------------------------
     ("two modules on one shared-window range from different payloads",
      [_ranged("alpha", DspRange("y", 0x3a000, 0x100, "buf")),
@@ -386,10 +381,7 @@ def main():
                         ("adjacent pokes, agreeing keepers, ranges on different payloads",
                          CLEAN_CLAIMS),
                         ("a bridge's symbol ref, poke and table ref overriding another's",
-                         CLEAN_OVERRIDES),
-                        ("MIDI LOOPBACK and MIDI SCENES with their bridge",
-                         [registry.by_key(k) for k in ("MIDI LOOPBACK", "MIDI SCENES", "MIDI LOOPBACK SCENES",
-                                                       "STORE", "USB", "MEMORY")])):
+                         CLEAN_OVERRIDES)):
         found = ledger.check(mods)
         if found:
             bad += 1
@@ -651,6 +643,39 @@ def main():
         bad += 1
         print(f"  [FAIL] prints_labels: raw-word slot {_raw.prints_labels}, "
               f"plain select {_plain.prints_labels}")
+
+    # ---- firmware-measured display-formatter stack-buffer bounds ---------
+    import label_fmt as _lfmt
+    for _lbl_case, _mk in (
+        ("a 9-character Formatter.STEPPED label (9 B stack buf = 8 chars + NUL)",
+         lambda: Param(b"MODE", 0, count=2, active=True, formatter=Formatter.STEPPED,
+                       labels=("RING", "999999999"))),
+        ("a 16-character Formatter.WIDE_STEPPED label (16 B stack buf = 15 chars + NUL)",
+         lambda: Param(b"MODE", 0, count=6, active=True, formatter=Formatter.WIDE_STEPPED,
+                       labels=("A", "B", "C", "D", "E", "0123456789ABCDEF"))),
+        ("an 8-character label on a PLAYBACK select widget (8 B stack buf = 7 chars + NUL)",
+         lambda: Param(b"TSTR", 0, count=2, active=True, widget_word=0x40046f10,
+                       labels=("OFF", "12345678"))),
+        ("a 16-character label in label_fmt.emit",
+         lambda: _lfmt.emit(("OK", "0123456789ABCDEF"))),
+    ):
+        try:
+            _mk()
+            bad += 1
+            print(f"  [FAIL] {_lbl_case} was accepted")
+        except ValueError:
+            print(f"  [PASS] {_lbl_case} is refused")
+    _ok_step8 = Param(b"MODE", 0, count=2, active=True, formatter=Formatter.STEPPED,
+                      labels=("RING", "SHIFT UP"))
+    _ok_wide15 = Param(b"MODE", 0, count=6, active=True, formatter=Formatter.WIDE_STEPPED,
+                       labels=("A", "B", "C", "D", "E", "0123456789ABCDE"))
+    _ok_pb7 = Param(b"TSTR", 0, count=2, active=True, widget_word=0x40046f10,
+                    labels=("OFF", "1234567"))
+    if _ok_step8.prints_labels and _ok_wide15.prints_labels and not _ok_pb7.prints_labels:
+        print("  [PASS] exact-limit labels (8-char STEPPED, 15-char WIDE_STEPPED, 7-char PLAYBACK select) are accepted")
+    else:
+        bad += 1
+        print("  [FAIL] exact-limit label params had unexpected prints_labels state")
 
     # ---- the rig's derivations (tools/remix/rig.py) ---------------------
     # The track model is DERIVED, so hold the derivation to the measured
@@ -1034,7 +1059,7 @@ def main():
     _rig = ("FILTER", "SPATIALIZER", "EQUALIZER", "PHASER", "FLANGER", "CHORUS",
                  "PLATE REV", "SPRING REV", "DARK REV", "COMPRESSOR", "LO-FI",
                  "DJ EQ", "COMB FILTER")
-    _want = {"chords": (), "chords-alone": (), "midi-follow": (), "midi-loopback": (), "midi-loopback-scenes": (), "midi-scales": (), "scales": (), "scales-quantizer": (), "mods": (), "ata-write-guard": (), "frame-guard": (), "remote": (), "usb-out-tracks-main-cue": ("PLATE REV",), "usb-out-tracks": (), "usb-out-master": (),
+    _want = {"chords": (), "chords-alone": (), "midi-follow": (), "midi-scales": (), "scales": (), "scales-quantizer": (), "mods": (), "ata-write-guard": (), "frame-guard": (), "remote": (), "usb-out-tracks-main-cue": ("PLATE REV",), "usb-out-tracks": (), "usb-out-master": (),
              "usb-out-tracks-post": (),
              "remix-switch": (), "remix-switch-trace": (),   # REMIX SWITCH's park in dead vectors, no region words
              "rs64": (),   # remix-switch with BBD placed in the shared window: no region words
@@ -1047,7 +1072,7 @@ def main():
              "morph": (),   # STORE + MORPH on the stock effects, no DSP words
              # HOOKS's fixtures (modules/hooks): ColdFire bridges, no DSP words of their own
              "hooks": (), "hooks-boot": (), "hooks-chrom-303": (),
-             "hooks-chrom-bp": ("SPRING REV",),   # BLACKPYRAMIDS's voice in SPRING's words, as blackpyramids-303
+             "hooks-chrom-bp": ("PLATE REV", "SPRING REV"),   # BLACKPYRAMIDS's voice in their words, as blackpyramids-303
              "hooks-core": ("PHASER", "DARK REV"),   # LOAD METER's DSP half in PHASER's (as stock-meter-a), CF METER's readout in DARK's (as cfmeter)
              "hooks-free-loop": (),   # FREE LOOP + REC_TRIG_MUTE + REC THRESHOLD: ColdFire, no DSP words
              "hooks-reload": (),   # FREE LOOP + RELOAD_FROM_PROJECT: ColdFire, no DSP words
@@ -1057,11 +1082,16 @@ def main():
              "hooks-machines-cx": (),   # OCTA303 + CX OSC: ColdFire, no DSP words
              "wavecf": (), "wavecf-octa303": (), "wavecf-machines": (),   # WAVE CF (+ OCTA303, or DRUMMER on MACHINES): ColdFire, no DSP words
              "analog-bassdrum": ("SPRING REV",),
-              "blackpyramids-303": ("SPRING REV",),   # its DSP voice in SPRING's words, as ANALOG BD's
-             "bp-varispeed": ("SPRING REV",),   # blackpyramids-303 + VARISPEED (ColdFire only) + STORE
-             "clyps-bp": ("SPRING REV",),   # CLYPS beside BLACKPYRAMIDS_303: the voice in SPRING's words
+              "blackpyramids-303": ("PLATE REV", "SPRING REV"),   # its DSP section in one run of their words (SPRING alone: 820 + 208)
+             # bp-section-fx: BP beside MODULATION, DISTORX, DELAY and VERBERATION; FX1 lists FILTER, EQUALIZER,
+             # MODULATION and DISTORX, so the others give up their words; the VERBs take the reverbs' ids
+             "bp-section-fx": ("SPATIALIZER", "PHASER", "FLANGER", "CHORUS", "PLATE REV", "SPRING REV",
+                               "DARK REV", "COMPRESSOR", "LO-FI", "DJ EQ", "COMB FILTER"),
+             "bp-varispeed": ("PLATE REV", "SPRING REV"),   # blackpyramids-303 + VARISPEED (ColdFire only) + STORE
+             "clyps-bp": ("PLATE REV", "SPRING REV"),   # CLYPS beside BLACKPYRAMIDS_303: the voice in their words
              "clyps-machines": (),   # CLYPS + OCTA303 + WAVE CF + CX OSC: ColdFire, no DSP words
              "clyps-sawww": ("LO-FI", "DJ EQ"),   # CLYPS + SAWWW: SAWWW's words in LO-FI's run, its tables in the curve bank
+             "machines-coexistence": ("LO-FI", "DJ EQ"),   # four MACHINES clients (SAWWW in LO-FI / DJ EQ) + GRANULAR + USB MIDI TRACKS
              "sidechain-compressor": ("SPRING REV",), "kyoti-mute-sidechain": ("SPRING REV",),   # its DSP section in SPRING's words
              # Zac Kyoti's ColdFire modules on the stock effects, no DSP words
              **{_k: () for _k in ("direct-jump-kyoti", "batch-bugfixes", "reload-from-project", "clyps",
@@ -1086,6 +1116,7 @@ def main():
              "track-trig-mode": (), "page-loop": (), "trig-mute": (),   # TRACK TRIG MODE, PAGE LOOP and TRIG MUTE (Hteah): ColdFire, no DSP words, on the 14 stock effects
              # octabam-lazy-chop: octabam-verbs + LAZY CHOP, so the three stock reverbs (CONSUMED), as octabam-verbs
              "rec-cs1-skip": (),   # REC CS1 SKIP: ColdFire, no DSP words, on the 14 stock effects
+             "rec-crosstrack-fix": (),   # REC CROSS-TRACK FIX: ColdFire, one 6-byte poke, on the 14 stock effects
              "part-sram": (), "delay-rest": (), "pickup-xfade": (),   # PART SRAM, DELAY REST, PICKUP XFADE: ColdFire, no DSP words, on the 14 stock effects
              "arr-row-cap": (),   # ARR ROW CAP: ColdFire, no DSP words, on the 14 stock effects
              "browse-path-guard": (),   # BROWSE PATH GUARD: ColdFire, no DSP words, on the 14 stock effects
@@ -1093,7 +1124,7 @@ def main():
              "slow-lfo": (),   # SLOW LFO: ColdFire, no DSP words, on the 14 stock effects
              "lfo-waves": (),   # LFO WAVES: ColdFire, no DSP words, on the 14 stock effects
              "lfo-phase-smooth": (),   # LFO PHASE SMOOTH: ColdFire, no DSP words, on the 14 stock effects
-             "midi-harmony": (),   # MIDI HARMONY: ColdFire, no DSP words, on the 14 stock effects
+             "machine-arp": (),   # MACHINE ARP, CX OSC, OCTA303, WAVE CF: ColdFire, no DSP words, on the 14 stock effects
              "bar-led": (),   # BAR LED: ColdFire, no DSP words, on the 14 stock effects
              "xfcurve": (), "xfcurve-scurve": (),   # XF CURVE: ColdFire, no DSP words, on the 14 stock effects
              "microtuning": (),   # MICROTUNING: ColdFire, no DSP words, on the 14 stock effects
@@ -1113,6 +1144,7 @@ def main():
              "ext-probe": ("EQUALIZER",),   # EXTPROBE takes EQUALIZER's id
              "stock-meter-a": ("PHASER",), "stock-meter-b": ("SPATIALIZER",),   # LOAD METER's DSP half in the given-up effect's words
              "octa303-seam": ("PHASER", "COMPRESSOR", "LO-FI", "DJ EQ"),   # dEVILish takes PHASER's id; the seam's code in COMPRESSOR's and LO-FI's words, its tables in DJ EQ's curve bank
+             "octa303-sawww": ("PHASER", "PLATE REV", "COMPRESSOR", "LO-FI", "DJ EQ"),   # OCTA303 SEAM + SAWWW chained at the source seam; PLATE REV gives up its words to SAWWW
              "sos-capture": ("SPATIALIZER",),   # usb-io-tracks-ab + the recorder fixes
              "cfmeter": ("DARK REV",), "cfmeter-port": ("DARK REV",), "cfmeter-post": ("DARK REV",), "cfmeter-tracks": ("DARK REV",),   # the readout insert's words
              "waveload": ("DARK REV",), "waveload-port": ("DARK REV",),   # CF METER's readout insert, as cfmeter
@@ -1157,6 +1189,7 @@ def main():
              "character-txtr": _rig,   # octabam-bus with the TXTR station
              "octabam-bus": _rig,   # FX1 lists only the three stations: the 13 stock effects give up their DSP code (FX2 is locked, so no row for the reverbs)
              "granular-bus": _rig,   # octabam-bus plus GRANULAR (ColdFire, no DSP words): the same harvest as octabam-bus
+             "delay-ring-reclaim": _rig,   # octabam-bus with DELAY RING RECLAIM replacing DELAY REST: same harvest
              "stations-fx2": _rig}
     for _n in registry.remix_names():
         _r = registry.remix(_n)
@@ -1373,6 +1406,14 @@ def main():
         if _ok:
             print("  [PASS] 'XHARVEST probe' puts both table blocks in SPRING "
                   "REV's X data on both payloads, first-fit, words in the image")
+    # ---- ROOM: placing a payload again when it does not fit ------------
+    # DARK REV kept, PLATE REV and SPRING REV given up: DARK's 35-word
+    # routine inside SPRING's span cuts the run into 1,414 + 208 words.
+    # ROOMFIXA (601 words, a 200-word table) is placed first; ROOMFIXB
+    # then needs 750 words (ROOM 1: the table to PLATE's X data is enough),
+    # 1,000 (ROOM 2: the routine moves to the top, one 1,622-word run) or
+    # 1,100 (fits nowhere: today's refusal, word for word, no ROOM line).
+    bad += _room_probe()
     # ---- a chooser module's declared payloads under SPEC ----------------
     # A module declaring payloads={"B"} and owns_fx2_buffers beside BusVerb
     # passes the ledger (disjoint payloads) and must be placed on B only.
@@ -1684,6 +1725,119 @@ def main():
 
     print("\nOK" if not bad else f"\n{bad} FAILED")
     return 1 if bad else 0
+
+
+
+def _room_probe() -> int:
+    """The three ROOM cases (build_bus._place_payload_room). -> failures."""
+    import hashlib
+    sys.path.insert(0, str(ROOT / "tools/build"))
+    import ab_image
+    import dsp_modmap as _dm
+    bad = 0
+    dirs = [ROOT / "modules/roomfixa", ROOT / "modules/roomfixb"]
+    probe = ROOT / "remixes/_selftest_room.py"
+    table = tuple(0x300000 + i for i in range(200))
+
+    def build(b_words):
+        (dirs[1] / "fixture.asm").write_text(
+            "init:\n        rts\nproc:\n" + "        nop\n" * (b_words - 2) + "        rts\n")
+        return subprocess.run([sys.executable, "tools/build/build_bus.py"],
+                              cwd=ROOT, capture_output=True, text=True,
+                              env={**os.environ, "REMIX": "_selftest_room",
+                                   "XBUS": "1", "SPEC": "1"})
+
+    def last_blocks(out):
+        """{payload: its lines}, the last placement of each."""
+        blocks, cur = {}, None
+        for line in out.splitlines():
+            m = re.match(r"-- payload (\w+) --", line.strip())
+            if m:
+                cur = blocks[m.group(1)] = []
+            elif cur is not None:
+                cur.append(line)
+        return blocks
+
+    try:
+        for d, key, fid, pri, extra in ((dirs[0], "ROOMFIXA", 0x06, 40, f"        ptable={table!r},\n"),
+                                        (dirs[1], "ROOMFIXB", 0x07, 41, "")):
+            d.mkdir(exist_ok=True)
+            (d / "manifest.py").write_text(
+                "from remix.schema import DspSection, Kind, MenuEntry, Module, Param, YBase\n"
+                f"MODULE = Module(name='{d.name}', key='{key}', kind=Kind.DSP_EFFECT,\n"
+                f"    doc='fixture', menu=MenuEntry(fx2_id=0x{fid:02x}, donor_desc=0x400d4a96,\n"
+                f"    abbr=b'R{key[-1]}F', fullname=b'Roomfix{key[-1]}'),\n"
+                "    params=tuple([Param(b'A', 0, active=True)] + [Param()] * 11),\n"
+                f"    dsp=DspSection(asm='modules/{d.name}/fixture.asm', priority={pri},\n"
+                "        ybase=YBase.NEVER,\n" + extra + "))\n")
+        (dirs[0] / "fixture.asm").write_text(
+            "init:\n        rts\nproc:\n        move    #>$fab1e0,r5\n        move    p:(r5),x0\n"
+            + "        nop\n" * 596 + "        rts\n")
+        probe.write_text(
+            "from remix.schema import Remix\n"
+            "REMIX = Remix(name='_selftest_room', doc='scratch', fallback='NONE',\n"
+            "    modules=('ROOMFIXA', 'ROOMFIXB', 'FILTER', 'SPATIALIZER', 'EQUALIZER', 'PHASER',\n"
+            "             'FLANGER', 'CHORUS', 'DELAY', 'DARK REV', 'COMPRESSOR',\n"
+            "             'LO-FI', 'DJ EQ', 'COMB FILTER'))\n")
+        r1, r2 = build(750), build(1000)
+        img2 = (ROOT / "out/mainos_bus.bin").read_bytes() if not r2.returncode else b""
+        r3 = build(1100)
+    finally:
+        probe.unlink(missing_ok=True)
+        for d in dirs:
+            shutil.rmtree(d, ignore_errors=True)
+        for junk in (ROOT / "remixes/__pycache__").glob("_selftest_room*"):
+            junk.unlink(missing_ok=True)
+    for name, r, step in (("ROOM 1", r1, 1), ("ROOM 2", r2, 2)):
+        if r.returncode:
+            bad += 1
+            print(f"  [FAIL] '{name} probe' does not build:\n{r.stdout[-600:]}{r.stderr[-400:]}")
+            continue
+        ok = True
+        steps = sorted(set(re.findall(r"^  ROOM (\d): payload (\w) placed again", r.stdout, re.M)))
+        if steps != [(str(step), "A"), (str(step), "B")]:
+            bad += 1; ok = False
+            print(f"  [FAIL] '{name} probe': placed again as {steps}, expected ROOM {step} on A and B")
+        for p, lines in sorted(last_blocks(r.stdout).items()):
+            text = "\n".join(lines)
+            moved = re.search(r"P:0x([0-9a-f]+)\+35 moved to P:0x([0-9a-f]+)", text)
+            if not re.search(r"PTABLE\s+X:0x[0-9a-f]+.*ROOMFIXA's table  in PLATE REV's X data", text) \
+                    or not re.search(r"^  ROOMFIXB\s+P:", text, re.M) or bool(moved) != (step == 2):
+                bad += 1; ok = False
+                print(f"  [FAIL] '{name} probe' payload {p}: table in X, ROOMFIXB placed and "
+                      f"{'the routine moved' if step == 2 else 'the routine kept'} expected")
+                continue
+            if step == 2:
+                old, new = int(moved.group(1), 16), int(moved.group(2), 16)
+                va, ln = [(v, l) for t, v, l in _dm.PAYLOADS if t == p][0]
+                recs, b = _dm.modules(img2, va, ln)
+
+                def pw(a):
+                    rec = next(x for x in recs if x[0] == 0 and x[1] <= a < x[1] + x[2])
+                    return _dm.w24(b, rec[3] + (a - rec[1]) * 3)
+                words = [pw(new + i) for i in range(35)]
+                words[6] -= new
+                digest = hashlib.sha256(b"".join(w.to_bytes(3, "big") for w in words)).hexdigest()
+                calls = [c for c in ab_image.SHARED_CALLS[p] if pw(c) == 0x0bf080 and pw(c + 1) == new]
+                if (old, new) != ({"A": 0x1586, "B": 0x1346}[p], {"A": 0x1656, "B": 0x1416}[p]) \
+                        or digest != ab_image.SHARED_SHA256 or len(calls) != 3:
+                    bad += 1; ok = False
+                    print(f"  [FAIL] 'ROOM 2 probe' payload {p}: P:0x{old:05x} -> P:0x{new:05x}, "
+                          f"copy {'is' if digest == ab_image.SHARED_SHA256 else 'is NOT'} the stock "
+                          f"routine, {len(calls)} of DARK REV's 3 calls retargeted")
+        if ok:
+            print(f"  [PASS] '{name} probe' places ROOMFIXB on both payloads"
+                  + (": table in PLATE REV's X data" if step == 1 else
+                     ": DARK REV's routine moved to SPRING's top, a stock copy, its 3 calls "
+                     "retargeted in the image"))
+    if not r3.returncode or re.search(r"^  ROOM \d", r3.stdout, re.M) \
+            or "ROOMFIXB does not fit any harvested run" not in r3.stderr:
+        bad += 1
+        print(f"  [FAIL] 'ROOM refusal probe': rc={r3.returncode}, expected today's refusal "
+              f"and no ROOM line:\n{r3.stderr[-400:]}")
+    else:
+        print("  [PASS] 'ROOM refusal probe': a module no step places is refused as before, no ROOM line")
+    return bad
 
 
 if __name__ == "__main__":

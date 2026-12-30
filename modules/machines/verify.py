@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """MACHINES's gate (docs/specs/MACHINES.md).
 
-1. Under Unicorn, MACHINES's unit linked with two test clients (TA plays its
-   base's slot, with a tick and a keep hook; TB does not), for one client and
-   for two: each track's row, the names, the list's drawer and box over every
+1. Under Unicorn, MACHINES's unit linked with up to four test clients (TA
+   plays its base's slot, with a tick and a keep hook; TB has a sign hook and
+   a limit; TC has an admit and a change hook; TD, a fourth, moves mc_pb_table
+   into DRAM), for none to four clients: each track's row, the names, the list's drawer and box over every
    top row, the commits from every starting machine (the Part and its battery
-   copy, the defaults on a first signing only), SRC SETUP's pick of the
-   base's slot list, SETUP's editor and drawer, the page resolver, LFO
-   SETUP's names, the UI tick and the Part validator.
+   copy, the defaults on a first signing only, the change hook in place of
+   the defaults and the init), SRC SETUP's pick of the base's slot list,
+   SETUP's editor and drawer, the page resolver, LFO SETUP's names, the UI
+   tick, the Part validator, the limit, the admit hook's question and
+   refusal, and HOOKS' admit table.
 2. With the real clients (DRUMMER): every hook MACHINES's tables name
    links.
 3. Installed (when out/mainos_bus.bin is a remix carrying MACHINES, given as
@@ -36,16 +39,22 @@ FLEX = 1
 TEST_CLIENTS = (
     ("TA", "ta", b"TA\x01", "TESTA", FLEX, True, ("page", "tick", "keep"), 0),
     ("TB", "tb", b"TB\x02", "TESTB", FLEX, False, ("page", "sign"), 1),
-    ("TC", "tc", b"TC\x03", "TESTC", FLEX, False, ("page",), 0),
+    ("TC", "tc", b"TC\x03", "TESTC", FLEX, False, ("page", "admit", "change"), 0),
+    ("TD", "td", b"TD\x04", "TESTD", FLEX, False, ("page",), 0),
 )
-PAGES = {"TA": 0x41A00000, "TB": 0x41B00000, "TC": 0x41B80000}
-DEFAULTS = {"TA": bytes(range(1, 13)), "TB": bytes(range(21, 33)), "TC": bytes(range(41, 53))}
+PAGES = {"TA": 0x41A00000, "TB": 0x41B00000, "TC": 0x41B80000, "TD": 0x41BC0000}
+DEFAULTS = {"TA": bytes(range(1, 13)), "TB": bytes(range(21, 33)), "TC": bytes(range(41, 53)),
+            "TD": bytes(range(61, 73))}
 TICKS, KEEPS, SEEN, SIGNS, SIGNED_AT, TOASTS = 0x41C00000, 0x41C00004, 0x41C00008, 0x41C0000C, 0x41C00010, 0x41C00020
+TOAST_MSG, ADMITS, ADMIT_ANSWER, ADMIT_AT = 0x41C00024, 0x41C00028, 0x41C0002C, 0x41C00030   # ADMIT_AT: a0, d0, (a1)
+CHANGES, CHANGED_AT = 0x41C00040, 0x41C00044         # CHANGED_AT: 20 bytes a call, two at most
+REFUSE = b"TC REFUSED"
 NOTIFY = 0x4005A2B8
 TEST_UNIT = f"""
         .text
         .global ta_mc_page, ta_mc_tick, ta_mc_keep, ta_mc_defaults, tb_mc_page, tb_mc_defaults, tb_mc_sign
-        .global tc_mc_page, tc_mc_defaults
+        .global tc_mc_page, tc_mc_defaults, tc_mc_admit, tc_mc_change, tc_refuse
+        .global td_mc_page, td_mc_defaults
 ta_mc_page:
         move.l  #0x{PAGES['TA']:08x},%d0
         rts
@@ -54,6 +63,9 @@ tb_mc_page:
         rts
 tc_mc_page:
         move.l  #0x{PAGES['TC']:08x},%d0
+        rts
+td_mc_page:
+        move.l  #0x{PAGES['TD']:08x},%d0
         rts
 ta_mc_tick:
         addq.l  #1,(0x{TICKS:08x}).l
@@ -74,8 +86,40 @@ ta_mc_defaults:
         .byte   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
 tb_mc_defaults:
         .byte   21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32
+tc_mc_admit:                            | HOOKS' admit ABI: records a0, d0, a1's three bytes; answers ADMIT_ANSWER
+        move.l  %a0,(0x{ADMIT_AT:08x}).l
+        move.l  %d0,(0x{ADMIT_AT + 4:08x}).l
+        move.l  (%a1),%d0
+        andi.l  #0xffffff00,%d0
+        move.l  %d0,(0x{ADMIT_AT + 8:08x}).l
+        addq.l  #1,(0x{ADMITS:08x}).l
+        move.l  (0x{ADMIT_ANSWER:08x}).l,%d0
+        rts
+tc_mc_change:                           | records (Part, copy, track, entering, the Part's signature of the track)
+        move.l  (0x{CHANGES:08x}).l,%d0
+        mulu.w  #20,%d0
+        movea.l %d0,%a0
+        adda.l  #0x{CHANGED_AT:08x},%a0
+        move.l  4(%sp),(%a0)+
+        move.l  8(%sp),(%a0)+
+        move.l  12(%sp),(%a0)+
+        move.l  16(%sp),(%a0)+
+        move.l  12(%sp),%d0
+        mulu.w  #30,%d0
+        movea.l 4(%sp),%a1
+        adda.l  %d0,%a1
+        move.l  0x3c(%a1),%d0
+        andi.l  #0xffffff00,%d0
+        move.l  %d0,(%a0)
+        addq.l  #1,(0x{CHANGES:08x}).l
+        rts
 tc_mc_defaults:
         .byte   41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52
+tc_refuse:
+        .asciz  "{REFUSE.decode()}"
+        .balign 2
+td_mc_defaults:
+        .byte   61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72
 """
 # The stock validator's body (0x40002320, after the prologue mc_stock_validate replays):
 # record track 2's first knob byte as stock saw it, clamp it, return as stock returns.
@@ -131,7 +175,8 @@ def unicorn(clients):
             unit = dataclasses.replace(UNIT, include=inc)        # this manifest's tables, not the registry's
             segs, sym = vh._link_units(work, keys, [("MACHINES", unit), ("TEST", client)])
             validator = asm(work, "validator", VALIDATOR)
-            notify = asm(work, "notify", f"addq.l #1,(0x{TOASTS:08x}).l\nrts\n")
+            notify = asm(work, "notify", f"addq.l #1,(0x{TOASTS:08x}).l\nmove.l 4(%sp),%d0\nmove.l %d0,(0x{TOAST_MSG:08x}).l\n"
+                                         f"rts\n")
     finally:
         inc.__globals__["CLIENTS"] = saved
     u = vh._uc(segs)
@@ -157,6 +202,17 @@ def unicorn(clients):
     n = len(clients)
     name = " + ".join(c[0] for c in clients)
     rows = {c[0]: 5 + i for i, c in enumerate(clients)}
+    pb_table = sym["mc_pb_table"]
+    if n <= DECL["STOCK_PB_MAX"]:
+        check(pb_table == PB_TABLE and DECL["pb_refs"](n) == (),
+              f"[{name or 'no client'}] mc_pb_table stays at stock 0x400d5f38 with zero SymbolRefs")
+    else:
+        refs = DECL["pb_refs"](n)
+        check(pb_table != PB_TABLE and [rd(pb_table + 4 * i) for i in range(5)] == list(DECL["STOCK_PAGES"])
+              and tuple(r.addr for r in refs) == DECL["PB_SITES"]
+              and all(r.symbol == "mc_pb_table" for r in refs),
+              f"[{name}] mc_pb_table grown in DRAM (0x{pb_table:08x}), pre-populated with stock's five pages + "
+              f"4 SymbolRefs")
 
     def reset():
         u.mem_write(PARTX, bytes(0x18B2))
@@ -166,7 +222,13 @@ def unicorn(clients):
         u.mem_write(CUR_TRACK, b"\x02")
         for i, p in enumerate(stock_pages):
             wr(PB_TABLE + 4 * i, p)
-        for a in (TICKS, KEEPS, SEEN, SIGNS, TOASTS, SRC_CURSOR, SRC_FOCUS, SRC_WIN):
+        if pb_table != PB_TABLE:
+            for i, p in enumerate(DECL["STOCK_PAGES"]):
+                wr(pb_table + 4 * i, p)
+            for i in range(n):
+                wr(pb_table + 4 * (5 + i), 0)
+        for a in (TICKS, KEEPS, SEEN, SIGNS, TOASTS, TOAST_MSG, ADMITS, ADMIT_ANSWER, CHANGES,
+                  SRC_CURSOR, SRC_FOCUS, SRC_WIN):
             wr(a, 0)
         u.mem_write(sym["mc_pick"], b"\x00")
         u.mem_write(sym["mc_pb_held"], b"\x00")
@@ -274,12 +336,22 @@ def unicorn(clients):
             pc, x, _ = run(sym["mc_main_commit"], 0x40079822, {0: 0, 1: 4, 4: row, 8: PARTX + 0x22 + 4,
                                                                9: BANK})
             client = clients[row - 5] if row >= 5 else None
+            was = next((c for c in clients if c[0] == start), None)
             sig = client[2] if client else bytes(3)
             first = client is not None and start != client[0]
-            left = client is None and start in rows                       # a client's track to a stock machine
+            left = was is not None and client is not was                   # a client's track to another machine
+            enter = first and "change" in client[6]                       # the change hook does its own
+            leave = left and "change" in was[6]
             knobs = rb(PARTX + 0x30 + 120, 6) + rb(PARTX + 0x1E0 + 120, 6)
-            want_knobs = DEFAULTS[client[0]] if first else bytes(range(0x40, 0x4C)) if left else b"\x55" + bytes(11)
-            init = first or left                                           # the machine change's init
+            flexed = left and not leave and (client is None or enter)      # FLEX's defaults
+            want_knobs = (DEFAULTS[client[0]] if first and not enter else bytes(range(0x40, 0x4C)) if flexed
+                          else b"\x55" + bytes(11))
+            init = (first and not enter) or (client is None and left and not leave)   # the machine change's init
+            want_changes = ([(PARTX, SRAM, 4, 0, was[2] + bytes(1))] if leave else []) + \
+                ([(PARTX, SRAM, 4, 1, client[2] + bytes(1))] if enter else [])
+            changes = [tuple(rd(CHANGED_AT + 20 * k + 4 * f) for f in range(4)) + (rb(CHANGED_AT + 20 * k + 16, 4),)
+                       for k in range(rd(CHANGES))]
+            want_admits = int(first and "admit" in client[6])
             pages = [rb(a + 0x11A + 96, 24) + rb(a + 0x2F2 + 120, 30) for a in (PARTX, SRAM)]
             want_pages = INIT_P1 + bytes(12) + INIT_P2 if init else bytes(54)
             lane = rb(0x80000810 + 72 * 4 + 6, 12)
@@ -288,17 +360,21 @@ def unicorn(clients):
             ok = (pc == 0x40079822 and signs == [(PARTX, 4), (SRAM, 4)][:want_signs] and rb(PARTX + 0x22 + 4)[0] == (FLEX if client else row)
                   and rb(PARTX + 0x3C + 120, 3) == sig and rb(SRAM + 0x3C + 120, 3) == sig
                   and knobs == want_knobs and pages[0] == want_pages and pages[1] == want_pages
-                  and (not init or lane == INIT_P1))
+                  and (not init or lane == INIT_P1) and changes == want_changes and rd(ADMITS) == want_admits
+                  and rd(TOASTS) == 0)
             res += 1
             if not ok:
                 bad.append((row, start, rb(PARTX + 0x22 + 4)[0], rb(PARTX + 0x3C + 120, 3), knobs.hex(),
-                            pages[0].hex(), lane.hex()))
+                            pages[0].hex(), lane.hex(), changes, rd(ADMITS)))
             u.mem_write(0x80000810, bytes(0x800))
+    tc_note = ("; TC (a change hook) gets neither defaults nor init: its hook runs on leaving while the track is "
+               "still TC, on entering once it is, FLEX defaults first when it comes from a client without the hook; "
+               "its admit hook is asked once on each entry")
     check(not bad, f"[{name}] mc_main_commit: {res} cases -- a client's row stores FLEX and signs the Part and its "
                    f"battery copy, its defaults on a first signing only; any other row clears it, FLEX's defaults "
                    f"when it leaves a client; a change to or from a client gives the stock new-track AMP, AMP "
                    f"SETUP, LFO and LFO SETUP in both copies and the live lane, FX kept; a first signing calls "
-                   f"the client's sign hook on the Part, then its copy"
+                   f"the client's sign hook on the Part, then its copy{tc_note if n > 2 else ''}"
                    f"{f' {bad}' if bad else ''}")
 
     # 5. SRC SETUP: the commit, and RIGHT on TA's row picking FLEX's slot list
@@ -311,7 +387,7 @@ def unicorn(clients):
     reset()
     wr(SRC_CURSOR, 5)
     run(sym["mc_setup_key"], 0x4003D1CC, stack=(DONE, 0x21))                   # RIGHT on TA's row
-    picked = (rd(SRC_CURSOR), rb(sym["mc_pick"])[0], rd(PB_TABLE + 4))
+    picked = (rd(SRC_CURSOR), rb(sym["mc_pick"])[0], rd(pb_table + 4))
     wr(SRC_FOCUS, 1)
     track(2, "flex")
     pc, x, _ = run(sym["mc_src_commit2"], 0x4005A856, {0: 0, 2: 2, 9: BANK})  # the slot list commits
@@ -320,7 +396,7 @@ def unicorn(clients):
     back = (rd(SRC_CURSOR), rb(sym["mc_pick"])[0])
     run(sym["mc_tick"], 0x40052228)
     check(picked == (FLEX, 5, PAGES["TA"]) and x[1] == FLEX and signed == clients[0][2] and back == (5, 0)
-          and rd(PB_TABLE + 4) == stock_pages[1],
+          and rd(pb_table + 4) == stock_pages[1],
           f"[{name}] RIGHT on TA's row opens FLEX's slot list with TA's page, the commit signs TA, LEFT returns "
           f"to its row and FLEX's page comes back ({picked}, {signed}, {back})")
     # a pick ends when SRC SETUP closes from the slot list (NO, FUNC + SRC: no LEFT is seen)
@@ -330,10 +406,10 @@ def unicorn(clients):
     run(sym["mc_setup_key"], 0x4003D1CC, stack=(DONE, 0x21))
     wr(SRC_FOCUS, 1)
     run(sym["mc_tick"], 0x40052228)
-    held = (rb(sym["mc_pick"])[0], rd(PB_TABLE + 4))
+    held = (rb(sym["mc_pick"])[0], rd(pb_table + 4))
     wr(SRC_WIN, 0)
     run(sym["mc_tick"], 0x40052228)
-    check(held == (5, PAGES["TA"]) and rb(sym["mc_pick"])[0] == 0 and rd(PB_TABLE + 4) == stock_pages[1],
+    check(held == (5, PAGES["TA"]) and rb(sym["mc_pick"])[0] == 0 and rd(pb_table + 4) == stock_pages[1],
           f"[{name}] a pick holds while SRC SETUP's window is open and ends when it closes, FLEX's page back")
     if n > 1:
         reset()
@@ -342,16 +418,22 @@ def unicorn(clients):
         check((rd(SRC_CURSOR), rb(sym["mc_pick"])[0]) == (6, 0),
               f"[{name}] RIGHT on TB's row (no slot) is stock's")
 
-    # 6. SETUP's editor and drawer
+    # 6. SETUP's editor and drawer. TB (no slot) as published in mc_pb_table: its page's first SETUP knob hidden
+    # (0 values, as ANALOG BD's), its second 128 values (the counts at page + 0xb2, a long a SETUP knob)
     out = {}
-    for d2, a3 in ((1, 0), (3, 0), (5, 0)) + (((6, 0), (6, 0x41000000)) if n > 1 else ()):
+    if n > 1:
+        wr(pb_table + 4 * 6, PAGES["TB"])
+        wr(PAGES["TB"] + 0xB2, 0)
+        wr(PAGES["TB"] + 0xB2 + 4, 128)
+    for d2, a3 in ((1, 0), (3, 0), (5, 0)) + (((6, 0), (6, 1)) if n > 1 else ()):
         stop = 0x4003A624 if d2 == 6 and not a3 else 0x4003A536
         pc, x, _ = run(sym["mc_setup_edit6"], stop, {2: d2, 11: a3})
         out[(d2, a3)] = (pc, x[0] if pc == 0x4003A536 else None)
     want = {(1, 0): (0x4003A536, 6), (3, 0): (0x4003A536, 18), (5, 0): (0x4003A536, 6),
-            (6, 0): (0x4003A624, None), (6, 0x41000000): (0x4003A536, 6)}
+            (6, 0): (0x4003A624, None), (6, 1): (0x4003A536, 6)}
     check(all(out[k] == want[k] for k in out), f"[{name}] mc_setup_edit6: a client's row edits FLEX's bytes; "
-                                               f"a client without the slot leaves an empty slot field ({out})")
+                                               f"a client without the slot leaves a knob its page hides unedited "
+                                               f"and edits the others ({out})")
     pc, x, _ = run(sym["mc_setup_draw6"], 0x4003CDA0, {6: 4 + n})
     pc1, x1, _ = run(sym["mc_setup_draw6"], 0x4003CDA0, {6: 3})
     check((pc, x[7], pc1, x1[7]) == (0x4003CDA0, 6, 0x4003CDA0, 18),
@@ -363,18 +445,19 @@ def unicorn(clients):
     track(3, "flex")
     pc, x, _ = run(sym["mc_resolve_pb"], 0x40031ED6, {5: 1, 8: PARTX + 0x22 + 2})
     pc1, x1, _ = run(sym["mc_resolve_pb"], 0x40031ECE, {5: 1, 8: PARTX + 0x22 + 3})
-    check((pc, x[0], pc1, x1[8]) == (0x40031ED6, PAGES[clients[-1][0]], 0x40031ECE, PB_TABLE),
-          f"[{name}] mc_resolve_pb: a client's track its client's page, a FLEX track stock's table")
+    check((pc, x[0], pc1, x1[8]) == (0x40031ED6, PAGES[clients[-1][0]], 0x40031ECE, pb_table),
+          f"[{name}] mc_resolve_pb: a client's track its client's page, a FLEX track mc_pb_table")
     pc, x, _ = run(sym["mc_lfo_pb"], 0x4003C058, {1: 0x1234, 8: PARTX + 0x22 + 2})
     pc1, x1, _ = run(sym["mc_lfo_pb"], 0x4003C054, {8: PARTX + 0x22 + 3})
-    check((pc, x[1], x[10], pc1, x1[8]) == (0x4003C058, 0x1234, PAGES[clients[-1][0]], 0x4003C054, PB_TABLE),
-          f"[{name}] mc_lfo_pb: a client's track names its client's knobs (d1 kept), a FLEX track stock's")
+    check((pc, x[1], x[10], pc1, x1[8]) == (0x4003C058, 0x1234, PAGES[clients[-1][0]], 0x4003C054, pb_table),
+          f"[{name}] mc_lfo_pb: a client's track names its client's knobs (d1 kept), a FLEX track mc_pb_table")
 
     # 8. the UI tick
     reset()
     run(sym["mc_tick"], 0x40052228)
-    check([rd(PB_TABLE + 4 * r) for r in range(5, 5 + n)] == [PAGES[c[0]] for c in clients]
-          and rd(TICKS) == 1 and rd(PB_TABLE + 4) == stock_pages[1],
+    check([rd(pb_table + 4 * r) for r in range(5, 5 + n)] == [PAGES[c[0]] for c in clients]
+          and rd(TICKS) == 1 and rd(pb_table + 4) == stock_pages[1]
+          and (pb_table == PB_TABLE or rd(PB_TABLE + 20) == stock_pages[5]),
           f"[{name}] mc_tick: each client's page as its row's, TA's tick once, FLEX's page untouched")
 
     # 9. the Part validator
@@ -433,10 +516,66 @@ def unicorn(clients):
           and rb(PARTX + 0x30 + 150, 6) + rb(PARTX + 0x1E0 + 150, 6) == bytes(range(0x40, 0x4C)),
           f"[{name}] mc_validate: a Part with two TB tracks keeps the first, the second unsigned with FLEX's "
           f"defaults; TA keeps three ({kept})")
+    if n < 3:
+        return
+
+    # 11. TC's admit hook: asked in HOOKS' admit ABI, and a refusal changes nothing
+    reset()
+    track(4, "flex")
+    run(sym["mc_main_commit"], 0x40079822, {0: 0, 1: 4, 4: rows["TC"], 8: PARTX + 0x22 + 4, 9: BANK})
+    asked = (rd(ADMITS), rd(ADMIT_AT), rd(ADMIT_AT + 4), rb(ADMIT_AT + 8, 4), rb(PARTX + 0x3C + 120, 3))
+    check(asked == (1, PARTX, 4, b"TC\x03\x00", b"TC\x03"),
+          f"[{name}] TC's admit hook is asked with a0 = the Part', d0 = the track, a1 = TC's signature, and its "
+          f"0 admits the track ({asked})")
+    refused = {}
+    for start in ("static", "TA"):
+        for via in ("list", "src"):
+            reset()
+            wr(ADMIT_ANSWER, sym["tc_refuse"])
+            track(4, start)
+            track(4, start, SRAM)
+            u.mem_write(PARTX + 0x30 + 120, b"\x55")
+            u.mem_write(PARTX + 0x11A + 96, b"\x66")                  # an LFO byte the init would reset
+            before = (rb(PARTX, 0x18B2), rb(SRAM, 0x18B2))
+            if via == "list":
+                pc, x, _ = run(sym["mc_main_commit"], 0x40079822,
+                               {0: 0, 1: 4, 4: rows["TC"], 8: PARTX + 0x22 + 4, 9: BANK})
+                stored = rb(PARTX + 0x22 + 4)[0]
+            else:
+                wr(SRC_CURSOR, rows["TC"])
+                pc, x, _ = run(sym["mc_src_commit"], 0x4005A61C, {0: 0, 2: 4, 9: BANK})
+                stored = x[1]
+            same = (rb(PARTX, 0x18B2), rb(SRAM, 0x18B2)) == before
+            refused[(start, via)] = (stored, same, rd(TOASTS), rd(TOAST_MSG) == sym["tc_refuse"], rd(CHANGES))
+    want = {k: (kinds[k[0]] and FLEX, True, 1, True, 0) for k in refused}
+    check(refused == want,
+          f"[{name}] TC's admit hook refusing: from the list and SRC SETUP, on a STATIC and a TA track, its message "
+          f"is shown, the track's machine is stored again, the Part and its copy are unchanged, no change hook "
+          f"({refused})")
+    # TC again on its own track is not asked; TB's limit is asked before TC's admit would be (TB has none)
+    reset()
+    wr(ADMIT_ANSWER, sym["tc_refuse"])
+    track(4, "TC")
+    track(4, "TC", SRAM)
+    run(sym["mc_main_commit"], 0x40079822, {0: 0, 1: 4, 4: rows["TC"], 8: PARTX + 0x22 + 4, 9: BANK})
+    check((rd(ADMITS), rd(TOASTS), rd(CHANGES), rb(PARTX + 0x3C + 120, 3)) == (0, 0, 0, b"TC\x03"),
+          f"[{name}] TC again on its own track: not asked, kept, no change hook")
+
+    # 12. HOOKS' admit table carries each client's admit hook, and turns its paste guard on
+    hk = runpy.run_path(str(ROOT / "modules/hooks/manifest.py"))
+    pres = lambda mods: tuple(c for c in clients if c[0] in mods)            # noqa: E731
+    keys = {"MACHINES"} | set(rows)
+    adm = hk["machine_admits"](keys, pres)
+    alone = hk["machine_admits"](set(rows), pres)
+    check(adm == (("TC", "tc_mc_admit"),) and alone == ()
+          and hk["admits"](keys | {"WAVE CF"}, pres)[-1] == ("TC", "tc_mc_admit"),
+          f"[{name}] HOOKS' admit table: TC's admit hook after HOOKS' own machines' routines, none without "
+          f"MACHINES; TA and TB (no admit hook) are not in it ({adm})")
 
 
 def real_clients():
     """The real clients as linked by the build: every name MACHINES's tables give resolves."""
+    import re
     keys = {c[0] for c in DECL["CLIENTS"]} | {"MACHINES", "STORE", "PAGES", "MEMORY"}
     inc = DECL["machines_inc"](keys)
     words = {w.strip() for line in inc.splitlines() if ".long" in line for w in line.split(".long")[1].split(",")}
@@ -446,7 +585,7 @@ def real_clients():
     for k in (c[0] for c in DECL["CLIENTS"]):
         for u in known[k].linked:
             text = (ROOT / u.source).read_text()
-            defined |= {w for w in want if f"{w}:" in text}
+            defined |= {w for w in want if f"{w}:" in text or re.search(rf"\.set\s+{re.escape(w)}\s*,", text)}
     check(set(want) == defined, f"the real clients define every hook their entries name ({', '.join(want)})")
 
 
@@ -460,6 +599,10 @@ def installed(remix):
         print(f"  [SKIP] installed: remix {remix} has no MACHINES")
         return
     img = img_path.read_bytes()
+    side = img_path.with_suffix(".remix")
+    if side.exists() and side.read_text().split()[0] != r.name:
+        print(f"  [SKIP] installed: out/mainos_bus.bin is {side.read_text().split()[0]}, not {r.name}")
+        return
     sym = {f[2]: int(f[0], 16) for f in (line.split() for line in
            subprocess.check_output(["m68k-elf-nm", str(elf)], text=True).splitlines()) if len(f) == 3}
     if "mc_machine_name" not in sym:
@@ -475,10 +618,19 @@ def installed(remix):
     bad = [hex(pk.addr) for pk in pokes if img[pk.addr - BASE_IMG:pk.addr - BASE_IMG + len(pk.write)] != pk.write]
     check(not bad, f"[{remix}] the machine list has {5 + n} rows: each of the {len(pokes)} pokes in the image"
                    f"{f' {bad}' if bad else ''}")
+    refs = DECL["pb_refs"](n)
+    if refs:
+        bad = [hex(sr.addr) for sr in refs if rd(sr.addr) != sym[sr.symbol]]
+        check(not bad, f"[{remix}] grown mc_pb_table: all {len(refs)} stock PB_TABLE operands point at mc_pb_table"
+                       f"{f' {bad}' if bad else ''}")
+    else:
+        bad = [hex(at) for at in DECL["PB_SITES"] if rd(at) != PB_TABLE]
+        check(not bad, f"[{remix}] <= 3 clients: stock PB_TABLE operands stay at 0x400d5f38{f' {bad}' if bad else ''}")
 
 
 def main():
-    for n, what in ((0, "no client"), (1, "one client"), (2, "two clients"), (3, "three clients")):
+    for n, what in ((0, "no client"), (1, "one client"), (2, "two clients"),
+                    (3, "three clients"), (4, "four clients (grown mc_pb_table)")):
         print(f"machines: MACHINES under Unicorn, {what}")
         unicorn(TEST_CLIENTS[:n])
     print("machines: the real clients")

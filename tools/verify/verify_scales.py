@@ -25,7 +25,8 @@ tonic).
      family and LEFT goes back; the KEY in the Part, the CS1 mirror and
      the live copy, the ID in sc_lib, the setup record's +0x12 untouched;
      reopened, YES YES keeps the scale; NO keeps it; F turned while pushed
-     opens nothing; CTRL1 SETUP's YES keeps the scale.
+     opens nothing; CTRL1 SETUP's YES keeps the scale. The Part's window on FUNC + F, or with MACHINE ARP (whose
+     EDIT KIT sets the Part's scale) no window there.
    - scales.work (MKII): a scale picked and SAVE PROJECT write scales.work
      and scales.strd (header, CRC-32, the ID in bank 1 Part 1 track 1); the
      saved card booted again gives the ID back; a run with no save, as long
@@ -53,7 +54,7 @@ from panel_link import PanelLink  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 LIVE = 0x46c76de0                         # MIDI track t's live setup record: + 68 * t
 STEP_REC = 0x46c76dc0                     # stock's output a5 for MIDI track t: + 32 * t
-KEY, EXT = 0x11, 0x12                     # EXT: a native byte SCALES must leave alone (MIDI HARMONY's)
+KEY, EXT = 0x11, 0x12                     # EXT: a native byte SCALES must leave alone (radiohagen's MIDI Harmony's)
 BANK0 = 0x400e21e0
 PART_SETUP = 0x400e21e0 + 0x8f262         # bank 1, Part 1, track 1's setup record
 CS1_SETUP = 0x100a53b0
@@ -805,7 +806,7 @@ def choose(s, ident, shown=0, part=False):
     return c
 
 
-def chooser_runs(out):
+def chooser_runs(out, kit_scale=False):
     """(tag, script, want (KEY, sc_lib's ID), want the list open)."""
     runs = []
     for ident in CATALOGUE:
@@ -886,6 +887,16 @@ def chooser_runs(out):
     choose(s, 19)
     s.write(out / "own.script")
     runs.append(("own", (encode(0, 19), 19), False, {"own": "8001"}))
+    if kit_scale:                         # MACHINE ARP: the Part's scale is EDIT KIT's, FUNC + F pushed opens nothing
+        for tag, first in (("func-f-audio", lambda s: s.tap(0x32)), ("func-f-midi", arp)):
+            s = Script()
+            first(s)
+            s.send("key 0x2d down", 200)
+            s.tap(0x3d, 600)
+            s.send("key 0x2d up", 600)
+            s.write(out / f"{tag}.script")
+            runs.append((tag, (0, 0), False, {"alib": "0000"}))
+        return runs
     # The Part's window, FUNC + F pushed on an audio track: F turned twice (C -> D), then PHRYGIAN
     # DOMINANT; SCALE QUANTIZER's SCALE / ROOT follow (14, D). A MIDI track's KEY stays OFF.
     s = Script()
@@ -987,7 +998,7 @@ def main():
     leds.append(("refresh-midi", "midi-later", (6, 0), lane(1, 0)))
     if quantizer:
         leds.append(("refresh-audio", "audio-later", (6, 9), f"{alib:#x}={qz_id(6)};{alib + 1:#x}=0;{part_set}"))
-    chooser = [r if len(r) > 3 else (*r, {}) for r in chooser_runs(out)]
+    chooser = [r if len(r) > 3 else (*r, {}) for r in chooser_runs(out, "MACHINE ARP" in mods)]
     window = SYM["sc_win"]
     dumps = (f"{LIVE:#x},{0x24}", f"{PART_SETUP:#x},{0x24}", f"{CS1_SETUP:#x},{0x24}",
              f"{window:#x},4", "0x46c82456,4", "0x100b14cf,1", f"{lib:#x},1",

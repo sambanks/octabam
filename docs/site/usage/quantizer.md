@@ -3,8 +3,10 @@ notes can glide.
 
 ## Set the scale and glide
 
-- **Scale and root:** hold FUNC and push encoder F to choose the Part scale. Its
-  tonic is the root. See [SCALES](scales.md).
+- **Scale and root:** press PART (MKI: FUNC+MIDI) and turn A (KEY) and B
+  (SCAL). The tonic is the root. See [SCALES](scales.md#the-kits-scale).
+- **One track off the scale:** FUNC+AMP, then the track's SCAL setting. See
+  [SCALES](scales.md#taking-a-track-off-the-scale).
 - **Glide:** turn GLIDE in PROJECT > CONTROL > SEQUENCER (OFF, or 1 to 127).
 
 In an image without SCALES, the same menu also has SCALE (OFF, then 24 scales)

@@ -30,6 +30,8 @@ def kits_inc(modules, remix):
     return (f"        .set    MSCKIT, {1 if msc else 0}\n"
             f"        .set    AXKIT, {1 if msc and 'AUX CONTROL' in modules else 0}\n"
             f"        .macro  KITS_BUS_DEFAULTS\n        .byte   {','.join(map(str, bus + [0] * 8))}\n        .endm\n"
+            f"        .set    NTKIT, {1 if msc and 'MACHINE ARP' in modules else 0}\n"
+            f"        .set    HAVE_NOTES, {1 if 'MACHINE ARP' in modules else 0}\n"
             f"        .set    SCKIT, {1 if 'SCALES' in modules else 0}\n" + _CLIENT_API["client_inc"](modules))
 
 
@@ -42,7 +44,7 @@ MODULE = Module(
     evidence=(Evidence(Level.UNIT, unit="MKII", who="sambanks", date="2026-10-06",
         note="(image A6, 6 Oct 2026): importing Octakit-format kit files, ems-octakit #5, STOP/PTN+TRIG/PLAY with "
              "the Rytm, a rejected bank file, power cycles; `verify_kits` under the port"),),
-    doc="255 Kits per project: PART = LOAD KIT, FUNC+PART = SAVE KIT (MKI: FUNC+MIDI, then FUNC+BANK); each pattern plays its Kit through the stock Part slots.",
+    doc="255 Kits per project: PART = LOAD KIT, FUNC+PART = SAVE KIT, EDIT KIT with MACHINE ARP (MKI: FUNC+MIDI, then FUNC+BANK); each pattern plays its Kit through the stock Part slots.",
     linked=(Linked("kits", "modules/kits/kits.s", dram=True, include=kits_inc),),
     detours=(
         Detour(0x4001FB80, H("4eb940025848"), "kits", "kits_bootblank",

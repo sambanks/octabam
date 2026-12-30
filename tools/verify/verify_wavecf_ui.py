@@ -5,7 +5,7 @@ Boots of the emulated unit on a fixture project (OT_PROJECT), with real key and 
 Part, its shadow, the live lane and the published page record:
 
 1. T1 -> FUNC+SRC -> the last row of the machine list -> YES: the track is FLEX signed 'W','V',1 in the Part
-   and its shadow with WAVE's PLAYBACK defaults (TUNE FRAM CHRD VOIC SPRD GLID = 64 0 3 2 0 0; SETUP VIBR VRAT OCT DETN COMP MODE = 0 40 1 0 0 0) and the live
+   and its shadow with WAVE's PLAYBACK defaults (TUNE FRAM CHRD VOIC SPRD GLID = 64 0 3 2 0 0, CHRD 48 with MACHINE ARP; SETUP VIBR VRAT OCT DETN COMP MODE = 0 40 1 0 0 0) and the live
    lane; the row's UI type record is WAVE's.
 2. The same selection, then another machine: the signature is cleared in both copies.
 3. The Part validator (0x40002318) keeps a signed track's PLAYBACK and SETUP bytes, which the stock validator
@@ -108,9 +108,10 @@ def main():
     from remix import hooks_flags
     rows = image.read_bytes()[0x40079248 - 0x40000400 + 3]
     o3_row = hooks_flags.image_row("WAVE CF", ROOT) if not os.environ.get("WCF_IMAGE") else rows - 1
-    SELECT = SELECT[:-2] + [e for _ in range(rows - 1 - o3_row) for e in key(0x33, 0.25, 0.06)] + SELECT[-2:]
-    PB_TABLE5 = 0x400D5F38 + 4 * o3_row
+    SELECT = (key(0x10) + FUNC_SRC + [e for _ in range(max(6, rows - 1)) for e in key(0x20, 0.25, 0.25)]
+              + [e for _ in range(rows - 1 - o3_row) for e in key(0x33, 0.25, 0.06)] + key(0x31))
     sym = symbols()
+    PB_TABLE5 = sym.get("mc_pb_table", 0x400D5F38) + 4 * o3_row
     rec = sym["wc_desc"] + 0x194          # the machine's record (wc_desc's second, WC_DLEN apart)
 
     # 1. select WAVE
@@ -121,7 +122,7 @@ def main():
         PART = bank + 0x8ED80
         rd, log, d = run("select", card, image, SELECT)
     part, shadow, lane = rd("part.bin"), rd("shadow.bin"), rd("lane.bin")
-    want_pb = [64, 0, 3, 2, 0, 0]
+    want_pb = [64, 0, 48 if "ar_track_init" in sym else 3, 2, 0, 0]      # CHRD TRCK, the track's own chord, with MACHINE ARP
     for nm, p in (("part", part), ("shadow", shadow)):
         assert p[0x22] == 1, (nm, "machine byte", p[0x22])
         assert p[0x3C:0x3F] == b"WV\x01", (nm, "signature", p[0x3C:0x3F])

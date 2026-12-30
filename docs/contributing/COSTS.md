@@ -103,8 +103,8 @@ on FX2.
 Notes on single effects:
 
 - SHATTER is 3.4 % at its defaults and 7.46 % at mode1+dear.
-- DISTORX is bypassed at its defaults (about 0 %). Its 9.45 % is an earlier version of the effect; the static count of
-  the current one is lower (`modules/distorx/README.md`), so it should read near 7 to 8 %.
+- DISTORX is bypassed at its defaults (about 0 %). Its 9.45 % is an earlier version of the effect; the model puts
+  the current one at 4.8 % (`CYCLE_SCAN.md`).
 - STUTTR's dearest layout varies with time: 4.60 % on the mean of the play window, which the catalog takes, and 5.65 % on
   the maximum.
 - BBD is 10.07 % at its defaults, VOID 7.05 %. MINIVERB has no `dear` declared, so its 12.29 % is its default.

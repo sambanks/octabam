@@ -554,6 +554,20 @@
       "remix": "manual-features",
       "source": "emulator panel UART",
       "firmware_sha256": "64122fb623b81885b532e646b06ea81ab72ecab3db0a0130c1cf640bfabae750"
+    },
+    "scale": {
+      "image": "kits/scale.png",
+      "caption": "EDIT KIT: A KEY and B SCAL are the scale of the Kit you are on; RIGHT opens its chords.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
+    },
+    "copied": {
+      "image": "kits/copied.png",
+      "caption": "PTN + FUNC + RIGHT: the pattern and its Kit are copied, and the copy plays.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
     }
   },
   "tuner": {
@@ -627,71 +641,6 @@
       "remix": "midi-scales",
       "source": "emulator panel UART",
       "firmware_sha256": "d3a2476762978a946d1733c2f153ea23ab67b81ee40017d0349e2cbc65a3edcf"
-    }
-  },
-  "midi-loopback": {
-    "channel-ext": {
-      "image": "midi-loopback/channel-ext.png",
-      "caption": "MIDI NOTE SETUP: CHAN 1 uses external output.",
-      "remix": "midi-loopback",
-      "source": "emulator panel UART; composed-plane pixel equality checked",
-      "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
-    },
-    "routing-ext": {
-      "image": "midi-loopback/routing-ext.png",
-      "caption": "ROUTING: EXT sends to external MIDI.",
-      "remix": "midi-loopback",
-      "source": "emulator panel UART; composed-plane pixel equality checked",
-      "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
-    },
-    "routing-int": {
-      "image": "midi-loopback/routing-int.png",
-      "caption": "ROUTING: INT sends to the internal MIDI receiver.",
-      "remix": "midi-loopback",
-      "source": "emulator panel UART; composed-plane pixel equality checked",
-      "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
-    },
-    "channel-int": {
-      "image": "midi-loopback/channel-int.png",
-      "caption": "MIDI NOTE SETUP: CHAN 1I indicates internal routing.",
-      "remix": "midi-loopback",
-      "source": "emulator panel UART; composed-plane pixel equality checked",
-      "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
-    },
-    "routing-both": {
-      "image": "midi-loopback/routing-both.png",
-      "caption": "ROUTING: BOTH sends internally and externally.",
-      "remix": "midi-loopback",
-      "source": "emulator panel UART; composed-plane pixel equality checked",
-      "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
-    },
-    "channel-both": {
-      "image": "midi-loopback/channel-both.png",
-      "caption": "MIDI NOTE SETUP: CHAN 1B indicates both destinations.",
-      "remix": "midi-loopback",
-      "source": "emulator panel UART; composed-plane pixel equality checked",
-      "firmware_sha256": "3dd6d81365bca25e2346e057a6481410c1f413f788b1ea272218ae6f14d08592"
-    },
-    "channel-target": {
-      "image": "midi-loopback/channel-target.png",
-      "caption": "MIDI NOTE SETUP: CHAN past 16 reaches T1..T8; T5 plays audio track 5 directly.",
-      "remix": "midi-loopback",
-      "source": "emulator panel UART",
-      "firmware_sha256": "930e634b21e361a6f529cd4759d61b0d5b0980b817ff4f12b876a6ae155d7858"
-    },
-    "routing-target": {
-      "image": "midi-loopback/routing-target.png",
-      "caption": "ROUTING: a T1..T8 track shows its audio track in place of DEST.",
-      "remix": "midi-loopback",
-      "source": "emulator panel UART",
-      "firmware_sha256": "930e634b21e361a6f529cd4759d61b0d5b0980b817ff4f12b876a6ae155d7858"
-    },
-    "ctrl-target": {
-      "image": "midi-loopback/ctrl-target.png",
-      "caption": "MIDI CTRL 1 on a T5 track: PB and CC 7 reach audio track 5; AT and CCs stock applies to every track show --.",
-      "remix": "midi-loopback",
-      "source": "emulator panel UART",
-      "firmware_sha256": "4addaac54620f7b61cc707593a9c7f3e3ad213a2d08f7ba402ecd211dff8653f"
     }
   },
   "copy-project": {
@@ -1141,14 +1090,21 @@
       "caption": "PATTERN SETTINGS, track T1: MIDI OUT scrolled into view, OFF by default.",
       "remix": "audiomidiout",
       "source": "emulator panel UART",
-      "firmware_sha256": "18470a6c405b0bfd6b5836a95cfb68dacde08740b7be39489f9bd13cd74fa625"
+      "firmware_sha256": "26931b43e82596ea33485532b446f25b6c334739c49a6c475b57b9bfb2ec0ebe"
     },
     "channel": {
       "image": "audiomidiout/channel.png",
       "caption": "PATTERN SETTINGS, track T1: MIDI OUT set to channel 1.",
       "remix": "audiomidiout",
       "source": "emulator panel UART",
-      "firmware_sha256": "18470a6c405b0bfd6b5836a95cfb68dacde08740b7be39489f9bd13cd74fa625"
+      "firmware_sha256": "26931b43e82596ea33485532b446f25b6c334739c49a6c475b57b9bfb2ec0ebe"
+    },
+    "dest": {
+      "image": "audiomidiout/dest.png",
+      "caption": "PATTERN SETTINGS, track T1: MIDI DEST set to DIN, below MIDI OUT on channel 1.",
+      "remix": "audiomidiout",
+      "source": "emulator panel UART",
+      "firmware_sha256": "26931b43e82596ea33485532b446f25b6c334739c49a6c475b57b9bfb2ec0ebe"
     }
   },
   "mushrm": {
@@ -1373,22 +1329,6 @@
       "firmware_sha256": "df91137ce79a16d81169207128c99834e935e18ed13038ce052ab000c91beb1c"
     }
   },
-  "midi-harmony": {
-    "setup": {
-      "image": "midi-harmony/setup.png",
-      "caption": "NOTE SETUP with HARM ON: every note the track plays follows its scale.",
-      "remix": "test/midi-harmony",
-      "source": "emulator panel UART",
-      "firmware_sha256": "432427de0a7779bc52c3b747f4cab92a4d0e3711fc87e389bfb68e1ab755dc94"
-    },
-    "note": {
-      "image": "midi-harmony/note.png",
-      "caption": "The NOTE page with HARM ON: NOTE 1:3, degree 1 in octave 3; NOT2 +4 plays the scale's third, E 3 on KEY OFF.",
-      "remix": "test/midi-harmony",
-      "source": "emulator panel UART",
-      "firmware_sha256": "432427de0a7779bc52c3b747f4cab92a4d0e3711fc87e389bfb68e1ab755dc94"
-    }
-  },
   "lfo-phase-smooth": {
     "page": {
       "image": "lfo-phase-smooth/page.png",
@@ -1403,6 +1343,118 @@
       "remix": "test/lfo-phase-smooth",
       "source": "emulator panel UART",
       "firmware_sha256": "2a040b2b0d0adbf3aaf9344ece652f83e5afe8c5662932fde260487f215fd9a9"
+    }
+  },
+  "scales": {
+    "harm-note": {
+      "image": "scales/harm-note.png",
+      "caption": "The NOTE page with HARM ON: NOTE 1:3, degree 1 in octave 3; NOT2 +4 plays the scale's third, E 3 on KEY OFF.",
+      "remix": "test/scales",
+      "source": "emulator panel UART",
+      "firmware_sha256": "af834e9c92ddc15dd9c9e4ff1fce2752adf35bb7a17eb704c0531af52a98036f"
+    }
+  },
+  "chords": {
+    "factory": {
+      "image": "chords/factory.png",
+      "caption": "CHORD FACTORY, in EDIT KIT: the 16 saved chords as boxes, the one edited underlined, its notes on the keys, and SHPE, STYL, BASS, DEGR and OCT.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
+    },
+    "chord-row": {
+      "image": "chords/chord-row.png",
+      "caption": "MIDI NOTE SETUP, CHORD row: the chord the track's keys play, whether it plays in the Kit's scale (SCAL), and HARM.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
+    }
+  },
+  "machine-arp": {
+    "chord": {
+      "image": "machine-arp/chord.png",
+      "caption": "AMP SETUP on an OCTA-303 track, the CHORD row: SHPE, STYL and BASS build the chord from the Kit's scale, SCAL says whether the track plays in it.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
+    },
+    "arp": {
+      "image": "machine-arp/arp.png",
+      "caption": "The ARP row: TRAN, LTCH, MODE, SPD, RNGE and NLEN. Under the list, what the arp plays.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
+    },
+    "chord-src": {
+      "image": "machine-arp/chord-src.png",
+      "caption": "The CHORD row on a WAVE track whose SRC page has a chord of its own: SRC and its name. SHPE turned takes over.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
+    },
+    "scale": {
+      "image": "machine-arp/scale.png",
+      "caption": "The SCALE row on a FLEX track: whether it plays in the Kit's scale.",
+      "remix": "test/machine-arp",
+      "source": "emulator panel UART",
+      "firmware_sha256": "222d7394f8a4d075abbe7ff65690c2305487f9892f0cf6d1dbcd68b583e00544"
+    }
+  },
+  "lazy-chop": {
+    "menu": {
+      "image": "lazy-chop/menu.png",
+      "caption": "LAZY CHOP at the top of the SLICE menu in the audio editor.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
+    },
+    "tempo": {
+      "image": "lazy-chop/tempo.png",
+      "caption": "The tempo LAZY CHOP works out from the cuts, with the other likely one in brackets.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
+    },
+    "slices": {
+      "image": "lazy-chop/slices.png",
+      "caption": "A drum loop after LAZY CHOP: each line is a cut.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
+    }
+  },
+  "lock-edit": {
+    "slice": {
+      "image": "lock-edit/slice.png",
+      "caption": "Trig 5 held and BANK pressed: the editor opens on the slice that step plays.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
+    }
+  },
+  "trackpatterns": {
+    "track": {
+      "image": "trackpatterns/track.png",
+      "caption": "Track 2 plays pattern A03 while the other tracks carry on.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
+    }
+  },
+  "apply-scene": {
+    "blend": {
+      "image": "apply-scene/blend.png",
+      "caption": "SCENE A + SCENE B + trig 5: the crossfader position is saved as scene 5.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
+    },
+    "commit": {
+      "image": "apply-scene/commit.png",
+      "caption": "SCENE A + YES: scene A becomes the sound of the Kit.",
+      "remix": "octabam",
+      "source": "emulator panel UART",
+      "firmware_sha256": "ea95fb4fe60be5a1be99a97f059d840d7293bc6e1e5eb476841f2b905e0b65ea"
     }
   }
 }

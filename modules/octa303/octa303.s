@@ -87,6 +87,12 @@
         .set    STOCK_RENDER,   MC_NEXT_RENDER
         .endif
         .endif
+        .if     HK_FLEX_RENDER
+        .set    STOCK_RENDER,   0x40004008
+        .if     HK_HAS_NEXT_FLEX
+        .set    STOCK_RENDER,   HK_NEXT_FLEX_RENDER
+        .endif
+        .endif
         .set    CURVALS,        0x80000810      | the frame builder's live lane, 72 B a track, locks applied
         .set    CV_STRIDE,      72
         .set    LANE_FX1P1,     18              | FX1 page 1 knobs: lane bytes 18-23 (PARAM_PAGES.md 5a')
@@ -527,7 +533,15 @@
         .if     HK_MACHINE_ROWS         | CX OSC's poly.s exports sy_render too: ours is o3_render
         .global o3_render
         .else
+        .if     O3_CLIENT
+        .global o3_render
+        .else
+        .if     HK_FLEX_RENDER
+        .global o3_render
+        .else
         .global sy_render
+        .endif
+        .endif
         .endif
 
         .align  4
@@ -539,7 +553,15 @@
         .if     HK_MACHINE_ROWS
 o3_render:
         .else
+        .if     O3_CLIENT
+o3_render:
+        .else
+        .if     HK_FLEX_RENDER
+o3_render:
+        .else
 sy_render:
+        .endif
+        .endif
         .endif
 | v10.0 (Yves Rosius, sambanks/octabam#1244 298000b0, ported): a call that cannot make this track OCTA303's goes
 | straight to the stock renderer, before the register frame: the track is not latched, and either this is not the
@@ -548,15 +570,13 @@ sy_render:
 | arguments at the same offsets and returns to our caller; d1, a0, a1 and the flags are a call's scratch.
 | (Its tests mirror the full path's entry: a change to .Lison/.Lstock's conditions must be made here too.)
         move.l  4(%sp),%d0              | track
-        moveq   #NTRACKS-1,%d1
-        cmp.l   %d1,%d0
-        bhi     .Lfast                  | (never: the packer renders tracks 0..7; the full path only calls stock)
+        cmp.l   #NTRACKS-1,%d0
+        bhi     .Lfast                  | outside tracks 0..7
         move.l  %d0,%d1
-        lsl.l   #8,%d1                  | track * ST_SIZE (512: 8 + 1)
-        add.l   %d1,%d1
         lea     o3_state,%a0
-        add.l   %d1,%a0
-        moveq   #16,%d1                 | here, between the add and the load: no address-use stall
+        lsl.l   #7,%d1                  | ST_SIZE = 128 * 4
+        lea     (%a0,%d1.l*4),%a0
+        moveq   #16,%d1
         tst.l   S_LATCHED(%a0)
         bne     .Llat                   | latched: the full path (or v10.1's silent one)
         cmp.l   16(%sp),%d1             | the frame's last call?
@@ -1909,6 +1929,13 @@ o3_retrig:
         add.l   %d1,%d1
         lea     o3_state,%a2
         tst.l   S_LATCHED(%a2,%d1.l)
+        .if     HK_RETRIG
+        .if     HK_HAS_NEXT_RETRIG
+        beq     .Lrt_not
+        .else
+        beq     .Lrt_out
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_RETRIG
         beq     .Lrt_not                | not an OCTA303 track: the next machine's
@@ -1917,6 +1944,7 @@ o3_retrig:
         .endif
         .else
         beq     .Lrt_out                | not an OCTA303 track: stock's byte stands
+        .endif
         .endif
         moveq   #0,%d1
         move.b  (%a0,%a1.l),%d1
@@ -1929,12 +1957,21 @@ o3_retrig:
         lea     8(%sp),%sp
         move.b  (%a0,%a1.l),%d0         | displaced: the byte for the packer's nibble byte
         jmp     RETRIG_RET
+        .if     HK_RETRIG
+        .if     HK_HAS_NEXT_RETRIG
+.Lrt_not:
+        movem.l (%sp),%d1/%a2
+        lea     8(%sp),%sp
+        jmp     HK_NEXT_RETRIG
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_RETRIG
 .Lrt_not:                               | entered as its own detour: it replays the load of a1
         movem.l (%sp),%d1/%a2
         lea     8(%sp),%sp
         jmp     MC_NEXT_RETRIG
+        .endif
         .endif
         .endif
 
@@ -1946,14 +1983,28 @@ o3_retrig:
 | (o3_mdesc); everything else the stock descriptor (v7.9: a TB303* sample too).
 | ============================================================================
 o3_page:
+        .if     HK_PB_PAGE
+        .if     HK_HAS_NEXT_PAGE
+        lea     -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_PAGE             | the entry state, for the next machine's resolver (a1 included: the bank
         lea     -16(%sp),%sp            | blob it reads)
         movem.l %d0-%d1/%a0-%a1,(%sp)
         .endif
         .endif
+        .endif
         move.l  0(%a0,%d0.l*4),%d0      | displaced: the machine's descriptor
         cmp.l   #FLEX_P,%d0
+        .if     HK_PB_PAGE
+        .if     HK_HAS_NEXT_PAGE
+        bne     .Lpg_not
+        .else
+        bne     .Lpg_done
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_PAGE
         bne     .Lpg_not                | not FLEX: not ours
@@ -1962,6 +2013,7 @@ o3_page:
         .endif
         .else
         bne     .Lpg_done
+        .endif
         .endif
         move.l  #PART_SIZE,%d2
         muls.l  %d1,%d2
@@ -1976,6 +2028,14 @@ o3_page:
         bsr     o3_mdesc
         bra     .Lpg_done
 .Lpg_stock:
+        .if     HK_PB_PAGE
+        .if     HK_HAS_NEXT_PAGE
+.Lpg_not:
+        movem.l (%sp),%d0-%d1/%a0-%a1
+        lea     16(%sp),%sp
+        jmp     HK_NEXT_PAGE
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_PAGE
 .Lpg_not:                               | not ours: the next machine's resolver, as its own detour
@@ -1984,11 +2044,18 @@ o3_page:
         jmp     MC_NEXT_PAGE
         .endif
         .endif
+        .endif
         move.l  %d5,%d0
 .Lpg_done:
+        .if     HK_PB_PAGE
+        .if     HK_HAS_NEXT_PAGE
+        lea     16(%sp),%sp
+        .endif
+        .else
         .if     HK_MACHINE_ROWS
         .if     MC_HAS_PAGE
         lea     16(%sp),%sp
+        .endif
         .endif
         .endif
         jmp     RESOLVER_RET
@@ -2798,7 +2865,11 @@ o3_type:
         move.l  %d1,%d0
         bsr     o3_sig
         beq     .Lty_1
+        .if     O3_CLIENT
+        move.l  o3_mc_row,%d0           | a MACHINES client: its row is MACHINES's word, never a constant
+        .else
         moveq   #O3_ROW,%d0
+        .endif
         bra     .Lty_x
 .Lty_1:
         moveq   #1,%d0
@@ -2857,6 +2928,9 @@ o3_sigwrite:
         move.l  16(%sp),%a0             | Part'
         move.l  (%sp),%d0               | the track
         bsr     o3_trkinit
+        .if     HAVE_ARP
+        jsr     ar_track_init           | its chord and arp start new (MACHINE ARP)
+        .endif
 .Lsw_lane:
         tst.l   %d1                     | signed, in the current part: the live lane now, as the Part
         beq     .Lsw_done               | (the frame builder refreshes it only at the next trig or edit)
@@ -2957,6 +3031,17 @@ o3_mdesc:
         lea     FLEX_P,%a0
         lea     o3_mover,%a1
         bra     o3_clone
+
+        .if     O3_CLIENT
+| ---- OCTA303 as a MACHINES client (modules/machines): MACHINES holds the machine list, SRC SETUP, the
+|      Part validator, LFO PMTR names and the pages; OCTA303 keeps its engine and step-lock sites.
+        .global o3_mc_page, o3_mc_sign, o3_mc_defaults
+        .set    o3_mc_defaults, o3_mdefs
+o3_mc_page:
+        bra     o3_mdesc
+o3_mc_sign:
+        rts
+        .endif
 
 | ---- the hooks (ANALOG BD's, the same sites and contracts) ---------------------------------------
 | o3_machine_name -- Detour 0x400334d8 (`move.l d2,-(sp); move.l 8(sp),d1`): name(row) -> d0.

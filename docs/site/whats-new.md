@@ -4,6 +4,38 @@ What changed for a player in each release since v0.7. Your build shows its
 version under **SYSTEM STATUS → OS VERSION**. To update,
 [build and install](web-builder.md) again.
 
+## v0.8
+
+Scales, chords and arps have one place each, and WAVE, CX OSC and OCTA-303 tracks
+get a chord and an arp of their own.
+
+- **One scale for each Kit.** Press FUNC + PART (MKI: FUNC + MIDI, then FUNC +
+  BANK) for EDIT KIT, which was SAVE KIT, and set KEY and SCAL. Every track plays
+  in it until you take it off ([how to](howto/kit-scale.md)).
+- **16 saved chords for each Kit.** Press RIGHT in EDIT KIT for CHORD FACTORY, and
+  YES to fill all 16 from the scale.
+- **Chords and arps on WAVE, CX OSC and OCTA-303.** Press FUNC + AMP for the CHORD
+  and ARP rows ([how to](howto/machine-chords-arps.md)).
+- **MIDI tracks** can play chords from one key
+  ([how to](howto/midi-chords-scales.md)), move their notes with the scale (HARM),
+  and follow another track's notes ([how to](howto/midi-tracks.md)).
+- **LFOs:** [twelve more waveforms](reference/manual/sequencer/lfo-waves.md), and a
+  [start phase and smoothing](reference/manual/sequencer/lfo-phase-smooth.md) for
+  each LFO. Press LFO twice.
+- **WAVE and OCTA-303** play MIDI notes in semitones. WAVE's CHROMATIC keys start
+  from TUNE, where they used to start from C.
+- **Moved:** the scale window was on FUNC + encoder F, and the chords page on a
+  second press of SRC. Both are in EDIT KIT.
+- **Removed:** MIDI LOOPBACK. MIDI tracks no longer play or control the audio
+  tracks from inside the Octatrack.
+- **Fixes:** LOAD KIT brings back the Kit's scale. A recording that is still
+  running can be viewed and saved with another track selected.
+
+!!! warning "Back up your projects first"
+    v0.7.4 and earlier show no Kits for a project made in v0.8, or saved in it with
+    chord or arp settings. If you open one there, choose KEEP FILE: the Kits are
+    there again in v0.8. START FRESH replaces them.
+
 ## v0.7.4
 
 Heavy projects get more room again, and CHARACTER gets its texture knob back.
