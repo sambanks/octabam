@@ -10,8 +10,9 @@ Two fixes for v0.8.
 
 - **Browsing the machine list no longer changes the sound.** In SRC SETUP, the
   OCTA-303, WAVE and CX OSC knobs edit a machine only on a track that uses it.
-- **MIDI SCENES keeps up with the crossfader.** A fast move sends only the newest
-  value of each CC, so a synth on DIN no longer trails behind.
+- **MIDI SCENES keeps up with the crossfader.** After a fast move, a
+  synth on a DIN cable no longer trails behind, and neither do its notes
+  ([how it sends](reference/manual/parts/midi-scenes.md)).
 - **Less work for the main processor** while samples play.
 
 ## v0.8
