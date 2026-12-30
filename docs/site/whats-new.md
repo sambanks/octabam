@@ -4,6 +4,17 @@ What changed for a player in each release since v0.7. Your build shows its
 version under **SYSTEM STATUS → OS VERSION**. To update,
 [build and install](web-builder.md) again.
 
+## v0.8.1
+
+Two fixes for v0.8.
+
+- **Browsing the machine list no longer changes the sound.** In SRC SETUP, the
+  OCTA-303, WAVE and CX OSC knobs edit a machine only on a track that uses it.
+- **MIDI SCENES keeps up with the crossfader.** After a fast move, a
+  synth on a DIN cable no longer trails behind, and neither do its notes
+  ([how it sends](reference/manual/parts/midi-scenes.md)).
+- **Less work for the main processor** while samples play.
+
 ## v0.8
 
 Scales, chords and arps have one place each, and WAVE, CX OSC and OCTA-303 tracks
