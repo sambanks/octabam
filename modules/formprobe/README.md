@@ -1,5 +1,7 @@
 # `formprobe` -- FORM PROBE
 
+<!-- no-screen: A test-only measurement insert; its result is read from the track's audio, and its only control is a GO knob on a stock FX page. -->
+
 A measurement instrument: does the chip run an instruction form as the manual
 says? `verify_dsp_forms` keeps out a form no stock payload runs unless a unit
 has run it, and until now that meant an effect containing it had run. This runs the

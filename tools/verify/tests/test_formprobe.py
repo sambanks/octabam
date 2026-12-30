@@ -5,10 +5,14 @@ import tempfile
 import unittest
 import wave
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:                     # pragma: no cover
+    np = None
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "modules/formprobe"))
-import decode  # noqa: E402
+if np is not None:                      # decode.py needs numpy too
+    import decode
 import gen_formprobe as gen  # noqa: E402
 import model  # noqa: E402
 from forms import RUNGS, VECTORS  # noqa: E402
@@ -62,6 +66,7 @@ def verdicts(rows):
     return {r["verdict"] for r in rows}
 
 
+@unittest.skipIf(np is None, "numpy is not installed")
 class Decode(unittest.TestCase):
     def test_a_unit_that_follows_the_manual_passes(self):
         rows, stop, _, _ = judge(audio(one_pass(), lead=5))

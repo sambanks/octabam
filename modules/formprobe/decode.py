@@ -23,7 +23,6 @@ the wrong answer was caught.
 import argparse
 import json
 import pathlib
-import struct
 import sys
 
 import numpy as np
