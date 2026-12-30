@@ -33,6 +33,7 @@ CLIENTS = (
     # one per DSP core is its admit hook's (bp_mc_admit, ONE 303 PER CORE!); its change hook keeps its own knobs
     # and FLEX's while the track is the other machine, and leaves AMP and LFO alone
     ("BLACKPYRAMIDS_303", "bp", b"OT\x01", "BLKPYRAMD", FLEX, False, ("page", "keep", "admit", "change"), 0),
+    ("GRANULAR", "gr", b"GR\x01", "GRANULAR", FLEX, True, ("page",), 0),
 )
 HOOKS = ("page", "tick", "keep", "sign", "admit", "change")
 TRACKS = 8

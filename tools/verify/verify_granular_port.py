@@ -68,6 +68,13 @@ class Case:
     tstr: int = 0
     tempo: int = 120
     frame_profile: bool = False
+    signed: bool = False
+    recorder_live: bool = False
+    slce: int = 0
+    shmr: int = 0
+    rev: int = 0
+    srev: int = 0
+    sprd: int = 0
 
 
 CASES = {
@@ -90,6 +97,18 @@ CASES = {
         Case("size", (64, 0, 0, 0, 127, 0)),
         Case("scatter", (64, 0, 48, 64, 80, 40)),
         Case("scan-end", (64, 0, 48, 127, 80, 0), frames=5000),
+        Case("loop-wrap", (64, 0, 127, 127, 0, 0), frames=5000, signed=True, loop=2),
+        Case("loop-pipo", (64, 0, 127, 127, 0, 0), frames=4900, signed=True, loop=3),
+        Case("slice-window", (64, 0, 127, 127, 0, 40), frames=5200, signed=True, loop=2, slce=1),
+        Case("shimmer", (64, 0, 127, 0, 0, 0), signed=True, loop=2, shmr=127),
+        Case("grain-reverse", (64, 0, 127, 0, 0, 0), signed=True, rev=1),
+        Case("scan-reverse", (64, 0, 127, 64, 0, 0), frames=5000, signed=True, srev=1),
+        Case("stereo-spread", (64, 0, 127, 64, 127, 40), channels=1, signed=True, loop=2, sprd=127),
+        Case("machine-signed", (4, 0, 127, 0, 0, 0), signed=True),
+        Case("recorder-live", (4, 0, 127, 0, 0, 0), frames=4000,
+             tracks=((4, True),), signed=True, loop=2, recorder_live=True),
+        Case("recorder-follow", (4, 127, 127, 0, 0, 0), frames=4000,
+             tracks=((4, True),), signed=True, loop=2, recorder_live=True),
         Case("retrigger", frames=9000),
         Case("stop", frames=5000, source_frames=SR // 2, loop=0, frame_profile=True),
         Case("locks", (64, 0, 127, 0, 0, 0), frames=4000),
@@ -196,8 +215,9 @@ def build_case_samples(directory: pathlib.Path, case: Case) -> list[tuple[pathli
         make_sample(shared, case.bits, case.channels, normal=True)
         return [(shared, f"{nested}/ORDINARY_TRACK_{t + 1}_LONG_SAMPLE.WAV") for t in range(8)]
 
-    first = directory / ("GRAN_SOURCE.wav" if case.tracks[0][1] else "NORMAL.wav")
-    make_sample(first, case.bits, case.channels, not case.tracks[0][1],
+    use_normal = (not case.tracks[0][1]) or case.name == "machine-signed"
+    first = directory / ("NORMAL.wav" if use_normal else "GRAN_SOURCE.wav")
+    make_sample(first, case.bits, case.channels, use_normal,
                 total_frames=case.source_frames,
                 segmented=(case.source_frames == FRAMES))
     out = [(first, f"AUDIO/{first.name}")]
@@ -245,7 +265,13 @@ def prepare_project(template: pathlib.Path, dest: pathlib.Path, case: Case,
         raw = bytearray(markers.read_bytes())
         for slot in range(len(samples)):
             at = 0x16 + 784 * slot
-            raw[at:at + 784] = struct.pack(">III", 0, case.source_frames, 0) + bytes(772)
+            rec = bytearray(784)
+            struct.pack_into(">III", rec, 0, 0, case.source_frames, 0)
+            if case.name == "slice-window" and slot == 0:
+                struct.pack_into(">III", rec, 12, 0, SR, 0)
+                struct.pack_into(">III", rec, 24, SR, 2 * SR, 0)
+                struct.pack_into(">I", rec, 780, 2)
+            raw[at:at + 784] = rec
         raw[-2:] = (sum(raw[0x10:-2]) & 0xFFFF).to_bytes(2, "big")
         markers.write_bytes(raw)
     for bank in dest.glob("bank*.work"):
@@ -263,7 +289,9 @@ def prepare_project(template: pathlib.Path, dest: pathlib.Path, case: Case,
                     continue
                 for track, granular in case.tracks:
                     data[base + otp.MTYPE_OFF + track] = 1
-                    if case.name == "eight-stock-longpath":
+                    if case.recorder_live:
+                        slot = 128
+                    elif case.name == "eight-stock-longpath":
                         slot = track
                     elif case.name == "sample-locks":
                         slot = 0
@@ -273,9 +301,28 @@ def prepare_project(template: pathlib.Path, dest: pathlib.Path, case: Case,
                     controls = case.controls if (granular or case.name == "sample-locks") else STOCK_DEFAULTS
                     at = base + source.VALUES_OFF + track * 30 + 6
                     data[at:at + 6] = bytes(controls)
+                    sig_at = base + 9 + 0x3C + track * 30
+                    data[sig_at:sig_at + 3] = (
+                        b"GR\x01" if (granular and case.signed) else b"\x00\x00\x00"
+                    )
                     setup = base + source.SETUP_OFF + track * 30 + 6
-                    data[setup] = 1 if case.loop else 0
-                    data[setup + 4] = case.tstr
+                    data[setup + 0] = case.loop if granular else (1 if case.loop else 0)
+                    if granular and case.signed:
+                        data[setup + 1] = case.slce
+                        data[setup + 2] = case.shmr
+                        data[setup + 3] = case.rev
+                        data[setup + 4] = case.srev
+                        data[setup + 5] = case.sprd
+                    else:
+                        data[setup + 4] = case.tstr
+                if case.recorder_live:
+                    rec0 = base + otp.REC_SETUP_OFF
+                    data[rec0 + 0] = 1   # INAB = A B
+                    data[rec0 + 1] = 0   # INCD = -
+                    data[rec0 + 2] = 15  # RLEN = 16 steps
+                    data[rec0 + 3] = 1   # TRIG = ONE2
+                    data[rec0 + 4] = 0   # SRC3 = -
+                    data[rec0 + 5] = 0   # LOOP = OFF
                 if case.name == "lfo":
                     page = base + 9 + 0x11A
                     data[page] = 48
@@ -289,7 +336,10 @@ def prepare_project(template: pathlib.Path, dest: pathlib.Path, case: Case,
                         at = base + 9 + 0x662 + scene * 8 * 32
                         data[at:at + 32] = b"\xff" * 32
                         data[at] = pitch
-            pat_len = 24 if case.name == "sample-locks" else (64 if case.name.endswith("-tail") else 16)
+            pat_len = (
+                24 if case.name == "sample-locks"
+                else (64 if (case.name.endswith("-tail") or case.name in ("loop-wrap", "loop-pipo")) else 16)
+            )
             for pattern in range(16):
                 tail = otp.PTRN0 + (pattern + 1) * otp.PTRN_FSTRIDE - 11
                 data[tail + 2:tail + 4] = bytes((pat_len, 2))
@@ -300,12 +350,19 @@ def prepare_project(template: pathlib.Path, dest: pathlib.Path, case: Case,
                     data[at + 0x59:at + 0x59 + 64 * 32] = b"\xff" * (64 * 32)
                 for track, _ in case.tracks:
                     at = otp.trac_off(pattern, track)
-                    data[at + 7] = 1
+                    if case.recorder_live:
+                        data[at + 7] = 1 << 2  # PLAY trig on step 3 (after R1 records 2 steps)
+                    else:
+                        data[at + 7] = 1
                     if case.name == "eight-stock-longpath":
                         data[at:at + 8] = ((1 << 0) | (1 << 8)).to_bytes(8, "big")
                     elif case.name == "locks":
                         data[at:at + 8] = ((1 << 0) | (1 << 4) | (1 << 8)).to_bytes(8, "big")
                         data[at + 0x59 + 4 * 32] = 124
+                    elif case.name == "slice-window":
+                        data[at:at + 8] = ((1 << 0) | (1 << 8)).to_bytes(8, "big")
+                        data[at + 0x59 + 0 * 32 + 1] = 0
+                        data[at + 0x59 + 8 * 32 + 1] = 2
                     elif case.name == "sample-locks":
                         # Steps 0 (unlocked base 660Hz), 4 (GRAN_A 300Hz), 8 (NORMAL_LOCK 520Hz),
                         # 12 (GRAN_A 300Hz), 16 (GRAN_B 400Hz), 20 (unlocked base 660Hz).
@@ -321,12 +378,16 @@ def prepare_project(template: pathlib.Path, dest: pathlib.Path, case: Case,
                                 data[lock_at + 3] = 64
                                 data[lock_at + 4] = 80
                                 data[lock_at + 5] = 0
+                if case.recorder_live:
+                    rec_trac = otp.trac_off(pattern, 0)
+                    data[rec_trac + 0x20 + 7] = 1  # T1 REC1 (INAB) trig on step 1
         otp._bank_write(dest, int(bank.stem[4:]), mutate, guard=False)
 
 
 def effect_layout(project: pathlib.Path, remix: str, case: Case) -> None:
     selected = registry.remix(remix)
     modules = registry.bound(selected)
+    aux_frame = "AUX FRAME" in selected.modules
     if "SEND" in selected.modules:
         otp.host_rig(project, remix, guard=False)
         for track in range(1, 9):
@@ -335,7 +396,8 @@ def effect_layout(project: pathlib.Path, remix: str, case: Case) -> None:
                 otp.set_fx(project, "fx2", track, "DELAY",
                            page=[48, 32, 0, 64, 0, 0], guard=False)
                 continue
-            key = {1: "DELAY SERVER", 5: "REVERB SERVER"}.get(track, "SEND")
+            key = ("SEND" if aux_frame
+                   else {1: "DELAY SERVER", 5: "REVERB SERVER"}.get(track, "SEND"))
             module = modules[key]
             controls = otp.module_defaults(module, {"DEL": 0, "REV": 0})
             otp.set_fx(project, "fx2", track, module.menu.fx2_id,
@@ -350,7 +412,8 @@ def effect_layout(project: pathlib.Path, remix: str, case: Case) -> None:
                 otp.set_fx(project, "fx1", track + 1, module.menu.fx2_id,
                            page=controls[:6], page2=controls[6:], guard=False)
         for track, effect in ((1, "DELAY SERVER"), (5, "REVERB SERVER")):
-            module = modules[effect]
+            key = "SEND" if aux_frame else effect
+            module = modules[key]
             controls = otp.module_defaults(module, {"DEL": 50, "REV": 50})
             otp.set_fx(project, "fx2", track, module.menu.fx2_id,
                        page=controls[:6], page2=controls[6:], guard=False)
@@ -407,15 +470,22 @@ def summarize_profile(path: pathlib.Path, transport_start_samples: int,
 
 def measure(case: Case, work: pathlib.Path, image: pathlib.Path,
             symbols: dict[str, int], card: pathlib.Path, demand: list[dict],
-            stock_control: bool = False) -> dict:
+            stock_control: bool = False, aux_frame: bool = False) -> dict:
     bank = (card.parent / "project/bank01.work").read_bytes()
     expected = (bank[otp.PART_BASE + otp.FX1_OFF:otp.PART_BASE + otp.FX1_OFF + 8]
                 + bank[otp.PART_BASE + otp.FX2_OFF:otp.PART_BASE + otp.FX2_OFF + 8])
-    used_demand = [record for record in demand if case.effect_load and record["id"] in expected]
+    used_demand = [
+        record for record in demand
+        if case.effect_load and (
+            record["id"] in expected
+            or (aux_frame and record["key"] in ("DELAY SERVER", "REVERB SERVER"))
+        )
+    ]
+    pool_dump_base = POOL + (128 * POOL_STRIDE if case.recorder_live else 0)
     dumps = [
         f"{symbols['gr_state']:#x},{STATE_SIZE * 8}={work / 'gr_state.bin'}",
         f"{symbols['gr_page_descriptor']:#x},402={work / 'descriptor.bin'}",
-        f"{POOL:#x},{POOL_STRIDE * 8}={work / 'pool.bin'}",
+        f"{pool_dump_base:#x},{POOL_STRIDE * (2 if case.recorder_live else 8)}={work / 'pool.bin'}",
         f"0x80000810,576={work / 'lanes.bin'}",
         f"0x80000ec4,16={work / 'ids.bin'}",
     ]
@@ -426,10 +496,13 @@ def measure(case: Case, work: pathlib.Path, image: pathlib.Path,
         "--main-level", "64", "--audio-out", str(work / "port"),
         "--mem-dump", ";".join(dumps),
     ]
+    if case.recorder_live:
+        command += ["--audio-in", "tones"]
     if case.frame_profile:
         command += ["--frame-profile", str(work / "frames.tsv")]
     if not stock_control and any(granular for _, granular in case.tracks):
-        command += ["--step", f"-:call:{symbols['gr_resolve_page']:#x},0x400d31ae,0x400e21e0,0,0"]
+        first_track = case.tracks[0][0]
+        command += ["--step", f"-:call:{symbols['gr_resolve_page']:#x},0x400d31ae,0x400e21e0,0,{first_track}"]
     need_blocks = (
         (len(case.tracks) > 1 and case.name != "eight-stock-longpath")
         or case.name == "passthrough"
@@ -514,9 +587,14 @@ def measure(case: Case, work: pathlib.Path, image: pathlib.Path,
                 descriptor[:9] == original[:9] and descriptor[0x142:] == original[0x142:]
                 and descriptor[9:18] == b"GRANULAR\0")
         flags, count = struct.unpack_from(">I", pools)[0], struct.unpack_from(">I", pools, 16)[0]
-        require(f"{case.name}: firmware loaded the requested sample format",
-                (flags & 3) == ((2 if case.bits == 16 else 0) | (case.channels - 1))
-                and count == case.source_frames, f"flags={flags:#x}, frames={count}")
+        if case.recorder_live:
+            require(f"{case.name}: R1 pool buffer captured live stereo frames",
+                    (flags & 1) == 1 and count >= 32000,
+                    f"flags={flags:#x}, frames={count}")
+        else:
+            require(f"{case.name}: firmware loaded the requested sample format",
+                    (flags & 3) == ((2 if case.bits == 16 else 0) | (case.channels - 1))
+                    and count == case.source_frames, f"flags={flags:#x}, frames={count}")
     if case.name == "eight-stock-longpath" and not stock_control:
         for track in range(8):
             active = struct.unpack_from(">I", state, track * STATE_SIZE)[0]
@@ -574,6 +652,7 @@ def tone_residual(result: dict, frequency: float, channel: int) -> float:
 
 def comparisons(bus: bool) -> dict[str, str]:
     return {"density": "density-one", "size": "density", "scatter": "scan",
+            "grain-reverse": "pitch-unity",
             "tstr-norm": "tstr-off",
             "bus-sends": "two-tracks", "effects-stock": "two-tracks",
             "effects": "bus-sends" if bus else "effects-stock"}
@@ -627,6 +706,70 @@ def validate(case: Case, result: dict, prior: dict[str, dict]) -> dict:
                 all(channel[end:] and not any(channel[end:]) for channel in result["audio"]))
         position = struct.unpack_from(">I", result["state"], 16)[0]
         require("scan-end: scan saturates at the sample end", position == FRAMES * 256)
+    elif case.name == "loop-wrap":
+        tone(result, 300, 0.15, 0.40, channel=0)
+        tone(result, 600, 0.60, 0.85, channel=0)
+        tone(result, 300, 1.20, 1.45, channel=0)
+        active = struct.unpack_from(">I", result["state"], 0)[0]
+        require("loop-wrap: LOOP=ON wraps circularly back to the start without retriggering",
+                active == 1)
+    elif case.name == "loop-pipo":
+        tone(result, 300, 0.15, 0.40, channel=0)
+        tone(result, 600, 0.65, 0.90, channel=0)
+        tone(result, 600, 1.05, 1.30, channel=0)
+        tone(result, 300, 1.50, 1.74, channel=0)
+        active = struct.unpack_from(">I", result["state"], 0)[0]
+        scan_dir = struct.unpack_from(">I", result["state"], 55 * 4)[0]
+        require("loop-pipo: LOOP=PIPO reflects smoothly at the end back toward the start",
+                active == 1 and scan_dir == 1, f"active={active}, scan_dir={scan_dir}")
+    elif case.name == "slice-window":
+        tone(result, 300, 0.20, 0.85, channel=0)
+        tone(result, 450, 0.20, 0.85, channel=1)
+        tone(result, 600, 1.20, 1.85, channel=0)
+        tone(result, 900, 1.20, 1.85, channel=1)
+    elif case.name == "shimmer":
+        metrics["pitch_hz"] = [tone(result, 600, channel=0),
+                               tone(result, 900, channel=1)]
+    elif case.name == "grain-reverse":
+        metrics["pitch_hz"] = [tone(result, 300, channel=0),
+                               tone(result, 450, channel=1)]
+        scatter_flags = struct.unpack_from(">I", result["state"], 9 * 4)[0]
+        require("grain-reverse: renderer latched REV flag",
+                (scatter_flags & 0x100) != 0, f"scatter_flags={scatter_flags:#x}")
+    elif case.name == "scan-reverse":
+        tone(result, 600, 0.25, 0.55, channel=0)
+        tone(result, 900, 0.25, 0.55, channel=1)
+        tone(result, 300, 1.15, 1.45, channel=0)
+        tone(result, 450, 1.15, 1.45, channel=1)
+        scatter_flags = struct.unpack_from(">I", result["state"], 9 * 4)[0]
+        require("scan-reverse: renderer latched SREV flag",
+                (scatter_flags & 0x200) != 0, f"scatter_flags={scatter_flags:#x}")
+    elif case.name == "stereo-spread":
+        seg_l = result["audio"][0][SR // 4:SR // 2]
+        seg_r = result["audio"][1][SR // 4:SR // 2]
+        diff_sq = sum((a - b) ** 2 for a, b in zip(seg_l, seg_r))
+        sig_sq = sum(a * a for a in seg_l)
+        sig_r_sq = sum(b * b for b in seg_r)
+        require("stereo-spread: SPRD=127 decorrelates MAIN L and MAIN R on a mono sample with balanced energy",
+                diff_sq > 0.05 * sig_sq and 0.25 * sig_sq <= sig_r_sq <= 4.0 * sig_sq,
+                f"lr_diff_ratio={diff_sq / max(sig_sq, 1):.4f}, r_l_energy={sig_r_sq / max(sig_sq, 1):.4f}")
+        metrics["stereo_lr_diff_ratio"] = round(diff_sq / max(sig_sq, 1), 5)
+    elif case.name == "machine-signed":
+        metrics["pitch_hz"] = [tone(result, 330, channel=0),
+                               tone(result, 495, channel=1)]
+        active, slot = struct.unpack_from(">II", result["state"], 0)
+        require("machine-signed: signed GR track plays non-GRAN FLEX sample",
+                active == 1 and slot == 0, f"active={active}, slot={slot}")
+    elif case.name in ("recorder-live", "recorder-follow"):
+        metrics["pitch_hz"] = [tone(result, 750, 0.55, 0.95, channel=0),
+                               tone(result, 1000, 0.55, 0.95, channel=1)]
+        active, slot, rec_frames, _, scan_pos = struct.unpack_from(">5I", result["state"], 4 * STATE_SIZE)
+        require(f"{case.name}: T5 granulates live R1 buffer (slot 128) across cores",
+                active == 1 and slot == 128 and rec_frames >= 32000,
+                f"active={active}, slot={slot}, sample_frames={rec_frames}, scan={scan_pos // 256}")
+        if case.name == "recorder-follow":
+            require("recorder-follow: SCAN=127 advances scan_position along the live R1 write head",
+                    scan_pos // 256 >= 16000, f"scan_frame={scan_pos // 256}")
     elif case.name == "stop":
         # Item 3: MIDI Stop -> bounded grain tail -> track sleeps (active == 0, silence, lower ISR) ->
         # MIDI Start wakes track on Step 1 with clean 300/450 Hz output.
@@ -718,7 +861,7 @@ def validate(case: Case, result: dict, prior: dict[str, dict]) -> dict:
         hi_env, lo_env = max(rms_env), min(rms_env)
         d1_max = max(abs(seg[i + 1] - seg[i]) for i in range(len(seg) - 1))
         sine_d1 = max(map(abs, seg)) * (2 * math.pi * 300.0 / SR)
-        require("density-one: lone grain preserves smooth triangle fade-in and fade-out",
+        require("density-one: lone grain preserves smooth Hann fade-in and fade-out",
                 hi_env > 1000 and lo_env < 0.12 * hi_env and d1_max < 2.5 * sine_d1,
                 f"env_min/max={lo_env / hi_env:.4f}, max_step={d1_max / sine_d1:.2f}x sine")
         metrics["single_grain_env_min_ratio"] = round(lo_env / hi_env, 5)
@@ -776,7 +919,7 @@ def validate(case: Case, result: dict, prior: dict[str, dict]) -> dict:
     if case.effect_load:
         baseline = prior[reference_case]
         for track, _ in case.tracks:
-            if case.name != "effects-stock":
+            if case.name != "effects-stock" and not (case.name == "bus-sends" and prior.get("aux_frame")):
                 require(f"{case.name}: T{track + 1} post-FX differs from {reference_case}",
                         result["tracks"][track]["chain"] != baseline["tracks"][track]["chain"])
             require(f"{case.name}: T{track + 1} source remains bit-identical",
@@ -883,8 +1026,9 @@ def main() -> int:
               "fixture": "firmware-generated" if args.project is None else "private template",
               "instrument": "ColdFire port; not hardware timing", "cases": {}}
     bus = "SEND" in selected.modules
+    aux_frame = "AUX FRAME" in selected.modules
     references = comparisons(bus)
-    prior = {"symbols": symbols, "references": references}
+    prior = {"symbols": symbols, "references": references, "aux_frame": aux_frame}
     demand = []
     if selected.window_demand:
         path = ROOT / "out/dsp/demand_records.json"
@@ -928,7 +1072,7 @@ def main() -> int:
         for local_wav, card_rel in samples:
             command += ["--audio", f"{local_wav}:{card_rel}"]
         run(command, directory / "stage.log")
-        result = measure(case, directory, image, symbols, card, demand)
+        result = measure(case, directory, image, symbols, card, demand, aux_frame=aux_frame)
         if name == "passthrough":
             path = make_stock_control(image, work)
             comparison = directory / "stock"
