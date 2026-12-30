@@ -1300,6 +1300,10 @@ def installed(name):
               f"0x40031ece: jmp {chain[0][1]}")
         for (_ka, sa), (_kb, sb) in zip(chain, chain[1:]):
             check(b"\x4e\xf9" + sym[sb].to_bytes(4, "big") in rt, f"pb_page: {sa} hands on to {sb}")
+    if "setup_edit" in DECL["bridged"](set(sel)):
+        at = DECL["SE_SITE"][0]
+        check(img[at - BASE_IMG:at - BASE_IMG + 2] == b"\x4e\xf9" and rd(img, at + 2) == sym["hk_setup_edit6"],
+              "0x4003a52e: SRC SETUP's editor is hk_setup_edit6")
     if "machine_rows" in DECL["bridged"](set(sel)):
         # the head's hooks at every shared site it claims; each machine's flagged not-ours
         # paths reach the next one's routine; the FLEX kind entry is the render chain's head;

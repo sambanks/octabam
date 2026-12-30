@@ -366,7 +366,7 @@ _ALL3, _AO = ("OCTA303", "CX OSC", "WAVE CF", "SAWWW"), ("OCTA303", "WAVE CF", "
 MC_HEAD_SITES = {
     0x400334D8: _ALL3, 0x4003C928: _ALL3, 0x4003D718: _ALL3, 0x4004C36A: _AO,
     0x4003C980: _ALL3, 0x400585DC: _ALL3, 0x4005221E: _ALL3, 0x40078886: _ALL3,
-    0x4007981C: _AO, 0x4005A616: _ALL3, 0x4005A850: _ALL3, 0x4003A52E: _ALL3,
+    0x4007981C: _AO, 0x4005A616: _ALL3, 0x4005A850: _ALL3,
     0x4003CD98: _ALL3, 0x40002318: _ALL3,
 }
 # Their own chains' heads keep these; the rest are overridden.
@@ -875,8 +875,7 @@ def select(modules):
     if "setup_edit" in on:
         detours.append(Detour(*SE_SITE, "hooks", "hk_setup_edit6",
                               "SRC SETUP's knobs edit an added machine only on its own track", kind="jmp", pad_to=8))
-        known = {(o.site, o.module) for o in overrides}
-        overrides += [Override(SE_SITE[0], k) for k in machines(modules) if (SE_SITE[0], k) not in known]
+        overrides += [Override(SE_SITE[0], k) for k in machines(modules)]
     coded = [b for b in on if b not in CODELESS]
     return {"linked": (_unit(modules),) if coded else (), "detours": tuple(detours),
             "symbol_refs": tuple(refs), "overrides": tuple(overrides), "pokes": tuple(pokes)}
