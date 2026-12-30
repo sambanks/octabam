@@ -1204,6 +1204,61 @@ def stop_kill():
                     f"and the stock test's exit, each as the module alone")
 
 
+def machine_ui_client(key, rt, base, sym):
+    """machine_ui beside MACHINES, in the built runtime under Unicorn: a MACHINES client that keeps its own tab-letter
+    and double-tap detours unless machine_ui is on (BLACKPYRAMIDS_303) gets its letter from HOOKS' table and its row
+    from its own type routine (MU_CLIENT_TYPES), as MACHINES gives it; a FLEX and a STATIC track keep stock's."""
+    from unicorn import m68k_const as mc
+    u = _uc([(base, rt)])
+    u.mem_map(0x80000000, 0x100000)
+    BANK, PARTX = 0x42000000, 0x42000000 + 0x8ED80
+    STACK, FP, A2, D3 = 0x47008000, 0x47009000, 0x30, 0x4444
+    regs = [getattr(mc, f"UC_M68K_REG_D{i}") for i in range(8)] + [getattr(mc, f"UC_M68K_REG_A{i}") for i in range(7)]
+    rd = lambda a: int.from_bytes(u.mem_read(a, 4), "big")                      # noqa: E731
+    stock = [0x50000000 + i for i in range(6)]
+    u.mem_write(FP - 24, b"".join(v.to_bytes(4, "big") for v in stock))
+    u.mem_write(0x46C82456, BANK.to_bytes(4, "big"))
+    u.mem_write(0x400788CA, bytes.fromhex("6d02" "7601" "4e71"))   # stock's test after the site: blt.s past moveq #1,d3
+    sig = DECL["ALL_GLYPH_SIGS"][key]
+
+    def run(entry, stop, r):
+        for x in regs:
+            u.reg_write(x, 0)
+        for i, v in r.items():
+            u.reg_write(regs[i], v)
+        u.reg_write(mc.UC_M68K_REG_SR, 0x2000)
+        u.reg_write(mc.UC_M68K_REG_A6, FP)
+        u.reg_write(mc.UC_M68K_REG_A7, STACK)
+        u.emu_start(entry, stop, count=200000)
+        return u.reg_read(mc.UC_M68K_REG_PC), u.reg_read(mc.UC_M68K_REG_A7)
+
+    prefix = {c[0]: c[1] for c in runpy.run_path(str(ROOT / "modules/machines/manifest.py"))["CLIENTS"]}[key]
+    row = rd(sym[f"{prefix}_mc_row"])
+    bad = []
+    for t in (0, 3, 6):
+        for kind in ("static", "flex", key):
+            u.mem_write(PARTX, bytes(0x18B2))
+            u.mem_write(0x80000003, b"\x00")
+            u.mem_write(0x100B14CF, b"\x00")
+            typ = 0 if kind == "static" else 1
+            u.mem_write(PARTX + 0x22 + t, bytes([typ]))
+            u.mem_write(PARTX + 0x3C + 30 * t, sig if kind == key else bytes(3))
+            pc, sp = run(sym["hk_mu_glyph"], 0x4004013C, {3: D3, 4: t, 10: A2, 12: typ})
+            rec = rd(sp)
+            if kind == key:
+                ink = [rd(rd(rec + 12) + 4 * i) for i in range(3)]
+                ok = ink == [x << 28 for x in DECL["MACHINE_GLYPHS"][key]]
+            else:
+                ok = rec == stock[typ]
+            pc2, _sp = run(sym["hk_mu_level"], 0x400788CE, {8: PARTX + 0x22 + t})
+            d0 = u.reg_read(regs[0])
+            want = row if kind == key else typ
+            if pc != 0x4004013C or not ok or pc2 != 0x400788CE or d0 != want:
+                bad.append((t, kind, hex(pc), hex(rec), hex(pc2), d0, want))
+    check(not bad, f"[{key}] machine_ui in this image: its track its own letter and its row {row} (its type routine "
+                   f"{DECL['MU_CLIENT_TYPES'][key]}), STATIC and FLEX tracks stock's{f' ({bad})' if bad else ''}")
+
+
 def installed(name):
     img_path = ROOT / "out/mainos_bus.bin"
     raw = ROOT / "out/raw/section_3_MAIN_OS.bin"
@@ -1286,6 +1341,9 @@ def installed(name):
         for (_ka, sa), (_kb, sb) in zip(chain, chain[1:]):
             ops = [op + sym[sb].to_bytes(4, "big") for op in (b"\x4e\xf9", b"\x4e\xb9")]
             check(any(o in rt for o in ops), f"flex_render: {sa} hands on to {sb}")
+    if "machine_ui" in DECL["bridged"](set(sel)):
+        for key in (k for k in DECL["MU_CLIENT_TYPES"] if k in sel):
+            machine_ui_client(key, rt, base, sym)
     if "retrig" in DECL["bridged"](set(sel)):
         chain = [(k, s_) for k, s_ in DECL["RETRIG_CHAIN"] if k in sel]
         check(img[DECL["MC_RETRIG_SITE"] - BASE_IMG:DECL["MC_RETRIG_SITE"] - BASE_IMG + 6]

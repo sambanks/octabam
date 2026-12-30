@@ -1088,6 +1088,7 @@ def main():
              "bp-section-fx": ("SPATIALIZER", "PHASER", "FLANGER", "CHORUS", "PLATE REV", "SPRING REV",
                                "DARK REV", "COMPRESSOR", "LO-FI", "DJ EQ", "COMB FILTER"),
              "bp-varispeed": ("PLATE REV", "SPRING REV"),   # blackpyramids-303 + VARISPEED (ColdFire only) + STORE
+             "bp-machines": ("PLATE REV", "SPRING REV"),   # BLACKPYRAMIDS_303 beside OCTA303 and WAVE CF (ColdFire voices)
              "clyps-bp": ("PLATE REV", "SPRING REV"),   # CLYPS beside BLACKPYRAMIDS_303: the voice in their words
              "clyps-machines": (),   # CLYPS + OCTA303 + WAVE CF + CX OSC: ColdFire, no DSP words
              "clyps-sawww": ("LO-FI", "DJ EQ"),   # CLYPS + SAWWW: SAWWW's words in LO-FI's run, its tables in the curve bank

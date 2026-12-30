@@ -126,6 +126,8 @@ docs/specs/SHARED_SITES.md says how HOOKS relates to STORE, EVENTS and Override.
     so stock drew F and opened the FLEX slot list. The letter is the
     machine's own (O, W, C: MACHINE_GLYPHS), found by the track's signature;
     the double-tap asks the head's type routine, so it opens the machine list.
+    Beside them, a BLACKPYRAMIDS_303 track gets its 3 and its row the same way
+    (its own two detours at these sites are overridden).
   * setup_edit -- SRC SETUP's editor (0x4003a52e), for OCTA303, WAVE CF,
     SAWWW and CX OSC, on with any one of them that is not a MACHINES client.
     A machine's row edits FLEX's bytes and the editor writes the track's live
@@ -278,7 +280,9 @@ CLIENT_MACHINES = ("OCTA303", "WAVE CF", "SAWWW")
 # or 0x40031ece. These three codeless bridges chain them in order without extra runtime stubs:
 #   * flex_render (0x400d6438, and 0x400d6434 when USB MIDI TRACKS meets CX OSC): USB MIDI TRACKS queues
 #     USB MIDI first (carrying CX OSC's eight-long accessor header before utm_render when CX OSC is
-#     present), then CX OSC, OCTA303, WAVE CF, SAWWW, GRANULAR, ANALOG BD, and stock 0x40004008;
+#     present), then CX OSC, OCTA303, WAVE CF, SAWWW, GRANULAR, ANALOG BD, BLACKPYRAMIDS_303 and stock
+#     0x40004008. BLACKPYRAMIDS_303 is last because its renderer, pinned to its author's bytes, hands
+#     every other track to stock itself (ANALOG BD, last before it, never shares a remix with it);
 #   * retrig (0x4000c634): OCTA303 -> WAVE CF -> SAWWW -> CX OSC when machine_rows is off;
 #   * pb_page (0x40031ece): OCTA303 -> WAVE CF -> SAWWW -> GRANULAR -> CX OSC across the modules that
 #     still claim 0x40031ece (MACHINES clients drop 0x40031ece because MACHINES calls <prefix>_mc_page at
@@ -292,6 +296,7 @@ FLEX_RENDER = (
     ("SAWWW", "sw_render"),
     ("GRANULAR", "gr_render"),
     ("ANALOG BD", "ab_render"),
+    ("BLACKPYRAMIDS_303", "ot_render"),
 )
 FLEX_RENDER_EXTRA = ("USB MIDI TRACKS", "GRANULAR", "ANALOG BD")
 RETRIG_CHAIN = (
@@ -470,13 +475,17 @@ MACHINE_UI = tuple((k, MACHINES[k]["TYPE"]) for k, _t in MACHINE_ROWS)
 # bit 31 the bottom row and bit 28 the top (stock's F is f,5,1 and M f,2,f).
 # When machine_ui is on beside MACHINES, DRUMMER and ANALOG BD tracks get their
 # own tab letters too while keeping their slot / engine-pool double-tap.
-ALL_GLYPH_SIGS = {**MACHINE_SIGS, "DRUMMER": b"DR\x01", "ANALOG BD": b"AB\x01"}
+# BLACKPYRAMIDS_303 (a MACHINES client) keeps its own two detours there unless machine_ui is on; then HOOKS draws
+# its letter and asks its type routine (ot_row_type) at the double-tap.
+ALL_GLYPH_SIGS = {**MACHINE_SIGS, "DRUMMER": b"DR\x01", "ANALOG BD": b"AB\x01", "BLACKPYRAMIDS_303": b"OT\x01"}
+MU_CLIENT_TYPES = {"BLACKPYRAMIDS_303": "ot_row_type"}
 MACHINE_GLYPHS = {"DRUMMER": (0xF, 0x9, 0x6),    # D
                   "ANALOG BD": (0xE, 0x5, 0xE),  # A
                   "OCTA303": (0xF, 0x9, 0xF),    # O
                   "WAVE CF": (0xF, 0xC, 0xF),    # W
                   "SAWWW": (0xB, 0xF, 0xD),      # S
-                  "CX OSC": (0xF, 0x9, 0x9)}     # C
+                  "CX OSC": (0xF, 0x9, 0x9),     # C
+                  "BLACKPYRAMIDS_303": (0x9, 0xB, 0xF)}  # 3 (its author's letter)
 MU_GLYPH = (0x4004012C, H("486a00012f034879400bf10a2f36cce8"))   # pea 1(a2); move.l d3,-(sp); pea; the glyph
 MU_LEVEL = (0x400788C4, H("71907401b480"))                        # mvs.b (a0),d0; moveq #1,d2; cmp.l d0,d2
 
@@ -753,6 +762,7 @@ def hooks_inc(modules, remix=None):
         out += [f"    jsr {MACHINES[machines(modules)[0]]['TYPE']}"]
     elif "machine_ui" in on:
         out += [f"    jsr {sym}" for _k, sym in _present(MACHINE_UI, modules)]
+        out += [f"    jsr {sym}" for k, sym in MU_CLIENT_TYPES.items() if k in modules]
     out += [".endm"]
     if "setup_edit" in on:
         out += [f".set hk_se_head, {dict(SETUP_EDIT)[machines(modules)[0]]}"]
@@ -761,7 +771,7 @@ def hooks_inc(modules, remix=None):
     if "machine_ui" in on:
         glyph_keys = list(machines(modules))
         if "MACHINES" in modules:
-            glyph_keys += [k for k in ("DRUMMER", "ANALOG BD", "OCTA303", "WAVE CF", "SAWWW")
+            glyph_keys += [k for k in ("DRUMMER", "ANALOG BD", "OCTA303", "WAVE CF", "SAWWW", "BLACKPYRAMIDS_303")
                            if k in modules and k not in glyph_keys]
         for k in glyph_keys:
             c = MACHINE_GLYPHS[k]
@@ -872,6 +882,7 @@ def select(modules):
                            "the tab letter: a machine track its machine's, not FLEX's F", kind="jmp", pad_to=16),
                     Detour(*MU_LEVEL, "hooks", "hk_mu_level",
                            "[TRACK] double-tap: a machine track opens the machine list", kind="jmp", pad_to=6)]
+        overrides += [Override(site, k) for k in MU_CLIENT_TYPES if k in modules for site in (MU_GLYPH[0], MU_LEVEL[0])]
     if "setup_edit" in on:
         detours.append(Detour(*SE_SITE, "hooks", "hk_setup_edit6",
                               "SRC SETUP's knobs edit an added machine only on its own track", kind="jmp", pad_to=8))

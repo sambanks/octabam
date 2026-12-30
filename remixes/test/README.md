@@ -18,6 +18,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`batch-bugfixes`](batch-bugfixes/README.md) | stock effects with BATCH_BUGFIXES: the MIDI Plays-Free trig, empty-pattern LED and Part-change carryover fixes. |
 | [`bbd`](bbd/README.md) | BBD beside the stock effects (all but SPRING REV and PLATE REV, whose words it takes). |
 | [`blackpyramids-303`](blackpyramids-303/README.md) | BLACKPYRAMIDS_303 (BLKPYRAMD, a TB-303 voice as a track machine) with the stock effects, SPRING REV and PLATE REV given up. |
+| [`bp-machines`](bp-machines/README.md) | BLACKPYRAMIDS_303 beside OCTA303 and WAVE CF on MACHINES: three added machines on one list, BLKPYRAMD's renderer last on HOOKS' FLEX renderer chain, SPRING REV and PLATE REV given up for its DSP section. |
 | [`bp-section-fx`](bp-section-fx/README.md) | BLACKPYRAMIDS_303 (BLKPYRAMD) placed by the builder beside MODULATION, DISTORX, DELAY and VERBERATION (in place of the stock reverbs); FILTER and EQUALIZER kept. |
 | [`bp-varispeed`](bp-varispeed/README.md) | BLACKPYRAMIDS_303 beside VARISPEED: a VARI track through BLKPYRAMD and back keeps its VARI. |
 | [`browse-path-guard`](browse-path-guard/README.md) | stock effects with BROWSE PATH GUARD: the sample browser stops at its 260-byte path buffers. |

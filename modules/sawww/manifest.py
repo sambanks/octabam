@@ -178,8 +178,8 @@ MODULE = Module(
                       "(payload A P:0x39c, B P:0x1a2)"),
         ("SYNTH MACHINE", "both own the FLEX renderer entry 0x400d6438, the PLAYBACK resolver load "
                           "0x40031ece and the command-byte copy 0x4000c634"),
-        ("BLACKPYRAMIDS_303", "both render from the FLEX renderer entry 0x400d6438: BLACKPYRAMIDS_303 "
-                              "takes it alone, SAWWW shares it through HOOKS's flex_render"),
+        ("BLACKPYRAMIDS_303", "both voices hook the per-track DSP source seam (payload A P:0x39c, B P:0x1a2): "
+                              "BLACKPYRAMIDS_303's hands every other record back to stock"),
     ),
     gates=(
         Gate("tools/supersaw/test_sawww_cf.py", remix_arg=False),
