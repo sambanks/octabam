@@ -41,6 +41,8 @@ CX OSC appears as the sixth row in the machine list (under PICKUP). You can sele
 - Press **`[FUNC]` + `[SRC]`**, open **SELECT MACHINE TYPE**, select **CX OSC**, and press **`[YES]`**.
 - Open **SRC SETUP**, pick **CX OSC** from the left-hand machine list, and press **`[YES]`**.
 
+In **SRC SETUP**, the knobs edit CX OSC only when the track is a CX OSC track. While you browse the machine list they do nothing on the CX OSC row of another track, or on another machine's row of a CX OSC track, so browsing never changes the sound. Press **`[YES]`** to choose the machine first.
+
 If the track already has a sample assigned, **`[FUNC]` + `[SRC]`** may open the sample list first; press **`[LEFT]`** to reach the machine list.
 
 On a CX OSC track, a double-tap of **`[TRACK]`** opens the machine list on CX OSC, not the FLEX slot list, and the side columns mark the track **C** where a FLEX track shows F.

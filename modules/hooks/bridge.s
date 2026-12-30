@@ -429,6 +429,36 @@ hk_pg_part_undo:
         .long   0
         .endif
 
+        .if     hk_setup_edit
+| 0x4003a52e, SRC SETUP's editor, d2 the row, d4 the track, d5 the Part
+| (modules/hooks setup_edit). An added machine's row edits FLEX's bytes, and
+| the editor writes the track's live lane whatever the row: a row of another
+| machine than the track's edits nothing when either is an added machine, so
+| browsing the list keeps the sound. Any other edit is the head machine's
+| routine's, entered as at the site. d0, d1 and a0 are free here.
+        .set    SE_BANK, 0x46c82456      | the bank blob's pointer
+        .set    SE_MACH, 0x8ed80+0x22    | Part 0's machine bytes in the blob: + part * 6322 + track
+        .global hk_setup_edit6
+hk_setup_edit6:
+        move.l  %d5,%d0
+        move.l  #6322,%d1
+        muls.l  %d1,%d0
+        add.l   %d4,%d0
+        movea.l (SE_BANK).l,%a0
+        adda.l  %d0,%a0
+        adda.l  #SE_MACH,%a0
+        mvs.b   (%a0),%d0
+        hk_mc_type                       | d0 = the track's row
+        cmp.l   %d0,%d2
+        beq.s   1f                       | the track's own row
+        cmpi.l  #5,%d0
+        bcc.s   2f                       | an added machine's track, another row
+        cmpi.l  #5,%d2
+        bcc.s   2f                       | an added machine's row, another machine's track
+1:      jmp     hk_se_head
+2:      jmp     (0x4003a624).l           | the editor's way out: nothing written
+        .endif
+
         .if     hk_machine_ui
 | the machine tracks' own screens (modules/hooks machine_ui). A machine track
 | is stored as FLEX, so stock drew its tab letter F and a [TRACK] double-tap

@@ -126,6 +126,13 @@ docs/specs/SHARED_SITES.md says how HOOKS relates to STORE, EVENTS and Override.
     so stock drew F and opened the FLEX slot list. The letter is the
     machine's own (O, W, C: MACHINE_GLYPHS), found by the track's signature;
     the double-tap asks the head's type routine, so it opens the machine list.
+  * setup_edit -- SRC SETUP's editor (0x4003a52e), for OCTA303, WAVE CF,
+    SAWWW and CX OSC, on with any one of them that is not a MACHINES client.
+    A machine's row edits FLEX's bytes and the editor writes the track's live
+    lane, so a knob turned on a row the track does not use changed its sound.
+    HOOKS lets an added machine's row edit only that machine's track, and a
+    machine's track be edited only from its own row, then goes on to the
+    head machine's routine. MACHINES' editor keeps the same rule.
 """
 
 import os
@@ -474,6 +481,17 @@ MU_GLYPH = (0x4004012C, H("486a00012f034879400bf10a2f36cce8"))   # pea 1(a2); mo
 MU_LEVEL = (0x400788C4, H("71907401b480"))                        # mvs.b (a0),d0; moveq #1,d2; cmp.l d0,d2
 
 
+# ---- setup_edit -------------------------------------------------------------
+# SRC SETUP's editor writes the highlighted row's bytes and the track's live
+# lane. An added machine's row is FLEX's bytes, so a knob turned while browsing
+# the list changed the sound of a FLEX or machine track. HOOKS takes the site
+# with any one machine: a row of another machine than the track's edits nothing
+# when either is an added machine; the rest goes to the head machine's routine.
+SETUP_EDIT = (("OCTA303", "o3_setup_edit6"), ("WAVE CF", "wc_setup_edit6"), ("SAWWW", "sw_setup_edit6"),
+              ("CX OSC", "fm_setup_edit6"))
+SE_SITE = (0x4003A52E, H("2002e788d4829082"))   # move.l d2,d0; lsl.l #3,d0; add.l d2,d2; sub.l d2,d0
+
+
 def machines(modules):
     """The machines on HOOKS's machine_rows list for a selection, in row order (none of CLIENT_MACHINES
     when MACHINES is present and owns their rows)."""
@@ -540,7 +558,8 @@ BRIDGES = {"track_key": TRACK_KEY, "status_icon": STATUS_ICON, "frame_tail": FRA
            "chromatic": CHROMATIC, "machine_rows": MACHINE_ROWS,
            "rec_gate": REC_GATE, "ui_tick": UI_TICK, "paste_guard": PASTE_GUARD,
            "machine_ui": MACHINE_UI, "stop_kill": STOP_KILL,
-           "flex_render": FLEX_RENDER, "retrig": RETRIG_CHAIN, "pb_page": PB_PAGE}
+           "flex_render": FLEX_RENDER, "retrig": RETRIG_CHAIN, "pb_page": PB_PAGE,
+           "setup_edit": SETUP_EDIT}
 # SCOPE and TUNER have independent implementations but share TEMPO, frame
 # tail, and UI loop sites. HOOKS owns those sites only when both are present.
 SCOPE_TUNER = ("SCOPE", "TUNER")
@@ -573,7 +592,8 @@ def _pb_page_present(modules):
 def bridged(modules) -> tuple[str, ...]:
     """The bridges a selection of module keys needs: those with two or more
     participants in it (paste_guard: OCTA303, WAVE CF or SAWWW, even alone,
-    or a MACHINES client with an `admit` hook; machine_ui: any one machine)."""
+    or a MACHINES client with an `admit` hook; machine_ui: any one machine;
+    setup_edit: any one machine that is not a MACHINES client)."""
     mc_rows = len(machines(modules)) >= 2
     out = []
     for b, parts in BRIDGES.items():
@@ -585,6 +605,8 @@ def bridged(modules) -> tuple[str, ...]:
             ok = len(_present(parts, modules)) >= 1
         elif b == "machine_rows":
             ok = mc_rows
+        elif b == "setup_edit":
+            ok = bool(machines(modules))        # beside MACHINES, its own editor does the same
         elif b == "flex_render":
             ok = len(_present(parts, modules)) >= 2 and (not mc_rows or any(k in modules for k in FLEX_RENDER_EXTRA))
         elif b == "retrig":
@@ -732,6 +754,8 @@ def hooks_inc(modules, remix=None):
     elif "machine_ui" in on:
         out += [f"    jsr {sym}" for _k, sym in _present(MACHINE_UI, modules)]
     out += [".endm"]
+    if "setup_edit" in on:
+        out += [f".set hk_se_head, {dict(SETUP_EDIT)[machines(modules)[0]]}"]
     # machine_ui's tab letters: each present machine's signature (three bytes, then 0), its glyph's columns
     out += [".macro hk_mu_glyphs"]
     if "machine_ui" in on:
@@ -848,6 +872,11 @@ def select(modules):
                            "the tab letter: a machine track its machine's, not FLEX's F", kind="jmp", pad_to=16),
                     Detour(*MU_LEVEL, "hooks", "hk_mu_level",
                            "[TRACK] double-tap: a machine track opens the machine list", kind="jmp", pad_to=6)]
+    if "setup_edit" in on:
+        detours.append(Detour(*SE_SITE, "hooks", "hk_setup_edit6",
+                              "SRC SETUP's knobs edit an added machine only on its own track", kind="jmp", pad_to=8))
+        known = {(o.site, o.module) for o in overrides}
+        overrides += [Override(SE_SITE[0], k) for k in machines(modules) if (SE_SITE[0], k) not in known]
     coded = [b for b in on if b not in CODELESS]
     return {"linked": (_unit(modules),) if coded else (), "detours": tuple(detours),
             "symbol_refs": tuple(refs), "overrides": tuple(overrides), "pokes": tuple(pokes)}

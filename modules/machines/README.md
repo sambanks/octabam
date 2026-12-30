@@ -13,7 +13,8 @@ The contract: [docs/specs/MACHINES.md](../../docs/specs/MACHINES.md).
 
 A musician sees no MACHINES of its own: every added machine in the remix
 appears after stock's five on the track's machine list and in SRC SETUP.
-Choosing one makes the track a FLEX track signed by that machine. Choosing
+Choosing one makes the track a FLEX track signed by that machine. Until then
+SRC SETUP's knobs do nothing on its row, so browsing the list keeps the sound. Choosing
 FLEX or any stock machine again clears the signature. A change to or from an added machine
 starts the track fresh, as CX OSC does: the new machine's knob defaults (FLEX's
 when it leaves for a stock machine) and the stock new-track AMP, AMP SETUP, LFO
