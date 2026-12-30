@@ -427,13 +427,34 @@ def unicorn(clients):
         wr(PAGES["TB"] + 0xB2 + 4, 128)
     for d2, a3 in ((1, 0), (3, 0), (5, 0)) + (((6, 0), (6, 1)) if n > 1 else ()):
         stop = 0x4003A624 if d2 == 6 and not a3 else 0x4003A536
-        pc, x, _ = run(sym["mc_setup_edit6"], stop, {2: d2, 11: a3})
+        track(4, clients[d2 - 5][0] if d2 >= 5 else "flex")             # the row of the track's own machine
+        pc, x, _ = run(sym["mc_setup_edit6"], stop, {2: d2, 4: 4, 11: a3})
         out[(d2, a3)] = (pc, x[0] if pc == 0x4003A536 else None)
     want = {(1, 0): (0x4003A536, 6), (3, 0): (0x4003A536, 18), (5, 0): (0x4003A536, 6),
             (6, 0): (0x4003A624, None), (6, 1): (0x4003A536, 6)}
     check(all(out[k] == want[k] for k in out), f"[{name}] mc_setup_edit6: a client's row edits FLEX's bytes; "
                                                f"a client without the slot leaves a knob its page hides unedited "
                                                f"and edits the others ({out})")
+    # a client's row edits only that client's track, and a client's track takes no other row's edits; during a
+    # pick (the base's cursor, the client's page) the row is the client's
+    out = []
+    for kind, own in (("static", 0), ("flex", 1)) + tuple(rows.items()):
+        track(4, kind)
+        for d2, pick in [(r, 0) for r in range(5 + n)] + [(FLEX, r) for r in rows.values()]:
+            u.mem_write(sym["mc_pick"], bytes([pick]))
+            row = pick or d2
+            edits = row == own or (row < 5 and own < 5)
+            if edits and d2 == rows.get("TB"):
+                continue                                                # its page's knobs: the check above
+            for other in rows.values():
+                wr(pb_table + 4 * other, PAGES[clients[other - 5][0]])
+                wr(PAGES[clients[other - 5][0]] + 0xB2 + 8, 128)
+            pc, _x, _ = run(sym["mc_setup_edit6"], 0x4003A536 if edits else 0x4003A624, {2: d2, 4: 4, 11: 2})
+            if pc != (0x4003A536 if edits else 0x4003A624):
+                out.append((kind, d2, pick, hex(pc)))
+    u.mem_write(sym["mc_pick"], b"\x00")
+    check(not out, f"[{name}] mc_setup_edit6: a client's row edits its own track only, a client's track no other "
+                   f"row, a pick counts as its client's row{f' ({out})' if out else ''}")
     pc, x, _ = run(sym["mc_setup_draw6"], 0x4003CDA0, {6: 4 + n})
     pc1, x1, _ = run(sym["mc_setup_draw6"], 0x4003CDA0, {6: 3})
     check((pc, x[7], pc1, x1[7]) == (0x4003CDA0, 6, 0x4003CDA0, 18),

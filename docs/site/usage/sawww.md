@@ -33,6 +33,10 @@ Changing a track to or from SAWWW starts it fresh, as a new track: its SRC, SRC 
 SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps SAWWW's
 knob values. FX1, FX2 and trig locks are kept. Choosing SAWWW again on a SAWWW track keeps its settings.
 
+In SRC SETUP, the knobs edit SAWWW only when the track is a SAWWW track. While you browse the machine
+list they do nothing on the SAWWW row of another track, or on another machine's row of a SAWWW track, so
+browsing never changes the sound. Press [YES] to choose the machine first.
+
 ## Controls
 
 | Page | Knob | What it does |

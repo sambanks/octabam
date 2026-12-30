@@ -35,6 +35,10 @@ Changing a track to or from OCTA-303 starts it fresh, as a new track: its SRC, S
 SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps OCTA-303's
 knob values. FX1, FX2 and trig locks are kept. Choosing OCTA-303 again on a OCTA-303 track keeps its settings.
 
+In SRC SETUP, the knobs edit OCTA-303 only when the track is an OCTA-303 track. While you browse the machine
+list they do nothing on the OCTA-303 row of another track, or on another machine's row of an OCTA-303 track, so
+browsing never changes the sound. Press [YES] to choose the machine first.
+
 ![SRC SETUP with OCTA-303: WAVE, GATE, FINE, SLID, DRIV, ACCV.](../../img/octa303/setup.png)
 
 ## Controls

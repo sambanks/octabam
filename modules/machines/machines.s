@@ -156,13 +156,38 @@ mc_chooser_open:
         pea     (0x460e7386).l
         jmp     (0x40078890).l
 
-| 0x4003a52e, SETUP's editor, d2 the row, a3 the field (0..5): a client's
-| row edits its base's bytes. A client without the base's slot leaves a field
-| unedited when its page gives that knob no values (ANALOG BD's hidden first
-| SETUP knob): the page as mc_publish wrote it in mc_pb_table, the counts at
-| page + 0xb2 (descriptor + 0xd2, a long a SETUP knob). d1 and a0 are free here.
+| 0x4003a52e, SETUP's editor, d2 the row, a3 the field (0..5), d4 the track,
+| d5 the Part: a client's row edits its base's bytes. The editor writes the
+| Part and the track's live lane, so a row of another machine than the track's
+| edits nothing when either is a client: browsing the list keeps the sound. A
+| stock row on a stock machine's track is stock's. During a pick (mc_setup_key)
+| the cursor is the base's and the row is the client's it came from.
+| A client without the base's slot leaves a field unedited when its page gives
+| that knob no values (ANALOG BD's hidden first SETUP knob): the page as
+| mc_publish wrote it in mc_pb_table, the counts at page + 0xb2 (descriptor +
+| 0xd2, a long a SETUP knob). d0, d1 and a0 are free here.
 mc_setup_edit6:
-        mc_if_client %d2, 2f
+        move.l  %d5,%d0
+        move.l  #6322,%d1
+        muls.l  %d1,%d0
+        add.l   %d4,%d0
+        movea.l (0x46c82456).l,%a0
+        adda.l  %d0,%a0
+        adda.l  #PART_OFF+0x22,%a0          | the track's machine byte
+        mvs.b   (%a0),%d0
+        bsr     mc_row_type                 | d0 = the track's row
+        move.l  %d2,%d1
+        tst.b   mc_pick
+        beq.s   4f
+        moveq   #0,%d1
+        move.b  mc_pick,%d1
+4:      cmp.l   %d0,%d1
+        beq.s   5f                          | the track's own row
+        cmpi.l  #ROW0,%d0
+        bcc.s   3f                          | a client's track, another row
+        cmpi.l  #ROW0,%d1
+        bcc.s   3f                          | a client's row, another machine's track
+5:      mc_if_client %d2, 2f
         move.l  %d2,%d0
         bsr     mc_row_flags
         btst    #MC_SLOT_BIT,%d0

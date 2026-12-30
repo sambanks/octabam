@@ -142,7 +142,7 @@ DETOURS = (
     Detour(0x40078886, H("71102f004879460e7386"), "machines", "mc_chooser_open",
            "the machine list opens on the track's row", pad_to=10),
     Detour(0x4003A52E, H("2002e788d4829082"), "machines", "mc_setup_edit6",
-           "SETUP's editor: a client's row edits its base's bytes", pad_to=8),
+           "SETUP's editor: a client's row edits its base's bytes, on that client's track only", pad_to=8),
     Detour(0x4003CD98, H("2e06e78fdc869e86"), "machines", "mc_setup_draw6",
            "SETUP's drawer: a client's row draws its base's bytes", pad_to=8),
     Detour(0x4007981C, H("77101084d081"), "machines", "mc_main_commit", "the list's commit signs a client's track"),

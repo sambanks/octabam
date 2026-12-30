@@ -75,13 +75,13 @@ def selection():
     check(bridged({RTM, THR, FL}) == ("status_icon", "rec_gate"), "all three: status_icon and rec_gate")
     check(bridged({RL, FL}) == ("ui_tick",), "RELOAD_FROM_PROJECT + FREE LOOP: ui_tick only")
     check(bridged({RL}) == () and bridged({RL, RTM, THR}) == (), "RELOAD_FROM_PROJECT without FREE LOOP: no bridge")
-    check(bridged({"OCTA303", "WAVE CF"}) == ("chrom_pitch", "machine_rows", "paste_guard", "machine_ui"),
-          "OCTA303 + WAVE CF: chrom_pitch, machine_rows, paste_guard and machine_ui")
-    check(bridged({"OCTA303"}) == ("paste_guard", "machine_ui")
-          and bridged({"WAVE CF"}) == ("paste_guard", "machine_ui"),
-          "OCTA303 or WAVE CF alone: paste_guard (no other guard keeps their limit on a paste) and machine_ui")
-    check(bridged({"CX OSC"}) == ("machine_ui",),
-          "CX OSC alone keeps its own paste guards; machine_ui (its tab letter, its double-tap)")
+    check(bridged({"OCTA303", "WAVE CF"}) == ("chrom_pitch", "machine_rows", "paste_guard", "machine_ui", "setup_edit"),
+          "OCTA303 + WAVE CF: chrom_pitch, machine_rows, paste_guard, machine_ui and setup_edit")
+    check(bridged({"OCTA303"}) == ("paste_guard", "machine_ui", "setup_edit")
+          and bridged({"WAVE CF"}) == ("paste_guard", "machine_ui", "setup_edit"),
+          "OCTA303 or WAVE CF alone: paste_guard (no other guard keeps their limit on a paste), machine_ui and setup_edit")
+    check(bridged({"CX OSC"}) == ("machine_ui", "setup_edit"),
+          "CX OSC alone keeps its own paste guards; machine_ui (its tab letter, its double-tap) and setup_edit")
     check(DECL["admit_part"]({"CX OSC"}) and DECL["admit_part"]({"OCTA303"})
           and not DECL["admit_part"]({"ANALOG BD", "DRUMMER"}) and not DECL["admit_part"](set()),
           "mc_admit_part: exported with any machine that has an admit routine, CX OSC alone too; none without")
@@ -89,13 +89,13 @@ def selection():
     check(bridged({"MACHINES", "DRUMMER", "WAVE CF", "OCTA303", "SAWWW", "GRANULAR", "SCALE QUANTIZER",
                    "USB MIDI TRACKS"}) == ("chrom_pitch", "paste_guard", "machine_ui", "flex_render", "retrig"),
           "MACHINES + 4 clients + GRANULAR + SCALE QUANTIZER + USB MIDI TRACKS: chrom_pitch, paste_guard, "
-          "machine_ui, flex_render and retrig (machine_rows off; GRANULAR alone at 0x40031ece)")
+          "machine_ui, flex_render and retrig (machine_rows and setup_edit off; GRANULAR alone at 0x40031ece)")
     check(bridged({"GRANULAR", "USB MIDI TRACKS"}) == ("flex_render",),
           "GRANULAR + USB MIDI TRACKS: codeless flex_render bridge")
-    check(bridged({"OCTA303", "GRANULAR"}) == ("paste_guard", "machine_ui", "flex_render", "pb_page"),
-          "OCTA303 + GRANULAR (without MACHINES): paste_guard, machine_ui, flex_render and pb_page")
-    check(bridged({"CX OSC", "USB MIDI TRACKS"}) == ("machine_ui", "flex_render"),
-          "CX OSC + USB MIDI TRACKS: machine_ui and flex_render (STATIC entry overridden too)")
+    check(bridged({"OCTA303", "GRANULAR"}) == ("paste_guard", "machine_ui", "flex_render", "pb_page", "setup_edit"),
+          "OCTA303 + GRANULAR (without MACHINES): paste_guard, machine_ui, flex_render, pb_page and setup_edit")
+    check(bridged({"CX OSC", "USB MIDI TRACKS"}) == ("machine_ui", "flex_render", "setup_edit"),
+          "CX OSC + USB MIDI TRACKS: machine_ui, flex_render (STATIC entry overridden too) and setup_edit")
     check(ledger.check(m("GRANULAR", "USB MIDI TRACKS", "USB", "HOOKS")) == [],
           "GRANULAR + USB MIDI TRACKS with HOOKS is clean")
     check(ledger.check(m("OCTA303", "GRANULAR", "HOOKS")) == [],
@@ -797,6 +797,57 @@ def machine_ui(on):
                    f"stock's{f' ({bad})' if bad else ''}")
 
 
+def setup_edit(on):
+    """setup_edit, under Unicorn: SRC SETUP's editor for the machines `on` (row order), linked as the
+    platform links them. Every row on every kind of track: an added machine's row edits FLEX's bytes on
+    that machine's track only, a machine's track takes no other row's edits, and a stock row on a stock
+    machine's track goes to stock's editor as before. 0x4003a536 stores (d0 = 6 * the machine whose
+    bytes are edited), 0x4003a624 leaves without a write."""
+    from unicorn import UC_HOOK_CODE
+    from unicorn import m68k_const as mc
+    keys = set(on) | {"HOOKS"}
+    units = [(k, u) for k in on for u in _machine_units(k)]
+    units += [("HOOKS", hu) for hu in DECL["select"](keys)["linked"]]
+    with tempfile.TemporaryDirectory(prefix="octabam-hooks-se-") as td:
+        segs, sym = _link_units(Path(td), keys, units)
+    u = _uc(segs)
+    u.mem_map(0x80000000, 0x100000)
+    BANK, STACK, EDIT, OUT = 0x42000000, 0x47008000, 0x4003A536, 0x4003A624
+    regs = [getattr(mc, f"UC_M68K_REG_D{i}") for i in range(8)] + [getattr(mc, f"UC_M68K_REG_A{i}") for i in range(7)]
+    u.mem_write(0x46C82456, BANK.to_bytes(4, "big"))
+    for at in (EDIT, OUT):
+        u.mem_write(at, b"\x4e\x71")
+        u.hook_add(UC_HOOK_CODE, lambda uc, *_: uc.emu_stop(), begin=at, end=at)
+    tracks = {"static": (0, bytes(3), 0), "flex": (1, bytes(3), 1), "neighbor": (3, bytes(3), 3),
+              **{k: (1, SIGS[k], 5 + i) for i, k in enumerate(on)}}
+    bad, n = [], 0
+    for part in (0, 3):
+        px = BANK + 0x8ED80 + 6322 * part
+        for t in (0, 3, 7):
+            for kind, (stored, sig, own) in tracks.items():
+                u.mem_write(0x80000003, bytes([part]))
+                u.mem_write(0x100B14CF, bytes([part]))
+                u.mem_write(px, bytes(0x18B2))
+                u.mem_write(px + 0x22 + t, bytes([stored]))
+                u.mem_write(px + 0x3C + 30 * t, sig)
+                for row in range(5 + len(on)):
+                    r = {2: row, 3: 0x3333, 4: t, 5: part, 11: 2, 13: 0x47009000}
+                    for i, x in enumerate(regs):
+                        u.reg_write(x, r.get(i, 0))
+                    u.reg_write(mc.UC_M68K_REG_SR, 0x2000)
+                    u.reg_write(mc.UC_M68K_REG_A7, STACK)
+                    u.emu_start(sym["hk_setup_edit6"], 0, count=100000)
+                    pc, d0 = u.reg_read(mc.UC_M68K_REG_PC), u.reg_read(regs[0])
+                    kept = all(u.reg_read(regs[i]) == r[i] for i in (3, 4, 5, 11, 13))
+                    edits = row == own or (row < 5 and own < 5)
+                    ok = pc == (EDIT if edits else OUT) and (not edits or d0 == 6 * (row if row < 5 else 1))
+                    n += 1
+                    if not ok or not kept or u.reg_read(mc.UC_M68K_REG_A7) != STACK:
+                        bad.append((part, t, kind, row, hex(pc), d0, kept))
+    check(not bad, f"[{' + '.join(on)}] hk_setup_edit6: {n} cases -- a machine's row edits its own track only, a "
+                   f"machine's track no other row, stock rows on stock tracks stock's{f' ({bad[:6]})' if bad else ''}")
+
+
 def clyps_after(on):
     """The machines' limits with loads waiting in CLYPS, under Unicorn: each machine's admit routine
     (the count its list pick and HOOKS' paste guard use) against a stand-in cl_mc_after that answers
@@ -1249,6 +1300,10 @@ def installed(name):
               f"0x40031ece: jmp {chain[0][1]}")
         for (_ka, sa), (_kb, sb) in zip(chain, chain[1:]):
             check(b"\x4e\xf9" + sym[sb].to_bytes(4, "big") in rt, f"pb_page: {sa} hands on to {sb}")
+    if "setup_edit" in DECL["bridged"](set(sel)):
+        at = DECL["SE_SITE"][0]
+        check(img[at - BASE_IMG:at - BASE_IMG + 2] == b"\x4e\xf9" and rd(img, at + 2) == sym["hk_setup_edit6"],
+              "0x4003a52e: SRC SETUP's editor is hk_setup_edit6")
     if "machine_rows" in DECL["bridged"](set(sel)):
         # the head's hooks at every shared site it claims; each machine's flagged not-ours
         # paths reach the next one's routine; the FLEX kind entry is the render chain's head;
@@ -1317,6 +1372,9 @@ def main():
     print("verify_hooks: machine tab letters and double-tap under Unicorn")
     for on in (("OCTA303",), ("WAVE CF",), ("CX OSC",), ("OCTA303", "WAVE CF", "CX OSC")):
         machine_ui(on)
+    print("verify_hooks: SRC SETUP's editor under Unicorn")
+    for on in (("OCTA303",), ("WAVE CF",), ("SAWWW",), ("CX OSC",), ("OCTA303", "WAVE CF", "CX OSC")):
+        setup_edit(on)
     print("verify_hooks: machine limits with CLYPS loads waiting, under Unicorn")
     for on in (("OCTA303",), ("WAVE CF",), ("CX OSC",), ("OCTA303", "WAVE CF", "CX OSC")):
         clyps_after(on)

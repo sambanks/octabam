@@ -20,7 +20,7 @@ takes the same detours and pokes in every machine:
 | `0x4003c980` | SRC SETUP's highlighted row | `mc_setup_row` |
 | `0x40078678`, `0x400786c8` | the list's drawer and row box, which scroll | `mc_chooser_name`, `mc_chooser_box` |
 | `0x400585dc`, `0x40078886` | SRC SETUP and the list opening on the track's row | `mc_setup_open`, `mc_chooser_open` |
-| `0x4003a52e`, `0x4003cd98` | SETUP's editor and drawer: a client's row edits its base's bytes, but not a knob its page hides | `mc_setup_edit6`, `mc_setup_draw6` |
+| `0x4003a52e`, `0x4003cd98` | SETUP's editor and drawer: a client's row edits its base's bytes on that client's track, but not a knob its page hides | `mc_setup_edit6`, `mc_setup_draw6` |
 | `0x4007981c`, `0x4005a616`, `0x4005a850` | the commits that sign or unsign the track | `mc_main_commit`, `mc_src_commit`, `mc_src_commit2` |
 | `0x4003d1c0` | SRC SETUP's keys: RIGHT on a client's row opens its base's slot list | `mc_setup_key` |
 | `0x40002318` | the Part validator | `mc_validate_entry` |
@@ -96,6 +96,12 @@ backslash, a base other than FLEX, hooks without `page`, or a limit outside 0..7
   The list scrolls past six rows. RIGHT on the row of a client that plays its
   base's slot opens the base's slot list; LEFT, or closing SRC SETUP, ends
   that pick.
+- **The knobs while browsing.** SRC SETUP's knobs edit a client's row only on
+  that client's track, and a client's track only from its own row. On any
+  other row they do nothing: a client's row is its base's bytes, and stock's
+  editor writes the playing track whatever the row. A stock row on a stock
+  machine's track is stock's. In a slot list opened from a client's row, the
+  row is the client's.
 - **The pages.** Each UI tick publishes each client's page as its row's in
   PB_TABLE. A client calls `mc_publish()` when its page changes between ticks.
 - **The validator.** Stock's Part validator sees the base's defaults on a

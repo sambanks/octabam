@@ -13,7 +13,7 @@ import sys
 from unicorn import Uc, UC_ARCH_M68K, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE
 from unicorn.m68k_const import (UC_CPU_M68K_CFV4E, UC_M68K_REG_A7,
                                UC_M68K_REG_D0, UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D6, UC_M68K_REG_A0,
-                               UC_M68K_REG_A1, UC_M68K_REG_A2, UC_M68K_REG_A3, UC_M68K_REG_PC, UC_M68K_REG_SR)
+                               UC_M68K_REG_A1, UC_M68K_REG_A2, UC_M68K_REG_A3, UC_M68K_REG_PC, UC_M68K_REG_SR, UC_M68K_REG_D4, UC_M68K_REG_D5)
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/harness'))
@@ -147,18 +147,25 @@ def main():
     def stop_editor(_uc,address,_size,_data):
         if address in (0x4003a536,0x4003a624): _uc.emu_stop()
     hook=uc.hook_add(UC_HOOK_CODE,stop_editor)
-    for machine in range(ab_row+1):
+    # every row on a FLEX track, then on a signed one (track 0 of Part 0): ANALOG BD's row edits its own track only
+    uc.mem_write(livepart+0x22,b'\x01')
+    for signed in (False,True):
+      uc.mem_write(livepart+60,b'AB\x01' if signed else b'\0\0\0')
+      for machine in range(ab_row+1):
         for knob in range(6):
             uc.reg_write(UC_M68K_REG_D2,machine)
+            uc.reg_write(UC_M68K_REG_D4,0)
+            uc.reg_write(UC_M68K_REG_D5,0)
             uc.reg_write(UC_M68K_REG_A3,knob)
             uc.reg_write(UC_M68K_REG_A7,stack)
             uc.emu_start(symbols['mc_setup_edit6'],stop,count=1000)   # MACHINES's editor, ANALOG BD's slot flag
-            assert uc.reg_read(UC_M68K_REG_PC)==(0x4003a624 if machine==ab_row and knob==0 else 0x4003a536)
+            edits=(machine==ab_row and knob>0) if signed else machine<5
+            assert uc.reg_read(UC_M68K_REG_PC)==(0x4003a536 if edits else 0x4003a624),(signed,machine,knob)
             assert uc.reg_read(UC_M68K_REG_A7)==stack
     uc.hook_del(hook)
     if pb_table == 0x400d5f38:
         uc.mem_unmap(0x400d5000,0x1000)
-    print('PASS hidden model editor: Analog BD encoder A ignored; other knobs/machines retain stock path')
+    print('PASS hidden model editor: Analog BD encoder A ignored, its other knobs on its own track only; stock rows on a FLEX track retain stock path')
 
 
     uc.mem_write(livepart+0x22,b'\x01')
