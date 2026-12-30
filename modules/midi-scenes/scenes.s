@@ -81,6 +81,10 @@
         .set    MSGBUF,         0x400d8082      | the three-byte CC message the MIDI routine builds
         .set    MIDI_TX,        0x40010bc8      | (3, buffer): queue a MIDI message
         .set    CC_TX,          0x4009eec8      | (track, flat, value, quiet): MIDI-track emitter
+        .set    TX_COUNT,       0x400b967c      | long: bytes waiting in the MIDI OUT ring
+        .set    TX_ROOM,        24              | the fader's sends wait while the ring holds this many (7.7 ms of DIN)
+        .set    TIMER,          0x40031a0c      | (period, callback) -> slot, -1 = none free; a tick is ~8 ms
+        .set    TIMER_CB,       0x460d5a30      | the timer slots' callback fields, 16 B apart (0 = free)
         .set    UI_OVERLAY,     0x4004d948      | (-1): redraws the knob overlay
         .set    PRESS_UI,       0x400418e0      | the stock encoder-press refresh
         .set    CLIPBOARD_TYPE, 0x460d0ffa      | long: 0x10 = a scene is on the clipboard
@@ -486,13 +490,13 @@ scn_done:
 
 | 0x40061e78: after the panel handler's CC 48 out (`jsr 0x40033e3c`).
 scn_xf1:
-        bsr.w   mix
+        bsr.w   mix_fader
         mvs.b   0x8000004a,%d0
         jmp     0x40061e7e
 
 | 0x40062c32: after the second XF publish.
 scn_xf2:
-        bsr.w   mix
+        bsr.w   mix_fader
         mvz.b   0x80000003,%d0
         jmp     0x40062c38
 
@@ -518,7 +522,7 @@ scn_morph:
         movel   XF_RAM,%d0
         cmpl    scn_state+ST_XF,%d0
         beq.s   1f
-        bsr.w   mix
+        bsr.w   mix_fader
 1:      movel   %sp@+,%d0
         jmp     0x4003577c
 
@@ -537,9 +541,20 @@ scn_morph:
 | v & 127 goes to the track record REC + 0x44 t + f; when it changed, the
 | stock emitter sends it (CC_TX caches per CC number). Flats 18..29 also
 | lose bit f of the track's lock-mask long. Preserves every register.
+|
+| mix_fader is the mix for a fader move: a changed value is not sent but
+| marked in scn_pend, and scn_drain sends what the MIDI OUT ring has room for.
+| a5 = 1 there, 0 in mix.
+mix_fader:
+        lea     %sp@(-56),%sp
+        movem.l %d0-%d7/%a0-%a5,%sp@
+        lea     1,%a5
+        bra.s   mix_go
 mix:
-        lea     %sp@(-52),%sp
-        movem.l %d0-%d7/%a0-%a4,%sp@
+        lea     %sp@(-56),%sp
+        movem.l %d0-%d7/%a0-%a5,%sp@
+        subal   %a5,%a5
+mix_go:
         bsr.w   follow
         movel   scn_pbi,%d0
         cmpil   #15,%d0
@@ -651,11 +666,22 @@ mix_flat:
         beq.s   mix_send
         lea     scn_sdirty:l,%a0
         tstb    %a0@(0,%d6:l)
-        bne.s   mix_ctl                 | between the ends, a trig playing: the CC loop sends it
+        bne.w   mix_ctl                 | between the ends, a trig playing: the CC loop sends it
 mix_send:
         cmpl    %d2,%d1
-        beq.s   mix_ctl
-        clrl    %sp@-                   | CC_TX (track, flat, value, 0)
+        beq.w   mix_ctl
+        movel   %a5,%d0
+        beq.s   1f
+        cmpil   #18,%d7                 | a fader move: marked, and sent by scn_drain (flats 0..17 send nothing)
+        bcs.s   mix_ctl
+        movel   %d6,%d0
+        lsll    #5,%d0
+        addl    %d7,%d0
+        lea     scn_pend:l,%a0
+        moveq   #1,%d1
+        moveb   %d1,%a0@(0,%d0:l)
+        bra.s   mix_ctl
+1:      clrl    %sp@-                   | CC_TX (track, flat, value, 0)
         movel   %d2,%sp@-
         movel   %d7,%sp@-
         movel   %d6,%sp@-
@@ -685,7 +711,7 @@ mix_free:                               | no lock on either side
         addal   %d1,%a0
         mvzb    %a0@,%d1                | octabam: MIDISC 2.1 sends nothing here (#1096)
         moveb   %d2,%a0@
-        bra.s   mix_send                | a value a lock left behind returns to the Part's
+        bra.w   mix_send                | a value a lock left behind returns to the Part's
 mix_ctl:
         cmpil   #18,%d7
         bcs.s   mix_next
@@ -713,8 +739,144 @@ mix_next:
         movel   XF_RAM,%d0
         movel   %d0,%a0@(ST_XF)
 mix_out:
-        movem.l %sp@,%d0-%d7/%a0-%a4
-        lea     %sp@(52),%sp
+        movel   %a5,%d0
+        beq.s   1f
+        bsr.w   scn_drain
+        tstl    %d0
+        beq.s   1f
+        bsr.w   pend_arm
+1:      movem.l %sp@,%d0-%d7/%a0-%a5
+        lea     %sp@(56),%sp
+        rts
+
+| =============================================== the fader's MIDI sends ====
+
+| DIN carries one CC in 0.64 ms (running status), so eight CCs that follow the
+| fader are 5 ms of wire a step, and a quick move queued every step's values in
+| the MIDI OUT ring: the receiver trailed the fader, and a note waited behind
+| them. scn_pend holds one byte per track and flat (t << 5 | f, f = 18..29),
+| nonzero = the record's value is not sent yet. scn_drain sends them, in turn
+| from where it last stopped, while the ring holds under TX_ROOM bytes; a soft
+| timer (scn_tick, the task that handles the fader) goes on until none is
+| left. The value sent is the record's at that moment: the newest. A slow move
+| sends every value, a quick one skips some, and the last one always goes out.
+| CC_TX sends nothing for a value it has already sent, so a mark whose value
+| went out another way (a knob, a trig) costs nothing.
+
+| scn_drain: d0 = 1 when marks are left, else 0. Clobbers d0-d3/a0-a2.
+scn_drain:
+        lea     scn_pend:l,%a2
+        movel   scn_pcur,%d2
+        moveq   #96,%d3                 | 8 tracks x flats 18..29
+1:      tstb    %a2@(0,%d2:l)
+        beq.s   2f
+        movel   TX_COUNT,%d0
+        cmpil   #TX_ROOM,%d0
+        bcc.s   8f
+        bsr.s   pend_send
+2:      addql   #1,%d2
+        moveq   #31,%d0
+        andl    %d2,%d0
+        cmpil   #30,%d0
+        bne.s   3f
+        moveq   #20,%d0                 | past flat 29: the next track's flat 18
+        addl    %d0,%d2
+        andil   #255,%d2
+3:      subql   #1,%d3
+        bne.s   1b
+        movel   %d2,scn_pcur
+        moveq   #0,%d0
+        rts
+8:      movel   %d2,scn_pcur
+        moveq   #1,%d0
+        rts
+
+| pend_send: d2 = t << 5 | f, a2 = scn_pend. A marked value is unmarked and sent, under
+| the interrupt mask the stock sender takes, so a trig (the sequencer's task) comes
+| before or after it, never between. Clobbers d0-d1/a0-a1.
+pend_send:
+        movew   %sr,%d0
+        movel   %d0,%sp@-
+        movew   #0x2600,%sr
+        tstb    %a2@(0,%d2:l)
+        beq.s   9f
+        clrb    %a2@(0,%d2:l)
+        movel   %d2,%d1
+        lsrl    #5,%d1                  | t
+        movel   #REC_STRIDE,%d0
+        mulsl   %d1,%d0
+        lea     REC,%a0
+        addal   %d0,%a0
+        moveq   #31,%d0
+        andl    %d2,%d0                 | f
+        clrl    %sp@-                   | CC_TX (track, flat, value, 0)
+        moveal  %d1,%a1
+        mvzb    %a0@(0,%d0:l),%d1
+        movel   %d1,%sp@-
+        movel   %d0,%sp@-
+        movel   %a1,%sp@-
+        jsr     CC_TX
+        lea     %sp@(16),%sp
+9:      movel   %sp@+,%d0
+        movew   %d0,%sr
+        rts
+
+| pend_track: d5 = track. Its marked values go out now, whatever the ring holds: a trig
+| is about to play and its own values and its note come after the fader's. Clobbers
+| d0-d3/a0-a2.
+pend_track:
+        lea     scn_pend:l,%a2
+        movel   %d5,%d2
+        lsll    #5,%d2
+        moveq   #18,%d0
+        addl    %d0,%d2
+        moveq   #12,%d3
+1:      tstb    %a2@(0,%d2:l)
+        beq.s   2f
+        bsr.s   pend_send
+2:      addql   #1,%d2
+        subql   #1,%d3
+        bne.s   1b
+        rts
+
+| pend_arm: scn_tick runs on the next timer tick, unless it is already due. The slot is
+| ours only while it holds scn_tick. With no slot free everything is sent now.
+| Clobbers d0-d3/d5/a0-a2.
+pend_arm:
+        movel   scn_slot,%d0
+        bmi.s   1f
+        lsll    #4,%d0
+        lea     TIMER_CB,%a0
+        movel   %a0@(0,%d0:l),%d0
+        cmpil   #scn_tick,%d0
+        beq.s   9f
+1:      pea     scn_tick
+        pea     1
+        jsr     TIMER
+        addql   #8,%sp
+        movel   %d0,scn_slot
+        bpl.s   9f
+        moveq   #7,%d5
+2:      bsr.s   pend_track
+        subql   #1,%d5
+        bpl.s   2b
+9:      rts
+
+| scn_tick: the soft timer's callback, every tick while marks are left. It frees its
+| slot by clearing the callback field, as its last step (TRAPS.md trap-timer-callback,
+| trap-timer-slot-reuse).
+scn_tick:
+        lea     %sp@(-12),%sp
+        movem.l %d2-%d3/%a2,%sp@
+        bsr.w   scn_drain
+        tstl    %d0
+        bne.s   1f
+        movel   scn_slot,%d0
+        lsll    #4,%d0
+        lea     TIMER_CB,%a0
+        clrl    %a0@(0,%d0:l)
+1:      movem.l %sp@,%d2-%d3/%a2
+        lea     %sp@(12),%sp
         rts
 
 | ====================================== B10, B16-B18, B28: the mix Part ====
@@ -954,7 +1116,8 @@ ctx_reset:
 | 0x400a19da (8 bytes): moveml (a0),d1-d4/d6-d7/a4-a5; moveml ...,(a1) in the
 | sequencer's step routine: a track's 32-byte lane (values with the trig's
 | locks) is copied to its destination as a trig plays (d5 = track, a0 = the
-| lane). The lane is kept as the track's snapshot.
+| lane). The lane is kept as the track's snapshot. What the fader has not sent
+| yet for the track goes out first: the trig's locks and its note come after it.
 scn_snap1:
         movem.l %a0@,%d1-%d4/%d6-%d7/%a4-%a5
         movem.l %d1-%d4/%d6-%d7/%a4-%a5,%a1@
@@ -962,6 +1125,9 @@ scn_snap1:
         movem.l %d0-%d7/%a0-%a6,%sp@
         cmpil   #7,%d5
         bhi.s   9f
+        movel   %a0,%sp@-
+        bsr.w   pend_track
+        moveal  %sp@+,%a0
         bsr.w   ensure
         movel   %d5,%d0
         lsll    #5,%d0
@@ -1938,6 +2104,9 @@ scn_state:
 scn_only:       .long   0               | track + 1 while a trig's track is re-mixed alone
 scn_sdirty:     .long   0, 0            | per track: a trig has played since the context was reset
 scn_spend:      .long   0, 0            | per track: a snapshot is taken, its re-mix not yet run
+scn_pend:       .fill   256, 1, 0       | t << 5 | f, f = 18..29: 1 while the fader's value is not sent yet
+scn_pcur:       .long   18              | where scn_drain goes on
+scn_slot:       .long   -1              | scn_tick's soft timer slot, -1 = none taken yet
 scn_snap:       .fill   256, 1, 0xff    | per track, 32 B: the lane of the trig that played
 scn_pbi:        .long   0xff            | the mix Part: its bank (0xff: none yet) and Part
 scn_pp:         .long   0

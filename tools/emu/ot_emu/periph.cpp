@@ -258,7 +258,7 @@ namespace ot
 		// ✅ Measured 8 Sep 2026: with TXRDY alone the port spun forever at
 		// 0x4003afa0 and the panic it was trying to print was invisible.
 		if(_off == 0x04)
-			return TXRDY | TXEMP | (m_rx.empty() ? 0 : RXRDY);
+			return (m_txBusy ? 0 : TXRDY | TXEMP) | (m_rx.empty() ? 0 : RXRDY);
 		if(_off == 0x0c)
 		{
 			if(m_rx.empty())

@@ -13,7 +13,10 @@ In MIDI mode (MIDI SEQUENCER), while holding scene A or B:
 - The lock LEDs and grey cells indicate MIDI locks, and a scene pad lights up
   whenever its scene contains a lock for any track.
 - Move the crossfader (on the front panel or via CC 48) to morph each locked
-  parameter between A and B; MIDI CCs are sent whenever a value changes.
+  parameter between A and B; MIDI CCs are sent whenever a value changes. A
+  slow move sends every value. A quick move with many CCs takes bigger steps,
+  so the synth keeps up with the fader over a DIN cable. A turbo MIDI speed
+  or fewer locked CCs makes the steps smaller.
 - A scene muted with FUNC + SCENE A or B is left out, as on the audio tracks:
   its locks stop playing at once and the other end of the fader plays the
   Part's value. With both scenes muted, every CC stays at the Part's value

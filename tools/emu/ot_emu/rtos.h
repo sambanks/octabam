@@ -571,6 +571,7 @@ namespace ot
 		// (default 4096; 0 = every instruction exact, the pre-O15a loop),
 		// OT_STEPFAST=0 = Machine::step inside bursts (diagnosis only).
 		static int burstQuantum();
+		static double midiOutByte();
 		static bool burstStepFast();
 		static bool dspSyncAtTick();		// O16c: OT_DSP_SYNC=0 = no per-burst sync of a lazy pair (a measurement knob)
 		uint64_t forces() const { return m_forces; }
@@ -711,6 +712,7 @@ namespace ot
 		// PHYSICAL behaviour and route A's is the artefact.
 		bool m_ataIrq = false;
 		double m_ataIrqDue = 0.0;			// 0 = nothing pending
+		double m_midiTxDue = 0.0;	// MIDI OUT's transmitter is ready again (OT_MIDI_OUT_BAUD), 0 = is ready
 		// Samples between an ATA data sector and its interrupt. 8 (~180 us)
 		// since 27 Sep 2026: at 1 the engine raced through the load's card
 		// reads and `sys` consumed the engine's own reset-time "select bank

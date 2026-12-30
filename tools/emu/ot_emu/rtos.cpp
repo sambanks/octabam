@@ -101,6 +101,20 @@ namespace ot
 		});
 	}
 
+	// OT_MIDI_OUT_BAUD=31250: MIDI OUT at that rate, 10 bits a byte, so the
+	// firmware's ring fills as it does behind a DIN cable. Unset: every byte
+	// leaves at once. Returns a byte's time in samples, 0 when unset.
+	double Rtos::midiOutByte()
+	{
+		static const double t = []
+		{
+			const char* const e = std::getenv("OT_MIDI_OUT_BAUD");
+			const double baud = e ? std::atof(e) : 0.0;
+			return baud > 0.0 ? 10.0 * g_sampleHz / baud : 0.0;
+		}();
+		return t;
+	}
+
 	// O15a: the burst knobs, read once. Diagnosis only -- the shipped default
 	// is bursts of 4096 through stepFast; OT_BURST=0 is the pre-O15a loop.
 	int Rtos::burstQuantum()
@@ -296,7 +310,14 @@ namespace ot
 		{
 			for(auto* u : {&m_uart60, &m_uart64, &m_uart68})
 				if(_addr >= u->base() && _addr < u->base() + 0x20)
+				{
 					u->write(_addr - u->base(), _size, _val, _replay);
+					if(u == &m_uart60 && !_replay && _addr - u->base() == 0x0c && midiOutByte() > 0.0)
+					{
+						m_midiTxDue = m_sample + midiOutByte();
+						u->setTxBusy(true);
+					}
+				}
 		}
 	}
 
@@ -737,6 +758,11 @@ namespace ot
 		m_edma.setBoundary(m_nextFrame);
 		m_edma.setNow(m_sample);
 		m_edma.advance(m_sample);
+		if(m_midiTxDue != 0.0 && m_sample >= m_midiTxDue)
+		{
+			m_midiTxDue = 0.0;
+			m_uart60.setTxBusy(false);
+		}
 		if(m_ataIrqDue != 0.0 && m_sample >= m_ataIrqDue)
 		{
 			m_ataIrqDue = 0.0;
@@ -817,6 +843,11 @@ namespace ot
 			best = m_ataIrqDue;
 			m_horizonSrc = 1;
 		}
+		if(m_midiTxDue != 0.0 && m_midiTxDue < best)
+		{
+			best = m_midiTxDue;
+			m_horizonSrc = 6;
+		}
 		double e;
 		for(const auto* p : {&m_pit0, &m_pit1})
 			if(p->nextExpiry(e) && e < best)
@@ -867,6 +898,11 @@ namespace ot
 		if(m_ataIrqDue != 0.0 && (!any || m_ataIrqDue < best))
 		{
 			best = m_ataIrqDue;
+			any = true;
+		}
+		if(m_midiTxDue != 0.0 && (!any || m_midiTxDue < best))
+		{
+			best = m_midiTxDue;
 			any = true;
 		}
 		for(const auto* p : {&m_pit0, &m_pit1})

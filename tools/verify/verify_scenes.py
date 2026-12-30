@@ -80,6 +80,17 @@ The seq group adds `tt` (ours only, its own fixture): T1 (ch 11) and T2 (ch
 falls monotonically to its Part value. Before 5 Nov 2026 T2's went to 0 at
 the A end (TRAPS.md trap-stock-scratch-regs).
 
+and the DIN runs (ours only, their own fixture, MIDI OUT at 31,250 baud:
+OT_MIDI_OUT_BAUD): T1 with pitch bend, aftertouch and CC 1..8's knobs locked
+to 4 in scene A and 120 in scene B, so ten messages follow the fader.
+
+  lag      the fader swept end to end in 0.25 s: every message reaches its
+           last value within LAG_MS of the fader's last move, falling all
+           the way, in at least eight values.
+  lagslow  the same in 2.5 s: every value the fader passes is sent.
+  lagplay  lag, with a note 0.2 s into the sweep: when it plays the values
+           sent are at most LAG_MS behind the fader, and the ends as in lag.
+
 Not covered: B5 and the LED half of B4 (the LED rows and levels the panel
 link carries are identical on stock, the oracle and this image in every
 scenario, so the compare cannot tell a lock LED from none; B4's grey cells
@@ -332,7 +343,7 @@ def seq_fixture(src, dst, bank, trigs=False):
         shutil.copy2(tmp / "bank02.work", tmp / f"bank{bank + 1:02d}.work")
         src = tmp
     fixture(src, dst)
-    if trigs != "two":
+    if trigs not in ("two", "lag"):
         # The blobs model a 2.x project, which has no scenes.work: the module converts a Part's blob only
         # when there is none. A project saved on an image with MIDI SCENES has one (every generated project
         # does, tools/hw/ot_fresh.py), and with it kept the Parts load with no locks: sw put nothing on the
@@ -340,7 +351,7 @@ def seq_fixture(src, dst, bank, trigs=False):
         (dst / "scenes.work").unlink(missing_ok=True)
     bf = dst / f"bank{bank + 1:02d}.work"
     dat = bytearray(bf.read_bytes())
-    for part, ents in ({} if trigs == "two" else SEQ_PARTS if trigs != "trigs"
+    for part, ents in ({} if trigs in ("two", "lag") else SEQ_PARTS if trigs != "trigs"
                        else {p: TRIG_LOCKS for p in range(4)}).items():
         o = FILE_PART + part * FILE_PSTRIDE + 9 + 0x17a2
         dat[o:o + len(blob(ents))] = blob(ents)
@@ -365,6 +376,17 @@ def seq_fixture(src, dst, bank, trigs=False):
         for part in range(4):
             for idx, v in TWO_LOCKS:
                 lib[(bank * 4 + part) * MSC_LEN + idx] = v
+        (dst / "scenes.work").write_bytes(struct.pack(">4sIII", b"MSCW", 1, len(lib), zlib.crc32(lib)) + lib)
+    if trigs == "lag":                             # T1 trigs on step 9; bend, aftertouch and eight CCs locked
+        for part in range(NPARTS_FILE):
+            o = FILE_PART + part * FILE_PSTRIDE + 9
+            dat[o + MIDI_PARAMS + 30] = 0x3f
+        m = 0x16 + 0x4918 + 9
+        dat[m:m + 8] = (1 << 8).to_bytes(8, "big")
+        lib = bytearray([0xff]) * (64 * MSC_LEN)
+        for part in range(4):
+            for f in LAG_FLATS:
+                lib[(bank * 4 + part) * MSC_LEN + f], lib[(bank * 4 + part) * MSC_LEN + 0x800 + f] = LAG_A, LAG_B
         (dst / "scenes.work").write_bytes(struct.pack(">4sIII", b"MSCW", 1, len(lib), zlib.crc32(lib)) + lib)
     if trigs == "direct":                          # T1: pattern 1 on steps 1, 5, 9, 13 (a 4-step grid);
         for pat, bits in ((0, 0x8888), (1, -1)):   # pattern 2 on every step (the grid turns dense at the jump)
@@ -439,10 +461,40 @@ def tt(s):
 tt.pokes = tg.pokes
 tt.fixture = "two"
 tt.ours_only = True
-SEQ = dict(sw=sw, tg=tg, tg2=tg2, swn=swn, swd=swd, tt=tt)
+LAG_FLATS, LAG_A, LAG_B, LAG_MS = range(18, 28), 4, 120, 40
+
+
+def lag_sweep(s, gap):
+    """The fader from the B end to the A end in 127 moves, `gap` ms apart. Keeps the (ms, position) of each."""
+    s.moves = []
+    for v in range(2, 256, 2):
+        s.moves.append((s.t, v >> 1)); s.pot(v, gap)
+    s.wait(1500)
+
+
+def lag(s):
+    """0.25 s end to end. A mix that sends every step's values queues 2.6 KB, 0.8 s of DIN: the receiver is over
+    half a second behind when the fader stops."""
+    s.tap("no", 400); s.tap("midi", 300); s.tap("t1", 300); s.pot(0, 1500); lag_sweep(s, 2)
+
+
+def lagslow(s):
+    s.tap("no", 400); s.tap("midi", 300); s.tap("t1", 300); s.pot(0, 1500); lag_sweep(s, 20)
+
+
+def lagplay(s):
+    """T1's only trig, step 9, plays 0.2 s into the sweep. From then on its CCs follow its trigs between the fader's
+    ends (scn_sdirty), so the track must not have had a trig before the sweep."""
+    s.tap("no", 400); s.tap("midi", 300); s.tap("t1", 300); s.pot(0, 1500)
+    s.tap("play", 762); lag_sweep(s, 2)            # step 9 is 1 s in at 120 BPM
+
+
+for _f in (lag, lagslow, lagplay):
+    _f.pokes, _f.fixture, _f.ours_only = tg.pokes, "lag", True
+SEQ = dict(sw=sw, tg=tg, tg2=tg2, swn=swn, swd=swd, tt=tt, lag=lag, lagslow=lagslow, lagplay=lagplay)
 # CC 1 on the wire: the mix of Part 1 at XF 128 ((30 * 64 + 90 * 63) / 127 = 59), then of Part 2
 # ((50 * 64 + 110 * 63) / 127 = 79) when the pattern switch lands.
-SEQ_WIRE = dict(sw=[59, 79], tg=None, tg2=None, swn=None, swd=None, tt=None)
+SEQ_WIRE = dict(sw=[59, 79], tg=None, tg2=None, swn=None, swd=None, tt=None, lag=None, lagslow=None, lagplay=None)
 
 
 def decode(raw, st=0):
@@ -504,8 +556,8 @@ def build(remix):
     return sym["scn_lib"], sym["scn_clip"], sym.get("KIMG"), sym
 
 
-def run_image(name, path, msc, out, card, tags, jobs, bank, table=None):
-    """One ot_emu: the load, then one child per scenario."""
+def run_image(name, path, msc, out, card, tags, jobs, bank, table=None, env=None):
+    """One ot_emu: the load, then one child per scenario. `env`: added to its environment."""
     d = out / name; d.mkdir(exist_ok=True)
     dumps = dict(DUMPS, parts=(BANK0 + bank * BANK_STRIDE + PART_WINDOW, 4 * PART_STRIDE))
     if msc is not None:
@@ -526,7 +578,8 @@ def run_image(name, path, msc, out, card, tags, jobs, bank, table=None):
            "--scenario-jobs", jobs] + scen
     with open(d / "port.txt", "w") as f:
         f.write(" ".join(map(str, cmd)) + "\n"); f.flush()
-        r = subprocess.run(list(map(str, cmd)), cwd=ROOT, stdout=f, stderr=subprocess.STDOUT)
+        r = subprocess.run(list(map(str, cmd)), cwd=ROOT, stdout=f, stderr=subprocess.STDOUT,
+                           env=dict(os.environ, **(env or {})))
     print(f"== {name} (ot_emu exit {r.returncode})")
     return d
 
@@ -759,10 +812,70 @@ def persist(card, out, bank, lib, check, kimg=None, syms=None):
 
 def seq_group(a, images, out, bank, check):
     """Phase 3: scenarios on the playing sequencer, MIDI out compared with the oracle's."""
-    for fx in ("", "trigs", "notes", "direct", "two"):
+    for fx in ("", "trigs", "notes", "direct", "two", "lag"):
         tags = [t for t in SEQ if getattr(SEQ[t], "fixture", "") == fx and (not a.only or t in a.only.split(","))]
         if tags:
             seq_run(a, images, out, bank, check, fx, tags)
+
+
+def midi_paced(path):
+    """midi_out for a run at DIN speed, where a message's bytes are frames apart: each message at the frame of its
+    last byte, when a receiver has it."""
+    out, st, data = [], 0, []
+    for line in path.read_text().split("\n"):
+        frame, *hx = line.split() or [0]
+        for b in (int(h, 16) for h in hx):
+            if b >= 0xf8:
+                continue
+            if b & 0x80:
+                st, data = b, []
+                continue
+            data.append(b)
+            if st and st < 0xf0 and len(data) == (1 if st & 0xe0 == 0xc0 else 2):
+                out.append((int(frame), " ".join(f"{x:02x}" for x in (st, *data)))); data = []
+    return out
+
+
+def lag_checks(t, midi, check):
+    s = Script(); SEQ[t](s)
+    per_ms = 44.1 / 16                             # frames in a millisecond
+    lerp = lambda xf: LAG_B if xf == 0 else LAG_A if xf == 127 else LAG_A + ((LAG_B - LAG_A) * (127 - xf) >> 7)
+    moves = [(ms * per_ms, lerp(xf)) for ms, xf in s.moves]
+    t0, tend = moves[0][0], moves[-1][0]
+    msgs = {}                                      # message (status, and the CC number) -> [(frame, value)]
+    for f, m in midi:
+        b = m.split()
+        if b[0] in ("ba", "da", "ea") and f >= t0 - 1:
+            msgs.setdefault(b[0] + (b[1] if b[0] == "ba" else ""), []).append((f, int(b[-1], 16)))
+    msgs = {k: v for k, v in msgs.items() if len(v) > 1}
+    check(f"seq {t}: bend, aftertouch and eight CCs follow the fader ({sorted(msgs)})",
+          len(msgs) == 10 and {"ea", "da"} <= set(msgs))
+    if not msgs:
+        return
+    ends = {k: v[-1][1] for k, v in msgs.items()}
+    last = max(v[-1][0] for v in msgs.values())
+    check(f"seq {t}: every one ends on {LAG_A}, the last {(last - tend) / per_ms:.1f} ms after the fader's last move "
+          f"(limit {LAG_MS})", set(ends.values()) == {LAG_A} and last - tend <= LAG_MS * per_ms)
+    counts = sorted(len(v) for v in msgs.values())
+    check(f"seq {t}: each falls all the way, in {counts[0]}..{counts[-1]} values",
+          counts[0] >= 8 and all(x[1] > y[1] for v in msgs.values() for x, y in zip(v, v[1:])))
+    if t == "lagslow":
+        want = [v for i, (_f, v) in enumerate(moves) if v != (moves[i - 1][1] if i else LAG_B)]
+        check(f"seq {t}: every value the fader passed is sent ({len(want)})",
+              all([x[1] for x in v] == want for v in msgs.values()))
+    if t == "lagplay":
+        worst, notes = 0.0, 0
+        for f, m in midi:
+            if not m.startswith("9a ") or m.endswith(" 00") or not t0 <= f <= tend + LAG_MS * per_ms:
+                continue
+            notes += 1
+            for v in msgs.values():
+                sent = [x[1] for x in v if x[0] <= f]
+                passed = [mf for mf, mv in moves if mv < (sent[-1] if sent else LAG_B) and mf <= f]
+                if passed:                         # the fader left the value the receiver has at passed[0]
+                    worst = max(worst, (f - passed[0]) / per_ms)
+        check(f"seq {t}: at {notes} notes the values sent are at most {worst:.1f} ms behind the fader (limit {LAG_MS})",
+              notes > 0 and worst <= LAG_MS)
 
 
 def seq_run(a, images, out, bank, check, fx, tags):
@@ -783,7 +896,8 @@ def seq_run(a, images, out, bank, check, fx, tags):
         itags = [t for t in tags if name == "ours" or not getattr(SEQ[t], "ours_only", False)]
         if not itags:
             continue
-        d = sd / name if name in a.reuse.split(",") else run_image(name, path, None, sd, card, itags, a.jobs, bank, SEQ)
+        d = sd / name if name in a.reuse.split(",") else run_image(
+            name, path, None, sd, card, itags, a.jobs, bank, SEQ, {"OT_MIDI_OUT_BAUD": "31250"} if fx == "lag" else None)
         res[name] = {t: collect(d, t) for t in itags}
     for t in tags:
         print(f"-- seq {t}")
@@ -800,6 +914,8 @@ def seq_run(a, images, out, bank, check, fx, tags):
                 check(f"seq tt: ch {ch} CC 1 fades {lock} -> {part} without a jump ({cc})",
                       len(cc) > 8 and cc[0] == lock and cc[-1] == part
                       and all(x >= y for x, y in zip(cc, cc[1:])) and min(cc) == part)
+        if fx == "lag":
+            lag_checks(t, midi_paced(sd / "ours" / f"{t}.midi.frames"), check)
         if t == "swn":
             on = [f for f, m in o["midi"] if m.startswith("9a ") and not m.endswith(" 00")]
             f79 = next((f for f, m in o["midi"] if m == "ba 01 4f"), None)
