@@ -178,6 +178,11 @@ def judge(k, v, data):
                 expected=dict(want, memory=wmem), actual=dict(actual, memory=memory))
 
 
+def judged(k, data):
+    """A result without the registers rung k cannot know: a live system word may differ between passes."""
+    return [w for i, w in enumerate(data) if i >= len(NAMES) or NAMES[i] not in RUNGS[k].unknown]
+
+
 def report(results, marks, length):
     """-> (rows, notes). A row: dict(rung, asm, group, verdict, tests [...], detail)"""
     seen = {}
@@ -213,8 +218,9 @@ def report(results, marks, length):
             t = judge(k, v, runs[0])
             t["runs"] = len(runs)
             tests.append(t)
-            if any(r != runs[0] for r in runs):
-                t["unstable"] = [r for r in runs if r != runs[0]]
+            other = [r for r in runs if judged(k, r) != judged(k, runs[0])]
+            if other:
+                t["unstable"] = other
                 verdict = "UNSTABLE" if verdict in ("PASS", "FLAGS", "FAIL") else verdict
                 detail.append(f"{t['vector']}: {len(runs)} runs, not all the same")
             if t["differs"]:
