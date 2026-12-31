@@ -18,7 +18,10 @@ for LOFI2's unit. Checked:
 3. SPD's table follows SYNC in the open page's page-2 lane (FX1 +0x32,
    FX2 +0x38, byte +2) of the current track: CLK and CTRG walk the
    divisions, FREE and TRIG the octaves; on tracks 0 and 7, FX1 and FX2.
-4. d2-d4 and the stack survive.
+4. The readouts (readouts.s): all 128 values of every knob against the
+   laws of tremolo_ref.py; every FUNC stop prints its name; at most five
+   characters. SPD follows SYNC, and WID prints its raw value on RND, by the open page's lane.
+5. d2-d4 and the stack survive.
 
 Raw values only: the stock caller clamps what the handler returns.
 
@@ -26,6 +29,8 @@ Raw values only: the stock caller clamps what the handler returns.
 """
 from __future__ import annotations
 
+import importlib.util
+import math
 import pathlib
 import shutil
 import struct
@@ -47,6 +52,8 @@ from unicorn.m68k_const import (
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / "modules/tremolo/func_stops.s"
+READOUTS = ROOT / "modules/tremolo/readouts.s"
+REF = ROOT / "modules/tremolo/tremolo_ref.py"
 
 CODE = 0x40200000          # where the unit is loaded (position-independent)
 STOP = 0x40300000          # return address; emulation ends here
@@ -58,6 +65,7 @@ PUSH_CODE = 0x38
 CUR_TRACK = 0x80000000
 CUR_PAGE = 0x460d1684
 LIVE_LANE = 0x80000810
+BUF = 0x46dff000           # the text a readout writes (inside the mapped stack)
 
 # The tables the README promises (raw values): entry -> (slot = encoder, stops).
 Q5 = [0, 32, 64, 96, 127]
@@ -97,11 +105,11 @@ def tool(name):
     die(f"no m68k {name} on PATH (make setup)")
 
 
-def assemble():
+def assemble(src=SRC):
     with tempfile.TemporaryDirectory() as tmp:
         obj = pathlib.Path(tmp) / "func_stops.o"
         binf = pathlib.Path(tmp) / "func_stops.bin"
-        subprocess.run([tool("as"), "-mcpu=5407", "-o", str(obj), str(SRC)], check=True)
+        subprocess.run([tool("as"), "-mcpu=5407", "-o", str(obj), str(src)], check=True)
         subprocess.run([tool("objcopy"), "-O", "binary", "-j", ".text", str(obj), str(binf)], check=True)
         syms = {}
         for line in subprocess.check_output([tool("nm"), str(obj)], text=True).splitlines():
@@ -193,6 +201,66 @@ def nearest_dir(table, v, d):
     return below[-1] if below else v
 
 
+def readouts():
+    """Every value of every readout against the reference's laws."""
+    spec = importlib.util.spec_from_file_location(REF.stem, REF)
+    ref = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ref)
+    r = Machine(*assemble(READOUTS))
+
+    def text(entry, value):
+        r.uc.mem_write(BUF, b"\xaa" * 16)
+        r.call(entry, BUF, value, 0)
+        raw = bytes(r.uc.mem_read(BUF, 16))
+        s = raw.split(b"\0")[0]
+        if len(s) > 5 or any(b != 0xaa for b in raw[len(s) + 1:]):
+            die(f"{entry}({value}) wrote {raw!r}: over five characters or past its end")
+        return s.decode()
+
+    def fixed(v, d):
+        """v rounded half up to d places"""
+        return f"{math.floor(v * 10 ** d + 0.5 + 1e-9) / 10 ** d:.{d}f}"
+
+    def three(v):
+        """three significant digits"""
+        return fixed(v, 3 if v < 0.9995 else 2 if v < 9.995 else 1 if v < 99.95 else 0)
+
+    def every(entry, lane, label, law, names):
+        r.state(lane=lane)
+        got = [text(entry, k) for k in range(128)]
+        want = [names.get(k, law(k)) for k in range(128)]
+        bad = [(k, g, w) for k, (g, w) in enumerate(zip(got, want)) if g != w]
+        check(f"{entry}:{label} all 128 values", not bad,
+              f"{len(bad)} wrong, first (value, got, want) {bad[0]}" if bad else
+              " ".join(got[k] for k in (0, 20, 41, 64, 90, 109, 127)))
+
+    def dip(k):
+        s = fixed(-20 * math.log10(math.cos(math.pi / 2 * k / 127)), 1)
+        return s if s == "0.0" else "-" + s
+
+    def lane(shp, sync):
+        return {(0, 0x38): [shp, 0, sync, 0, 0, 0], (0, 0x32): [3 - shp, 0, 3 - sync, 0, 0, 0]}
+
+    hz = {18: "0.25", 36: "0.5", 54: "1Hz", 73: "2Hz", 91: "4Hz", 109: "8Hz", 127: "16Hz"}
+    for sync, label in enumerate((" FREE", " TRIG")):
+        every("tm_fmt_spd", lane(0, sync), label, lambda k: three(ref.spd_hz(k)), hz)
+    for sync, label in ((2, " CLK"), (3, " CTRG")):
+        every("tm_fmt_spd", lane(0, sync), label,
+              lambda k: ref.DIV_NAMES[ref.div_index(k << 16)].replace(" ", ""), {})
+    every("tm_fmt_dep", lane(0, 0), "", dip,
+          {0: "0dB", 38: "-1dB", 63: "-3dB", 85: "-6dB", 106: "-12dB", 122: "-24dB", 127: "FULL"})
+    for shp, label in enumerate((" SINE", " TRI", " SQR")):
+        every("tm_fmt_wid", lane(shp, 0), label, lambda k: fixed(k * 180 / 127, 0), {})
+    every("tm_fmt_wid", lane(3, 0), " RND", str, {})
+    every("tm_fmt_skew", lane(0, 0), "", lambda k: fixed(k * 100 / 128, 0) + "%", {})
+    every("tm_fmt_sph", lane(0, 0), "", lambda k: fixed(k * 360 / 128, 0), {})
+    for track, page, off in ((0, 3, 0x32), (0, 4, 0x38), (7, 3, 0x32), (7, 4, 0x38)):
+        r.state(track=track, page=page, lane={(track, off): [3, 0, 2, 0, 0, 0], (track, 0x6a - off): [0] * 6,
+                                              (4, off): [0] * 6})
+        got = text("tm_fmt_spd", 85), text("tm_fmt_wid", 64)
+        check(f"readouts: T{track + 1} FX{page - 2} reads its own SHP and SYNC", got == ("1/16.", "64"), str(got))
+
+
 def main():
     if not SRC.exists():
         die(f"{SRC} missing")
@@ -255,6 +323,8 @@ def main():
         check(f"tm_knob_spd: track {track + 1} {'FX1' if page == 3 else 'FX2'} SYNC {sync} walks "
               f"{'the divisions' if table is DIV else 'octaves'}", ok_up and ok_dn,
               "" if ok_up and ok_dn else f"up {up} down {dn}")
+
+    readouts()
 
     if FAILS:
         die(f"{FAILS} check(s) failed")

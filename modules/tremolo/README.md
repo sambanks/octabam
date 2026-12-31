@@ -26,7 +26,7 @@ DSP emulated (see "Sync").
 | 1 | 1 | DEP | 0-127, default 96 | d = k/127. 0 is the dry, bit for bit; the dip is 3 dB at 64, 8.5 at 96, 15 at 112, about 85 at 127 |
 | 1 | 2 | SLEW | 0-127, default 0 | a one-pole on the shape, time constant (k/128)/4 of a cycle |
 | 1 | 3 | WID | 0-127, default 0 | R's phase lead, (k/127)/2 of a cycle: 127 is exact antiphase. On RND it moves R from L's level to L's complement |
-| 1 | 4 | SKEW | shown -64..+63, default 0 (raw 0-127, default 64) | the fall's share of the cycle, s = k/128 (held in 1/256..255/256): 64 is even, low values drop fast and swell back slowly, high values decay slowly and rise sharply. On SQR it is the duty; RND ignores it |
+| 1 | 4 | SKEW | shown 0% to 99%, default 50% (raw 0-127, default 64) | the fall's share of the cycle, s = k/128 (held in 1/256..255/256): 64 is even, low values drop fast and swell back slowly, high values decay slowly and rise sharply. On SQR it is the duty; RND ignores it |
 | 1 | 5 | SPH | 0-127, default 0 | start phase, k/128 of a cycle, added to the phase the shapes see: where TRIG and CTRG restart, and CLK's offset from the beat (64 puts the trough on the downbeat). 0 is the full-level point; in FREE it only shifts the wave |
 | 2 | 6 | SHP | SINE / TRI / SQR / RND | the shape. RND draws a new level each half cycle and, in TRIG and CTRG, on every trig |
 | 2 | 8 | SYNC | FREE / TRIG / CLK / CTRG | see below |
@@ -45,7 +45,7 @@ gives each knob its own entry and table at `P+0x12a + 4*slot`.
 | DEP | 0 38 63 85 106 122 127 | dips of 0, 1, 3, 6, 12, 24 dB, silence |
 | SLEW | 0 32 64 96 127 | quarters |
 | WID | 0 32 64 96 127 | 0, 45, 90, 135, 180 degrees |
-| SKEW | 0 16 32 48 64 80 96 112 127 | eighths: shown -64 -48 -32 -16 0 +16 +32 +48 +63; 0 is even |
+| SKEW | 0 16 32 48 64 80 96 112 127 | eighths: shown 0% 13% 25% 38% 50% 63% 75% 88% 99%; 50% is even |
 | SPH | 0 16 32 48 64 80 96 112 127 | eighths of a cycle, 45 degrees apart |
 
 SPD picks its table on each turn from SYNC in the open page's page-2 bytes
@@ -54,6 +54,22 @@ FX2, byte +2), as LOFI2's FREQ reads MODE: the divisions in CLK and CTRG. `tools
 (a gate) runs every entry under Unicorn: each table both ways and from every
 value, multi-detent turns, plain and pushed turns, PERSONALIZE's FUNCTION +
 ENCODER, and SPD's table on SYNC across FX1/FX2 and tracks 1 and 8.
+
+## Readouts
+
+The knobs print what they set, not 0-127 (`readouts.s`, a DRAM unit; LOFI2's form). On a FUNC stop the stop's name shows; between stops, the value itself. Five characters at most.
+
+| knob | on the stops | between them |
+|---|---|---|
+| SPD (FREE, TRIG) | 0.125, 0.25, 0.5, 1Hz, 2Hz, 4Hz, 8Hz, 16Hz | Hz |
+| SPD (CLK, CTRG) | the division at every value: 4BAR, 2BAR, 1BAR, 1/2, 1/4., 1/4, 1/8., 1/4T, 1/8, 1/16., 1/8T, 1/16, 1/16T, 1/32 | |
+| DEP | 0dB, -1dB, -3dB, -6dB, -12dB, -24dB, FULL | the dip in dB |
+| WID | 0, 45, 91, 136, 180 | degrees; on RND, where it is no phase, 0-127 |
+| SKEW | 0%, 13%, 25%, 38%, 50%, 63%, 75%, 88%, 99% | the fall's share of the cycle, SQR's duty; 50% is even |
+| SPH | 0, 45, 90 .. 315, 357 | degrees |
+| SLEW | 0-127 | 0-127 |
+
+SPD reads SYNC, and WID reads SHP, by the FUNC stops' lookup (the current track, the open page). Stored values are unchanged. The knob gate compares every value with `tremolo_ref.py`'s laws.
 
 ## The law
 
