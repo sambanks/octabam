@@ -31,10 +31,9 @@ it.
   - FREQ steps through C notes from C2 to C7 in RING mode with RANGE HIGH, and
     through octaves in all other combinations.
   - Each step list also includes both ends of the knob range.
-- SHIFT uses more DSP than RING. Up to four SHIFT instances fit per core (the
-  eight tracks are split across two cores), so all eight tracks can run cleanly
-  in either RING or SHIFT mode. Any FX1 effect on the same track draws from the
-  same core's budget.
+- SHIFT uses more DSP than RING. Eight copies fit per core at the heaviest
+  settings, so LOFI2 can run in both FX slots of all eight tracks. Any other
+  effect on the same track draws from the same core's budget.
 
 ## Parameters
 
