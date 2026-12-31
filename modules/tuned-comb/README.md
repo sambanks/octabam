@@ -96,6 +96,19 @@ Holding FUNCTION while turning a knob walks it through stops, one a detent, inst
 | FB | 0 12 19 28 34 41 64 87 94 100 109 116 127 | T60 30, 9.8, 4.8, 1.9, 1.05, 0.52 s; none at 64; the same above (below 64 the octave down) |
 | MIX | 0 32 64 96 127 | |
 
+## Readouts
+
+The knobs print what they set, not 0-127 (`readouts.s`, a DRAM unit; LOFI2's form). On a FUNC stop the stop's name shows; between stops, the value itself. Five characters at most.
+
+| knob | on the stops | between them |
+|---|---|---|
+| FINE | -100c, -50c, 0c, +50c, +98c | cents |
+| LP | 81.6, 125, 250, 500, 1k, 2k, 4k, 8k, OFF | the corner in Hz |
+| FB | 30s, 10s, 5s, 2s, 1s, 0.5s (each within 5 %), OFF at 64 | the decay time in seconds; a minus below 64, where the note drops an octave |
+| MIX | 0-127 | 0-127 |
+
+PTCH shows stock's note names, as before. FB's time is the law's: high notes, and LP closed, ring shorter (Decay limits, above). Stored values are unchanged. The knob gate compares every value with `tuned_comb_ref.py`'s laws.
+
 ## Design
 
 Prototyped in Faust (`comb.dsp` beside this file: the listening model, solved

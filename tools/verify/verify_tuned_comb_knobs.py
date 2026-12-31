@@ -18,7 +18,10 @@ for VIBRATO's unit. Checked:
 3. PTCH: FUNC moves 12 a detent (an octave, the note's name kept) and
    stays where that would leave 0 .. 95 (A#0 .. A8); plain and pushed turns
    as the others.
-4. d2-d4 and the stack survive.
+4. The readouts (readouts.s): all 128 values of every knob against the
+   laws of tuned_comb_ref.py; every FUNC stop prints its name; at most five
+   characters. FB prints a minus below 64.
+5. d2-d4 and the stack survive.
 
 Raw values only: the stock caller clamps what the handler returns.
 
@@ -26,6 +29,8 @@ Raw values only: the stock caller clamps what the handler returns.
 """
 from __future__ import annotations
 
+import importlib.util
+import math
 import pathlib
 import shutil
 import struct
@@ -47,6 +52,8 @@ from unicorn.m68k_const import (
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / "modules/tuned-comb/func_stops.s"
+READOUTS = ROOT / "modules/tuned-comb/readouts.s"
+REF = ROOT / "modules/tuned-comb/tuned_comb_ref.py"
 
 CODE = 0x40200000          # where the unit is loaded (position-independent)
 STOP = 0x40300000          # return address; emulation ends here
@@ -58,6 +65,7 @@ PUSH_CODE = 0x38
 CUR_TRACK = 0x80000000
 CUR_PAGE = 0x460d1684
 LIVE_LANE = 0x80000810
+BUF = 0x46dff000           # the text a readout writes (inside the mapped stack)
 
 # The tables the README promises (raw values): entry -> (slot = encoder, stops).
 Q5 = [0, 32, 64, 96, 127]
@@ -94,11 +102,11 @@ def tool(name):
     die(f"no m68k {name} on PATH (make setup)")
 
 
-def assemble():
+def assemble(src=SRC):
     with tempfile.TemporaryDirectory() as tmp:
         obj = pathlib.Path(tmp) / "func_stops.o"
         binf = pathlib.Path(tmp) / "func_stops.bin"
-        subprocess.run([tool("as"), "-mcpu=5407", "-o", str(obj), str(SRC)], check=True)
+        subprocess.run([tool("as"), "-mcpu=5407", "-o", str(obj), str(src)], check=True)
         subprocess.run([tool("objcopy"), "-O", "binary", "-j", ".text", str(obj), str(binf)], check=True)
         syms = {}
         for line in subprocess.check_output([tool("nm"), str(obj)], text=True).splitlines():
@@ -184,6 +192,57 @@ def nearest_dir(table, v, d):
     return below[-1] if below else v
 
 
+def readouts():
+    """Every value of every readout against the reference's laws."""
+    spec = importlib.util.spec_from_file_location(REF.stem, REF)
+    ref = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ref)
+    r = Machine(*assemble(READOUTS))
+
+    def text(entry, value):
+        r.uc.mem_write(BUF, b"\xaa" * 16)
+        r.call(entry, BUF, value, 0)
+        raw = bytes(r.uc.mem_read(BUF, 16))
+        s = raw.split(b"\0")[0]
+        if len(s) > 5 or any(b != 0xaa for b in raw[len(s) + 1:]):
+            die(f"{entry}({value}) wrote {raw!r}: over five characters or past its end")
+        return s.decode()
+
+    def fixed(v, d):
+        """v rounded half up to d places"""
+        return f"{math.floor(v * 10 ** d + 0.5 + 1e-9) / 10 ** d:.{d}f}"
+
+    def three(v):
+        """three significant digits, k from 1000 up"""
+        if v >= 999.5:
+            return three(v / 1000) + "k"
+        return fixed(v, 3 if v < 0.9995 else 2 if v < 9.995 else 1 if v < 99.95 else 0)
+
+    def every(entry, lane, label, law, names):
+        r.state(lane=lane)
+        got = [text(entry, k) for k in range(128)]
+        want = [names.get(k, law(k)) for k in range(128)]
+        bad = [(k, g, w) for k, (g, w) in enumerate(zip(got, want)) if g != w]
+        check(f"{entry}:{label} all 128 values", not bad,
+              f"{len(bad)} wrong, first (value, got, want) {bad[0]}" if bad else
+              " ".join(got[k] for k in (0, 20, 41, 64, 90, 109, 127)))
+
+    def cents(k):
+        s = fixed(abs(k - 64) * 100 / 64, 0)
+        return s if s == "0" else ("-" if k < 64 else "+") + s
+
+    def decay(k):
+        t = ref.T60_MIN * ref.T60_SPAN ** min(1, abs(k - 64) / 63)
+        return ("-" if k < 64 else "") + fixed(t, 1 if t >= 9.995 else 2)
+
+    every("tc_fmt_fine", {}, "", cents, {0: "-100c", 32: "-50c", 64: "0c", 96: "+50c", 127: "+98c"})
+    every("tc_fmt_lp", {}, "", lambda k: three(ref.lp_fc(k)),
+          {10: "125", 26: "250", 42: "500", 58: "1k", 74: "2k", 90: "4k", 106: "8k", 127: "OFF"})
+    names = {12: "10s", 19: "5s", 28: "2s", 34: "1s", 41: "0.5s", 0: "30s"}
+    every("tc_fmt_fb", {}, "", decay, {**{k: "-" + n for k, n in names.items()}, 64: "OFF", 87: "0.5s", 94: "1s",
+                                       100: "2s", 109: "5s", 116: "10s", 127: "30s"})
+
+
 def main():
     if not SRC.exists():
         die(f"{SRC} missing")
@@ -257,6 +316,8 @@ def main():
           f"PERSONALIZE-off FUNC plain",
           plain == [61, 59, 63] and pushed == [67, 53, 74] and other == 61 and off == 61,
           f"other push {other}, FUNC with FUNCTION+ENCODER off {off}")
+
+    readouts()
 
     if FAILS:
         die(f"{FAILS} check(s) failed")

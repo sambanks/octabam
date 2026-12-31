@@ -34,6 +34,7 @@ _spec.loader.exec_module(_ref)
 _INH = Formatter.INHERIT
 _BLANK = Param(b"", 0)
 _KN = "tuned_comb_knob"            # func_stops.s: the knob handlers (P+0x12a)
+_RO = "tuned_comb_readout"         # readouts.s: the displayed values (P+0x0ca)
 
 MODULE = Module(
     name="tuned-comb",
@@ -47,7 +48,9 @@ MODULE = Module(
               Evidence(Level.UNIT, unit="MKII", who="Bryan T", image="_bt_daily BUILD 99", date="2026-11-27",
         note="with the input's DC blocker, on FX1 of all eight tracks: a re-recorded looped phrase has its "
              "DC at -78 dBFS (it was -17 dBFS) and symmetric peaks; LOAD METER 6.5 % a slot with a "
-             "triangle LFO on LP, settled (5.9 % on build 98)"),),
+             "triangle LFO on LP, settled (5.9 % on build 98)"),
+              Evidence(Level.UNIT, unit="MKII", who="Bryan T", image="OCTABAM59", date="2026-12-31",
+        note="readouts (`_bt_mtrx_daily`): the FUNC stops by name, FB in seconds, OFF at 64, a minus below")),
     doc="Stock COMB's page with the pitch held in tune at any LP and FB, on FX1, or FX1 and FX2 (SLOTS).",
     menu=MenuEntry(
         # 0x1e: a free-pool id; RESONATOR prefers it too, and the registry
@@ -65,13 +68,13 @@ MODULE = Module(
         Param(b"PTCH", 26, 96, active=True, word_12a=(_KN, "tc_knob_ptch"),
               doc="the note, A#0 to A8 (stock's names); in tune at any LP and FB"),
         # FUNC stops: -100 -50 0 +50 +98 cents
-        Param(b"FINE", 64, active=True, word_12a=(_KN, "tc_knob_fine"),
+        Param(b"FINE", 64, active=True, formatter_word=(_RO, "tc_fmt_fine"), word_12a=(_KN, "tc_knob_fine"),
               doc="fine tune, +-1 semitone (64 is none)"),
         # FUNC stops: 81 Hz, then octaves 125 Hz .. 8 kHz, open
-        Param(b"LP", 127, active=True, word_12a=(_KN, "tc_knob_lp"),
+        Param(b"LP", 127, active=True, formatter_word=(_RO, "tc_fmt_lp"), word_12a=(_KN, "tc_knob_lp"),
               doc="the lowpass in the loop: 81 Hz at 0 to open at 127, 16 steps an octave"),
         # FUNC stops: T60 30 10 5 2 1 0.5 s each side of 64 (none)
-        Param(b"FB", 96, active=True, word_12a=(_KN, "tc_knob_fb"),
+        Param(b"FB", 96, active=True, formatter_word=(_RO, "tc_fmt_fb"), word_12a=(_KN, "tc_knob_fb"),
               doc="decay time, 0.05 s by 64 to 30 s at the ends; below 64 the note drops an octave"),
         _BLANK,
         # FUNC stops: quarters
@@ -96,9 +99,11 @@ MODULE = Module(
     settings=(stations.setting(),),
     variant=stations.variant(lambda: MODULE),
     gates=(Gate("tools/verify/verify_tuned_comb.py", remix_arg=False),
-           # the FUNC-stop handlers under Unicorn: assembled alone, no image
+           # the FUNC-stop handlers and the readouts under Unicorn, no image
            Gate("tools/verify/verify_tuned_comb_knobs.py", remix_arg=False, venv=True)),
     # ColdFire: FUNC + turn walks per-knob stops (P+0x12a handlers).
-    linked=(Linked(_KN, "modules/tuned-comb/func_stops.s"),),
+    linked=(Linked(_KN, "modules/tuned-comb/func_stops.s"),
+            # the values in cents, Hz and seconds: 1 KB, so DRAM
+            Linked(_RO, "modules/tuned-comb/readouts.s", dram=True)),
     dear={"PTCH": 95, "FINE": 127, "LP": 0, "FB": 0, "MIX": 64},
 )
