@@ -37,6 +37,7 @@ _PLAIN = Formatter.PLAIN
 _STEP = Formatter.STEPPED
 _BLANK = Param(b"", 0)
 _KN = "vibrato_knob"               # func_stops.s: the knob handlers (P+0x12a)
+_RO = "vibrato_readout"            # readouts.s: the displayed values (P+0x0ca)
 
 MODULE = Module(
     name="vibrato",
@@ -59,16 +60,16 @@ MODULE = Module(
     params=(
         # ---- page 1: the LFO on top, WID and MIX beneath --------------------
         # FUNC stops: octaves 0.25 .. 8 Hz, 15.5
-        Param(b"SPD", 80, active=True, formatter_word=0, widget_word=0, word_12a=(_KN, "vb_knob_spd"),
+        Param(b"SPD", 80, active=True, formatter_word=(_RO, "vb_fmt_spd"), widget_word=0, word_12a=(_KN, "vb_knob_spd"),
               doc="rate, 0.25 to 15.5 Hz, exponential (80 is 3.4 Hz; 21 steps an octave)"),
         # FUNC stops: 0 1.2 4.9 9.9 25.4 50.2 75 100 cents
-        Param(b"DEP", 48, active=True, formatter_word=0, widget_word=0, word_12a=(_KN, "vb_knob_dep"),
+        Param(b"DEP", 48, active=True, formatter_word=(_RO, "vb_fmt_dep"), widget_word=0, word_12a=(_KN, "vb_knob_dep"),
               doc="peak pitch deviation, 100 (k/127)^2 cents: 14 at 48, 25 at 64, 100 at 127"),
         # FUNC stops: quarters
         Param(b"SLEW", 0, active=True, formatter_word=0, widget_word=0, word_12a=(_KN, "vb_knob_slew"),
               doc="rounds the shape: 0 is none, 127 a quarter-cycle time constant"),
         # FUNC stops: every 30 deg
-        Param(b"WID", 0, active=True, formatter_word=0, widget_word=0, word_12a=(_KN, "vb_knob_wid"),
+        Param(b"WID", 0, active=True, formatter_word=(_RO, "vb_fmt_wid"), widget_word=0, word_12a=(_KN, "vb_knob_wid"),
               doc="R's LFO lead, up to half a cycle; on RND, decorrelates R's random pitch"),
         _BLANK,
         # FUNC stops: quarters
@@ -100,10 +101,12 @@ MODULE = Module(
     settings=(stations.setting(),),
     variant=lambda values: _slots(values),
     gates=(Gate("tools/verify/verify_vibrato.py", remix_arg=False),
-           # the FUNC-stop handlers under Unicorn: assembled alone, no image
+           # the FUNC-stop handlers and the readouts under Unicorn, no image
            Gate("tools/verify/verify_vibrato_knobs.py", remix_arg=False, venv=True)),
     # ColdFire: FUNC + turn walks per-knob stops (P+0x12a handlers).
-    linked=(Linked(_KN, "modules/vibrato/func_stops.s"),),
+    linked=(Linked(_KN, "modules/vibrato/func_stops.s"),
+            # the values in Hz, cents and degrees: 1 KB, so DRAM
+            Linked(_RO, "modules/vibrato/readouts.s", dram=True)),
     dear={"SPD": 127, "DEP": 127, "SLEW": 127, "WID": 127, "MIX": 127, "SHP": 3},
 )
 

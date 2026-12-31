@@ -32,6 +32,9 @@ audio through untouched.
   avoid clicks. Fast knob moves and parameter locks glide into the new setting:
   SPD and DEP follow changes over about 20 ms, which softens LFO modulation
   faster than a few Hz.
+- The knobs display what they set: SPD in Hz, DEP in cents, and WID in degrees.
+  On a FUNCTION step the name of the step shows (2Hz, 25c). SLEW and MIX, and
+  WID on RND, show 0 to 127.
 - Holding FUNCTION while turning a knob jumps between useful settings, one
   per click, instead of sweeping to the ends: SPD steps through octaves
   (0.25, 0.5, 1, 2, 4, and 8 Hz); DEP through 1, 5, 10, 25, 50, 75, and 100

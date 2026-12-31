@@ -65,6 +65,19 @@ A FUNC jump on SPD or DEP goes through the same two-one-pole glide as any other 
 
 How: LOFI2's mechanism (see `modules/lofi2/README.md`, "FUNC stops"). `func_stops.s`, a ColdFire `Linked` unit, gives each continuous knob its own entry and table, planted at `P+0x12a + 4*slot` through `Param(word_12a=)`; SHP keeps the stock handler. `tools/verify/verify_vibrato_knobs.py` (a gate) assembles the unit alone and runs every entry under Unicorn: each table both ways and from every value, multi-detent turns, plain and pushed turns, and PERSONALIZE's FUNCTION + ENCODER.
 
+## Readouts
+
+The knobs print what they set, not 0-127 (`readouts.s`, a DRAM unit; LOFI2's form). On a FUNC stop the stop's name shows; between stops, the value itself. Five characters at most.
+
+| knob | on the stops | between them |
+|---|---|---|
+| SPD | 0.25, 0.5, 1Hz, 2Hz, 4Hz, 8Hz, 15.5 | Hz |
+| DEP | 0c, 1c, 5c, 10c, 25c, 50c, 75c, 100c | cents |
+| WID | 0, 30, 60, 90, 120, 150, 179 | degrees; on RND, where it is no phase, 0-127 |
+| SLEW, MIX | 0-127 | 0-127 |
+
+WID reads SHP on the open FX page of the current track. Stored values are unchanged. The knob gate compares every value with `vibrato_ref.py`'s laws.
+
 ## Design
 
 Prototyped in Faust (`vibrato.dsp` beside this file: the listening model,
