@@ -8,6 +8,9 @@
 ; MIT) on Bryan T's arithmetic: the sample loop packed closer, the pitch solve run
 ; once a frame, the start spread over six frames.
 ;
+; CYCLES_STAGE_LOOPS
+; (cycle_count.py: the loop counts with x0, for n7 holds the write index in it)
+;
 ; Insert contract (frames in place at x:(r0), L then R, n7 of them; knobs
 ; from r6; state in the r7 block). Init reads the allocator base (X:0x213 ->
 ; this instance's entry) and SLOTS decides whether an FX2 slot runs live. Two lines of 1,536 words, the FX1
@@ -259,12 +262,12 @@ tq72z:
         clr     a
         move    #>$490,n4
         move    #>$170,x0
-        do      x0,>tq73z
+        do      x0,>tq73z               ; CYCLES none the start, four blocks of an instance's first six
         move    a,y:(r4)+
 tq73z:
         nop
         move    (r4)+n4                 ; the same words of R's line, $600 on
-        do      x0,>tq74z
+        do      x0,>tq74z               ; CYCLES none the start, four blocks of an instance's first six
         move    a,y:(r4)+
 tq74z:
         nop
@@ -643,7 +646,7 @@ tq08z:
         move    x:(r7+$06),x1
         move    x1,x:(r7)               ; g, where a mac can load it
         move    (r3)+n3                 ; d for the first sample
-        do      x0,>tq09z
+        do      x0,>tq09z               ; CYCLES sample 1
 ; ---- shared: i, f, j, w' and the twin ------------------------------------
         move    r3,a                    ; d, Q11.12
         asr     #$c,a,a                 ; i; d's 12 fraction bits atop a0
