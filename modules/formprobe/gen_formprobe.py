@@ -316,10 +316,11 @@ fp_rungs:
     for k, r in enumerate(RUNGS):
         two = needs_two(r.asm)
         parts = r.asm.split(None, 1)
-        words = 2 if two else 1
+        words = (2 if two else 1) + bool(r.pre)
         w(f"; {k}: {r.group}{', the wrong answer expected' if r.wrong else ''}\n"
           f"        bsr     fp_load\n"
-          f"        {parts[0]:8s}{parts[1]}\n"
+          + (f"        {r.pre}\n" if r.pre else "")
+          + f"        {parts[0]:8s}{parts[1]}\n"
           f"        bra     fp_save\n" + "        nop\n" * (SLOT - 4 - words))
     w(f"""
 ; ---------------------------------------------------------------------------
@@ -407,11 +408,12 @@ fpl_base:
         nop
 fpl_r:
         nop
-        move    x:(r7+$0d),a            ; a p: rung's r5
+        move    x:(r7+$0d),a            ; a p: rung's r4 and r5
         and     #>$40000,a
         beq     fpl_nop
         move    x:(r7+$0b),a
         add     #>{P_START},a
+        move    a1,x:(r7+$34)
         move    a1,x:(r7+$35)
 fpl_nop:
 ; the M registers: linear for 0
@@ -546,7 +548,7 @@ fps_z:
 
 
 def needs_two(asm):
-    """A form of two words: none of forms.py's yet; an immediate past the short forms or an absolute address would be."""
+    """A form of two words: an immediate past the short forms or an absolute address would be."""
     return "#>" in asm or ":>" in asm
 
 

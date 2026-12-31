@@ -4,7 +4,7 @@
 ; This file is written by gen_formprobe.py from forms.py: edit those.)
 ;
 ; An insert that replaces its track's audio with a report. While GO is on it
-; goes round 39 rungs, one instruction each. A rung is run once for each of
+; goes round 99 rungs, one instruction each. A rung is run once for each of
 ; 8 vectors: load every register and the scratch memory, run the one
 ; instruction, store every register and the condition codes, send all of it.
 ; Nothing is judged here; decode.py compares it with the manual's answer.
@@ -153,9 +153,9 @@ fp_go:
 fp_done:
         move    #>$1500,x1
 fp_id:
-        move    #>$c791,x0
+        move    #>$cda9,x0
         move    x0,x:(r7+$07)
-        move    #>$a6,a
+        move    #>$ea,a
         or      x1,a
         move    a1,x:(r7+$08)
         rts
@@ -176,7 +176,7 @@ fp_wann:
         move    a1,x:(r7+$08)
         move    x:(r7+$06),a            ; L: the pass, the image id's low byte
         asl     #$8,a,a
-        or      #>$91,a
+        or      #>$a9,a
         move    a1,x:(r7+$07)
         rts
 ; ---- run
@@ -262,7 +262,7 @@ fp_word:
         move    x:(r7+$01),a
         add     #>$1,a
         move    a1,x:(r7+$01)
-        cmp     #>39,a
+        cmp     #>99,a
         bne     fp_ret
         move    b,x:(r7+$01)
         move    #>$3,x0
@@ -288,185 +288,480 @@ fp_rungs:
         nop
 ; 2: LOFI2
         bsr     fp_load
-        add     x0,a x:(r4)+,b
+        abs     a b,y0
         bra     fp_save
         nop
 ; 3: LOFI2
         bsr     fp_load
-        add     y0,a x:(r4)+,y0
+        abs     b (r4)+n4
         bra     fp_save
         nop
 ; 4: LOFI2
         bsr     fp_load
-        add     y0,b x:(r4)+,y0
+        abs     b (r5)+n5
         bra     fp_save
         nop
 ; 5: LOFI2
         bsr     fp_load
-        asl     y0,b,b
+        add     x0,a x:(r0)+,y1
         bra     fp_save
         nop
 ; 6: LOFI2
         bsr     fp_load
-        asr     a x:(r0)-,b
+        add     x0,b a,x:(r4)
         bra     fp_save
         nop
 ; 7: LOFI2
         bsr     fp_load
-        asr     y0,b,b
+        add     x1,b b,x:(r5)+n5
         bra     fp_save
         nop
 ; 8: LOFI2
         bsr     fp_load
-        clr     a a,x0
+        add     x1,b r3,y1
         bra     fp_save
         nop
 ; 9: LOFI2
         bsr     fp_load
-        clr     b b,x1
+        add     y1,a x:(r2)+,x0
         bra     fp_save
         nop
 ; 10: LOFI2
         bsr     fp_load
-        mac     -x0,y1,a x:(r4)+,y0
+        and     y1,a b,r3
         bra     fp_save
         nop
 ; 11: LOFI2
         bsr     fp_load
-        mac     -y1,y0,a x0,x:(r3)+
+        asl     a b,x0
         bra     fp_save
         nop
 ; 12: LOFI2
         bsr     fp_load
-        mac     y1,y0,a x:(r4)+,y0
+        asl     b n3,y1
         bra     fp_save
         nop
 ; 13: LOFI2
         bsr     fp_load
-        move    x:(r2+n2),x0
+        asl     b x:(r4)+,a
         bra     fp_save
         nop
 ; 14: LOFI2
         bsr     fp_load
-        move    x:(r4)+,a0
+        asl     x0,b,b
         bra     fp_save
         nop
 ; 15: LOFI2
         bsr     fp_load
-        move    x:(r4)+,b0
+        asr     a x:(r0+n0),b
         bra     fp_save
         nop
 ; 16: LOFI2
         bsr     fp_load
-        move    y1,n5
+        asr     a x:(r5)+,x1
         bra     fp_save
         nop
 ; 17: LOFI2
         bsr     fp_load
-        mpy     x0,y1,a b1,n5
+        asr     b r3,y0
         bra     fp_save
         nop
 ; 18: LOFI2
         bsr     fp_load
-        mpy     y0,x0,a b,y0
+        asr     b x:(r4)+,x0
         bra     fp_save
         nop
 ; 19: LOFI2
         bsr     fp_load
-        mpy     y1,x1,a b,x1
+        asr     x0,a,a
         bra     fp_save
         nop
 ; 20: LOFI2
         bsr     fp_load
-        mpy     y1,y0,a b,y0
+        asr     x0,b,b
         bra     fp_save
         nop
 ; 21: LOFI2
         bsr     fp_load
-        mpy     y1,y0,a y0,x:(r2)+
+        cmp     x1,b x0,x:(r0)+
         bra     fp_save
         nop
 ; 22: LOFI2
         bsr     fp_load
-        mpy     y1,y0,b y0,x:(r2)+
+        mac     -x0,y1,a (r4)+n4
         bra     fp_save
         nop
 ; 23: LOFI2
         bsr     fp_load
-        sub     x0,a x:(r1)+,x0
+        mac     -y0,x0,a
         bra     fp_save
         nop
 ; 24: LOFI2
         bsr     fp_load
-        sub     x0,b a,x:(r0)+
+        mac     -y1,x1,b r5,y1
         bra     fp_save
         nop
 ; 25: LOFI2
         bsr     fp_load
-        sub     x1,b x:(r1)+,x1
+        mac     x1,x0,a
         bra     fp_save
         nop
 ; 26: LOFI2
         bsr     fp_load
-        sub     y0,a x0,x:(r3)+
+        mac     x1,x0,a b,x:(r4)- b,y0
         bra     fp_save
         nop
 ; 27: LOFI2
         bsr     fp_load
-        tfr     x0,a b,x0
+        mac     x1,x0,a x:(r0)-,y1
         bra     fp_save
         nop
 ; 28: LOFI2
         bsr     fp_load
-        tfr     x0,a b0,x:(r3)+
+        mac     x1,x0,b
         bra     fp_save
         nop
 ; 29: LOFI2
         bsr     fp_load
-        tfr     x0,a x:(r0)-,x1
+        mac     x1,x0,b x:(r0+n0),a
         bra     fp_save
         nop
 ; 30: LOFI2
         bsr     fp_load
-        tfr     x1,b x:(r0)+,y0
+        mac     x1,y0,b y0,x:(r1)+
         bra     fp_save
         nop
 ; 31: LOFI2
         bsr     fp_load
-        move    p:(r5+n5),y1
+        mac     x1,y0,b y0,x:(r1)+n1
         bra     fp_save
         nop
-; 32: modulo
+; 32: LOFI2
+        bsr     fp_load
+        mac     y0,x0,a x:(r0),x1
+        bra     fp_save
+        nop
+; 33: LOFI2
+        bsr     fp_load
+        mac     y0,x0,a x:(r4)+,x0
+        bra     fp_save
+        nop
+; 34: LOFI2
+        bsr     fp_load
+        mac     y0,x0,b x:(r1)+,x0
+        bra     fp_save
+        nop
+; 35: LOFI2
+        bsr     fp_load
+        mac     y1,x1,a y1,x:(r1)+
+        bra     fp_save
+        nop
+; 36: LOFI2
+        bsr     fp_load
+        mac     y1,y0,a (r5)+n5
+        bra     fp_save
+        nop
+; 37: LOFI2
+        bsr     fp_load
+        mac     y1,y0,b r4,n5
+        bra     fp_save
+        nop
+; 38: LOFI2
+        bsr     fp_load
+        maci    #>$633333,x0,a
+        bra     fp_save
+; 39: LOFI2
+        bsr     fp_load
+        maci    #>$633333,y1,b
+        bra     fp_save
+; 40: LOFI2
+        bsr     fp_load
+        move    a,x:(r5)+n5
+        bra     fp_save
+        nop
+; 41: LOFI2
+        bsr     fp_load
+        move    x0,x:(r5)+
+        bra     fp_save
+        nop
+; 42: LOFI2
+        bsr     fp_load
+        move    x1,x:(r1)+n1
+        bra     fp_save
+        nop
+; 43: LOFI2
+        bsr     fp_load
+        move    x:(r2)+,x0 a,y1
+        bra     fp_save
+        nop
+; 44: LOFI2
+        bsr     fp_load
+        move    x:(r3),a0
+        bra     fp_save
+        nop
+; 45: LOFI2
+        bsr     fp_load
+        move    x:(r4)+,x1
+        bra     fp_save
+        nop
+; 46: LOFI2
+        bsr     fp_load
+        move    x:(r5)+,x1
+        bra     fp_save
+        nop
+; 47: LOFI2
+        bsr     fp_load
+        mpy     x1,x0,a b,y1
+        bra     fp_save
+        nop
+; 48: LOFI2
+        bsr     fp_load
+        mpy     x1,x0,a x:(r1)-n1,x0
+        bra     fp_save
+        nop
+; 49: LOFI2
+        bsr     fp_load
+        mpy     x1,x0,a x:(r1)-n1,x0 a,y1
+        bra     fp_save
+        nop
+; 50: LOFI2
+        bsr     fp_load
+        mpy     x1,x0,a x:(r2)+n2,x0 b,y0
+        bra     fp_save
+        nop
+; 51: LOFI2
+        bsr     fp_load
+        mpy     x1,x0,b x:(r1),x0
+        bra     fp_save
+        nop
+; 52: LOFI2
+        bsr     fp_load
+        mpy     x1,x0,b x:(r1),x0 b,y0
+        bra     fp_save
+        nop
+; 53: LOFI2
+        bsr     fp_load
+        mpy     x1,x0,b x:(r5)+,x1
+        bra     fp_save
+        nop
+; 54: LOFI2
+        bsr     fp_load
+        mpy     x1,y0,a x:(r0)-,x1
+        bra     fp_save
+        nop
+; 55: LOFI2
+        bsr     fp_load
+        mpy     x1,y0,b (r4)-n4
+        bra     fp_save
+        nop
+; 56: LOFI2
+        bsr     fp_load
+        mpy     x1,y0,b b1,x0
+        bra     fp_save
+        nop
+; 57: LOFI2
+        bsr     fp_load
+        mpy     y1,x1,a a,x0
+        bra     fp_save
+        nop
+; 58: LOFI2
+        bsr     fp_load
+        mpy     y1,x1,b r2,x0
+        bra     fp_save
+        nop
+; 59: LOFI2
+        bsr     fp_load
+        mpy     y1,y0,b a,x1
+        bra     fp_save
+        nop
+; 60: LOFI2
+        bsr     fp_load
+        mpyi    #>$600000,x0,a
+        bra     fp_save
+; 61: LOFI2
+        bsr     fp_load
+        mpyi    #>$039052,x1,a
+        bra     fp_save
+; 62: LOFI2
+        bsr     fp_load
+        mpyi    #>$1ccccd,y0,b
+        bra     fp_save
+; 63: LOFI2
+        bsr     fp_load
+        neg     a b1,y1
+        bra     fp_save
+        nop
+; 64: LOFI2
+        bsr     fp_load
+        neg     b a,x0
+        bra     fp_save
+        nop
+; 65: LOFI2
+        bsr     fp_load
+        rnd     a n2,y0
+        bra     fp_save
+        nop
+; 66: LOFI2
+        bsr     fp_load
+        rnd     b (r4)+n4
+        bra     fp_save
+        nop
+; 67: LOFI2
+        bsr     fp_load
+        sub     b,a x:(r0)+,x1
+        bra     fp_save
+        nop
+; 68: LOFI2
+        bsr     fp_load
+        sub     x0,a x:(r1),x0
+        bra     fp_save
+        nop
+; 69: LOFI2
+        bsr     fp_load
+        sub     x0,b a,x:(r1)+
+        bra     fp_save
+        nop
+; 70: LOFI2
+        bsr     fp_load
+        sub     x0,b x:(r1)+,x0
+        bra     fp_save
+        nop
+; 71: LOFI2
+        bsr     fp_load
+        sub     x1,a x:(r2)+n2,y1
+        bra     fp_save
+        nop
+; 72: LOFI2
+        bsr     fp_load
+        sub     y0,b a0,x:(r3)
+        bra     fp_save
+        nop
+; 73: LOFI2
+        bsr     fp_load
+        sub     y1,b a,x:(r0)+
+        bra     fp_save
+        nop
+; 74: LOFI2
+        bsr     fp_load
+        tfr     x0,a a,y0
+        bra     fp_save
+        nop
+; 75: LOFI2
+        bsr     fp_load
+        tfr     x0,a b,y0
+        bra     fp_save
+        nop
+; 76: LOFI2
+        bsr     fp_load
+        tfr     x0,a r3,b
+        bra     fp_save
+        nop
+; 77: LOFI2
+        bsr     fp_load
+        tfr     x0,a x:(r0)+n0,x0
+        bra     fp_save
+        nop
+; 78: LOFI2
+        bsr     fp_load
+        tfr     x0,b b,x1
+        bra     fp_save
+        nop
+; 79: LOFI2
+        bsr     fp_load
+        tfr     x0,b r4,y1
+        bra     fp_save
+        nop
+; 80: LOFI2
+        bsr     fp_load
+        tfr     y0,b (r3)+n3
+        bra     fp_save
+        nop
+; 81: LOFI2
+        bsr     fp_load
+        tfr     y1,a a,x0
+        bra     fp_save
+        nop
+; 82: LOFI2
+        bsr     fp_load
+        tfr     y1,b a,x1
+        bra     fp_save
+        nop
+; 83: LOFI2
+        bsr     fp_load
+        tfr     y1,b b,x0
+        bra     fp_save
+        nop
+; 84: LOFI2
+        bsr     fp_load
+        move    p:(r4),y1
+        bra     fp_save
+        nop
+; 85: LOFI2
+        bsr     fp_load
+        move    p:(r5+n5),y0
+        bra     fp_save
+        nop
+; 86: LOFI2
+        bsr     fp_load
+        move    x:(r1-$c),y1
+        bra     fp_save
+        nop
+; 87: LOFI2
+        bsr     fp_load
+        move    x:(r1-$b),y0
+        bra     fp_save
+        nop
+; 88: LOFI2
+        bsr     fp_load
+        tst a
+        tge     r1,r2
+        bra     fp_save
+; 89: modulo
         bsr     fp_load
         move    x:-(r2),x0
         bra     fp_save
         nop
-; 33: modulo
+; 90: modulo
         bsr     fp_load
         move    x:-(r2),x0
         bra     fp_save
         nop
-; 34: modulo
+; 91: modulo
         bsr     fp_load
         sub     x0,a x:(r1)+,x0
         bra     fp_save
         nop
-; 35: modulo
+; 92: modulo
         bsr     fp_load
         mpy     y1,y0,a y0,x:(r2)+
         bra     fp_save
         nop
-; 36: modulo
+; 93: modulo
         bsr     fp_load
         move    x:(r2+n2),x0
         bra     fp_save
         nop
-; 37: Y memory
+; 94: modulo
+        bsr     fp_load
+        mpy     x1,x0,a x:(r1)-n1,x0 a,y1
+        bra     fp_save
+        nop
+; 95: modulo
+        bsr     fp_load
+        mac     x1,y0,b y0,x:(r1)+n1
+        bra     fp_save
+        nop
+; 96: modulo
+        bsr     fp_load
+        move    x:(r1-$c),y1
+        bra     fp_save
+        nop
+; 97: Y memory
         bsr     fp_load
         move    a,y:(r3)+
         bra     fp_save
         nop
-; 38: Y memory
+; 98: Y memory
         bsr     fp_load
         move    a,y:(r3+$1)
         bra     fp_save
@@ -490,7 +785,7 @@ fp_load:
         move    x0,x:(r7+$0d)
 ; the scratch in X
         move    x:(r7+$0b),a
-        add     #>119,a
+        add     #>179,a
         move    a1,r5
         move    #>$40,n1
         move    r7,r1
@@ -510,7 +805,7 @@ fpl_x:
         and     #>$20000,a
         beq     fpl_noy
         move    x:(r7+$0b),a
-        add     #>119,a
+        add     #>179,a
         move    a1,r5
         move    x:(r7+$0c),r1
         nop
@@ -557,11 +852,12 @@ fpl_base:
         nop
 fpl_r:
         nop
-        move    x:(r7+$0d),a            ; a p: rung's r5
+        move    x:(r7+$0d),a            ; a p: rung's r4 and r5
         and     #>$40000,a
         beq     fpl_nop
         move    x:(r7+$0b),a
-        add     #>161,a
+        add     #>221,a
+        move    a1,x:(r7+$34)
         move    a1,x:(r7+$35)
 fpl_nop:
 ; the M registers: linear for 0
@@ -574,13 +870,13 @@ fpl_nop:
         tst     a
         teq     x1,a
         move    a1,x1
-; the vector: 10 words at the table + 39 + 10 v
+; the vector: 10 words at the table + 99 + 10 v
         move    x:(r7+$02),b
         asl     #$1,b,b
         move    b1,x0
         asl     #$2,b,b
         add     x0,b
-        add     #>39,b
+        add     #>99,b
         move    x:(r7+$0b),x0
         add     x0,b
         move    b1,r5

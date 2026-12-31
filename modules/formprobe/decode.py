@@ -2,11 +2,11 @@
 """Read FORM PROBE's report out of a capture of its track, and judge it.
 
     python3 modules/formprobe/decode.py CAPTURE.wav [--json OUT.json] [--channels L R] [--all]
-    python3 modules/formprobe/decode.py CAPTURE.wav --record 30 [--json OUT.json]      # record it first, over USB
+    python3 modules/formprobe/decode.py CAPTURE.wav --record 60 [--json OUT.json]      # record it first, over USB
 
 CAPTURE is any recording of the track the probe is on: the channel pair, the
 start and the polarity are found. Any stretch of one pass or longer will do
-(about eleven seconds a pass). A `.raw` is dsp_host's output.
+(about 28 seconds a pass). A `.raw` is dsp_host's output.
 
 Every register, the condition codes and the scratch memory of every test come
 out of the audio; model.py says what the manual expects of the same inputs, and
@@ -149,10 +149,12 @@ def expected(k, v, r7, table, line):
     P = {(table + gen.P_AT + i) & M24: w for i, w in enumerate(PWORDS)}
     r = [(base + rung.start + rung.step * i) & M24 for i in range(7)]
     if rung.p:
-        r[5] = (table + gen.P_START) & M24
+        r[4] = r[5] = (table + gen.P_START) & M24
     if rung.zero:                               # the system's words, which this cannot know
         X.update({i: 0 for i in range(0x80)})
     st = model.State(regs, X, Y, P, r, N_IN, [rung.mod or M24] * 7)
+    if rung.pre:
+        model.execute(st, rung.pre)
     model.execute(st, rung.asm)
     a, b = model.split(st.a), model.split(st.b)
     out = dict(zip(NAMES, (*a, *b, st.x0, st.x1, st.y0, st.y1,
