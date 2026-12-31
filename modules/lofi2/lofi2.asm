@@ -43,6 +43,7 @@
 ; The pass-by-pass engine is Jannik Assfalg's (Modwerk, repeat98/modwerk,
 ; LOFI2 0.1.2, MIT), on Bryan T's arithmetic: the output is the same, bit for bit.
 ;
+; CYCLES_STAGE_LOOPS
 ; ---- how it runs -----------------------------------------------------------
 ; Each stage is its own pass over the block, in place in the track's buffer,
 ; with its values in registers: the MODE duck and MIX, the modulator with
@@ -224,7 +225,7 @@ lf_run:
         clr     a                       ; no duck, and none this block: m alone
         move    a,x:(r7+$39)
         add     x1,b
-        do      n7,>lf_flatz
+        do      n7,>lf_flatz            ; CYCLES duck/still 1
         add     x1,b          b,x:(r5)+n5
 lf_flatz:
         sub     x1,b
@@ -238,7 +239,7 @@ lf_ducks:
         move    x1,n3
         move    y1,x1                   ; e's step
         move    #$0,x0
-        do      n7,>lf_duckz
+        do      n7,>lf_duckz            ; CYCLES duck/fade 1
         tfr     y0,b          (r3)+n3
         add     x1,b          r3,y1
         tmi     x0,b
@@ -484,7 +485,7 @@ lf_shift:
         move    (r5)+n5
         move    r5,x0
         tfr     x0,a
-        do      n7,>lf_oscz
+        do      n7,>lf_oscz             ; CYCLES mod/shift 1
         abs     a             r5,b
         add     #>$400000,b             ; + a quarter turn
         neg     a             b1,y1     ; -|p|; the cosine's p, wrapped
@@ -562,7 +563,7 @@ lf_oscz:
         move    r3,y0                   ; fdbk
         move    #>$3d5d02,x1            ; c of A0, 0.4794008348558
         move    x:(r0),a                ; dry L
-        do      n7,>lf_modz
+        do      n7,>lf_modz             ; CYCLES mod/shift 1
         asr     a             x:(r0+n0),b ; dry R
         asr     b             x:(r4)+,x0 ; lastwet L
         mac     y0,x0,a       x:(r4)+,x0 ; the chain inputs; lastwet R
@@ -717,7 +718,7 @@ lf_hold:
         tge     r1,r2                   ; it wrapped: latch the MODULATED pair
         and     #>$3fffff,b             ; phase - 1.0
         move    (r1)+n1
-        do      n7,>lf_srrz
+        do      n7,>lf_srrz             ; CYCLES srr 1
         add     y1,a          x:(r2)+,x0
         add     a,b           x:(r2)-,y0
         cmp     x1,b          x0,x:(r0)+
@@ -782,7 +783,7 @@ lf_srrz:
         move    #>$7fffff,y1            ; M[0]
         move    r0,r1
         move    a1,n2
-        do      n2,>lf_tailz
+        do      n2,>lf_tailz            ; CYCLES brr/tail 2
         move    x:(r0)+,x0
         mpy     x0,y1,a
         rnd     a
@@ -809,7 +810,7 @@ lf_fullbr:
         move    y1,n3
         move    y0,n2
         move    a1,r4
-        do      n7,>lf_crushz
+        do      n7,>lf_crushz           ; CYCLES brr/full 1
         tfr     x0,a          r3,b
         sub     b,a           x:(r0)+,x1 ; target - E; held L
         and     y0,a                    ; the step's 24 bits, before the shift
@@ -915,7 +916,7 @@ lf_nobrr:
         move    x:(r3)+,x0              ; x[n-1]
         move    x:(r3)+,y0              ; ap[n-1]; r3 on the dropped bits
         move    r5,y1                   ; c
-        do      n7,>lf_shel
+        do      n7,>lf_shel             ; CYCLES lpf 1
         tfr     x0,a          x:(r0)+n0,x0 ; x[n-1]; x0 = x[n]
         move    x:(r3),a0               ; + the last sample's dropped bits
         mac     -x0,y1,a      (r4)+n4   ; - c*x[n]
@@ -940,7 +941,7 @@ lf_shel:
         move    x:(r3)+,x0              ; x[n-1]
         move    x:(r3)+,y0              ; ap[n-1]; r3 on the dropped bits
         move    r5,y1                   ; c
-        do      n7,>lf_sher
+        do      n7,>lf_sher             ; CYCLES lpf 1
         tfr     x0,a          x:(r0)+n0,x0 ; x[n-1]; x0 = x[n]
         move    x:(r3),a0               ; + the last sample's dropped bits
         mac     -x0,y1,a      (r4)+n4   ; - c*x[n]
@@ -971,7 +972,7 @@ lf_sher:
 ; ---------------------------------------------------------------------------
 lf_rchan:
         move    r4,n5
-        do      n7,>lf_rngz
+        do      n7,>lf_rngz             ; CYCLES mod/ring 2
         move    (r5)+n5
         move    (r4)+n4
         move    r5,x0                   ; p
