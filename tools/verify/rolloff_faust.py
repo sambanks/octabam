@@ -13,9 +13,7 @@ import ctypes
 import math
 import pathlib
 import random
-import re
 import subprocess
-import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
