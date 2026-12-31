@@ -513,29 +513,42 @@ in_retire:
     movel   %d4,in_lastn
     addql   #1,in_pkts
     tstl    %d4
-    beqs    .Lr_requeue
-    | copy d4 frames from a3 into the ring at in_produced
-    lea     in_ring,%a2
+    beq     .Lr_requeue
+    | copy d4 frames from a3 into the ring at in_produced: the stride is
+    | chosen once a packet, and the ring's end is the one thing watched
+    lea     in_ring,%a1
     movel   in_produced,%d5
-3:  movel   %d5,%d0
+    movel   %d5,%d0
     andil   #IN_FRAMES-1,%d0
+    movel   #IN_FRAMES,%d6
+    subl    %d0,%d6                 | d6 = frames before the ring's end
+    addl    %d4,%d5                 | in_produced after them
+    lsll    #3,%d0                  | frame * 8
     mvzb    usb_inputs,%d1
     cmpil   #3,%d1                  | ABCD: 16 B a frame
-    bne     .Lr_idx8
-    lsll    #4,%d0                  | frame * 16
-    lea     %a2@(0,%d0:l),%a1
+    beqs    .Lr_copy16
+    addal   %d0,%a1
+3:  movel   %a3@+,%a1@+
     movel   %a3@+,%a1@+
-    movel   %a3@+,%a1@+
-    bras    .Lr_copy
-.Lr_idx8:
-    lsll    #3,%d0                  | frame * 8
-    lea     %a2@(0,%d0:l),%a1
-.Lr_copy:
-    movel   %a3@+,%a1@+
-    movel   %a3@+,%a1@+
-    addql   #1,%d5
-    subql   #1,%d4
+    subql   #1,%d6
+    bnes    4f
+    lea     in_ring,%a1             | past the end: once a ring at most
+4:  subql   #1,%d4
     bnes    3b
+    bras    .Lr_copied
+.Lr_copy16:
+    addl    %d0,%d0                 | frame * 16
+    addal   %d0,%a1
+3:  movel   %a3@+,%a1@+
+    movel   %a3@+,%a1@+
+    movel   %a3@+,%a1@+
+    movel   %a3@+,%a1@+
+    subql   #1,%d6
+    bnes    4f
+    lea     in_ring,%a1
+4:  subql   #1,%d4
+    bnes    3b
+.Lr_copied:
     movel   %d5,in_produced
     subl    in_consumed,%d5         | fill
     cmpil   #IN_FRAMES,%d5
@@ -700,25 +713,9 @@ in_build:
     movel   %d5,in_consumed
     rts
 | One pass: flag 1, then 16 frames from in_consumed, two channels from
-| frame + d3 (4 B each, LE), hi/lo halfwords to %a1@+. d4 kept.
-.Lb_pass:
-    moveq   #1,%d0
-    movew   %d0,%a1@+               | the pass's flag
-    lea     in_ring,%a2
-    movel   in_consumed,%d5
-    moveq   #BLOCK,%d7
-.Lb_frame:
-    movel   %d5,%d0
-    andil   #IN_FRAMES-1,%d0
-    lsll    #3,%d0                  | frame * 8 (a pair: in_retire's stride)
-    moveq   #3,%d1
-    cmpl    %d1,%d4
-    bnes    1f
-    addl    %d0,%d0                 | ABCD: frame * 16
-1:  lea     %a2@(0,%d0:l),%a0
-    addal   %d3,%a0                 | the pass's pair
-    moveq   #2,%d6
-.Lb_ch:
+| frame + d3 (4 B each, LE), hi/lo halfwords to %a1@+. d4 kept. The ring frame's
+| stride is chosen once a pass; a block that crosses the ring's end is two runs.
+.macro IN_WORD                      | one sample
     movel   %a0@+,%d1               | the LE container: b0 b1 b2 b3, sample = b3 b2 b1
     byterev %d1                     | b3 b2 b1 b0
     movel   %d1,%d2
@@ -727,12 +724,44 @@ in_build:
     lsrl    #8,%d2                  | 00 b3 b2 b1
     mvzb    %d2,%d2                 | lo = sample[7:0] (b1)
     movew   %d2,%a1@+
-    subql   #1,%d6
-    bnes    .Lb_ch
-    addql   #1,%d5
+.endm
+.Lb_pass:
+    moveq   #1,%d0
+    movew   %d0,%a1@+               | the pass's flag
+    movel   in_consumed,%d5
+    andil   #IN_FRAMES-1,%d5
+    movel   #IN_FRAMES,%d7
+    subl    %d5,%d7                 | d7 = frames before the ring's end
+    moveq   #BLOCK,%d0
+    moveq   #0,%d6                  | d6 = the second run's frames
+    cmpl    %d0,%d7
+    bccs    1f
+    movel   %d0,%d6
+    subl    %d7,%d6
+    bras    2f
+1:  movel   %d0,%d7
+2:  lsll    #3,%d5                  | frame * 8 (a pair: in_retire's stride)
+    subal   %a4,%a4                 | a4 = past the frame's other pair
+    moveq   #3,%d1
+    cmpl    %d1,%d4
+    bnes    3f
+    addl    %d5,%d5                 | ABCD: frame * 16
+    lea     8,%a4
+3:  lea     in_ring,%a2
+    addal   %d3,%a2                 | the pass's pair in the ring's first frame
+    lea     %a2@(0,%d5:l),%a0
+.Lb_frame:
+    IN_WORD
+    IN_WORD
+    addal   %a4,%a0
     subql   #1,%d7
     bnes    .Lb_frame
-    rts
+    movel   %d6,%d7                 | the second run, from the ring's start
+    beqs    4f
+    moveq   #0,%d6
+    moveal  %a2,%a0
+    bras    .Lb_frame
+4:  rts
 .Lb_silence:
     moveq   #TX_BYTES/4-1,%d1
 3:  clrl    %a1@+
