@@ -18,7 +18,11 @@ RAM. Checked:
 3. FREQ's table: C2..C7 only in RING with RANGE HIGH, octaves otherwise,
    read from the open page's lane (FX1 +0x32, FX2 +0x38) of the current
    track, on tracks 0 and 7.
-4. d2-d4 and the stack survive.
+4. The readouts (readouts.s): all 128 values of every knob against the
+   engine's own laws, worked out here from the manifest's tables and the
+   FREQ arithmetic; every FUNC stop prints its name; FREQ and FDBK / GAIN
+   follow MODE and RANGE of the open page; at most five characters.
+5. d2-d4 and the stack survive.
 
 Raw values only: the stock caller clamps what the handler returns.
 
@@ -26,6 +30,7 @@ Raw values only: the stock caller clamps what the handler returns.
 """
 from __future__ import annotations
 
+import math
 import pathlib
 import shutil
 import struct
@@ -47,6 +52,7 @@ from unicorn.m68k_const import (
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / "modules/lofi2/func_stops.s"
+READOUTS = ROOT / "modules/lofi2/readouts.s"
 
 CODE = 0x40200000          # where the unit is loaded (position-independent)
 STOP = 0x40300000          # return address; emulation ends here
@@ -58,6 +64,7 @@ PUSH_CODE = 0x38
 CUR_TRACK = 0x80000000
 CUR_PAGE = 0x460d1684
 LIVE_LANE = 0x80000810
+BUF = 0x46dff000           # the text a readout writes (inside the mapped stack)
 
 # The tables the README and the usage page promise (raw values).
 Q5 = [0, 32, 64, 96, 127]
@@ -97,11 +104,11 @@ def tool(name):
     die(f"no m68k {name} on PATH (make setup)")
 
 
-def assemble():
+def assemble(src=SRC):
     with tempfile.TemporaryDirectory() as tmp:
         obj = pathlib.Path(tmp) / "func_stops.o"
         binf = pathlib.Path(tmp) / "func_stops.bin"
-        subprocess.run([tool("as"), "-mcpu=5407", "-o", str(obj), str(SRC)], check=True)
+        subprocess.run([tool("as"), "-mcpu=5407", "-o", str(obj), str(src)], check=True)
         subprocess.run([tool("objcopy"), "-O", "binary", "-j", ".text", str(obj), str(binf)], check=True)
         syms = {}
         for line in subprocess.check_output([tool("nm"), str(obj)], text=True).splitlines():
@@ -187,6 +194,91 @@ def nearest_dir(table, v, d):
     return below[-1] if below else v
 
 
+def readouts():
+    """4. Every value of every readout against the engine's laws."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    from remix import registry
+    ptable = registry.modules()["LOFI2"].dsp.ptable
+    srr_inc, brr_e = ptable[:129], ptable[129:258]
+    r = Machine(*assemble(READOUTS))
+
+    def text(entry, value):
+        r.uc.mem_write(BUF, b"\xaa" * 16)
+        r.call(entry, BUF, value, 0)
+        raw = bytes(r.uc.mem_read(BUF, 16))
+        s = raw.split(b"\0")[0]
+        if len(s) > 5 or any(b != 0xaa for b in raw[len(s) + 1:]):
+            die(f"{entry}({value}) wrote {raw!r}: over five characters or past its end")
+        return s.decode()
+
+    def three(v):
+        """Three significant digits, k from 1000 up."""
+        k = ""
+        if v >= 999.5:
+            v, k = v / 1000, "k"
+        d = 2 if v < 9.995 else 1 if v < 99.95 else 0
+        return f"{math.floor(v * 10 ** d + 0.5) / 10 ** d:.{d}f}{k}"
+
+    def tenth(v):
+        return f"{math.floor(v * 10 + 0.5) / 10:.1f}"
+
+    def freq(base):
+        """lofi2.asm lf_carr: base * 2^n * (the quadratic for 2^f), in Hz."""
+        def hz(k):
+            t = 0.75 * k / 16
+            n, f = int(t), t - int(t)
+            h = 0.5 + f * (0x2a0000 + f * 0x160000) / (1 << 23)
+            return three(base * 2 * h * 2 ** n / (1 << 23) * 44100 / 2)
+        return hz
+
+    def degrees(k):
+        v = (k - 64) * 90 / 64
+        n = math.floor(abs(v) + 0.5)
+        return "0" if n == 0 else f"{'+' if v > 0 else '-'}{n}"
+
+    ring_low, ring_high, down_high, up_high = (
+        {(0, 0x38): lane} for lane in ([0, 0, 0], [1, 0, 0], [1, 0, 1], [1, 0, 2]))
+    low, shift = freq(0x2f9), freq(0x5ce2 / 2)
+    gain = (lambda k: f"+{tenth(k / 64 * 20 * math.log10(2))}",
+            {0: "0dB", 32: "+3dB", 64: "+6dB", 96: "+9dB", 127: "+12dB"})
+    cases = [
+        ("lf_fmt_srr", ring_low, "", lambda k: three(srr_inc[k] / (1 << 22) * 44100),
+         {22: "22k", 32: "16k", 47: "11k", 64: "8k", 89: "5.5k", 116: "4k"}),
+        ("lf_fmt_brr", ring_low, "", lambda k: tenth(24 - brr_e[k] / (1 << 17)),
+         {0: "24BIT", 36: "16BIT", 56: "12BIT", 67: "10BIT", 80: "8BIT", 96: "6BIT", 116: "4BIT"}),
+        ("lf_fmt_lpf", ring_low, "", lambda k: three(100 * 160 ** (k / 126)),
+         {23: "250", 40: "500", 57: "1k", 74: "2k", 92: "4k", 109: "8k", 127: "OFF"}),
+        ("lf_fmt_amph", ring_low, "", degrees, {}),
+        ("lf_fmt_gain", ring_high, " RING", *gain),
+        ("lf_fmt_gain", down_high, " DOWN", str, {}),
+        ("lf_fmt_gain", up_high, " UP", str, {}),
+        ("lf_fmt_freq", ring_low, " RING LOW", low, {}),
+        ("lf_fmt_freq", ring_high, " RING HIGH", freq(0xb27a / 2),
+         {k: f"C{o}" for k, o in zip(FREQ_C[1:7], range(2, 8))}),
+        ("lf_fmt_freq", down_high, " DOWN HIGH", shift, {}),
+        ("lf_fmt_freq", up_high, " UP HIGH", shift, {}),
+        ("lf_fmt_freq", {(0, 0x38): [0, 0, 2]}, " UP LOW", low, {}),
+    ]
+    for entry, lane, label, law, names in cases:
+        r.state(lane=lane)
+        got = [text(entry, k) for k in range(128)]
+        want = [names.get(k, law(k)) for k in range(128)]
+        bad = [(k, g, w) for k, (g, w) in enumerate(zip(got, want)) if g != w]
+        check(f"{entry}:{label} all 128 values", not bad,
+              f"{len(bad)} wrong, first (value, got, want) {bad[0]}" if bad else
+              " ".join(got[k] for k in (0, 22, 36, 64, 67, 109, 127)))
+
+    # The lookup: the open page of the current track, everything else the opposite.
+    for track in (0, 7):
+        for page, off in ((3, 0x32), (4, 0x38)):
+            for here, there, want in (([1, 0, 0], [0, 0, 1], ("C5", "+6dB")), ([0, 0, 1], [1, 0, 0], ("46.8", "64"))):
+                other = 0x38 if off == 0x32 else 0x32
+                r.state(track=track, page=page, lane={(track, off): here, (track, other): there,
+                                                      (3, off): there, (3, other): there})
+                got = text("lf_fmt_freq", 67 if want[0] == "C5" else 97), text("lf_fmt_gain", 64)
+                check(f"readouts: T{track + 1} FX{page - 2} reads its own MODE and RANGE", got == want, str(got))
+
+
 def main():
     if not SRC.exists():
         die(f"{SRC} missing")
@@ -255,6 +347,8 @@ def main():
     m.state(func=False, pushed=0)
     check("lf_knob_freq: plain and pushed as the others",
           m.call("lf_knob_freq", 0, 1, 60) == 67 and m.call("lf_knob_freq", 0, -1, 60) == 53)
+
+    readouts()
 
     if FAILS:
         die(f"{FAILS} check(s) failed")

@@ -37,6 +37,24 @@ Holding FUNCTION while turning a knob walks it through musically useful stops, o
 
 How: each slot's knob handler is the descriptor word at `P+0x12a + 4*slot`. The stock knob path `0x40055008` (and the FX page-2 editors) call it as `f(slot, detents, value)` and clamp what it returns; the stock handlers test FUNCTION (`0x46c7dd26`) and PERSONALIZE's FUNCTION + ENCODER (`0x800000a0`). `func_stops.s` (a ColdFire unit, `Linked`) gives every continuous knob its own entry and table, so nothing depends on how the caller numbers page-2 slots; the manifest plants the entries through `Param(word_12a=)`. FREQ picks its table on each turn from the current track (`0x80000000`), the open page (`0x460d1684`: 3 FX1, 4 FX2) and that page's page-2 bytes in the track's live lane (`0x80000810 + 72 t`, `+0x32` / `+0x38`: RANGE at +0, MODE at +2). The walk is cxosc's `po_knob` form: the next stop strictly above or below the value, so a value between stops lands on the nearest one in the turn's direction, and past the last stop it stays. `tools/verify/verify_lofi2_knobs.py` (a gate) assembles the unit alone and runs every entry under Unicorn: each table both ways and from every value, multi-detent turns, plain and pushed turns, PERSONALIZE's FUNCTION + ENCODER, and FREQ's table switch on MODE/RANGE across FX1/FX2 and tracks 1 and 8.
 
+## Readouts
+
+The knobs print what they set, not 0-127 (`readouts.s`, a DRAM unit; the `P+0x0ca` formatters, `Param(formatter_word=)`). On a FUNC stop the stop's name shows; between stops, the value to three digits (tenths for BRR and GAIN, whole degrees for AMPH). Five characters at most.
+
+| knob | on the stops | between them |
+|---|---|---|
+| FREQ, RING HIGH | C2 to C7 (the nearest C: the knob's step is 56 cents); 60.0 and 3.72k at the ends | Hz |
+| FREQ, otherwise | Hz | Hz |
+| MIX | 0-127 | 0-127 |
+| GAIN (RING) | 0dB, +3dB, +6dB, +9dB, +12dB (11.9) | dB |
+| FDBK (DOWN, UP) | 0-127 | 0-127 |
+| SRR | 44.1k, 22k, 16k, 11k, 8k, 5.5k, 4k, 3.56k | the rate in Hz |
+| BRR | 24BIT, 16BIT, 12BIT, 10BIT, 8BIT, 6BIT, 4BIT, 3.2 | bits |
+| LPF | 100, 250, 500, 1k, 2k, 4k, 8k, OFF | the corner in Hz |
+| AMPH | -90, -45, 0, +45, +89 | degrees |
+
+FREQ and FDBK / GAIN read MODE and RANGE by the FUNC stops' lookup (the current track, the open page). Stored values are unchanged. `verify_lofi2_knobs.py` compares every value with the engine's own numbers.
+
 Note for `docs/firmware/PARAM_PAGES.md`: the "page class handler" at `E+0x176` (section 4) is `P+0x13e` = slot 5's knob handler, not a per-page field; `0x400328e4` is DARK REV's (and the other class-B effects') slot-5 handler, which is where LPF's FUNC stop at 64 came from.
 
 ## Design

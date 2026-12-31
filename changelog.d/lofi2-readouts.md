@@ -1,0 +1,1 @@
+- **LOFI2: the knobs read in real units** (`modules/lofi2`). SRR, LPF and FREQ in Hz, BRR in bits, GAIN in dB, AMPH in degrees; on a FUNC stop the stop's name shows (12BIT, 8k, C4). The sound and the stored values are unchanged. Gate: `verify_lofi2_knobs`.
