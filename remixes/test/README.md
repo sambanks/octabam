@@ -132,6 +132,7 @@ Each carries one module, or one combination, for that module's gates: `make chec
 | [`resonator`](resonator/README.md) | RESONATOR on FX1 beside the stock effects (all but PLATE REV). |
 | [`rig`](rig/README.md) | octabam-bus's delay and reverb bus and FX1 stations, without USB, Octakit or the scene modules: the fixture of the CC MAP, Character and one-aux gates. |
 | [`rnd-name`](rnd-name/README.md) | smoke: RND NAME alone |
+| [`rolloff`](rolloff/README.md) | ROLLOFF on FX1 and FX2 beside the stock effects (all but PLATE REV). |
 | [`rs64`](rs64/README.md) | remix-switch with id_space=64 and BBD on FX2 id 0x25 in the shared window: the gate for REMIX SWITCH's DSP upload in a grown image. |
 | [`sawww`](sawww/README.md) | the SAWWW machine (a super saw: seven detuned saws a note, chords, on the DSP at the track's source) with the stock effects but DJ EQ and LO-FI. |
 | [`sawww-octa303`](sawww-octa303/README.md) | SAWWW and OCTA303 (the ColdFire voice) in one image: HOOKS gives the track's machine list seven rows, OCTA-303 on row 5 and SAWWW on row 6; a Part holds two machines of either kind. |

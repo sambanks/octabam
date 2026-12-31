@@ -1167,6 +1167,7 @@ def main():
              "testgen": ("PLATE REV",),     # TESTGEN runs in its words; the other 13 stay
              "resonator": ("PLATE REV",),   # RESONATOR runs in its words; the other 13 stay
              "vibrato": ("PLATE REV",),
+             "rolloff": ("PLATE REV",),   # ROLLOFF's 589 words run in PLATE REV's 594; its table in PLATE's X data
              "tremolo": ("PLATE REV",),   # TREMOLO's 531 words run in PLATE REV's 594; its table in the curve bank
              "vibrato-fx2": ("PLATE REV",),   # the same, with SLOTS = FX1+FX2   # VIBRATO's 593 words run in PLATE REV's 594; its table in PLATE's X data
              "tuned-comb": ("PLATE REV", "SPRING REV"),   # TUNED COMB's 1,166 words and its table in one run of their words; DARK REV stays
