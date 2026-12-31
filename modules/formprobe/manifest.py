@@ -27,7 +27,8 @@ MODULE = Module(
     kind=Kind.DSP_EFFECT,
     category=Category.TRACK, author="Bryan T", author_url="https://github.com/bryantysinger",
     bench_only=True,
-    evidence=(Evidence(Level.EMULATOR),),
+    evidence=(Evidence(Level.UNIT, unit="MKII", who="Bryan T", date="2026-12-31",
+                       note="T1 and T5, both cores: OCTABAM54 38 PASS 1 CAUGHT each, OCTABAM58 98 PASS 1 CAUGHT each"),),
     doc="Measurement instrument: runs single DSP instructions from known states and reports the results in the track's audio.",
     menu=MenuEntry(
         fx2_id=12,                    # EQUALIZER's id, as PEXT PROBE: the probe replaces one stock effect
