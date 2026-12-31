@@ -128,32 +128,45 @@ stock loop, the on-circle correction and the pole solve). The DSP and
 - **Memory:** two lines of 1,536 words (L at the allocator base, R at
   +1,536), each 1,533 data words and 3 guard words that mirror words 0..2, so
   the four taps never wrap (FX1 bases are not all 2048-aligned: the lines
-  are linear and the write index wraps by compare); the r7 block's $00..$3c;
+  are linear and the write index wraps by compare); the r7 block's $00..$3f;
   a 175-word table (E2 65, LG2, ATN, BLP 33 each, SH
-  11). Code 1,166 words (1,142 before the DC blocker; assembled count to
-  confirm): a remix gives it a run of about 1,320 free words
+  11). Code 1,153 words: a remix gives it a run of about 1,330 free words
   with its table (PLATE REV and SPRING REV together, or COMPRESSOR, LO-FI, DJ
-  EQ and COMB FILTER together, which the blocker's 24 words may no longer
-  fit), or 1,166 where the table goes to the stock
+  EQ and COMB FILTER together), or 1,153 where the table goes to the stock
   curve bank (with DJ EQ out of the remix).
 
 ## Load
 
-On the unit (build 99, eight instances, an LFO on LP, the meter settled)
-about 6.5 % of a frame a slot, up from 5.9 % before the input's DC blocker
-(24 one-word instructions a sample, both channels); with the knobs held it
-was 4.6 % before the blocker, not yet re-measured. Stock COMB FILTER is
-2.7 %. No selectable configuration of TUNED COMB alone can overload a core:
-its worst, eight instances on one core (SLOTS = FX1+FX2) with every knob
-moving, was about 48 % of a frame above the core's base before the blocker,
-about 53 % scaled by the measured rise, under the 95 % limit. Beside other
-effects the remix's bound is COSTS.md's: base + 4 x (dearest FX1 effect) +
-4 x (dearest FX2 effect), with TUNED COMB at 6.5 % a slot.
+On a MKII (OCTABAM60, 31 Dec 2026), FX1 of all eight tracks with a triangle
+LFO on LP: 42-44 % on one core and 35-37 % on the other, 22-23 % and 16 % with
+no effect, so 5 % a slot. The engine before this one read 6.5 %. Stock COMB
+FILTER is 2.7 %. Eight instances on one core (SLOTS = FX1+FX2) are about 40 %
+of a frame above the core's base, under the 95 % limit. Beside other effects
+the remix's bound is COSTS.md's: base + 4 x (dearest FX1 effect) + 4 x (dearest
+FX2 effect), with TUNED COMB at 5 % a slot.
 
-The sample loop keeps its carried values in address registers, walks the
-lowpass state with a pointer, runs both channels inline and reads most taps
-in parallel slots. The per-block solve runs only when a knob moves, and its
-cost under modulation is held down by the warm start and the split above.
+Executed instructions a sample under `dsp_host`, mean and dearest block: 163
+and 208 with the knobs held (195 and 242 before), 196 and 210 with an LFO on LP
+(230 and 294).
+
+## The engine
+
+The sample loop, the solve once a frame and the spread start are Jannik
+Aßfalg's ([Modwerk](https://github.com/repeat98/modwerk), TUNED COMB 0.1.1,
+MIT), on the arithmetic described above.
+
+- **Sample loop:** both channels inline, the carried values in address
+  registers, most loads and stores in the parallel slots of the arithmetic.
+- **One solve a frame.** A trig on the track splits a frame into two calls; the
+  first one solves nothing, so no frame pays for two. A knob move then lands up
+  to a frame (0.36 ms) later than it did, two with LP closed.
+- **The start is spread over six frames** (`START` in `tuned_comb_ref.py`): the
+  setup, the steps, then the two lines cleared a quarter at a time. The comb is
+  silent until the last, about 2 ms; the dry passes from the first sample.
+
+Against the engine before it, 240 renders with the knobs held or moving after
+the start, on either slot, are the same bit for bit. With a split and a knob
+moving at once they differ by when the change lands.
 
 ## Open
 
@@ -161,6 +174,6 @@ cost under modulation is held down by the warm start and the split above.
   about the same; further cuts are in the law's two Hermite responses and
   the steps' atan. Sixteen-step divides save little and leave the
   reference's bound.
-- The code size: 1,166 words needs a larger free run than one stock effect
+- The code size: 1,153 words needs a larger free run than one stock effect
   other than the reverbs gives.
 - The top octave's decay: the Hermite's loss off the unit circle.

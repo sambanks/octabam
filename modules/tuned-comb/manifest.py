@@ -44,6 +44,10 @@ MODULE = Module(
         note="TUNED COMB on FX1 of all eight tracks, LOAD METER: sounds as intended, FUNC stops "
              "walk as documented; 4.6 % a slot held, 5.8-5.9 % with an LFO on LP and the crossfader on FB, "
              "different trigs on every track"),
+              Evidence(Level.UNIT, unit="MKII", who="Bryan T", image="OCTABAM60", date="2026-12-31",
+        note="Modwerk's engine (`_bt_mtrx_daily`), on FX1 of all eight tracks with a triangle LFO on LP: LOAD METER "
+             "42-44 % / 35-37 %, 22-23 % / 16 % without, 5 % a slot; LFOs on LP and FINE and PTCH locks on a busy "
+             "pattern sound right"),
               Evidence(Level.UNIT, unit="MKII", who="Bryan T", image="_bt_daily BUILD 99", date="2026-11-27",
         note="with the input's DC blocker, on FX1 of all eight tracks: a re-recorded looped phrase has its "
              "DC at -78 dBFS (it was -17 dBFS) and symmetric peaks; LOAD METER 6.5 % a slot with a "
