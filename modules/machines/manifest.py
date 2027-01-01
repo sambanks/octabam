@@ -43,6 +43,22 @@ CLIENTS = (
     ("GRANULAR", "gr", b"GR\x01", "GRANULAR", FLEX, True, ("page",), 2),
 )
 HOOKS = ("page", "tick", "keep", "sign", "admit", "change")
+# Each client keeps its own knobs (machines.c knobs_change): FLEX's values stashed in NEIGHBOR's spare bytes
+# while a client holds the track, the client's parked there once it leaves. A client that keeps bytes of
+# its own in NEIGHBOR's starts from its defaults instead, as before:
+NOKEEP = {
+    "DRUMMER": "its KIT BALANCE, FILLS and NEXT marks and FILLS live in NEIGHBOR's spare bytes (adapter.c)",
+}
+# A parked knob is as wide as its page's count needs; a knob the page hides (count 0) is not parked unless
+# its width is given here: {client: {knob: bits}}.
+PARK_BITS = {
+    "ANALOG BD": {6: 1},       # SETUP 1: the engine, 808 or 909 (control.c), hidden on the page
+}
+
+
+def park_id(sig):
+    """A client's id in a parked block (0..63), from its signature."""
+    return (sig[0] * 37 + sig[1] * 11 + sig[2] * 5) % 64
 TRACKS = 8
 # Stock PB_TABLE (0x400d5f38) has slots 0..6 and a spare zero word at 0x400d5f54 before FX1_IDS
 # (0x400d5f58), fitting up to three client rows in place. Past three clients, mc_pb_table lives in
@@ -62,7 +78,7 @@ NAME_MAX = 9
 
 def check_clients(clients):
     """CLIENTS is the contract every machine author edits: refuse an entry the tables cannot serve."""
-    seen_sig, seen_prefix = {}, {}
+    seen_sig, seen_prefix, seen_park = {}, {}, {}
     for key, prefix, sig, name, base, slot, hooks, limit in clients:
         where = f"MACHINES CLIENTS {key!r}"
         if base != FLEX:
@@ -79,6 +95,10 @@ def check_clients(clients):
                              f"or backslash (it is written into an .asciz)")
         if "page" not in hooks or not set(hooks) <= set(HOOKS):
             raise ValueError(f"{where}: hooks {hooks!r} -- 'page' and any of {HOOKS}")
+        if park_id(sig) in seen_park:
+            raise ValueError(f"{where}: signature {sig!r} parks under {seen_park[park_id(sig)]!r}'s id -- "
+                             f"machines.c would give one client the other's parked knobs")
+        seen_park[park_id(sig)] = key
         if not isinstance(limit, int) or isinstance(limit, bool) or not 0 <= limit <= PART_LIMIT:
             raise ValueError(f"{where}: limit {limit!r} -- 0 (not counted) or 1..{PART_LIMIT} tracks a Part "
                              f"(PART_LIMIT counts every machine with a limit)")
@@ -101,7 +121,7 @@ def machines_inc(modules, remix=None):
     hook = lambda c, h: f"{c[1]}_mc_{h}" if h in c[6] else "0"            # noqa: E731
     out = [f".set MC_END, {5 + n}", "        .balign 4",
            "        .global mc_count, mc_sigs, mc_defaults, mc_flags, mc_limits, mc_pages, mc_ticks, mc_keeps, mc_signs",
-           "        .global mc_admits, mc_changes, mc_part_limit",
+           "        .global mc_admits, mc_changes, mc_part_limit, mc_park_ids, mc_kbits",
            "        .global mc_src_names, mc_pb_table"]
     if n <= STOCK_PB_MAX:
         out.append(f"        .set mc_pb_table, 0x{STOCK_PB_TABLE:08x}")
@@ -118,12 +138,18 @@ def machines_inc(modules, remix=None):
     out.append("mc_defaults:")
     out += [f"        .long {c[1]}_mc_defaults" for c in on]
     out.append("mc_flags:")
-    out += [f"        .long 0x{c[4] | (0x100 if c[5] else 0):x}" for c in on]
+    out += [f"        .long 0x{c[4] | (0x100 if c[5] else 0) | (0x200 if c[0] in NOKEEP else 0):x}" for c in on]
     out.append("mc_limits:")
     out += [f"        .long {c[7]}" for c in on]
     for h in HOOKS:
         out.append(f"mc_{h}s:")
         out += [f"        .long {hook(c, h)}" for c in on]
+    out.append("mc_park_ids:")
+    out += [f"        .byte {park_id(c[2])}" for c in on] or ["        .byte 0"]
+    out.append("mc_kbits:")
+    out += [f"        .byte {', '.join(str(PARK_BITS.get(c[0], {}).get(k, 0xff)) for k in range(12))}" for c in on] \
+        or ["        .byte 0"]
+    out.append("        .balign 4")
     out.append("mc_src_names:")
     out += [f"        .long 0x{a:08x}" for a in STOCK_NAMES]
     out += [f"        .long mc_name_{i}" for i in range(n)]
@@ -191,6 +217,9 @@ def pokes(n):
 
 
 check_clients(CLIENTS)
+for _k in (*NOKEEP, *PARK_BITS):
+    if _k not in {c[0] for c in CLIENTS}:
+        raise ValueError(f"MACHINES: {_k!r} in NOKEEP or PARK_BITS is not a client")
 
 
 def pb_refs(n):

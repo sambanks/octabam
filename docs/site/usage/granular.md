@@ -51,6 +51,7 @@ Selecting **GRANULAR** from the machine list initializes raw defaults `PTCH 64, 
 
 ## Limits and track count
 
+- **Knobs:** GRANULAR keeps its own knobs: a track switched from GRANULAR to FLEX and back finds GRANULAR's `PLAYBACK` and `SRC SETUP` values as you left them, and FLEX's too. The track remembers the last added machine it left.
 - **Machine limit:** A Part holds two added machines at most, GRANULAR and the synth machines on the list together. A third, chosen or pasted, shows `MACHINE LIMIT` and the track stays FLEX; a project loaded with more plays the extra tracks as FLEX.
 - **Simultaneous tracks:** Unlatched ordinary FLEX tracks and idle GRANULAR tracks whose tails have drained add virtually no processor load. Up to **two** simultaneous maximum-density (`DENS 127`, four-grain, short-grain, scattered) stereo GRANULAR tracks run with comfortable headroom alongside front-panel editing and other features, and **four** moderate three-grain clouds (`DENS 80`) run together cleanly. A **third** maximum-density track approaches the processor ceiling on a minimal setup, and **four** simultaneous maximum-density tracks exceed the audio frame budget.
 - **Pool scope and state changes:** Clearing or replacing a sample slot, switching Parts, changing a track's machine, or reloading a project during a grain tail silences and resets the track cleanly. CF-streamed `STATIC` slots are not used.

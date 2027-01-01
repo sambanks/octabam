@@ -43,6 +43,12 @@ Changing a track to or from WAVE starts it fresh, as a new track: its SRC, SRC S
 SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps WAVE's
 knob values. FX1, FX2 and trig locks are kept. Choosing WAVE again on a WAVE track keeps its settings.
 
+Where WAVE shares the machine list with DRUMMER, ANALOG BD, GRANULAR or
+BLKPYRAMD, each machine keeps its own knobs instead: a track switched from WAVE
+to FLEX and back finds WAVE's SRC and SRC SETUP values as you left them, and FLEX's
+too. The track remembers the last added machine it left. AMP, AMP SETUP, LFO
+and LFO SETUP still go to their defaults.
+
 In SRC SETUP, the knobs edit WAVE only when the track is a WAVE track. While you browse the machine
 list they do nothing on the WAVE row of another track, or on another machine's row of a WAVE track, so
 browsing never changes the sound. Press [YES] to choose the machine first.

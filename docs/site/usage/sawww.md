@@ -34,6 +34,12 @@ Changing a track to or from SAWWW starts it fresh, as a new track: its SRC, SRC 
 SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps SAWWW's
 knob values. FX1, FX2 and trig locks are kept. Choosing SAWWW again on a SAWWW track keeps its settings.
 
+Where SAWWW shares the machine list with DRUMMER, ANALOG BD, GRANULAR or
+BLKPYRAMD, each machine keeps its own knobs instead: a track switched from SAWWW
+to FLEX and back finds SAWWW's SRC and SRC SETUP values as you left them, and FLEX's
+too. The track remembers the last added machine it left. AMP, AMP SETUP, LFO
+and LFO SETUP still go to their defaults.
+
 In SRC SETUP, the knobs edit SAWWW only when the track is a SAWWW track. While you browse the machine
 list they do nothing on the SAWWW row of another track, or on another machine's row of a SAWWW track, so
 browsing never changes the sound. Press [YES] to choose the machine first.
