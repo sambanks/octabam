@@ -1,0 +1,1 @@
+- **TUNED COMB: about a fifth less DSP load.** `modules/tuned-comb`: Jannik Aßfalg's engine from Modwerk. On a MKII with an LFO on LP, 6.5 % to 5 % of a DSP core per instance. Same sound; after a trig, a knob move can land up to 1 ms later, and the comb comes in about 2 ms after the effect starts.
