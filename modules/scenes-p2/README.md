@@ -1,7 +1,7 @@
 # `scenes-p2` — SCENES P2
 
 Scene locks and the crossfader for page 2 of FX1 and FX2. `Kind.CF_PATCH`:
-one DRAM unit, twelve detours, nothing on the DSP.
+one DRAM unit, fourteen detours, nothing on the DSP.
 
 ## Open
 
@@ -9,9 +9,6 @@ one DRAM unit, twelve detours, nothing on the DSP.
 - The undo row's writer is inferred to be `0x40025b40(0x460bf218, ...)`
   from the paste row's shape; the write hook was exercised with that call.
 
-- A knob PRESS with a scene held toggles the page-1 lock of that knob
-  (stock, `0x40053a68`); page 2 has FUNC+turn to
-  remove a lock instead.
 - A scene holds eight page-2 locks across its tracks (128 a Part); a turn
   that would add a ninth shows `8 PAGE-2 LOCKS` and is dropped.
 - Page-2 scene locks saved by an early octabam image can be in the old
@@ -103,7 +100,11 @@ module keeps its locks instead, as cells the frame pass reads itself.
   the lock's value, or the Part's byte when unlocked; the cell in the
   working window and its SRAM twin (`0x100a4ece + part*0x18b2`); the stock
   scene editor's dirty marks; the slot's redraw flag. With FUNC held the
-  turn removes the lock. A scene with eight locks drops a turn that would
+  turn removes the lock. A knob push (stock's `0x4005435c` with SCENE A held,
+  `0x40053a68` with B, detoured at entry) toggles the lock as on page 1: the
+  press locks an unlocked knob to the Part's value, and a push on a lock
+  removes it at the release unless the knob was turned in between. With the
+  SETUP window closed the push is stock's. A scene with eight locks drops a turn that would
   add a ninth and shows `8 PAGE-2 LOCKS`. No scene held: on to the stock body with the entry
   state untouched.
 - **Scene copy / paste / clear / undo.** Stock moves the cells. The scene

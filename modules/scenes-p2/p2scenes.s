@@ -288,7 +288,8 @@ fx1_stock:
 | edit: d0 = kind (1 FX2, 0 FX1). d2 slot2, d3 ticks, d4 track, d5 part,
 | d6 kind, d7 held scene; a2 descriptor, a3 part window, a4 the scene's cell 0,
 | a5 the cell, a6 its key byte.
-| With FUNC held the turn removes the lock instead of moving it.
+| With FUNC held the turn removes the lock instead of moving it. PUSHOP set:
+| a knob's press or release instead of a turn (epush).
 edit:   lea     %sp@(-44),%sp
         movem.l %d2-%d7/%a2-%a6,%sp@
         movel   %d0,%d6
@@ -324,15 +325,36 @@ eselA:  moveq   #0,%d7
         addql   #8,%d0                 | d0 = track<<4 | fx1<<3 | slot2
 eb1:    moveal  %d0,%a6
         bsr.w   cfind                  | -> a5 = the cell or 0
+        movel   PUSHOP,%d0
+        bne.s   epush
         moveq   #0,%d0
         moveb   KROWS+(KFUNC>>3),%d0
         btst    #(KFUNC&7),%d0
         beq.s   eturn
+eremove:
         movel   %a5,%d0                | FUNC held: remove the lock
         beq.w   edone
         moveq   #-1,%d0
         moveb   %d0,%a5@
         bra.w   ecommit
+| A knob push, as stock's page-1 push (0x4005435c, 0x40053a68): the press
+| locks an unlocked slot to the Part's value; the release takes off a lock
+| the press found there, unless the knob was turned in between (EDIT_B).
+epush:  subql   #1,%d0
+        bne.s   erel
+        movel   %a5,%d0
+        bne.s   ehad
+        moveq   #1,%d0                 | the release keeps the new lock
+        movel   %d0,EDIT_B
+        bra.s   eknob
+ehad:   clrl    EDIT_B
+        movel   SCENE_HELD,%d0         | the lock view, as stock's press turns it on
+        movel   %d0,EDIT_A
+        bsr.w   setup_refresh
+        bra.w   edone
+erel:   tstl    EDIT_B
+        beq.s   eremove
+        bra.w   edone
 eturn:  movel   %a5,%d0
         beq.s   eknob
         moveq   #0,%d0
@@ -372,7 +394,14 @@ ei2:    moveal  %a0@(0,%d1:l:4),%a2    | a2 = descriptor
         lsll    #2,%d1
         moveal  %a2,%a0
         addal   %d1,%a0
-        moveal  %a0@(0x12a),%a1        | the slot's encoder hook
+        tstl    PUSHOP
+        beq.s   eticks
+        movel   %a2,%d1                | a press locks the value as it is;
+        beq.w   edone                  | a slot with no values takes no lock
+        tstl    %a0@(0x9a)
+        beq.w   edone
+        bra.s   eclamp
+eticks: moveal  %a0@(0x12a),%a1        | the slot's encoder hook
         movel   %a1,%d1
         bne.s   ehook
         lea     ENC_DEFAULT,%a1
@@ -387,7 +416,7 @@ ehook:  movel   %d0,%sp@-              | hook(slot2, ticks, current) -> d0
         lsll    #2,%d1
         moveal  %a2,%a0
         addal   %d1,%a0
-        movel   %a0@(0x6a),%d1         | clamp to min .. min + count - 1
+eclamp: movel   %a0@(0x6a),%d1         | clamp to min .. min + count - 1
         cmpl    %d1,%d0
         bge.s   ec1
         movel   %d1,%d0
@@ -454,7 +483,7 @@ p2s_fullmsg:
         .set    MIDIMODE,   0x80000012
         .globl  scene_knob_hook, scene_knob_hook_b
 scene_knob_hook:
-        bsr.s   sk_mine
+        bsr.w   sk_mine
         bne.s   sk_take
         lea     %sp@(-36),%sp          | the displaced prologue, then on
         movem.l %d2-%d7/%a2-%a4,%sp@
@@ -464,7 +493,7 @@ scene_knob_hook:
 | with SCENE B held reached stock's B handler, which locks page 1 only:
 | no cell was written.
 scene_knob_hook_b:
-        bsr.s   sk_mine
+        bsr.w   sk_mine
         bne.s   sk_take
         lea     %sp@(-32),%sp          | the displaced prologue, then on
         movem.l %d2-%d7/%a2-%a3,%sp@
@@ -475,10 +504,70 @@ sk_take:
         cmpil   #4,%d0
         beq.w   fx2_edit_hook
         bra.w   fx1_edit_hook
-| sk_mine: Z clear when the turn is a page-2 editor's: an FX1 or FX2 SETUP
-| window open, a scene held, audio mode, a knob 0..5 (sp@(8): the hook's
-| sp@(4), under this call's return). Clobbers d0, d1.
+| scene_push_hook, scene_push_hook_b: 0x4005435c(code, pressed) and its
+| scene B twin 0x40053a68, stock's knob pushes with a scene held (codes
+| 0x38..0x3d, knobs A..F). They toggle the page-1 lock behind an open SETUP
+| window; a page-2 knob's push toggles its own lock instead. PUSHK is the
+| push taken here: its release is taken too, even after the window closed.
+        .globl  scene_push_hook, scene_push_hook_b
+scene_push_hook:
+        bsr.s   sk_push
+        bne.s   sk_ptake
+        lea     %sp@(-40),%sp          | the displaced prologue, then on
+        movem.l %d2-%d7/%a2-%a5,%sp@
+        jmp     0x40054364
+scene_push_hook_b:
+        bsr.s   sk_push
+        bne.s   sk_ptake
+        lea     %sp@(-44),%sp          | the displaced prologue, then on
+        movem.l %d2-%d7/%a2-%a6,%sp@
+        jmp     0x40053a70
+| sk_ptake: edit(slot2, 0 ticks) with PUSHOP 1 (the press) or 2 (the release)
+sk_ptake:
+        movel   %sp@(4),%d1
+        subil   #0x38,%d1
+        bsr.s   sk_open
+        beq.s   2f                     | the window closed under the push
+        moveq   #2,%d0
+        tstl    %sp@(8)
+        beq.s   1f
+        moveq   #1,%d0
+1:      movel   %d0,PUSHOP
+        clrl    %sp@-
+        movel   %d1,%sp@-
+        movel   PAGEKIND,%d0
+        subql   #3,%d0                 | 0 FX1, 1 FX2
+        bsr.w   edit
+        addql   #8,%sp
+        clrl    PUSHOP
+2:      rts
+| sk_push: Z clear when the push is ours (sp@(8) = code, sp@(12) = pressed).
+| Clobbers d0, d1.
+sk_push:
+        movel   %sp@(8),%d1
+        tstl    %sp@(12)
+        bne.s   1f
+        movel   PUSHK,%d0              | the release: ours when its press was
+        clrl    PUSHK
+        cmpl    %d0,%d1
+        seq     %d0
+        tstb    %d0
+        rts
+1:      clrl    PUSHK
+        subil   #0x38,%d1
+        bsr.s   sk_open
+        beq.s   2f
+        movel   %sp@(8),%d1
+        movel   %d1,PUSHK              | nonzero: Z clear
+2:      rts
+
+| sk_mine: Z clear when the turn is a page-2 editor's (sp@(8) = the knob:
+| the hook's sp@(4), under this call's return). Clobbers d0, d1.
+| sk_open: the same for the knob in d1, which it keeps: an FX1 or FX2 SETUP
+| window open, a scene held, audio mode, a knob 0..5. Clobbers d0.
 sk_mine:
+        movel   %sp@(8),%d1
+sk_open:
         moveq   #0,%d0
         tstl    WINDOW
         beq.s   1f
@@ -486,14 +575,14 @@ sk_mine:
         beq.s   1f
         tstl    MIDIMODE
         bne.s   1f
-        movel   %sp@(8),%d1
         cmpil   #5,%d1
         bhi.s   1f
-        movel   PAGEKIND,%d1
-        cmpil   #4,%d1
-        beq.s   2f
-        cmpil   #3,%d1
-        bne.s   1f
+        movel   PAGEKIND,%d0
+        subql   #3,%d0                 | 3 FX1, 4 FX2
+        cmpil   #1,%d0
+        bls.s   2f
+        moveq   #0,%d0
+        bra.s   1f
 2:      moveq   #1,%d0
 1:      tstl    %d0
         rts
@@ -852,4 +941,6 @@ srdone: movem.l %sp@,%d0-%d1/%a0-%a1
 | The row lives in .text because the
 | depacked window is RAM, and a .data section would cost an 8 KB boundary.
         .align  4
+PUSHOP: .long   0                      | edit's caller: 0 a turn, 1 a knob's press, 2 its release
+PUSHK:  .long   0                      | the code of the knob push taken here, 0 none
 P2W:    .fill   8*36,1,0xff

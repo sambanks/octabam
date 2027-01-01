@@ -5,7 +5,8 @@ of FX1 and FX2. On stock firmware, scenes can only lock page-1 parameters.
 
 Open page 2 of FX1 or FX2 (press FX1 or FX2 twice to open its SETUP window),
 hold Scene A or B, and turn a knob on slots 6–11 to assign a lock to the held
-scene. Hold FUNC while turning the knob to clear the lock. While a scene is
+scene. Press the knob to clear the lock, as on page 1, or hold FUNC while
+turning it. Pressing a knob with no lock locks it to its current value. While a scene is
 held, the page-2 dials display that scene's locked values highlighted, just like
 page 1, and follow a turn at once.
 
@@ -17,6 +18,4 @@ page 1, and follow a turn at once.
   of the scene.
 - When PLOCKS P2 is included in the remix and no scene is held, holding a trig
   displays the first held step's page-2 lock on the dial.
-- Pressing a knob while holding a scene toggles that knob's page-1 lock (stock
-  behavior); use FUNC+turn to remove a page-2 lock instead.
 
