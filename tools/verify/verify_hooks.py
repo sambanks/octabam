@@ -1019,6 +1019,182 @@ def admit_part(on):
                     f"track paste asks; every other register kept{f' ({tbad})' if tbad else ''}")
 
 
+def page_paste(on):
+    """The SRC page's copy and paste (paste_guard), under Unicorn, with the machines `on` and HOOKS linked
+    as the build links them (MACHINES and its real clients when MACHINES is in `on`). The copy keeps a FLEX
+    track's signature in bytes 12..14 (zeros for another machine). The paste carries the page's machine: a
+    FLEX page of OCTA303, WAVE CF or SAWWW (a MACHINES client beside MACHINES) makes the track that machine
+    and another page unmakes it, in the Part and its battery copy, before the store; one past the limit is
+    refused (the refusing machine's message, stock's "nothing stored" exit, both copies unchanged); CX OSC's page carries no
+    machine. Every register the store reads is kept."""
+    from unicorn import UC_HOOK_CODE
+    from unicorn import m68k_const as mc
+    keys = set(on) | {"HOOKS"}
+    if not DECL["bridged"](keys).count("paste_guard"):
+        check(False, f"[{'+'.join(on)}] paste_guard on")
+        return
+    BANK, STUB, CLIP, MSG = 0x42000000, 0x4700E000, 0x4700C000, 0x4700E800
+    PARTX, SRAM = BANK + 0x8ED80, 0x100A4ECE
+    COPIED, STORED, NONE, NOTIFY = 0x400263D4, 0x40027EA2, 0x40028F2E, 0x4005A2B8
+    UNDO = 0x460BF218
+    KEY_ON = {"hk_pg_undo_clear": 0x4005CC0E, "hk_pg_undo_paste": 0x4005DF6E}      # the key goes on: stock's beq there
+    # ... to the undone toast (d0 != 0) or on to clear / paste (d0 = 0)
+    KEY_GO = {"hk_pg_undo_clear": (0x4005CC10, 0x4005CC1E), "hk_pg_undo_paste": (0x4005DF70, 0x4005DF7C)}
+    KEY_END = {"hk_pg_undo_clear": 0x4005DF2A, "hk_pg_undo_paste": 0x4005DFE8}     # the key's end, no toast after
+    FLEX_DEFS = bytes(range(0x60, 0x6C))
+    units = [(k, x) for k in on if k != "MACHINES" for x in _machine_units(k)]
+    if "MACHINES" in on:
+        units += [("MACHINES", x) for x in _machine_units("MACHINES")]
+    units += [("HOOKS", hu) for hu in DECL["select"](keys)["linked"]]
+    with tempfile.TemporaryDirectory(prefix="octabam-hooks-pg-") as td:
+        segs, sym = _link_units(Path(td), keys, units, defs=(("cl_mc_after", STUB),))
+    u = _uc(segs)
+    u.mem_map(0x80000000, 0x100000)
+    u.mem_write(STUB, bytes.fromhex("70ff" "4e75"))                  # cl_mc_after: no load waits
+    # NOTIFY(message, time): the message kept at MSG
+    u.mem_write(NOTIFY, bytes.fromhex("202f0004" "23c0" + f"{MSG:08x}" + "4e75"))
+    for a in (0x4005213C, 0x4007E940):
+        u.mem_write(a, b"\x4e\x75")
+    hits = []
+
+    def stop(uc, addr, _size, _data):
+        hits.append(addr)
+        uc.emu_stop()
+    for a in (COPIED, STORED, NONE, *KEY_END.values(), *(x for v in KEY_GO.values() for x in v)):
+        u.mem_write(a, b"\x4e\x71")
+        u.hook_add(UC_HOOK_CODE, stop, begin=a, end=a)
+    u.mem_write(KEY_ON["hk_pg_undo_clear"], bytes.fromhex("670e"))              # stock's beq.s 0x4005cc1e
+    u.mem_write(KEY_ON["hk_pg_undo_paste"], bytes.fromhex("670c"))              # stock's beq.s 0x4005df7c
+    u.mem_write(0x400D320C, FLEX_DEFS)
+    regs = [getattr(mc, f"UC_M68K_REG_D{i}") for i in range(8)] + [getattr(mc, f"UC_M68K_REG_A{i}") for i in range(7)]
+    STACK = 0x47008000
+    rb = lambda a, n=1: bytes(u.mem_read(a, n))                       # noqa: E731
+    msg = lambda: bytes(u.mem_read(int.from_bytes(u.mem_read(MSG, 4), "big"), 16)).split(b"\0")[0] \
+        if int.from_bytes(u.mem_read(MSG, 4), "big") else None       # noqa: E731
+    mc_sigs = {}
+    if "MACHINES" in on:
+        mc_sigs = {c[0]: c[2] for c in runpy.run_path(str(ROOT / "modules/machines/manifest.py"))["present"](keys)}
+    sigs = {**SIGS, **mc_sigs}
+
+    def part(tracks):
+        for a in (PARTX, SRAM):
+            u.mem_write(a, bytes(0x18B2))
+        u.mem_write(0x46C82456, BANK.to_bytes(4, "big"))
+        u.mem_write(0x100B14CF, b"\x00")
+        u.mem_write(MSG, bytes(4))
+        for t, k in tracks.items():
+            for a in (PARTX, SRAM):
+                u.mem_write(a + 0x22 + t, b"\x00" if k == "static" else b"\x01")
+                u.mem_write(a + 0x3C + 30 * t, sigs.get(k, bytes(3)))
+
+    def go(entry, r):
+        hits.clear()
+        seeds = {i: 0x01010101 * (i + 1) for i in range(15)}
+        seeds.update(r)
+        for i, v in seeds.items():
+            u.reg_write(regs[i], v)
+        u.reg_write(mc.UC_M68K_REG_SR, 0x2000)
+        u.reg_write(mc.UC_M68K_REG_A7, STACK)
+        u.emu_start(entry, 0, count=2000000)
+        x = [u.reg_read(q) for q in regs]
+        return (hits[0] if hits else None), x, seeds, u.reg_read(mc.UC_M68K_REG_A7) == STACK
+
+    # the copy: d4 = the Part * 6322, d3 = the track, a2 = the buffer
+    bad = []
+    for what, tracks, t, want in (("a WAVE CF track", {3: "WAVE CF"}, 3, sigs["WAVE CF"]),
+                                  ("a FLEX track", {3: "FLEX"}, 3, bytes(3)),
+                                  ("a STATIC track with bytes there", {3: "static"}, 3, bytes(3))):
+        part(tracks)
+        if tracks[t] == "static":
+            u.mem_write(PARTX + 0x3C + 90, b"WV\x01")
+        u.mem_write(CLIP, bytes(range(12)) + b"\xaa\xbb\xcc" + bytes(3) + b"\x07" + (b"\x00" if tracks[t] == "static" else b"\x01"))
+        pc, x, seeds, sp = go(sym["hk_pg_copy"], {3: t, 4: 0, 10: CLIP})
+        kept = all(x[i] == seeds[i] for i in range(2, 15) if i not in (8, 9))
+        if (pc, rb(CLIP + 12, 3), x[0], x[1], kept, sp, rb(CLIP, 12)) != (COPIED, want, 36568, 26, True, True, bytes(range(12))):
+            bad.append((what, pc and hex(pc), rb(CLIP + 12, 3), kept))
+    check(not bad, f"[{'+'.join(on)}] hk_pg_copy: a FLEX track's signature kept in the page's bytes 12..14, zeros for "
+                   f"another machine; the twelve values untouched, the buffer's kind loaded, every other register "
+                   f"kept{f' ({bad})' if bad else ''}")
+
+    # the paste: d4 = the Part, d5 = the track, a2 = the clipboard (or the undo buffer)
+    carried = [k for k in on if k in ("OCTA303", "WAVE CF", "SAWWW")]
+    a, b = carried[0], carried[-1]
+    full = {0: a, 1: b}
+
+    def paste(tracks, t, machine, page_sig, values=bytes(range(50, 62)), buf=CLIP):
+        part(tracks)
+        u.mem_write(sym["hk_pg_refused"], b"\x00")
+        for a in (PARTX, SRAM):                                       # AMP and LFO: a paste leaves them alone
+            u.mem_write(a + 0x11A + 24 * t, bytes(range(0x11, 0x1D)))
+            u.mem_write(a + 0x2F2 + 30 * t, bytes(range(0x21, 0x3F)))
+            u.mem_write(a + 0x30 + 30 * t, bytes(range(0x70, 0x76)))  # FLEX's own PLAYBACK and SETUP bytes
+            u.mem_write(a + 0x1E0 + 30 * t, bytes(range(0x76, 0x7C)))
+        u.mem_write(buf, values + page_sig + bytes(3) + b"\x05" + bytes([machine]))
+        before = rb(PARTX, 0x18B2), rb(SRAM, 0x18B2)
+        pc, x, seeds, sp = go(sym["hk_pg_page"], {4: 0, 5: t, 10: buf})
+        kept = all(x[i] == seeds[i] for i in range(15) if i not in (3, 6, 7)) and \
+            (x[3] & 0xFF, x[6], x[7] & 0xFF) == (machine, machine, 5) if pc == STORED else True
+        after = rb(PARTX + 0x3C + 30 * t, 3), rb(SRAM + 0x3C + 30 * t, 3)
+        same = (rb(PARTX, 0x18B2), rb(SRAM, 0x18B2)) == before
+        init = all(rb(a + 0x11A + 24 * t, 12) == bytes(range(0x11, 0x1D)) and
+                   rb(a + 0x2F2 + 30 * t, 30) == bytes(range(0x21, 0x3F)) for a in (PARTX, SRAM))
+        flex = [rb(a + 0x30 + 30 * t, 6) + rb(a + 0x1E0 + 30 * t, 6) for a in (PARTX, SRAM)]
+        return pc, after, same, kept and sp and init, msg(), flex, rb(sym["hk_pg_refused"])[0]
+
+    cases = [
+        (f"{b}'s page onto a FLEX track beside {a} and {b} (a third)", (full | {4: "FLEX"}, 4, 1, sigs[b]),
+         lambda r: r[0] == NONE and r[2] and r[4] is not None),
+        (f"{b}'s page onto a FLEX track beside {a}", ({0: a, 4: "FLEX"}, 4, 1, sigs[b]),
+         lambda r: r[0] == STORED and r[1] == (sigs[b], sigs[b]) and r[3] and r[4] is None),
+        (f"{a}'s page onto {b}'s track, the Part full", (full, 1, 1, sigs[a]),
+         lambda r: r[0] == STORED and r[1] == (sigs[a], sigs[a]) and r[3]),
+        (f"FLEX's page onto {b}'s track", (full, 1, 1, bytes(3)),
+         lambda r: r[0] == STORED and sigs[b] not in r[1] and r[3]),
+        (f"STATIC's page onto {b}'s track: FLEX's bytes back (its defaults, or its own values beside MACHINES)",
+         (full, 1, 0, bytes(3)),
+         lambda r: r[0] == STORED and sigs[b] not in r[1] and r[3]
+         and (bool(mc_sigs) or r[5] == [FLEX_DEFS, FLEX_DEFS])),
+        (f"{b}'s page as an undo past the limit: refused, the key's guard marked",
+         (full | {4: "FLEX"}, 4, 1, sigs[b], bytes(range(50, 62)), UNDO),
+         lambda r: r[0] == NONE and r[2] and r[4] is not None and r[6] == 1),
+        (f"{b}'s page past the limit from the clipboard: refused, no mark (the key clears the undo)",
+         (full | {4: "FLEX"}, 4, 1, sigs[b]),
+         lambda r: r[0] == NONE and r[2] and r[6] == 0),
+        (f"{b}'s page onto {b}'s track, the Part full", (full, 1, 1, sigs[b]),
+         lambda r: r[0] == STORED and r[1] == (sigs[b], sigs[b]) and r[2] and r[3]),
+        ("FLEX's page onto a FLEX track", (full | {4: "FLEX"}, 4, 1, bytes(3)),
+         lambda r: r[0] == STORED and r[2] and r[3]),
+        (f"{b}'s page as STATIC's (another machine's page keeps no signature) onto a STATIC track",
+         (full | {4: "static"}, 4, 0, sigs[b]), lambda r: r[0] == STORED and r[2] and r[3]),
+    ]
+    if "CX OSC" in on:
+        cases.append(("CX OSC's page onto a FLEX track: no machine carried", ({0: a, 4: "FLEX"}, 4, 1, SIGS["CX OSC"]),
+                      lambda r: r[0] == STORED and r[2] and r[3]))
+    bad = []
+    for what, args, ok in cases:
+        r = paste(*args)
+        if not ok(r):
+            bad.append((what, r[0] and hex(r[0]), r[1], r[2], r[3], r[4]))
+    # the keys' guards: after an undo the store refused, CLEAR / PASTE PAGE end without clearing or pasting
+    kbad = []
+    for key in ("hk_pg_undo_clear", "hk_pg_undo_paste"):
+        for refused, d0 in ((1, 0), (0, 0), (0, 1)):
+            u.mem_write(sym["hk_pg_refused"], bytes([refused]))
+            pc, x, _seeds, _sp = go(sym[key], {0: d0})
+            sp = u.reg_read(mc.UC_M68K_REG_A7) - STACK
+            want = (KEY_END[key], 20 - 8 * (key == "hk_pg_undo_clear")) if refused else (KEY_GO[key][d0 == 0], 20)
+            if (pc, sp) != want or rb(sym["hk_pg_refused"])[0]:
+                kbad.append((key, refused, d0, pc and hex(pc), sp))
+    check(not kbad, f"[{'+'.join(on)}] hk_pg_undo_clear / hk_pg_undo_paste: a refused undo ends the key where its "
+                    f"own toast would (no clear, no paste instead, the mark cleared); else the key goes on with the "
+                    f"undo's answer tested{f' ({kbad})' if kbad else ''}")
+    check(not bad, f"[{'+'.join(on)}] hk_pg_page: {len(cases)} cases -- a page carries its machine into both copies, "
+                   f"past the limit it is refused with the machines' message and nothing changes, another page unsigns the "
+                   f"track, the same machine changes nothing; AMP and LFO never change; every register the store "
+                   f"reads is kept"
+                   f"{f' ({bad})' if bad else ''}")
+
+
 def free_loop():
     """rec_gate (codeless), under Unicorn: FREE LOOP built with HK_REC_GATE
     (its select) and REC_TRIG_MUTE, linked as the platform links them. The
@@ -1440,6 +1616,10 @@ def main():
     for on in (("OCTA303",), ("WAVE CF",), ("SAWWW",), ("CX OSC",), ("OCTA303", "WAVE CF", "SAWWW"),
                ("OCTA303", "WAVE CF", "CX OSC")):
         admit_part(on)
+    print("verify_hooks: the SRC page's copy and paste under Unicorn")
+    for on in (("OCTA303", "WAVE CF"), ("OCTA303", "WAVE CF", "CX OSC"), ("WAVE CF", "SAWWW"),
+               ("MACHINES", "OCTA303", "WAVE CF")):
+        page_paste(on)
     print("verify_hooks: FREE LOOP beside REC_TRIG_MUTE under Unicorn")
     free_loop()
     print("verify_hooks: FREE LOOP beside RELOAD_FROM_PROJECT under Unicorn")

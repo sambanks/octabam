@@ -118,8 +118,13 @@ docs/specs/SHARED_SITES.md says how HOOKS relates to STORE, EVENTS and Override.
     CF, even one alone (their limit has no other guard there): HOOKS asks
     each machine's admit routine for every signed FLEX track the store
     would put into the Part, and refuses the store with the machine's
-    message when one says no. CX OSC's own five guards are overridden; CX
-    OSC alone keeps them.
+    message when one says no. A copied SRC page carries its machine: the
+    copy (0x400263cc) keeps a FLEX track's signature beside the page's
+    values, and a paste onto another machine's track makes that change
+    without the new-track init, as stock's page paste (PG_SWITCH). A
+    refused undo ends CLEAR / PASTE PAGE's key (0x4005cc08, 0x4005df68),
+    which would clear or paste instead. CX OSC's own five guards are
+    overridden; CX OSC alone keeps them.
   * machine_ui -- the side columns' tab letter (0x4004012c) and the machine
     window's focus on a [TRACK] double-tap (0x400788c4), for OCTA303, WAVE CF
     and CX OSC, on with any one of them: a machine track is stored as FLEX,
@@ -427,6 +432,22 @@ PASTE_GUARD = (
     ("CX OSC", "fm_admit"),
 )
 PASTE_GUARD_ON = ("OCTA303", "WAVE CF", "SAWWW")     # the machines whose limit only this guard keeps
+# A copied SRC page carries its machine, as a stock machine's does: the copy keeps a FLEX track's signature
+# beside its twelve values (hk_pg_copy), and a paste that would change the track to or from one of these
+# machines makes the change, after the admit routines, without the new-track init (stock's page paste leaves
+# AMP and LFO alone, so the page undo restores the track): beside MACHINES every client's, through
+# mc_page_change (the knobs each keeps, a change hook's switch); else the signature alone. CX OSC is not
+# one: its paste is no machine change (modules/cxosc machine.s). An undo the guard refuses would let the
+# key paste or clear instead (it tries the undo first), so hk_pg_undo_clear / hk_pg_undo_paste end the key.
+PG_SWITCH = ("OCTA303", "WAVE CF", "SAWWW")
+
+
+def page_switch(modules, present=None):
+    """The signatures of the machines whose SRC page carries them."""
+    if "MACHINES" in modules:
+        present = present or runpy.run_path(str(_MACHINES_MANIFEST))["present"]
+        return tuple(c[2] for c in present(modules))
+    return tuple(MACHINE_SIGS[k] for k in PG_SWITCH if k in modules)
 
 
 def machine_admits(modules, present=None):
@@ -462,11 +483,14 @@ def admit_part(modules) -> bool:
 
 
 PG_SITES = (                                # (site, stock bytes, HOOKS's routine)
+    (0x400263CC, H("203c00008ed8721a"), "hk_pg_copy"),             # the SRC page's copy: its signature kept
     (0x40027E98, H("162a00137d031e2a0012"), "hk_pg_page"),         # the SRC page's store
     (0x4002B99E, H("4879460c81224ebafcae"), "hk_pg_track_paste"),  # the whole track's paste
     (0x4002B962, H("4879460bf2184ebafcea"), "hk_pg_track_undo"),   # ... its undo
     (0x40029B8A, H("4879460c81224ebafeba"), "hk_pg_part_paste"),   # the Part's paste
     (0x40029B54, H("4879460bf2184ebafef0"), "hk_pg_part_undo"),    # ... its undo
+    (0x4005CC08, H("4fef00144a80"), "hk_pg_undo_clear"),           # CLEAR PAGE's key, after the undo it tries first
+    (0x4005DF68, H("4fef00144a80"), "hk_pg_undo_paste"),           # PASTE PAGE's key, the same
 )
 
 
@@ -762,6 +786,12 @@ def hooks_inc(modules, remix=None):
     if admit_part(modules):
         out += [f"    .long {sym}" for _key, sym in admits(modules)]
     out += [".endm"]
+    # the SRC page's paste (paste_guard): the machines a page carries, and who makes the change
+    out.append(f".set hk_pg_mc, {int('MACHINES' in modules)}")
+    out += [".macro hk_pg_switch"]
+    if "paste_guard" in on:
+        out += [f"    .long 0x{int.from_bytes(sig + bytes(1), 'big'):08x}, 0" for sig in page_switch(modules)]
+    out += [".endm"]
     # the head's type routine answers every machine's row (machine_rows' box, machine_ui's double-tap);
     # beside MACHINES, each client without a pool of its own asks its own type routine for <prefix>_mc_row
     out += [".macro hk_mc_type"]
@@ -881,9 +911,10 @@ def select(modules):
         for site, stock, sym in PG_SITES:
             detours.append(Detour(site, stock, "hooks", sym,
                                   "copy / paste and undo: every machine admits each signed track stored",
-                                  kind="jmp", pad_to=10))
+                                  kind="jmp", pad_to=len(stock)))
         if "CX OSC" in modules:
-            overrides += [Override(site, "CX OSC") for site, _s, _y in PG_SITES]
+            overrides += [Override(site, "CX OSC") for site, _s, y in PG_SITES
+                          if y not in ("hk_pg_copy", "hk_pg_undo_clear", "hk_pg_undo_paste")]
     if "machine_ui" in on:
         detours += [Detour(*MU_GLYPH, "hooks", "hk_mu_glyph",
                            "the tab letter: a machine track its machine's, not FLEX's F", kind="jmp", pad_to=16),

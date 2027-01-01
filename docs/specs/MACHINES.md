@@ -116,6 +116,16 @@ backslash, a base other than FLEX, hooks without `page`, a limit outside 0..2
   keeps bytes of its own in NEIGHBOR's (`NOKEEP`: DRUMMER) starts from its
   defaults and gives FLEX its defaults, and MACHINES clears a stash or a
   park there first.
+- **The SRC page paste.** A copied SRC page carries its machine, as a stock
+  machine's does: HOOKS' copy keeps a signed track's signature beside the
+  page's values. A paste that would change the track to or from a client asks
+  HOOKS' admit table first (the limits and each `admit` hook), then calls
+  `mc_page_change`, which makes the change as the list does (the knobs each
+  machine keeps, a `change` hook's switch) without the new-track init or the
+  `sign` hook: stock's page paste leaves AMP and LFO alone. Stock's store then
+  writes the page's values over the new machine's. An undo of the paste
+  restores the page and the machine the same way; one past the limit is refused
+  with its message and the undo stays for later.
 - **The list and SRC SETUP.** Every site that shows or stores a track's
   machine reads the signature, so a signed track shows its client's row.
   The list scrolls past six rows. RIGHT on the row of a client that plays its

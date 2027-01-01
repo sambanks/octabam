@@ -486,8 +486,9 @@ static void trk_init(volatile uint8_t *p, volatile uint8_t *c, unsigned t)
  * once it is; MACHINES writes neither knobs nor trk_init for that side. A
  * track leaving a client without the hook for one with it gets FLEX's values
  * back first. A first signing calls the client's sign hook, on the Part then
- * its copy. */
-unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
+ * its copy. `init` 0 (an SRC page paste, mc_page_change): neither trk_init nor
+ * the sign hook, as stock's page paste leaves AMP and LFO alone. */
+static unsigned commit(volatile uint8_t *part, unsigned t, unsigned row, int init)
 {
     int i = row >= ROW0 && row - ROW0 < mc_count ? (int)(row - ROW0) : -1;
     uintptr_t off = (uintptr_t)part - U32(BANK_PTR) - PART_OFF;
@@ -524,12 +525,12 @@ unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
         first = sign_one(part + SIG + 30u * t, i);
         first_c = sign_one(c + SIG + 30u * t, i);
         if (was != i) {
-            if (i >= 0 ? !enter : was >= 0 && !leave)
+            if (init && (i >= 0 ? !enter : was >= 0 && !leave))
                 trk_init(part, c, t);
             if (enter)
                 mc_changes[i](part, c, t, 1);
         }
-        if (i >= 0 && mc_signs[i]) {
+        if (init && i >= 0 && mc_signs[i]) {
             if (first)
                 mc_signs[i](part, t);
             if (first_c)
@@ -537,6 +538,28 @@ unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
         }
     }
     return store;
+}
+
+unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
+{
+    return commit(part, t, row, 1);
+}
+
+/* HOOKS' SRC page paste and its undo (modules/hooks hk_pg_page), before stock's store writes the page.
+ * A page carries its machine: m, the machine stored with it, and for the base the signature its copy
+ * kept beside it (hk_pg_copy). HOOKS calls this when the page would change track t to or from a client,
+ * once every admit routine has answered yes. The change is the list's (the knobs each machine keeps, a
+ * change hook's switch) without the init: stock's page paste leaves AMP and LFO alone, so a page undo,
+ * which restores only the page, puts the track back as it was. The store then writes the page's twelve
+ * values over the new machine's. */
+void mc_page_change(volatile uint8_t *part, unsigned t, unsigned m, const volatile uint8_t *sig)
+{
+    unsigned i, row = m;
+    uint32_t s = sig_at(sig);
+    for (i = 0; i < mc_count; ++i)
+        if (mc_sigs[i] == s && base_of(i) == m)
+            row = ROW0 + i;
+    commit(part, t, row, 0);
 }
 
 /* The page of the client at row `row` for the machine byte at type_ptr. */

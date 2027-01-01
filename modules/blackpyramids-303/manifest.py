@@ -2,10 +2,10 @@
 the DSP56300) as a track machine, one per DSP core.
 
 Source: `upstream/` is Zac Kyoti's repository (Zac-Kyoti/octatrack-kyoti-fw,
-submodule, pinned to `beb3eaa`). The declaration is
+submodule, pinned to `ad86933`). The declaration is
 `upstream/octabam-modules/blackpyramids-303/manifest.py`: one DRAM unit (`bp_runtime.s`, the
 ColdFire runtime generated from its sources as a MACHINES client), re-linked and compared with the author's own
-bytes (`reference`) every build; 32 detours and the FLEX renderer `SymbolRef` (the machine list, SRC SETUP and the
+bytes (`reference`) every build; 29 detours and the FLEX renderer `SymbolRef` (the machine list, SRC SETUP and the
 Part validator are MACHINES', which asks the module's page, keep, admit and change hooks); and the DSP voice
 as a `DspSection` (`bp_sect.asm`) that the builder places like any effect's code, entered by a `DspHook`
 at the source seam, its X and Y declared as `DspRange` claims.

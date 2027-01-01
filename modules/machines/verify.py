@@ -695,6 +695,55 @@ def unicorn(clients):
     # bytes while a client holds the track, the client's parked there once it leaves
     own_knobs(u, sym, run, reset, track, rb, wr, rows, clients, name)
 
+    # 15. HOOKS' SRC page paste (modules/hooks hk_pg_page): mc_page_change(Part', track, machine, signature)
+    # makes the change the page carries as the list does, before stock's store writes the page's values
+    page_paste(u, sym, run, reset, track, rb, rows, clients, name)
+
+
+def page_paste(u, sym, run, reset, track, rb, rows, clients, name):
+    K1, K2, N1 = 0x30, 0x1E0, 0x3C
+    SIGAT = 0x4700E000
+    X = bytes([4, 127, 0, 99, 1, 64, 3, 1, 1, 0, 4, 127])
+    sig = {c[0]: c[2] for c in clients}
+
+    def change(t, m, s):
+        u.mem_write(SIGAT, s + b"\x00")
+        pc, _x, _d = run(sym["mc_page_change"], DONE, stack=(DONE, PARTX, t, m, SIGAT))
+        return pc == DONE
+
+    def both(t, want):
+        return all(rb(a + K1 + 30 * t, 6) + rb(a + K2 + 30 * t, 6) == want for a in (PARTX, SRAM))
+
+    def sigs(t):
+        return rb(PARTX + N1 + 30 * t, 3), rb(SRAM + N1 + 30 * t, 3)
+
+    reset()
+    for a in (PARTX, SRAM):
+        track(4, "flex", a)
+        u.mem_write(a + K1 + 120, X[:6])
+        u.mem_write(a + K2 + 120, X[6:])
+        u.mem_write(a + 0x11A + 96, bytes(range(0x11, 0x1D)))        # LFO and AMP: a page paste leaves them
+    ran = change(4, FLEX, sig["TB"])                                  # TB's page onto a FLEX track
+    untouched = all(rb(a + 0x11A + 96, 12) == bytes(range(0x11, 0x1D)) for a in (PARTX, SRAM))
+    enter = (ran, sigs(4) == (sig["TB"], sig["TB"]), both(4, DEFAULTS["TB"]), untouched,
+             int.from_bytes(rb(SIGNS, 4), "big") == 0)                # no sign hook either
+    ran = change(4, FLEX, bytes(3))                                   # FLEX's page onto the TB track
+    leave = (ran, sig["TB"] not in sigs(4), both(4, X),                  # TB's knobs parked there
+             all(rb(a + 0x11A + 96, 12) == bytes(range(0x11, 0x1D)) for a in (PARTX, SRAM)))
+    change(4, FLEX, sig["TB"])
+    ran = change(4, 0, sig["TB"])                                     # STATIC's page: TB's signature is FLEX's
+    static = (ran, sig["TB"] not in sigs(4), both(4, X))
+    reset()
+    track(4, "static")
+    track(4, "static", SRAM)
+    ran = change(4, 0, bytes(3))                                      # no client either side: nothing
+    none = (ran, rb(PARTX, 0x18B2) == bytes(0x18B2) and rb(SRAM, 0x18B2) == bytes(0x18B2))
+    check(all(enter) and all(leave) and all(static) and all(none),
+          f"[{name}] mc_page_change: TB's FLEX page onto a FLEX track signs it in both copies with TB's defaults "
+          f"(FLEX's values stashed), AMP and LFO untouched and no sign hook (stock's page paste); FLEX's page onto it unsigns it with FLEX's values back (TB's parked); STATIC's "
+          f"page unsigns it too (a client's signature is its base's); a stock page onto a stock track writes nothing "
+          f"({enter}, {leave}, {static}, {none})")
+
 
 def own_knobs(u, sym, run, reset, track, rb, wr, rows, clients, name):
     K1, K2, N1, N2 = 0x30, 0x1E0, 0x3C, 0x1EC          # FLEX's bytes and NEIGHBOR's, + 30 * track
