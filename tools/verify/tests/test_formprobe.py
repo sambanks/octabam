@@ -172,7 +172,7 @@ class Model(unittest.TestCase):
 
     def test_what_it_does_not_know_it_refuses(self):
         with self.assertRaises(model.Unknown):
-            model.execute(self.state(), "rnd a")
+            model.execute(self.state(), "macr x0,y0,a")
 
 
 if __name__ == "__main__":

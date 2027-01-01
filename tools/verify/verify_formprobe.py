@@ -10,7 +10,7 @@ manual) and the emulator agree on every register, pointer and memory word.
 They disagree on two condition codes, listed here so that a third shows:
   S   the emulator does not set it when a whole accumulator is moved
       (DSP56300FM 13, MOVE: S by the standard definition)
-  V   nor V, and so L, when a MAC passes 56 bits (13, MAC: V by the standard
+  V   nor V, and so L, when a MAC or RND passes 56 bits (13: V by the standard
       definition)
 A capture, a stopped core and a wrong image are tools/verify/tests/test_formprobe.py's.
 """
@@ -99,7 +99,7 @@ for label, kw in (("payload A", {}), ("payload B", dict(pay="B")), ("a block spl
         for t in r["tests"]:
             miss = t["expected"]["ccr"] & ~t["actual"]["ccr"]
             extra = t["actual"]["ccr"] & ~t["expected"]["ccr"]
-            allow = 0x80 | (0x42 if r["asm"].startswith("mac") else 0)
+            allow = 0x80 | (0x42 if r["asm"].startswith(("mac", "rnd")) else 0)
             if extra or miss & ~allow:
                 bad.append(f"{r['asm']} {t['vector']}: ccr {decode.ccr_text(t['actual']['ccr'])} want {decode.ccr_text(t['expected']['ccr'])}")
             known["S"] += bool(miss & 0x80)

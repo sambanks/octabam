@@ -1,0 +1,1 @@
+- **FORM PROBE has run on a unit** (`modules/formprobe`): both cores of a MKII, every rung as the manual says and the deliberate wrong answer caught. It now covers the forms of LOFI2's stage-by-stage engine, and a register a rung cannot know no longer makes it UNSTABLE.

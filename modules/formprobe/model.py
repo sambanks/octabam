@@ -111,9 +111,9 @@ class State:
                     raise Unknown(text)
                 at, new = f(i, j)
                 return at, [] if new is None else [(i, new)]
-        m = re.fullmatch(r"\(r(\d)\+\$([0-9a-f]+)\)", text)
+        m = re.fullmatch(r"\(r(\d)([+-])\$([0-9a-f]+)\)", text)
         if m:
-            return self.step(int(m[1]), int(m[2], 16)), []
+            return self.step(int(m[1]), int(m[2] + m[3], 16)), []
         m = re.fullmatch(r"(-?)\(r(\d)\)([+-]?)", text)
         if not m:
             raise Unknown(text)
@@ -124,7 +124,10 @@ class State:
         return self.r[i], [(i, self.step(i, 1 if m[3] == "+" else -1))] if m[3] else []
 
     # ---- condition codes -------------------------------------------------------
-    def flags(self, res, v=None, c=None):
+    def flags(self, res, v=None, c=None, logic=None):
+        if logic is not None:
+            self.ccr.update(N=logic >> 23, Z=int(logic == 0), V=0)
+            return
         self.ccr["E"] = int((res >> 47 & 0x1FF) not in (0, 0x1FF))
         self.ccr["U"] = int(not (res >> 47 ^ res >> 46) & 1)
         self.ccr["N"] = res >> 55 & 1
@@ -139,20 +142,35 @@ class State:
 def _alu(st, op, args):
     """-> (destination, 56-bit result, flag arguments) from the state BEFORE the instruction."""
     val = lambda r: getattr(st, r) if r in ACC else (signed(getattr(st, r), 24) << 24) & M56  # noqa: E731
-    if op in ("add", "sub"):
+    if op in ("add", "sub", "cmp"):
         s, d = args
         S, D = val(s), getattr(st, d)
         full = D + S if op == "add" else D - S
         true = signed(D, 56) + (signed(S, 56) if op == "add" else -signed(S, 56))
-        return d, full & M56, dict(v=not -(1 << 55) <= true < 1 << 55, c=(full >> 56) & 1)
-    if op in ("mpy", "mac"):
+        return (d if op != "cmp" else None), full & M56, dict(v=not -(1 << 55) <= true < 1 << 55, c=(full >> 56) & 1)
+    if op in ("mpy", "mac", "mpyi", "maci"):
         neg = args[0].startswith("-")
         s1, s2, d = args[0].lstrip("-"), args[1], args[2]
-        p = signed(getattr(st, s1), 24) * signed(getattr(st, s2), 24) * 2
-        true = (-p if neg else p) + (signed(getattr(st, d), 56) if op == "mac" else 0)
+        one = int(s1[3:], 16) if s1.startswith("#>$") else getattr(st, s1)
+        p = signed(one, 24) * signed(getattr(st, s2), 24) * 2
+        true = (-p if neg else p) + (signed(getattr(st, d), 56) if op in ("mac", "maci") else 0)
         return d, true & M56, dict(v=not -(1 << 55) <= true < 1 << 55)
     if op == "tfr":
         return args[1], val(args[0]), None                       # E U N Z V C as they were
+    if op == "tst":
+        return None, val(args[0]), dict(v=0)
+    if op == "and":                                             # A1 alone: E U C as they were
+        a2, a1, a0 = split(getattr(st, args[1]))
+        a1 &= getattr(st, args[0])
+        return args[1], join(a2, a1, a0), dict(logic=a1)
+    if op in ("neg", "abs"):
+        D = signed(val(args[0]), 56)
+        return args[0], (-D if op == "neg" else abs(D)) & M56, dict(v=D == -(1 << 55))
+    if op == "rnd":                                             # convergent (3.1.5), no scaling, SR's RM clear
+        D = signed(val(args[0]), 56) + (1 << 23)
+        if D & M24 == 0:
+            D &= ~(1 << 24)                                     # half way: to the even one
+        return args[0], D & M56 & ~M24, dict(v=not -(1 << 55) <= D < 1 << 55)
     if op == "clr":
         return args[0], 0, dict(v=0)
     if op in ("asl", "asr"):
@@ -177,11 +195,18 @@ def execute(st, text):
     parts = text.split()
     op, args, moves = parts[0], parts[1].split(","), parts[2:]
     if op == "move":
-        moves, alu = [parts[1]], None
+        moves, alu = parts[1:], None
+    elif op == "tge":                                           # N xor V = 0; an address register pair, no parallel move
+        if st.ccr["N"] == st.ccr["V"]:
+            st.write(args[1], st.read(args[0]))
+        return st
     else:
         alu = _alu(st, op, args)
     writes = []
     for mv in moves:
+        if "," not in mv:                                       # a pointer update alone
+            writes += [("ptr", i, new) for i, new in st.ea(mv)[1]]
+            continue
         src, dst = mv.split(",")
         updates = []
         if src[1:2] == ":":
@@ -197,7 +222,8 @@ def execute(st, text):
         writes += [("ptr", i, new) for i, new in updates]
     if alu:
         d, res, fl = alu
-        setattr(st, d, res)
+        if d is not None:
+            setattr(st, d, res)
         if fl is not None:
             st.flags(res, **fl)
     for kind, at, w in writes:
