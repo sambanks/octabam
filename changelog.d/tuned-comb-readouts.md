@@ -1,0 +1,1 @@
+- **TUNED COMB: the knobs read in real units** (`modules/tuned-comb`). FINE in cents, LP in Hz, FB as a decay time in seconds; on a FUNC stop the stop's name shows. The sound and the stored values are unchanged. Gate: `verify_tuned_comb_knobs`.

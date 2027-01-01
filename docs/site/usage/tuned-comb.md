@@ -30,6 +30,9 @@ remixes; build the `tuned-comb` test remix to use it.
   127 is the comb alone.
 - LFOs on FINE, LP and FB sweep smoothly. When a knob moves, the comb settles
   on the new tuning within about a millisecond.
+- The knobs display what they set: FINE in cents, LP in Hz, and FB as a decay
+  time in seconds, with a minus on the side that drops an octave. On a FUNCTION
+  step the name of the step shows (+50c, 1k, 2s).
 - Holding FUNCTION while turning a knob steps through stops one click at a
   time instead of jumping to the ends:
   - PTCH steps an octave, keeping the note's name.
