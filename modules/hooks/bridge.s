@@ -299,9 +299,6 @@ mc_admit_part:
         .set    PG_PATTERN, 36568        | a pattern in the blob ...
         .set    PG_PAT_PART, 36439       | ... and its Part (a signed byte)
         .set    PG_NOTIFY, 0x4005a2b8    | the popup (message, time)
-        .set    PG_SRAM, 0x100a4ece      | the battery copy of Part 0's Part' (+ part * 6322)
-        .set    PG_FLEX_DEFS, 0x400d320c | stock FLEX's twelve knob defaults: PLAYBACK, then SETUP
-        .set    PG_SETUP_GAP, 0x1b0      | a PLAYBACK column's SETUP bytes this far on
         .global hk_pg_page, hk_pg_track_paste, hk_pg_track_undo, hk_pg_part_paste, hk_pg_part_undo
 
 | .hk_pg_toast: d0 = a message -> shown (d0, d1, a0, a1 changed, as by any stock call)
@@ -348,10 +345,10 @@ hk_pg_copy:
 | track) makes that change as the machine list does, before the store writes the page's values over
 | it: every machine's admit routine is asked first for the machine the page brings, and a refusal
 | stores nothing, shows the message and takes the store's "nothing stored" exit (an undo's refusal
-| also marks hk_pg_refused for the key's own guard, hk_pg_undo_key). The change is MACHINES'
-| (mc_page_change: the knobs each machine keeps, a change hook's switch) beside it, else the signature
-| alone (.hk_pg_sign). Neither gives the track the new-track AMP and LFO: stock's page paste leaves
-| them alone, so the undo, which restores only the page, restores the track. A FLEX page that changes
+| also marks hk_pg_refused for the key's own guard, hk_pg_undo_key). The change is the list's:
+| MACHINES' (mc_page_change -> mc_commit) beside it, else each machine's sigwrite (leaving, then
+| entering), so a page that changes the machine gives the track the new-track AMP and LFO, as a list
+| choice does, and the machine's own seeds (WAVE CF's short AMP). A FLEX page that changes
 | no such machine asks the admit routines for the track's own signature's place, as before (CX OSC,
 | whose paste is no machine change). Keeps every register when it stores.
 hk_pg_page:
@@ -402,16 +399,19 @@ hk_pg_page:
         jsr     mc_page_change
         lea     16(%sp),%sp
         .else
-        moveq   #30,%d1                  | HOOKS' machines: the signature alone, in the Part and its copy
-        muls.l  %d5,%d1
-        lea     PG_SIG(%a0,%d1.l),%a1
-        bsr.w   .hk_pg_sign
-        move.l  %a1,%d0
-        sub.l   (PG_BANK).l,%d0
-        sub.l   #PG_PART_OFF,%d0
-        add.l   #PG_SRAM,%d0
-        movea.l %d0,%a1
-        bsr.w   .hk_pg_sign
+        move.l  %a3,%d0
+        beq.s   5f
+        movea.l 4(%a3),%a1               | leaving: the track's machine unsigns it (a0 = Part', d0 = track, d1 = 0)
+        move.l  %d5,%d0
+        moveq   #0,%d1
+        jsr     (%a1)
+5:      tst.l   %d2
+        beq.s   7f
+        movea.l %d2,%a1                  | entering: the page's machine signs it (d1 = 1)
+        movea.l 4(%a1),%a1
+        move.l  %d5,%d0
+        moveq   #1,%d1
+        jsr     (%a1)
         .endif
         bra.s   7f
 6:      moveq   #PG_FLEX,%d1             | no change: a FLEX page asks for the track's own signature
@@ -434,42 +434,6 @@ hk_pg_page:
         move.b  #1,(%a0)
 9:      bsr.w   .hk_pg_toast
         jmp     (0x40028f2e).l           | the store's "nothing stored" exit (d0 := 0)
-
-| .hk_pg_sign: HOOKS' machines' change at an SRC page paste, in one copy of the Part (a1 = the track's
-| signature's place there; a2 = the page, d2 = its machine's entry, d6 = the machine pasted): the
-| page's signature, or none; a track left for another stock machine's page gets FLEX's defaults, as
-| the machine list gives it, so FLEX never plays the machine's numbers (a FLEX page's values are the
-| store's). Changes d0 and d1.
-.hk_pg_sign:
-        tst.l   %d2
-        beq.s   1f
-        move.b  12(%a2),%d0
-        move.b  %d0,(%a1)
-        move.b  13(%a2),%d0
-        move.b  %d0,1(%a1)
-        move.b  14(%a2),%d0
-        move.b  %d0,2(%a1)
-        rts
-1:      clr.b   (%a1)
-        clr.b   1(%a1)
-        clr.b   2(%a1)
-        moveq   #PG_FLEX,%d0
-        cmp.l   %d0,%d6
-        beq.s   3f
-        lea     -8(%sp),%sp
-        movem.l %a0/%a3,(%sp)
-        lea     (PG_FLEX_DEFS).l,%a0
-        lea     -12(%a1),%a3             | FLEX's PLAYBACK bytes (the signature's place is NEIGHBOR's, 12 on)
-        moveq   #6,%d0
-2:      move.b  6(%a0),%d1
-        move.b  %d1,PG_SETUP_GAP(%a3)
-        move.b  (%a0)+,%d1
-        move.b  %d1,(%a3)+
-        subq.l  #1,%d0
-        bne.s   2b
-        movem.l (%sp),%a0/%a3
-        lea     8(%sp),%sp
-3:      rts
 
 | 0x4005cc08 / 0x4005df68: CLEAR PAGE's and PASTE PAGE's key, after the page undo (0x40028f40) they
 | try first: displaced `lea 20(%sp),%sp; tst.l %d0` (d0 = 1 undone, 0 no undo, when the key goes on to
@@ -524,8 +488,9 @@ hk_pg_refused:
 4:      movea.l (%sp)+,%a2
         rts
 
-| The machines whose SRC page carries them (.long the signature's three bytes then 0, and a spare
-| long). CX OSC is not one: its paste is no machine change (modules/cxosc machine.s).
+| The machines whose SRC page carries them (.long the signature's three bytes then 0, its sigwrite:
+| 0 beside MACHINES, whose mc_page_change makes every change). CX OSC is not one: its paste is no
+| machine change (modules/cxosc machine.s).
         .balign 4
 .hk_pg_sw:
         hk_pg_switch

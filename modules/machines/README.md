@@ -24,8 +24,9 @@ left. A track remembers the last added machine it left; a change from one added
 machine straight to another starts the new one from its defaults. A copied SRC
 page carries its machine: pasted onto another machine's track it makes the
 change, each machine keeping its knobs as above, past the limit it shows
-MACHINE LIMIT, and then the track takes the page's values. AMP and LFO stay as
-they were, as stock's page paste leaves them, so an undo puts the track back. A change to or
+MACHINE LIMIT, and then the track takes the page's values. The change is the
+list's, AMP and LFO included (below); an undo changes the machine back the same
+way. A change to or
 from an added machine also gives the track the stock new-track AMP, AMP SETUP,
 LFO and LFO SETUP, as CX OSC does, in the Part, its battery copy and the live
 lane. FX1, FX2 and the

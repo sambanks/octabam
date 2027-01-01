@@ -120,8 +120,8 @@ docs/specs/SHARED_SITES.md says how HOOKS relates to STORE, EVENTS and Override.
     would put into the Part, and refuses the store with the machine's
     message when one says no. A copied SRC page carries its machine: the
     copy (0x400263cc) keeps a FLEX track's signature beside the page's
-    values, and a paste onto another machine's track makes that change
-    without the new-track init, as stock's page paste (PG_SWITCH). A
+    values, and a paste onto another machine's track makes that change as
+    the machine list does, AMP and LFO reset included (PG_SWITCH). A
     refused undo ends CLEAR / PASTE PAGE's key (0x4005cc08, 0x4005df68),
     which would clear or paste instead. CX OSC's own five guards are
     overridden; CX OSC alone keeps them.
@@ -434,20 +434,24 @@ PASTE_GUARD = (
 PASTE_GUARD_ON = ("OCTA303", "WAVE CF", "SAWWW")     # the machines whose limit only this guard keeps
 # A copied SRC page carries its machine, as a stock machine's does: the copy keeps a FLEX track's signature
 # beside its twelve values (hk_pg_copy), and a paste that would change the track to or from one of these
-# machines makes the change, after the admit routines, without the new-track init (stock's page paste leaves
-# AMP and LFO alone, so the page undo restores the track): beside MACHINES every client's, through
-# mc_page_change (the knobs each keeps, a change hook's switch); else the signature alone. CX OSC is not
-# one: its paste is no machine change (modules/cxosc machine.s). An undo the guard refuses would let the
+# machines makes the change as the machine list does (the new-track AMP and LFO, the machine's own seeds),
+# after the admit routines: MACHINES' mc_page_change beside MACHINES (every client), else the machine's
+# sigwrite (a0 = Part', d0 = track, d1 = 1 sign / 0 unsign, in the Part and its battery copy; every register
+# kept). CX OSC is not one: its paste is no machine change (modules/cxosc machine.s). An undo the guard refuses would let the
 # key paste or clear instead (it tries the undo first), so hk_pg_undo_clear / hk_pg_undo_paste end the key.
-PG_SWITCH = ("OCTA303", "WAVE CF", "SAWWW")
+PG_SWITCH = (
+    ("OCTA303", "o3_sigwrite"),
+    ("WAVE CF", "wc_sigwrite"),
+    ("SAWWW", "sw_sigwrite"),
+)
 
 
 def page_switch(modules, present=None):
-    """The signatures of the machines whose SRC page carries them."""
+    """The machines whose SRC page carries them, as (signature, sigwrite or None beside MACHINES)."""
     if "MACHINES" in modules:
         present = present or runpy.run_path(str(_MACHINES_MANIFEST))["present"]
-        return tuple(c[2] for c in present(modules))
-    return tuple(MACHINE_SIGS[k] for k in PG_SWITCH if k in modules)
+        return tuple((c[2], None) for c in present(modules))
+    return tuple((MACHINE_SIGS[k], sym) for k, sym in _present(PG_SWITCH, modules))
 
 
 def machine_admits(modules, present=None):
@@ -790,7 +794,8 @@ def hooks_inc(modules, remix=None):
     out.append(f".set hk_pg_mc, {int('MACHINES' in modules)}")
     out += [".macro hk_pg_switch"]
     if "paste_guard" in on:
-        out += [f"    .long 0x{int.from_bytes(sig + bytes(1), 'big'):08x}, 0" for sig in page_switch(modules)]
+        out += [f"    .long 0x{int.from_bytes(sig + bytes(1), 'big'):08x}, {sym or 0}"
+                for sig, sym in page_switch(modules)]
     out += [".endm"]
     # the head's type routine answers every machine's row (machine_rows' box, machine_ui's double-tap);
     # beside MACHINES, each client without a pool of its own asks its own type routine for <prefix>_mc_row

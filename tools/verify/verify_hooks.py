@@ -1121,14 +1121,39 @@ def page_paste(on):
     a, b = carried[0], carried[-1]
     full = {0: a, 1: b}
 
-    def paste(tracks, t, machine, page_sig, values=bytes(range(50, 62)), buf=CLIP):
+    # the machine list's change, the oracle for a page that changes the machine: beside MACHINES mc_commit
+    # (part, track, row), else the leaving machine's sigwrite (d1 = 0) then the entering one's (d1 = 1)
+    DONE = 0x4700F000
+    u.mem_write(DONE, b"\x4e\x71")
+    u.hook_add(UC_HOOK_CODE, stop, begin=DONE, end=DONE)
+    carriers = list(mc_sigs) if mc_sigs else carried
+    rows = {k: 5 + i for i, k in enumerate(mc_sigs)}
+    sigwrites = dict(DECL["PG_SWITCH"])
+    POISON_AMP, POISON_LFO = bytes(range(0x11, 0x1D)), bytes(range(0x21, 0x3F))
+
+    def prep(tracks, t):
         part(tracks)
         u.mem_write(sym["hk_pg_refused"], b"\x00")
-        for a in (PARTX, SRAM):                                       # AMP and LFO: a paste leaves them alone
-            u.mem_write(a + 0x11A + 24 * t, bytes(range(0x11, 0x1D)))
-            u.mem_write(a + 0x2F2 + 30 * t, bytes(range(0x21, 0x3F)))
-            u.mem_write(a + 0x30 + 30 * t, bytes(range(0x70, 0x76)))  # FLEX's own PLAYBACK and SETUP bytes
+        for a in (PARTX, SRAM):                                       # AMP and LFO, and FLEX's own bytes
+            u.mem_write(a + 0x11A + 24 * t, POISON_AMP)
+            u.mem_write(a + 0x2F2 + 30 * t, POISON_LFO)
+            u.mem_write(a + 0x30 + 30 * t, bytes(range(0x70, 0x76)))
             u.mem_write(a + 0x1E0 + 30 * t, bytes(range(0x76, 0x7C)))
+
+    def the_list(was, now, t, machine):
+        if mc_sigs:
+            row = rows[now] if now else machine           # a stock machine's row is its byte
+            u.mem_write(STACK, b"".join(v.to_bytes(4, "big") for v in (DONE, PARTX, t, row)))
+            return go(sym["mc_commit"], {})[0] == DONE
+        for k, d1 in ((was, 0), (now, 1)):
+            if k:
+                u.mem_write(STACK, DONE.to_bytes(4, "big"))
+                if go(sym[sigwrites[k]], {8: PARTX, 0: t, 1: d1})[0] != DONE:
+                    return False
+        return True
+
+    def paste(tracks, t, machine, page_sig, values=bytes(range(50, 62)), buf=CLIP):
+        prep(tracks, t)
         u.mem_write(buf, values + page_sig + bytes(3) + b"\x05" + bytes([machine]))
         before = rb(PARTX, 0x18B2), rb(SRAM, 0x18B2)
         pc, x, seeds, sp = go(sym["hk_pg_page"], {4: 0, 5: t, 10: buf})
@@ -1136,10 +1161,21 @@ def page_paste(on):
             (x[3] & 0xFF, x[6], x[7] & 0xFF) == (machine, machine, 5) if pc == STORED else True
         after = rb(PARTX + 0x3C + 30 * t, 3), rb(SRAM + 0x3C + 30 * t, 3)
         same = (rb(PARTX, 0x18B2), rb(SRAM, 0x18B2)) == before
-        init = all(rb(a + 0x11A + 24 * t, 12) == bytes(range(0x11, 0x1D)) and
-                   rb(a + 0x2F2 + 30 * t, 30) == bytes(range(0x21, 0x3F)) for a in (PARTX, SRAM))
         flex = [rb(a + 0x30 + 30 * t, 6) + rb(a + 0x1E0 + 30 * t, 6) for a in (PARTX, SRAM)]
-        return pc, after, same, kept and sp and init, msg(), flex, rb(sym["hk_pg_refused"])[0]
+        refused = rb(sym["hk_pg_refused"])[0]
+        amp_lfo = [(rb(a + 0x11A + 24 * t, 12), rb(a + 0x2F2 + 30 * t, 30)) for a in (PARTX, SRAM)]
+        was = tracks.get(t) if tracks.get(t) in carriers else None
+        now = next((k for k in carriers if sigs[k] == page_sig), None) if machine == 1 else None
+        if pc != STORED:
+            listed = True
+        elif was == now:                                              # no machine change: AMP and LFO kept
+            listed = all(v == (POISON_AMP, POISON_LFO) for v in amp_lfo)
+        else:                                                         # a change: exactly the list's
+            got = rb(PARTX, 0x18B2), rb(SRAM, 0x18B2)
+            prep(tracks, t)
+            listed = the_list(was, now, t, machine) and (rb(PARTX, 0x18B2), rb(SRAM, 0x18B2)) == got \
+                and all(v != (POISON_AMP, POISON_LFO) for v in amp_lfo)
+        return pc, after, same, kept and sp and listed, msg(), flex, refused
 
     cases = [
         (f"{b}'s page onto a FLEX track beside {a} and {b} (a third)", (full | {4: "FLEX"}, 4, 1, sigs[b]),
@@ -1190,7 +1226,8 @@ def page_paste(on):
                     f"undo's answer tested{f' ({kbad})' if kbad else ''}")
     check(not bad, f"[{'+'.join(on)}] hk_pg_page: {len(cases)} cases -- a page carries its machine into both copies, "
                    f"past the limit it is refused with the machines' message and nothing changes, another page unsigns the "
-                   f"track, the same machine changes nothing; AMP and LFO never change; every register the store "
+                   f"track, the same machine changes nothing; a change leaves both copies exactly as the machine "
+                   f"list's change does (AMP and LFO reset), no change keeps AMP and LFO; every register the store "
                    f"reads is kept"
                    f"{f' ({bad})' if bad else ''}")
 
