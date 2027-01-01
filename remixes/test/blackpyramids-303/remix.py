@@ -6,6 +6,8 @@ from remix import stock
 REMIX = Remix(
     name="blackpyramids-303",
     family="mods", evidence=(
+        Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OCTABAM88", date="2026-12-29",
+                 note="BLKPYRAMD as a MACHINES client, its section with one-word branches: all good"),
         Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OB_BPSEC1", date="2026-12-15",
                  note="this set with the voice as a DSP section: plays and sounds as the author's standalone"),
         Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OCTABAM43", date="2026-11-19",

@@ -2,7 +2,7 @@
 the DSP56300) as a track machine, one per DSP core.
 
 Source: `upstream/` is Zac Kyoti's repository (Zac-Kyoti/octatrack-kyoti-fw,
-submodule, pinned to `c29f317`). The declaration is
+submodule, pinned to `beb3eaa`). The declaration is
 `upstream/octabam-modules/blackpyramids-303/manifest.py`: one DRAM unit (`bp_runtime.s`, the
 ColdFire runtime generated from its sources as a MACHINES client), re-linked and compared with the author's own
 bytes (`reference`) every build; 32 detours and the FLEX renderer `SymbolRef` (the machine list, SRC SETUP and the
@@ -35,6 +35,16 @@ MODULE = dataclasses.replace(MODULE, conflicts=tuple(
 MODULE = dataclasses.replace(
     MODULE, category=Category.MACHINES, author="Zac Kyoti", author_url="https://github.com/Zac-Kyoti",
     evidence=(Evidence(Level.EMULATOR, who="Zac Kyoti", date="2026-12-29",
+        ref="tools/verify/verify_hooks.py",
+        note="beside OCTA303 and WAVE CF (remixes/test/bp-machines): the FLEX renderer chain o3_render -> wc_render -> "
+             "ot_render -> stock; HOOKS' machine_ui draws BLKPYRAMD's 3 and its row 7 from ot_row_type in the built "
+             "image under Unicorn; MACHINES' gate; upstream/tools/ot303/verify_mc_client.py (its page on row 7, the "
+             "one-per-core refusal, parked knobs, SRC SETUP's rows) and octabam_image_check.py: all pass"),
+        Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="OCTABAM88", date="2026-12-29",
+        note="this MACHINES client form (remixes/test/blackpyramids-303, octabam main with the client merged): both "
+             "cores, ONE 303 PER CORE! from the list and a paste, its knobs back after FLEX and back with AMP and LFO "
+             "kept, WAVE in SRC SETUP, a project saved and reloaded, Part and pattern changes, ties and slides: all good"),
+        Evidence(Level.EMULATOR, who="Zac Kyoti", date="2026-12-29",
         ref="upstream/tools/ot303/host_check.py",
         note="the section with one-word branches (short_branches, dsp_asm -short): 923 P words on payload A and 920 "
              "on B (977 / 974 every branch long), the standalone's instructions; BIT-EXACT against the integer twin "
@@ -47,7 +57,7 @@ MODULE = dataclasses.replace(
              "ot_emu: STATIC -> BLKPYRAMD on T2 and T6 through MACHINES' commit (both Part copies, the defaults, its "
              "page as row 5's), a second on T2's core refused (bp_mc_admit, ONE 303 PER CORE!), BLKPYRAMD -> FLEX "
              "leaving the Part as stock left it, its knobs parked and back (PTCH and CUT through the signing), WAVE "
-             "edited in SRC SETUP: all pass. Not yet on a unit; every UNIT entry below is the earlier forms"),
+             "edited in SRC SETUP: all pass"),
         Evidence(Level.UNIT, unit="MKI", who="Zac Kyoti", image="BP_OBVRB2", date="2026-12-18",
         note="the section form (before the MACHINES client) beside SIDECHAIN_COMPRESSOR (key bus at Y:$7E00) and VERBERATION, in a local "
              "octabam-verbs set on main of that day: both voices play; SC keyed from BP on the same and the other "

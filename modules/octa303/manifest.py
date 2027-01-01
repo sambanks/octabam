@@ -171,8 +171,6 @@ MODULE = Module(
     conflicts=(
         ("SYNTH MACHINE", "both own the FLEX renderer entry 0x400d6438, the PLAYBACK resolver "
                           "load 0x40031ece and the command-byte copy 0x4000c634"),
-        ("BLACKPYRAMIDS_303", "both are a TB-303 rendered from the FLEX renderer entry 0x400d6438: "
-                              "BLACKPYRAMIDS_303 takes it alone, OCTA303 shares it through HOOKS's flex_render"),
     ),
     gates=(
         Gate(os.path.join(_TOOLS, "sim", "test_octa303.py"), remix_arg=False),
