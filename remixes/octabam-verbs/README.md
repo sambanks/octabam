@@ -44,7 +44,7 @@ effect and has no such words; octabam-bus's internal P is 584 words short of VIB
 
 | effect | FX1 | FX2 | words | cost a slot | |
 |---|---|---|---|---|---|
-| [VIBRATO](../../modules/vibrato/README.md) | ✓ | ✓ | 593 + 103 table | 4.5 % | pitch vibrato: sine, triangle, square trill, random; `SLOTS` at `FX1+FX2` |
+| [VIBRATO](../../modules/vibrato/README.md) | ✓ | ✓ | 583 + 103 table | 3 % | pitch vibrato: sine, triangle, square trill, random; `SLOTS` at `FX1+FX2` |
 | [TRANSIENT](../../modules/transient/README.md) | ✓ | ✓ | 258 + 99 table | 5.3 % | transient shaper |
 | [RESONATOR](../../modules/resonator/README.md) | ✓ | | 373 + 66 table | — | four resonant band-passes; FX1 only |
 

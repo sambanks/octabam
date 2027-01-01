@@ -24,7 +24,7 @@ CHARACTER and MODULATION carry (`tools/remix/stations.py`):
   (`remixes/test/vibrato-fx2`). An FX2 instance renders exactly what an FX1
   instance does; on one track FX2 follows FX1, so both slots is a vibrato on
   a vibrato. Eight instances on a core (FX1 and FX2 of its four tracks) are
-  about 36 % of a frame at the measured 4.5 % a slot.
+  about 25 % of a frame at the measured 3 % a slot.
 
 ## Knobs
 
@@ -64,6 +64,19 @@ Holding FUNCTION while turning a knob walks it through stops, one a detent, inst
 A FUNC jump on SPD or DEP goes through the same two-one-pole glide as any other jump, so it lands without a click.
 
 How: LOFI2's mechanism (see `modules/lofi2/README.md`, "FUNC stops"). `func_stops.s`, a ColdFire `Linked` unit, gives each continuous knob its own entry and table, planted at `P+0x12a + 4*slot` through `Param(word_12a=)`; SHP keeps the stock handler. `tools/verify/verify_vibrato_knobs.py` (a gate) assembles the unit alone and runs every entry under Unicorn: each table both ways and from every value, multi-detent turns, plain and pushed turns, and PERSONALIZE's FUNCTION + ENCODER.
+
+## Readouts
+
+The knobs print what they set, not 0-127 (`readouts.s`, a DRAM unit; LOFI2's form). On a FUNC stop the stop's name shows; between stops, the value itself. Five characters at most.
+
+| knob | on the stops | between them |
+|---|---|---|
+| SPD | 0.25, 0.5, 1Hz, 2Hz, 4Hz, 8Hz, 15.5 | Hz |
+| DEP | 0c, 1c, 5c, 10c, 25c, 50c, 75c, 100c | cents |
+| WID | 0, 30, 60, 90, 120, 150, 179 | degrees; on RND, where it is no phase, 0-127 |
+| SLEW, MIX | 0-127 | 0-127 |
+
+WID reads SHP on the open FX page of the current track. Stored values are unchanged. The knob gate compares every value with `vibrato_ref.py`'s laws.
 
 ## Design
 
@@ -109,23 +122,29 @@ block-based:
 - **Memory**: two 1,024-word lines (L at the allocator base, R at +$400), AGU
   modulo rings (every FX1 and FX2 base is 1024-aligned, the shared window's
   included); the r7 block's $00..$1f; a 103-word table (INC, PERW, DEV8,
-  33 words each, and the four FAC words). Code 563 words.
+  33 words each, and the four FAC words). Code 583 words.
 
 ## Load
+
+By the cycle model (`tools/build/interlock_scan.py vibrato --sweep`) an
+instance costs 99 cycles a sample at its dearest, 2.2 % of a core: about 48 in
+the sample loop and 51 of per-block work spread over 16 samples. The loop reads
+no r7 word: the two delays and the MIX run live in address registers (`r6`,
+`r4`, `r2`) and step there, and `r1` and `r3` walk the lines as modulo rings.
+All eight address registers are in use, so a value added to the loop goes in
+`y0` or in memory.
+
+On a MKII (OCTABAM59, 31 Dec 2026), FX1 of all eight tracks read 34-35 % on one
+core and 27-28 % on the other, 22-23 % and 16 % with no effect: 3 % a slot. The version before this loop read 4.5 %, and the 63.0 % below is its.
 
 No selectable configuration of VIBRATO alone can overload a core: its
 worst, eight instances on one core (SLOTS = FX1+FX2), measured 63.0 % of a
 frame at peak against the 95 % limit. Beside other effects the remix's bound
 is COSTS.md's: base + 4 x (dearest FX1 effect) + 4 x (dearest FX2 effect),
-with VIBRATO at 4.5 % a slot.
+with VIBRATO at 3 % a slot.
 
 ## Open
 
-- The glide's cost on the slot: 75 instructions a block more in dsp_host's
-  block meter (1,840 to 1,915 at SINE, one instance, 16 frames;
-  two calls of 38), about 4 %; the 4.5 % a
-  slot and 63.0 % for eight instances above were measured before it.
-- The slot cost on a unit.
 - Whether the swing cap (500 samples) should be traded for the lines' whole
   3,072-word slot (1,536 a channel needs the linear-plus-mask idiom).
 - An onset fade (depth rising after a trig) needs the trig on the DSP side.

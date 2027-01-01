@@ -21,8 +21,8 @@
 ;
 ; Per block (the knob decode, the phase n7 on, the knot): each channel's
 ; delay walks to its knot in a straight line, a 16th of the way a sample
-; (modulation's mo_knot). The sample loop is straight-line: no branch, one
-; callee (vb_tap, straight-line).
+; (modulation's mo_knot). The sample loop is straight-line: no branch, no
+; callee, its state in address registers.
 ;
 ; The r7 block ($00..$3f, all zeroed at init):
 ;   $00 LFO phase, Q23 cycles (persistent)    $01 line write phase (persistent)
@@ -104,6 +104,7 @@ proc:
         move    #>$ffffff,m5
         move    #>$ffffff,m4
         move    #>$ffffff,m1
+        move    #>$ffffff,m2
         move    #>$ffffff,m3
         move    #>$fab1e0,r5            ; the ptable's base, placed by the build
         move    r5,x:(r7+$15)           ; (the build wants the literal once)
@@ -355,68 +356,98 @@ vb_mixd:
         move    #>$1,x0
         move    x0,x:(r7+$14)           ; primed
 ; ---- the sample loop -------------------------------------------------------
-        move    #$1,n0                  ; (short immediate, stock's own form)
-        move    x:(r7+$0e),r2           ; line L
-        move    x:(r7+$0e),r6
-        move    #>$400,n6
-        move    (r6)+n6                 ; line R (r6, the page pointer, is not
-        move    #>$3ff,m5               ; read past here: the dispatcher reloads it)
-        move    x:(r7+$01),y0           ; the write phase
-        do      n7,>vbloopz
-; ---- advance the write phase and the MIX run -------------------------------
-        move    y0,a                    ; 0..1023, so phase + 1 is 1..1024: a2 = 0
-        add     #$1,a                    ; (6-bit immediate)
-        and     #>$3ff,a
-        move    x:(r7+$13),x0
-        move    a1,y0
-        move    x:(r7+$12),a
+; Everything carried from sample to sample lives in address registers, so the
+; loop reads no r7 word: r1/r3 = where L's/R's line is written next (modulo
+; rings), r6/r4 = delay L/R (n6/n4 its slope), r2 = the MIX run (n2 its step).
+; r6, the page pointer, is not read past here: the dispatcher reloads it.
+;
+; A channel, i and f the delay's whole and fraction (Q23), x the dry:
+;   t0 = line[w - i], t1 = the older neighbour, line[w] = x
+;   q = (t0 - x + f (t1 - t0)) / 2, floored;  out = x + m q + m q
+; L runs in b with a its helper, R the other way round, so each store waits
+; on nothing. The arithmetic is modulation's mo_tap and VIBRATO's old blend,
+; bit for bit: t0 + f (t1 - t0) lies between two line words, so the limiter
+; the old code passed it through never acted.
+        move    x:(r7+$01),a            ; the write phase, the last word written
+        move    n7,x0
         add     x0,a
-; ---- L: the tap, the line write, the blend ---------------------------------
-        move    x:(r7+$07),x0
-        move    a,x:(r7+$12)
-        move    x:(r7+$05),a
-        add     x0,a         r2,r5
-        move    a,x:(r7+$05)            ; delay L, Q11.12
-        bsr     vb_tap
-        move    a,x1                    ; tap L
-        move    y0,n5                   ; the write phase (a 24-bit word: no limiter)
-        move    r2,r5
-        move    x:(r0),b                ; dry L
-        move    x1,a
-        sub     b,a
-        asr     a            (r5)+n5    ; line L at the write phase (r5 loaded 3 cycles back)
-        move    b,y:(r5)                ; write line L (in the shift's gap)
-        move    a,x0                    ; (tap - dry)/2
-        move    x:(r7+$12),y1           ; m
-        mpy     x0,y1,a
-        asl     #$1,a,a
-        add     b,a
-        move    a,x:(r0)+               ; dry + m (tap - dry); r0 steps to R (the frame advance, 1 of 2)
-; ---- R ---------------------------------------------------------------------
-        move    x:(r7+$08),x0
-        move    x:(r7+$06),a
-        add     x0,a         r6,r5
-        move    a,x:(r7+$06)            ; delay R
-        bsr     vb_tap
-        move    a,x1                    ; tap R
-        move    y0,n5
-        move    r6,r5
-        move    x:(r0),b                ; dry R
-        move    x1,a
-        sub     b,a
-        asr     a            (r5)+n5    ; line R at the write phase
-        move    b,y:(r5)                ; write line R
+        and     #>$3ff,a
+        move    x:(r7+$01),b
+        add     #$1,b                   ; the next one (6-bit immediate)
+        move    a1,x:(r7+$01)           ; the phase this block ends on
+        and     #>$3ff,b
+        move    x:(r7+$0e),x0           ; the line base
+        add     x0,b
+        move    #>$3ff,m1
+        move    b1,r1                   ; line L
+        add     #>$400,b
+        move    #>$3ff,m3
+        move    b1,r3                   ; line R
+        move    #>$3ff,m5
+        move    x:(r7+$05),r6
+        move    x:(r7+$07),n6
+        move    x:(r7+$06),r4
+        move    x:(r7+$08),n4
+        move    x:(r7+$12),r2
+        move    x:(r7+$13),n2
+        do      n7,>vbloopz
+; ---- L -------------------------------------------------------------------
+        move    (r6)+n6                 ; delay L steps
+        move    r6,a                    ; ... Q11.12
+        asr     #$c,a,a                 ; i in a1; the fraction atop a0
+        move    r1,r5
+        move    a1,n5                   ; i
+        move    a0,b
+        lsr     b       (r2)+n2         ; f, Q23 (b1); the MIX run steps
+        move    x:(r0),x1               ; x, the dry
+        move    (r5)-n5
+        move    b1,y1                   ; f
+        move    y:(r5)-,b               ; t0 (the modulo steps r5 to i + 1)
+        move    y:(r5),a                ; t1
+        sub     b,a                     ; t1 - t0
+        sub     x1,b                    ; t0 - x
+        move    a,x0                    ; (limited)
+        mac     x0,y1,b                 ; + f (t1 - t0)
+        asr     b
+        move    r2,y1                   ; m
+        move    b,x0                    ; q
+        tfr     x1,a
+        move    x1,y:(r1)+              ; write line L
+        mac     x0,y1,a
+        mac     x0,y1,a                 ; x + 2 m q
+; ---- R: the same, a and b changed over -----------------------------------
+        move    (r4)+n4                 ; delay R steps
+        move    a,x:(r0)+               ; out L; r0 to R
+        move    r4,b
+        asr     #$c,b,b
+        move    r3,r5
+        move    b1,n5
+        move    b0,a
+        lsr     a
+        move    x:(r0),x1
+        move    (r5)-n5
+        move    a1,y1
+        move    y:(r5)-,a
+        move    y:(r5),b
+        sub     a,b
+        sub     x1,a
+        move    b,x0
+        mac     x0,y1,a
+        asr     a
+        move    r2,y1
         move    a,x0
-        move    x:(r7+$12),y1
-        mpy     x0,y1,a
-        asl     #$1,a,a
-        add     b,a
-        move    a,x:(r0)+               ; r0 steps to the next frame (2 of 2)
+        tfr     x1,b
+        mac     x0,y1,b
+        mac     x0,y1,b
+        move    x1,y:(r3)+              ; write line R (in the sum's gap)
+        move    b,x:(r0)+               ; out R; r0 to the next frame
 vbloopz:
-        nop
+        move    r6,x:(r7+$05)
+        move    r4,x:(r7+$06)
+        move    r2,x:(r7+$12)
+        move    #>$ffffff,m1
+        move    #>$ffffff,m3
         move    #>$ffffff,m5
-        move    y0,a
-        move    a1,x:(r7+$01)           ; the write phase
 vb_dry:
         rts
 
@@ -607,33 +638,4 @@ vb_knot:
         tlt     x0,b
         move    b,x:(r4+$2)
         move    (r4)+
-        rts
-
-; ---------------------------------------------------------------------------
-; vb_tap -- modulation's mo_tap: a = the delay in Q11.12, y0 = the write
-; phase, r5 = the line's base (m5 = $3ff) -> a = the tap, the fraction
-; blended toward the OLDER neighbour. Uses x0 y1 b n5. Straight-line.
-; Both callers enter with a0 = 0 and a in range (a delay and its slope, each
-; loaded from memory, added), so a needs no clean copy. The offset is worked
-; out first, in a; the fraction, in b, fills the gaps a result needs before it
-; is moved and n5 needs before the step (modulation's mo_tap does the same).
-; ---------------------------------------------------------------------------
-vb_tap:
-        move    a,b                     ; the total (positive, under 1: not limited)
-        asr     #$c,a,a                 ; (a0 takes the fraction's bits: a1 is what is read)
-        and     #>$fff,b
-        move    a1,x0                   ; i
-        move    y0,a                    ; the write phase
-        sub     x0,a
-        and     #>$3ff,a                ; (a2 may be stale: a1 is what is read)
-        asl     #$b,b,b                 ; the fraction, Q23
-        move    a1,n5
-        move    b1,y1                   ; f
-        move    (r5)+n5                 ; -> delay i
-        move    y:(r5)-,b               ; t0; the modulo steps r5 to delay i + 1
-        move    y:(r5),a                ; t1
-        sub     b,a                     ; t1 - t0
-        move    a,x0
-        mpy     x0,y1,a                 ; f (t1 - t0)
-        add     b,a
         rts
