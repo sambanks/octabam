@@ -10,7 +10,7 @@ Octatrack's AMP page and track effects.
 A Part supports at most two synth machines in total across WAVE,
 [OCTA-303](octa303.md) and, where installed, [SAWWW](sawww.md),
 [BLKPYRAMD](blackpyramids-303.md) and [GRANULAR](granular.md). Selecting a third shows `MACHINE LIMIT` and reverts
-the track to a plain FLEX machine. Pasting a track, a Part or a FLEX SRC page
+the track to a plain FLEX machine. Pasting a track, a Part or a WAVE SRC page
 (or undoing a paste) that would bring a third is refused the same way: nothing
 is pasted and the clipboard is kept. Loading a project with more than two
 converts the extra tracks to FLEX. Each playing machine takes a significant
@@ -42,6 +42,8 @@ MIDI notes on the track's channel play it in semitones, from an external keyboar
 Changing a track to or from WAVE starts it fresh, as a new track: its SRC, SRC SETUP, AMP, AMP
 SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps WAVE's
 knob values. FX1, FX2 and trig locks are kept. Choosing WAVE again on a WAVE track keeps its settings.
+
+Copying a WAVE track's SRC page copies the machine, as a stock machine's page does. Pasted onto another track, it makes that track a WAVE track with the copied values. Its AMP and LFO pages stay as they were, as a stock machine's page paste leaves them; choosing WAVE from the list sets them to its starting values. Another machine's SRC page pasted onto a WAVE track makes it that machine. An undo puts the page and the machine back; an undo that would bring a third machine into the Part shows `MACHINE LIMIT` and changes nothing.
 
 Where WAVE shares the machine list with DRUMMER, ANALOG BD, GRANULAR or
 BLKPYRAMD, each machine keeps its own knobs instead: a track switched from WAVE

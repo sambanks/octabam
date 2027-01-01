@@ -9,7 +9,7 @@ Octatrack's AMP page and track effects come after it.
 A Part supports at most two synth machines in total across SAWWW, WAVE,
 [OCTA-303](octa303.md) and, where installed, [BLKPYRAMD](blackpyramids-303.md)
 and [GRANULAR](granular.md). Selecting a third shows `MACHINE LIMIT` and reverts
-the track to a plain FLEX machine. Pasting a track, a Part or a FLEX SRC page
+the track to a plain FLEX machine. Pasting a track, a Part or a SAWWW SRC page
 (or undoing a paste) that would bring a third is refused the same way: nothing
 is pasted and the clipboard is kept. Loading a project with more than two
 converts the extra tracks to FLEX.
@@ -33,6 +33,8 @@ A note played from a key with the sequencer stopped keeps to its AMP settings;
 Changing a track to or from SAWWW starts it fresh, as a new track: its SRC, SRC SETUP, AMP, AMP
 SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps SAWWW's
 knob values. FX1, FX2 and trig locks are kept. Choosing SAWWW again on a SAWWW track keeps its settings.
+
+Copying a SAWWW track's SRC page copies the machine, as a stock machine's page does. Pasted onto another track, it makes that track a SAWWW track with the copied values. Its AMP and LFO pages stay as they were, as a stock machine's page paste leaves them; choosing SAWWW from the list sets them to its starting values. Another machine's SRC page pasted onto a SAWWW track makes it that machine. An undo puts the page and the machine back; an undo that would bring a third machine into the Part shows `MACHINE LIMIT` and changes nothing.
 
 Where SAWWW shares the machine list with DRUMMER, ANALOG BD, GRANULAR or
 BLKPYRAMD, each machine keeps its own knobs instead: a track switched from SAWWW

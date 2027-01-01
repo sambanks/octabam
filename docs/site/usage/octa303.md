@@ -10,7 +10,7 @@ OCTA-303 and the other synth machines installed: [WAVE](wavecf.md),
 [SAWWW](sawww.md), [BLKPYRAMD](blackpyramids-303.md) and
 [GRANULAR](granular.md)). Choosing OCTA-303 for
 a third track displays `MACHINE LIMIT` and assigns FLEX instead. Pasting a
-track, a Part or a FLEX SRC page (or undoing a paste) that would bring a third
+track, a Part or an OCTA-303 SRC page (or undoing a paste) that would bring a third
 is refused the same way: nothing is pasted and the clipboard is kept. If a
 loaded project has more than two, the extra tracks load as FLEX. Each playing voice uses a large share of the CPU,
 and running more than two causes the front panel to stop responding while
@@ -36,6 +36,8 @@ with TUNE at C3, CUT/RES/ENV/DEC at 64, and ACC at 0.
 Changing a track to or from OCTA-303 starts it fresh, as a new track: its SRC, SRC SETUP, AMP, AMP
 SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps OCTA-303's
 knob values. FX1, FX2 and trig locks are kept. Choosing OCTA-303 again on a OCTA-303 track keeps its settings.
+
+Copying an OCTA-303 track's SRC page copies the machine, as a stock machine's page does. Pasted onto another track, it makes that track an OCTA-303 track with the copied values. Its AMP and LFO pages stay as they were, as a stock machine's page paste leaves them; choosing OCTA-303 from the list sets them to its starting values. Another machine's SRC page pasted onto an OCTA-303 track makes it that machine. An undo puts the page and the machine back; an undo that would bring a third machine into the Part shows `MACHINE LIMIT` and changes nothing.
 
 Where OCTA-303 shares the machine list with DRUMMER, ANALOG BD, GRANULAR or
 BLKPYRAMD, each machine keeps its own knobs instead: a track switched from OCTA-303
