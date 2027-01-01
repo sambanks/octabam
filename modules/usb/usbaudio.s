@@ -197,6 +197,7 @@
 .set PF_CUE,       3
 .set PF_MASTER,    4
 .set PF_PREHS,     5            | PRE at high speed: the words alone, no stereo sum
+.set PF_MC,        (1<<PF_MAIN)+(1<<PF_CUE)   | MAIN and CUE, no tracks
 .set PF_DFLT,      (1<<PF_PRE)+(1<<PF_PREHS)+(1<<PF_MAIN)+(1<<PF_CUE)   | the default stream
 | Four samples as the ring holds them: the low byte cleared, then
 | little-endian. The caller stores them with one movem, a 16-byte write.
@@ -1294,6 +1295,16 @@ producer_usb:
 8:  tstb    usb_master
     beqs    8f
     bset    #PF_MASTER,%d6
+    | MAIN and CUE alone at high speed, CUE beside MAIN in one frame (MASTER
+    | TRACK off), have their own loop too.
+8:  cmpib   #PF_MC,%d6
+    bnes    8f
+    movel   %a1,%d0
+    beqs    8f                      | full speed: the sum, below
+    movel   prod_pm,%d0
+    addql   #8,%d0
+    cmpl    prod_pc,%d0
+    beq.w   .Lf_mc
 8:  btst    #PF_PRE,%d6             | PRE at high speed (a1 != 0): the usual
     beqs    1f                      | stream, tested first in every frame
     movel   %a1,%d0
@@ -1546,6 +1557,23 @@ producer_usb:
     addql   #8,%a0
     cmpal   %a5,%a3
     bcs     1b
+    bra     .Lf_produced
+
+| MAIN and CUE's 16 frames, the same way: one 16-byte store a frame, four frames
+| a turn. The frame is the two pairs, so MAIN's field walks the ring without a
+| gap (no tracks, no lag: it starts at this block's first frame).
+.Lf_mc:
+    moveal  prod_src,%a0
+    moveal  prod_pm,%a4
+    moveq   #4,%d1
+1:  .irp f,0,8,16,24
+    WORDS4  %a0, MAIN_CUE_MAIN_OFF+\f, MAIN_CUE_MAIN_OFF+4+\f, MAIN_CUE_CUE_OFF+\f, MAIN_CUE_CUE_OFF+4+\f
+    moveml  %d0/%d2-%d3/%d5,%a4@(2*\f)     | MAIN L R, CUE L R
+    .endr
+    lea     %a0@(32),%a0
+    lea     %a4@(64),%a4
+    subql   #1,%d1
+    bne     1b
     bra     .Lf_produced
 
 | ---- the runtime settings: cfgsel and the four config responders ----------
