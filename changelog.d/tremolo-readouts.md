@@ -1,0 +1,1 @@
+- **TREMOLO: the knobs read in real units** (`modules/tremolo`). SPD in Hz, or the division (1/8T) in CLK and CTRG; DEP in dB, WID and SPH in degrees, SKEW in %; on a FUNC stop the stop's name shows. The sound and the stored values are unchanged. Gate: `verify_tremolo_knobs`.
