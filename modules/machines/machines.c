@@ -38,7 +38,8 @@ extern const mc_page_fn mc_pages[];
 extern const mc_tick_fn mc_ticks[];         /* 0: none */
 extern const mc_keep_fn mc_keeps[];         /* 0: none */
 extern const mc_sign_fn mc_signs[];         /* 0: none */
-extern const uint32_t mc_limits[];          /* a client's tracks a Part may hold, 0: no limit */
+extern const uint32_t mc_limits[];          /* a client's tracks a Part may hold, 0: not counted */
+extern const uint32_t mc_part_limit;        /* the added machines a Part may hold, every counted client together */
 extern const mc_admit_fn mc_admits[];       /* 0: none */
 extern const mc_change_fn mc_changes[];     /* 0: none */
 /* machines.s: a0 = part, d0 = track, a1 = sig -> fn's d0: 0, or the message that refuses the track */
@@ -113,6 +114,41 @@ static unsigned held(const volatile uint8_t *part, int i, unsigned skip)
     for (t = 0; t < TRACKS; ++t)
         n += t != skip && mc_client(part, t) == i;
     return n;
+}
+
+/* How many of a Part's tracks other than `skip` a counted client (one with a limit) signs. */
+static unsigned held_all(const volatile uint8_t *part, unsigned skip)
+{
+    unsigned t, n = 0;
+    int i;
+    for (t = 0; t < TRACKS; ++t) {
+        i = t != skip ? mc_client(part, t) : -1;
+        n += i >= 0 && mc_limits[i] != 0;
+    }
+    return n;
+}
+
+/* Client i on track t of a Part is past a limit: the Part's other tracks hold `limit` of it, or
+ * mc_part_limit added machines of every counted client. A client without a limit is never refused. */
+static int over_limit(const volatile uint8_t *part, int i, unsigned t)
+{
+    return mc_limits[i] && (held(part, i, t) >= mc_limits[i] || held_all(part, t) >= mc_part_limit);
+}
+
+/* HOOKS' admit question (machines.s mc_part_admit: a0 = the Part', d0 = the track, a1 = the signature's
+ * place): a paste, an undo or a module's built Part (mc_admit_part) that would put a counted client's
+ * track into a Part past a limit is refused with MACHINE LIMIT. The caller has checked that the track is
+ * stored as FLEX. */
+uint32_t mc_part_check(const volatile uint8_t *part, unsigned t, const volatile uint8_t *sig)
+{
+    unsigned i;
+    uint32_t s = sig_at(sig);
+    if (t >= TRACKS)
+        return 0;
+    for (i = 0; i < mc_count; ++i)
+        if (mc_sigs[i] == s)
+            return over_limit(part, (int)i, t) ? (uint32_t)(uintptr_t)limit_msg : 0;
+    return 0;
 }
 
 /* One copy of a track's signature (the working Part's or its battery copy);
@@ -230,7 +266,7 @@ unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
         unsigned k;
         int first, first_c, enter, leave;
         if (i >= 0 && was != i) {
-            if (mc_limits[i] && held(part, i, t) >= mc_limits[i]) {
+            if (over_limit(part, i, t)) {
                 FN(NOTIFY, const char *, uint32_t)(limit_msg, 0x30);
                 i = -1;
             } else if (mc_admits[i]) {
@@ -327,8 +363,9 @@ void mc_ui_tick(void)
 /* The Part validator sees the base's defaults on a signed track's 12 knob
  * bytes (its ranges would clamp a client's values), then they are put back;
  * a client's keep hook saves and restores any other byte it borrows. A Part
- * with more of a client's tracks than its limit keeps the first in track
- * order; the rest are unsigned with the base's defaults and play as the base. */
+ * with more of a client's tracks than its limit, or more counted tracks than
+ * mc_part_limit, keeps the first in track order; the rest are unsigned with
+ * the base's defaults and play as the base. */
 extern int mc_stock_validate(void *part);
 int mc_validate(uint8_t *part)
 {
@@ -339,10 +376,12 @@ int mc_validate(uint8_t *part)
     for (t = 0; t < TRACKS; ++t) {
         who[t] = mc_client(part, t);
         if (who[t] >= 0 && mc_limits[who[t]]) {
-            unsigned before = 0, u;
-            for (u = 0; u < t; ++u)
+            unsigned before = 0, all = 0, u;
+            for (u = 0; u < t; ++u) {
                 before += who[u] == who[t];
-            if (before >= mc_limits[who[t]]) {
+                all += who[u] >= 0 && mc_limits[who[u]] != 0;
+            }
+            if (before >= mc_limits[who[t]] || all >= mc_part_limit) {
                 part[SIG + 30u * t] = part[SIG + 30u * t + 1] = part[SIG + 30u * t + 2] = 0;
                 for (k = 0; k < 6; ++k) {
                     part[KNOBS1 + 30u * t + k] = stock[k];

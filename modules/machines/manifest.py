@@ -16,24 +16,31 @@ from remix.schema import (Category, Detour, Evidence, Gate, Kind, Level, Linked,
 H = bytes.fromhex
 
 FLEX = 1
+# How many added machines a Part may hold, every counted client together (a client with a `limit`):
+# HOOKS' MC_LIMIT (modules/hooks), from the same measurement. Counted per client only, two of each of
+# WAVE, OCTA-303 and BLKPYRAMD in one Part lagged the UI and the sound, drifted against an external
+# clock, crackled and sometimes crashed.
+PART_LIMIT = 2
 # (module key, symbol prefix, signature, name, base machine, plays the base's slot, hooks, limit).
 # The signature is two ASCII bytes and a version byte. A client exports
 # `<prefix>_mc_defaults`, the 12 knob bytes a track gets when first signed (page 1, then
 # page 2), and its hooks: `page` is required (<prefix>_mc_page(type_ptr) -> the PLAYBACK
-# descriptor), `tick`, `keep`, `sign`, `admit` and `change` are optional. `limit` is how many
-# of the client's tracks a Part may hold, 0 for no limit. `admit` is in HOOKS' admit ABI and
-# joins HOOKS' admit table too (modules/hooks machine_admits).
+# descriptor), `tick`, `keep`, `sign`, `admit` and `change` are optional. `limit` is 0 for a
+# machine light enough for every track, not counted; else the client counts toward the Part's
+# PART_LIMIT added machines, and a Part holds at most `limit` of its own tracks. `admit` is in
+# HOOKS' admit ABI and joins HOOKS' admit table too (modules/hooks machine_admits).
 CLIENTS = (
+    # any of the eight tracks (their READMEs): not counted
     ("DRUMMER", "dr", b"DR\x01", "DRUMMER", FLEX, True, ("page", "tick", "keep"), 0),
     ("ANALOG BD", "ab", b"AB\x01", "ANALOG BD", FLEX, False, ("page",), 0),
-    # WAVE's, OCTA-303's and SAWWW's cost bounds each at two a Part; their paste guards are HOOKS's (*_admit)
     ("WAVE CF", "wc", b"WV\x01", "WAVE", FLEX, False, ("page", "sign"), 2),
     ("OCTA303", "o3", b"TB\x01", "OCTA-303", FLEX, False, ("page", "sign"), 2),
     ("SAWWW", "sw", b"SW\x01", "SAWWW", FLEX, False, ("page", "sign"), 2),
-    # one per DSP core is its admit hook's (bp_mc_admit, ONE 303 PER CORE!); its change hook keeps its own knobs
-    # and FLEX's while the track is the other machine, and leaves AMP and LFO alone
-    ("BLACKPYRAMIDS_303", "bp", b"OT\x01", "BLKPYRAMD", FLEX, False, ("page", "keep", "admit", "change"), 0),
-    ("GRANULAR", "gr", b"GR\x01", "GRANULAR", FLEX, True, ("page",), 0),
+    # one per DSP core on top is its admit hook's (bp_mc_admit); its change hook keeps its own
+    # knobs and FLEX's while the track is the other machine, and leaves AMP and LFO alone
+    ("BLACKPYRAMIDS_303", "bp", b"OT\x01", "BLKPYRAMD", FLEX, False, ("page", "keep", "admit", "change"), 2),
+    # a dense track takes about a sixth of the ColdFire's frame (its README)
+    ("GRANULAR", "gr", b"GR\x01", "GRANULAR", FLEX, True, ("page",), 2),
 )
 HOOKS = ("page", "tick", "keep", "sign", "admit", "change")
 TRACKS = 8
@@ -72,8 +79,9 @@ def check_clients(clients):
                              f"or backslash (it is written into an .asciz)")
         if "page" not in hooks or not set(hooks) <= set(HOOKS):
             raise ValueError(f"{where}: hooks {hooks!r} -- 'page' and any of {HOOKS}")
-        if not isinstance(limit, int) or isinstance(limit, bool) or not 0 <= limit < TRACKS:
-            raise ValueError(f"{where}: limit {limit!r} -- 0 (none) or 1..{TRACKS - 1} tracks a Part")
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 0 <= limit <= PART_LIMIT:
+            raise ValueError(f"{where}: limit {limit!r} -- 0 (not counted) or 1..{PART_LIMIT} tracks a Part "
+                             f"(PART_LIMIT counts every machine with a limit)")
         seen_sig[sig], seen_prefix[prefix] = key, key
 
 
@@ -93,7 +101,7 @@ def machines_inc(modules, remix=None):
     hook = lambda c, h: f"{c[1]}_mc_{h}" if h in c[6] else "0"            # noqa: E731
     out = [f".set MC_END, {5 + n}", "        .balign 4",
            "        .global mc_count, mc_sigs, mc_defaults, mc_flags, mc_limits, mc_pages, mc_ticks, mc_keeps, mc_signs",
-           "        .global mc_admits, mc_changes",
+           "        .global mc_admits, mc_changes, mc_part_limit",
            "        .global mc_src_names, mc_pb_table"]
     if n <= STOCK_PB_MAX:
         out.append(f"        .set mc_pb_table, 0x{STOCK_PB_TABLE:08x}")
@@ -104,6 +112,7 @@ def machines_inc(modules, remix=None):
         out += ["        .long 0" for _ in range(n)]
         out += ["        .text", "        .balign 4"]
     out.append(f"mc_count: .long {n}")
+    out.append(f"mc_part_limit: .long {PART_LIMIT}")
     out.append("mc_sigs:")
     out += [f"        .long 0x{int.from_bytes(c[2] + bytes(1), 'big'):08x}" for c in on]
     out.append("mc_defaults:")

@@ -318,7 +318,8 @@ MC_MAX = 3
 # The machines a Part may hold at once, all kinds together. Each present machine is built with it
 # (`MC_LIMIT`) and counts every machine's signature (`mc_sig_table`), not only its own. One MKII, meter
 # only, fresh start, 2 Nov 2026: ColdFire frame-interrupt share 25.3 % idle, 65.5 % with 2 OCTA-303
-# machines, 83.2 % with 4; near 98 % the panel stops answering.
+# machines, 83.2 % with 4; near 98 % the panel stops answering. MACHINES keeps the same number for its
+# clients (modules/machines PART_LIMIT; its gate checks the two agree).
 MC_LIMIT = 2
 # What each machine signs a FLEX track with: Part' + 0x3c + 30 * track, three bytes
 # (OCTA303 'T' 'B' 1; ANALOG BD 'A' 'B' 1; CX OSC 'C' 'X' 1, page.s SIG_OFF 0x8edbc = PART_OFF + 0x3c).
@@ -416,7 +417,8 @@ def mc_pokes(n):
 # FLEX track the store would put into the Part; a refusal stores nothing,
 # keeps the clipboard, takes stock's own "nothing stored" exit and shows the
 # message (MACHINE LIMIT). On with OCTA303 or WAVE CF, even one alone, and
-# with a MACHINES client that names an `admit` hook (machine_admits); CX OSC
+# with a MACHINES client that has a limit or names an `admit` hook
+# (machine_admits: MACHINES' mc_part_admit keeps the Part's limit); CX OSC
 # alone keeps its own guards at the same sites (modules/cxosc machine.s).
 PASTE_GUARD = (
     ("OCTA303", "o3_admit"),
@@ -428,14 +430,19 @@ PASTE_GUARD_ON = ("OCTA303", "WAVE CF", "SAWWW")     # the machines whose limit 
 
 
 def machine_admits(modules, present=None):
-    """The admit routines of MACHINES' clients present that name an `admit` hook
-    (modules/machines CLIENTS), as (key, `<prefix>_mc_admit`), in row order:
-    MACHINES asks the same routine at its commits. `present` is MACHINES'
-    present() (its gate passes its test clients')."""
+    """MACHINES' admit routines: its own `mc_part_admit` first when a client
+    present counts toward the Part's limit (a `limit`: modules/machines
+    PART_LIMIT, the same number as MC_LIMIT), then those of its clients present
+    that name an `admit` hook (modules/machines CLIENTS), as (key,
+    `<prefix>_mc_admit`), in row order: MACHINES asks the same routines at its
+    commits. `present` is MACHINES' present() (its gate passes its test
+    clients')."""
     if "MACHINES" not in modules:
         return ()
     present = present or runpy.run_path(str(_MACHINES_MANIFEST))["present"]
-    return tuple((c[0], f"{c[1]}_mc_admit") for c in present(modules) if "admit" in c[6])
+    on = present(modules)
+    own = (("MACHINES", "mc_part_admit"),) if any(c[7] for c in on) else ()
+    return own + tuple((c[0], f"{c[1]}_mc_admit") for c in on if "admit" in c[6])
 
 
 def admits(modules, present=None):
@@ -601,7 +608,7 @@ def _pb_page_present(modules):
 def bridged(modules) -> tuple[str, ...]:
     """The bridges a selection of module keys needs: those with two or more
     participants in it (paste_guard: OCTA303, WAVE CF or SAWWW, even alone,
-    or a MACHINES client with an `admit` hook; machine_ui: any one machine;
+    or a MACHINES client with a limit or an `admit` hook; machine_ui: any one machine;
     setup_edit: any one machine that is not a MACHINES client)."""
     mc_rows = len(machines(modules)) >= 2
     out = []

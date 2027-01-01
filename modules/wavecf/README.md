@@ -31,8 +31,8 @@ ANALOG BD. MACHINES then holds the machine list, SRC SETUP, the Part validator a
 drops its own list detours and pokes. WAVE answers MACHINES with `wc_mc_page` (its PLAYBACK record),
 `wc_mc_defaults` (`wc_mdefs`) and `wc_mc_sign`: on a first signing, the finite AMP (ATK 0, HOLD 40, REL 56) in the
 copy signed and, for the playing Part, the live lane. `wc_type` reads its row from `wc_mc_row`. The limit there
-counts WAVE tracks only, two a Part (MACHINES's `limit`); HOOKS' paste guard keeps it on paste and undo through
-`wc_admit`. MACHINES conflicts with OCTA303 and CX OSC, so WAVE beside MACHINES has neither. Without MACHINES, WAVE's
+is MACHINES's: two added machines a Part, WAVE and the other counted clients together (`PART_LIMIT`); HOOKS'
+paste guard keeps it on paste and undo through MACHINES's `mc_part_admit`. MACHINES conflicts with OCTA303 and CX OSC, so WAVE beside MACHINES has neither. Without MACHINES, WAVE's
 build is byte-identical to a build without this mode. Test remix: `test/wavecf-machines`.
 
 ## Using it
