@@ -1,0 +1,1 @@
+- **LOFI2: about half the DSP load, same sound.** `modules/lofi2`: Jannik Aßfalg's engine from Modwerk, which runs each stage over the whole block instead of every stage for each sample; the output is the same bit for bit. DOWN and UP 409 to 194 executed instructions a sample, RING 253 to 131. Sixteen copies run at once on a MKII at the heaviest settings (DSP0 70 %, DSP1 63 %).
