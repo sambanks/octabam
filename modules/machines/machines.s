@@ -14,7 +14,7 @@
         .global mc_setup_open, mc_chooser_open, mc_setup_edit6, mc_setup_draw6
         .global mc_main_commit, mc_src_commit, mc_src_commit2
         .global mc_validate_entry, mc_stock_validate, mc_tick, mc_resolve_pb
-        .global mc_lfo_pb, mc_setup_key, mc_row_type, mc_call_admit
+        .global mc_lfo_pb, mc_setup_key, mc_row_type, mc_call_admit, mc_part_admit
 
         .equ    ROW0, 5
         .equ    MC_SLOT_BIT, 8              | mc_flags: the client plays the base's slot
@@ -65,6 +65,24 @@ mc_call_admit:
         movea.l 20(%sp),%a1
         jsr     (%a2)
         movea.l (%sp)+,%a2
+        rts
+
+| mc_part_admit, in HOOKS' admit ABI (a0 = Part', d0 = the track, a1 = the
+| signature's place -> d0 = 0, or MACHINE LIMIT when a counted client's track
+| there would put the Part past a limit; tst.l done; every other register
+| kept): mc_part_check. In HOOKS' admit table, so a paste, an undo and
+| mc_admit_part keep the Part's limit.
+mc_part_admit:
+        lea     -12(%sp),%sp
+        movem.l %d1/%a0-%a1,(%sp)
+        move.l  %a1,-(%sp)
+        move.l  %d0,-(%sp)
+        move.l  %a0,-(%sp)
+        jsr     mc_part_check
+        lea     12(%sp),%sp
+        movem.l (%sp),%d1/%a0-%a1
+        lea     12(%sp),%sp
+        tst.l   %d0
         rts
 
 | 0x400334d8, the name of row 4(sp): a client's name, else stock's formatter.

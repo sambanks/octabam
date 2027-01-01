@@ -7,16 +7,15 @@ Octatrack's AMP page and track effects.
 
 ## Limit
 
-A Part supports at most two synth machines in total across WAVE and
-[OCTA-303](octa303.md). Selecting a third shows `MACHINE LIMIT` and reverts
+A Part supports at most two synth machines in total across WAVE,
+[OCTA-303](octa303.md) and, where installed, [SAWWW](sawww.md),
+[BLKPYRAMD](blackpyramids-303.md) and [GRANULAR](granular.md). Selecting a third shows `MACHINE LIMIT` and reverts
 the track to a plain FLEX machine. Pasting a track, a Part or a FLEX SRC page
 (or undoing a paste) that would bring a third is refused the same way: nothing
 is pasted and the clipboard is kept. Loading a project with more than two
 converts the extra tracks to FLEX. Each playing machine takes a significant
 share of processor time, and running more than two causes the front panel to
-stop responding even while audio continues to play. In a remix where WAVE sits
-beside [DRUMMER](drummer.md) on the machine list, the limit counts WAVE tracks
-only: two a Part. On a track without an active WAVE voice, WAVE checks the
+stop responding even while audio continues to play. [DRUMMER](drummer.md) and ANALOG BD tracks are not counted. On a track without an active WAVE voice, WAVE checks the
 machine assignment only when a voice starts.
 
 WAVE is in Octabam, Octabam Verbs and Octabam Bus. On an image without it, a WAVE track plays as FLEX. If that image has

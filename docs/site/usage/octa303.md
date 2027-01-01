@@ -6,7 +6,9 @@ TB-303s (Din Sync's x0xb0x reference set, tinyloops' accents, rolandclan's one-s
 ## Limit
 
 A Part supports at most two OCTA-303 tracks (or two tracks total across
-OCTA-303 and [WAVE](wavecf.md) when both are installed). Choosing OCTA-303 for
+OCTA-303 and the other synth machines installed: [WAVE](wavecf.md),
+[SAWWW](sawww.md), [BLKPYRAMD](blackpyramids-303.md) and
+[GRANULAR](granular.md)). Choosing OCTA-303 for
 a third track displays `MACHINE LIMIT` and assigns FLEX instead. Pasting a
 track, a Part or a FLEX SRC page (or undoing a paste) that would bring a third
 is refused the same way: nothing is pasted and the clipboard is kept. If a

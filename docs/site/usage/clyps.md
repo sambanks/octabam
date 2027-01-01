@@ -136,10 +136,13 @@ copy, paste and clear. Name the variations of each part in a bank, and the view 
 
 The machine modules limit how many of their tracks a Part can hold, and CLYPS keeps those limits:
 
-- **BLACKPYRAMIDS_303**: one BLKPYRAMD on T1-4 and one on T5-8. Over the limit, the screen says ONE 303 PER CORE!.
-- **OCTA303**, **WAVE CF**, **SAWWW** and **CX OSC**: each machine's own limit, the one its machine list
-  keeps. CLYPS asks the machines themselves. Over a limit, the screen shows the machine's own message, as its
-  machine list does: MACHINE LIMIT (SAWWW: MAX 2 MACHINES).
+- **Two added machines a Part**: OCTA303, WAVE CF, SAWWW, BLACKPYRAMIDS_303 and GRANULAR together, the
+  machine list's limit. DRUMMER and ANALOG BD are not counted.
+- **BLACKPYRAMIDS_303**: on top, one BLKPYRAMD on T1-4 and one on T5-8.
+- **CX OSC**: its own limit, the one its machine list keeps.
+
+CLYPS asks the machines themselves. Over a limit, the screen shows the machine list's own message: MACHINE
+LIMIT (SAWWW without the other machines: MAX 2 MACHINES).
 
 Each limit applies to anything that brings a sound with it: a load with its sound, a temp save put
 back and a reload from the card. A load that would break a limit is refused whole: nothing loads, not

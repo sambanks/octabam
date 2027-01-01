@@ -11,7 +11,7 @@ The engine is a fixed-point port of CHOMPI WAVE's voice (MIT, Copyright (c) 2026
 LICENSE-CHOMPI), reduced to what the Octatrack does not already have. The machine scaffold -- the list row,
 SRC SETUP, the Part validator, the page clone and the render call -- is modules/octa303's, copied; beside
 OCTA303 the two share the sites through HOOKS (machine_rows, chrom_pitch) and one limit,
-MC_LIMIT machines in a Part. Beside MACHINES, WAVE is one of its clients (limit two, a sign hook): MACHINES holds
+MC_LIMIT machines in a Part. Beside MACHINES, WAVE is one of its clients (counted in its Part limit, a sign hook): MACHINES holds
 the list, SRC SETUP, the validator and the pages, and WAVE keeps its engine's sites (_select).
 """
 import os

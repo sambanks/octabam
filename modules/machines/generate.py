@@ -14,6 +14,7 @@ SAMPLE_INC = """.set MC_END, 7
 .global mc_pb_table
 .set mc_pb_table, 0x400d5f38
 mc_count: .long 2
+mc_part_limit: .long 2
 mc_sigs: .long 0, 0
 mc_defaults: .long 0, 0
 mc_flags: .long 0, 0

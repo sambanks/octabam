@@ -15,7 +15,10 @@ A musician sees no MACHINES of its own: every added machine in the remix
 appears after stock's five on the track's machine list and in SRC SETUP.
 Choosing one makes the track a FLEX track signed by that machine. Until then
 SRC SETUP's knobs do nothing on its row, so browsing the list keeps the sound. Choosing
-FLEX or any stock machine again clears the signature. A change to or from an added machine
+FLEX or any stock machine again clears the signature. A Part holds two added machines at
+most, WAVE, OCTA-303, SAWWW, BLKPYRAMD and GRANULAR together: a third, chosen or pasted,
+shows MACHINE LIMIT and the track stays FLEX. DRUMMER and ANALOG BD run on every track
+and are not counted. A change to or from an added machine
 starts the track fresh, as CX OSC does: the new machine's knob defaults (FLEX's
 when it leaves for a stock machine) and the stock new-track AMP, AMP SETUP, LFO
 and LFO SETUP, in the Part, its battery copy and the live lane. FX1, FX2 and the
@@ -31,9 +34,11 @@ them back to FLEX.
 ## Writing a client
 
 1. Add the module to `CLIENTS` in `manifest.py`: key, prefix, signature,
-   name, base, whether it plays the base's slot, its hooks, and its limit (how
-   many of its tracks a Part may hold, 0 for none: a choice past it shows
-   MACHINE LIMIT and stores the base).
+   name, base, whether it plays the base's slot, its hooks, and its limit: 0
+   for a machine light enough for every track, else 1 or 2. A client with a
+   limit counts toward the Part's two added machines, all such clients
+   together (`PART_LIMIT`), and a Part holds at most `limit` of its own
+   tracks. A choice past either shows MACHINE LIMIT and stores the base.
 2. Declare `requires=("MACHINES",)` in the module's manifest, and claim none of
    the sites in the spec.
 3. Export `<prefix>_mc_defaults` (12 bytes) and `<prefix>_mc_page`, plus
@@ -50,7 +55,7 @@ DRUMMER (`modules/drummer/adapter.c`) and ANALOG BD
 (`modules/analog-bassdrum/control.c`) are the reference clients; WAVE CF
 (`modules/wavecf/wavecf.s`, `wc_mc_*`), OCTA303 (`modules/octa303/octa303.s`,
 `o3_mc_*`) and SAWWW (`modules/sawww/sawww.s`, `sw_mc_*`) are dual-mode clients
-with a limit of two tracks a Part and a sign hook. GRANULAR
+with a limit and a sign hook. GRANULAR
 (`modules/granular/granular.c`, `gr_mc_*`) is one that plays its base's slot.
 
 ## How it works
@@ -78,7 +83,8 @@ OCTA303 and WAVE CF each carried a copy of, and from HOOKS's scrolling list
 ## Gate
 
 `verify.py` runs MACHINES under Unicorn with zero to four test clients (TB has
-a sign hook and a limit of one, TC an admit and a change hook; four clients
+a sign hook and a limit of one, TC an admit and a change hook and a limit of
+two; four clients
 exercise `mc_pb_table` moved into DRAM past stock `PB_TABLE`'s three spare
 rows). It checks:
 
@@ -89,8 +95,12 @@ rows). It checks:
 - SETUP's editor and drawer;
 - the page resolver and LFO names;
 - the tick and the validator;
-- the limit: a refused choice from the list and SRC SETUP, the same client
-  again, a client without a limit, and a loaded Part over the limit;
+- a client's limit: a refused choice from the list and SRC SETUP, the same
+  client again, a client without a limit, and a loaded Part over the limit;
+- the Part's limit over two counted clients: a refused third from the list
+  and SRC SETUP, a client without a limit beside them, a counted track
+  changing client, a loaded Part over it, `mc_part_admit` in HOOKS' admit
+  ABI, and HOOKS' `MC_LIMIT` being the same number;
 - the admit hook: its registers, a refusal from the list and SRC SETUP that
   changes nothing, the same client again, and HOOKS' admit table;
 - the change hook: in place of the defaults and the init, on entering and

@@ -47,7 +47,7 @@ it.
 | base | the stock machine the track stays underneath: `FLEX` |
 | slot | the client plays its base's sample slot: RIGHT on its row in SRC SETUP opens the base's slot list |
 | hooks | the hooks the client implements (below) |
-| limit | how many of the client's tracks a Part may hold, 0 for no limit |
+| limit | 0 for a machine light enough to run on every track, not counted; else the client counts toward the Part's limit (below), and a Part holds at most `limit` of its tracks |
 
 A client exports:
 
@@ -63,7 +63,8 @@ With no client present, MACHINES pokes nothing and stock's five rows stand.
 `manifest.py` refuses an entry the tables cannot serve: a signature or a
 prefix another client has, a signature of any other shape (HOOKS refuses one
 in `MACHINE_SIGS` too; `schema.machine_signature_error`), a name over nine characters or holding a quote or a
-backslash, a base other than FLEX, hooks without `page`, or a limit outside 0..7.
+backslash, a base other than FLEX, hooks without `page`, or a limit outside 0..2
+(`PART_LIMIT`).
 
 ## What MACHINES does
 
@@ -71,16 +72,19 @@ backslash, a base other than FLEX, hooks without `page`, or a limit outside 0..7
   the client's signature, in the working Part and its battery copy. A
   first signing writes the client's defaults; choosing the same client again
   keeps the knobs. Choosing any other row clears a client's signature.
-- **The limit.** Choosing a client's row on a track of a Part whose other
-  tracks already hold `limit` of that client shows `MACHINE LIMIT` and
-  stores the base, unsigned in both copies. Choosing the same client again
-  on its own track is never refused. A Part loaded with more keeps the
-  client's first `limit` tracks in track order: the validator unsigns the
-  rest, gives them the base's defaults, and they play as the base. Copy and
-  paste keep no limit of MACHINES's: a client that needs one there answers
-  HOOKS' paste guard itself, with its `admit` hook.
+- **The limit.** A Part holds at most two added machines of the clients
+  with a limit, all of them together (`PART_LIMIT`, HOOKS' `MC_LIMIT`), and
+  at most `limit` of any one of them. Choosing a counted client's row on a
+  track of a Part whose other tracks are already at either limit shows
+  `MACHINE LIMIT` and stores the base, unsigned in both copies. Choosing the
+  same client again on its own track is never refused, and a client without
+  a limit is never counted or refused. A Part loaded with more keeps the
+  first counted tracks in track order: the validator unsigns the rest, gives
+  them the base's defaults, and they play as the base. MACHINES's
+  `mc_part_admit` asks the same question in HOOKS' admit table, so a paste,
+  an undo and `mc_admit_part` keep the limit too.
 - **Admit.** A client with an `admit` hook is asked before a track of
-  another machine becomes it, after the limit. A refusal shows the hook's
+  another machine becomes it, after the limits. A refusal shows the hook's
   message and changes nothing: the track keeps its machine and both copies
   of the Part stay as they were. The same routine is in HOOKS' admit table,
   so a paste, an undo and `mc_admit_part` ask it too.
@@ -159,6 +163,8 @@ A client that needs another stock site claims it itself, as any module does.
 - **The base is FLEX.** The validator masks a client's knobs with FLEX's
   defaults, so `CLIENTS` refuses another base until it looks them up per
   base.
-- **A machine's CPU cost** is the client's to bound, with its `limit` (two
-  tracks a Part each for WAVE CF, OCTA303 and SAWWW, enforced on paste by
-  HOOKS's `paste_guard`).
+- **A machine's CPU cost** is bounded by the Part's limit: two added
+  machines a Part, every client with a `limit` together (WAVE CF, OCTA303,
+  SAWWW, BLACKPYRAMIDS_303 and GRANULAR). DRUMMER and ANALOG BD run on every
+  track and are not counted. BLACKPYRAMIDS_303 adds one per DSP core with
+  its `admit` hook.

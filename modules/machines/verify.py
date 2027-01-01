@@ -2,15 +2,17 @@
 """MACHINES's gate (docs/specs/MACHINES.md).
 
 1. Under Unicorn, MACHINES's unit linked with up to four test clients (TA
-   plays its base's slot, with a tick and a keep hook; TB has a sign hook and
-   a limit; TC has an admit and a change hook; TD, a fourth, moves mc_pb_table
+   plays its base's slot, with a tick and a keep hook, and counts toward no
+   limit; TB has a sign hook and a limit of one; TC has an admit and a change
+   hook and a limit of two; TD, a fourth, moves mc_pb_table
    into DRAM), for none to four clients: each track's row, the names, the list's drawer and box over every
    top row, the commits from every starting machine (the Part and its battery
    copy, the defaults on a first signing only, the change hook in place of
    the defaults and the init), SRC SETUP's pick of the base's slot list,
    SETUP's editor and drawer, the page resolver, LFO SETUP's names, the UI
-   tick, the Part validator, the limit, the admit hook's question and
-   refusal, and HOOKS' admit table.
+   tick, the Part validator, a client's limit, the Part's limit over every
+   counted client (the commits, the validator and mc_part_admit in HOOKS'
+   admit ABI), the admit hook's question and refusal, and HOOKS' admit table.
 2. With the real clients (DRUMMER): every hook MACHINES's tables name
    links.
 3. Installed (when out/mainos_bus.bin is a remix carrying MACHINES, given as
@@ -39,7 +41,7 @@ FLEX = 1
 TEST_CLIENTS = (
     ("TA", "ta", b"TA\x01", "TESTA", FLEX, True, ("page", "tick", "keep"), 0),
     ("TB", "tb", b"TB\x02", "TESTB", FLEX, False, ("page", "sign"), 1),
-    ("TC", "tc", b"TC\x03", "TESTC", FLEX, False, ("page", "admit", "change"), 0),
+    ("TC", "tc", b"TC\x03", "TESTC", FLEX, False, ("page", "admit", "change"), 2),
     ("TD", "td", b"TD\x04", "TESTD", FLEX, False, ("page",), 0),
 )
 PAGES = {"TA": 0x41A00000, "TB": 0x41B00000, "TC": 0x41B80000, "TD": 0x41BC0000}
@@ -582,16 +584,103 @@ def unicorn(clients):
     check((rd(ADMITS), rd(TOASTS), rd(CHANGES), rb(PARTX + 0x3C + 120, 3)) == (0, 0, 0, b"TC\x03"),
           f"[{name}] TC again on its own track: not asked, kept, no change hook")
 
-    # 12. HOOKS' admit table carries each client's admit hook, and turns its paste guard on
+    # 12. the Part's limit: TB (limit one) and TC (limit two) count together, at most PART_LIMIT a Part; TA
+    # (no limit) is not counted
+    lim = DECL["PART_LIMIT"]
+
+    def commit(t, row, via="list"):
+        if via == "list":
+            run(sym["mc_main_commit"], 0x40079822, {0: 0, 1: t, 4: row, 8: PARTX + 0x22 + t, 9: BANK})
+        else:
+            wr(SRC_CURSOR, row)
+            run(sym["mc_src_commit"], 0x4005A61C, {0: 0, 2: t, 9: BANK})
+
+    def part_of(*tracks):
+        reset()
+        for t, k in tracks:
+            track(t, k)
+            track(t, k, SRAM)
+
+    out = {}
+    for via in ("list", "src"):
+        part_of((1, "TB"), (2, "TC"))
+        track(4, "flex")
+        commit(4, rows["TC"], via)
+        out[via] = (rb(PARTX + 0x22 + 4)[0], rb(PARTX + 0x3C + 120, 3), rb(SRAM + 0x3C + 120, 3), rd(TOASTS),
+                    rd(ADMITS), rd(CHANGES))
+    check(lim == 2 and all(v == (FLEX, bytes(3), bytes(3), 1, 0, 0) for v in out.values()),
+          f"[{name}] the Part's limit: with TB and TC on two tracks, TC (its own limit two) on a third, from the "
+          f"list and SRC SETUP, shows MACHINE LIMIT and stores FLEX unsigned in both copies, before its admit "
+          f"hook and with no change hook ({out})")
+    part_of((1, "TB"), (2, "TC"))
+    track(4, "flex")
+    commit(4, rows["TA"])
+    ta = (rb(PARTX + 0x3C + 120, 3), rd(TOASTS))
+    part_of((1, "TB"), (2, "TC"))
+    commit(1, rows["TC"])
+    moved = (rb(PARTX + 0x3C + 30, 3), rb(SRAM + 0x3C + 30, 3), rd(TOASTS))
+    part_of((1, "TB"), (2, "TC"))
+    u.mem_write(PARTX + 0x30 + 60, b"\x66")
+    commit(2, rows["TC"])
+    again = (rb(PARTX + 0x3C + 60, 3), rb(PARTX + 0x30 + 60)[0], rd(TOASTS))
+    check(ta == (b"TA\x01", 0) and moved == (b"TC\x03", b"TC\x03", 0) and again == (b"TC\x03", 0x66, 0),
+          f"[{name}] the Part's limit: TA (not counted) takes a third track; TB's track becoming TC is not a "
+          f"third; TC again on its own track keeps it ({ta}, {moved}, {again})")
+    # a loaded Part keeps the first PART_LIMIT counted tracks in track order, and every TA track
+    reset()
+    for t, k in ((0, "TB"), (1, "TA"), (2, "TC"), (3, "TC"), (4, "TA"), (6, "TC")):
+        track(t, k)
+    u.mem_write(PARTX + 0x30 + 90, b"\x77")
+    pc, x, _ = run(sym["mc_validate_entry"], DONE, stack=(DONE, PARTX))
+    kept = [rb(PARTX + 0x3C + 30 * t, 3) for t in range(8)]
+    check(pc == DONE and kept == [b"TB\x02", b"TA\x01", b"TC\x03", bytes(3), b"TA\x01", bytes(3), bytes(3),
+                                  bytes(3)]
+          and rb(PARTX + 0x30 + 90, 6) + rb(PARTX + 0x1E0 + 90, 6) == bytes(range(0x40, 0x4C)),
+          f"[{name}] mc_validate: a Part with TB and three TC tracks keeps TB and the first TC, the rest unsigned "
+          f"with FLEX's defaults; TA keeps both ({kept})")
+    # mc_part_admit, in HOOKS' admit ABI: a0 = the Part', d0 = the track, a1 = the signature's place
+    SIGAT = 0x4700E000
+    keep = {1: 0x11111111, 2: 0x22222222, 3: 0x33333333, 4: 0x44444444, 5: 0x55555555, 6: 0x66666666,
+            7: 0x77777777, 10: 0x4700E100, 11: 0x4700E200, 12: 0x4700E300, 13: 0x4700E400, 14: 0x4700E500}
+    asked = {}
+    for what, tracks, t, sig in (("third TC", ((1, "TB"), (2, "TC")), 4, b"TC\x03"),
+                                 ("third TB", ((1, "TC"), (2, "TC")), 4, b"TB\x02"),
+                                 ("second TB", ((1, "TB"),), 4, b"TB\x02"),
+                                 ("second TC", ((1, "TB"),), 4, b"TC\x03"),
+                                 ("TC over TC", ((1, "TB"), (2, "TC")), 2, b"TC\x03"),
+                                 ("TA", ((1, "TB"), (2, "TC")), 4, b"TA\x01"),
+                                 ("no signature", ((1, "TB"), (2, "TC")), 4, bytes(3))):
+        part_of(*tracks)
+        u.mem_write(SIGAT, sig + b"\x00")
+        pc, x, dsp = run(sym["mc_part_admit"], DONE, {0: t, 8: PARTX, 9: SIGAT, **keep}, (DONE,))
+        msg = bytes(u.mem_read(x[0], 16)).split(b"\0")[0] if x[0] else None
+        regs_kept = all(x[i] == v for i, v in keep.items()) and x[8] == PARTX and x[9] == SIGAT
+        asked[what] = (msg, pc == DONE and dsp == 4 and regs_kept)
+    want = {"third TC": (b"MACHINE LIMIT", True), "third TB": (b"MACHINE LIMIT", True),
+            "second TB": (b"MACHINE LIMIT", True), "second TC": (None, True), "TC over TC": (None, True),
+            "TA": (None, True), "no signature": (None, True)}
+    check(asked == want,
+          f"[{name}] mc_part_admit (HOOKS' admit ABI): MACHINE LIMIT for a counted client's track past the Part's "
+          f"limit or its own, 0 for one within both, for a client without a limit and for no signature; every "
+          f"register but d0 kept ({asked})")
+
+    # 13. HOOKS' admit table: MACHINES' mc_part_admit when a counted client is present, then each client's
+    # admit hook; either turns its paste guard on
     hk = runpy.run_path(str(ROOT / "modules/hooks/manifest.py"))
     pres = lambda mods: tuple(c for c in clients if c[0] in mods)            # noqa: E731
     keys = {"MACHINES"} | set(rows)
     adm = hk["machine_admits"](keys, pres)
     alone = hk["machine_admits"](set(rows), pres)
-    check(adm == (("TC", "tc_mc_admit"),) and alone == ()
-          and hk["admits"](keys | {"WAVE CF"}, pres)[-1] == ("TC", "tc_mc_admit"),
-          f"[{name}] HOOKS' admit table: TC's admit hook after HOOKS' own machines' routines, none without "
-          f"MACHINES; TA and TB (no admit hook) are not in it ({adm})")
+    light = hk["machine_admits"]({"MACHINES", "TA", "TD"}, pres)
+    check(adm == (("MACHINES", "mc_part_admit"), ("TC", "tc_mc_admit")) and alone == () and light == ()
+          and hk["admits"](keys | {"WAVE CF"}, pres)[-1] == ("TC", "tc_mc_admit")
+          and "paste_guard" in hk["bridged"]({"MACHINES", "GRANULAR"})
+          and "paste_guard" not in hk["bridged"]({"MACHINES", "DRUMMER"})
+          and hk["MC_LIMIT"] == lim,
+          f"[{name}] HOOKS' admit table: MACHINES' mc_part_admit with a counted client present, then TC's admit "
+          f"hook, after HOOKS' own machines' routines; none without MACHINES or with only clients without a "
+          f"limit (TA, TD); HOOKS' paste guard on with GRANULAR (a limit), off with DRUMMER alone (none); "
+          f"HOOKS' MC_LIMIT is PART_LIMIT ({adm})")
 
 
 def real_clients():
