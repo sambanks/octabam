@@ -109,6 +109,7 @@ _PLAIN = Formatter.PLAIN
 _BIP = Formatter.BIPOLAR
 _STEP = Formatter.STEPPED
 _KN = "lofi2_knob"                 # func_stops.s: the knob handlers (P+0x12a)
+_RO = "lofi2_readout"              # readouts.s: the displayed values (P+0x0ca)
 
 MODULE = Module(
     name="lofi2",
@@ -121,7 +122,9 @@ MODULE = Module(
               Evidence(Level.UNIT, unit="MKII", who="Bryan T", date="2026-11-25",
         note="FUNC stops, builds 88-89 (`_bt_fs_test`): every knob walks its stops on FX1 and FX2, "
              "page 2 (AMPH) included; plain and pushed turns as stock; FREQ's table follows MODE/RANGE "
-             "per instance (FX1 and FX2 on one track, and on T5)")),
+             "per instance (FX1 and FX2 on one track, and on T5)"),
+              Evidence(Level.UNIT, unit="MKII", who="Bryan T", date="2026-12-31",
+        note="readouts, OCTABAM57 (`_bt_mtrx_daily`): the knobs read in real units, the FUNC stops by name")),
     doc="Ring mod or frequency shifter, then sample-rate and bit reduction.",
 
     menu=MenuEntry(
@@ -149,7 +152,7 @@ MODULE = Module(
     params=(
         # ---- page 1, top row ----------------------------------------------
         # FUNC stops: RING HIGH floor, C2..C7, top; else octaves
-        Param(b"FREQ", 0, active=True, formatter_word=0, widget_word=0, word_12a=(_KN, "lf_knob_freq"),
+        Param(b"FREQ", 0, active=True, formatter_word=(_RO, "lf_fmt_freq"), widget_word=0, word_12a=(_KN, "lf_knob_freq"),
               doc="modulator frequency, scaled by RANGE; used by whichever MODE is selected"),
         # FUNC stops: 0 32 64 96 127
         Param(b"MIX", 0, active=True, formatter_word=0, widget_word=0, word_12a=(_KN, "lf_knob_mix"),
@@ -157,16 +160,16 @@ MODULE = Module(
         # One knob, read per MODE: FDBK in SHIFT, GAIN in RING (ModeView
         # renames it below). GAIN 0 is unity, 64 +6 dB, 127 +11.9 dB.
         # FUNC stops: 0 32 64 96 127 (GAIN 0 +3 +6 +9 +11.9 dB)
-        Param(b"FDBK", 0, active=True, formatter_word=0, widget_word=0, word_12a=(_KN, "lf_knob_fdbk"),
+        Param(b"FDBK", 0, active=True, formatter_word=(_RO, "lf_fmt_gain"), widget_word=0, word_12a=(_KN, "lf_knob_fdbk"),
               doc="shift modes: feedback (an f, f+d, f+2d ladder); RING: gain, 0 to +12 dB"),
         # ---- page 1, bottom row -------------------------------------------
         # FUNC stops: off 22.05k 16k 11.025k 8k 5.5125k 4k min
-        Param(b"SRR", 0, active=True, formatter_word=0, widget_word=0, word_12a=(_KN, "lf_knob_srr"),
+        Param(b"SRR", 0, active=True, formatter_word=(_RO, "lf_fmt_srr"), widget_word=0, word_12a=(_KN, "lf_knob_srr"),
               doc="sample-rate reduction, continuous; 0 is off"),
         # FUNC + turn walks stops (func_stops.s): 24 16 12 10 8 6 4 bits, max.
-        # A raw handler word takes no `formatter`; A and B zero are PLAIN's.
+        # A raw handler word takes no `formatter`; A is the readout, B zero PLAIN's.
         Param(b"BRR", 0, active=True,
-              formatter_word=0, widget_word=0, word_12a=(_KN, "lf_knob_brr"),
+              formatter_word=(_RO, "lf_fmt_brr"), widget_word=0, word_12a=(_KN, "lf_knob_brr"),
               doc="bit-depth reduction; 0 is full depth"),
         # Our own first-order high shelf, LAST in the chain so it tames
         # everything the module does: -12 dB above a corner swept from 100 Hz
@@ -174,7 +177,7 @@ MODULE = Module(
         # why the default is 127 and not 0 -- the ONLY control here whose
         # passthrough is at the top of its travel.
         # FUNC stops: 100 250 500 1k 2k 4k 8k Hz, off
-        Param(b"LPF", 127, active=True, formatter_word=0, widget_word=0, word_12a=(_KN, "lf_knob_lpf"),
+        Param(b"LPF", 127, active=True, formatter_word=(_RO, "lf_fmt_lpf"), widget_word=0, word_12a=(_KN, "lf_knob_lpf"),
               doc="high-shelf cut; 127 has no effect, turn down to darken"),
         # ---- page 2 --------------------------------------------------------
         Param(b"RANGE", 1, 2, active=True, formatter=_STEP,
@@ -190,10 +193,10 @@ MODULE = Module(
               doc="RING modulator, or frequency shift DOWN or UP; ring and shift are exclusive"),
         Param(),
         # Bipolar: the knob's centre (64) is 0 degrees.
-        # BIPOLAR's A and B (SPRING BAL's dial), our handler in place of
-        # 0x400328e4: FUNC + turn walks -90 -45 0 +45 +88.6 deg.
+        # Reads in degrees (readouts.s) in place of BIPOLAR's -64..+63, our
+        # handler in place of 0x400328e4: FUNC + turn walks -90 -45 0 +45 +88.6 deg.
         Param(b"AMPH", 64, 128, active=True,
-              formatter_word=0x4003c7a0, widget_word=0, word_12a=(_KN, "lf_knob_amph"),
+              formatter_word=(_RO, "lf_fmt_amph"), widget_word=0, word_12a=(_KN, "lf_knob_amph"),
               doc="RING only: L/R carrier phase, -90 to +88.6 deg; 0 none, positive puts R ahead"),
         Param(),
     ),
@@ -229,10 +232,12 @@ MODULE = Module(
     # now, and "L" is stock LO-FI's (tools/remix/stock.py).
     harness=Harness(layout_char="F", is_server=False),
     gates=(Gate("tools/verify/verify_lofi2.py", remix_arg=False),
-           # the FUNC-stop handlers under Unicorn: assembled alone, no image
+           # the FUNC-stop handlers and the readouts under Unicorn, no image
            Gate("tools/verify/verify_lofi2_knobs.py", remix_arg=False, venv=True)),
     # ColdFire: FUNC + turn walks per-knob stops (P+0x12a handlers).
-    linked=(Linked(_KN, "modules/lofi2/func_stops.s"),),
+    linked=(Linked(_KN, "modules/lofi2/func_stops.s"),
+            # the values in Hz, bits, dB and degrees; 2 KB of tables, so DRAM
+            Linked(_RO, "modules/lofi2/readouts.s", dram=True)),
     # Dearest: a SHIFT mode (the two Hilbert pairs, the dear loop), every
     # continuous knob at the end that does the most work, the shelf in band.
     dear={"FREQ": 127, "MIX": 127, "FDBK": 127, "SRR": 127, "BRR": 127,

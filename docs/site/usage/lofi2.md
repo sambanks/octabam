@@ -31,6 +31,10 @@ it.
   - FREQ steps through C notes from C2 to C7 in RING mode with RANGE HIGH, and
     through octaves in all other combinations.
   - Each step list also includes both ends of the knob range.
+- The knobs display what they set: SRR and LPF in Hz, BRR in bits, GAIN in dB,
+  AMPH in degrees, and FREQ in Hz. On a FUNCTION step the name of the step shows
+  instead (12BIT, 8k, or C4 for FREQ in RING mode with RANGE HIGH). Note names
+  are the nearest C, within 20 cents. MIX and FDBK show 0 to 127.
 - SHIFT uses more DSP than RING. Up to four SHIFT instances fit per core (the
   eight tracks are split across two cores), so all eight tracks can run cleanly
   in either RING or SHIFT mode. Any FX1 effect on the same track draws from the
@@ -48,4 +52,4 @@ it.
 | 1 | LPF | 0..127 | High-shelf cut of -12 dB above a corner frequency from 100 Hz (0) to 16 kHz (126); 127 bypasses the filter |
 | 2 | RANGE | LOW / HIGH | Base frequency for FREQ: 2 Hz / 60 Hz in RING mode, 2 Hz / 31.25 Hz in SHIFT modes |
 | 2 | MODE | RING / DOWN / UP | Ring modulator, or frequency shifter moving partials down or up |
-| 2 | AMPH | -64..+63 | Left/right phase offset for the ring carrier (-90 to +88.6 degrees, 0 at centre); RING mode only |
+| 2 | AMPH | -90..+89 | Left/right phase offset for the ring carrier (-90 to +88.6 degrees, 0 at centre); RING mode only |
