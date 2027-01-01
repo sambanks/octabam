@@ -16,6 +16,7 @@ enum {
     SIG = 0x2au + 18u,          /* NEIGHBOR's PLAYBACK column: Part + 0x3c + 30 * track */
     KNOBS1 = 0x2au + 6u,        /* FLEX's PLAYBACK bytes: page 1, then page 2 */
     KNOBS2 = 0x1dau + 6u,
+    NB_SETUP = 0x1dau + 18u,    /* NEIGHBOR's SETUP column: Part + 0x1ec + 30 * track */
     TRACKS = 8u,
     ROW0 = 5u,                  /* the first row after stock's five */
 };
@@ -24,6 +25,7 @@ enum {
  * MC_SLOT when the client plays the base's sample slot (RIGHT on its row in
  * SRC SETUP opens the base's slot list). */
 #define MC_SLOT 0x100u
+#define MC_NOKEEP 0x200u        /* the client keeps its own bytes in NEIGHBOR's: MACHINES keeps no knobs for it */
 typedef uint32_t (*mc_page_fn)(const volatile uint8_t *type_ptr);
 typedef void (*mc_tick_fn)(void);
 typedef void (*mc_keep_fn)(uint8_t *part, unsigned track, int restore);
@@ -42,6 +44,8 @@ extern const uint32_t mc_limits[];          /* a client's tracks a Part may hold
 extern const uint32_t mc_part_limit;        /* the added machines a Part may hold, every counted client together */
 extern const mc_admit_fn mc_admits[];       /* 0: none */
 extern const mc_change_fn mc_changes[];     /* 0: none */
+extern const uint8_t mc_park_ids[];         /* a client's id in a parked block, 0..63 */
+extern const uint8_t mc_kbits[];            /* 12 a client: a knob's parked width, 0xff: from its page's count */
 /* machines.s: a0 = part, d0 = track, a1 = sig -> fn's d0: 0, or the message that refuses the track */
 extern uint32_t mc_call_admit(mc_admit_fn fn, volatile uint8_t *part, unsigned track, const uint32_t *sig);
 extern uint32_t mc_pb_table[];              /* 0x400d5f38 up to three clients, else DRAM .data */
@@ -152,10 +156,9 @@ uint32_t mc_part_check(const volatile uint8_t *part, unsigned t, const volatile 
 }
 
 /* One copy of a track's signature (the working Part's or its battery copy);
- * 1 on a first signing, after the client's knob defaults when `defaults`. */
-static int sign_one(volatile uint8_t *s, int i, int defaults)
+ * 1 on a first signing. A client's row clears only a client's signature. */
+static int sign_one(volatile uint8_t *s, int i)
 {
-    unsigned k;
     int first;
     if (i < 0) {
         int j;
@@ -168,17 +171,245 @@ static int sign_one(volatile uint8_t *s, int i, int defaults)
         return 0;
     }
     first = sig_at(s) != mc_sigs[i];
-    if (first && defaults) {                /* a first signing: the client's knob defaults */
-        const uint8_t *d = mc_defaults[i];
-        for (k = 0; k < 6; ++k) {
-            s[KNOBS1 - SIG + k] = d[k];
-            s[KNOBS2 - SIG + k] = d[6 + k];
-        }
-    }
     s[0] = (uint8_t)(mc_sigs[i] >> 24);
     s[1] = (uint8_t)(mc_sigs[i] >> 16);
     s[2] = (uint8_t)(mc_sigs[i] >> 8);
     return first;
+}
+
+/* ---- Each machine keeps its own knobs ------------------------------------------------------------
+ * Stock keeps a track's SRC knobs per machine: six PLAYBACK and six SETUP bytes each for STATIC, FLEX,
+ * THRU, NEIGHBOR and PICKUP, and the page edits only the current machine's. A client's knobs are FLEX's
+ * bytes, so MACHINES keeps the rest where NEIGHBOR's twelve, which NEIGHBOR never uses, have room:
+ *   - while a client holds the track, FLEX's own twelve values, packed into the nine bytes after the
+ *     signature (the stash: 57 bits and a 6-bit mark, seven bits a byte, the stock validator's rule);
+ *   - once it has left for a stock machine, that client's knobs (the park: byte 1 the client's id + 1,
+ *     never 0 nor a capital letter; byte 0 six bits, never BLACKPYRAMIDS_303's mark 'P'; bytes 2..11
+ *     seven bits each: 76 bits, each knob as wide as its page's count needs).
+ * Coming back finds them. A track keeps one machine's park: the last client it left. A change from one
+ * client straight to another keeps FLEX's stash and starts the new one from its defaults. A client with
+ * a change hook keeps its own; a client that keeps its own bytes in NEIGHBOR's (MC_NOKEEP, DRUMMER) starts
+ * from its defaults and gives FLEX back its defaults, as before, and MACHINES clears a stash or a park it
+ * would misread. VARISPEED reads these bytes as its old park only when bytes 1-4, 6-8 and 10 are all 0:
+ * byte 1 never is. */
+enum { PARK_BITS = 76u, STASH_MARK = 0x2au, FLEX_TSTR = 10u };
+static const uint8_t flex_bits[12] = {7, 7, 7, 7, 7, 7, 2, 1, 1, 1, 3, 7};   /* TSTR 3: VARISPEED's VARI is 4 */
+
+/* NEIGHBOR's byte j of track t: page 1 (0..5, the signature's place first), then SETUP (6..11) */
+static volatile uint8_t *nb(volatile uint8_t *p, unsigned t, unsigned j)
+{
+    return p + (j < 6u ? SIG + j : NB_SETUP + j - 6u) + 30u * t;
+}
+
+typedef struct {
+    volatile uint8_t *p;
+    unsigned t, j, n;
+    uint32_t acc;
+} bitio;
+
+static unsigned cell_bits(unsigned j)
+{
+    return j == 0u ? 6u : 7u;
+}
+
+static void next_cell(bitio *b)
+{
+    b->j += b->j == 0u ? 2u : 1u;           /* byte 1 is the park's id, not data */
+}
+
+static void put_bits(bitio *b, uint32_t v, unsigned w)
+{
+    b->acc |= v << b->n;
+    b->n += w;
+    while (b->j < 12u && b->n >= cell_bits(b->j)) {
+        unsigned cb = cell_bits(b->j);
+        *nb(b->p, b->t, b->j) = (uint8_t)(b->acc & ((1u << cb) - 1u));
+        b->acc >>= cb;
+        b->n -= cb;
+        next_cell(b);
+    }
+}
+
+static void put_end(bitio *b)
+{
+    while (b->j < 12u) {
+        unsigned cb = cell_bits(b->j);
+        *nb(b->p, b->t, b->j) = (uint8_t)(b->acc & ((1u << cb) - 1u));
+        b->acc >>= cb;
+        next_cell(b);
+    }
+}
+
+static uint32_t get_bits(bitio *b, unsigned w)
+{
+    uint32_t v;
+    while (b->n < w && b->j < 12u) {
+        b->acc |= (uint32_t)(*nb(b->p, b->t, b->j) & ((1u << cell_bits(b->j)) - 1u)) << b->n;
+        b->n += cell_bits(b->j);
+        next_cell(b);
+    }
+    v = b->acc & ((1u << w) - 1u);
+    b->acc >>= w;
+    b->n = b->n >= w ? b->n - w : 0u;
+    return v;
+}
+
+static void flex_read(const volatile uint8_t *p, unsigned t, uint8_t v[12])
+{
+    unsigned k;
+    for (k = 0; k < 12; ++k)
+        v[k] = p[(k < 6u ? KNOBS1 : KNOBS2) + 30u * t + k % 6u];
+}
+
+static void flex_write(volatile uint8_t *p, unsigned t, const uint8_t v[12])
+{
+    unsigned k;
+    for (k = 0; k < 12; ++k)
+        p[(k < 6u ? KNOBS1 : KNOBS2) + 30u * t + k % 6u] = v[k];
+}
+
+static void flex_defaults(uint8_t v[12])
+{
+    const volatile uint8_t *d = ADDR(FLEX_DEFAULTS);
+    unsigned k;
+    for (k = 0; k < 12; ++k)
+        v[k] = d[k];
+}
+
+/* FLEX's twelve values into the stash of track t (a client's track: bytes 0..2 its signature) */
+static void stash_put(volatile uint8_t *p, unsigned t, const uint8_t v[12])
+{
+    bitio b = {p, t, 3u, 0u, 0u};
+    unsigned k;
+    for (k = 0; k < 12; ++k)
+        put_bits(&b, v[k] & ((1u << flex_bits[k]) - 1u), flex_bits[k]);
+    put_bits(&b, STASH_MARK, 6u);
+    put_end(&b);
+}
+
+/* The stash's values, 1; 0 when the track holds none (a track signed before MACHINES kept one) */
+static int stash_get(volatile uint8_t *p, unsigned t, uint8_t v[12])
+{
+    bitio b = {p, t, 3u, 0u, 0u};
+    unsigned k;
+    for (k = 0; k < 12; ++k)
+        v[k] = (uint8_t)get_bits(&b, flex_bits[k]);
+    return get_bits(&b, 6u) == STASH_MARK && v[0] >= 4u && v[0] <= 124u && v[FLEX_TSTR] <= 4u;
+}
+
+/* Client i's knob widths and lowest values, from its page's counts (a knob's count 0 parks nothing)
+ * or MACHINES's table; a page's knob past the park's 76 bits is not kept. */
+static void park_widths(int i, const volatile uint8_t *type_ptr, uint8_t w[12], uint8_t lo[12])
+{
+    uint32_t page = mc_pages[i](type_ptr);
+    unsigned k, used = 0;
+    for (k = 0; k < 12; ++k) {
+        unsigned fixed = mc_kbits[12u * (unsigned)i + k], bits = 7u, min = 0u;
+        if (fixed != 0xffu)
+            bits = fixed;
+        else if (page) {
+            uint32_t n = U32(page + 0x9au + 4u * k);
+            int32_t m = (int32_t)U32(page + 0x6au + 4u * k);
+            if (m >= 0 && n && (uint32_t)m + n <= 128u) {
+                min = (unsigned)m;
+                for (bits = 0; (1u << bits) < n; ++bits)
+                    ;
+            } else if (!n)
+                bits = 0;
+        }
+        if (used + bits > PARK_BITS)
+            bits = 0;
+        used += bits;
+        w[k] = (uint8_t)bits;
+        lo[k] = (uint8_t)min;
+    }
+}
+
+static void park_put(volatile uint8_t *p, unsigned t, int i, const uint8_t v[12], const uint8_t w[12],
+                     const uint8_t lo[12])
+{
+    bitio b = {p, t, 0u, 0u, 0u};
+    unsigned k;
+    *nb(p, t, 1u) = (uint8_t)(1u + (mc_park_ids[i] & 63u));
+    for (k = 0; k < 12; ++k)
+        if (w[k]) {
+            unsigned x = v[k] > lo[k] ? (unsigned)v[k] - lo[k] : 0u, top = (1u << w[k]) - 1u;
+            put_bits(&b, x > top ? top : x, w[k]);
+        }
+    put_end(&b);
+}
+
+/* Client i's parked knobs on track t, 1; 0 when the track holds no park of it. A knob not parked, or
+ * out of its range, takes the client's default. */
+static int park_get(volatile uint8_t *p, unsigned t, int i, uint8_t v[12], const uint8_t w[12],
+                    const uint8_t lo[12])
+{
+    bitio b = {p, t, 0u, 0u, 0u};
+    unsigned k;
+    if (*nb(p, t, 1u) != 1u + (mc_park_ids[i] & 63u) || *nb(p, t, 0u) > 0x3fu)
+        return 0;
+    for (k = 0; k < 12; ++k) {
+        unsigned x = w[k] ? get_bits(&b, w[k]) : 0u;
+        v[k] = w[k] && lo[k] + x <= 127u ? (uint8_t)(lo[k] + x) : mc_defaults[i][k];
+    }
+    return 1;
+}
+
+static int is_park(volatile uint8_t *p, unsigned t)
+{
+    unsigned id = *nb(p, t, 1u);
+    return id >= 1u && id <= 64u && *nb(p, t, 0u) <= 0x3fu;
+}
+
+static void nb_clear(volatile uint8_t *p, unsigned t, unsigned from)
+{
+    unsigned j;
+    for (j = from; j < 12u; ++j)
+        *nb(p, t, j) = 0;
+}
+
+static int keeps(int i)
+{
+    return i >= 0 && !(mc_flags[i] & MC_NOKEEP);
+}
+
+/* The knobs of one copy of the Part at a change of track t from `was` to `i` (-1: a stock machine;
+ * was != i), before the signature moves. `leave` / `enter`: that side is a change hook's, which keeps its
+ * own. w / lo: i's park widths. */
+static void knobs_change(volatile uint8_t *p, unsigned t, int was, int i, int leave, int enter,
+                         const uint8_t w[12], const uint8_t lo[12], const uint8_t ww[12], const uint8_t wlo[12])
+{
+    uint8_t cur[12], flex[12], mine[12];
+    int to_kept = i >= 0 && !enter && keeps(i), has_park = 0, stashed = 0;
+    unsigned k;
+    flex_read(p, t, cur);
+    if (to_kept && (was < 0 || leave))
+        has_park = park_get(p, t, i, mine, w, lo);       /* read before anything moves */
+    if (was >= 0 && !leave) {                             /* FLEX's own values back */
+        stashed = keeps(was) && stash_get(p, t, flex);
+        if (!stashed)
+            flex_defaults(flex);
+    } else {
+        for (k = 0; k < 12; ++k)
+            flex[k] = cur[k];                             /* FLEX's bytes are FLEX's */
+    }
+    if (keeps(was) && !leave && !to_kept && (i < 0 || enter))
+        park_put(p, t, was, cur, ww, wlo);                /* the client left: its knobs parked */
+    if (i < 0 || enter) {
+        flex_write(p, t, flex);
+        return;
+    }
+    if (!to_kept) {                                       /* a client that keeps its own NEIGHBOR bytes */
+        if (stashed || is_park(p, t))
+            nb_clear(p, t, 0u);
+        flex_write(p, t, mc_defaults[i]);
+        return;
+    }
+    if (!has_park)
+        for (k = 0; k < 12; ++k)
+            mine[k] = mc_defaults[i][k];
+    flex_write(p, t, mine);
+    stash_put(p, t, flex);
 }
 
 /* The machine change's init (CX OSC's rule, Tim, 10 Oct 2026: "all the parameters, including any LFO
@@ -247,14 +478,15 @@ static void trk_init(volatile uint8_t *p, volatile uint8_t *c, unsigned t)
  * refuses the track shows its message, and nothing changes: the track's
  * machine is stored again.
  *
- * A change to or from a client gives the track the new machine's init: the
- * client's knob defaults (FLEX's when it leaves for a stock machine) and
- * trk_init. A client with a change hook does its own instead: the hook runs
- * on leaving, while the track is still the client's, and on entering, once
- * it is; MACHINES writes neither defaults nor trk_init for that side. A track
- * leaving a client without the hook for one with it gets FLEX's defaults
- * first. A first signing calls the client's sign hook, on the Part then its
- * copy. */
+ * A change to or from a client gives the track the new machine's knobs and
+ * trk_init: a client's parked knobs, else its defaults; FLEX's stashed
+ * values when it leaves for a stock machine, else FLEX's defaults
+ * (knobs_change). A client with a change hook does its own instead: the hook
+ * runs on leaving, while the track is still the client's, and on entering,
+ * once it is; MACHINES writes neither knobs nor trk_init for that side. A
+ * track leaving a client without the hook for one with it gets FLEX's values
+ * back first. A first signing calls the client's sign hook, on the Part then
+ * its copy. */
 unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
 {
     int i = row >= ROW0 && row - ROW0 < mc_count ? (int)(row - ROW0) : -1;
@@ -263,8 +495,8 @@ unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
     if (t < TRACKS) {
         volatile uint8_t *c = ADDR(PART_CS1 + off);
         int was = mc_client(part, t);
-        unsigned k;
         int first, first_c, enter, leave;
+        uint8_t w[12], lo[12], ww[12], wlo[12];
         if (i >= 0 && was != i) {
             if (over_limit(part, i, t)) {
                 FN(NOTIFY, const char *, uint32_t)(limit_msg, 0x30);
@@ -281,16 +513,17 @@ unsigned mc_commit(volatile uint8_t *part, unsigned t, unsigned row)
         leave = was >= 0 && was != i && mc_changes[was];
         if (leave)
             mc_changes[was](part, c, t, 0);
-        first = sign_one(part + SIG + 30u * t, i, !enter);
-        first_c = sign_one(c + SIG + 30u * t, i, !enter);
         if (was != i) {
-            if (was >= 0 && !leave && (i < 0 || enter)) {   /* FLEX starts clean */
-                const volatile uint8_t *d = ADDR(FLEX_DEFAULTS);
-                for (k = 0; k < 6; ++k) {
-                    part[KNOBS1 + 30u * t + k] = c[KNOBS1 + 30u * t + k] = d[k];
-                    part[KNOBS2 + 30u * t + k] = c[KNOBS2 + 30u * t + k] = d[6 + k];
-                }
-            }
+            if (i >= 0)
+                park_widths(i, part + MACHINE + t, w, lo);
+            if (was >= 0)
+                park_widths(was, part + MACHINE + t, ww, wlo);
+            knobs_change(part, t, was, i, leave, enter, w, lo, ww, wlo);
+            knobs_change(c, t, was, i, leave, enter, w, lo, ww, wlo);
+        }
+        first = sign_one(part + SIG + 30u * t, i);
+        first_c = sign_one(c + SIG + 30u * t, i);
+        if (was != i) {
             if (i >= 0 ? !enter : was >= 0 && !leave)
                 trk_init(part, c, t);
             if (enter)
@@ -364,8 +597,9 @@ void mc_ui_tick(void)
  * bytes (its ranges would clamp a client's values), then they are put back;
  * a client's keep hook saves and restores any other byte it borrows. A Part
  * with more of a client's tracks than its limit, or more counted tracks than
- * mc_part_limit, keeps the first in track order; the rest are unsigned with
- * the base's defaults and play as the base. */
+ * mc_part_limit, keeps the first in track order; the rest play as the base,
+ * unsigned with its stashed values (knobs_change: the client's parked), or
+ * its defaults. */
 extern int mc_stock_validate(void *part);
 int mc_validate(uint8_t *part)
 {
@@ -382,10 +616,16 @@ int mc_validate(uint8_t *part)
                 all += who[u] >= 0 && mc_limits[who[u]] != 0;
             }
             if (before >= mc_limits[who[t]] || all >= mc_part_limit) {
-                part[SIG + 30u * t] = part[SIG + 30u * t + 1] = part[SIG + 30u * t + 2] = 0;
-                for (k = 0; k < 6; ++k) {
-                    part[KNOBS1 + 30u * t + k] = stock[k];
-                    part[KNOBS2 + 30u * t + k] = stock[6 + k];
+                uint8_t ww[12], wlo[12];
+                if (keeps(who[t]) && !mc_changes[who[t]]) {   /* FLEX's values back, the client's parked */
+                    park_widths(who[t], part + MACHINE + t, ww, wlo);
+                    knobs_change(part, t, who[t], -1, 0, 0, ww, wlo, ww, wlo);
+                } else {
+                    part[SIG + 30u * t] = part[SIG + 30u * t + 1] = part[SIG + 30u * t + 2] = 0;
+                    for (k = 0; k < 6; ++k) {
+                        part[KNOBS1 + 30u * t + k] = stock[k];
+                        part[KNOBS2 + 30u * t + k] = stock[6 + k];
+                    }
                 }
                 who[t] = -1;
             }

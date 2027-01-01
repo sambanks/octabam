@@ -63,8 +63,8 @@ With no client present, MACHINES pokes nothing and stock's five rows stand.
 `manifest.py` refuses an entry the tables cannot serve: a signature or a
 prefix another client has, a signature of any other shape (HOOKS refuses one
 in `MACHINE_SIGS` too; `schema.machine_signature_error`), a name over nine characters or holding a quote or a
-backslash, a base other than FLEX, hooks without `page`, or a limit outside 0..2
-(`PART_LIMIT`).
+backslash, a base other than FLEX, hooks without `page`, a limit outside 0..2
+(`PART_LIMIT`), or a signature whose park id another client's has.
 
 ## What MACHINES does
 
@@ -89,12 +89,33 @@ backslash, a base other than FLEX, hooks without `page`, or a limit outside 0..2
   of the Part stay as they were. The same routine is in HOOKS' admit table,
   so a paste, an undo and `mc_admit_part` ask it too.
 - **The machine change.** A change to or from a client gives the track the
-  new machine's init: the client's defaults on a first signing (FLEX's
-  when it leaves for a stock machine), and the stock new-track AMP, AMP
-  SETUP, LFO and LFO SETUP. A client with a `change` hook does its own
-  instead, on entering and on leaving, and MACHINES writes neither for that
-  side. A track that leaves a client without the hook for one with it gets
-  FLEX's defaults first.
+  new machine's knobs (below) and the stock new-track AMP, AMP SETUP, LFO
+  and LFO SETUP. A client with a `change` hook does its own instead, on
+  entering and on leaving, and MACHINES writes neither for that side. A
+  track that leaves a client without the hook for one with it gets FLEX's
+  values back first.
+- **Each machine keeps its own knobs**, as stock's five do (each has six
+  PLAYBACK and six SETUP bytes a track). A client's knobs are FLEX's bytes,
+  so MACHINES keeps the others in NEIGHBOR's twelve, which NEIGHBOR never
+  uses:
+  - while a client holds the track, FLEX's twelve values, packed into the
+    nine bytes after the signature (the stash);
+  - once it has left for a stock machine, that client's knobs (the park:
+    its id, then each knob in as many bits as its page's count needs, 76
+    bits in all; a knob the page hides, or past the 76 bits, comes back at
+    its default unless `PARK_BITS` gives it a width).
+
+  Coming back to FLEX finds FLEX's values, and coming back to the client
+  finds its knobs; without either, the defaults, as before. A track keeps
+  one park, the last client it left: a change from one client straight to
+  another keeps FLEX's stash and starts the new one from its defaults, and
+  a client with a `change` hook takes the room for its own. Every byte
+  stays within 0..127, the stock validator's rule. A park's byte 1 is never
+  0 nor a capital letter, and its byte 0 is never `P`, so VARISPEED,
+  BLACKPYRAMIDS_303 and the signature test leave it alone. A client that
+  keeps bytes of its own in NEIGHBOR's (`NOKEEP`: DRUMMER) starts from its
+  defaults and gives FLEX its defaults, and MACHINES clears a stash or a
+  park there first.
 - **The list and SRC SETUP.** Every site that shows or stores a track's
   machine reads the signature, so a signed track shows its client's row.
   The list scrolls past six rows. RIGHT on the row of a client that plays its
@@ -121,7 +142,7 @@ and `a0`-`a1` free.
 | `page` (required) | the page resolver, LFO SETUP's names, each UI tick | the track's machine byte in the Part (0 when no bank is loaded) | the PLAYBACK descriptor |
 | `tick` | each UI tick, after the pages | none | none |
 | `keep` | the Part validator, before stock's (restore 0) and after (restore 1), per signed track | the Part, the track, restore | none |
-| `sign` | a track's first signing, after the knob defaults and the machine change's init: on the working Part, then its battery copy | the Part, the track | none |
+| `sign` | a track's first signing, after its knobs and the machine change's init: on the working Part, then its battery copy | the Part, the track | none |
 | `admit` | a commit that would make another machine's track the client's, after the limit; HOOKS' paste guard and `mc_admit_part` | HOOKS' admit ABI, in registers: `a0` the Part, `d0` the track, `a1` the signature's place (at a commit, the client's signature) | `d0` = 0 to admit, else the refusing message; every other register kept |
 | `change` | a change to the client (once the track is signed) and from it (while it still is), in place of the defaults and the init | the Part, its battery copy, the track, 1 entering or 0 leaving | none |
 

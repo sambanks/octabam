@@ -18,10 +18,13 @@ SRC SETUP's knobs do nothing on its row, so browsing the list keeps the sound. C
 FLEX or any stock machine again clears the signature. A Part holds two added machines at
 most, WAVE, OCTA-303, SAWWW, BLKPYRAMD and GRANULAR together: a third, chosen or pasted,
 shows MACHINE LIMIT and the track stays FLEX. DRUMMER and ANALOG BD run on every track
-and are not counted. A change to or from an added machine
-starts the track fresh, as CX OSC does: the new machine's knob defaults (FLEX's
-when it leaves for a stock machine) and the stock new-track AMP, AMP SETUP, LFO
-and LFO SETUP, in the Part, its battery copy and the live lane. FX1, FX2 and the
+and are not counted. Each machine keeps its own knobs, as stock's do: a track
+switched from WAVE to FLEX and back finds WAVE's knobs and FLEX's as they were
+left. A track remembers the last added machine it left; a change from one added
+machine straight to another starts the new one from its defaults. A change to or
+from an added machine also gives the track the stock new-track AMP, AMP SETUP,
+LFO and LFO SETUP, as CX OSC does, in the Part, its battery copy and the live
+lane. FX1, FX2 and the
 locks are kept. A client with a `change` hook does its own switch instead, and one
 with an `admit` hook can refuse a track with its own message, which leaves the
 track as it was. The HOOKS machines (OCTA303, SAWWW, and WAVE CF without MACHINES) do the same through
@@ -41,7 +44,11 @@ them back to FLEX.
    tracks. A choice past either shows MACHINE LIMIT and stores the base.
 2. Declare `requires=("MACHINES",)` in the module's manifest, and claim none of
    the sites in the spec.
-3. Export `<prefix>_mc_defaults` (12 bytes) and `<prefix>_mc_page`, plus
+3. Keep no bytes of your own in NEIGHBOR's twelve: MACHINES keeps FLEX's
+   values and your parked knobs there. A client that must is listed in
+   `NOKEEP` and gets no kept knobs. A knob your page hides but that holds
+   state gets a width in `PARK_BITS`.
+4. Export `<prefix>_mc_defaults` (12 bytes) and `<prefix>_mc_page`, plus
    `<prefix>_mc_tick`, `<prefix>_mc_keep`, `<prefix>_mc_sign`,
    `<prefix>_mc_admit` and `<prefix>_mc_change` when named.
    `sign(Part, track)` runs on a track's first signing, on the working Part
@@ -49,7 +56,7 @@ them back to FLEX.
    d0 = the track, a1 = the signature's place -> d0 = 0 or the message) and
    joins HOOKS' admit table. `change(Part, copy, track, entering)` replaces
    the defaults and the init on both sides of a change.
-4. Where the client needs its row, read `<prefix>_mc_row`.
+5. Where the client needs its row, read `<prefix>_mc_row`.
 
 DRUMMER (`modules/drummer/adapter.c`) and ANALOG BD
 (`modules/analog-bassdrum/control.c`) are the reference clients; WAVE CF
@@ -104,7 +111,14 @@ rows). It checks:
 - the admit hook: its registers, a refusal from the list and SRC SETUP that
   changes nothing, the same client again, and HOOKS' admit table;
 - the change hook: in place of the defaults and the init, on entering and
-  leaving, beside clients without it.
+  leaving, beside clients without it;
+- each machine's own knobs: FLEX's values stashed and given back (PTCH,
+  VARISPEED's TSTR 4 and the edges), the client's parked and found again
+  (a hidden knob with a width, one its page hides, one past 76 bits), a
+  track signed before the stash, a change straight to another client or to
+  one with a change hook, a client that keeps its own NEIGHBOR bytes, the
+  validator's unsigned track, and every parked byte as VARISPEED,
+  BLACKPYRAMIDS_303 and the signature test read it.
 
 It also checks that the real clients define every hook they name, and that
 each site in a built image holds MACHINES's jump.

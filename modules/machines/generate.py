@@ -25,6 +25,10 @@ mc_signs: .long 0, 0
 mc_limits: .long 0, 0
 mc_admits: .long 0, 0
 mc_changes: .long 0, 0
+mc_park_ids: .byte 0, 1
+mc_kbits: .byte 255,255,255,255,255,255,255,255,255,255,255,255
+        .byte 255,255,255,255,255,255,255,255,255,255,255,255
+        .balign 4
 mc_src_names: .long 0, 0, 0, 0, 0, 0, 0
 """
 

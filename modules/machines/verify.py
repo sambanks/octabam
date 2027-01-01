@@ -44,6 +44,10 @@ TEST_CLIENTS = (
     ("TC", "tc", b"TC\x03", "TESTC", FLEX, False, ("page", "admit", "change"), 2),
     ("TD", "td", b"TD\x04", "TESTD", FLEX, False, ("page",), 0),
 )
+# TA keeps bytes of its own in NEIGHBOR's (as DRUMMER): MACHINES keeps no knobs for it. TB's hidden knob 8
+# parks in three bits.
+TEST_NOKEEP = {"TA": "test"}
+TEST_PARK_BITS = {"TB": {8: 3}}
 PAGES = {"TA": 0x41A00000, "TB": 0x41B00000, "TC": 0x41B80000, "TD": 0x41BC0000}
 DEFAULTS = {"TA": bytes(range(1, 13)), "TB": bytes(range(21, 33)), "TC": bytes(range(41, 53)),
             "TD": bytes(range(61, 73))}
@@ -167,8 +171,8 @@ def unicorn(clients):
     keys = {c[0] for c in clients}
     # MACHINES's tables for these clients: its own machines_inc with CLIENTS replaced
     inc = DECL["machines_inc"]
-    saved = inc.__globals__["CLIENTS"]
-    inc.__globals__["CLIENTS"] = clients
+    saved = {k: inc.__globals__[k] for k in ("CLIENTS", "NOKEEP", "PARK_BITS")}
+    inc.__globals__.update(CLIENTS=clients, NOKEEP=TEST_NOKEEP, PARK_BITS=TEST_PARK_BITS)
     try:
         with tempfile.TemporaryDirectory(prefix="octabam-machines-") as td:
             work = Path(td)
@@ -180,7 +184,7 @@ def unicorn(clients):
             notify = asm(work, "notify", f"addq.l #1,(0x{TOASTS:08x}).l\nmove.l 4(%sp),%d0\nmove.l %d0,(0x{TOAST_MSG:08x}).l\n"
                                          f"rts\n")
     finally:
-        inc.__globals__["CLIENTS"] = saved
+        inc.__globals__.update(saved)
     u = vh._uc(segs)
     regs = [getattr(mc, f"UC_M68K_REG_D{i}") for i in range(8)] + [getattr(mc, f"UC_M68K_REG_A{i}") for i in range(7)]
     wr = lambda a, v: u.mem_write(a, v.to_bytes(4, "big"))                       # noqa: E731
@@ -340,6 +344,7 @@ def unicorn(clients):
             client = clients[row - 5] if row >= 5 else None
             was = next((c for c in clients if c[0] == start), None)
             sig = client[2] if client else bytes(3)
+            parked = client is None and was is not None and was[0] not in TEST_NOKEEP and "change" not in was[6]
             first = client is not None and start != client[0]
             left = was is not None and client is not was                   # a client's track to another machine
             enter = first and "change" in client[6]                       # the change hook does its own
@@ -360,7 +365,9 @@ def unicorn(clients):
             want_signs = 2 if first and "sign" in client[6] else 0
             signs = [(rd(SIGNED_AT + 8 * k), rd(SIGNED_AT + 8 * k + 4)) for k in range(rd(SIGNS))]
             ok = (pc == 0x40079822 and signs == [(PARTX, 4), (SRAM, 4)][:want_signs] and rb(PARTX + 0x22 + 4)[0] == (FLEX if client else row)
-                  and rb(PARTX + 0x3C + 120, 3) == sig and rb(SRAM + 0x3C + 120, 3) == sig
+                  and all(rb(a + 0x3C + 120, 3) == sig if not parked else
+                          rb(a + 0x3C + 121)[0] == 1 + DECL["park_id"](was[2]) and rb(a + 0x3C + 120)[0] <= 0x3F
+                          for a in (PARTX, SRAM))
                   and knobs == want_knobs and pages[0] == want_pages and pages[1] == want_pages
                   and (not init or lane == INIT_P1) and changes == want_changes and rd(ADMITS) == want_admits
                   and rd(TOASTS) == 0)
@@ -535,10 +542,12 @@ def unicorn(clients):
     u.mem_write(PARTX + 0x30 + 150, b"\x77")
     pc, x, _ = run(sym["mc_validate_entry"], DONE, stack=(DONE, PARTX))
     kept = [rb(PARTX + 0x3C + 30 * t, 3) for t in range(8)]
-    check(pc == DONE and kept == [b"TA\x01", bytes(3), b"TB\x02", b"TA\x01", bytes(3), bytes(3), b"TA\x01", bytes(3)]
+    check(pc == DONE and kept[:5] + kept[6:] == [b"TA\x01", bytes(3), b"TB\x02", b"TA\x01", bytes(3), b"TA\x01",
+                                                  bytes(3)]
+          and kept[5][1] == 1 + DECL["park_id"](b"TB\x02") and kept[5][0] <= 0x3F
           and rb(PARTX + 0x30 + 150, 6) + rb(PARTX + 0x1E0 + 150, 6) == bytes(range(0x40, 0x4C)),
           f"[{name}] mc_validate: a Part with two TB tracks keeps the first, the second unsigned with FLEX's "
-          f"defaults; TA keeps three ({kept})")
+          f"defaults (it held no stash) and TB's knobs parked; TA keeps three ({kept})")
     if n < 3:
         return
 
@@ -681,6 +690,169 @@ def unicorn(clients):
           f"hook, after HOOKS' own machines' routines; none without MACHINES or with only clients without a "
           f"limit (TA, TD); HOOKS' paste guard on with GRANULAR (a limit), off with DRUMMER alone (none); "
           f"HOOKS' MC_LIMIT is PART_LIMIT ({adm})")
+
+    # 14. each machine keeps its own knobs (machines.c knobs_change): FLEX's values stashed in NEIGHBOR's spare
+    # bytes while a client holds the track, the client's parked there once it leaves
+    own_knobs(u, sym, run, reset, track, rb, wr, rows, clients, name)
+
+
+def own_knobs(u, sym, run, reset, track, rb, wr, rows, clients, name):
+    K1, K2, N1, N2 = 0x30, 0x1E0, 0x3C, 0x1EC          # FLEX's bytes and NEIGHBOR's, + 30 * track
+    defaults = {c[0]: DEFAULTS[c[0]] for c in clients}
+    flex_def = bytes(range(0x40, 0x4C))
+    X = bytes([4, 127, 0, 99, 1, 64, 3, 1, 1, 0, 4, 127])            # FLEX: PTCH 4, TSTR 4 (VARI), the edges
+    Y = bytes([10, 20, 30, 40, 50, 60, 2, 0, 5, 70, 4, 80])         # TB within its page's ranges
+    # TB's page: knob 0 from 4, 121 values; knob 8 hidden (count 0) but parked in three bits (TEST_PARK_BITS)
+    tb_counts, tb_mins = [121, 128, 128, 128, 128, 128, 4, 2, 0, 128, 5, 128], [4] + [0] * 11
+
+    def pages():
+        for k in range(12):
+            wr(PAGES["TB"] + 0x9A + 4 * k, tb_counts[k])
+            wr(PAGES["TB"] + 0x6A + 4 * k, tb_mins[k])
+            wr(PAGES["TD"] + 0x9A + 4 * k, 0 if k == 3 else 128)
+            wr(PAGES["TD"] + 0x6A + 4 * k, 0)
+
+    def put(t, v, parts=(PARTX, SRAM)):
+        for a in parts:
+            u.mem_write(a + K1 + 30 * t, v[:6])
+            u.mem_write(a + K2 + 30 * t, v[6:])
+
+    def get(t, a=PARTX):
+        return rb(a + K1 + 30 * t, 6) + rb(a + K2 + 30 * t, 6)
+
+    def nbs(t, a=PARTX):
+        return rb(a + N1 + 30 * t, 6) + rb(a + N2 + 30 * t, 6)
+
+    def commit(t, row):
+        run(sym["mc_main_commit"], 0x40079822, {0: 0, 1: t, 4: row, 8: PARTX + 0x22 + t, 9: BANK})
+
+    def both(t, want):
+        return get(t) == want and get(t, SRAM) == want
+
+    def safe(t, a=PARTX):
+        """NEIGHBOR's bytes as VARISPEED, BLACKPYRAMIDS_303 and the signature test read them: every byte
+        <= 0x7f; on an unsigned track byte 1 not 0 (VARISPEED's old park), byte 0 not 'P' (the voice's mark),
+        no signature's shape."""
+        b = nbs(t, a)
+        sig_shape = 0x41 <= b[0] <= 0x5A and b[0] != 0x50 and 0x41 <= b[1] <= 0x5A and b[2] == 1
+        return all(x <= 0x7F for x in b) and b[1] != 0 and b[0] != 0x50 and not sig_shape
+
+    def parked(t, key, a=PARTX):
+        b = nbs(t, a)
+        return b[1] == 1 + DECL["park_id"](next(c[2] for c in clients if c[0] == key)) and b[0] <= 0x3F
+
+    reset()
+    pages()
+    track(4, "flex")
+    track(4, "flex", SRAM)
+    put(4, X)
+    commit(4, rows["TB"])
+    enter = (both(4, defaults["TB"]), rb(PARTX + N1 + 120, 3) == b"TB\x02",
+             all(x <= 0x7F for x in nbs(4) + nbs(4, SRAM)))
+    put(4, Y)
+    commit(4, FLEX)
+    back = (both(4, X), safe(4) and safe(4, SRAM), parked(4, "TB") and parked(4, "TB", SRAM),
+            rb(0x80000810 + 72 * 4, 6) == X[:6] and rb(0x80000810 + 72 * 4 + 0x20, 6) == X[6:])
+    held = nbs(4)
+    commit(4, 0)                                                       # STATIC: the park stays
+    static = nbs(4) == held
+    commit(4, rows["TB"])
+    again = (both(4, Y), rb(PARTX + N1 + 120, 3) == b"TB\x02")
+    commit(4, FLEX)
+    twice = both(4, X)
+    check(all(enter) and all(back) and static and all(again) and twice,
+          f"[{name}] own knobs: FLEX -> TB gives TB its defaults and stashes FLEX's values (TSTR 4, PTCH 4, 127s); "
+          f"TB -> FLEX gives FLEX's values back in both copies and the live lane and parks TB's, in bytes every "
+          f"reader leaves alone; STATIC keeps the park; FLEX -> TB finds TB's knobs, hidden knob 8 included; "
+          f"TB -> FLEX finds FLEX's again ({enter}, {back}, {static}, {again}, {twice})")
+    # a track signed before MACHINES kept a stash: FLEX's defaults, as before
+    reset()
+    pages()
+    track(4, "TB")
+    track(4, "TB", SRAM)
+    put(4, Y)
+    commit(4, FLEX)
+    check(both(4, flex_def) and parked(4, "TB"),
+          f"[{name}] own knobs: a TB track with no stash gives FLEX its defaults, and parks TB's knobs")
+    # TA keeps bytes of its own in NEIGHBOR's (as DRUMMER): its defaults, FLEX's stash and a park cleared
+    reset()
+    pages()
+    track(4, "flex")
+    track(4, "flex", SRAM)
+    put(4, X)
+    commit(4, rows["TB"])
+    commit(4, rows["TA"])
+    from_tb = (both(4, defaults["TA"]), nbs(4)[3:] == bytes(9) and nbs(4, SRAM)[3:] == bytes(9))
+    commit(4, FLEX)
+    ta_flex = both(4, flex_def) and nbs(4)[3:] == bytes(9)
+    reset()
+    pages()
+    track(4, "flex")
+    track(4, "flex", SRAM)
+    commit(4, rows["TB"])
+    commit(4, FLEX)
+    commit(4, rows["TA"])
+    from_park = nbs(4)[3:] == bytes(9) and nbs(4, SRAM)[3:] == bytes(9)
+    check(all(from_tb) and ta_flex and from_park,
+          f"[{name}] own knobs: TA (keeps its own NEIGHBOR bytes) starts from its defaults with FLEX's stash or a "
+          f"park cleared, and gives FLEX its defaults ({from_tb}, {ta_flex}, {from_park})")
+    # the validator unsigns a second TB with FLEX's values back and TB's parked: the track finds them again
+    reset()
+    pages()
+    for t in (1, 5):
+        track(t, "flex")
+        track(t, "flex", SRAM)
+    put(5, X)
+    commit(5, rows["TB"])
+    put(5, Y)
+    u.mem_write(PARTX + 0x3C + 30, b"TB\x02")                          # a loaded Part: a TB track before it
+    u.mem_write(PARTX + 0x22 + 1, b"\x01")
+    run(sym["mc_validate_entry"], DONE, stack=(DONE, PARTX))
+    val = (get(5) == X, parked(5, "TB"))
+    commit(1, FLEX)
+    u.mem_write(SRAM, rb(PARTX, 0x18B2))                                # the battery copy as the load left it
+    commit(5, rows["TB"])
+    check(all(val) and both(5, Y),
+          f"[{name}] own knobs: the validator's unsigned TB track plays FLEX's values and keeps TB's knobs, "
+          f"which come back with TB ({val})")
+    if "TC" in rows:
+        # TB -> TC (a change hook): FLEX's values back before TC's hook; TC's takes the room, TB starts fresh
+        reset()
+        pages()
+        track(4, "flex")
+        track(4, "flex", SRAM)
+        put(4, X)
+        commit(4, rows["TB"])
+        put(4, Y)
+        commit(4, rows["TC"])
+        tc = both(4, X)
+        commit(4, FLEX)
+        tc_flex = both(4, X)
+        commit(4, rows["TB"])
+        check(tc and tc_flex and both(4, defaults["TB"]),
+              f"[{name}] own knobs: TB -> TC (a change hook) gives FLEX's values back before TC's hook, TC -> FLEX "
+              f"leaves them to TC's hook, and TB, whose park TC's signature took, starts from its defaults")
+    if "TD" in rows:
+        # TB -> TD: FLEX's stash kept, TD from its defaults; TD's page: knob 3 hidden, knobs past 76 bits
+        reset()
+        pages()
+        track(4, "flex")
+        track(4, "flex", SRAM)
+        put(4, X)
+        commit(4, rows["TB"])
+        put(4, Y)
+        commit(4, rows["TD"])
+        td = both(4, defaults["TD"])
+        Z = bytes(range(101, 113))
+        put(4, Z)
+        commit(4, FLEX)
+        td_flex = both(4, X)
+        commit(4, rows["TD"])
+        want = bytes(defaults["TD"][k] if k in (3, 11) else Z[k] for k in range(12))
+        check(td and td_flex and both(4, want),
+              f"[{name}] own knobs: TB -> TD keeps FLEX's stash and starts TD from its defaults; TD -> FLEX gives "
+              f"FLEX's values back; TD again finds its knobs but the one its page hides and the one past the "
+              f"park's 76 bits ({get(4).hex()} vs {want.hex()})")
 
 
 def real_clients():
