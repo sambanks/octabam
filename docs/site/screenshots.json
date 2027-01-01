@@ -1345,6 +1345,43 @@
       "firmware_sha256": "2a040b2b0d0adbf3aaf9344ece652f83e5afe8c5662932fde260487f215fd9a9"
     }
   },
+  "rolloff": {
+    "setup": {
+      "image": "rolloff/setup.png",
+      "caption": "ROLLOFF: effect selection and setup parameters.",
+      "remix": "rolloff",
+      "source": "emulator panel UART",
+      "firmware_sha256": "e574ffe2ee27a66dd927ae28c71258d26c45298f265a3fb2da61b87a57bfc18a"
+    },
+    "main": {
+      "image": "rolloff/main.png",
+      "caption": "ROLLOFF: main parameter page.",
+      "remix": "rolloff",
+      "source": "emulator panel UART",
+      "firmware_sha256": "e574ffe2ee27a66dd927ae28c71258d26c45298f265a3fb2da61b87a57bfc18a"
+    },
+    "corners": {
+      "image": "rolloff/corners.png",
+      "caption": "ROLLOFF: the lowpass above, the highpass below; corner, depth, slope.",
+      "remix": "rolloff",
+      "source": "emulator panel UART",
+      "firmware_sha256": "e574ffe2ee27a66dd927ae28c71258d26c45298f265a3fb2da61b87a57bfc18a"
+    },
+    "link": {
+      "image": "rolloff/link.png",
+      "caption": "ROLLOFF setup with LINK on.",
+      "remix": "rolloff",
+      "source": "emulator panel UART",
+      "firmware_sha256": "e574ffe2ee27a66dd927ae28c71258d26c45298f265a3fb2da61b87a57bfc18a"
+    },
+    "linked": {
+      "image": "rolloff/linked.png",
+      "caption": "LINK on: the LP knob is WDTH, in octaves.",
+      "remix": "rolloff",
+      "source": "emulator panel UART",
+      "firmware_sha256": "e574ffe2ee27a66dd927ae28c71258d26c45298f265a3fb2da61b87a57bfc18a"
+    }
+  },
   "scales": {
     "harm-note": {
       "image": "scales/harm-note.png",

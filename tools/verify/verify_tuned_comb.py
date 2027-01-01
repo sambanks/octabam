@@ -153,7 +153,7 @@ def noise(n, seed, amp=0.3):
 def ref_render(Ls, Rs, events=None, **kw):
     k = dict(REF.TunedComb().k)
     k.update(kw)
-    c = REF.TunedComb(**k)
+    c = REF.TunedComb(**k, start=REF.START)
     ch = None
     if events:
         ch = {at: dict(v) for at, v in events.items()}
@@ -216,7 +216,7 @@ def state_compare(events, first, n):
     x = noise(n, 7, 0.05)
     _run(x, x, events=events, track=(0x1a, 0x06, 0x2d), **first)
     rows = _run.track
-    c = REF.TunedComb(**{**REF.TunedComb().k, **first})
+    c = REF.TunedComb(**{**REF.TunedComb().k, **first}, start=REF.START)
     trace = []
     for b in range(len(rows)):
         if events and b * FRAMES in events:
@@ -303,8 +303,10 @@ def loop_impulse(n, a=1 << 22):
     """an impulse AT THE LOOP: a, then a >> DCB_SHIFT held. The input's DC
     blocker passes it as exactly an impulse (the first sample sets its dc to
     a/1024, and every one after gives hp = 0), so the gates below measure the
-    loop as before the blocker; its own gate is the DC one (7)"""
-    return [a] + [a >> REF.DCB_SHIFT] * (n - 1)
+    loop as before the blocker; its own gate is the DC one (7). It comes once
+    the start is over (REF.START blocks, the loop silent in them)"""
+    lead = REF.START * FRAMES
+    return [0] * lead + [a] + [a >> REF.DCB_SHIFT] * (n - lead - 1)
 
 
 N5 = 20000
@@ -371,7 +373,7 @@ for name, f in mods.items():
         ev[b] = {k: int(round(v)) for k, v in ev[b].items()}   # (a paramfile carries whole knobs)
     dL, dg, same = state_compare(ev, ev[0], NB * FRAMES)
     dLm, dgm, samem = max(dLm, dL), max(dgm, dg), samem and same
-    c = REF.TunedComb(**ev[0])
+    c = REF.TunedComb(**ev[0], start=REF.START)
     w = m = 0.0
     for b in range(NB):
         c.set(**ev[b * FRAMES]); c.block()

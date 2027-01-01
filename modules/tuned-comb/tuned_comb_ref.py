@@ -23,7 +23,8 @@ On a change to PTCH, FINE, LP or FB (a cold start, lr = 0): two damped
 fixed-point steps, then one a block for six blocks (warm, from the last
 block's lr), then the solve is frozen until the next change. Two steps from
 cold are within 1.2 cents of the settled solve (0.2 at the 99th percentile),
-so a moving knob (a twist, an LFO) tracks to that; held knobs cost nothing. On the
+so a moving knob (a twist, an LFO) tracks to that; held knobs cost nothing. An
+instance's start is spread over START blocks (TunedComb's start). On the
 unit circle (r = 1) this is the plain phase-delay correction; a damped pole
 lags more, which is why phase delay alone leaves a damped note flat.
 
@@ -67,6 +68,7 @@ P0 = FS / F_A_SHARP_0            # 1513.6 samples
 RELAX = 0.1
 CHANGE_STEPS = 2    # on a change to PTCH FINE LP or FB: a cold start (lr = 0), two steps
 SETTLE = 6          # ... then one warm step a block for six blocks, then frozen
+START = 6           # an instance's first blocks: solved in two, its lines cleared in four; silent until the last
 HERM_FIX = True
 RHO_MAX = 0x7FF000 / Q23         # rho stays under 1 (dead notes only)
 G_MIN = 1 / 128                  # |g| floor for the log
@@ -374,7 +376,8 @@ def sat(v):
 
 
 class TunedComb:
-    def __init__(self, PTCH=47, FINE=64, LP=127, FB=112, MIX=127):
+    def __init__(self, PTCH=47, FINE=64, LP=127, FB=112, MIX=127, start=1):
+        self.blocks = start             # the start's blocks: START in the DSP, 1 is a comb live at once
         self.k = dict(PTCH=PTCH, FINE=FINE, LP=LP, FB=FB, MIX=MIX)
         self.lines = (Line(), Line())
         self.y = [0.0, 0.0]
@@ -384,7 +387,7 @@ class TunedComb:
         self.b = 1.0
         self.g = 0.0
         self.lr = 0.0
-        self.L = 0.0
+        self.L = LMIN
         self.words = None
         self.left = 0
         self.capped = False
@@ -393,6 +396,7 @@ class TunedComb:
         self.Lk = None                  # the knobs L is solved for
         self.mi = 0
         self.mstep_i = 0
+        self.start = 0                  # the start's blocks so far
         self.primed = False
         self.trace = []
 
@@ -402,6 +406,8 @@ class TunedComb:
     def block(self):
         k = self.k
         words = (int(k["PTCH"]) << 16, word(k["FINE"]), word(k["LP"]), word(k["FB"]))
+        if not self.primed:
+            self.start += 1
         split_b = self.pending is not None
         if split_b:                            # the steps of last block's change (no knobs read)
             c, g, steps, self.Lk = self.pending
@@ -413,7 +419,9 @@ class TunedComb:
             change = False
             steps = 0
         else:
-            change = not self.primed or words != self.words
+            # the start: block 1 solves the gain, 2 the steps (LP closed), the
+            # others clear the lines; the knobs are read again from the next
+            change = words != self.words if self.primed else self.start == 1
         if change:
             # a small change (each knob's move over its limit -- PTCH 1
             # semitone, FINE 8, FB and LP 4 -- summing to at most 1) from a
@@ -431,7 +439,7 @@ class TunedComb:
             steps = 1 if warm and not pitch_moved else CHANGE_STEPS
             if not warm:
                 self.lr = 0.0
-        elif self.left and not split_b:
+        elif self.left and not split_b and self.primed:
             self.left -= 1
             steps = 1
         else:
@@ -454,8 +462,8 @@ class TunedComb:
                         self.L = finish(c, L0)
                     else:                          # LP closed: the iteration at that gain
                         self.capped, self.left = True, SETTLE
-            if sign != 0 and self.capped and change and self.primed:
-                # split (LP closed, after the first block): the steps and L
+            if sign != 0 and self.capped and change and (self.primed or self.blocks > 1):
+                # split (LP closed): the steps and L
                 # next block, b and g with them; this block keeps the last
                 self.pending = (setup(s, k["LP"], k["FB"], self.g), self.g, steps, dict(k))
                 self.b, self.g = b0, g0
@@ -477,7 +485,7 @@ class TunedComb:
             self.mi, self.mstep_i = mw, 0
         else:
             self.mstep_i = (mw - self.mi) >> 7
-        self.primed = True
+        self.primed = self.start >= self.blocks
 
     def process(self, L, R, changes=None):
         outL, outR = [], []
@@ -495,7 +503,7 @@ class TunedComb:
             for ch, dry in ((0, L[n]), (1, R[n])):
                 ln = self.lines[ch]
                 v = ln.herm(self.d)
-                self.y[ch] += self.b * (v - self.y[ch])
+                self.y[ch] += (self.b if self.primed else 0.0) * (v - self.y[ch])
                 # the loop's input without its DC: a positive loop's gain at DC is
                 # 1/(1 - g), up to 500, and a source's DC under -60 dBFS came out
                 # of it near -17 dBFS. hp rounded to a word (a floor is a DC the

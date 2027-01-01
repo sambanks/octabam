@@ -119,6 +119,9 @@ MODULE = Module(
     evidence=(Evidence(Level.UNIT, unit="MKII", who="Bryan T", date="2026-10-12",
         note="images 96-99 (Oct 2026, this tree): tracks 1 and 5, five instances at once; `_bt_oct` build 11 (12 "
              "Oct 2026, the 414-cycle loop): eight in SHIFT at once, four per core, UP/DOWN switched while playing"),
+              Evidence(Level.UNIT, unit="MKII", who="Bryan T", date="2026-12-31",
+        note="the stage-by-stage engine, OCTABAM56 (`_bt_mtrx_daily`): sixteen at once in DOWN, every knob at 127, "
+             "DSP0 70 % DSP1 63 %, WORST FRAME 92; sounds as before"),
               Evidence(Level.UNIT, unit="MKII", who="Bryan T", date="2026-11-25",
         note="FUNC stops, builds 88-89 (`_bt_fs_test`): every knob walks its stops on FX1 and FX2, "
              "page 2 (AMPH) included; plain and pushed turns as stock; FREQ's table follows MODE/RANGE "
