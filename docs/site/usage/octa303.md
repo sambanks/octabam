@@ -37,7 +37,7 @@ Changing a track to or from OCTA-303 starts it fresh, as a new track: its SRC, S
 SETUP, LFO and LFO SETUP values go to their defaults, so a track set back to FLEX never keeps OCTA-303's
 knob values. FX1, FX2 and trig locks are kept. Choosing OCTA-303 again on a OCTA-303 track keeps its settings.
 
-Copying an OCTA-303 track's SRC page copies the machine, as a stock machine's page does. Pasted onto another track, it makes that track an OCTA-303 track with the copied values. Its AMP and LFO pages stay as they were, as a stock machine's page paste leaves them; choosing OCTA-303 from the list sets them to its starting values. Another machine's SRC page pasted onto an OCTA-303 track makes it that machine. An undo puts the page and the machine back; an undo that would bring a third machine into the Part shows `MACHINE LIMIT` and changes nothing.
+Copying an OCTA-303 track's SRC page copies the machine, as a stock machine's page does. Pasted onto another track, it makes that track an OCTA-303 track with the copied values. Its AMP and LFO pages get OCTA-303's starting values, as choosing OCTA-303 from the list does. Another machine's SRC page pasted onto an OCTA-303 track makes it that machine. An undo puts the page and the machine back, and AMP and LFO start again from that machine's starting values; an undo that would bring a third machine into the Part shows `MACHINE LIMIT` and changes nothing.
 
 Where OCTA-303 shares the machine list with DRUMMER, ANALOG BD, GRANULAR or
 BLKPYRAMD, each machine keeps its own knobs instead: a track switched from OCTA-303

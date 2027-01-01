@@ -717,19 +717,36 @@ def page_paste(u, sym, run, reset, track, rb, rows, clients, name):
     def sigs(t):
         return rb(PARTX + N1 + 30 * t, 3), rb(SRAM + N1 + 30 * t, 3)
 
-    reset()
-    for a in (PARTX, SRAM):
-        track(4, "flex", a)
-        u.mem_write(a + K1 + 120, X[:6])
-        u.mem_write(a + K2 + 120, X[6:])
-        u.mem_write(a + 0x11A + 96, bytes(range(0x11, 0x1D)))        # LFO and AMP: a page paste leaves them
+    def start(kind):
+        reset()
+        for a in (PARTX, SRAM):
+            track(4, kind, a)
+            u.mem_write(a + K1 + 120, X[:6])
+            u.mem_write(a + K2 + 120, X[6:])
+            u.mem_write(a + 0x11A + 96, POISON)                        # LFO and AMP: a change resets them
+
+    def as_list(kind, row, m, s):
+        """mc_page_change from kind's track == mc_commit(row) from the same start: both copies, the hooks."""
+        start(kind)
+        ran = change(4, m, s)
+        got = rb(PARTX, 0x18B2), rb(SRAM, 0x18B2), rd(SIGNS), rd(CHANGES)
+        start(kind)
+        run(sym["mc_commit"], DONE, stack=(DONE, PARTX, 4, row))
+        return ran and got == (rb(PARTX, 0x18B2), rb(SRAM, 0x18B2), rd(SIGNS), rd(CHANGES))
+
+    POISON = bytes(range(0x11, 0x1D))
+    rd = lambda a: int.from_bytes(rb(a, 4), "big")                    # noqa: E731
+    listed = (as_list("flex", rows["TB"], FLEX, sig["TB"]), as_list("TB", FLEX, FLEX, bytes(3)),
+              as_list("TB", 0, 0, sig["TB"]))
+    start("flex")
     ran = change(4, FLEX, sig["TB"])                                  # TB's page onto a FLEX track
-    untouched = all(rb(a + 0x11A + 96, 12) == bytes(range(0x11, 0x1D)) for a in (PARTX, SRAM))
-    enter = (ran, sigs(4) == (sig["TB"], sig["TB"]), both(4, DEFAULTS["TB"]), untouched,
-             int.from_bytes(rb(SIGNS, 4), "big") == 0)                # no sign hook either
+    reset_amp = all(rb(a + 0x11A + 96, 12) != POISON for a in (PARTX, SRAM))
+    enter = (ran, sigs(4) == (sig["TB"], sig["TB"]), both(4, DEFAULTS["TB"]), reset_amp, rd(SIGNS) == 2)
+    u.mem_write(PARTX + 0x11A + 96, POISON)
+    u.mem_write(SRAM + 0x11A + 96, POISON)
     ran = change(4, FLEX, bytes(3))                                   # FLEX's page onto the TB track
     leave = (ran, sig["TB"] not in sigs(4), both(4, X),                  # TB's knobs parked there
-             all(rb(a + 0x11A + 96, 12) == bytes(range(0x11, 0x1D)) for a in (PARTX, SRAM)))
+             all(rb(a + 0x11A + 96, 12) != POISON for a in (PARTX, SRAM)))
     change(4, FLEX, sig["TB"])
     ran = change(4, 0, sig["TB"])                                     # STATIC's page: TB's signature is FLEX's
     static = (ran, sig["TB"] not in sigs(4), both(4, X))
@@ -738,11 +755,12 @@ def page_paste(u, sym, run, reset, track, rb, rows, clients, name):
     track(4, "static", SRAM)
     ran = change(4, 0, bytes(3))                                      # no client either side: nothing
     none = (ran, rb(PARTX, 0x18B2) == bytes(0x18B2) and rb(SRAM, 0x18B2) == bytes(0x18B2))
-    check(all(enter) and all(leave) and all(static) and all(none),
+    check(all(listed) and all(enter) and all(leave) and all(static) and all(none),
           f"[{name}] mc_page_change: TB's FLEX page onto a FLEX track signs it in both copies with TB's defaults "
-          f"(FLEX's values stashed), AMP and LFO untouched and no sign hook (stock's page paste); FLEX's page onto it unsigns it with FLEX's values back (TB's parked); STATIC's "
+          f"(FLEX's values stashed), AMP and LFO reset and TB's sign hook run, exactly as mc_commit from the same start "
+          f"(the list's change; also leaving for FLEX and STATIC); FLEX's page onto it unsigns it with FLEX's values back (TB's parked); STATIC's "
           f"page unsigns it too (a client's signature is its base's); a stock page onto a stock track writes nothing "
-          f"({enter}, {leave}, {static}, {none})")
+          f"({listed}, {enter}, {leave}, {static}, {none})")
 
 
 def own_knobs(u, sym, run, reset, track, rb, wr, rows, clients, name):

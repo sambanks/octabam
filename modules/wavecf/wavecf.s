@@ -1335,6 +1335,7 @@ wc_type:
 |      as CX OSC's machine change does: no machine inherits the last one's parameters; signing then seeds
 |      the machine's own ATK / HOLD / REL.  FX1 / FX2 and the locks are kept.  A signed track of the
 |      current part gets its twelve bytes and the AMP seeds into the live lane too.  Everything kept.
+        .global wc_sigwrite                   | HOOKS' SRC page paste (paste_guard) calls it too
 wc_sigwrite:
         lea     -24(%sp),%sp
         movem.l %d0-%d3/%a0-%a1,(%sp)

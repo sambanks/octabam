@@ -2893,6 +2893,7 @@ o3_type:
 |      the stock new-track AMP, AMP SETUP, LFO and LFO SETUP (o3_trkinit), as CX OSC's machine change
 |      does: no machine inherits the last one's parameters.  FX1 / FX2 and the locks are kept.  A signed
 |      track of the current part gets its twelve bytes into the live lane too.  Everything kept.
+        .global o3_sigwrite                   | HOOKS' SRC page paste (paste_guard) calls it too
 o3_sigwrite:
         lea     -24(%sp),%sp
         movem.l %d0-%d3/%a0-%a1,(%sp)
