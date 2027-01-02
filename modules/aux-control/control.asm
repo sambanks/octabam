@@ -66,12 +66,15 @@ ax_apply:
 ; either core, so each block leaves it what to take off: Y:36092 + 3 x track,
 ; DEL then REV, holds 1/4 less the track's MAIN gain (the block's last
 ; sample) for POST and 0 for PRE. The boot clear reads as PRE.
-        move    #>$176,r1
+        move    #>$176,r5
+        move    #1,n5
         move    #>$36092,r2
         move    x:>$36594,x1
         do      #8,>ax_gains
+        move    y:(r5),a
+        move    (r5)+n5
+        move    a,x0
         move    #>$200000,a
-        move    y:(r1)+,x0
         sub     x0,a
         move    a,x0
         clr     b

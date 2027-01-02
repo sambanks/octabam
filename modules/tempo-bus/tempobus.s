@@ -864,7 +864,9 @@ mix_which:
 | The six encoders' knobs where the encoders are, as the stock parameter
 | pages draw them: A DRTN, B RRTN (the bus returns, the engines' WET),
 | D DEL and E REV (the selected track's sends), F TAP. C has none: its cell
-| shows the track between the arrows that select it. Beside them,
+| holds the arrows that select the track, and its number is over the bars.
+| TAP is drawn: a signal line per bus, its fader, and the send's arrow
+| leaving before it (PRE) or after it (POST). Beside them,
 | the eight tracks' DEL and REV sends as bar pairs, the selected track's
 | number inverted. Drawn with the stock MIXER's calls (0x4007c5a0): the
 | dotted line 0x40012004, the fill 0x40012254, the knob widget 0x400479b4
@@ -876,7 +878,9 @@ mix_which:
         .set    KX,       57           | the knob grid's left edge, cells 20 x 29
         .set    SX,       4            | the bars' left edge
         .set    SPITCH,   6            | a track's columns
-        .set    SH,       36           | a full bar, from y 12
+        .set    SH,       24           | a full bar, from y 12
+        .set    BIGFONT,  0x400ba83a   | the stock tempo's digits
+        .set    TEXTF,    0x40013904   | (font, surf, x, y, align, invert, width, fmt, ...)
 
         .macro  PRIM fn, x1, y1, x2, y2, f
         pea     \f
@@ -900,6 +904,19 @@ mix_draw:
         PRIM    DOTS, #KX+39, #0, #KX+39, #63, 1
         PRIM    DOTS, #KX, #32, #116, #32, 1
         PRIM    DOTS, #SX, #10, #SX+8*SPITCH-2, #10, 1
+| the selected track, large, over the bars
+        mvzb    MIXTRACK,%d0
+        movel   %d0,%sp@-
+        pea     T_TRK
+        pea     T_TRKW
+        clrl    %sp@-
+        pea     1                      | centred
+        pea     40
+        pea     SX+4*SPITCH
+        movel   %a5,%sp@-
+        pea     BIGFONT
+        jsr     TEXTF
+        lea     %sp@(36),%sp
 | the bars: d4 = track, d5 = its x, d6 = bus
         moveq   #1,%d4
 mxt:    movel   %d4,%d5
@@ -967,7 +984,7 @@ mxk:    movel   %d6,%d5
         cmpil   #2,%d6
         blo.s   3f
         bne.s   4f
-        mvzb    MIXTRACK,%d0           | C's cell: the track, a value alone
+        moveq   #0,%d0                 | C's cell: the arrows
         moveq   #2,%d3
         lea     trkfmt,%a2
         bra.s   6f
@@ -981,9 +998,8 @@ mxk:    movel   %d6,%d5
         mvzb    MIXTRACK,%d0
         bsr.w   sendv
         bra.s   6f
-5:      mvzb    24(%a4),%d0            | F: the taps
-        moveq   #2,%d3
-        lea     tapfmt,%a2
+5:      bsr.w   taps                   | F: the taps
+        bra.s   7f
 6:      movel   %a5,%sp@-
         movel   %a2,%sp@-
         movel   %d3,%sp@-
@@ -993,7 +1009,7 @@ mxk:    movel   %d6,%d5
         movel   %d5,%sp@-
         jsr     WIDGET
         lea     %sp@(28),%sp
-        lea     KNAMES,%a0
+7:      lea     KNAMES,%a0
         moveal  %a0@(0,%d6:l:4),%a0
         movel   %d5,%d0
         addil   #9,%d0
@@ -1038,36 +1054,69 @@ fmtd:   movel   %d0,%sp@-
         lea     %sp@(12),%sp
         rts
 | the widget's formatters, fmt(buf, value) as stock's
-tapfmt: movel   %sp@(8),%d0
-        andil   #3,%d0
-        lea     TAPN,%a0
-        moveal  %a0@(0,%d0:l:4),%a1
-        movel   %a1,%sp@(8)
-        jmp     SPRINTF
-trkfmt: movel   %sp@(8),%sp@-
-        pea     T_TRK
-        movel   %sp@(12),%sp@-
+trkfmt: pea     T_ARROWS
+        movel   %sp@(8),%sp@-
         jsr     SPRINTF
-        lea     %sp@(12),%sp
+        addql   #8,%sp
+        rts
+| taps: F's cell at x d5, y d4: DEL's line over REV's, by the PRE bits
+| (bit 0 DEL, bit 1 REV). Keeps d2-d7.
+taps:   lea     %sp@(-8),%sp
+        movem.l %d2-%d3,%sp@
+        moveq   #0,%d2                 | bus
+        moveq   #10,%d3
+        addl    %d4,%d3                | its y
+1:      movel   %d5,%d0
+        addql   #1,%d0
+        movel   %d3,%d1
+        addql   #1,%d1
+        lea     T_D,%a0
+        tstl    %d2
+        beq.s   2f
+        lea     T_R,%a0
+2:      bsr.w   text
+        lea     I_POST,%a0
+        mvzb    24(%a4),%d0
+        btst    %d2,%d0
+        beq.s   3f
+        lea     I_PRE,%a0
+3:      movel   %d3,%sp@-
+        movel   %d5,%d0
+        addql   #6,%d0
+        movel   %d0,%sp@-
+        movel   %a5,%sp@-
+        movel   %a0,%sp@-
+        jsr     ICON
+        lea     %sp@(16),%sp
+        subil   #9,%d3
+        addql   #1,%d2
+        moveq   #2,%d0
+        cmpl    %d0,%d2
+        blt.s   1b
+        movem.l %sp@,%d2-%d3
+        lea     %sp@(8),%sp
         rts
 MIXTRACK: .byte 0
 MIXLAST: .byte 1
 MX_TITLE: .asciz "BUS SENDS"
-T_TRK:   .asciz "\x13%d\x14"       | the font's left and right triangles around the number
+T_TRK:   .asciz "T%d"
+T_TRKW:  .asciz "T8"
+T_ARROWS: .asciz "\x13 \x14"       | the font's left and right triangles
+T_D:     .asciz "D"
+T_R:     .asciz "R"
 K_DR:    .asciz "DRTN"
 K_RR:    .asciz "RRTN"
 K_TR:    .asciz "TRK"
 K_DL:    .asciz "DEL"
 K_RV:    .asciz "REV"
 K_TP:    .asciz "TAP"
-| the taps, bit 0 DEL and bit 1 REV, set = PRE
-T_POST:  .asciz "POST"
-T_DPRE:  .asciz "D.PRE"
-T_RPRE:  .asciz "R.PRE"
-T_PRE:   .asciz "PRE"
         .even
 KNAMES: .long   K_DR, K_RR, K_TR, K_DL, K_RV, K_TP
-TAPN:   .long   T_POST, T_DPRE, T_RPRE, T_PRE
+| icons as stock's: {w, h, longs a column, shape, cleared box}, bit 31 the bottom row
+I_PRE:  .long   11, 7, 1, P_PRE, P_PRE
+I_POST: .long   11, 7, 1, P_POST, P_POST
+P_PRE:  .long   0x28000000, 0x68000000, 0xf8000000, 0x68000000, 0x28000000, 0x8000000, 0x8000000, 0x3e000000, 0x3e000000, 0x8000000, 0x8000000
+P_POST: .long   0x8000000, 0x8000000, 0x3e000000, 0x3e000000, 0x8000000, 0x8000000, 0x28000000, 0x68000000, 0xf8000000, 0x68000000, 0x28000000
         .even
         .endif
 
