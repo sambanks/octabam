@@ -80,7 +80,7 @@ The loader's design and what has been measured on a unit: [DEMAND_LOADER.md](DEM
 | 3.2.1 | MIDI track: set a scene lock by hand | value stored; crossfader moves the CC |
 | 3.2.2 | copy and paste a scene | the cells equal the source |
 | 3.2.3 | scene locks inside Kits | the Kit carries them |
-| 3.2.4 | FX page 2: scene A held, turn a knob | one cell written; FUNC + turn clears it; with 8 cells taken, a turn is dropped |
+| 3.2.4 | FX page 2: scene A held, turn a knob | one cell written; a knob press or FUNC + turn clears it; with 8 cells taken, a turn is dropped |
 | 3.2.5 | FX page 2: hold a trig, turn a knob | a lock on that step; FUNC + turn removes it; the next trig restores the Part value |
 | 3.2.6 | hold a trig with a P2 lock | the value shows after the page-1 delay, highlighted |
 

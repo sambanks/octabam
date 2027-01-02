@@ -58,6 +58,10 @@ The checks are:
           dials, and at its next hold event the lock again. FX2 SETUP with
           the effect above; with RIG HOSTS, FX1 SETUP with an FX1 effect of
           the remix (BusDelay's SETUP window draws no page-2 dial).
+  push    a knob pushed with SCENE A or B held over the open window: a lock
+          cleared at the release, an unlocked knob locked to the Part's
+          value, a lock turned while pushed kept, a ninth refused; page 1's
+          locks untouched. With the window closed the push is stock's.
 
 SKIPs without a project, without the port, or for a remix without SCENES
 P2.
@@ -582,12 +586,80 @@ def display(image, card, set_name, project, slot, name, check, page="fx2", remix
         p.key("scene_a", False)
         p.run(300)
 
+        # A knob push toggles the held scene's page-2 lock, as on page 1, and leaves the page-1 locks behind the
+        # window alone. The push is the panel's row 0x27, bit = the knob.
+        def push(down, settle=120):
+            p.proc.command(f"key 0x27 {(1 << slot) if down else 0:#x}", "ok")
+            p.run(settle)
+
+        def page1(sc):
+            d = p.peek(db_part + CELL0 - 30 + 0x100 * sc, 256)
+            return [d[0x20 * c:0x20 * c + 30] for c in range(8)]
+
+        def part_byte():
+            return p.peek(db_part + p2_off + slot, 1)[0]
+
+        for skey, sc, label in (("scene_a", sel_a, "SCENE A"), ("scene_b", sel_b, "SCENE B")):
+            set_scene_cells(sc, [(own_key, 40)] + [EMPTY] * 7)
+            p1 = page1(sc)
+            p.key(skey, True)
+            p.run(400)
+            push(True)
+            held = scene_cells(sc)
+            push(False)
+            got = scene_cells(sc)
+            check(f"push ({label}): a push on a lock keeps it until the release ({held[0]}), which clears it ({got[0]})",
+                  held[0] == (own_key, 40) and all(k & 0x80 for k, _ in got))
+            p.run(2500)
+            check(f"push ({label}): the cleared lock's dial is the Part's again", crop(p) == part)
+            push(True)
+            push(False)
+            got = scene_cells(sc)
+            check(f"push ({label}): a push on an unlocked knob locks it to the Part's value ({got[0]}, Part {part_val})",
+                  got[0] == (own_key, part_val) and all(k & 0x80 for k, _ in got[1:]))
+            push(True)
+            p.proc.command(f"knob {48 + slot} 2", "ok")
+            p.run(120)
+            push(False)
+            got = scene_cells(sc)
+            check(f"push ({label}): a lock turned while pushed is kept ({got[0]})",
+                  got[0][0] == own_key and got[0][1] > part_val)
+            set_scene_cells(sc, full8)
+            arm_notify()
+            push(True)
+            push(False)
+            n_hit, msgs = pop_notify()
+            check(f"push ({label}): a ninth lock is refused with the toast ({n_hit}x: {msgs})",
+                  scene_cells(sc) == full8 and n_hit == 1 and msgs == ["8 PAGE-2 LOCKS"])
+            check(f"push ({label}): page 1's locks and the Part's value did not move",
+                  page1(sc) == p1 and part_byte() == part_val)
+            set_scene_cells(sc, [EMPTY] * 8)
+            p.key(skey, False)
+            p.run(1500)
+
+        # the window closed: the push is stock's page-1 toggle
+        set_scene_cells(sel_a, [(own_key, 40)] + [EMPTY] * 7)
+        p1 = page1(sel_a)
+        p.press("no", settle=400)
+        check("push (window closed): NO closed the SETUP window", p.long(0x460d175c) == 0)
+        p.key("scene_a", True)
+        p.run(400)
+        push(True)
+        push(False)
+        check("push (window closed): page 1's lock toggled, the page-2 lock kept",
+              page1(sel_a) != p1 and scene_cells(sel_a)[0] == (own_key, 40))
+        push(True)
+        push(False)
+        check("push (window closed): a second push takes page 1's lock off", page1(sel_a) == p1)
+        p.key("scene_a", False)
+        set_scene_cells(sel_a, [EMPTY] * 8)
+        p.run(300)
+
         # TEMPO BUS edits a hosted engine's Part bytes through page-2 locks. A remix whose engines run off any track
         # (octabam-bus) hosts none; its bus controls' scene locks are verify_aux_scenes'.
         hosted = (remix is not None and "TEMPO BUS" in remix.modules and bound and "DELAY SERVER" in bound
                   and bound["DELAY SERVER"].menu.fx2_id in p.peek(db_part + 0x8ed88, 8))
         if hosted:
-            p.press("no", settle=250)
             p.press("tempo", settle=300)
             p.press("down", settle=120)                # DELAY box row 1: TIME (FX2 page-2 slot 5)
             fx2_ids = list(p.peek(db_part + 0x8ed88, 8))

@@ -16,7 +16,8 @@ bytes.
 
 Sites: the frame builder's join after the morph (0x4000cf40), the FX2
 page-2 editor (0x4003a9dc) and FX1's (0x4003abe4), stock's scene-lock knob
-handlers for scene A (0x40053498) and scene B (0x40052e98), the page-2
+handlers for scene A (0x40053498) and scene B (0x40052e98) and their knob
+pushes (0x4005435c, 0x40053a68), the page-2
 dials (0x40037840, 0x40037bdc) and the SCENE keys' page redraws on hold
 (0x40054c94, 0x40054c70) and release (0x40054cc6), all at instruction
 boundaries with the displaced instructions replayed.
@@ -68,6 +69,11 @@ MODULE = Module(
         Detour(0x40052E98, H("4fefffe048d70cfc"), "p2scenes", "scene_knob_hook_b",
                "SCENE B's scene-lock knob handler (its layer 0x400bb2b6 installs it): "
                "the same routing for scene B", kind="jmp", pad_to=8),
+        Detour(0x4005435C, H("4fefffd848d73cfc"), "p2scenes", "scene_push_hook",
+               "stock's knob push with SCENE A held (page 1's lock toggle): with an FX SETUP "
+               "window open, a page-2 knob's push toggles its own lock", kind="jmp", pad_to=8),
+        Detour(0x40053A68, H("4fefffd448d77cfc"), "p2scenes", "scene_push_hook_b",
+               "SCENE B's knob push: the same", kind="jmp", pad_to=8),
         Detour(0x40037840, H("d1fc0008f0841c10"), "p2scenes", "dial2_hook",
                "FX2 page-2 dial: with a scene held, draw that scene's lock", kind="jmp", pad_to=8),
         Detour(0x40037BDC, H("d1fc0008f07e1c10"), "p2scenes", "dial1_hook",
