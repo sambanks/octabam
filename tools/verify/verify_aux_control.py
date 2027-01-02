@@ -48,6 +48,15 @@ def fixture(project, work):
     return name
 
 
+# A SEND's own two knobs, in bank 1's Parts in RAM: where a SEND track's mixer sends live.
+BLOB, PART_B, FX2_P1 = 0x400e21e0, 6322, 0x8ee9a + 18
+
+
+def send_knobs(raw, part, track):
+    off = part * PART_B + track * 24
+    return tuple(raw[off:off+2])
+
+
 def saved_files(card):
     files = {Path(k).name.lower(): v for k, v in emu_card.extract_image(card.read_bytes()).items()}
     project = files["project.work"]
@@ -94,7 +103,8 @@ def midi_controls(cmd, work, table, feedback):
     with (OUT / "midi.log").open("w") as log:
         subprocess.run(cmd + ["--card", work / "start.img", "--live-script", script,
                               "--midi-out", capture, "--mem-dump", f"{table:#x},2048={work}/midi-values;"
-                              f"0x80001828,2={work}/midi-part;0x80005460,512={work}/midi-levels"],
+                              f"0x80001828,2={work}/midi-part;0x80005460,512={work}/midi-levels;"
+                              f"{BLOB+FX2_P1:#x},{4*PART_B}={work}/midi-knobs"],
                        stdout=log, stderr=subprocess.STDOUT, check=True, timeout=900)
     bank, part = (work / "midi-part").read_bytes()
     start = (4 * bank + part) * 32
@@ -108,8 +118,15 @@ def midi_controls(cmd, work, table, feedback):
         pages = [levels[i + 118:i + 128] for i in range(0, 512, 128)
                  if levels[i + 116:i + 118] == bytes([0x5a, box])]
         assert pages == [expected], pages
+    # T1 and T5 hold FILTER: their sends are on the mixer's page. The rest hold SEND: theirs are its
+    # knobs, and nothing is left on the page to add to them. T8 has no SEND of its own (the master).
+    assert bank == 0, bank
+    knobs = (work / "midi-knobs").read_bytes()
+    for t in (1, 2, 3, 5, 6):
+        assert send_knobs(knobs, part, t) == (sends[t], sends[t+8]), (t, send_knobs(knobs, part, t))
     for half in range(2):
-        expected = bytes(x for i in range(4*half, 4*half+4) for x in (sends[i], sends[i+8]))
+        expected = bytes(x for i in range(4*half, 4*half+4)
+                         for x in ((sends[i], sends[i+8]) if i in (0, 4, 7) else (0, 0)))
         page, = [levels[i+118:i+128] for i in range(0, 512, 128)
                  if levels[i+116:i+118] == bytes([0x5a, 2+half])]
         assert page == expected + bytes([0, 4]), page
@@ -202,9 +219,24 @@ def exercise(project, work):
 5300 enc 3 90
 5400 enc 4 55
 5500 enc 5 1
-5600 enc 2 4
-5700 enc 4 127
-5800 enc 3 103
+5540 key 0x34 down
+5560 key 0x34 up
+5580 key 0x21 down
+5600 key 0x21 up
+5620 key 0x21 down
+5640 key 0x21 up
+5660 key 0x21 down
+5680 key 0x21 up
+5700 key 0x21 down
+5720 key 0x21 up
+5760 enc 2 3
+5800 enc 4 127
+5880 enc 3 103
+5900 key 0x21 down
+5915 key 0x21 up
+5925 enc 3 -127
+5945 enc 3 60
+5960 enc 4 30
 6020 key 0x32 down
 6050 key 0x32 up
 6300 key 0x1c down
@@ -223,7 +255,8 @@ def exercise(project, work):
         subprocess.run(cmd + ["--card", work / "start.img", "--live-script", script,
                               "--card-out", work / "saved.img", "--mem-dump",
                               f"{table:#x},2048={OUT}/edited;0x80001828,2={OUT}/context;"
-                              f"0x80005460,512={OUT}/levels;0x80000ec4,16={OUT}/ids"],
+                              f"0x80005460,512={OUT}/levels;0x80000ec4,16={OUT}/ids;"
+                              f"{BLOB+FX2_P1:#x},{4*PART_B}={OUT}/knobs"],
                        stdout=log, stderr=subprocess.STDOUT, check=True, timeout=900)
     files = saved_files(work / "saved.img")
     bank, part = (OUT / "context").read_bytes()
@@ -245,6 +278,12 @@ def exercise(project, work):
     for track, pair in ((0, (90, 55)), (4, (103, 127))):
         off = locks + track*24
         assert files["auxbus.work"][off:off+2] == bytes(255-v for v in pair)
+    # LEFT held at T1, four RIGHTs reached T5 and the turn of C moved nothing.
+    assert bank == 0, bank
+    knobs = send_knobs((OUT / "knobs").read_bytes(), part, 5)
+    assert knobs == (60, 30), ("T6's mixer sends are SEND's knobs", knobs)
+    off = locks + 5*24
+    assert files["auxbus.work"][off:off+2] == b"\xff\xff"
     print("TEMPO edited two independent Parts with FILTER on T1 and T5")
     with (OUT / "reload.log").open("w") as log:
         subprocess.run(cmd + ["--card", work / "saved.img", "--sequencer", "--internal-clock",

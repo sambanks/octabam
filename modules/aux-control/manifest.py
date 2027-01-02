@@ -12,7 +12,8 @@ def defaults(modules, remix):
     masks = [sum(1 << i for i, p in enumerate(modules[key].params)
                  if p.count is not None and p.count < 128)
              for key in ("DELAY SERVER", "REVERB SERVER")]
-    lines = [".macro AX_SELECTS", f".word {masks[0]:#x}, {masks[1]:#x}", ".endm",
+    send = modules["SEND"].menu.fx2_id if "SEND" in modules else 0x100
+    lines = [f".set AX_SEND, {send:#x}", ".macro AX_SELECTS", f".word {masks[0]:#x}, {masks[1]:#x}", ".endm",
              ".macro AUX_PART", ".byte " + ",".join(map(str, values)), ".space 8", ".endm",
              ".macro AX_DELAY_DEFAULTS"]
     if "CC MAP" in modules:

@@ -4,6 +4,7 @@
         .global ax_st_loadall_pre, ax_st_loadmask_pre, ax_st_newproj, ax_st_bankw_post
         .global ax_st_pstore_pre, ax_st_pstore_post, ax_st_preload_post, ax_st_answer
         .global ax_st_fromcs1, ax_st_partclear, ax_st_partsaved
+        .global ax_send_get, ax_send_set
         .global ax_kit_put, ax_kit_get, ax_kit_eq, ax_kit_none, ax_kit_blank
         .set F_COPY, 0x40016388
         .set FMAGIC, 0x41555842
@@ -24,6 +25,89 @@
         .set SCENE_A_OFF, 0x80000006   | nonzero: scene A muted
         .set SCENE_B_OFF, 0x80000007
         .set CLIENT_ID, 15
+        .set DBPTR, 0x46c82456         | long: Part DB base
+        .set IDOFF, 0x8ed88            | Part: FX2 id per track
+        .set FX2P1, 0x8ee9a+18         | Part: FX2 page-1 values, 24 a track
+        .set P1WRITE, 0x40054cd8       | stock (track, flat, value): page-1 writer
+
+| ---- a track's DEL or REV send, the one value the mixer and the CCs edit ----
+| With SEND on the track's FX2 it is SEND's own knob, so the mixer and the
+| effect's page show the same number and its locks and LFOs work from it. On
+| any other effect, and on T8 where SEND does not run, it is the pair stored
+| with the Part. A pair left beside a SEND (an older Part) adds to the knob, as
+| it sounds, and the next edit moves the sum into the knob.
+| ax_sendp: d2 = track 0-7, d3 = side -> a1 = the pair's byte (inverted),
+| a0 = SEND's knob in the Part, or 0. Clobbers d0, d1.
+ax_sendp:
+        mvzb 0x100b14ce,%d0
+        mvzb 0x100b14cf,%d1
+        bsr.w ax_slot
+        moveq #24,%d1
+        mulu.l %d2,%d1
+        add.l %d3,%d1
+        adda.l %d1,%a1
+        cmpi.l #7,%d2
+        beq.s 1f
+        mvzb 0x100b14cf,%d0
+        andi.l #3,%d0
+        mulu.w #PART_STRIDE,%d0
+        add.l DBPTR,%d0
+        movea.l %d0,%a0
+        adda.l #IDOFF,%a0
+        mvzb 0(%a0,%d2.l),%d0
+        cmpi.l #AX_SEND,%d0
+        bne.s 1f
+        adda.l #FX2P1-IDOFF,%a0
+        adda.l %d1,%a0
+        rts
+1:      suba.l %a0,%a0
+        rts
+
+| d0 = track 0-7, d1 = side -> d0 = the send, 0..127. Keeps the rest.
+ax_send_get:
+        lea -20(%sp),%sp
+        movem.l %d1-%d3/%a0-%a1,(%sp)
+        move.l %d0,%d2
+        move.l %d1,%d3
+        bsr.w ax_sendp
+        mvzb (%a1),%d0
+        not.l %d0
+        andi.l #127,%d0
+        cmpa.l #0,%a0
+        beq.s 1f
+        mvzb (%a0),%d1
+        add.l %d1,%d0
+        cmpi.l #127,%d0
+        ble.s 1f
+        moveq #127,%d0
+1:      movem.l (%sp),%d1-%d3/%a0-%a1
+        lea 20(%sp),%sp
+        rts
+
+| d0 = track 0-7, d1 = side, d2 = the send. Clobbers d0, d1, a0, a1.
+ax_send_set:
+        lea -12(%sp),%sp
+        movem.l %d2-%d4,(%sp)
+        move.l %d2,%d4
+        move.l %d0,%d2
+        move.l %d1,%d3
+        bsr.w ax_sendp
+        cmpa.l #0,%a0
+        beq.s 1f
+        moveq #-1,%d0
+        move.b %d0,(%a1)
+        move.l %d4,-(%sp)
+        addi.l #24,%d3
+        move.l %d3,-(%sp)
+        move.l %d2,-(%sp)
+        jsr P1WRITE
+        lea 12(%sp),%sp
+        bra.s 2f
+1:      not.l %d4
+        move.b %d4,(%a1)
+2:      movem.l (%sp),%d2-%d4
+        lea 12(%sp),%sp
+        rts
 
 | CHANNELS keeps its stock eight track cells. The last cursor position
 | selects the bus field beside AUTO CH. Both arrows and LEVEL use this table.
@@ -162,25 +246,36 @@ ax_mixer_cc:
         bls.s 2f
         move.l %d0,%d2
 2:      lea 24(%a4),%a0
-        bra.s 3f
-1:      move.l %a4,%d0
-        subi.l #ax_tab,%d0
-        moveq #12,%d1
-        mulu.l %d1,%d0
-        add.l %d6,%d0
-        lea ax_locks-32,%a0
-        adda.l %d0,%a0
-        not.l %d2
-3:      cmp.b (%a0),%d2
+        cmp.b (%a0),%d2
         beq.s ax_cc_end
         move.b %d2,(%a0)
-        moveq #1,%d0
+        bra.s 3f
+1:      move.l %d6,%d1                 | 32 + 24 x track + side
+        bsr.s ax_which
+        move.l %d0,%d3
+        move.l %d1,%d4
+        bsr.w ax_send_get
+        cmp.l %d0,%d2
+        beq.s ax_cc_end
+        move.l %d3,%d0
+        move.l %d4,%d1
+        bsr.w ax_send_set
+3:      moveq #1,%d0
         move.b %d0,25(%a4)
         move.l %d0,ax_dirty
         jsr mark
         bra.w ax_cc_end
 ax_stock_cc:
         jmp 0x4000e79c
+| d1 = 32 + 24 x track + side -> d0 = track, d1 = side
+ax_which:
+        moveq #-1,%d0
+        subi.l #32-24,%d1
+1:      addq.l #1,%d0
+        subi.l #24,%d1
+        cmpi.l #24,%d1
+        bge.s 1b
+        rts
 ax_maxima:
         AX_MAXIMA
         AX_MAP
@@ -252,8 +347,9 @@ ax_fb_loop:
         bhs.s 2f
         mvzb 0(%a3,%d1.l),%d4
         bra.s 3f
-2:      mvzb -32(%a4,%d1.l),%d4
-        not.l %d4
+2:      bsr.w ax_which
+        bsr.w ax_send_get
+        move.l %d0,%d4
 3:      andi.l #127,%d4
         mvzb ax_force,%d0
         beq.s 4f

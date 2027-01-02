@@ -24,7 +24,8 @@ inferred.
 both engines once per block, off the tracks, and [AUX RETURNS](../aux-returns/README.md)
 sends their output to MAIN (or into T8 with MASTER TRACK on). The hosted form
 described below, with the delay on T1 and the reverb on T5, is what the test remixes
-without AUX FRAME (`remixes/test/bus`) still build. The knobs, the accumulators, the
+without AUX FRAME (`remixes/test/bus`) still build. There [AUX CONTROL](../aux-control/README.md) also makes
+SEND follow the mixer's TAP (POST or PRE) and makes its two knobs the mixer's own for that track. The knobs, the accumulators, the
 auto-gain and the chain are the same in both.
 
 ## Knobs
