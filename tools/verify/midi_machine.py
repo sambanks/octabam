@@ -85,6 +85,10 @@ class Machine:
         # A native fresh Part fixture, with UI and all engine tracks on bank 0
         # Part 0. Tests may move either context independently.
         u.mem_write(0x46c82456,(0x400e21e0).to_bytes(4,'big'))
+        # The bytes a build appends to the image lie over the bank in this raw
+        # load. The boot consumes them and a loaded project replaces them, so a
+        # long image must not leave them in the Parts.
+        u.mem_write(0x400e21e0+0x8ed80,bytes(4*0x18b2))
         follow_defaults = profile == 'follow'
         for p in range(4):
             for t in range(8):
