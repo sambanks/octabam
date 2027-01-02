@@ -93,6 +93,10 @@ which is not what an MD or MnM Kit holds.
 
 - **PTN+FUNC+RIGHT** skips a pattern that holds only parameter locks:
   BATCH_BUGFIXES' content test counts them, and KITS requires it.
+  The copy of a Kit whose name ends in a number gets the next number no
+  other Kit's name has (`name_next`: `KICK1` -> `KICK2`, `KICK09` ->
+  `KICK10`); a name without one, or a seven-character name whose digits are all 9
+  (`KICKS99`), is kept.
 - **LOAD KIT** lists UNDO KIT (the Kit the current pattern had before
   the last load), the 255 Kits (`NNN name`, `*` on a Kit no pattern
   plays, `NNN ---` on an empty one). YES on a Kit: the current pattern

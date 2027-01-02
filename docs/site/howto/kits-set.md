@@ -30,7 +30,9 @@ This saves the Kit you were on, copies it and the pattern to the next empty
 slots, and moves you to the copy. Whatever you change now, the first pattern
 stays as it was.
 
-The copy has the same name as the original, so give it its own. Open EDIT KIT,
+If the Kit's name ends in a number, the copy gets the next one: the copy of
+`KICK1` is `KICK2`, or `KICK3` if you already have a `KICK2`. Without a number,
+the copy has the same name as the original. To give it its own, open EDIT KIT,
 turn **LEVEL** to its number (push it in while you turn to go faster), and press
 **YES**.
 

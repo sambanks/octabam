@@ -1101,6 +1101,90 @@ cpkit:
         lea     %sp@(8),%sp
         rts
 
+| name_next: d0 = a Kit just copied: a name that ends in a number gets the
+| next number no other Kit's name has (KICK1 -> KICK2, KICK09 -> KICK10,
+| KICK9 -> KICK10). A name without one, or with no room for another digit
+| (seven characters), is kept. Each pass raises the number, so at most
+| NUSE of them are taken. Keeps d2-d7/a2-a6.
+name_next:
+        lea     %sp@(-24),%sp
+        movem.l %d2-%d5/%a2-%a3,%sp@
+        movel   %d0,%d2                 | d2 = the Kit
+        bsr.w   kit_at
+        moveal  %a0,%a2                 | a2 = its name
+        lea     NEXTNAME,%a3
+        moveq   #0,%d3                  | d3 = the length, trailing spaces left out
+        moveq   #0,%d4
+1:      moveb   %a2@(0,%d4:l),%d0
+        beq.s   2f
+        moveb   %d0,%a3@(0,%d4:l)
+        addql   #1,%d4
+        cmpib   #' ',%d0
+        beq.s   3f
+        movel   %d4,%d3
+3:      cmpil   #7,%d4
+        bcs.s   1b
+2:      tstl    %d3
+        beq.w   9f
+        clrb    %a3@(0,%d3:l)
+        moveb   %a3@(-1,%d3:l),%d0
+        cmpib   #'0',%d0
+        bcs.w   9f
+        cmpib   #'9',%d0
+        bhi.w   9f
+4:      movel   %d3,%d4                 | one more: the 9s at the end turn to 0
+5:      subql   #1,%d4
+        bmi.s   6f
+        moveb   %a3@(0,%d4:l),%d0
+        cmpib   #'0',%d0
+        bcs.s   6f
+        cmpib   #'9',%d0
+        bhi.s   6f
+        bne.s   7f
+        moveq   #'0',%d0
+        moveb   %d0,%a3@(0,%d4:l)
+        bra.s   5b
+6:      cmpil   #7,%d3                  | all 9s: a digit more
+        bcc.s   9f
+        moveq   #'1',%d0
+        moveb   %d0,%a3@(1,%d4:l)
+        moveq   #'0',%d0
+        moveb   %d0,%a3@(0,%d3:l)
+        addql   #1,%d3
+        clrb    %a3@(0,%d3:l)
+        bra.s   8f
+7:      addql   #1,%d0
+        moveb   %d0,%a3@(0,%d4:l)
+8:      moveq   #0,%d5                  | another Kit has it: the next
+10:     cmpl    %d2,%d5
+        beq.s   12f
+        movel   %d5,%d0
+        bsr.w   is_valid
+        tstl    %d0
+        beq.s   12f
+        movel   %d5,%d0
+        bsr.w   kit_at
+        moveal  %a3,%a1
+        moveq   #7,%d1
+11:     moveb   %a1@+,%d0
+        cmpb    %a0@+,%d0
+        bne.s   12f
+        tstb    %d0
+        beq.s   4b
+        subql   #1,%d1
+        bne.s   11b
+        bra.s   4b
+12:     addql   #1,%d5
+        cmpil   #NUSE,%d5
+        bcs.s   10b
+        moveq   #7,%d1                  | free: the Kit's name
+13:     moveb   %a3@+,%a2@+
+        subql   #1,%d1
+        bpl.s   13b
+9:      movem.l %sp@,%d2-%d5/%a2-%a3
+        lea     %sp@(24),%sp
+        rts
+
 | ---- the pattern clipboard carries the pattern's Kit ----------------------
 | 0x40026eb0 (pattern): the pattern copy (FUNC+REC), current bank.
 kits_pcopy:
@@ -1316,6 +1400,8 @@ pattern_clone:
         movel   %d2,%d0
         movel   %d3,%d1
         bsr.w   cpkit
+        movel   %d3,%d0
+        bsr.w   name_next               | KICK1's copy is KICK2
         movel   %d6,%d0                 | the pattern, through the stock store
         bsr.w   bank_at
         movel   %d7,%d0
@@ -5293,6 +5379,7 @@ V3MHAVE:   .long   0
 EDDIRTY:   .long   0               | the edit pool changed since kitsedit.work
 UNDOKIT:   .byte   0xff
 NAMEBUF:   .space  9
+NEXTNAME:  .space  8               | name_next: the name it tries
         .align  4
 
         .section .bss

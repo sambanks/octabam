@@ -145,7 +145,8 @@ level, so a project made by tools/hw/ot_fresh.py serves (sambanks/octabam#1125).
             plays a copy of the Kit, in the next empty Kit.
   fright    PTN+FUNC+RIGHT: the current Part saved into its slot's Kit;
             pattern 14 (the first empty one after 1) is pattern 1, playing
-            a copy of that Kit.
+            a copy of that Kit. Kit 6 is KICK8 and Kit 3 KICK9, so the
+            copy is KICK10; frword, frzero and frfull: NEXT_NAMES.
   inactive  PTN and FUNC held: TRIG 1 + REC (copy pattern 1), TRIG 14 +
             STOP (paste): pattern 14 is pattern 1 with its Kit.
   inagain   ... and TRIG 14 + STOP again: pasted again, not undone (#1315:
@@ -280,6 +281,11 @@ def fork_jobs():
 # 31, extplay 31, trackbtn 25, progchg 24, free 24, trackbtn1 24, repoint
 # 23, extnoclk 21; the rest 11 s or less, in their own order after.
 QUICK_SKIP = ("unattended", "presses", "strand")      # 125 s, 89 s and 106-188 s of a 400-470 s gate (12 Oct 2026)
+# PTN+FUNC+RIGHT's name for the copy: Kit 6's name, another Kit's (Kit 3), the copy's.
+NEXT_NAMES = {"fright": (b"KICK8", b"KICK9", b"KICK10"),          # the next number no Kit has, a digit more
+              "frword": (b"SWEEP", None, b"SWEEP"),               # no number
+              "frzero": (b"KICK09 ", None, b"KICK10"),            # a leading zero, a trailing space
+              "frfull": (b"KICKS99", None, b"KICKS99")}           # no room for another digit
 LONGEST = ("swback", "unattended", "chain", "presses", "saveproj", "poolsave", "a5", "extplay", "trackbtn",
            "progchg", "free", "trackbtn1", "repoint", "extnoclk")
 
@@ -753,8 +759,11 @@ def main():
     s = Script(); ptncopy(s, lambda s: (s.down("func"), s.down("stop", 300), s.tap("part", 300),
                                        s.up("stop"), s.up("func", 800)))
     add("pclone", s, [(pa(0), 5)])
-    s = Script(); s.tap("no"); s.down("ptn"); s.down("func"); s.tap("right", 300); s.up("func"); s.up("ptn", 2000)
-    add("fright", s, [(pa(0), 5)], more_dumps=f";0x460d1742,4=" + str(OUT / "fright_ptnwin.bin"))
+    for tag, (name, other, _) in NEXT_NAMES.items():
+        s = Script(); s.tap("no"); s.down("ptn"); s.down("func"); s.tap("right", 300); s.up("func"); s.up("ptn", 2000)
+        add(tag, s, [(pa(0), 5)] + [(KI + O_LIB + k * REC + i, v) for k, n in ((5, name), (2, other)) if n
+                                    for i, v in enumerate(n.ljust(8, b"\0"))],
+            more_dumps=f";0x460d1742,4=" + str(OUT / f"{tag}_ptnwin.bin"))
 
     def inactive(s, again=False):
         s.tap("no"); s.down("ptn"); s.down("func")
@@ -1543,7 +1552,6 @@ def main():
         check(f"pclone: pattern 14 plays Kit {k2 + 1}, a copy of Kit 6",
               k2 not in (5, 0xff) and valid(im, k2) and kit(im, k2) == kit(im, 5))
     if exists("fright"):
-        clean("fright")
         im, b = img("fright"), b3_("fright")
         k2 = im[O_ASSIGN + BANK * 16 + 13]
         k1 = img("base")[O_RESID + BANK * 4 + cur_slot(b3_("base"))] if exists("base") else BANK * 4
@@ -1553,6 +1561,14 @@ def main():
         win = struct.unpack(">I", (OUT / "fright_ptnwin.bin").read_bytes())[0]
         check(f"fright: PTN released after PTN+FUNC+RIGHT: SELECT PATTERN not opened (0x460d1742 = {win}, 2 when it is)",
               win != 2)
+    for tag, (name, other, want) in NEXT_NAMES.items():
+        if exists(tag):
+            clean(tag)
+            im = img(tag)
+            k2 = im[O_ASSIGN + BANK * 16 + 13]
+            got = [im[O_LIB + k * REC:O_LIB + k * REC + 8].split(b"\0")[0] for k in (5, k2)]
+            check(f"{tag}: Kit 6 {got[0]} keeps its name, its copy is {got[1]}"
+                  + (f" (Kit 3 is {other})" if other else ""), k2 not in (5, 0xff) and got == [name, want])
 
     if exists("inactive"):
         clean("inactive")
