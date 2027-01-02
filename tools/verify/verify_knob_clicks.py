@@ -88,6 +88,10 @@ BUS = ("DELAY SERVER", "REVERB SERVER", "SEND")
 # continuous knobs whose values select discrete things: listed with the
 # selects, not flagged
 KNOWN = {
+    # the folds' corners sweep through the block as the drive glides: the d3
+    # energy is flat over the phases within 6 %, its loudest phase mid-block,
+    # and the figure comes and goes with a few Hz of the tone
+    ("CHARACTER", "FOLD"): ("fold corners, not a step", -45.0),
     # integer taps (forced odd) move with SIZE's per-block glide; a
     # per-sample fractional ramp in the tank loop prices ~100 cycles/sample
     # on the reverb, more than the worst core's headroom

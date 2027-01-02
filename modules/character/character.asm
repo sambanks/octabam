@@ -378,6 +378,8 @@ ch_kset:
         move    x:(r7+$4f),a            ; FOLD
         tst     a
         bne     ch_live
+        move    a,x:(r7+$41)            ; at rest: ch_stages says why
+        move    a,x:(r7+$1a)
         move    x:(r7+$27),a            ; the tilt's t/2 (TONE 64 = 0)
         tst     a
         bne     ch_live
@@ -577,12 +579,13 @@ ch_stages:
         move    r0,r1
         move    r2,r4
 ; ---- FOLD 0 at rest: the sample with its last bit clear. $41 = 0 tells FOLD
-; to start at its targets when the knob leaves 0.
+; to start at its targets when the knob leaves 0, from that block's own peak.
         move    x:(r7+$4f),a            ; FOLD, glided
         tst     a           #>$fffffe,y1
         bne     ch_fold
         clr     a
         move    a,x:(r7+$41)
+        move    a,x:(r7+$1a)
         do      n7,>ch_xfzer            ; CYCLES fold/rest 1
         move    x:(r1)+,a
         and     y1,a        x:(r1)+,b
@@ -599,7 +602,8 @@ ch_xfzer:
 ; hiss come out at unity or folded at their own level. y1 = gain/8192, y0 =
 ; level/2, x1 = 0.5, the wrap's offset and the reflect's. Gain and level run in
 ; $40 and $41, 1/16 of the way to this block's targets a sample (r3 and r6, one
-; cycle each); a gain over twice its target starts at it, as on an attack.
+; cycle each); on an attack, where the gain is over 1.25x its target, both start
+; at their targets, so gain x level never overshoots.
 ch_fold:
         clr     b
         do      n7,>ch_xfpk             ; CYCLES foldpk 1
@@ -639,20 +643,20 @@ norep_ch_07:
         move    x:(r7+$41),x0
         move    x0,a
         tst     a
-        bne     ch_fdrun
-        move    b,x0                    ; from rest: at the targets
+        beq     ch_fdset                ; from rest: at the targets
+        move    y0,a
+        asr     #$2,a,a
+        add     y0,a
+        cmp     x1,a
+        bge     ch_fdrun
+ch_fdset:
+        move    b,x0
         move    y0,x1
 ch_fdrun:
         move    x0,r6
         sub     x0,b
         asr     #$4,b,b
         move    b,n6
-        move    x1,b
-        move    y0,a
-        asl     a
-        cmp     x1,a
-        tlt     y0,b
-        move    b,x1
         move    x1,r3
         move    y0,a
         sub     x1,a
