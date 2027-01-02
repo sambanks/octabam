@@ -8,7 +8,7 @@
 ; its scratch (y:$990/$991, BusDelay host's level and counter).
 ;
 ; ---- the chain, fixed order ----------------------------------------------
-;   f     = fold(x * gain) * max(peak, 1/gain)          FOLD (held level)
+;   f     = fold(x * drive / peak) * peak               FOLD (held level)
 ;   p     = pockey2(f; TXTR)                             TXTR (0 = skip)
 ;   s     = TAPE: TapeHead(p; DRV) | TUBE | INFL          DRV, SAT (held level)
 ;   t     = tilt(s; TONE)                                TONE (64 = flat)
@@ -37,11 +37,12 @@
 ;   $17 1 = the words stand (every ramp at its target, no knob moved)
 ;   $19 a scratch word of TAPE's
 ;   $1b..$1e TXTR's previous dry and held sample, L then R
-;   $20 m, $24 t/2, $34 the dip's a, $35 makeup/4, $40 gq, $41 FOLD's
-;     level/2: the RUN values of the ramps; $56..$5b their steps (gq, 0 as
-;     FOLD steps its level itself, t a makeup m)
+;   $20 m, $24 t/2, $34 the dip's a, $35 makeup/4: the RUN values of the
+;     ramps; $56..$5b their steps (0, 0, t a makeup m)
+;   $40 FOLD's gain/8192, $41 its level/2 (0 = FOLD was at rest): RUN values
+;     FOLD steps itself
 ;   $1a FOLD's held input peak
-;   $18 trim/2, $26 gq, $27 t/2, $38 a, $39 makeup/4: this block's targets
+;   $18 1/(2 drive), $26 drive/32, $27 t/2, $38 a, $39 makeup/4: this block's targets
 ;   $21 side gain/2   $22 SAT (0 TAPE, $10000 TUBE, $20000 INFL)
 ;   $23 FX2-slot flag (set at init: 1 = this instance is on FX2, dry)
 ;   $25 master flag (1 = position 3 on A: GLUE)
@@ -56,7 +57,7 @@
 ;   $4e..$53 page-1 slots 0..5 glided; $54 1 once they started at the knobs,
 ;     $55 1 once the run values started at their targets
 ;   $60..$7f the wet block, L and R interleaved: a call is 16 frames at most
-; init zeroes the states and the flags ($04 $13 $15..$17 $1a..$1e $25 $42..$4c
+; init zeroes the states and the flags ($04 $13 $15..$17 $1a..$1e $25 $41..$4c
 ; $54 $55). Free: $00..$02, $10..$12, $1f, $3a..$3f, $4d,
 ; $5c..$5f.
 ;
@@ -118,6 +119,7 @@ init:
         move    a,x:(r7+$16)            ; blocks since it moved
         move    a,x:(r7+$04)            ; TXTR's countdown, its previous dries
         move    a,x:(r7+$1a)            ; FOLD's held peak
+        move    a,x:(r7+$41)
         move    a,x:(r7+$1b)            ; and held samples, and the knob its
         move    a,x:(r7+$1c)            ; words were made for
         move    a,x:(r7+$1d)
@@ -202,18 +204,18 @@ ch_glz:
 ; PER-BLOCK KNOB DECODE
 ; ===========================================================================
         move    x:(r7+$4f),x0            ; the knob word IS FOLD/128 in Q23
-        move    #$5e,y1                 ; 47/64 (short immediate: bits 23-16)
-        mpy     x0,y1,a                 ; (47/64)*(FOLD/128)
-        add     #>$020000,a             ; + 1/64 -> gain/64, 0.016 .. 0.75
-        move    a,x:(r7+$26)            ; gq
-        move    a,x0                    ; gq = the denominator, >= 1/64
-        move    #$01,a                   ; 1/128 (a clean load: a0 = 0) (short immediate: bits 23-16)
+        move    #$4c,y1                 ; 19/32 (short immediate: bits 23-16)
+        mpy     x0,y1,a                 ; (19/32)*(FOLD/128)
+        add     #>$040000,a             ; + 1/32 -> drive/32, 1x .. 19.9x
+        move    a,x:(r7+$26)
+        move    a,x0                    ; the denominator, >= 1/32
+        move    #$02,a                   ; 1/64 (a clean load: a0 = 0) (short immediate: bits 23-16)
         andi    #$fe,ccr
         do      #$18,>norep_ch_01
         div     x0,a
 norep_ch_01:
         move    a0,x0
-        move    x0,x:(r7+$18)           ; fold trim/2
+        move    x0,x:(r7+$18)           ; 1/(2 drive)
         move    x:(r7+$52),a             ; TONE, page-1 slot 4
         and     #>$7f0000,a             ; a knob word, TONE << 16
         sub     #>$400000,a
@@ -376,6 +378,8 @@ ch_kset:
         move    x:(r7+$4f),a            ; FOLD
         tst     a
         bne     ch_live
+        move    a,x:(r7+$41)            ; at rest: ch_stages says why
+        move    a,x:(r7+$1a)
         move    x:(r7+$27),a            ; the tilt's t/2 (TONE 64 = 0)
         tst     a
         bne     ch_live
@@ -529,16 +533,13 @@ norep_ch_03:
         asl     #$1,a,a
         move    a,x:(r3)+               ; the output scale: (1 + d)/G
 ch_wsat:
-; ---- THE RAMPS (26 Sep 2026): gq trim t a makeup m are RUN values, stepped
-; once a sample while any of them moves; steps at $56..$5b.
-        lua     (r2-$a),r6              ; $56, the steps
-        lua     (r2-$20),r5             ; $40, gq's and trim's run values
-        move    x:(r7+$26),y1           ; gq
-        bsr     ch_rset
-        move    x:(r7+$18),y1           ; trim/2: the level's first value;
-        bsr     ch_rset                 ; FOLD steps it from there, so its
-        clr     a                       ; step here is always 0
+; ---- THE RAMPS (26 Sep 2026): t a makeup m are RUN values, stepped once a
+; sample while any of them moves; steps at $58..$5b. $56 and $57 stay 0: FOLD
+; steps its own two.
+        clr     a
+        move    a,x:(r7+$56)
         move    a,x:(r7+$57)
+        lua     (r2-$8),r6              ; $58, the steps
         lua     (r7+$24),r5
         move    x:(r7+$27),y1           ; t/2
         bsr     ch_rset
@@ -577,15 +578,14 @@ ch_stages:
 ; ===========================================================================
         move    r0,r1
         move    r2,r4
-; ---- FOLD 0 at rest (gq = 1/64, trim/2 = 0.5): the fold's arithmetic comes
-; out as the sample with its last bit clear, so that is all this does.
+; ---- FOLD 0 at rest: the sample with its last bit clear. $41 = 0 tells FOLD
+; to start at its targets when the knob leaves 0, from that block's own peak.
         move    x:(r7+$4f),a            ; FOLD, glided
-        move    x:(r7+$56),x0           ; gq's step
-        or      x0,a
-        move    a1,x0
-        move    x0,a
         tst     a           #>$fffffe,y1
         bne     ch_fold
+        clr     a
+        move    a,x:(r7+$41)
+        move    a,x:(r7+$1a)
         do      n7,>ch_xfzer            ; CYCLES fold/rest 1
         move    x:(r1)+,a
         and     y1,a        x:(r1)+,b
@@ -594,12 +594,16 @@ ch_stages:
         move    b,x:(r4)+
 ch_xfzer:
         bra     ch_xfdone
-; ---- FOLD: WarpFold's wrap-and-reflect, L in a and R in b. y1 = gq and
-; y0 = half the level the folded sample ([-1, 1)) comes out at; x1 = 0.5, the
-; wrap's offset and the reflect's. The level holds the input's: the larger of
-; the trim (1/gain: unity on what does not reach a fold) and the input's
-; peak, L and R together, falling over 80 ms. It runs in $41, 1/16 of the way to this
-; block's target a sample; r3 and r6 step gq and the level, one cycle each.
+; ---- FOLD: WarpFold's wrap-and-reflect, L in a and R in b. The drive is
+; relative to the input: gain = drive/peak, so the knob folds a quiet track as
+; much as a loud one, and the folded sample ([-1, 1)) comes out at the peak.
+; peak = the input's, L and R together, falling over 80 ms. Under 1/256 (-48
+; dBFS) the gain stops rising and the level stops at 1/gain, so silence and
+; hiss come out at unity or folded at their own level. y1 = gain/8192, y0 =
+; level/2, x1 = 0.5, the wrap's offset and the reflect's. Gain and level run in
+; $40 and $41, 1/16 of the way to this block's targets a sample (r3 and r6, one
+; cycle each); on an attack, where the gain is over 1.25x its target, both start
+; at their targets, so gain x level never overshoots.
 ch_fold:
         clr     b
         do      n7,>ch_xfpk             ; CYCLES foldpk 1
@@ -616,16 +620,48 @@ ch_xfpk:
         mpy     x0,y1,a
         max     a,b
         move    b,x:(r7+$1a)
-        asr     b
-        move    x:(r7+$18),a            ; trim/2
+        move    b,x0                    ; the peak
+        move    #>$8010,a
         max     a,b
+        move    b,x1                    ; the denominator, just over 1/256
+        move    x0,b
+        asr     b
+        move    x:(r7+$18),x0           ; 1/(2 drive)
+        move    #>$8000,y1              ; 1/256
+        mpy     x0,y1,a
+        max     a,b                     ; the level's target/2
+        move    #>$8000,a               ; (a clean load: a0 = 0)
+        andi    #$fe,ccr
+        do      #$18,>norep_ch_07
+        div     x1,a
+norep_ch_07:
+        move    a0,x0                   ; (1/256)/peak
+        move    x:(r7+$26),y1           ; drive/32
+        mpy     x0,y1,a
+        move    a,y0                    ; the gain's target/8192
+        move    x:(r7+$40),x1
         move    x:(r7+$41),x0
+        move    x0,a
+        tst     a
+        beq     ch_fdset                ; from rest: at the targets
+        move    y0,a
+        asr     #$2,a,a
+        add     y0,a
+        cmp     x1,a
+        bge     ch_fdrun
+ch_fdset:
+        move    b,x0
+        move    y0,x1
+ch_fdrun:
         move    x0,r6
         sub     x0,b
         asr     #$4,b,b
         move    b,n6
-        move    x:(r7+$40),r3
-        move    x:(r7+$56),n3
+        move    x1,r3
+        move    y0,a
+        sub     x1,a
+        asr     #$4,a,a
+        move    a,n3
         move    #$40,x1                 ; 0.5 (short immediate: bits 23-16)
         do      n7,>ch_xfin             ; CYCLES fold/on 1
         move    (r3)+n3
@@ -633,11 +669,11 @@ ch_xfpk:
         move    x:(r1)+,x0              ; L in
         move    r3,y1                   ; gq
         move    r6,y0                   ; level/2
-        mpy     x0,y1,a     x:(r1)+,x0  ; v/64 ; R in
+        mpy     x0,y1,a     x:(r1)+,x0  ; v/8192 ; R in
         mpy     x0,y1,b
-        asl     #$5,a,a                 ; v/2
+        asl     #$c,a,a                 ; v/2
         add     x1,a                    ; (v+1)/2
-        asl     #$5,b,b
+        asl     #$c,b,b
         add     x1,b        a1,a        ; s = wrap(...): raw A1, a clean re-load
         abs     a
         sub     x1,a        b1,b        ; |s| - 0.5 ; R's wrap

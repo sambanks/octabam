@@ -7,7 +7,7 @@ Press FX1 or FX2 on a track; CHARACTER appears in the effect chooser alongside t
 ## Operation
 
 - SAT on page 2 selects the saturation model: TAPE, TUBE, or INFL. DRV controls saturation drive and adds up to +12 dB of input gain at 127 on top of each model's transfer curve.
-- FOLD controls the wavefolder, introducing stronger overtones as you turn it up. The level stays close to the input's, so a loud track stays loud and a decaying note still decays.
+- FOLD controls the wavefolder, introducing stronger overtones as you turn it up. It folds a quiet track as much as a loud one, from the first step of the knob. The level stays close to the input's, so a loud track stays loud and a decaying note still decays.
 - TXTR on page 2 adds lo-fi texture after the wavefolder: turning it up lowers the bit depth from 16 to about 4 bits and holds each sample for longer, up to 31 samples. 0 turns it off. It uses the most DSP between 1 and 50.
 - COMP compresses the signal after the distortion stage. Reduction starts at about -15 dBFS, is at its deepest from about -9 dBFS and stays there for anything louder. In Octabam Bus, T8 uses a slower, soft-knee glue response; every other track, and T8 in the other remixes, uses a faster one. There is no knob to switch between them.
 - KEY on page 2 selects the compressor's sidechain key. SELF uses the track's own input; T1–T8 duck this track from another track's level, taken before that track's effects. KLVL sets how hard the key drives the compressor: turn it up for a quiet key. In Octabam Bus, T8 ignores KEY.
