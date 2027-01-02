@@ -2334,6 +2334,10 @@ class Remix:
     # Where the stub and then the two wrapper copies are laid out, one after the other (P address, in a
     # run of window words no stock effect writes: docs/contributing/DEMAND_LOADER.md).
     window_loader: int = 0
+    # GROWN TABLES AT 4-BYTE ALIGNMENT. A TableGrow array is placed on a 128-byte boundary in the clone window, which a
+    # pointer array does not need; True packs them end to end, which leaves about 1 KB more there for the FX1 list,
+    # the label formatters and the wide dial. False keeps the placement every other remix was built with.
+    pack_tables: bool = False
     # THE HOST PAGE DRAWS ITS FIRST SLOTS ONLY (26 Sep 2026, Sam: "want
     # all the tracks to look the same"): (key, n) pairs. The hidden
     # module's page draws slots 0..n-1 under their manifest names (the rig:

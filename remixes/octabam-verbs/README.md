@@ -3,8 +3,8 @@
 [`octabam`](../octabam/README.md) with [VERBERATION](../../modules/verberation/README.md) in place of the three
 stock reverbs. Everything else is octabam's: the core ColdFire modules, including [SCOPE](../../modules/scope/README.md)
 (**DOWN + TEMPO** opens OSC / XY / ALL), every other ColdFire module that fits,
-the 11 other stock effects, and SPECTRUM, CHARACTER, MODULATION, SHATTER and COMPRESSOR's side-chain loaded on
-demand into the DSP's shared window. VIBRATO, TRANSIENT and RESONATOR are resident in the reverbs' words. Where octabam promises that every stock effect stays and works as stock,
+the 11 other stock effects, and SPECTRUM, CHARACTER, MODULATION, SHATTER, LOFI2, TUNED COMB, ROLLOFF and
+COMPRESSOR's side-chain loaded on demand into the DSP's shared window. VIBRATO, TRANSIENT and RESONATOR are resident in the reverbs' words. Where octabam promises that every stock effect stays and works as stock,
 this remix does not.
 
 ## The reverbs
@@ -35,11 +35,31 @@ this remix does not.
   FX2 slots of a core and MODULATION (8.96 %) on the four FX1 slots, the core is at about 94.6 %, under the 95 %
   limit.
 
-## Three more effects, resident
+## Three more effects, loaded on demand
+
+These demand effects are not in octabam. Each fits any of the four blocks of the window, and they come last in
+`window_demand`. All three run on FX1 and FX2.
+
+| effect | words | cost a slot, probably | |
+|---|---|---|---|
+| [LOFI2](../../modules/lofi2/README.md) | 1,312 | 10 % at its heaviest | ring modulator or frequency shifter into sample-rate and bit reduction |
+| [TUNED COMB](../../modules/tuned-comb/README.md) | 1,328 | 8 to 10 % | stock COMB FILTER's page with the note in tune at any LP and FB; `SLOTS` at `FX1+FX2` |
+| [ROLLOFF](../../modules/rolloff/README.md) | 787 | 5 % still, up to 10 % with every knob moving | highpass and lowpass that never add level |
+
+- **Four at once.** The window holds four different demand effects. With a fifth in use on another track, the last
+  one wanted stays dry and a toast names what to remove. Any number of tracks can share one loaded effect.
+- **Cost.** Code in the shared window costs about one cycle more for each word it fetches, so these cost more here
+  than the figures in their READMEs. Like CHARACTER, any of them at its heaviest in both FX slots of all four tracks
+  of a core can probably overload the DSP.
+
+`pack_tables` places the menu tables of MUTE MODES, SCALES, COPY PROJECT and LAZY CHOP end to end instead of on
+128-byte boundaries: the three effects beside LAZY CHOP do not fit otherwise.
+
+## Three resident effects
 
 The stock reverbs' harvested words (2,724 a payload) hold more than VERBERATION. Three effects sit beside it there,
-always in the upload and reached by id like a stock effect, so the demand loader and its window layout are octabam's
-unchanged. With them, 559 words are free on payload A and 588 on payload B (`make bus`). octabam keeps every stock
+always in the upload and reached by id like a stock effect, so they take no block
+of the window. `make bus` prints the words left free on each payload. octabam keeps every stock
 effect and has no such words; octabam-bus's internal P is 584 words short of VIBRATO alone.
 
 | effect | FX1 | FX2 | words | cost a slot | |
@@ -48,7 +68,8 @@ effect and has no such words; octabam-bus's internal P is 584 words short of VIB
 | [TRANSIENT](../../modules/transient/README.md) | ✓ | ✓ | 258 + 99 table | 5.3 % | transient shaper |
 | [RESONATOR](../../modules/resonator/README.md) | ✓ | | 373 + 66 table | — | four resonant band-passes; FX1 only |
 
-FX1 lists SPECTRUM, CHARACTER, MODULATION, VIBRATO, TRANSIENT, RESONATOR, then the stock effects (17 rows).
+FX1 lists the stock effects, then SPECTRUM, CHARACTER, MODULATION, LOFI2, TUNED COMB, ROLLOFF,
+VIBRATO, TRANSIENT and RESONATOR (20 rows with NONE).
 
 The demand loader, the core modules and the ColdFire modules are octabam's; its README describes them. SCALES,
 CHORDS FACTORY with PAGES, SCREEN, SLOW LFO, BAR LED, REC CS1 SKIP, TRACK TRIG MODE, XF CURVE,

@@ -51,12 +51,15 @@ nav:
       - Introduction: reference/manual/index.md
       - Effects:
           - Character: reference/manual/effects/character.md
+          - LOFI2: reference/manual/effects/lofi2.md
           - Modulation: reference/manual/effects/modulation.md
           - Resonator: reference/manual/effects/resonator.md
+          - Rolloff: reference/manual/effects/rolloff.md
           - Shatter: reference/manual/effects/shatter.md
           - Sidechain Compressor: reference/manual/effects/sidechain-compressor.md
           - Spectrum: reference/manual/effects/spectrum.md
           - Transient: reference/manual/effects/transient.md
+          - Tuned Comb: reference/manual/effects/tuned-comb.md
           - Verberation: reference/manual/effects/verberation.md
           - Vibrato: reference/manual/effects/vibrato.md
       - Delay and reverb bus:

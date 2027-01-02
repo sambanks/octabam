@@ -1,0 +1,1 @@
+- **Octabam Verbs has LOFI2, TUNED COMB and ROLLOFF**, on FX1 and FX2, each loaded when a track first uses it. `remixes/octabam-verbs`: eight demand effects; four different ones load at once. The remix places its relocated menu tables end to end (`Remix.pack_tables`) to make room in the clone window with LAZY CHOP kept. No other remix's image changes.

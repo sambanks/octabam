@@ -9,11 +9,11 @@ the same time high or low on the keyboard.
 
 ## Access
 
-Select a track, press FX1, and choose TUNED COMB. It can also run on FX2 when
-the remix is built with its SLOTS setting set to FX1+FX2 (only available in
-remixes without the delay and reverb bus); in a default build, TUNED COMB on
-FX2 passes audio through untouched. It is not included in the official
-remixes; build the `tuned-comb` test remix to use it.
+TUNED COMB is in Octabam Verbs. Select a track, press FX1 or FX2, and choose
+TUNED COMB. The track plays dry for a moment while the effect loads. In a remix
+of your own it runs on FX1 alone unless its SLOTS setting is FX1+FX2 (only
+available in remixes without the delay and reverb bus); on FX1 alone, TUNED COMB
+on FX2 passes audio through untouched.
 
 ## Operation
 
