@@ -176,7 +176,8 @@ def main():
     bound = registry.bound(remix)
     if "EUCLID" in remix.modules:
         fixture = (bound["EUCLID"], "RATE", 1, "MIX", 5, {"RATE": 0, "MIX": 64})
-    elif "RIG HOSTS" not in remix.modules:
+    # With AUX FRAME the bus engines run off the tracks (octabam-bus): T1 holds no BusDelay and needs the fixture too.
+    elif "RIG HOSTS" not in remix.modules or "AUX FRAME" in remix.modules:
         for key in ("MODULATION", "SPECTRUM", "SHATTER", "VERBERATION"):
             m = bound.get(key)
             if key not in remix.modules or m is None or getattr(m, "mode_slot", None) != 6 or m.menu.fx2_id is None:
