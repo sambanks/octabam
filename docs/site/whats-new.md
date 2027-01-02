@@ -6,7 +6,7 @@ version under **SYSTEM STATUS → OS VERSION**. To update,
 
 ## v0.8.3
 
-One fix, to [CHARACTER](usage/character.md)'s FOLD.
+One fix, to [CHARACTER](reference/manual/effects/character.md)'s FOLD.
 
 - **FOLD folds quiet tracks as much as loud ones**, from the first step of the knob. Before,
   it followed the track's level, so at the default AMP VOL it did little until near the top.
