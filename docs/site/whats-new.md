@@ -4,6 +4,34 @@ What changed for a player in each release since v0.7. Your build shows its
 version under **SYSTEM STATUS → OS VERSION**. To update,
 [build and install](web-builder.md) again.
 
+## v0.8.2
+
+Three more effects in Octabam Verbs, simpler sends in Octabam Bus, and fixes.
+
+- **Octabam Verbs has [LOFI2](reference/manual/effects/lofi2.md),
+  [TUNED COMB](reference/manual/effects/tuned-comb.md) and
+  [ROLLOFF](reference/manual/effects/rolloff.md)** on FX1 and FX2. Each loads when a
+  track first uses it, and four different loaded effects can run at once.
+- **Octabam Bus has one send per track.** The [sends page](reference/manual/bus/tempo-bus.md)
+  (TEMPO twice) and SEND's own knobs are the same DEL and REV. LEFT and RIGHT pick the
+  track. TAP on POST now makes SEND follow the track's level and mute.
+- **CHARACTER:** COMP stays down on loud sounds, FOLD no longer turns the sound down, and
+  KEY follows the track you pick in Octabam Bus too.
+- **Scene locks on page 2:** hold a scene and press a knob in FX1 or FX2 SETUP to clear
+  its lock ([how it works](reference/manual/parts/scenes-p2.md)).
+- **Copying a pattern with its [kit](reference/manual/parts/kits.md)** (PTN + FUNC + RIGHT)
+  numbers the copy: KICK1 becomes KICK2, or the next free number.
+- **Copying an OCTA-303 or WAVE track's SRC page** copies the machine too. AMP and LFO
+  start from that machine's defaults.
+- **VIBRATO** in Octabam Verbs shows Hz, cents and degrees, and uses less of the audio
+  processor.
+- **Less work for the main processor** with USB audio on MAIN and CUE.
+
+!!! warning "Some kits sound different"
+    CHARACTER changes with COMP on loud sounds or FOLD up. In Octabam Bus, SEND
+    with TAP on POST is about 3 dB quieter in the delay and reverb at the default track
+    level. Set TAP to PRE for the old sound.
+
 ## v0.8.1
 
 Two fixes for v0.8.
