@@ -339,6 +339,6 @@ Each says what it removes and what it costs.
   "warm" count reset when it first runs after a load. 
 - SIDECHAIN_COMPRESSOR: load cost. The bodies run from the window, about +47 cycles a sample a core on an MKI (Zac, `KYOTI_BP303_SCOPE.md` 3a), plus
   the stubs on every track every block. Not measured on octabam. The copy-frame cost of a 1,712-word block is not measured.
-- Demand pressure: five demand effects over four blocks; SC and MODULATION want the same two. Which loses in a full project is the pump's
+- Demand pressure: five demand effects over four blocks (six in `octabam-verbs`, with LOFI2); SC and MODULATION want the same two. Which loses in a full project is the pump's
   first-home rule; not measured.
 - Cross-core timing of the SC key window is a hardware question (the emulator runs one core).

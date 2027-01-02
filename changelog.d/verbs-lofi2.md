@@ -1,0 +1,1 @@
+- **Octabam Verbs has LOFI2**, on FX1 and FX2, loaded when a track first uses it. `remixes/octabam-verbs`: a sixth demand effect; four different ones load at once. The remix places its relocated menu tables end to end (`Remix.pack_tables`) to make room in the clone window with LAZY CHOP kept. No other remix's image changes.

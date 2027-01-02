@@ -51,6 +51,7 @@ nav:
       - Introduction: reference/manual/index.md
       - Effects:
           - Character: reference/manual/effects/character.md
+          - LOFI2: reference/manual/effects/lofi2.md
           - Modulation: reference/manual/effects/modulation.md
           - Resonator: reference/manual/effects/resonator.md
           - Shatter: reference/manual/effects/shatter.md

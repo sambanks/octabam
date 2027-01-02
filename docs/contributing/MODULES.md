@@ -699,7 +699,8 @@ module's write there, and the build asserts them on the stock image and
 again on the finished one. **`TableGrow`** relocates a stock pointer array
 into free space with your symbols appended (or, with `insert_at=i`,
 inserted before stock entry `i` -- which renumbers every entry after it)
-and repoints every reference. An **`Override`** says a bridge's claim at a
+and repoints every reference. The arrays start on 128-byte boundaries; a remix
+short of room there sets `pack_tables=True` and they go end to end. An **`Override`** says a bridge's claim at a
 site stands in for another module's (`modules/neighbour-link/`).
 `conflicts=(("<KEY>", "<why>"),)` names a module yours must never share an
 image with although no claim overlaps.

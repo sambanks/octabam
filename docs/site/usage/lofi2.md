@@ -1,6 +1,6 @@
 LOFI2 chains a ring modulator or stereo frequency shifter (SHIFT UP / SHIFT
 DOWN) into sample-rate reduction, bit-depth reduction, and a high-shelf cut. It
-uses its own FX2 slot ID so stock LO-FI remains available alongside it.
+has its own place in the effect list, so stock LO-FI remains available alongside it.
 
 Its default values pass audio through untouched (MIX, FREQ, FDBK, SRR, and BRR
 at 0, AMPH centred, and LPF at 127), so loading a fresh instance does not alter
@@ -8,10 +8,10 @@ the signal until you adjust a parameter.
 
 ## Access
 
-Select a track, press FX2, and choose LOFI2 from the effect list. Page 1 has
-FREQ, MIX, FDBK/GAIN, SRR, BRR, and LPF; Page 2 has RANGE, MODE, and AMPH. It
-is not included in the official remixes; build the `lofi2` test remix to use
-it.
+LOFI2 is in Octabam Verbs. Select a track, press FX1 or FX2, and choose LOFI2
+from the effect list. Page 1 has FREQ, MIX, FDBK/GAIN, SRR, BRR, and LPF; Page 2
+has RANGE, MODE, and AMPH. The track plays dry for a moment while the effect
+loads.
 
 ## Operation
 
@@ -35,9 +35,9 @@ it.
   AMPH in degrees, and FREQ in Hz. On a FUNCTION step the name of the step shows
   instead (12BIT, 8k, or C4 for FREQ in RING mode with RANGE HIGH). Note names
   are the nearest C, within 20 cents. MIX and FDBK show 0 to 127.
-- SHIFT uses more DSP than RING. Eight copies fit per core at the heaviest
-  settings, so LOFI2 can run in both FX slots of all eight tracks. Any other
-  effect on the same track draws from the same core's budget.
+- SHIFT uses more DSP than RING. Tracks 1-4 share one DSP core and tracks 5-8
+  the other. In Octabam Verbs, avoid LOFI2 in SHIFT with every knob up in both FX
+  slots of all four tracks of a core: that can overload the DSP.
 
 ## Parameters
 

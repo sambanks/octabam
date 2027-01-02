@@ -3936,7 +3936,10 @@ def _write_tables(img, rd32, wr32, _cave_top, _ovf_top, _ovr_detours, _sym, cave
         _ents = _t.entries([rd32(_t.old + i * 4) for i in range(_t.count)],
                            [_sym[u][s] for u, s in _t.symbols])
         _blob = b"".join(v.to_bytes(4, "big") for v in _ents)
-        _at = (_cave_top + 0x7f) & ~0x7f
+        # An array of pointers needs its own 4 bytes and no more; 128 is every other remix's
+        # placement, kept so their images do not move (Remix.pack_tables).
+        _pad = 3 if REMIX.pack_tables else 0x7f
+        _at = (_cave_top + _pad) & ~_pad
         _in = _at + len(_blob) <= cave_limit
         if not _in:
             # past the clone window: the overflow run, as a floating cave
