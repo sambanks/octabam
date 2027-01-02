@@ -13,9 +13,10 @@ fold -> texture -> saturate -> tilt -> compress -> width.
     hard, level-compensated), INFL = OInflator (a signed cubic; DRV is its
     Effect). DRV 0 skips the stage, bit-exact;
   * TONE -- a tilt after the saturator, drawn -64..+63; 0 flat, bit-exact;
-  * COMP -- JClones AC1's console channel law: GLUE (slow) on the master
+  * COMP -- JClones AC1's console channel law, held at its deepest for
+    anything louder: GLUE (slow) on the master
     by position, COMP (fast) elsewhere; the detector's key is the station's
-    own input, or with KEY = T1 the BusDelay host's level of T1 x KLVL/64
+    own input, or with KEY = T1..T8 that track's level from KEYBUS x KLVL/64
     (never on the master, which receives T1 itself);
   * WDTH -- mid/side width, drawn -64..+63: -64 mono, +63 2x side.
 
@@ -79,11 +80,11 @@ MODULE = Module(
         Param(b"DRV", 0, active=True, formatter=_PLAIN,
               doc="drive into the curve, +12 dB at 127 (TUBE/INFL output-compensated); 0 skips"),
         Param(b"FOLD", 0, active=True, formatter=_PLAIN,
-              doc="wavefolder drive, 1x to 48x into the fold; 0 is no folding"),
+              doc="wavefolder drive, 1x to 48x into the fold at the input's level; 0 is no folding"),
         Param(b"WDTH", 64, 128, active=True, formatter=_BIPOL,
               doc="stereo width, drawn -64 to +63: 0 untouched, -64 mono, +63 doubles the sides"),
         Param(b"COMP", 0, active=True, formatter=_PLAIN,
-              doc="compression amount; 0 is no gain reduction at any level"),
+              doc="compression amount, full from about -9 dBFS up; 0 is no gain reduction at any level"),
         # TONE: a tilt after the saturator, drawn -64..+63.
         Param(b"TONE", 64, 128, active=True, formatter=_BIPOL,
               doc="a tilt after the saturator in every mode: 0 flat, above it brighter, below it darker"),

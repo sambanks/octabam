@@ -8,7 +8,7 @@
 ; its scratch (y:$990/$991, BusDelay host's level and counter).
 ;
 ; ---- the chain, fixed order ----------------------------------------------
-;   f     = fold(x * gain) / gain                       FOLD (held level)
+;   f     = fold(x * gain) * max(peak, 1/gain)          FOLD (held level)
 ;   p     = pockey2(f; TXTR)                             TXTR (0 = skip)
 ;   s     = TAPE: TapeHead(p; DRV) | TUBE | INFL          DRV, SAT (held level)
 ;   t     = tilt(s; TONE)                                TONE (64 = flat)
@@ -20,7 +20,8 @@
 ; ---- the compressor (JClones AC1, MIT) -------------------------------------
 ; AC1's console channel law for both flavours: |key| smoothed by attack /
 ; release, Lv = K * level_s, gr = (Lv^2/2 - 1)^2 + a*Lv clamped at 1 -- a
-; dip around Lv = 1 whose depth is a = 0.75 - 0.675*COMP/128 -- and a
+; dip whose depth is a = 0.75 - 0.675*COMP/128, held at its floor (Lv near
+; 1.42 - 0.34a) for any louder key, where AC1 returns to unity -- and a
 ; makeup 1/(1 - 0.3375*COMP/128). GLUE: 0.5 / 500 ms, K = 3. COMP: 0.5 /
 ; 63 ms, K = 4 (release coefficient $bd0 = 3024/2^23 per sample, tau = 62.9
 ; ms). COMP 0 skips the stage, bit-exact. The key is the mono input, read
@@ -36,8 +37,10 @@
 ;   $17 1 = the words stand (every ramp at its target, no knob moved)
 ;   $19 a scratch word of TAPE's
 ;   $1b..$1e TXTR's previous dry and held sample, L then R
-;   $20 m, $24 t/2, $34 the dip's a, $35 makeup/4, $40 gq, $41 trim/2: the RUN
-;     values of the ramps; $56..$5b their steps (gq trim t a makeup m)
+;   $20 m, $24 t/2, $34 the dip's a, $35 makeup/4, $40 gq, $41 FOLD's
+;     level/2: the RUN values of the ramps; $56..$5b their steps (gq, 0 as
+;     FOLD steps its level itself, t a makeup m)
+;   $1a FOLD's held input peak
 ;   $18 trim/2, $26 gq, $27 t/2, $38 a, $39 makeup/4: this block's targets
 ;   $21 side gain/2   $22 SAT (0 TAPE, $10000 TUBE, $20000 INFL)
 ;   $23 FX2-slot flag (set at init: 1 = this instance is on FX2, dry)
@@ -53,8 +56,8 @@
 ;   $4e..$53 page-1 slots 0..5 glided; $54 1 once they started at the knobs,
 ;     $55 1 once the run values started at their targets
 ;   $60..$7f the wet block, L and R interleaved: a call is 16 frames at most
-; init zeroes the states and the flags ($04 $13 $15..$17 $1b..$1e $25 $42..$4c
-; $54 $55). Free: $00..$02, $10..$12, $1a, $1f, $3a..$3f, $4d,
+; init zeroes the states and the flags ($04 $13 $15..$17 $1a..$1e $25 $42..$4c
+; $54 $55). Free: $00..$02, $10..$12, $1f, $3a..$3f, $4d,
 ; $5c..$5f.
 ;
 ; ---- the loops ------------------------------------------------------------
@@ -114,6 +117,7 @@ init:
         move    a,x:(r7+$15)            ; KEY's counter last seen and the
         move    a,x:(r7+$16)            ; blocks since it moved
         move    a,x:(r7+$04)            ; TXTR's countdown, its previous dries
+        move    a,x:(r7+$1a)            ; FOLD's held peak
         move    a,x:(r7+$1b)            ; and held samples, and the knob its
         move    a,x:(r7+$1c)            ; words were made for
         move    a,x:(r7+$1d)
@@ -268,6 +272,9 @@ ch_worded:
         move    x:>$21e,x0              ; INIT_TABLE[SEND]
         cmp     x0,a
         beq     ch_nopos                ; the alias: payload B
+        move    x:>$420,a               ; the track, 0..7: with the servers off
+        cmp     #$4,a                   ; the tracks (AUX FRAME) core B shows
+        blt     ch_nopos                ; no alias, and T4 is at $6a00 too
         move    r7,a
         and     #>$ff00,a
         move    #>$6a00,x0
@@ -528,8 +535,10 @@ ch_wsat:
         lua     (r2-$20),r5             ; $40, gq's and trim's run values
         move    x:(r7+$26),y1           ; gq
         bsr     ch_rset
-        move    x:(r7+$18),y1           ; trim/2
-        bsr     ch_rset
+        move    x:(r7+$18),y1           ; trim/2: the level's first value;
+        bsr     ch_rset                 ; FOLD steps it from there, so its
+        clr     a                       ; step here is always 0
+        move    a,x:(r7+$57)
         lua     (r7+$24),r5
         move    x:(r7+$27),y1           ; t/2
         bsr     ch_rset
@@ -571,9 +580,7 @@ ch_stages:
 ; ---- FOLD 0 at rest (gq = 1/64, trim/2 = 0.5): the fold's arithmetic comes
 ; out as the sample with its last bit clear, so that is all this does.
         move    x:(r7+$4f),a            ; FOLD, glided
-        move    x:(r7+$56),x0           ; the steps of gq and trim
-        or      x0,a
-        move    x:(r7+$57),x0
+        move    x:(r7+$56),x0           ; gq's step
         or      x0,a
         move    a1,x0
         move    x0,a
@@ -588,34 +595,44 @@ ch_stages:
 ch_xfzer:
         bra     ch_xfdone
 ; ---- FOLD: WarpFold's wrap-and-reflect, L in a and R in b. y1 = gq and
-; y0 = trim/2 serve both; x1 = 0.5, the wrap's offset and the reflect's.
+; y0 = half the level the folded sample ([-1, 1)) comes out at; x1 = 0.5, the
+; wrap's offset and the reflect's. The level holds the input's: the larger of
+; the trim (1/gain: unity on what does not reach a fold) and the input's
+; peak, L and R together, falling over 80 ms. It runs in $41, 1/16 of the way to this
+; block's target a sample; r3 and r6 step gq and the level, one cycle each.
 ch_fold:
-        move    x:(r7+$56),a
-        move    x:(r7+$57),x0
-        or      x0,a
-        move    a1,x0
-        move    x0,a
-        move    #$1,n3
-        move    n7,n0
-        tst     a
-        beq     ch_pfold
-        move    n7,n3
-        move    #$1,n0
-ch_pfold:
-        lua     (r2-$20),r5             ; gq, trim/2
-        lua     (r2-$a),r3              ; their steps
+        clr     b
+        do      n7,>ch_xfpk             ; CYCLES foldpk 1
+        move    x:(r1)+,a
+        abs     a
+        max     a,b
+        move    x:(r1)+,a
+        abs     a
+        max     a,b                     ; b = the block's peak
+ch_xfpk:
+        move    r0,r1
+        move    x:(r7+$1a),x0           ; the peak held
+        move    #>$7f6bbb,y1            ; exp(-16/(44100 * 0.08))
+        mpy     x0,y1,a
+        max     a,b
+        move    b,x:(r7+$1a)
+        asr     b
+        move    x:(r7+$18),a            ; trim/2
+        max     a,b
+        move    x:(r7+$41),x0
+        move    x0,r6
+        sub     x0,b
+        asr     #$4,b,b
+        move    b,n6
+        move    x:(r7+$40),r3
+        move    x:(r7+$56),n3
         move    #$40,x1                 ; 0.5 (short immediate: bits 23-16)
-        do      n3,>ch_xfout            ; CYCLES fold/on 1
-        move    x:(r5)+,a
-        move    x:(r3)+,x0
-        add     x0,a        x:(r5)-,b
-        move    x:(r3)-,x0
-        add     x0,b        a,x:(r5)+
-        move    a,y1
-        move    b,x:(r5)-
-        move    b,y0
-        do      n0,>ch_xfin             ; CYCLES fold/on 1
+        do      n7,>ch_xfin             ; CYCLES fold/on 1
+        move    (r3)+n3
+        move    (r6)+n6
         move    x:(r1)+,x0              ; L in
+        move    r3,y1                   ; gq
+        move    r6,y0                   ; level/2
         mpy     x0,y1,a     x:(r1)+,x0  ; v/64 ; R in
         mpy     x0,y1,b
         asl     #$5,a,a                 ; v/2
@@ -630,12 +647,12 @@ ch_pfold:
         asl     b           a,x0
         mpy     y0,x0,a     b,x0
         mpy     y0,x0,b
-        asl     a                       ; the fold at a held level
+        asl     a                       ; the fold at the input's level
         asl     b           a,x:(r4)+   ; wet L
         move    b,x:(r4)+               ; wet R
 ch_xfin:
-        nop
-ch_xfout:
+        move    r3,x:(r7+$40)
+        move    r6,x:(r7+$41)
 ch_xfdone:
 ; ---- TEXTURE: Airwindows Pockey2 (Chris Johnson, MIT, 2022). One knob k
 ; drives both of Pockey2's sliders: a hold of H = floor((k/128)^3 * 32)
@@ -1014,8 +1031,9 @@ ch_xtout:
 ; ---- COMPRESS: COMP 0 skips the stage
 ; (bit-exact); else |key| smoothed by the flavour's attack / release, Lv =
 ; K * level_s, gr = (Lv^2/2 - 1)^2 + a*Lv, <= 1 by the limiting move --
-; a dip around Lv = 1 -- then x *= gr * makeup on both channels. Lv is
-; carried halved (Lv/2, so Lv up to 2 fits a word; the dip is over by 1.5).
+; a dip whose floor is at Lv = 1.42 - 0.34 a -- then x *= gr * makeup on
+; both channels. Lv is held at the floor, so a louder key keeps the full
+; reduction where AC1's law returns to unity. Lv is carried halved.
 ; The key is the mono input, still untouched in the frame, or with KEY on T1
 ; the ring's KEY word, held for the block. The ring, eight words at $30: KEY
 ; attack release K/4 a makeup/4 and two spare.
@@ -1038,6 +1056,12 @@ ch_xtout:
 ch_pkomp:
         move    r0,r1
         move    r2,r4
+        move    x:(r5),x0               ; the dip's a
+        move    #>$15ed29,y1            ; 0.1713
+        mpy     x0,y1,a
+        neg     a
+        add     #>$5af838,a             ; Lv/2 at the dip's floor: the limit
+        move    a,x1
         lua     (r2-$18),r3             ; level_s, $48
         move    #$3,n5
         move    #$7,m5
@@ -1067,7 +1091,9 @@ ch_pkomp:
         move    a,y1
         mpy     x0,y1,a     a,x:(r3)
         asl     a           #$c0,b      ; -0.5 (short immediate)
-        move    a,x0                    ; Lv/2 (the limiting move: Lv <= 2)
+        cmp     x1,a                    ; past the dip's floor the law would
+        tgt     x1,a                    ; let go: Lv stops there instead
+        move    a,x0                    ; Lv/2
         mac     x0,x0,b     x:(r5)+,y1  ; (Lv/2)^2 - 0.5 ; the dip's a
         asl     b                       ; t = Lv^2/2 - 1  (-1 .. 1)
         mpy     x0,y1,a     b,x0        ; a*Lv/2 ; t
