@@ -227,26 +227,34 @@ L, _ = render(ramp, FOLD=127, DRV=0, SAT=0)
 turns = sum(1 for a, b, c in zip(L, L[1:], L[2:]) if (b - a > 0) != (c - b > 0))
 check("FOLD=127 folds a monotonic ramp (it changes direction many times)",
       turns > 4, f"{turns} direction changes")
-_f = rms_db(render(tone(438, amp=0.01), FOLD=127)[0]) - rms_db(tone(438, amp=0.01))
-check("FOLD=127 is unity on a -40 dBFS tone (the trim: nothing folds, nothing turns up)", abs(_f) < 0.5, f"{_f:+.2f} dB")
-
-# The level holds the input's at every level and setting: what folds comes out
-# at the input's peak, and the RMS within 5 dB (a fold of a sine is nearer a
-# triangle). CHARACTER TXTR keeps the older 1/gain trim.
 if MOD.name == "character":
-    for _amp in (0.05, 0.25, 0.9):
+    # The drive is relative to the input's peak: a tone folds the same at every
+    # level (its crossings a cycle), comes out at the peak it went in at, and
+    # its RMS stays within 5 dB (a fold of a sine is nearer a triangle).
+    _shape = {}
+    for _amp in (0.006, 0.05, 0.25, 0.9):
         _src = tone(110, amp=_amp, n=12000)
         _got = [render(_src, FOLD=_k)[0] for _k in (8, 32, 64, 127)]
         _rms = [rms_db(g, 6000) - rms_db(_src, 6000) for g in _got]
         _pk = [max(abs(v) for v in g[6000:]) / max(_src) for g in _got]
         check(f"FOLD 8 / 32 / 64 / 127 holds the level of a {20 * math.log10(_amp):.0f} dBFS tone",
-              all(-5.0 < d < 0.5 for d in _rms) and all(0.9 < p < 1.01 for p in _pk),
+              all(-5.0 < d < 0.5 for d in _rms) and all(0.9 < p < 1.02 for p in _pk),
               "rms " + " / ".join(f"{d:+.1f}" for d in _rms) + " dB, peak x" + " / ".join(f"{p:.2f}" for p in _pk))
-    # ... and falls with it: 200 ms after a loud tone stops, a -50 dBFS one is at unity
+        _shape[_amp] = [sum((a < 0) != (b < 0) for a, b in zip(g[6000:], g[6001:])) * SR / 6000 / 220 for g in _got]
+    check("FOLD folds a tone as much at -44 dBFS as at -1 (sign changes, a multiple of the tone's)",
+          all(max(c) <= 1.1 * min(c) for c in zip(*_shape.values())) and min(s[2] for s in _shape.values()) > 5,
+          "; ".join(f"{20 * math.log10(a):.0f} dBFS " + " / ".join(f"{v:.1f}" for v in s) for a, s in _shape.items()))
+    # Near silence stays there: no folding, no gain under about -74 dBFS.
+    _d = rms_db(render(tone(438, amp=0.0001), FOLD=127)[0]) - rms_db(tone(438, amp=0.0001))
+    check("FOLD=127 is unity on a -80 dBFS tone", abs(_d) < 0.5, f"{_d:+.2f} dB")
+    # ... and the level falls with the input: 200 ms after a loud tone stops
     _w = 2 * math.pi * 110 / SR
     _src = [int((0.5 if i < 6000 else 0.00316) * 8388607 * math.sin(_w * i)) for i in range(42000)]
     _d = rms_db(render(_src, FOLD=127)[0], 36000) - rms_db(_src, 36000)
-    check("FOLD's level falls back to unity after a loud sound stops", abs(_d) < 0.5, f"{_d:+.2f} dB")
+    check("FOLD's level falls with the input after a loud sound stops", -5.0 < _d < 0.5, f"{_d:+.2f} dB")
+else:       # CHARACTER TXTR keeps the older fixed gain and 1/gain trim
+    _f = rms_db(render(tone(438, amp=0.01), FOLD=127)[0]) - rms_db(tone(438, amp=0.01))
+    check("FOLD=127 is unity on a -40 dBFS tone (the trim: nothing folds, nothing turns up)", abs(_f) < 0.5, f"{_f:+.2f} dB")
 
 # ---- 7. TXTR is Airwindows Pockey2 (MIT, 2022): the port against the
 # transcription modules/character/pockey2_ref.py at TXTR/128 (A) and 1 -

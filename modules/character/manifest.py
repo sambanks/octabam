@@ -80,7 +80,7 @@ MODULE = Module(
         Param(b"DRV", 0, active=True, formatter=_PLAIN,
               doc="drive into the curve, +12 dB at 127 (TUBE/INFL output-compensated); 0 skips"),
         Param(b"FOLD", 0, active=True, formatter=_PLAIN,
-              doc="wavefolder drive, 1x to 48x into the fold at the input's level; 0 is no folding"),
+              doc="wavefolder drive, 1x to 20x relative to the input's peak, at the input's level; 0 is no folding"),
         Param(b"WDTH", 64, 128, active=True, formatter=_BIPOL,
               doc="stereo width, drawn -64 to +63: 0 untouched, -64 mono, +63 doubles the sides"),
         Param(b"COMP", 0, active=True, formatter=_PLAIN,
