@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Character's KEY = T1..T8 from KEYBUS's key words (modules/keybus).
 
-The master (T8 ignores KEY) is not covered: the image has no BusVerb, so no
-track is the master. dsp_host calls each effect's proc directly, so the
+The remix under test has no BusVerb, so no track in it is the master; the
+last section takes the octabam-bus image, where T8 is. dsp_host calls each effect's proc directly, so the
 dispatcher hook that publishes the key words (KEYBUS's kbus_tap, gated by
 verify_keybus) does not run here. The words it would write are planted
 instead, as an X record at X:$37F60 + track in a copy of each payload's
@@ -21,6 +21,9 @@ KEY = SELF minus its gain at the key under test, COMP 127.
   KLVL             key 0.125 at KLVL 127 ducks like 0.25 at KLVL 64
   SELF             KEY = SELF is bit-identical whatever is planted
   KEY 9            a KEY byte above 8 reads as SELF
+  a loud key       ducks as far as the dip's floor, at any level above it
+  octabam-bus      T1, T4, T5 and T7 follow another track's key word; T8, the
+                   master, is bit-identical with KEY = SELF
 
     python3 tools/verify/verify_char_keybus.py      # ~1 min
 """
@@ -59,6 +62,7 @@ def write_records(path, recs):
 
 def main():
     ob.SCRATCH.mkdir(parents=True, exist_ok=True)
+    fixture = ob.REMIX
     snap = ob.SCRATCH / "mainos_bus.snapshot.bin"
     had = ob.IMAGE.is_file()
     if had:
@@ -67,6 +71,10 @@ def main():
         ob.build({}, ob.SCRATCH / "build.log")
         A = send_probe.dump_mem(ob.IMAGE, ob.SCRATCH / "A.mem", "A")
         B = send_probe.dump_mem(ob.IMAGE, ob.SCRATCH / "B.mem", "B")
+        ob.REMIX = "octabam-bus"
+        ob.build({"XBUS": "1", "SPEC": "1"}, ob.SCRATCH / "build_bus.log")
+        bus = {c: records(send_probe.dump_mem(ob.IMAGE, ob.SCRATCH / f"bus{t}.mem", t)) for c, t in enumerate("AB")}
+        ob.REMIX = fixture
     finally:
         if had:
             shutil.copy2(snap, ob.IMAGE)
@@ -119,6 +127,11 @@ def main():
     b = duck(0, 1, {4: 0.125}, KEY=5, KLVL=127)
     check(abs(a - b) <= 1.0, f"0.25 at KLVL 64 ducks {a:.1f} dB, 0.125 at KLVL 127 ducks {b:.1f} dB")
 
+    print("== a loud key ==")
+    for a in (0.5, 0.99):
+        d = duck(0, 1, {4: a}, KEY=5)
+        check(d >= 15.0, f"T5 at {a}: T6 ducks {d:.1f} dB (>= 15, the dip's floor at COMP 127)")
+
     print("== SELF and a KEY above 8 ==")
     s1 = gain(0, 1, {4: 0.25}, KEY=0)[0]
     s2 = gain(0, 1, {}, KEY=0)[0]
@@ -126,6 +139,15 @@ def main():
     s1 = gain(0, 1, {4: 0.25}, KEY=9)[0]
     s2 = gain(0, 1, {4: 0.25}, KEY=0)[0]
     check(s1 == s2, "KEY 9: bit-identical with KEY = SELF")
+
+    print("== octabam-bus ==")
+    base = bus
+    for core, pos, t, key in ((1, 0, 1, 5), (1, 3, 4, 1), (0, 0, 5, 1), (0, 2, 7, 1)):
+        d = duck(core, pos, {key - 1: 0.25}, KEY=key)
+        check(d >= GR_MIN, f"T{t} <- T{key}: ducks {d:.1f} dB (>= {GR_MIN})")
+    s1 = gain(0, 3, {0: 0.25}, KEY=1)[0]
+    s2 = gain(0, 3, {0: 0.25}, KEY=0)[0]
+    check(s1 == s2, "T8, the master: KEY = T1 is bit-identical with KEY = SELF")
 
     print(f"\n{'PASS' if not bad else 'FAIL'}: {len(bad)} failing")
     sys.exit(1 if bad else 0)

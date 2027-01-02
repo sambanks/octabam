@@ -11,9 +11,10 @@ Gates:
   DRV/SAT     -> DRV 0 skips the stage (bit-exact); TAPE/TUBE/INFL bounded
                  and near unity small-signal (trimmed)
   TONE        -> a tilt in every mode: 0 dark < 64 flat (bit-exact) < 127 bright
-  FOLD        -> a full-scale ramp folds back; unity on a small signal
+  FOLD        -> a full-scale ramp folds back; unity on a small signal; the
+                 input's level held at every setting
   TXTR        -> tracks the Pockey2 transcription (mean error, level); 0 bit-exact
-  COMP/GLUE   -> AC1's dip: deeper with COMP, unity at COMP 0 (skipped), the
+  COMP/GLUE   -> AC1's dip, held past its floor: deeper with COMP, unity at COMP 0 (skipped), the
                  makeup; GLUE on the master BY POSITION (r7 = $6a00): its
                  release is slower than the insert's COMP
   (CRSH, SRR and RING retired)
@@ -229,6 +230,24 @@ check("FOLD=127 folds a monotonic ramp (it changes direction many times)",
 _f = rms_db(render(tone(438, amp=0.01), FOLD=127)[0]) - rms_db(tone(438, amp=0.01))
 check("FOLD=127 is unity on a -40 dBFS tone (the trim: nothing folds, nothing turns up)", abs(_f) < 0.5, f"{_f:+.2f} dB")
 
+# The level holds the input's at every level and setting: what folds comes out
+# at the input's peak, and the RMS within 5 dB (a fold of a sine is nearer a
+# triangle). CHARACTER TXTR keeps the older 1/gain trim.
+if MOD.name == "character":
+    for _amp in (0.05, 0.25, 0.9):
+        _src = tone(110, amp=_amp, n=12000)
+        _got = [render(_src, FOLD=_k)[0] for _k in (8, 32, 64, 127)]
+        _rms = [rms_db(g, 6000) - rms_db(_src, 6000) for g in _got]
+        _pk = [max(abs(v) for v in g[6000:]) / max(_src) for g in _got]
+        check(f"FOLD 8 / 32 / 64 / 127 holds the level of a {20 * math.log10(_amp):.0f} dBFS tone",
+              all(-5.0 < d < 0.5 for d in _rms) and all(0.9 < p < 1.01 for p in _pk),
+              "rms " + " / ".join(f"{d:+.1f}" for d in _rms) + " dB, peak x" + " / ".join(f"{p:.2f}" for p in _pk))
+    # ... and falls with it: 200 ms after a loud tone stops, a -50 dBFS one is at unity
+    _w = 2 * math.pi * 110 / SR
+    _src = [int((0.5 if i < 6000 else 0.00316) * 8388607 * math.sin(_w * i)) for i in range(42000)]
+    _d = rms_db(render(_src, FOLD=127)[0], 36000) - rms_db(_src, 36000)
+    check("FOLD's level falls back to unity after a loud sound stops", abs(_d) < 0.5, f"{_d:+.2f} dB")
+
 # ---- 7. TXTR is Airwindows Pockey2 (MIT, 2022): the port against the
 # transcription modules/character/pockey2_ref.py at TXTR/128 (A) and 1 -
 # TXTR/128 (B). The codec's curves are polynomials, so the measure is the mean
@@ -263,8 +282,8 @@ if "TXTR" in K:
 
 # ---- 8. the compressor is AC1's dip (JClones) -----------------
 # gr = (Lv^2/2 - 1)^2 + a*Lv, <= 1: a dip around Lv = 1 (level 0.25 FS at
-# COMP's 4x), unity well below it; the dip's depth is COMP. Above ~1.5 the
-# law lets go (the JSFX's AC101 mode, a division, is not ported).
+# COMP's 4x), unity well below it; the dip's depth is COMP. Above the dip's
+# floor AC1 returns to unity; CHARACTER holds the floor (checked below).
 quiet, _ = render(tone(438, amp=0.05), COMP=127)
 dip, _ = render(tone(438, amp=0.25), COMP=127)
 q0, _ = render(tone(438, amp=0.05), COMP=0)
@@ -277,6 +296,13 @@ shallow, _ = render(tone(438, amp=0.25), COMP=40)
 check("the dip deepens with COMP",
       rms_db(shallow) - rms_db(d0) > gr_d + 3,
       f"COMP 40 {rms_db(shallow) - rms_db(d0):+.1f} dB, COMP 127 {gr_d:+.1f} dB")
+if MOD.name == "character":             # CHARACTER TXTR keeps AC1's return to unity
+    for _c in (20, 64, 127):
+        _gr = [rms_db(render(tone(438, amp=_a), COMP=_c)[0]) - rms_db(tone(438, amp=_a))
+               for _a in (0.06, 0.12, 0.18, 0.25, 0.35, 0.5, 0.7, 0.99)]
+        check(f"COMP {_c}: a louder sound is never reduced less",
+              all(b <= a + 0.2 for a, b in zip(_gr, _gr[1:])) and _gr[-1] < _gr[0] - 1.0,
+              " ".join(f"{g:+.1f}" for g in _gr) + " dB from -24 to 0 dBFS")
 unity, _ = render(tone(438, amp=0.3), COMP=0)
 ref, _ = render(tone(438, amp=0.3), MIX=0)
 check("COMP=0 is unity gain (the stage is skipped, bit-exact)",
