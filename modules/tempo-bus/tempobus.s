@@ -864,7 +864,7 @@ mix_which:
 | The six encoders' knobs where the encoders are, as the stock parameter
 | pages draw them: A DRTN, B RRTN (the bus returns, the engines' WET),
 | D DEL and E REV (the selected track's sends), F TAP. C has none: its cell
-| holds the arrows that select the track, and its number is over the bars.
+| shows the selected track's number over the arrows that select it.
 | TAP is drawn: a signal line per bus, its fader, and the send's arrow
 | leaving before it (PRE) or after it (POST). Beside them,
 | the eight tracks' DEL and REV sends as bar pairs, the selected track's
@@ -878,7 +878,7 @@ mix_which:
         .set    KX,       57           | the knob grid's left edge, cells 20 x 29
         .set    SX,       4            | the bars' left edge
         .set    SPITCH,   6            | a track's columns
-        .set    SH,       24           | a full bar, from y 12
+        .set    SH,       36           | a full bar, from y 12
         .set    BIGFONT,  0x400ba83a   | the stock tempo's digits
         .set    TEXTF,    0x40013904   | (font, surf, x, y, align, invert, width, fmt, ...)
 
@@ -904,19 +904,6 @@ mix_draw:
         PRIM    DOTS, #KX+39, #0, #KX+39, #63, 1
         PRIM    DOTS, #KX, #32, #116, #32, 1
         PRIM    DOTS, #SX, #10, #SX+8*SPITCH-2, #10, 1
-| the selected track, large, over the bars
-        mvzb    MIXTRACK,%d0
-        movel   %d0,%sp@-
-        pea     T_TRK
-        pea     T_TRKW
-        clrl    %sp@-
-        pea     1                      | centred
-        pea     40
-        pea     SX+4*SPITCH
-        movel   %a5,%sp@-
-        pea     BIGFONT
-        jsr     TEXTF
-        lea     %sp@(36),%sp
 | the bars: d4 = track, d5 = its x, d6 = bus
         moveq   #1,%d4
 mxt:    movel   %d4,%d5
@@ -984,7 +971,7 @@ mxk:    movel   %d6,%d5
         cmpil   #2,%d6
         blo.s   3f
         bne.s   4f
-        moveq   #0,%d0                 | C's cell: the arrows
+        moveq   #0,%d0                 | C's cell: the arrows, a value alone
         moveq   #2,%d3
         lea     trkfmt,%a2
         bra.s   6f
@@ -1009,6 +996,21 @@ mxk:    movel   %d6,%d5
         movel   %d5,%sp@-
         jsr     WIDGET
         lea     %sp@(28),%sp
+        cmpil   #2,%d6
+        bne.s   7f
+| C's cell: the selected track, large, between the label and the arrows
+        mvzb    MIXTRACK,%d0
+        movel   %d0,%sp@-
+        pea     T_TRK
+        pea     T_TRKW
+        clrl    %sp@-
+        pea     1                      | centred
+        pea     43
+        pea     KX+2*20+9
+        movel   %a5,%sp@-
+        pea     BIGFONT
+        jsr     TEXTF
+        lea     %sp@(36),%sp
 7:      lea     KNAMES,%a0
         moveal  %a0@(0,%d6:l:4),%a0
         movel   %d5,%d0

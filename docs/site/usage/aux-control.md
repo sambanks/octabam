@@ -7,12 +7,12 @@ the fader. Press **[TEMPO]** again to go back to the delay and reverb
 
 | Control | Does |
 |---|---|
-| LEFT / RIGHT | TRK: the track to edit (hold to keep moving) |
+| LEFT / RIGHT | TRK: the track to edit, its number over the arrows (hold to keep moving) |
 | A / B | DRTN / RRTN: the delay and reverb return levels (their WET) |
 | D / E | DEL / REV: that track's sends |
 | F | TAP: one line per bus, D and R. The arrow leaves before the fader (PRE) or after it (POST). Turning steps through both POST, delay PRE, reverb PRE and both PRE |
 
-The selected track's number is large, over the bars. The bars show the DEL and REV sends of all eight tracks. The sends,
+The bars on the left show the DEL and REV sends of all eight tracks. The sends,
 returns and TAP belong to the Part and travel with its Kit. On a track with
 [SEND](send.md) on FX2, DEL and REV are SEND's own knobs. With TAP on POST a
 muted track sends nothing; on PRE it keeps sending. Turning a send down lets the

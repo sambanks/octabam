@@ -89,7 +89,7 @@ the window's top edge; the boxes are 41 px, five rows, 3 px under the rule.
   sends as bars (the fill `0x40012254`). These are the stock MIXER draw's
   calls (`0x4007c5a0`). The widget clears its cell, so each label is drawn
   after it. LEFT / RIGHT select the track, with key repeat, held at T1 and
-  T8; its number is large over the bars, the cell above TAP holds the two
+  T8; the cell above TAP shows its number over the two
   arrows, and encoder C does nothing. TAP is drawn: a line per bus (D, R) with
   its fader, and the send's arrow before it (PRE) or after it (POST). The encoders are AUX CONTROL's (`remixes/octabam-bus/README.md`).
 

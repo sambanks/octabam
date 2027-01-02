@@ -23,8 +23,8 @@ TEMPO switches between the engine controls and the mixer. NO closes the
 window. The page is laid out like a parameter page: each knob sits where
 its encoder is, DRTN and RRTN on the top row and DEL, REV and TAP
 under them. DRTN and RRTN are the delay and reverb return levels (the
-engines' WET). LEFT and RIGHT select the track, shown large over
-the bars; hold one to keep moving. DEL and REV are that track's sends. The
+engines' WET). LEFT and RIGHT select the track, shown in the
+TRK box; hold one to keep moving. DEL and REV are that track's sends. The
 bars on the left show every track's DEL and REV sends, with the selected
 track's number inverted. UP, DOWN and encoder C do nothing on the mixer
 page.

@@ -649,7 +649,7 @@ def capture_aux_control(p,r):
     press(p,'tempo')
     shot(p,'aux-control','engine','TEMPO: the DELAY and REVERB engine controls, stored per bank and Part.',r)
     press(p,'tempo')
-    shot(p,'aux-control','mixer','TEMPO pressed again: the sends page. The knobs sit where their encoders are: DRTN and RRTN (the bus returns), the track\'s DEL and REV sends, and TAP. LEFT and RIGHT pick the track, shown large over the bars. In TAP, the arrow on the D (delay) and R (reverb) lines leaves before or after the fader. The bars on the left are the eight tracks\' DEL and REV sends.',r)
+    shot(p,'aux-control','mixer','TEMPO pressed again: the sends page. The knobs sit where their encoders are: DRTN and RRTN (the bus returns), the track\'s DEL and REV sends, and TAP. LEFT and RIGHT pick the track, shown in the TRK box. In TAP, the arrow on the D (delay) and R (reverb) lines leaves before or after the fader. The bars on the left are the eight tracks\' DEL and REV sends.',r)
     press(p,'right')
     enc(p,3,40)
     enc(p,4,25)
