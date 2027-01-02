@@ -1161,49 +1161,49 @@
       "caption": "TEMPO: the DELAY and REVERB engine controls, stored per bank and Part.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "89ff0941ad4dbba7f3a03042a7ec29747adba8b7b733d5e121cc266bb66b2eb2"
+      "firmware_sha256": "16c8e772f69509af0795cb14bed9bcd5bcc09abfcf80e55dab23cdf80e72bd05"
     },
     "mixer": {
       "image": "aux-control/mixer.png",
-      "caption": "TEMPO pressed again: the sends page. The knobs sit where encoders A-F are: DRTN and RRTN (the bus returns), TRK, the track's DEL and REV sends, and TAP. The bars on the left are the eight tracks' DEL and REV sends.",
+      "caption": "TEMPO pressed again: the sends page. The knobs sit where their encoders are: DRTN and RRTN (the bus returns), the track's DEL and REV sends, and TAP. LEFT and RIGHT pick the track, shown at the top right. The bars on the left are the eight tracks' DEL and REV sends.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "6df0be6ecd067ecb954c134c1b3c89db29837da11dd1b19ef3b2244f1c13baee"
+      "firmware_sha256": "16c8e772f69509af0795cb14bed9bcd5bcc09abfcf80e55dab23cdf80e72bd05"
     },
     "sends": {
       "image": "aux-control/sends.png",
-      "caption": "TEMPO: C selects T2; D and E set its DEL and REV sends.",
+      "caption": "TEMPO: RIGHT selects T2; D and E set its DEL and REV sends.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "6df0be6ecd067ecb954c134c1b3c89db29837da11dd1b19ef3b2244f1c13baee"
+      "firmware_sha256": "16c8e772f69509af0795cb14bed9bcd5bcc09abfcf80e55dab23cdf80e72bd05"
     },
     "tap": {
       "image": "aux-control/tap.png",
       "caption": "TEMPO: encoder F turned once moves the DEL tap from POST to PRE (D.PRE).",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "6df0be6ecd067ecb954c134c1b3c89db29837da11dd1b19ef3b2244f1c13baee"
+      "firmware_sha256": "16c8e772f69509af0795cb14bed9bcd5bcc09abfcf80e55dab23cdf80e72bd05"
     },
     "bus-channel": {
       "image": "aux-control/bus-channel.png",
       "caption": "PROJECT > MIDI > CHANNELS: BUS:16, the channel the bus controls answer on.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "89ff0941ad4dbba7f3a03042a7ec29747adba8b7b733d5e121cc266bb66b2eb2"
+      "firmware_sha256": "16c8e772f69509af0795cb14bed9bcd5bcc09abfcf80e55dab23cdf80e72bd05"
     },
     "bus-off": {
       "image": "aux-control/bus-off.png",
       "caption": "CHANNELS: BUS OFF ignores the bus CCs.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "89ff0941ad4dbba7f3a03042a7ec29747adba8b7b733d5e121cc266bb66b2eb2"
+      "firmware_sha256": "16c8e772f69509af0795cb14bed9bcd5bcc09abfcf80e55dab23cdf80e72bd05"
     },
     "bus-auto": {
       "image": "aux-control/bus-auto.png",
       "caption": "CHANNELS: BUS AUTO listens on every assigned audio track channel and AUTO CH.",
       "remix": "octabam-bus",
       "source": "emulator panel UART",
-      "firmware_sha256": "89ff0941ad4dbba7f3a03042a7ec29747adba8b7b733d5e121cc266bb66b2eb2"
+      "firmware_sha256": "16c8e772f69509af0795cb14bed9bcd5bcc09abfcf80e55dab23cdf80e72bd05"
     }
   },
   "granular": {

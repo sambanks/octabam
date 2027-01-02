@@ -62,6 +62,30 @@ ax_mode:
         and     #>$7,a
         move    a1,x:>$36594
 ax_apply:
+; The tap select covers the SEND effect too. SEND runs before the fader on
+; either core, so each block leaves it what to take off: Y:36092 + 3 x track,
+; DEL then REV, holds 1/4 less the track's MAIN gain (the block's last
+; sample) for POST and 0 for PRE. The boot clear reads as PRE.
+        move    #>$176,r1
+        move    #>$36092,r2
+        move    x:>$36594,x1
+        do      #8,>ax_gains
+        move    #>$200000,a
+        move    y:(r1)+,x0
+        sub     x0,a
+        move    a,x0
+        clr     b
+        move    x1,a
+        and     #>$1,a
+        tne     x0,b
+        move    b,y:(r2)+
+        clr     b
+        move    x1,a
+        and     #>$2,a
+        tne     x0,b
+        move    b,y:(r2)+
+        move    (r2)+
+ax_gains:
         move    x:>$36594,a
         btst    #2,a
         bcc     ax_exit

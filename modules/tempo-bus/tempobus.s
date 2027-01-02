@@ -436,11 +436,12 @@ xsw:    movel   %sp@+,%d0
         jsr     setval
 xsx:    rts
 
-| ---- LEFT / RIGHT: the focused box; each box keeps its own cursor ----
+| ---- LEFT / RIGHT: the focused box; each box keeps its own cursor. On
+| the sends page, the track ----
 tb_lr:
         .ifdef AUX_CONTROL
         tstb MIXTRACK
-        bne.w mix_ignore
+        bne.w mix_track
         .endif
         moveq   #0,%d0
         moveq   #0x21,%d1              | RIGHT
@@ -764,10 +765,26 @@ bxdone: movel   %sp@+,%d7
         rts
 
         .ifdef AUX_CONTROL
-| TEMPO alternates the boxes and the mixer page. C selects T1..8 there; the arrows do nothing.
+| TEMPO alternates the boxes and the mixer page. LEFT / RIGHT select T1..8 there; UP, DOWN and C do nothing.
 | A/B are the returns (the engines' WET). D/E are the selected track's DEL/REV. F selects the PRE bits.
 mix_ignore:
         rts
+
+| LEFT / RIGHT on the sends page: the track, held at T1 and T8.
+mix_track:
+        mvzb    MIXTRACK,%d0
+        moveq   #0x21,%d1              | RIGHT
+        cmpl    %sp@(4),%d1
+        beq.s   1f
+        subql   #1,%d0
+        beq.s   mix_ignore             | T1: stay (0 is the boxes' page)
+        bra.s   2f
+1:      addql   #1,%d0
+        moveq   #8,%d1
+        cmpl    %d1,%d0
+        bgt.s   mix_ignore
+2:      moveb   %d0,MIXTRACK
+        bra.w   tb_draw
 
 | TEMPO while the window is open: the other page. The mixer remembers its track.
 tb_tempo:
@@ -785,19 +802,7 @@ mix_edit:
         tstl    SCENE_HELD
         bne.w   edone
         cmpil   #2,%d0
-        bne.s   mix_value
-        mvzb    MIXTRACK,%d1
-        addl    %d7,%d1
-        moveq   #8,%d2
-        cmpl    %d2,%d1
-        ble.s   1f
-        movel   %d2,%d1
-1:      cmpil   #1,%d1
-        bge.s   2f
-        moveq   #1,%d1
-2:      moveb   %d1,MIXTRACK
-        bra.w   edone
-mix_value:
+        beq.w   edone                  | C has no control here
         movel   %d0,%d6
         cmpil   #2,%d6
         bhs.s   mix_level
@@ -813,16 +818,12 @@ mix_level:
         lea     24(%a4),%a2
         cmpil   #5,%d6
         beq.s   1f
-        mvzb    MIXTRACK,%d0
-        subql   #1,%d0
-        mulu.w  #24,%d0
-        addl    %d6,%d0
-        lea     -3(%a3,%d0.l),%a2
         moveq   #127,%d3
+        bsr.w   mix_which
+        jsr     ax_send_get
+        movel   %d0,%d2
+        bra.s   2f
 1:      mvzb    (%a2),%d2
-        cmpil   #5,%d6
-        beq.s   2f
-        notl    %d2
 2:      andl    %d3,%d2
         movel   %d2,%d0
         addl    %d7,%d0
@@ -835,31 +836,35 @@ mix_level:
         beq.w   edone
         cmpil   #5,%d6
         beq.s   5f
-        notl    %d0
+        movel   %d0,%d2
+        bsr.w   mix_which
+        jsr     ax_send_set
+        bra.s   6f
 5:      moveb   %d0,(%a2)
-        moveq   #1,%d0
+6:      moveq   #1,%d0
         moveb   %d0,25(%a4)
         movel   %d0,ax_dirty
         clrb    UST
         jsr     mark
         bra.w   edone
 
-| a4 = Part values, a3 = first track pair, d5 = Part.
+| a4 = Part values, d5 = Part.
 mix_part:
         moveq   #0,%d0
-        jsr     engine
-        movel   %a4,%d0
-        subil   #ax_tab,%d0
-        moveq   #12,%d1
-        mulu.l  %d1,%d0
-        lea     ax_locks,%a3
-        addal   %d0,%a3
+        jmp     engine
+| the selected track (0..7) and encoder d6's side, for ax_send_get and _set
+mix_which:
+        mvzb    MIXTRACK,%d0
+        subql   #1,%d0
+        movel   %d6,%d1
+        subql   #3,%d1
         rts
 
 | ---- mix_draw: the sends as a parameter page -----------------------------
 | The six encoders' knobs where the encoders are, as the stock parameter
 | pages draw them: A DRTN, B RRTN (the bus returns, the engines' WET),
-| C TRK, D DEL and E REV (the selected track's sends), F TAP. Beside them,
+| D DEL and E REV (the selected track's sends), F TAP. C has none: its cell
+| shows the track between the arrows that select it. Beside them,
 | the eight tracks' DEL and REV sends as bar pairs, the selected track's
 | number inverted. Drawn with the stock MIXER's calls (0x4007c5a0): the
 | dotted line 0x40012004, the fill 0x40012254, the knob widget 0x400479b4
@@ -962,7 +967,7 @@ mxk:    movel   %d6,%d5
         cmpil   #2,%d6
         blo.s   3f
         bne.s   4f
-        mvzb    MIXTRACK,%d0           | C: the track, a value alone
+        mvzb    MIXTRACK,%d0           | C's cell: the track, a value alone
         moveq   #2,%d3
         lea     trkfmt,%a2
         bra.s   6f
@@ -1003,12 +1008,7 @@ mxk:    movel   %d6,%d5
 
 | sendv: d0 = track 1..8, d1 = 0 DEL / 1 REV -> d0 = the send, 0..127
 sendv:  subql   #1,%d0
-        mulu.w  #24,%d0
-        addl    %d1,%d0
-        mvzb    %a3@(0,%d0:l),%d0
-        notl    %d0
-        andil   #127,%d0
-        rts
+        jmp     ax_send_get
 | wetv: d1 = bus -> d0 = its return (the engine's WET)
 wetv:   moveq   #12,%d0
         mulu.l  %d1,%d0
@@ -1053,7 +1053,7 @@ trkfmt: movel   %sp@(8),%sp@-
 MIXTRACK: .byte 0
 MIXLAST: .byte 1
 MX_TITLE: .asciz "BUS SENDS"
-T_TRK:   .asciz "T%d"
+T_TRK:   .asciz "\x13%d\x14"       | the font's left and right triangles around the number
 K_DR:    .asciz "DRTN"
 K_RR:    .asciz "RRTN"
 K_TR:    .asciz "TRK"
@@ -1115,11 +1115,11 @@ TB_LAYER:
 | Key records, 26 B: {code, 0, press, release, repeat, aux, 0, delay, rate}.
 TB_KEYS:
         .byte   0x34, 0
-        .long   tb_lr, 0, 0, 0, 0
-        .word   0, 0
+        .long   tb_lr, 0, tb_lr, 0, 0
+        .word   15, 5
         .byte   0x21, 0
-        .long   tb_lr, 0, 0, 0, 0
-        .word   0, 0
+        .long   tb_lr, 0, tb_lr, 0, 0
+        .word   15, 5
         .byte   0x33, 0
         .long   tb_ud, 0, tb_ud, 0, 0
         .word   15, 5

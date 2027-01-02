@@ -21,20 +21,24 @@ new effects.
 Open TEMPO, then press TEMPO again for the mixer page. Each press of
 TEMPO switches between the engine controls and the mixer. NO closes the
 window. The page is laid out like a parameter page: each knob sits where
-its encoder is, DRTN, RRTN and TRK on the top row and DEL, REV and TAP
+its encoder is, DRTN and RRTN on the top row and DEL, REV and TAP
 under them. DRTN and RRTN are the delay and reverb return levels (the
-engines' WET). TRK is the selected track; DEL and REV are its sends. The
+engines' WET). LEFT and RIGHT select the track, shown at the top right as
+TRK; hold one to keep moving. DEL and REV are that track's sends. The
 bars on the left show every track's DEL and REV sends, with the selected
-track's number inverted. The arrows do nothing on the mixer page.
+track's number inverted. UP, DOWN and encoder C do nothing on the mixer
+page.
 
-| Encoder | Control |
+| Control | Does |
 |---|---|
+| LEFT / RIGHT | TRK: the track |
 | A / B | DRTN / RRTN: the delay / reverb return (WET) |
-| C | TRK: the track |
 | D / E | DEL / REV: the selected track's delay / reverb sends |
 | F | TAP: the delay and reverb tap positions. Turn from POST (both) through D.PRE (delay PRE) and R.PRE (reverb PRE) to PRE (both). |
 
-POST follows the MAIN gain. PRE keeps sending with the fader down.
+POST follows the MAIN gain, so a muted track sends nothing. PRE keeps
+sending with the fader down or the track muted. TAP covers the SEND effect
+too. On a track with SEND on FX2, DEL and REV here are SEND's own knobs.
 Both start on POST. Turning down a send lets the tail decay.
 The mixer levels and tap positions belong to the Part and travel with
 its Kit. Edit scene locks on the engine screen.

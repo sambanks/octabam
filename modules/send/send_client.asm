@@ -42,7 +42,10 @@
 ;                        reads it when its KEY is T1
 ;   Y:0x991             BusDelay host's call counter (0..$8000): Character
 ;                        treats the level as 0 once it stops moving
-;   Y:0x992..0x9c0      free
+;   Y:0x992..0x9a9      with AUX CONTROL, TAP's gains: 3 words a track from
+;                       T1, what to take off DEL and REV (1/4 less the MAIN
+;                       gain; 0 = PRE). Core A writes, SEND reads
+;   Y:0x9aa..0x9c0      free
 ;   Y:0x9c1             DELAY SERVER role owner (lock)
 ;   Y:0x9c2             REVERB SERVER role owner (lock)
 ;   Y:0x9c3             DELAY LIVE stamp for the REVERB (clear-on-read): the
@@ -332,6 +335,7 @@ cnt_done:
 ; print); 1/16 per sample until 26 Sep 2026 left a jump's one-block ramp
 ; at the edge (tools/verify/verify_knob_clicks.py).
         move    x:(r6),y1                ; DEL level: the target
+; SENDTAP_DEL
         move    x:(r7+$15),b             ; the ramp's current value: -1 (init)
         tst     b                        ; on the first block, so it starts
         tmi     y1,b                     ; AT the knob (26 Sep 2026)
@@ -347,6 +351,7 @@ cnt_done:
         move    b,x:(r7+$15)
         move    a,x:(r7+$16)             ; the per-sample step
         move    x:(r6+$1),y1             ; REV level, ramped the same way
+; SENDTAP_REV
         move    x:(r7+$17),b
         tst     b
         tmi     y1,b
@@ -378,7 +383,7 @@ cnt_done:
 
         mpy     x0,y1,a                  ; a = mono * DEL level
         add     x1,b                     ; + the step: x1 = x:(r7+$18), set above, kept through the loop
-        asr     #$3,a,a                  ; 3 bits of bus headroom: eight clients
+        asr     #$3,a,a                  ; 3 bits of bus headroom: eight clients (1 with SENDTAP)
         move    b,x:(r7+$17)
         move    b,y1
         move    y:(r2),b

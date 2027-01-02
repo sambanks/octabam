@@ -80,7 +80,7 @@ Octabam Bus only.
 
 | Keys | Does |
 |---|---|
-| **LEFT / RIGHT** | picks DELAY or REVERB |
+| **LEFT / RIGHT** | picks DELAY or REVERB; on the sends page, the track |
 | **UP / DOWN** | picks a setting; **A** or **B** changes it |
 | **FUNC + REC** | copies both effects' settings |
 | **FUNC + STOP** | pastes them; again to undo |

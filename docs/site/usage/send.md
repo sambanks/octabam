@@ -4,9 +4,14 @@ the track passes through unchanged. The delay and reverb play on their own
 returns, not on the track.
 
 Every track also has a DEL and a REV send on the TEMPO window's
-[sends page](aux-control.md), whatever its FX2 is. SEND adds to those, so start with one or
-the other to avoid sending a track twice. SEND always feeds the bus before the
-track's fader. The sends page can feed it before or after.
+[sends page](aux-control.md), whatever its FX2 is. On a track with SEND they are
+the same two knobs: change one and the other follows. Use SEND's page for
+parameter locks, scene locks and LFOs, which the sends page does not show. TAP
+on the sends page sets whether SEND feeds the bus before or after the track's
+fader and mute.
+
+Changing FX2 from SEND to another effect leaves that track's two sends at 0. Set
+them again on the sends page.
 
 ## Open SEND
 
