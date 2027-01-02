@@ -47,6 +47,11 @@ Kit.
   come back after a project load or a power cycle, and RELOAD returns them
   to how they were at the last SAVE PROJECT. Because EDIT KIT opens on this
   row, FUNC+PART, YES saves a checkpoint.
+- PTN+FUNC+RIGHT gives the copy the next number when the Kit's name ends in
+  one: `KICK1` becomes `KICK2`, and `KICK09` becomes `KICK10`. A number another
+  Kit already has is skipped. Any number at the end counts, so the copy of
+  `TR909` is `TR910`. A name without a number is kept, and so is one with no
+  room for another digit, such as `KICKS99`.
 - Each list shows its name, `LOAD KIT` or `EDIT KIT`, in a title bar above
   the Kits.
 - FUNC+YES performs a quick save in EDIT KIT; in LOAD KIT it saves nothing and
