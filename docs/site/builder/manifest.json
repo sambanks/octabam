@@ -1,55 +1,55 @@
 {
- "version": "v0.8.2",
- "commit": "75c256d078dc2c89f1713710cad699c793250194",
+ "version": "v0.8.3",
+ "commit": "8e481e43256b71bbcadc5a0afe6ea8145fb85286",
  "dev": false,
- "build": "87",
+ "build": "88",
  "date": "2027-01-02",
  "remixes": [
   {
    "name": "octabam",
    "title": "octabam",
-   "version": "OCTABAM87",
-   "imageName": "OCTABAM 87",
+   "version": "OCTABAM88",
+   "imageName": "OCTABAM 88",
    "patch": "patches/octabam.obp",
-   "patchBytes": 395031,
-   "sha256": "3a8a3d2cf06191f3b5e9220d1c921d338530edaa800ae2024529113bf04f5d88"
+   "patchBytes": 395162,
+   "sha256": "a70a31cf71ba1016ba88621d7b8a1d45ff891f7cd3e6c10d5709604db590c654"
   },
   {
    "name": "octabam-verbs",
    "title": "octabam-verbs",
-   "version": "OCTABAM87",
-   "imageName": "OCTABAM-VRB 87",
+   "version": "OCTABAM88",
+   "imageName": "OCTABAM-VRB 88",
    "patch": "patches/octabam-verbs.obp",
-   "patchBytes": 414078,
-   "sha256": "5fc518bc719381125e5d1027b5f9c151d4a720ecfa73004fa7d4edcc8c21eb21"
+   "patchBytes": 414257,
+   "sha256": "ff568efeff79be1049992d22f2e310ef877f187ee21ebcede19a2ebc066c94a4"
   },
   {
    "name": "octabam-bus",
    "title": "octabam-bus",
-   "version": "OCTABAM87",
-   "imageName": "OCTABAM-BUS 87",
+   "version": "OCTABAM88",
+   "imageName": "OCTABAM-BUS 88",
    "patch": "patches/octabam-bus.obp",
-   "patchBytes": 393329,
-   "sha256": "bb0f36c3968070d978fbf9a7c142fa59b8fe94de0b86876a25c451b89d06a327"
+   "patchBytes": 393322,
+   "sha256": "0d886866f87248e8e3a47cf4cb9560a92362217ddaf93f8e873cf4a334516454"
   },
   {
    "name": "acidtrack",
    "title": "acidtrack",
-   "version": "OCTABAM87",
-   "imageName": "ACIDTRACK 87",
+   "version": "OCTABAM88",
+   "imageName": "ACIDTRACK 88",
    "patch": "patches/acidtrack.obp",
    "patchBytes": 223593,
-   "sha256": "4dfc362bc911de30546d0d17aba25d78c440a406fd6f201fbab9dae2386bafbf",
+   "sha256": "763a4234b5a60609d8154ec90a54a363f8337bbf140a50c10f45142bfb42a137",
    "community": true
   },
   {
    "name": "cxosc-core",
    "title": "cxosc-core",
-   "version": "OCTABAM87",
-   "imageName": "CXOSC-CORE 87",
+   "version": "OCTABAM88",
+   "imageName": "CXOSC-CORE 88",
    "patch": "patches/cxosc-core.obp",
-   "patchBytes": 121949,
-   "sha256": "a29423ced0455b73dc68f1877e9d4a91ba2003467f2d8ade82256dd4ef0808af",
+   "patchBytes": 121948,
+   "sha256": "37367df38dcd2a78c46a573351519809edd70bca87755161f21385ceabe92682",
    "community": true
   }
  ]
