@@ -37,7 +37,7 @@ loads.
   are the nearest C, within 20 cents. MIX and FDBK show 0 to 127.
 - SHIFT uses more DSP than RING. Tracks 1-4 share one DSP core and tracks 5-8
   the other. In Octabam Verbs, avoid LOFI2 in SHIFT with every knob up in both FX
-  slots of all four tracks of a core: that can overload the DSP.
+  slots of all four tracks of a core: that can probably overload the DSP.
 
 ## Parameters
 

@@ -12,7 +12,7 @@ differ in their effects, so choose by the effects you want.
 | **Delay** | Stock DELAY | Stock DELAY | [Bus Delay](reference/manual/bus/busdelay.md), with a send from every track, and stock DELAY |
 | **[SPECTRUM](reference/manual/effects/spectrum.md), [CHARACTER](reference/manual/effects/character.md), [MODULATION](reference/manual/effects/modulation.md)** | FX1 and FX2 | FX1 and FX2 | FX1 |
 | **[SHATTER](reference/manual/effects/shatter.md), [COMPRESSOR side-chain](reference/manual/effects/sidechain-compressor.md)** | Yes | Yes | No |
-| **[LOFI2](reference/manual/effects/lofi2.md)** | No | FX1 and FX2 | No |
+| **[LOFI2](reference/manual/effects/lofi2.md), [TUNED COMB](reference/manual/effects/tuned-comb.md), [ROLLOFF](reference/manual/effects/rolloff.md)** | No | FX1 and FX2 | No |
 | **[VIBRATO](reference/manual/effects/vibrato.md), [TRANSIENT](reference/manual/effects/transient.md), [RESONATOR](reference/manual/effects/resonator.md)** | No | Yes | No |
 
 If you are not sure, take **Octabam**. You can change later: a project from one

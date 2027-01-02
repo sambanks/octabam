@@ -3,7 +3,7 @@ level. It works as an ordinary filter on any track, and it is made for a track
 that records itself: a filter in a sound-on-sound loop works again on every
 pass, so this one lets you set how much a pass may take away.
 
-1. Put ROLLOFF on FX1 or FX2. It does nothing until you turn HP or LP.
+1. In Octabam Verbs, put ROLLOFF on FX1 or FX2. It does nothing until you turn HP or LP.
 2. The top row is the lowpass and the bottom row the highpass: the corner in
    Hz, the depth, and the slope, 6 or 12 dB an octave. Turn **LP** and **HP**
    to the corners you want.
