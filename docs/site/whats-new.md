@@ -4,6 +4,16 @@ What changed for a player in each release since v0.7. Your build shows its
 version under **SYSTEM STATUS → OS VERSION**. To update,
 [build and install](web-builder.md) again.
 
+## v0.8.3
+
+One fix, to [CHARACTER](reference/manual/effects/character.md)'s FOLD.
+
+- **FOLD folds quiet tracks as much as loud ones**, from the first step of the knob. Before,
+  it followed the track's level, so at the default AMP VOL it did little until near the top.
+
+!!! warning "Kits that use FOLD sound different"
+    They sound more folded. Turn FOLD down if it's too much. With FOLD at 0 nothing changes.
+
 ## v0.8.2
 
 Three more effects in Octabam Verbs, simpler sends in Octabam Bus, and fixes.
