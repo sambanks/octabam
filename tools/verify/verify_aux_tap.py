@@ -1,4 +1,5 @@
-"""Exercise the linked AUX CONTROL mixer tap against synthetic joined frames in dsp_host."""
+"""Exercise the linked AUX CONTROL mixer tap against synthetic joined frames in dsp_host, the gains it leaves
+for the SEND effect, and SEND following them."""
 from pathlib import Path
 import tempfile
 import struct
@@ -49,6 +50,41 @@ def fixture(master, post, active):
     return "\n".join(s if s.endswith(":") else "        "+s for s in lines)+"\n"
 
 
+CELLS = 0x36092          # Y: 3 words a track, what TAP takes off SEND's DEL and REV (1/4 less the gain)
+ACCS = (0x36001, 0x36158)  # Y: the delay's and the reverb's accumulators, eight buffers of 16
+
+
+def dump(mems, insts, lo, n, extra):
+    path = bus.SCRATCH / "y.bin"
+    bus.run(mems, insts, extra=[*extra, "-dumpy", f"{lo:x},{lo+n:x},{path}"])
+    raw = path.read_bytes()
+    size = len(raw) // n
+    assert size in (3, 4), len(raw)
+    return [int.from_bytes(raw[i:i+size], "little") & 0xffffff for i in range(0, len(raw), size)]
+
+
+def send_follows(mems):
+    """SEND's level into both accumulators at unity, half and zero MAIN gain, in every slot that sends."""
+    for core, positions in ((0, range(3)), (1, range(4))):
+        for pos in positions:
+            track = 3 * (4 * (1 - core) + pos)
+            insts = [bus.Inst("SEND", core, pos, fed=True, DEL=100, REV=50)]
+            if core:      # core A's position 0 turns the buffers over
+                insts.append(bus.Inst("SEND", 0, 0))
+            peaks = []
+            for off in (0, 0x100000, 0x200000):
+                poke = f"{CELLS+track:x}={off:x},{CELLS+track+1:x}={0x200000-off:x}"
+                row = []
+                for base in ACCS:
+                    words = dump(mems, insts, base, 128, ["-pokey", poke])
+                    row.append(max(min(w, 0x1000000 - w) for w in words))
+                peaks.append(row)
+            (d0, r0), (d1, r1), (d2, r2) = peaks
+            assert d0 > 1000 and abs(d1 - d0 / 2) <= 2 and d2 == 0, (core, pos, peaks)
+            assert r2 > 500 and abs(r1 - r2 / 2) <= 2 and r0 == 0, (core, pos, peaks)
+    print("SEND follows the tap gains in all seven slots")
+
+
 def probe():
     bus.BLOCKS = bus.PAD // 16 + 2
     bus.tone_file(bus.SCRATCH / "tone.raw", bus.BLOCKS)
@@ -70,6 +106,11 @@ def probe():
             for active in (set(), {7}, {1, 4, 6}, set(range(8))):
                 adapter = returns.assemble_adapter(fixture(master, post, active).replace("HOOK", f"{hook:x}"))
                 mems[0].write_bytes(adapter + original)
+                if active == {7}:
+                    cells = dump(mems, [bus.Inst("SEND", 0, 0)], CELLS, 24, ["-init", "7000", "-proc", "7001"])
+                    want = [v for i in range(8) for v in
+                            (*((0x200000 - ((i+15) << 16)) & 0xffffff if p else 0 for p in post), 0)]
+                    assert cells == want, (master, post, cells, want)
                 streams, = bus.run(mems, [bus.Inst("SEND", 0, 0)],
                                    extra=["-init", "7000", "-proc", "7001"])
                 for side, samples in enumerate(streams):
@@ -88,6 +129,8 @@ def probe():
                         expected += min(8, count)
                         assert actual == expected, (master, post, active, side, j, actual, expected)
             print("master", master, "post", post, "exact")
+    mems[0].write_bytes(original)
+    send_follows(mems)
 
 
 if __name__ == "__main__":

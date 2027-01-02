@@ -2142,6 +2142,40 @@ def _payload_sources(tag, pp, XBUS_BASE, _delay_lit_want, delay_src, reverb_src,
                      f"$9xx literal -- it would read core-private Y")
         return out
 
+    def _sendtap(src, name):
+        """With AUX CONTROL, SEND follows the mixer's TAP: its level is scaled
+        by what control.asm's ax_gains leaves per track at Y:0x36092 (1/4 less
+        the MAIN gain; 0 = PRE). 1/4 is unity, so two of the three bits of bus
+        headroom come from the gain."""
+        if name != "SEND":
+            return src
+        for marker in ("; SENDTAP_DEL", "; SENDTAP_REV"):
+            _marker_once(src, name, marker)
+        if "AUX CONTROL" not in REMIX.modules:
+            return src.replace("; SENDTAP_DEL\n", "").replace("; SENDTAP_REV\n", "")
+        scale = ["        move    y:(r3)+,x0",
+                 "        move    #>$200000,a",
+                 "        sub     x0,a",
+                 "        move    a,x0",
+                 "        mpy     x0,y1,a",
+                 "        move    a,y1"]
+        # r7 = 0x6200 + 0x300 x position; payload A holds T5-T8
+        cells = 0x36092 + (12 if tag == "A" else 0) - 0x62
+        point = ["        move    r7,a",
+                 "        asr     #$8,a,a",
+                 "        move    a1,x0",
+                 "        move    x0,a",
+                 f"        add     #>${cells:x},a",
+                 "        move    a,r3",
+                 "        move    #>$ffffff,m3",
+                 "        nop"]
+        shift = "        asr     #$3,a,a"
+        if src.count(shift) != 2:
+            sys.exit(f"{name}: expected two headroom shifts, found {src.count(shift)}")
+        return (src.replace("; SENDTAP_DEL", "\n".join(point + scale))
+                   .replace("; SENDTAP_REV", "\n".join(scale))
+                   .replace(shift, "        asr     #$1,a,a"))
+
     # ⚠️ NOT assigned back to send_src/delay_src: this loop runs once per
     # payload, and mutating the module-level source would make payload B
     # substitute into payload A's already-substituted text. The result is
@@ -2156,7 +2190,7 @@ def _payload_sources(tag, pp, XBUS_BASE, _delay_lit_want, delay_src, reverb_src,
         if slot is not None:
             src = _rotinit(src, name, slot)
             src = _rotlatch(src, name, slot)
-        return src
+        return _sendtap(src, name)
 
     # The placement plan, built from the manifests rather than spelled
     # out. Order is DspSection.priority and it is BYTE-LOAD-BEARING: the

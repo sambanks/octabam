@@ -16,7 +16,7 @@ REMIX = Remix(
     family="rig", evidence=(Evidence(Level.EMULATOR),),
     doc="CORE + the extra ColdFire modules of octabam + the delay and reverb bus on independent stereo returns: T1-T7 play and send, and TEMPO and the BUS channel's CCs edit the bus per Part. SPECTRUM, CHARACTER and MODULATION on FX1.",
     modules=("LOFI AMF FIX", "REVERB SERVER", "DELAY SERVER", "SEND", "SPECTRUM", "CHARACTER", "MODULATION",
-             "AUX RETURNS", "AUX FRAME", "AUX CONTROL", "TEMPO SYNC", "MODE DEFAULTS", "RIG HOSTS", "BUS PARTS", "TEMPO BUS",
+             "KEYBUS", "AUX RETURNS", "AUX FRAME", "AUX CONTROL", "TEMPO SYNC", "MODE DEFAULTS", "RIG HOSTS", "BUS PARTS", "TEMPO BUS",
              "DELAY") + BUS_CORE + BUS_COLDFIRE,
     # Core A's internal P is full without these two: the homes are octabam's.
     window=(("LOAD METER", 0x37DA3), ("FRAME RECOVERY", 0x37E60), ("AUX RETURNS", 0x37EA0)),

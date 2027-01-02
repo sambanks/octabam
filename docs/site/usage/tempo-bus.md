@@ -5,8 +5,8 @@ on. Press **[TEMPO]** to work with them.
 ## Hear it in four steps
 
 1. Press **[TEMPO]** twice for the [sends page](aux-control.md).
-2. Turn **C** to pick a track, then **D** to send it to the delay or **E** to
-   send it to the reverb.
+2. Press **LEFT** or **RIGHT** to pick a track, then turn **D** to send it to
+   the delay or **E** to send it to the reverb.
 3. Press **[TEMPO]** to go back to the settings. **LEFT** and **RIGHT** pick
    DELAY or REVERB, **UP** and **DOWN** pick a setting, and **A** changes it.
 4. Press **[NO]** to close the window, and SAVE PROJECT to keep the result.
